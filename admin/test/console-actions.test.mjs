@@ -7115,11 +7115,11 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
     assert.match(seen.json().html, /Tried on 2 kept runs: 1 completed without asking, 1 asked the same question\./, seen.text);
     assert.deepEqual((await service.read({ windowDays: 30, role: "operator" })).groups.find((g) => g.id === groupId).trial.runs, 1, "the page says it of the sentence as drafted");
     // In a deployment the canary refuses to run in, the page and the preview both say so in the command's place.
-    trialEnv = { PI_HOST_MEMORY_BUDGET: "8g" };
+    trialEnv = { PI_MODEL_ENDPOINTS_FILE: "/x" };
     const refused = (await service.read({ windowDays: 30, role: "operator" })).groups.find((g) => g.id === groupId);
-    assert.deepEqual([refused.trialStop, refused.trialArgv], ["limits", null]);
+    assert.deepEqual([refused.trialStop, refused.trialArgv], ["deployment", null]);
     const without = (await c.act("zero-touch-instruction", { ...add, sentence: "Use pnpm for every test command." })).json().html;
-    assert.ok(without.includes(TRIAL_STOP_WORDS.limits) && !without.includes("--candidate"), without);
+    assert.ok(without.includes(TRIAL_STOP_WORDS.deployment) && !without.includes("--candidate"), without);
     trialEnv = {};
     const added = await c.confirm("zero-touch-instruction", preview.json().ticket);
     assert.equal(added.status, 200, added.text);
@@ -11753,7 +11753,7 @@ test("Run canary over its routes: paid, its reserve the cap across its replays, 
   assert.equal((await c.act("host-canary", { ...CANARY_BODY, exec: "rm" })).status, 400, "a field the action does not take");
   assert.equal(hostRequests.asked.length, before, "nothing was asked");
   // What the host refuses first, in words; nothing asked beyond the plan.
-  for (const [reason, words] of [["canary-busy", /Another canary holds the deployment's lease now/], ["canary-no-sources", /kept no completed run of this flow under this role/], ["canary-venue", /local Docker venue alone/], ["canary-model", /pinned first-party chat model/]]) {
+  for (const [reason, words] of [["canary-busy", /Another canary holds the deployment's lease now/], ["canary-no-sources", /kept no completed run of this flow under this role/], ["canary-venue", /local Docker venue alone/], ["canary-model", /pinned first-party chat model/], ["canary-window", /pause window is on for a run mini1 would replay/], ["canary-room", /mini1 has no room for a replay/], ["canary-scope", /no longer holds the job/]]) {
     const r = pr6cFake({ answer: { "canary:plan": { state: "refused", reason } } });
     const got = await (await start({ paths, a: { hostRequests: r } })).act("host-canary", { ...CANARY_BODY });
     assert.equal(got.status, 409, reason);

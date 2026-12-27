@@ -7,6 +7,7 @@ import { canaryBoundMs, canaryEnding } from "../src/host-operations.mjs";
 import { makePiUpdate, ownPi, piUpdateEnding, piUpdateEnv, piVersion } from "../src/pi-update.mjs";
 import { CANARY_VENUE_KEYS, canaryVenueOfEnv, canaryVenueOk } from "../src/canary-instructions.mjs";
 import { makeCanaryRuns, recentRecords } from "../src/canary-host.mjs";
+import { CanaryRefusal } from "../src/canary-admission.mjs";
 import { CANARY_ENDINGS, CANARY_ENDING_REASONS, HOST_LIMITS, PI_UPDATE_ENDINGS } from "../src/setup-contract.mjs";
 import { PI_UPDATE_STATES, parsePiUpdate } from "../src/updates.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -135,16 +136,18 @@ test("a canary's venue: the local Docker venue alone, a non-root account, and no
 	assert.equal(canaryVenueOk({ config: { ...config, backends: ["local", "podman"] }, env: {}, uid: 501 }), false);
 	assert.equal(canaryVenueOk({ config: { ...config, defaultBackend: "podman", backends: ["podman"] }, env: {}, uid: 501 }), false);
 	assert.equal(canaryVenueOk({ config, env: {}, uid: 0 }), false, "root");
-	assert.equal(canaryVenueOk({ config: { ...config, pauseWindowsFile: "/x" }, env: {}, uid: 501 }), false);
-	assert.equal(canaryVenueOk({ config, env: { PI_HOST_MEMORY_BUDGET: "8g" }, uid: 501 }), false);
+	assert.equal(canaryVenueOk({ config: { ...config, envelopeFile: "/x" }, env: {}, uid: 501 }), false);
+	// Issue #1650: a replay goes through these, so they are no reason to refuse.
+	assert.equal(canaryVenueOk({ config: { ...config, scopedLimitsFile: "/x", pauseWindowsFile: "/x" }, env: { PI_HOST_MEMORY_BUDGET: "8g" }, uid: 501 }), true);
+	assert.equal(canaryVenueOfEnv({ PI_SCOPED_LIMITS_FILE: "x", PI_PAUSE_WINDOWS_FILE: "x", PI_HOST_CPU_BUDGET: "2" }), true);
 	assert.equal(canaryVenueOk({ config, env: { PI_MODEL_ENDPOINTS_FILE: "/x" }, uid: 501 }), false);
 	// The same from the settings as they are written, as the console asks it: each one of them alone refuses.
 	assert.equal(canaryVenueOfEnv({ PI_BACKENDS: "local", PI_SCOPED_LIMITS_FILE: "" }), true);
 	for (const key of CANARY_VENUE_KEYS) assert.equal(canaryVenueOfEnv({ [key]: key === "PI_BACKENDS" ? "podman" : "x" }), false, key);
 	for (const backends of ["local,podman", "nope"]) assert.equal(canaryVenueOfEnv({ PI_BACKENDS: backends }), false, backends);
 	// Every setting the runtime itself refuses beside is one of them.
-	const refuses = readFileSync(new URL("../src/canary-runtime.mjs", import.meta.url), "utf8").split("\n").filter((l) => /fail\("canary (?:cannot bypass|cannot use declared|currently requires the local)/.test(l)).join();
-	const names = { backends: "PI_BACKENDS", defaultBackend: "PI_BACKENDS", envelopeFile: "PI_ENVELOPE_FILE", scopedLimitsFile: "PI_SCOPED_LIMITS_FILE", pauseWindowsFile: "PI_PAUSE_WINDOWS_FILE" };
+	const refuses = readFileSync(new URL("../src/canary-runtime.mjs", import.meta.url), "utf8").split("\n").filter((l) => /fail\("canary (?:cannot run where|cannot use declared|currently requires the local)/.test(l)).join();
+	const names = { backends: "PI_BACKENDS", defaultBackend: "PI_BACKENDS", envelopeFile: "PI_ENVELOPE_FILE" };
 	assert.deepEqual([...new Set([...refuses.matchAll(/(?:config|env)\.(\w+)/g)].map(([, n]) => names[n] ?? n))].sort(), [...CANARY_VENUE_KEYS].sort());
 });
 
@@ -185,6 +188,13 @@ test("makeCanaryRuns: the survey refuses what the canary would refuse first, say
 	assert.deepEqual(await runs.survey(input), { refusal: "canary-no-sources" }, "a run older than seven days is no source");
 	assert.deepEqual(await runs.survey({ ...input, model: "openrouter/some-model" }), { refusal: "canary-model" });
 	assert.deepEqual(await runs.survey({ ...input, role: "inherit" }), { refusal: "invalid-request" });
+	// Issue #1650: every run it would replay is judged by the canary's own admission, as a preview.
+	const judged = [];
+	const beside = (answer) => makeCanaryRuns({ spawner, cliPath: "/x", config, env: {}, uid: 501, now: () => instant, records: () => [source("a", 1000), source("b", 2000)], admissionOf: async (record, how) => { judged.push([record.jobId, how]); if (record.jobId === "b") return answer(); } });
+	assert.equal((await beside(() => {}).survey(input)).sources, 2);
+	assert.deepEqual(judged, [["a", { alone: false }], ["b", { alone: false }]]);
+	for (const [reason, refusal] of [["window", "canary-window"], ["room", "canary-room"], ["scope", "canary-scope"], ["envelope", "canary-venue"]]) assert.deepEqual(await beside(() => { throw new CanaryRefusal(reason, "x"); }).survey(input), { refusal });
+	for (const error of [new CanaryRefusal("limits", "x"), new Error("valkey down")]) await assert.rejects(beside(() => { throw error; }).survey(input), "what could not be judged is not fine");
 	const elsewhere = makeCanaryRuns({ spawner, cliPath: "/x", config: { ...config, backends: ["podman"], defaultBackend: "podman" }, uid: 501, records: () => state.records });
 	assert.deepEqual(await elsewhere.survey(input), { refusal: "canary-venue" });
 	await assert.rejects(makeCanaryRuns({ spawner, cliPath: "/x", config, uid: 501, now: () => instant, records: () => [source("a", 1000)], busy: async () => { throw new Error("valkey down"); } }).survey(input), "a lease that cannot be read is not free: the plan says unavailable");

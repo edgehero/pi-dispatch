@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { canaryOptions, selectCanarySources, executeCanary, canaryText } from "../src/canary.mjs";
-import { runCanary } from "../src/canary-cli.mjs";
+import { CANARY_ENV_KEYS, runCanary } from "../src/canary-cli.mjs";
 import { createCanaryRuntime, canaryProxyPolicy, copyCanaryObjects, CANARY_PROXY_IMAGE } from "../src/canary-runtime.mjs";
 import { builtinChatModels } from "../src/model-catalog.mjs";
 import { recordedCanary, buildRecord } from "../src/run-history.mjs";
@@ -71,8 +71,8 @@ test("a source sandbox a newer pi-dispatch kept refuses before any of its fields
 	writeFileSync(join(logs, "newer.json"), JSON.stringify(original("newer", { v: 2 })));
 	writeFileSync(join(root, "triggers.json"), JSON.stringify({ triggers: [], modelRoles: { default: { editor: candidate } } }));
 	const counters = new Map(), dockerCalls = [];
-	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async expire() {} };
-	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0" }, options: { ...options, model: candidate }, now, execCommand: async (_bin, args) => { dockerCalls.push(args); return { stdout: "", stderr: "" }; }, redisFactory: () => redis, queueFactory: () => ({ async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }), containerFactory: () => async () => { throw new Error("no container may start"); } });
+	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async expire() {} };
+	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0" }, options: { ...options, model: candidate }, now, execCommand: async (_bin, args) => { dockerCalls.push(args); return { stdout: "", stderr: "" }; }, redisFactory: () => redis, queueFactory: () => ({ async getJob() { return undefined; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }), containerFactory: () => async () => { throw new Error("no container may start"); } });
 	try {
 		assert.deepEqual(runtime.records.map((r) => r.jobId), ["one"], "the newer record is not read");
 		const before = dockerCalls.length;
@@ -109,6 +109,21 @@ test("CLI runs the real orchestration and closes the runtime on success and refu
 	assert.match(readFileSync(new URL("../src/cli.mjs", import.meta.url), "utf8"), /cmd === "canary"[\s\S]*runCanary\(argv.slice\(1\)/);
 });
 
+test("a limit that ends the experiment leaves what was done, names the runs it did not try, and is no success", async () => {
+	const records = [original("one"), original("two"), original("three")];
+	const go = (stopAt) => { let n = 0; return executeCanary(options, { records, now, inspectSource: async (r) => r, execute: async () => (++n === stopAt ? { stopped: "canary stopped at a limit: full" } : { outcome: "completed" }) }); };
+	const report = await go(2);
+	assert.deepEqual([report.rows.map((r) => r.sourceJobId), report.stopped, report.notTried, report.allocatedMicros], [["one"], "canary stopped at a limit: full", ["three", "two"], Math.floor(options.capMicros / 3)]);
+	assert.match(canaryText(report), /Ended early: canary stopped at a limit: full\.\nNot tried: three, two\./);
+	await assert.rejects(go(1), /full; no run was tried/);
+	let output = "";
+	const args = ["--role", "editor", "--model", "anthropic/model", "--flow", "edit", "--cap-usd", "1", "--json"];
+	let n = 0;
+	assert.equal(await runCanary(args, { now, write: (s) => { output += s; }, runtimeFactory: async () => ({ records, inspectSource: async (r) => r, execute: async () => (++n === 2 ? { stopped: "full" } : { outcome: "completed" }), close: async () => {} }) }), 2);
+	assert.deepEqual(JSON.parse(output).notTried, ["three", "two"]);
+	for (const key of ["PI_PROJECTS_FILE", "PI_JOB_MEMORY", "PI_JOB_CPUS"]) assert.ok(CANARY_ENV_KEYS.includes(key), key);
+});
+
 test("CLI credential reconciliation never prints either credential or a Valkey password", async () => {
 	let output = "", created = false;
 	const result = await runCanary(["--role", "editor", "--model", "anthropic/model", "--flow", "edit", "--cap-usd", "1"], { now, deploymentEnv: (env, keys) => keys.includes("ANTHROPIC_API_KEY") ? { problem: "secret-first differs from secret-second at redis://user:password@host" } : { env }, runtimeFactory: async () => { created = true; }, errWrite: (s) => output += s });
@@ -116,10 +131,15 @@ test("CLI credential reconciliation never prints either credential or a Valkey p
 	assert.match(output, /cannot be reconciled/); assert.doesNotMatch(output, /secret-first|secret-second|password/);
 });
 
-test("unsupported venue and budget admission refuse before any Docker or provider operation", async () => {
+test("an unsupported venue refuses before any Docker or provider operation; limits, pause windows and a machine budget do not", async () => {
 	const root = tempDir("canary-refusal-");
 	let operations = 0;
-	for (const extra of [{ PI_ENVELOPE_FILE: join(root, "envelope.json") }, { PI_SCOPED_LIMITS_FILE: join(root, "limits.json") }, { PI_PAUSE_WINDOWS_FILE: join(root, "pause.json") }, { PI_HOST_MEMORY_BUDGET: "8g" }, { PI_MODEL_ENDPOINTS_FILE: join(root, "endpoints.json") }]) await assert.rejects(createCanaryRuntime({ env: { PI_SETTINGS_FILE: join(root, "settings.json"), ...extra }, options, now, execCommand: async () => { operations++; } }), /cannot bypass|cannot use declared/);
+	const make = (extra) => createCanaryRuntime({ env: { PI_SETTINGS_FILE: join(root, "settings.json"), ...extra }, options, now, execCommand: async () => { operations++; } });
+	await assert.rejects(make({ PI_ENVELOPE_FILE: join(root, "envelope.json") }), /budget is split over projects/);
+	await assert.rejects(make({ PI_MODEL_ENDPOINTS_FILE: join(root, "endpoints.json") }), /cannot use declared/);
+	await assert.rejects(make({ PI_BACKENDS: "podman" }), /local Docker venue/);
+	// These go on to the next thing this deployment lacks.
+	for (const extra of [{ PI_SCOPED_LIMITS_FILE: join(root, "limits.json") }, { PI_PAUSE_WINDOWS_FILE: join(root, "pause.json") }, { PI_HOST_MEMORY_BUDGET: "8g" }]) await assert.rejects(make(extra), /modelRoles map/);
 	assert.equal(operations, 0);
 });
 
@@ -194,9 +214,9 @@ test("local runtime restores only base objects, passes only provider credentials
 		const agentDir = join(root, "agent");
 		if (via.login) { mkdirSync(agentDir); writeFileSync(join(agentDir, "auth.json"), JSON.stringify({ anthropic: { type: "api_key", key: via.key } })); }
 		const counters = new Map(), dockerCalls = [], factoryOptions = [];
-		const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
+		const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
 		const realExec = promisify(execFile);
-		const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", PI_DAILY_COST_USD: "10", PI_DAILY_TOKEN_CAP: "1000", GITHUB_TOKEN: "never-pass", PI_CODING_AGENT_DIR: agentDir, ...via.env }, options: { ...options, model: candidate }, now, execCommand: async (bin, args, opts) => { if (bin === "git") return realExec(bin, args, opts); dockerCalls.push(args); return { stdout: "", stderr: "" }; }, redisFactory: () => redis, queueFactory: () => ({ async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }), containerFactory: (opts) => { factoryOptions.push(opts); return async (args) => {
+		const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", PI_DAILY_COST_USD: "10", PI_DAILY_TOKEN_CAP: "1000", GITHUB_TOKEN: "never-pass", PI_CODING_AGENT_DIR: agentDir, ...via.env }, options: { ...options, model: candidate }, now, execCommand: async (bin, args, opts) => { if (bin === "git") return realExec(bin, args, opts); dockerCalls.push(args); return { stdout: "", stderr: "" }; }, redisFactory: () => redis, queueFactory: () => ({ async getJob() { return undefined; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }), containerFactory: (opts) => { factoryOptions.push(opts); return async (args) => {
 			assert.equal(readFileSync(join(args.prepared.workspace, "file"), "utf8"), "base");
 			assert.throws(() => git(["-C", args.prepared.workspace, "remote", "get-url", "origin"]));
 			assert.ok(!existsSync(join(args.prepared.workspace, ".git", "hooks")));
@@ -246,14 +266,14 @@ test("a canary proxy whose run timed out is removed by name in close(), and it c
 	const candidate = `anthropic/${model}`;
 	writeFileSync(join(root, "triggers.json"), JSON.stringify({ triggers: [], modelRoles: { default: { editor: candidate } } }));
 	const counters = new Map(), dockerCalls = [];
-	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async expire() {} };
+	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async expire() {} };
 	// execFile's answer to a child its `timeout` killed: a rejection, the child gone, whatever the daemon went on to do.
 	const execCommand = async (_bin, args) => {
 		dockerCalls.push(args);
 		if (args[0] === "run") throw Object.assign(new Error("Command failed: docker run"), { killed: true, signal: "SIGTERM", code: null });
 		return { stdout: "", stderr: "" };
 	};
-	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0" }, options: { ...options, model: candidate }, now, execCommand, redisFactory: () => redis, queueFactory: () => ({ async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }), containerFactory: () => async () => { throw new Error("no container may start"); } });
+	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0" }, options: { ...options, model: candidate }, now, execCommand, redisFactory: () => redis, queueFactory: () => ({ async getJob() { return undefined; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }), containerFactory: () => async () => { throw new Error("no container may start"); } });
 	try {
 		await assert.rejects(runtime.execute({ source: {}, original: original("one"), jobId: "canary-one", maxCostMicros: 1 }), /canary Docker operation failed/);
 	} finally {
@@ -287,7 +307,7 @@ async function signalledRuntime({ onContainer = null, onInspect = null, alter = 
 	writeFileSync(join(root, "triggers.json"), JSON.stringify({ triggers: [], modelRoles: { default: { editor: candidate } } }));
 	const counters = new Map(), dockerCalls = [];
 	let checkouts = 0;
-	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
+	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
 	const signals = new EventEmitter();
 	const realExec = promisify(execFile);
 	const runtime = await createCanaryRuntime({ env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_MAX_COST_USD: "1", ANTHROPIC_API_KEY: "provider-only", PI_AUTH_FROM_PI: "0", ...env }, options: { ...options, model: candidate, count: 2 }, now, signals, restingLookMs: 1,
@@ -296,7 +316,7 @@ async function signalledRuntime({ onContainer = null, onInspect = null, alter = 
 			let looks = 0;
 			const states = () => active(looks);
 			const client = Promise.resolve({ get: async (key) => (key.startsWith("run:question:pause:run:") ? JSON.stringify({ question: { id: key.split(":").at(-1).repeat(64) } }) : JSON.stringify({ v: 1, generation: 1, state: states()[Number(key.at(-1))] })) });
-			return { name, client, getRanges: async () => states().map((_, i) => String(i)), async getJobCounts() { looks++; return { active: states().length }; }, async isPaused() { return false; }, async close() {} };
+			return { name, client, getRanges: async () => states().map((_, i) => String(i)), async getJob() { return undefined; }, async getJobCounts() { looks++; return { active: states().length }; }, async isPaused() { return false; }, async close() {} };
 		}, imagePreflightFactory: () => async () => ({ ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"] }),
 		containerFactory: () => async (args) => {
 			await onContainer?.(signals, args);

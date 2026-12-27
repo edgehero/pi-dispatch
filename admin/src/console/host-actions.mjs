@@ -103,10 +103,13 @@ export function hostReasonWords(reason, { host = "the machine", version = null, 
     "pi-literal-secret": `${host}'s pi setup keeps a key written into its models.json, and the import never copies a key into the overlay every job mounts. Move the key out of models.json on that machine first; nothing was imported.`,
     "no-overlay-dir": `${host} names no global pi overlay folder, so an import there would stage nothing any job loads. Nothing was asked.`,
     "no-own-pi": `${host}'s worker account has no pi of its own on its path, so there is no pi there for this to update. Jobs run the pi of their image, and pi-dispatch's own copy moves with a pi-dispatch release. Nothing was asked.`,
-    "canary-venue": `${host} cannot run a canary: a canary runs on the local Docker venue alone, as an account that is not root, in a deployment with no envelope, scoped limits, pause windows, machine budget or declared endpoints. Nothing was asked.`,
+    "canary-venue": `${host} cannot run a canary: a canary runs on the local Docker venue alone, as an account that is not root, in a deployment with no budget split over projects and no declared endpoints. Nothing was asked.`,
     "canary-model": `A canary tries a pinned first-party chat model of Anthropic or OpenAI only, reached at that provider's own address; this candidate is not one. Nothing was asked.`,
     "canary-no-sources": `${host} kept no completed run of this flow under this role in the last seven days, so a canary there has nothing to replay. Choose the machine that ran them, or run the flow with workspaces kept first. Nothing was asked.`,
     "canary-busy": `Another canary holds the deployment's lease now, so a second would wait for nothing. Run this one once it has finished. Nothing was asked.`,
+    "canary-window": `A pause window is on for a run ${host} would replay. A canary holds every start of the fleet, so it does not wait for the window to end: run it again after that. Settings, Pause windows says when. Nothing was asked.`,
+    "canary-room": `${host} has no room for a replay: it runs at the size the run's own job would have, beside always-on automations and paused questions. Lower that size, or free the machine first. Nothing was asked.`,
+    "canary-scope": `The queue no longer holds the job of a run ${host} would replay, so its repository, and the limits it falls under, are not known. Run the flow again first. Nothing was asked.`,
     "setup-busy": `${host}'s deployment is busy with an upgrade or a setup step, so nothing was started beside it. Try again when it has finished.`,
     // The PR 11 lab: the lock's holder is gone, which no request removes (a backup's own run aside: its worker does).
     // PR 10's own safety refusals, as a restore's check meets them.
@@ -426,8 +429,8 @@ function piUpdateLines(host, plan, now) {
   ];
 }
 
-const CANARY_ENDING_WORDS = Object.freeze({ completed: "every replay completed", partial: "some replays did not complete: their runs say why", refused: "refused before it paid", failed: "a replay failed: its run says why", "timed-out": "was stopped at its bound", stopped: "was stopped when the worker stopped, and gave the lease back" });
-const CANARY_REASON_WORDS = Object.freeze({ busy: "another canary held the lease", "jobs-active": "jobs were running", paused: "the queue was paused", "no-sources": "it found no run to replay", stopped: "it was stopped", image: "the job image lacks what a canary needs", credential: "the provider key was missing", venue: "this deployment cannot run one", source: "a kept run could not be replayed", other: "for a reason this page has no words for" });
+const CANARY_ENDING_WORDS = Object.freeze({ completed: "every replay completed", partial: "not every replay completed: their runs say why, and a full limit, a pause window or a machine without room ends a canary early", refused: "refused before it paid", failed: "a replay failed: its run says why", "timed-out": "was stopped at its bound", stopped: "was stopped when the worker stopped, and gave the lease back" });
+const CANARY_REASON_WORDS = Object.freeze({ busy: "another canary held the lease", "jobs-active": "jobs were running", paused: "the queue was paused", "no-sources": "it found no run to replay", stopped: "it was stopped", image: "the job image lacks what a canary needs", credential: "the provider key was missing", venue: "this deployment cannot run one", source: "a kept run could not be replayed", window: "a pause window was on", room: "the machine had no room for a replay", limit: "a limit had no room for a replay", limits: "the limits could not be read", other: "for a reason this page has no words for" });
 
 /** A canary's preview: what it replays, what it holds, that it holds every start on the fleet, and how the last one ended. */
 function canaryLines(host, plan, now) {
@@ -436,7 +439,7 @@ function canaryLines(host, plan, now) {
   return [
     `Run a canary of ${plan.model} for ${plan.role} on ${host}`,
     `${host}'s worker replays the ${plural(runs, "newest completed run")} of flow ${plan.flow} under role ${plan.role} it kept${plan.sources < plan.count ? ` (it kept ${plan.sources}, fewer than the ${plan.count} asked)` : ""}, each in a fresh workspace with ${plan.model} in that role, one at a time. The role map is not changed.`,
-    `Each replay holds 1 job slot and at most ${usd(plan.shareMicros)}; together at most ${usd(plan.capMicros)}, the cap.`,
+    `Each replay holds 1 job slot and at most ${usd(plan.shareMicros)}; together at most ${usd(plan.capMicros)}, the cap. It counts in the limits of the run's own repository, project and models, and a full one ends the canary.`,
     `While it runs it holds every start on the whole fleet (the deployment's canary lease), and it refuses to start while any job runs. It stops at ${plural(plan.boundMin, "minute")} if it has not finished, as each replay stops at 30.`,
     "If its worker stops or restarts, the canary stops its replay's container and gives the lease back before the worker goes.",
     "Its replays show on this page as each one finishes; completion is the recorded outcome, not a judgement of quality.",

@@ -705,19 +705,29 @@ test("trying a sentence: a ready draft offers the command to an operator who can
   assert.ok(!viewer.includes("--candidate") && !viewer.includes("Tried on"));
 });
 
-test("a deployment the canary refuses gets the reason and no command; an automation with its own skills gets both", () => {
-  assert.equal(trialStop({ entry: { run: { flow: "fix" } }, env: { VALKEY_URL: "redis://x" } }), null);
-  assert.equal(trialStop({ entry: { run: {} }, env: { PI_MODEL_ENDPOINTS_FILE: "x" } }), "limits");
-  assert.equal(trialStop({ entry: { run: { flow: "fix", skillsDir: "starters/dev-light/skills" } }, env: {} }), "skills");
+test("a deployment the canary refuses gets the reason and no command; limits and an automation's own skills are no reason (#1650)", () => {
+  assert.equal(trialStop({ env: { VALKEY_URL: "redis://x" } }), null);
+  assert.equal(trialStop({ env: { PI_MODEL_ENDPOINTS_FILE: "x" } }), "deployment");
+  for (const key of ["PI_SCOPED_LIMITS_FILE", "PI_PROJECTS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_HOST_MEMORY_BUDGET", "PI_HOST_RESERVE_CPUS"]) assert.equal(trialStop({ env: { [key]: "x" } }), null, key);
   // What the worker's .env says counts, over what this console was started with; a file that cannot be read leaves the console's own.
   assert.deepEqual(trialEnvOf({ env: { A: "1", PI_BACKENDS: "local" }, readEnv: (keys) => ({ env: Object.fromEntries(keys.map((k) => [k, k])) }) }), { A: "1", ...Object.fromEntries(CANARY_VENUE_KEYS.map((k) => [k, k])) });
-  for (const key of CANARY_VENUE_KEYS) assert.equal(trialStop({ entry: { run: {} }, env: trialEnvOf({ readEnv: () => ({ env: {}, unread: [key] }) }) }), "limits", `${key}: a line nobody could take`);
+  for (const key of CANARY_VENUE_KEYS) assert.equal(trialStop({ env: trialEnvOf({ readEnv: () => ({ env: {}, unread: [key] }) }) }), "deployment", `${key}: a line nobody could take`);
   const argvOf = (run, env) => trialFor([], { entry: { on: "label", run }, index: 0, groupId: "a".repeat(32), sentence: "Use pnpm.", config: null, env });
-  assert.deepEqual([argvOf({ flow: "fix", skillsDir: "s" }, {}), argvOf({ flow: "fix" }, { PI_BACKENDS: "podman" })].map((t) => [t.trialArgv !== null, t.trialStop]), [[true, "skills"], [false, "limits"]]);
+  assert.deepEqual([argvOf({ flow: "fix", skillsDir: "starters/dev-light/skills" }, { PI_SCOPED_LIMITS_FILE: "x" }), argvOf({ flow: "fix" }, { PI_BACKENDS: "podman" })].map((t) => [t.trialArgv !== null, t.trialStop]), [[true, null], [false, "deployment"]]);
   assert.deepEqual(trialEnvOf({ env: { A: "1" }, readEnv: () => { throw new Error("no"); } }), { A: "1" });
-  for (const [stop, words] of Object.entries(TRIAL_STOP_WORDS)) {
-    const raw = zeroTouchFixture(NOW); raw.groups = raw.groups.map((g) => (g.trialArgv ? { ...g, trialArgv: stop === "limits" ? null : g.trialArgv, trialStop: stop } : g));
-    const html = wordsOf(String(zeroTouchAsks({ role: "operator", data: { zeroTouch: raw } })));
-    assert.ok(html.includes(words), stop); assert.equal(html.includes("canary --instructions"), stop === "skills", stop);
+  assert.deepEqual(Object.keys(TRIAL_STOP_WORDS), ["deployment"]);
+  const raw = zeroTouchFixture(NOW); raw.groups = raw.groups.map((g) => (g.trialArgv ? { ...g, trialArgv: null, trialStop: "deployment" } : g));
+  const html = wordsOf(String(zeroTouchAsks({ role: "operator", data: { zeroTouch: raw } })));
+  assert.ok(html.includes(TRIAL_STOP_WORDS.deployment)); assert.ok(!html.includes("canary --instructions"));
+});
+
+test("a replay a full limit refused was never tried: it counts for nothing and hides none before it", () => {
+  const digest = "d".repeat(64);
+  const replay = (minute, over) => ({ v: 1, jobId: `canary-${minute}`, outcome: "completed", endedAt: new Date(NOW - 3_600_000 + minute * 60_000).toISOString(), canary: { sourceJobId: "one", instructions: digest, triggerIndex: 0, asked: "none" }, ...over });
+  for (const reason of ["scope-cap", "project-cap", "dollar-cap", "over-budget", "soft-hold", "daily-token-cap"]) {
+    const refused = replay(2, { outcome: "policy", reason });
+    assert.equal(trialOf([refused], { digest, index: 0 }), null, reason);
+    assert.deepEqual([trialOf([replay(1), refused], { digest, index: 0 }).none, trialOf([replay(1), refused], { digest, index: 0 }).ended], [1, 0]);
   }
+  assert.equal(trialOf([replay(2, { outcome: "policy", reason: "cost-cap" })], { digest, index: 0 }).ended, 1, "one that ran into its own cap was tried");
 });

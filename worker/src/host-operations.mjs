@@ -176,7 +176,7 @@ export function makeHostOperations({
 	piUpdate = null,
 	// Issue #1293 (PR 6c): the model canary, `{ survey(input), start(input), running(), last(), boundMs(count) }`: `survey`
 	// answers `{ sources, shareMicros }` or `{ refusal }` (`canary-venue`, `canary-model`, `canary-no-sources`,
-	// `canary-busy`), `start` the bounded child (true where it started). Null where this worker runs none (`unsupported`).
+	// `canary-busy`, `canary-window`, `canary-room`, `canary-scope`), `start` the bounded child (true where it started). Null where this worker runs none (`unsupported`).
 	canary = null,
 	// Issue #1322 (PR 11): `(shared) => { plan(op, input), apply(op, input, expected, meta), running() }` (`host-backup.mjs`
 	// `makeHostBackup`), built once here with the running jobs, the boot identity, the lock and the two "something else
@@ -707,7 +707,7 @@ export function canaryEnding({ code, timedOut = false, closed = false, stderr = 
 	const line = String(stderr ?? "");
 	// A replay that ran and failed is a failure, not a refusal: its run record says why.
 	if (/canary replay failed/.test(line)) return { state: "failed", reason: null };
-	const reasons = [["busy", /another canary owns the deployment admission lease/], ["jobs-active", /refused while jobs are active/], ["paused", /refused while dispatch is paused/], ["no-sources", /no completed jobs of this flow/], ["stopped", /experiment was stopped|lost its admission lease/], ["image", /job image must declare/], ["credential", /provider credential is missing|cannot be reconciled/], ["venue", /requires the local Docker venue|non-root local account|cannot bypass|cannot use declared custom endpoints|bound subscription connection/], ["source", /source (?:sandbox|has|contains|objects|uses|requiring)|selected source|base commit|flow must be present|base instructions/]];
+	const reasons = [["busy", /another canary owns the deployment admission lease/], ["jobs-active", /refused while jobs are active/], ["paused", /refused while dispatch is paused/], ["no-sources", /no completed jobs of this flow/], ["stopped", /experiment was stopped|lost its admission lease/], ["image", /job image must declare/], ["credential", /provider credential is missing|cannot be reconciled/], ["venue", /requires the local Docker venue|non-root local account|cannot run where a budget is split|cannot use declared custom endpoints|bound subscription connection/], ["source", /source (?:sandbox|has|contains|objects|uses|requiring)|selected source|base commit|canary flow must be in|base instructions|skills a kept run was given|kept run belongs to/], ["window", /while a pause window is on/], ["room", /no room on this machine|this machine has room for|paused sandboxes hold/], ["limit", /stopped at a limit/], ["limits", /cannot read this deployment's limits/]];
 	const found = reasons.find(([, re]) => re.test(line));
 	return { state: code === 1 ? "refused" : "failed", reason: found ? found[0] : code === 1 ? "other" : null };
 }

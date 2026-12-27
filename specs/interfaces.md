@@ -19675,10 +19675,15 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     the cap (never past the deployment's per-job cap), the bound in minutes (`canaryBoundMs`: 30 a replay and 10 more),
     and `last` `{ at, state, reason, role, model, flow }` (`CANARY_ENDINGS`, `CANARY_ENDING_REASONS`), read from the
     child's exit and its fixed error line, never the line. Refusals before anything runs: `canary-venue` (not the local
-    Docker venue alone, a root account, or an envelope, scoped limits, pause windows, a host budget or declared
+    Docker venue alone, a root account, or a budget split over projects or declared
     endpoints), `canary-model` (`canaryModelOk`: not a pinned first-party chat model at its provider's own host),
     `canary-no-sources`, `canary-busy` (the deployment lease `dispatch:canary:exclusive` held now; a lease read that
-    fails is `unavailable`, never free). Its digest binds `canaryArgs(input)` and the bound. The apply plans again and
+    fails is `unavailable`, never free), and since issue #1650, of any run it would replay, `canary-window` (a pause window
+    is on), `canary-room` (its size does not fit the machine or the project's share, or not beside paused sandboxes and
+    leftovers; running jobs are not counted, since the canary itself starts only once none runs) and `canary-scope` (the queue no longer
+    holds its job). `last.reason` gained `window`, `room`, `limit` (a limit had no room for the first replay) and `limits`
+    (they could not be read); one that ends later is `partial`. A console older than the worker refuses a plan with a word it
+    does not know, so the two are upgraded together. Its digest binds `canaryArgs(input)` and the bound. The apply plans again and
     starts `pi-dispatch canary ... --json` as the worker's child with the worker's environment and folder, its bound a
     SIGTERM and a grace (`graceAtBound`), one at a time; `applied`/`start-canary`. The canary holds one stop handler
     (`CANARY_STOP_SIGNALS`) from before its lease to the end of its cleanup: a signal stops the replay that runs (its
@@ -25029,6 +25034,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1650) | **`INT-HOST-REQUESTS` AMENDED**: the canary's plan refuses `canary-window`, `canary-room` and `canary-scope`, its last ending gained `window`, `room`, `limit` and `limits`, and `canary-venue` no longer covers limits, pause windows or a machine budget. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a replay's record carries the `project` and `size` every job's does). |
 | 2026-12-25 (#1308, the review of its pages) | **`INT-RUN-OUTCOME` AMENDED**, its report: `recorded` on a row and a group, and `run-records-missing` of a narrowed report. **`INT-CONSOLE-STATE-API` AMENDED**: `delivered.recordsGone`. The record, its keys, its looks and `outcomes30d` UNCHANGED, checked: its `complete` is false for every project while a run record of its 30 days is gone. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`INT-RUN-OUTCOME` AMENDED**, its report: the split by forge, the runs on a forge nobody follows, a row's `reason`, `forge` and `pending`, and what `completed` and `noChange` count, in the portfolio snapshot's block too. The record, its keys and its looks UNCHANGED, checked; `INT-CONSOLE-STATE-API` UNCHANGED, checked. |
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kind `model-checks-save`. `INT-TRIGGERS-FILE-CONTRACT` and `INT-HOST-REQUESTS` UNCHANGED, checked: a pool's weights and a canary keep their own actions. |

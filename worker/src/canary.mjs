@@ -6,6 +6,7 @@ import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { recordReadable } from "./run-history.mjs";
 import { builtinModel, isBuiltinModel } from "./model-catalog.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { stoppedLines, untilStopped } from "./canary-instructions.mjs";
 
 /** The providers a canary's proxy lets a replay reach, each by its one first-party host (`canaryProxyPolicy`). */
 export const CANARY_PROVIDER_HOSTS = Object.freeze({ anthropic: "api.anthropic.com", openai: "api.openai.com" });
@@ -57,16 +58,15 @@ export async function executeCanary(options, { records, now = Date.now, inspectS
 	const share = Math.floor(options.capMicros / sources.length);
 	const perJob = Math.min(share, optionalUsdMicros(deploymentCapUsd, "maxCostUsd") ?? share);
 	if (perJob < 1) throw new Error("the canary cap is too small to allocate one micro-dollar per job");
-	const rows = [];
-	for (let i = 0; i < sources.length; i++) {
+	const tried = await untilStopped(originals, async (i, original) => {
 		const jobId = id();
-		const result = await execute({ source: sources[i], original: originals[i], jobId, options, maxCostMicros: perJob });
-		rows.push({ sourceJobId: originals[i].jobId, jobId, original: { model: `${originals[i].provider}/${originals[i].model}`, outcome: originals[i].outcome, cost: originals[i].tokens?.cost ?? null }, candidate: { model: options.model, outcome: result.outcome, reason: result.reason ?? null, cost: result.tokens?.cost ?? null }, capMicros: perJob });
-	}
-	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: perJob * rows.length, whatIf: `/spend/breakdown?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, rows };
+		const result = await execute({ source: sources[i], original, jobId, options, maxCostMicros: perJob });
+		return { stopped: result.stopped, row: { sourceJobId: original.jobId, jobId, original: { model: `${original.provider}/${original.model}`, outcome: original.outcome, cost: original.tokens?.cost ?? null }, candidate: { model: options.model, outcome: result.outcome, reason: result.reason ?? null, cost: result.tokens?.cost ?? null }, capMicros: perJob } };
+	});
+	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: perJob * tried.rows.length, whatIf: `/spend/breakdown?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, ...tried };
 }
 
 export function canaryText(report) {
 	const money = (value) => typeof value === "number" && Number.isFinite(value) ? `$${value.toFixed(6)}` : "unknown";
-	return [`Canary ${report.role}: ${report.model}, cap $${(report.capMicros / 1e6).toFixed(6)}`, "Original run | original cost / outcome | candidate run | candidate cost / outcome", ...report.rows.map((r) => `${r.sourceJobId} | ${money(r.original.cost)} / ${r.original.outcome} | ${r.jobId} | ${money(r.candidate.cost)} / ${r.candidate.outcome}${r.candidate.reason ? ` (${r.candidate.reason})` : ""}`), `What-if: ${report.whatIf}`, "The role map is unchanged. Workspaces are disposable; forge access is blocked.", ""].join("\n");
+	return [`Canary ${report.role}: ${report.model}, cap $${(report.capMicros / 1e6).toFixed(6)}`, "Original run | original cost / outcome | candidate run | candidate cost / outcome", ...report.rows.map((r) => `${r.sourceJobId} | ${money(r.original.cost)} / ${r.original.outcome} | ${r.jobId} | ${money(r.candidate.cost)} / ${r.candidate.outcome}${r.candidate.reason ? ` (${r.candidate.reason})` : ""}`), ...stoppedLines(report), `What-if: ${report.whatIf}`, "The role map is unchanged. Workspaces are disposable; forge access is blocked.", ""].join("\n");
 }

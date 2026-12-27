@@ -1,7 +1,7 @@
 /** Trying a sentence on a trigger's retained runs (issue #1314): the region it replaces, its sources, its boundary and its report. */
 import assert from "node:assert/strict";
 import { execFileSync, execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
@@ -15,6 +15,7 @@ import { buildGitLabPrompt } from "../src/gitlab-prompt.mjs";
 import { builtinChatModels, builtinClassifierRefs } from "../src/model-catalog.mjs";
 import { askDigestOf } from "../src/question-contract.mjs";
 import { buildRecord, recordedCanary } from "../src/run-history.mjs";
+import { FLOOR_COUNTERS, SETTLE_SCRIPT } from "../src/dollar-budget.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const NOW = Date.parse("2026-10-28T12:00:00Z");
@@ -117,9 +118,11 @@ const CLASSIFIER = builtinClassifierRefs().map((r) => (typeof r === "string" ? r
 const chat = (provider, host) => builtinChatModels(provider).find((m) => new URL(m.baseUrl).hostname === host).id;
 
 /** One deployment with a trigger, its retained runs and a kept group, and a stand-in Docker: `ends(jobId, args)` says how each container ended. */
-async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null, jobOf = (_id, job) => job }) {
+async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null, jobOf = (_id, job) => job, files = {}, brought = {}, inRepo = true }) {
 	const root = tempDir("canary-instructions-"), logs = join(root, "logs"), jobs = join(root, "jobs");
 	mkdirSync(logs);
+	// Operator files by their setting, and a kept run's copy of the skills its automation brought, by the run's id.
+	const paths = Object.fromEntries(Object.entries(files).map(([key, body]) => { const path = join(root, `${key}.json`); writeFileSync(path, JSON.stringify(body)); return [key, path]; }));
 	const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } }).trim();
 	const model = chat("anthropic", "api.anthropic.com");
 	const prompts = {};
@@ -127,30 +130,31 @@ async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, mo
 		const workspace = join(root, `workspace-${id}`), retained = join(root, "sandboxes", id);
 		mkdirSync(join(workspace, ".pi", "skills", "edit"), { recursive: true }); mkdirSync(retained, { recursive: true });
 		git(["init", "--template=", workspace]);
-		writeFileSync(join(workspace, ".pi", "skills", "edit", "SKILL.md"), "---\nname: edit\ndescription: Fixture\n---\nEdit.\n");
+		writeFileSync(join(workspace, ".pi", "skills", "edit", inRepo ? "SKILL.md" : "README.md"), "---\nname: edit\ndescription: Fixture\n---\nEdit.\n");
 		git(["-C", workspace, "add", "."]); git(["-C", workspace, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-q", "-m", "base"]);
 		prompts[id] = prompt ?? buildGithubPrompt({ flow: "edit", target: { type: "issue", number: i + 1, title: `Task ${id}`, body: "Private words" }, ...(i === 0 ? {} : { instructions: "Before." }) });
 		writeFileSync(join(retained, "manifest.json"), JSON.stringify({ jobId: id, backend: "local", baseSha: git(["-C", workspace, "rev-parse", "HEAD"]), workspace, createdAt: new Date(NOW - 5000).toISOString(), retainUntil: new Date(NOW + 86400_000).toISOString() }));
 		writeFileSync(join(retained, "prompt.md"), prompts[id]); writeFileSync(join(retained, "event.json"), "{}");
+		brought[id]?.(join(retained, "trigger-skills"));
 		writeFileSync(join(logs, `${id}.json`), JSON.stringify({ jobId: id, kind: "github", flow: "edit", triggerIndex: 0, provider: "anthropic", model, outcome: "completed", ...(reason ? { reason } : {}), endedAt: new Date(NOW - 1000 * (i + 1)).toISOString(), tokens: { cost: 0.5 }, ...record }));
 	}
 	const triggers = { version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "edit", resume: true, awaitInput: true, instructions: "Now.", ...over } }], ...(zeroTouch === null ? {} : { zeroTouch }) };
 	writeFileSync(join(root, "triggers.json"), JSON.stringify(triggers));
 	const counters = new Map(), docker = [], containers = [];
-	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
+	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (script === SETTLE_SCRIPT) { return counters.has(key) ? [0, await this.incrby(key, token)] : [1, 0]; } if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
 	const store = { async publicSnapshot() { return { state: "ok", groups: [{ id: GROUP, scopeId: "s".repeat(64), triggerIndex: 0, runIds: ["two"], ...groupOf }] }; }, async groupExcerpts() { return groupOf.gone ? [] : [{ runId: "two", excerpt: "Which command runs the export tests?" }]; } };
 	const realExec = promisify(execFile);
 	const options = instructionCanaryOptions({ trigger: "1", ...(group === null ? {} : { group }), candidate: encodeCandidate(SENTENCE), capUsd: "4", count: 5 });
 	const asked = [];
 	const make = () => createCanaryRuntime({
-		env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_DAILY_COST_USD: "50", PI_MAX_COST_USD: "5", GITHUB_TOKEN: "never-pass", PI_AUTH_FROM_PI: "0", ANTHROPIC_API_KEY: "key-a", OPENAI_API_KEY: "key-o", ...env },
+		env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_DAILY_COST_USD: "50", PI_MAX_COST_USD: "5", GITHUB_TOKEN: "never-pass", PI_AUTH_FROM_PI: "0", ANTHROPIC_API_KEY: "key-a", OPENAI_API_KEY: "key-o", ...paths, ...env },
 		options, now, redisFactory: () => redis, queueFactory: () => ({ async getJob(id) { const data = jobOf(id, { kind: "github", flow: "edit", repo: "acme/web", trigger: { matched: { index: 0, type: "label", label: "pi" } } }); return data === null ? undefined : { data }; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), groupStoreFactory: () => store,
 		imagePreflightFactory: () => async (job) => { asked.push(job); return { ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid", "awaitInput", "questions", "questionGrouping", ...capabilities] }; },
 		execCommand: async (file, args, opts) => { if (file !== "docker") return realExec(file, args, opts); docker.push(args); return { stdout: "", stderr: "" }; },
 		containerFactory: (made) => async (args) => {
 			const box = { made, job: args.job, prepared: args.prepared, args, prompt: readFileSync(join(args.prepared.jobDir, "prompt.md"), "utf8") };
 			containers.push(box);
-			const ended = { code: 0, aborted: false, exitLineCode: 0, exitAuth: "verified", tokens: { total: 10, cost: 0.1, metered: 0.1 }, usage: null, mainCredentialSource: { source: "host-env" } };
+			const ended = { code: 0, aborted: false, exitLineCode: 0, exitAuth: "verified", tokens: { total: 10, cost: 0.1, metered: true, calls: 1, costCapMicros: args.job.maxCostMicros, ...Object.fromEntries(FLOOR_COUNTERS.map((key) => [key, 0])) }, usage: { models: [] }, mainCredentialSource: { source: "host-env" } };
 			if (args.job.questionGrouping) { box.input = JSON.parse(readFileSync(join(args.prepared.jobDir, "question-grouping.json"), "utf8")); const out = ends(args.job.questionGrouping.runId, "group", box); if (out !== null) writeFileSync(join(args.prepared.outboxDir, "question-group.json"), JSON.stringify(out)); return ended; }
 			const question = ends(args.job.canary.sourceJobId, "replay", box);
 			if (question instanceof Error) throw question;
@@ -167,7 +171,7 @@ async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, mo
 		try { return await executeInstructionCanary(options, { ...runtime, id: () => `canary-${++n}` }); } finally { await runtime.close(); }
 	};
 	const records = () => readdirSync(logs).filter((f) => f.startsWith("canary-")).map((f) => JSON.parse(readFileSync(join(logs, f), "utf8")));
-	return { root, jobs, logs, triggers, prompts, docker, containers, counters, asked, records, go, make, model };
+	return { root, paths, jobs, logs, triggers, prompts, docker, containers, counters, asked, records, go, make, model };
 }
 const slot = (name) => ({ version: 1, slot: name, confidence: 0.97 });
 
@@ -311,4 +315,76 @@ test("the command line says the sentence before it runs, takes no model or flow 
 	assert.equal(made, 0);
 	assert.equal(errors.length, 4);
 	assert.ok(INSTRUCTION_RUNS_MAX === 5);
+});
+
+// ---- issue #1650: a trial beside limits, and with the skills its automation brought -----------------------------------------
+
+const SHOP = { version: 1, projects: [{ id: "shop", name: "Shop", members: ["github:acme/web"] }] };
+const limitsOf = (...limits) => ({ version: 3, limits });
+const counted = (w, part) => [...w.counters.entries()].filter(([k]) => k.startsWith("budget:") && k.includes(part)).map(([, v]) => v);
+
+test("a starter's day limit is counted, on the run's own project, by the replays and their comparison, and a full one ends the trial with what was done", async () => {
+	const files = (dayUsd) => ({ PI_PROJECTS_FILE: SHOP, PI_SCOPED_LIMITS_FILE: limitsOf({ scope: "project:shop", dayUsd, memory: "2g" }) });
+	const ends = (id, what) => (what === "group" ? slot("g0") : id === "two" ? "Which command runs the export tests?" : null);
+	const roomy = await trialWorld({ files: files("4"), ends });
+	assert.deepEqual((await roomy.go()).rows.map((r) => r.candidate.asked), ["none", "same"]);
+	assert.deepEqual(roomy.containers.map((c) => c.args.size), Array(3).fill({ memMiB: 2048, cpuCenti: 200, source: "project" }));
+	assert.deepEqual(roomy.records().map((r) => [r.project, r.size?.memMiB]), Array(3).fill(["shop", 2048]));
+	const { scopeDollarKeyPrefix } = await import("../src/scoped-limits.mjs");
+	assert.deepEqual(counted(roomy, scopeDollarKeyPrefix("project:shop").slice("budget:".length)).map(Number), [300_000], "each settled to what it cost");
+	// The cap of $4 is split in two, less $1 for each comparison: $1 a replay. The first costs $0.10, so the second needs $1.10 in all.
+	const enough = await trialWorld({ files: files("1.1"), ends: () => null });
+	assert.equal((await enough.go()).rows.length, 2);
+	const short = await trialWorld({ files: files("1.099999"), ends: () => null });
+	const report = await short.go();
+	assert.deepEqual([report.rows.map((r) => r.sourceJobId), report.notTried, short.containers.length], [["one"], ["two"], 1]);
+	assert.match(report.stopped, /the project's day limit of \$1\.099999 has no room for a replay of up to \$1\.00/);
+	assert.match(instructionCanaryText(report), /Ended early: .*day limit.*\nNot tried: two\. What is above stands\./);
+	assert.deepEqual([readdirSync(short.jobs), [...short.counters.keys()].filter((k) => k.includes("canary"))], [[], []]);
+	// Nothing fits at all: refused, and no container.
+	const none = await trialWorld({ files: files("0.999999"), ends: () => assert.fail("nothing runs") });
+	await assert.rejects(none.go(), /has no room for a replay.*; no run was tried/);
+	assert.deepEqual([none.containers.length, counted(none, "usd").map(Number).filter((n) => n !== 0)], [0, []]);
+});
+
+test("each run counts in its repository's and its models' limits, to the last one that fits", async () => {
+	const model = chat("anthropic", "api.anthropic.com");
+	// A model window keeps the whole reservation of a run whose usage has no row of that model, as these do.
+	for (const [rows, tried] of [[[{ scope: "acme/web", day: 2 }], 2], [[{ scope: "acme/web", day: 1 }], 1], [[{ scope: "gitlab:acme/web", day: 1 }], 2], [[{ scope: `model:anthropic/${model}`, dayUsd: "2" }], 2], [[{ scope: `model:anthropic/${model}`, dayUsd: "1.999999" }], 1], [[{ scope: "model:openai/other", dayUsd: "1" }], 2]]) {
+		const w = await trialWorld({ files: { PI_SCOPED_LIMITS_FILE: limitsOf(...rows) }, ends: () => null });
+		const report = await w.go();
+		assert.deepEqual([report.rows.length, w.containers.length, report.stopped === undefined], [tried, tried, tried === 2], JSON.stringify(rows));
+	}
+});
+
+test("a limit or a pause window that comes between two replays stops the second; between a replay and its comparison it leaves the question uncompared", async () => {
+	const fill = (w) => writeFileSync(w.paths.PI_SCOPED_LIMITS_FILE, JSON.stringify(limitsOf({ scope: "project:shop", day: 1 })));
+	const pause = (w) => writeFileSync(w.paths.PI_PAUSE_WINDOWS_FILE, JSON.stringify({ windows: [{ scope: "*", from: "00:00", to: "23:59", tz: "UTC" }] }));
+	const files = { PI_PROJECTS_FILE: SHOP, PI_SCOPED_LIMITS_FILE: limitsOf({ scope: "project:shop", day: 9 }), PI_PAUSE_WINDOWS_FILE: { windows: [] } };
+	for (const [change, words] of [[fill, /the project's day limit of 1 run is full/], [pause, /while a pause window is on, until/]]) {
+		let w = null;
+		w = await trialWorld({ files, ends: (id, what) => { if (what === "group") assert.fail("no comparison"); change(w); return "Which one?"; } });
+		const report = await w.go();
+		assert.match(report.stopped, words);
+		assert.deepEqual([report.rows.map((r) => r.candidate.asked), report.notTried, w.containers.length], [["unknown"], ["two"], 1]);
+	}
+});
+
+test("a machine without room for a replay refuses before anything is paid", async () => {
+	const w = await trialWorld({ env: { PI_HOST_MEMORY_BUDGET: "4g" }, files: { PI_PROJECTS_FILE: SHOP, PI_SCOPED_LIMITS_FILE: limitsOf({ scope: "project:shop", memory: "5g" }) }, ends: () => assert.fail("nothing runs") });
+	await assert.rejects(w.go(), /canary has no room on this machine: a replay takes 5 ?g/i);
+	assert.deepEqual([w.containers.length, [...w.counters.keys()], readdirSync(w.jobs)], [0, [], []]);
+});
+
+test("a replay has the skills its automation brought, as its run had them; a flow that is in neither place is refused", async () => {
+	const skill = (text) => (dir) => { mkdirSync(join(dir, "edit"), { recursive: true }); writeFileSync(join(dir, "edit", "SKILL.md"), text, { mode: 0o444 }); };
+	const w = await trialWorld({ inRepo: false, brought: { one: skill("As one had it"), two: skill("As two had it") }, ends: (_id, _what, box) => { assert.match(readFileSync(join(box.prepared.jobDir, "trigger-skills", "edit", "SKILL.md"), "utf8"), /^As (one|two) had it$/); return null; } });
+	assert.equal((await w.go()).rows.length, 2);
+	const linked = (dir) => { mkdirSync(join(w.root, "elsewhere", "edit"), { recursive: true }); writeFileSync(join(w.root, "elsewhere", "edit", "SKILL.md"), "private"); mkdirSync(dir); symlinkSync(join(w.root, "elsewhere", "edit"), join(dir, "edit")); };
+	const whole = (dir) => symlinkSync(join(w.root, "elsewhere"), dir);
+	for (const [brought, words] of [[undefined, /among the skills its automation brought/], [linked, /cannot copy the skills/], [whole, /cannot copy the skills/], [(dir) => { mkdirSync(join(dir, "other"), { recursive: true }); writeFileSync(join(dir, "other", "SKILL.md"), "x"); }, /among the skills its automation brought/]]) {
+		const bad = await trialWorld({ inRepo: false, runs: [{ id: "one" }], brought: { one: brought }, ends: () => assert.fail("nothing runs") });
+		await assert.rejects(bad.go(), words);
+		assert.equal(bad.containers.length, 0);
+	}
 });

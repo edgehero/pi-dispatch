@@ -8413,6 +8413,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **Status**: Implemented in issue #770. Its design is `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT`; its card is
   `WorkZeroTouch`, which took the place of `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone` (#1360).
+- **AMENDED 2026-12-27 (#1650)**: the command that tries a sentence shall be shown in a deployment with limits, pause windows or a machine budget, and for an automation that
+  brings its own skills. The page shall say why there is none only where the canary refuses the deployment whole. A replay that a full limit refused shall count in no trial.
 - **AMENDED 2026-12-26 (#1314), a fix that is drafted, tried and judged**: a person shall be able to have pi draft the sentence that answers a group, as one paid
   job a group and trigger, and shall read, may change and confirms it in Add to instructions. No model, tool or job shall write `run.instructions`. The page
   shall say where a draft stands, why one came to nothing, the room left for it, and what trying that exact text on kept runs said; the command that
@@ -15341,6 +15343,19 @@ instead of drifting.
 
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
+- **AMENDED 2026-12-27 (#1650): a canary goes through the deployment's limits.** Every replay, of a model or of an instruction, and every comparison of a question shall
+  be admitted as the original run's own job would be, right before its container and by the limits as they then stand:
+  - It reserves in the job-count and dollar windows of the original's repository or folder, its project and its models, beside the deployment's. The scope is the original
+    job's, never the replay's temporary folder. A run whose job is gone is refused where a limit or a window may be its own. A comparison counts on the project, its models and the deployment.
+  - It runs at the size the original's job would have, and is refused where that never fits the machine's job budget or the project's share of it, or does not fit beside
+    paused sandboxes and leftover containers.
+  - A pause window that is on refuses and says until when; it is never waited for, since a canary holds every start of the fleet.
+  - A full limit ends the experiment: the report names the limit and the runs not tried, and keeps what was done. Nothing tried at all is a refusal.
+  - The record names the project and the size. A replay a limit refused is no trial of a sentence.
+  - A flow may be the repository's or one the automation brought: the replay has the kept run's own copy of those skills. One only in the overlay stays refused.
+  - Still refused whole: a budget split over projects (an envelope here, or an applied split in the fleet), declared model endpoints, another venue than local Docker, root.
+  - Acceptance: `worker/test/canary-admission.test.mjs`, the "#1650" tests of `worker/test/canary-instructions.test.mjs`, `worker/test/canary.test.mjs`,
+    `worker/test/host-pi-update-canary.test.mjs`.
 - **AMENDED 2026-12-26 (#1314): a canary of an instruction.** `pi-dispatch canary --instructions --trigger <n> [--group <id>] --candidate <base64url> --cap-usd <amount>
   [--count <1..5>]` shall replay retained runs of one trigger with one more sentence of `run.instructions`, under every refusal, bound, lease and boundary of the
   model canary, and shall change no file.
@@ -17169,6 +17184,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1650, a canary goes through the limits) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: a replay reserves in the original run's own limits, runs at its size, refuses in a pause window and has the skills the automation brought; a full limit ends the experiment with what was done. **`REQ-ZERO-TOUCH-RATE` AMENDED**: the command is shown beside limits and own skills. UNCHANGED, checked: `REQ-SCOPED-LIMITS`, `REQ-HOST-BUDGET` and `REQ-SCOPED-PAUSE-WINDOWS` (their rules are asked, not restated). |
 | 2026-12-26 (#1268, what a learning automation starts) | **`REQ-DISPATCHERS` LANDED in part**: listed child jobs, a proposed schedule and matched wakes, with their acceptance. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: what a dispatcher's steps may start, what they started and what they suggest, on its page and on Home, in place of the tiles. |
 | 2026-12-26 (#1326, a push when something waits for a person) | **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: a second command, `PI_ON_NEEDS_PERSON`, once for each request. |
 | 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
