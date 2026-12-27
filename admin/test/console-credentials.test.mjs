@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { jobsHold, modelHeldOn } from "../src/console/held-by-jobs.mjs";
-import { relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
+import { credentialsForge, credentialsLog, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
 import { machineProblems } from "../src/console/panels/fleet.mjs";
 import { automationHold } from "../src/console/panels/automation-page.mjs";
 import { projectDefaults } from "../src/console/panels/project-settings.mjs";
@@ -37,6 +37,24 @@ test("a first machine, a viewer and a failed read each say so, and nothing is sa
   for (const said of [operator, viewer]) assert.match(said, /Fix frontend issues .*2 secrets of its own, through web-e2e/);
 });
 
+test("a run is in one list row while it runs, a run whose counts were lost adds none, and only what came from outside pi is named so", () => {
+  const snapshot = credentialsSnapshot(), [first, second] = snapshot.runs;
+  const drawn = (part, runs, over = {}) => wordsOf(String(part({ role: "operator", readOnly: false, now: NOW, data: { snapshot: { ...snapshot, runs, recordDetails: new Map(runs.map((r) => [r.jobId, r])), ...over } } })));
+  // A run that goes on after a wait has the record of its attempt before, and is still running.
+  const again = drawn(credentialsForge, [{ ...first, jobId: "gh-8d14" }, second]);
+  assert.equal(again.match(/gh-8d14/g).length, 1);
+  assert.match(again, /gh-8d14 .*with the job, which runs/);
+  const lost = { ...first, jobId: "gh-lost", relay: { mode: "count", providers: ["anthropic"], lost: true } };
+  assert.match(drawn(credentialsLog, [first, lost]), /6 calls through the model relay \$0\.505 in 1 run $/);
+  assert.doesNotMatch(drawn(credentialsLog, [first]), /another program/);
+  assert.match(drawn(credentialsLog, [first, second]), /Some came from another program in the job: gh-7b21/);
+  // With another machine's runs not read, or records that reach less far back than a day, a count is a floor and an empty list is not none.
+  for (const over of [{ runMirror: "unreadable" }, { recordDetails: undefined }, { recordsWhole: false }]) assert.match(drawn(credentialsLog, [first], over), /at least 1 revoked with their job at least 0 could not be revoked at least 6 calls .*there may be more/, JSON.stringify(over));
+  for (const part of [credentialsForge, credentialsLog]) for (const over of [{ runMirror: "unreadable" }, { recordDetails: undefined }]) assert.match(drawn(part, [], { active: [], ...over }), /which tokens ended is not known/);
+  assert.doesNotMatch(drawn(credentialsLog, snapshot.runs, { recordsWhole: false }), /at least/, "the records go back past the day");
+  assert.match(drawn(credentialsForge, [{ ...second, credentials: { forge: "gh" }, forgeTokenEnd: "not-revocable" }]), /the machine's gh login goes on: pi-dispatch cannot end it/);
+});
+
 test("what a job would hold for its model, by the machine it would run on", () => {
   const on = (relay, over = {}) => modelHeldOn({ modelRelay: relay === null ? null : relayRow(relay) }, { provider: "anthropic", backend: "local", ...over });
   for (const [words, relay, over] of [
@@ -58,6 +76,9 @@ test("an automation's holdings follow its project, its machines and its forge", 
   assert.match(jobsHold({ ...tidy, github: true }, s).forge, /^a token of the GitHub App/);
   assert.match(jobsHold({ ...fix, forge: "gitlab" }, s).forge, /^the machine's GitLab access token, which goes on/);
   assert.deepEqual(jobsHold(fix, { ...s, hostBudgets: [] }), { model: null, forge: null, secrets: "2 secrets of its own, through web-e2e" });
+  // With no provider named, the deployment's own; and a machine that does not take its venue says nothing of it.
+  assert.match(jobsHold(fix, { ...s, settings: { overlay: { provider: "groq" } } }).model, /^the key itself: the relay does not serve this provider yet/);
+  assert.deepEqual(jobsHold({ ...fix, backend: "podman" }, s), { model: null, forge: null, secrets: "2 secrets of its own, through web-e2e" });
   const bundled = { ...s, secretBundles: { byIndex: { 1: { id: "shop", optedOut: false }, 0: { id: "shop", optedOut: true } } } };
   assert.deepEqual([jobsHold(triage, bundled).secrets, jobsHold(fix, bundled).secrets], ["the bundle shop of its project", "2 secrets of its own, through web-e2e"]);
 });

@@ -14,7 +14,7 @@ import { jobsHold } from "../held-by-jobs.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { count, deploymentUnread, hostsUnread, plural, runLink, timeHtml, triggerNameAt, usdText } from "./common.mjs";
+import { count, deploymentUnread, hostsUnread, mirrorUnread, plural, runLink, timeHtml, triggerNameAt, usdText } from "./common.mjs";
 import { hostHref, list, note, tableOf } from "./fleet-parts.mjs";
 import { says } from "./machine-parts.mjs";
 
@@ -32,6 +32,7 @@ export const CREDENTIALS_WORDS = Object.freeze({
   noAutomations: "No automation yet.",
   unread: "The machines could not be read, so what their jobs hold is not known. The next refresh tries again.",
   noMachine: "No machine is running, so none says what its jobs hold.",
+  short: "Not every run of this day could be read, so there may be more.",
   runsUnread: "The run history could not be read, so which tokens ended is not known.",
 });
 
@@ -65,13 +66,18 @@ export function credentialsRelay(view) {
   });
 }
 
-/** The records this page reads, newest first, with what each held; null where the history was not read. */
+/**
+ * The records this page reads, newest first, with what each held; null where the history was not read. `short`: runs of the last day may
+ * be missing, since another machine's were not read or the records reach less far back, so a count of them is a floor.
+ */
 function recordsOf(view) {
   const s = view.data?.snapshot;
   const all = s?.recordDetails instanceof Map ? [...s.recordDetails.values()] : Array.isArray(s?.runs) ? s.runs : null;
-  if (all === null || deploymentUnread(view)) return null;
+  const missing = mirrorUnread(s?.runMirror) || !(s?.recordDetails instanceof Map);
+  if (all === null || (missing && all.length === 0)) return null;
   const at = (r) => Date.parse(r.endedAt ?? r.startedAt ?? "") || 0;
-  return all.map((r) => ({ r, held: recordedCredentials(r?.credentials), relay: relayOfRecord(r?.relay), at: at(r) })).sort((a, b) => b.at - a.at);
+  const records = all.map((r) => ({ r, held: recordedCredentials(r?.credentials), relay: relayOfRecord(r?.relay), at: at(r) })).sort((a, b) => b.at - a.at);
+  return Object.assign(records, { short: missing || (s.recordsWhole !== true && view.now - (records.at(-1)?.at ?? view.now) < DAY_MS) });
 }
 
 export function credentialsForge(view) {
@@ -106,6 +112,7 @@ export function credentialsLog(view) {
   if (records === null) return wfCard({ title, body: says("attention", ui.mark("fix"), CREDENTIALS_WORDS.runsUnread) });
   const day = records.filter(({ at }) => view.now - at < DAY_MS);
   const of = (word) => day.filter(({ r }) => r.forgeTokenEnd === word);
+  const least = (n) => `${records.short ? "at least " : ""}${count(n)}`;
   const line = (icon, head, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${head}</b>${text === null ? null : html`<small>${text}</small>`}</span></li>`;
   const links = (rows) => html`${rows.slice(0, 5).map(({ r }, i) => html`${i === 0 ? "" : ", "}${runLink(r.jobId)}`)}${rows.length > 5 ? ` and ${plural(rows.length - 5, "more")}` : ""}`;
   const [revoked, rejected, failed, theirs] = ["revoked", "rejected", "revoke-failed", "not-revocable"].map(of);
@@ -114,6 +121,6 @@ export function credentialsLog(view) {
   const outside = relayed.filter(({ relay }) => relay.outside > 0);
   return wfCard({
     title,
-    body: html`<ul class="wf-next">${line("done", `${count(revoked.length)} revoked with their job`, rejected.length === 0 ? null : `${count(rejected.length)} more were over already`)}${line(failed.length > 0 ? "failed" : "done", `${count(failed.length)} could not be revoked`, failed.length === 0 ? null : html`${links(failed)}: each stopped working by itself within the hour`)}${theirs.length === 0 ? null : line("info", `${count(theirs.length)} go on`, "a token of the machine's own, which pi-dispatch cannot end")}${relayed.length === 0 ? null : line("spend", `${plural(sum("calls"), "call")} through the model relay`, html`${usdText(sum("costMicros"))} in ${plural(relayed.length, "run")}${outside.length === 0 ? "" : html`. Some came from another program in the job: ${links(outside)}`}`)}</ul>`,
+    body: html`<ul class="wf-next">${line("done", `${least(revoked.length)} revoked with their job`, rejected.length === 0 ? null : `${count(rejected.length)} more were over already`)}${line(failed.length > 0 ? "failed" : "done", `${least(failed.length)} could not be revoked`, failed.length === 0 ? null : html`${links(failed)}: each stopped working by itself within the hour`)}${theirs.length === 0 ? null : line("info", `${least(theirs.length)} go on`, "a token of the machine's own, which pi-dispatch cannot end")}${relayed.length === 0 ? null : line("spend", `${records.short ? "at least " : ""}${plural(sum("calls"), "call")} through the model relay`, html`${usdText(sum("costMicros"))} in ${plural(relayed.length, "run")}${outside.length === 0 ? "" : html`. Some came from another program in the job: ${links(outside)}`}`)}</ul>${records.short ? note(CREDENTIALS_WORDS.short) : null}`,
   });
 }

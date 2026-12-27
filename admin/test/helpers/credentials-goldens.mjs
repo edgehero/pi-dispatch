@@ -29,7 +29,7 @@ const RUNS = Object.freeze([
   { ...run("gh-0000", "acme/web#400", 9_000, "app", "revoked"), credentials: undefined, forgeTokenEnd: undefined },
 ]);
 export const credentialsSnapshot = (over = {}) => ({
-  parked: [], doctorSelf: "mini1", hostBudgets: relayHosts(), settings: { overlay: {} }, runs: RUNS, recordDetails: new Map(RUNS.map((r) => [r.jobId, r])),
+  parked: [], doctorSelf: "mini1", hostBudgets: relayHosts(), settings: { overlay: {} }, runs: RUNS, recordDetails: new Map(RUNS.map((r) => [r.jobId, r])), recordsWhole: true, runMirror: "ok",
   active: [{ jobId: "gh-8d14", kind: "github", target: "acme/web#517", host: "mini1", startedAt: NOW - 6 * MIN }],
   projects: { projects: [{ id: "web", members: ["github:acme/web"] }, { id: "ops", members: ["/srv/ops"], optOut: ["model-relay"] }] },
   triggers: { triggers: [

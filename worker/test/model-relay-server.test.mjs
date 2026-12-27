@@ -347,6 +347,22 @@ test("a call cut off counts all it could still have written, one that did not sa
 	assert.deepEqual([r.counts().unread, r.counts().cut], [1, 1]);
 });
 
+test("a call given up before the provider said anything may still be billed, so it counts as not read, with its whole bound", async (t) => {
+	let arrived;
+	const there = new Promise((resolve) => { arrived = resolve; });
+	const r = await rig(t, { provider: () => arrived() });
+	const token = r.grant({ capMicros: 1_000_000_000 });
+	const req = request({ host: "127.0.0.1", port: r.port, path: "/anthropic/v1/messages", method: "POST", headers: { "x-api-key": token } });
+	req.on("error", () => {});
+	const text = JSON.stringify(asked);
+	req.end(text);
+	await there;
+	req.destroy();
+	for (let i = 0; i < 200 && r.counts().open > 0; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+	const { calls, open, unread, failed, chargedMicros } = r.counts();
+	assert.deepEqual({ calls, open, unread, failed, chargedMicros }, { calls: 1, open: 0, unread: 1, failed: 0, chargedMicros: relayCallBound({ provider: "anthropic", usage: "anthropic", model: asked.model, body: asked, bytes: Buffer.byteLength(text) }).micros });
+});
+
 test("a model a request names to fall back on is one the job may use, or the call is refused", async (t) => {
 	const r = await rig(t);
 	const token = r.grant();
