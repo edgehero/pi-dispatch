@@ -31,11 +31,17 @@ def gmarks(goal):
     return f'<span class="gl-ms">{"".join(gmark(s[4]) for s in order)}</span>'
 
 
+def projects_of(goal):
+    """The projects that have work for a goal: those of its subgoals, each once, in the order of the sidebar."""
+    mine = {s[2] for s in subs_of(goal)}
+    return "".join(ptag(p) for p in ("api", "web", "billing", "docs", "ops") if p in mine)
+
+
 def goal_row(g):
-    """A goal as one line: Home and the goals another goal helps."""
+    """A goal as one line, with the projects that work toward it: Home and the goals another goal helps."""
     gid, name, day, slack = g
     n, of = reached(gid)
-    return f'<li><a class="gl-row" href="#"><span class="gl-row__n"><b>{name}</b><small>{day}</small></span>{gmarks(gid)}<span class="gl-row__s">{slack}</span></a></li>'
+    return f'<li><a class="gl-row" href="#"><span class="gl-row__n"><b>{name}</b><small>{day}</small></span>{gmarks(gid)}<span class="gl-row__s"><span class="gl-ps">{projects_of(gid)}</span>{slack}</span></a></li>'
 
 
 def goal_map():
@@ -71,7 +77,7 @@ GOALS_CSS = """
 .gl-rows > li:first-child .gl-row { padding-top: 4px; } .gl-rows > li:last-child .gl-row { padding-bottom: 4px; }
 .gl-row__n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 15px; line-height: 21px; }
 .gl-row__n small, .gl-row__s { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.gl-row__s { grid-column: 1 / -1; }
+.gl-row__s { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .gl-ps { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .gm { display: grid; grid-template-columns: minmax(0, 5fr) minmax(60px, 2fr) minmax(0, 4fr); }
 .gm__l, .gm__r { display: grid; gap: 10px; }
 .gm__r { grid-auto-rows: 1fr; }

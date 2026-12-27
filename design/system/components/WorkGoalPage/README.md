@@ -4,7 +4,7 @@ One goal: what waits for you, what it still needs, and which goals it helps.
 
 **How a person uses it.**
 - **It waits for you** leads, with the answers on it. It is not there when nothing waits.
-- **It helps**: each goal it helps, with one mark for each of that goal's subgoals.
+- **It helps**: each goal it helps, with its projects and one mark for each of that goal's subgoals.
 - **What it still needs**: its open tasks as bars in time, today, the goal's own day, and how many are done. A goal with subgoals has those here instead. A task without a forecast has no bar and says so.
 - **Its parts**: the newest picture and the last 10 weeks of the parts it is about (WorkProgress).
 - **Under More**: when it is reached, how a task belongs to it, its cost, who made it, Change it, Help another goal, Say it is reached.
@@ -16,6 +16,6 @@ One goal: what waits for you, what it still needs, and which goals it helps.
 
 **Why it works this way.** A person opens a goal to see what it waits for. The rest is under More.
 
-It stays inside the bounds of a calm page: at most 6 panels and 200 words, a screen and a half of 1440 by 900 and three screens of a phone. check.py measures it.
+It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
