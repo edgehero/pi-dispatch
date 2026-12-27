@@ -2990,7 +2990,7 @@ export async function startWorker(
 				let token;
 				try { token = await mergeAuth.mintToken({ kind: "github", repo, permissions: { contents: "write", pull_requests: "write", administration: "read", metadata: "read" } }); }
 				catch (error) { if (error?.piDispatchConfig === true) return null; throw error; }
-				return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request };
+				return { request: new Octokit({ auth: token, ...octokitLogOptions(log) }).request, self: mergeAuth.selfId };
 			},
 			merge: mergeGrantedPullRequest,
 		}),

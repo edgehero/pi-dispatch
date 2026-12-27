@@ -8,7 +8,7 @@
  *                     issueAuthorCanWrite, pullRequestStateOf, branchTipOf, readChangeSet, each in GitHub's shape.
  *   readiness(...)    `{ word, requiredChecks }`: whether the default branch holds what merging there stands on, as one
  *                     word (`ready`, a forge's own not-ready word, or `unknown`), and the checks it names.
- *   mergeAccess(repo) the merge identity's `{ request }` for one repository, or null where it cannot merge.
+ *   mergeAccess(repo) the merge identity's `{ request, self }` for one repository, `self` its own user id, or null where it cannot merge.
  *   merge(...)        the forge's ONE merging file's function (the `no automatic merge` scan exempts that file alone, and
  *                     only start.mjs imports it, to hand it in here).
  *   selfId()          the jobs' identity on that forge, which opened the pull request.
@@ -27,7 +27,7 @@ import { strictestRequirements } from "./merge-gate-reads.mjs";
 
 /**
  * The merge identity of a forge where it is a second account with a token of its own (Forgejo's, GitLab's): a function that
- * answers its `{ request }`, or null while its account cannot be read, is the jobs' own, or cannot be told from it. The account
+ * answers its `{ request, self }`, or null while its account cannot be read, is the jobs' own, or cannot be told from it. The account
  * is read once (`GET /user`) and kept once it answered. `jobsId()` is the jobs' account's id, read at each call.
  */
 export function secondAccount({ forge, request, jobsId, log = () => {} }) {
@@ -38,7 +38,7 @@ export function secondAccount({ forge, request, jobsId, log = () => {} }) {
 			catch (error) { log("merge_identity_unread", { forge, status: error?.status ?? null }); }
 		}
 		const jobs = jobsId() ?? null;
-		return self === null || jobs === null || self === jobs ? null : { request };
+		return self === null || jobs === null || self === jobs ? null : { request, self };
 	};
 }
 

@@ -10031,7 +10031,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (`REQ-BRANCH-PROTECTION-PRECONDITION`'s #834 clause, else `branch-not-ready`). Every condition held, the worker reads
   the pull request again (open, not a draft, at the judged head, the switch off), approves that commit, and merges with
   `sha` set to it and the grant's method; GitHub's refusal is `merge-refused` and a moved head `head-moved`, and an
-  approval the merge did not follow is dismissed at once. A merged run is never judged again and reads no person's
+  approval the merge did not follow is dismissed at once. **AMENDED 2026-12-27 (#1665):** an answer that never came (a timeout, a dropped
+  connection, a 408 or a 5xx) shall not count as a no. After a merge the worker shall read the pull request, and one merged at the judged head and
+  into the judged branch is merged; after an approval it shall look for its own and dismiss it, never a person's. It shall ask for neither twice
+  (acceptance: `worker/test/merge-gate-github.test.mjs` and `worker/test/merge-gate-forgejo.test.mjs`, the tests under "issue #1665"). A merged run is never judged again and reads no person's
   verdict back. In merge mode every check reported on the head counts, required or not, and a branch requiring a code
   owner's review is not ready.
 - **Review**: Optional per grant (`review: { flow, maxCostUsd? }`). It runs once per head, only after every condition
@@ -18129,3 +18132,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1654, #1639) | **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a commit that only brought the default branch in needs no new review, now on git 2.38 and 2.39 too. **`REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked**: a sign-in that is too short is refused as before, and one that is valid no longer is because the host was slow. |
 | 2026-12-27 (#1634, a frozen job and what it left running) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: a few signs of life are not activity, and a run that takes no step for an hour is said. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED** on GitLab in merge mode, with the merge identity `GITLAB_MERGE_TOKEN`. **`REQ-FOLLOW-UPS` AMENDED**: sent on GitLab, and PARTIAL for Azure DevOps alone (#1660). **`REQ-RUN-OUTCOMES` UNCHANGED, checked**: a GitLab run is still not followed after its merge (#1661). |
+| 2026-12-27 (#1665, a merge whose answer got lost) | **`REQ-DELEGATED-MERGE` AMENDED**, its merge mode: an answer that never came is not a no; the pull request and the reviews are read, and neither the merge nor the approval is asked for twice. |

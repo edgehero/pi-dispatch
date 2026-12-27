@@ -28,6 +28,7 @@
  * says whether that worked. THE ONE GAP: GitLab's merge names the commit and not the branch it goes into, so a target changed between
  * the last read and the merge is not refused. It never throws, and each call has its own deadline.
  */
+import { saidNo } from "./merge-gate-answers.mjs";
 import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
@@ -129,9 +130,6 @@ export async function mergeGrantedGitLabMergeRequest({ request, repo, number, he
 		}
 	}
 }
-
-/** Whether GitLab clearly said no: an answer that never came, or one of its own faults, says nothing of what it did. */
-const saidNo = (error) => error?.status >= 400 && error.status < 500 && error.status !== 408;
 
 /** The commit the default branch stands at after the merge: a merge commit, else the squashed one, else (a fast-forward) the head. */
 const mergeCommitOf = (data) => [data.merge_commit_sha, data.squash_commit_sha, data.sha].find((sha) => SHA.test(sha ?? "")) ?? null;

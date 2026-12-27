@@ -9386,6 +9386,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     person's own or that could not be read, the files' counts and floor word, the branch's word, and in merge mode `identity`
     (`held` or `missing`), `merge` (`attempted` on a waiting decision written right before GitHub is asked, then
     `merged` or the merge's reason word) and, after a failed merge, `approval` (`dismissed`, `standing` or `none`)).
+    **AMENDED 2026-12-27 (#1665)**: on GitHub and Forgejo `none` is written only where the forge said no to the approval, or its whole list of
+    reviews does not hold it. Where that could not be read it is `standing`.
     The record script never replaces a `merged` decision (it answers 0), so a later look keeps it; a look that finds a
     waiting `attempted` decision reads the pull request's state instead of asking GitHub again, and later `agreement: { person, at }`, `person` `merged`, `closed`, `open` or
     `moved` (merged at another head than the one judged, no verdict on this decision).
@@ -26088,3 +26090,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-27 (#1654, a review paid again on an older git) | **`INT-MERGE-GATE-STATE` AMENDED**: how `sameChange` asks git, from 2.38 on, and the log lines `merge_review_git_old` and `merge_review_same_change_unread`. Nothing stored changes. |
 | 2026-12-27 (#1634, a frozen job and what it left running) | **NEW `INT-RUN-NO-STEP-KEY`**. **`INT-JOB-ACTIVITY-FILE` AMENDED**: `by`, additive. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: when CPU and network traffic restart the idle limit, and `sinceRestartS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.keptAliveBy`, additive. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a GitLab grant may be in `merge` mode, no GitLab grant in it takes `method: "rebase"`, and `run.followUp` acts on GitLab. No version moves: an earlier loader refuses the mode by name. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's reads as measured, the branch's own `protected`, and what its merging file calls. **`INT-WORK-RECORD` AMENDED**, NEW bullet "GitLab's reads", measured. **`INT-ENV-REGISTRY` AMENDED**: `GITLAB_MERGE_TOKEN` is a widening key. |
+| 2026-12-27 (#1665, a merge whose answer got lost) | **`INT-MERGE-GATE-STATE` AMENDED**: when `approval` is `none` and when `standing` after an approval without an answer. No field and no version changes. |

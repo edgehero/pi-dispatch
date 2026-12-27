@@ -142,7 +142,7 @@ test("merge mode on the console: the merged outcome, the identity and the merge 
 
 test("merge mode on the console: what became of an approval, a merge being read back, and a branch requiring code owners", () => {
 	const row = (facts, label) => mergeGateRows({ facts }).find(([l]) => l === label);
-	assert.deepEqual(row({ approval: "standing", merge: "merge-refused" }, "The merge identity's approval"), ["The merge identity's approval", "Its approval is still standing: dismiss it by hand", false]);
+	assert.deepEqual(row({ approval: "standing", merge: "merge-refused" }, "The merge identity's approval"), ["The merge identity's approval", "Its approval may still be standing: look on the pull request, and dismiss it by hand", false]);
 	assert.equal(row({ approval: "dismissed", merge: "merge-refused" }, "The merge identity's approval")[2], true);
 	assert.equal(row({ merge: "attempted" }, "The forge merged it")[1], "Asked of the forge; the gate reads its answer");
 	assert.equal(MERGE_GATE_FACT_WORDS.branch["code-owners"], "Requires a code owner's review, which the merge identity cannot give");

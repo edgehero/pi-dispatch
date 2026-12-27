@@ -74,6 +74,7 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.match(start, /if \(config\.mergeIdentity === null \|\| config\.github\?\.source !== "app"\) return null;/, "a person's token opened the pull request: no merge");
 	assert.match(start, /mergeAuth\.mintToken\(\{ kind: "github", repo, permissions: \{ contents: "write", pull_requests: "write", administration: "read", metadata: "read" \} \}\)/);
+	assert.match(start, /return \{ request: new Octokit\(\{ auth: token, \.\.\.octokitLogOptions\(log\) \}\)\.request, self: mergeAuth\.selfId \};/, "an approval without an answer is looked for by this id (issue #1665)");
 	assert.match(start, /catch \(error\) \{ if \(error\?\.piDispatchConfig === true\) return null; throw error; \}/, "an App not installed there is no access; anything else retries the step");
 	assert.match(start, /\n\t+merge: mergeGrantedPullRequest,\n/);
 	assert.match(start, /const gateForges = \{\n\t+github: githubGateAdapter\(\{/, "GitHub's adapter carries the one merging file (issue #1231)");

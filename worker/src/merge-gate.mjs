@@ -577,7 +577,7 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			const read = async (ask) => { try { return await ask(); } catch (error) { lateFault = error; return null; } };
 			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null || (mainCheck !== null && ((lateMain = await read(mainHolds)) !== null || lateFault !== null))
 				|| (inSet(subject) && (lateSet = (await read(() => workSets.still(partOfSubject(subject, { pullRequest: pr.number, head })))) !== true));
-			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, base: defaultBranch, method: grant.method ?? null, stopped: holds });
+			const merged = await f.merge({ request: access.request, self: access.self ?? null, repo: subject.repo, number: pr.number, head, base: defaultBranch, method: grant.method ?? null, stopped: holds });
 			if (merged?.merged === true) {
 				facts.merge = "merged";
 				return finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts, reason: null, merged: true, mergeCommit: merged.mergeCommit });
