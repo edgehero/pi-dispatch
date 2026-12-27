@@ -40,7 +40,7 @@ const MINUTE = 60_000;
  *            single parent does not tell a squash from a rebase, so `one-parent` is not listed.
  *
  * A revert that IS found counts for every shape: the match is a full commit id. A forge with an empty list gets no look after a
- * merge at all: GitLab and Azure DevOps wait for their labs (#1250, #1253).
+ * merge at all: GitLab and Azure DevOps wait for their labs (#1661, #1253).
  */
 export const OUTCOME_AFTER_MEASURED = Object.freeze({ github: Object.freeze(["one-parent", "merge-commit"]), forgejo: Object.freeze(["merge-commit", "fast-forward"]), gitlab: Object.freeze([]), azure: Object.freeze([]) });
 export const afterMeasured = (kind) => (Object.hasOwn(OUTCOME_AFTER_MEASURED, kind) ? OUTCOME_AFTER_MEASURED[kind].length > 0 : false);

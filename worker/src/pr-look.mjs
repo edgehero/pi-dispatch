@@ -86,7 +86,7 @@ export function mergeableSettled({ seen = null, head, tip, at }) {
 }
 
 /** The unit a forge's checks are counted in. */
-const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "pipeline", azure: "policy" });
+const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "check", azure: "policy" });
 
 /**
  * One look at `record`'s item: `{ facts, join, rate, title, openedBy, labels }`. `facts` is what `applyLookFacts` writes; `join` the pull

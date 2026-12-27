@@ -274,3 +274,202 @@ function admits(entries, level, userId) {
 
 /** The change set, read with the host's own git from the GitLab clone URL (`remoteUrl`), as on GitHub. */
 export const readChangeSet = (args) => readGitChangeSet(args);
+
+/*
+ * Issue #1443, the work look's reads (pr-look.mjs, INT-WORK-RECORD) in the shape merge-gate-reads.mjs gives for GitHub. Measured
+ * on GitLab CE 19.6.2 on 2026-12-27 (worker/test/fixtures/work-lab/gitlab.json) with a Developer's token. Every read is whole: the
+ * request keeps no header. A 403 or 404 is null, never passed.
+ */
+const timeOf = (text) => (typeof text === "string" && Number.isFinite(Date.parse(text)) ? Date.parse(text) : null);
+const idOf = (user) => (Number.isSafeInteger(user?.id) ? user.id : null);
+const isDraft = (mr) => mr.draft === true || mr.work_in_progress === true;
+const stateOf = (mr) => (mr.state === "opened" || mr.state === "locked" ? "open" : mr.state === "merged" ? "merged" : mr.state === "closed" ? "closed" : null);
+/** The commit a merged merge request left on its target: a merge commit, else the squashed one, else (measured: a fast-forward names neither) its own head. */
+const mergeCommitOf = (mr) => (mr?.state === "merged" ? [mr.merge_commit_sha, mr.squash_commit_sha, mr.sha].find((sha) => SHA.test(sha ?? "")) ?? null : null);
+/** When it was opened and merged and the commit that merged it, in GitHub's read's shape. `changes_count` is a string, and `1000+` past what GitLab counts. */
+const lifeOf = (mr) => ({ openedAt: timeOf(mr.created_at), mergedAt: mr.state === "merged" ? timeOf(mr.merged_at) : null, mergeCommit: mergeCommitOf(mr), changedFiles: /^[0-9]{1,6}$/.test(mr.changes_count ?? "") ? Number(mr.changes_count) : null });
+
+/**
+ * The newest merge request whose source is `branch` in the project itself, open first, else one that ended, in GitHub's read's
+ * shape. A fork's stands in the same list under the same branch name and is told by its `source_project_id` (measured).
+ * `{ ambiguous: true }` where that list did not say: more than are read, or two open ones on the branch.
+ */
+export async function findWorkPullRequest({ request, repo, branch, unread = null }) {
+	let list;
+	try {
+		list = await allPages(request, `${projectPath(repo)}/merge_requests`, `state=all&source_branch=${encodeURIComponent(branch)}`);
+	} catch (error) {
+		if (unreadable(error)) return unread;
+		throw error;
+	}
+	if (!Array.isArray(list)) return { ambiguous: true };
+	const own = list.filter((mr) => mr?.source_branch === branch && Number.isSafeInteger(mr.source_project_id) && mr.source_project_id === mr.target_project_id && Number.isSafeInteger(mr.iid) && SHA.test(mr.sha ?? "") && stateOf(mr) !== null);
+	const open = own.filter((mr) => stateOf(mr) === "open");
+	if (open.length > 1) return { ambiguous: true };
+	const mr = open[0] ?? own.sort((a, b) => b.iid - a.iid)[0];
+	if (mr === undefined) return null;
+	return { number: mr.iid, state: stateOf(mr), draft: isDraft(mr), head: mr.sha, base: mr.target_branch ?? null, authorId: idOf(mr.author), ...lifeOf(mr) };
+}
+
+/**
+ * One merge request as the look keeps it, in GitHub's read's shape. `mergeable` is `conflict` only where GitLab says both that it
+ * cannot be merged and that it has conflicts: measured, 65 ms after main moved its `merge_status` was already `unchecked` or
+ * `cannot_be_merged_recheck`, which is `unknown` here, and it settled within a second of being read. Failing pipelines and open
+ * threads leave `merge_status` at `can_be_merged`. `headRepo` names a fork by its project's id, never null: null means nobody said.
+ */
+export async function lookPullRequestOf({ request, repo, number }) {
+	let mr;
+	try {
+		mr = await request("GET", `${projectPath(repo)}/merge_requests/${number}`);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const state = mr === null ? null : stateOf(mr);
+	if (state === null || !Number.isSafeInteger(mr.iid) || !SHA.test(mr.sha ?? "")) return null;
+	const mergeable = state !== "open" ? null : mr.merge_status === "can_be_merged" ? "clean" : mr.merge_status === "cannot_be_merged" && mr.has_conflicts === true ? "conflict" : "unknown";
+	const own = Number.isSafeInteger(mr.source_project_id) && mr.source_project_id === mr.target_project_id;
+	return { etag: null, number: mr.iid, state, draft: isDraft(mr), head: mr.sha, branch: typeof mr.source_branch === "string" ? mr.source_branch : null, base: mr.target_branch ?? null, authorId: idOf(mr.author), headRepo: own ? String(repo).toLowerCase() : `project ${mr.source_project_id ?? "unknown"}`, mergeable, closedAt: state === "open" ? null : timeOf(mr.merged_at) ?? timeOf(mr.closed_at), title: typeof mr.title === "string" ? mr.title : null, openedBy: workLoginOf(mr.author?.username), labels: workLabelsOf(mr.labels), ...lifeOf(mr) };
+}
+
+/**
+ * The merge request's review word, `reviewWordOf`'s rule over GitLab's two lists: who approved it (`approvals`, kept over a push on
+ * the Free tier, and gone once taken back), and the reviewers asked for, whose `state` is `requested_changes` where they asked for
+ * some. A reviewer who approves after that reads `approved` in both (measured).
+ */
+export async function reviewStateOf({ request, repo, number, exclude = [] }) {
+	const mr = `${projectPath(repo)}/merge_requests/${number}`;
+	try {
+		const approvals = await request("GET", `${mr}/approvals`);
+		const reviewers = await request("GET", `${mr}/reviewers`);
+		if (!Array.isArray(approvals?.approved_by) || !Array.isArray(reviewers)) return null;
+		const said = [...approvals.approved_by.map((a) => ({ by: idOf(a?.user), state: "APPROVED" })), ...reviewers.filter((r) => r?.state === "requested_changes").map((r) => ({ by: idOf(r.user), state: "CHANGES_REQUESTED" }))];
+		return { etag: null, review: reviewWordOf(said, exclude) };
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
+/**
+ * Why a job failed, as a conclusion follow-up.mjs knows: its own script, and its own time limit. Every other reason GitLab has (no
+ * runner, a runner that broke, a quota, a dependency's artifact gone) says nothing is wrong with the change, and stays the word it is.
+ */
+const FAILURE_WORD = Object.freeze({ script_failure: "failure", job_execution_timeout: "timed_out" });
+/** What a job or an outside status says, as a commit status' word, or null for one that says nothing: skipped after a failure, or a manual job nobody has to run. */
+function jobWordOf(job, failed) {
+	switch (job?.status) {
+		case "success": return "success";
+		case "failed": return job.allow_failure === true ? "success" : failed(job);
+		case "canceled": return job.allow_failure === true ? null : "cancelled";
+		case "skipped": return null;
+		case "manual": return job.allow_failure === true ? null : "pending";
+		default: return "pending";
+	}
+}
+
+/**
+ * The head's checks with their counts and the failed ones, GitHub's tally over GitLab's jobs. The pipelines counted are the newest of
+ * each ref and source: a pipeline somebody ran again replaces the one before it. A CHECK IS A JOB, NAMED BY ITS STAGE AND NAME
+ * (`test / unit`), which is the same from pipeline to pipeline; a pipeline's own number never is, and "never the same failures twice"
+ * compares names. What the commit's statuses hold beside those jobs is an outside CI's, or a job that starts another pipeline: by its
+ * name alone, since GitLab gives neither a stage there.
+ *
+ * A pipeline none of whose jobs says why it ended as it did is said as one check, `pipeline`. A failed one with no job at all is a CI
+ * file GitLab could not read (measured: no job, and `yaml_errors` null), and its own check of the file at that commit has the reason in
+ * words: `startup_failure`, GitHub's word for a workflow that did not start. Anything else is `unknown`, a person's.
+ */
+export async function checkCountsOf({ request, repo, sha }) {
+	const unread = { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [] };
+	const project = projectPath(repo);
+	const statuses = [];
+	try {
+		const list = await allPages(request, `${project}/pipelines`, `sha=${encodeURIComponent(sha)}`);
+		if (!Array.isArray(list)) return { ...unread, tooMany: true };
+		const newest = new Map();
+		for (const p of list) {
+			if (!Number.isSafeInteger(p?.id)) return unread;
+			const of = `${p.source} ${p.ref}`;
+			if (!(newest.get(of)?.id > p.id)) newest.set(of, p);
+		}
+		const said = newest.size === 0 ? [] : await allPages(request, `${project}/repository/commits/${encodeURIComponent(sha)}/statuses`);
+		if (!Array.isArray(said)) return { ...unread, tooMany: true };
+		for (const p of newest.values()) {
+			const jobs = await allPages(request, `${project}/pipelines/${p.id}/jobs`);
+			if (!Array.isArray(jobs)) return { ...unread, tooMany: true };
+			const known = new Set(jobs.map((j) => j?.id));
+			const own = [
+				...jobs.map((j) => ({ context: `${j?.stage} / ${j?.name}`, state: jobWordOf(j, (job) => FAILURE_WORD[job.failure_reason] ?? job.failure_reason ?? "unknown"), target_url: j?.web_url ?? null, description: null })),
+				...said.filter((s) => s?.pipeline_id === p.id && !known.has(s.id)).map((s) => ({ context: String(s.name), state: jobWordOf(s, () => "failure"), target_url: s.target_url ?? p.web_url ?? null, description: s.description ?? null })),
+			].filter((s) => s.state !== null);
+			const word = Object.hasOwn(PIPELINE_STATE, p.status ?? "") ? PIPELINE_STATE[p.status] : "failed";
+			const explained = word === "passed" ? own.length > 0 : own.some((s) => (word === "pending" ? s.state === "pending" : s.state !== "pending" && s.state !== "success"));
+			if (!explained) own.push({ context: "pipeline", target_url: p.web_url ?? null, ...(await pipelineItself(p, word, jobs.length === 0 && own.length === 0)) });
+			statuses.push(...own);
+		}
+	} catch (error) {
+		if (unreadable(error)) return unread;
+		throw error;
+	}
+	const tally = tallyChecks(null, { statuses });
+	// The push's pipeline and the merge request's run the same jobs at the same head: a job that failed alike in both is told once, by the newest.
+	const told = new Set();
+	const failing = tally.failing.filter((c) => { const as = JSON.stringify([c.name, c.conclusion]); return !told.has(as) && told.add(as); });
+	return { etags: {}, ...tally, failing };
+
+	async function pipelineItself(p, word, empty) {
+		if (word !== "failed") return { state: word === "passed" ? "success" : "pending", description: null };
+		if (p.status !== "failed") return { state: p.status === "canceled" ? "cancelled" : p.status === "skipped" ? "skipped" : "unknown", description: null };
+		if (!empty) return { state: "unknown", description: null };
+		const file = await request("GET", `${project}/ci/lint?content_ref=${encodeURIComponent(sha)}`);
+		const errors = file?.valid === false && Array.isArray(file.errors) ? file.errors.filter((e) => typeof e === "string") : [];
+		return errors.length > 0 ? { state: "startup_failure", description: errors.join("\n") } : { state: "unknown", description: null };
+	}
+}
+
+/** An issue's open or closed state, in GitHub's read's shape. GitLab keeps no reason for a close, so `closedAs` says `closed`. */
+export async function itemStateOf({ request, repo, number }) {
+	let issue;
+	try {
+		issue = await request("GET", `${projectPath(repo)}/issues/${number}`);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+	const state = issue?.state === "closed" ? "closed" : issue?.state === "opened" ? "open" : null;
+	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, closedAs: state === "closed" ? "closed" : null, labels: workLabelsOf(issue.labels), title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.author?.username) };
+}
+
+/** The id of the account that opened an issue, or null where GitLab did not say. */
+export async function issueAuthorIdOf({ request, repo, number }) {
+	try {
+		return idOf((await request("GET", `${projectPath(repo)}/issues/${number}`))?.author);
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
+/** How many pages of the project's pushes are read for the last one to a branch; past them it is not known. */
+export const GITLAB_PUSH_PAGES = 4;
+
+/**
+ * Who pushed the commit `head` to `branch`: the account's id, or null when that is not known. From the project's push events, newest
+ * first, forced pushes included; the newest one on the branch must have left it at `head`. Measured: it is there within about half a
+ * second of the push. One push that moves more than a few branches at once is filed under no branch, and is then not known.
+ */
+export async function pushedByOf({ request, repo, branch, head }) {
+	try {
+		for (let page = 1; page <= GITLAB_PUSH_PAGES; page += 1) {
+			const data = await request("GET", `${projectPath(repo)}/events?action=pushed&per_page=${PAGE}&page=${page}`);
+			if (!Array.isArray(data) || data.length === 0) return null;
+			const last = data.find((e) => e?.push_data?.ref_type === "branch" && e.push_data.ref === branch);
+			if (last === undefined) continue;
+			return last.push_data.commit_to === head && Number.isSafeInteger(last.author_id) ? last.author_id : null;
+		}
+		return null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}

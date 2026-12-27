@@ -33,7 +33,7 @@ import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
 import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, jobItemRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers, makeWorkReader } from "./roadmap-drive.mjs";
 import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
 import { makeRoadmapLists } from "./roadmap-lists.mjs";
-import { makeDriveStarter } from "./roadmap-drive-start.mjs";
+import { makeDriveStarter, withProjectId } from "./roadmap-drive-start.mjs";
 import { MANUAL_JOB_PREFIX, SCHEDULER_JOB_PREFIX, cronRunOf, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
@@ -3116,10 +3116,10 @@ export async function startWorker(
 	// that knows the bar, so that what is written later has to meet it; a look tries again where this could not.
 	void mergeGate.adoptBar().catch((error) => log("merge_bar_unread", { code: error?.code ?? error?.name ?? "error" }));
 	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials
-	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub
-	// and Forgejo were measured (the work reads in merge-gate-reads.mjs and merge-gate-forgejo-reads.mjs); every other forge
-	// answers review and mergeability `unknown` until its lab (limitedWorkReads).
-	const WORK_READS = { github: mergeGateReads, forgejo: forgejoWorkReads };
+	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub,
+	// Forgejo and GitLab were measured (the work reads in merge-gate-reads.mjs, merge-gate-forgejo-reads.mjs and
+	// merge-gate-gitlab-reads.mjs); Azure DevOps answers review and mergeability `unknown` until its lab (limitedWorkReads).
+	const WORK_READS = { github: mergeGateReads, forgejo: forgejoWorkReads, gitlab: gitlabWorkReads };
 	const workForges = Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => {
 		const read = WORK_READS[kind] ?? limitedWorkReads(adapter.read);
 		// Issue #1571: a commit this worker made for a person, with the merge identity, is no push of somebody else's: the task's
@@ -3129,6 +3129,9 @@ export async function startWorker(
 	}));
 	// Issue #1309 part 3: a job's own pull request that goes red or stops merging goes back to that job (follow-up-start.mjs).
 	// It is handed the look's reads, the author check and the queue, and nothing that merges.
+	// Issue #1443: an item's record names its project by path, and GitLab's reader, comments and jobs by number.
+	const numbered = withProjectId((path) => gitlabProjectIdOf(path));
+	const commentOn = async (item, text) => comment(await numbered(item), text);
 	followUps = makeFollowUpsFn({
 		store: workStore, now, log,
 		// As the file has them, on or off (issue #1359): a follow-up goes on with a run its automation started before.
@@ -3143,7 +3146,7 @@ export async function startWorker(
 			const can = await gateForges[kind].read.issueAuthorCanWrite(args);
 			return can === null && kind === "forgejo" ? forgejoWorkReads.issueAuthorCanWrite({ ...args, admin: args.request }) : can;
 		},
-		readItem: (item) => readItemNow(item),
+		readItem: async (item) => readItemNow(await numbered(item)),
 		asked: makeItemAsked(waitStores),
 		busy: makeItemBusy({ queues: everyJobQueue }),
 		queuePaused: ownQueuePaused,
@@ -3154,12 +3157,12 @@ export async function startWorker(
 		},
 		// The queue on its claim, and no semantic window: a follow-up neither swallows a person's later request nor is swallowed by
 		// an earlier one. Its id, made from its claim, is the guard against a second.
-		enqueue: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
-		comment: (item, text) => comment(item, text),
+		enqueue: async (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, await numbered(fields, kind)),
+		comment: commentOn,
 	});
 	// Issue #1568: how a person ended the task first, what is left of it on the forge, and then whether anything goes back.
 	taskEnds = makeTaskEnds({
-		store: workStore, left: (seen) => foundIssues.left(seen), openTests: (item, pr) => personTests.openOn(item, pr), comment: (item, text) => comment(item, text), now, log,
+		store: workStore, left: (seen) => foundIssues.left(seen), openTests: (item, pr) => personTests.openOn(item, pr), comment: commentOn, now, log,
 		busy: makeItemBusy({ queues: everyJobQueue }),
 		close: async ({ kind, repo, ...both }) => {
 			if (!Object.hasOwn(ITEM_CLOSERS, kind)) throw Object.assign(new Error("no closer for this forge"), { notSent: true });

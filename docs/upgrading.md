@@ -442,7 +442,10 @@ thing has a part of its own under it.
 
 ### What to do, in this order
 
-**First look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
+**On GitLab, first decide about paid jobs.** Follow-ups start there by themselves after this upgrade, also for merge requests that are
+red already ([how to turn them off first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
+
+**Then look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
 19 in [Before you start](#before-you-start), of which two stop the worker and the receiver from starting. And whether you keep hosts out of
 everyone's list by a rule of your own, since [the lists](egress.md#allow-and-block-a-host) can do that now. Then back up.
 
@@ -485,6 +488,7 @@ Fleet > Upgrade cannot do this upgrade: it comes with it.
 
 You set nothing for these, and each can be switched off or needs no switch:
 
+- **On GitLab a red merge request goes back to its job**, up to 3 more paid jobs each ([below](#follow-ups-on-gitlab-start-paid-jobs-1443)).
 - **A machine cleans up its own disk** and takes no new job when it is nearly full ([below](#a-machine-keeps-its-own-disk-free)). `PI_DISK_LOW_PERCENT=0` and
   `PI_DISK_CRITICAL_PERCENT=0` switch it off.
 - **Each GitHub and Forgejo run is followed** to its pull request, its checks and its merge, by reading alone. `PI_OUTCOMES=0` switches it off.
@@ -997,6 +1001,20 @@ package of the same release in the deployment's folder, as every setup action do
 - **Read its log on** another machine works for an [always-on automation](residents.md) that moved there. Before, it was always refused.
   Only the console is needed.
 - **A run no automation started**, such as a task on a folder, no longer says that its trigger keeps no session. Only the console is needed.
+
+### Follow-ups on GitLab start paid jobs (#1443)
+
+**After this upgrade up to 3 more paid jobs may start by themselves for each merge request your GitLab jobs open.** Until now they were
+only recorded there. Every GitLab label trigger with `"resume": true` that does not say otherwise now sends
+[follow-ups](follow-ups.md), as on GitHub and Forgejo: when a merge request its job opened goes red, or no longer merges into the default
+branch, the work goes back to that job. Each is a job like any other, within the per-job cap and every budget and limit.
+
+- **Merge requests that are red already count too.** One that is open, that no one else pushed to, and whose run ended on 5.7.0 or later can
+  go back in the first minutes after the worker starts. On its page such a task reads that it *would* go back.
+- **To turn them off before you upgrade the first worker**, write `"followUp": { "mode": "off" }` in a trigger's `run`, or `"shadow"` to go on
+  recording. For a whole project, `"followUps": false` in projects.json, or the switch in its Settings. A worker of 5.7.0 or later reads both.
+- **What a failed check is there**: [where they act](follow-ups.md#where-they-act).
+- **Going back**: a worker of 5.8.1 records again and sends nothing. A follow-up that waits in line then ends without running.
 
 ### Merging on GitLab (#1250)
 

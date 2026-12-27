@@ -313,6 +313,12 @@ A [merge grant](merge-grant.md) works on a GitLab cron, label or issue trigger. 
 would merge each run's merge request, and a person merges. In merge mode the worker merges it itself, with a second GitLab
 account of its own, `GITLAB_MERGE_TOKEN` (issue #1250). See [merge-grant.md, On GitLab](merge-grant.md#on-gitlab).
 
+## Follow-ups
+
+When a merge request a job opened goes red, or no longer merges into the default branch, the work goes back to that job
+(issue #1443), up to 3 more paid jobs each. The jobs' token reads all of it. See
+[follow-ups](follow-ups.md#where-they-act) for what counts as a failed check on GitLab and how to turn them off.
+
 ## What is not supported
 
 - **Group-level webhooks.** Untested, and nothing refuses one: verification reads only the delivery's

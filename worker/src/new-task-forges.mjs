@@ -105,12 +105,21 @@ function forgejoCloser({ request }) {
 	};
 }
 
+/** GitLab closes either by an event, and keeps no reason. */
+function gitlabCloser({ request }) {
+	return async (repo, { number, pullRequest }) => {
+		const project = `/projects/${encodeURIComponent(repo)}`;
+		await request("PUT", `${project}/merge_requests/${pullRequest}`, { state_event: "close" });
+		await request("PUT", `${project}/issues/${number}`, { state_event: "close" });
+	};
+}
+
 /**
  * What closes a task (issue #1568, task-end.mjs): `(request) => close(repo, { number, pullRequest })`, the pull request first, so that a
  * refusal of the second leaves an issue anyone still sees. The forges whose follow-ups are sent, since only their tasks are asked how
  * they end. Closing what is closed changes nothing. Written from the documented REST APIs; no lab here has closed one.
  */
-export const ITEM_CLOSERS = Object.freeze({ github: githubCloser, forgejo: forgejoCloser });
+export const ITEM_CLOSERS = Object.freeze({ github: githubCloser, forgejo: forgejoCloser, gitlab: gitlabCloser });
 /** What the GitHub App's token must hold for it: the jobs' own permissions, less every other. */
 export const CLOSE_GITHUB_PERMISSIONS = Object.freeze({ issues: "write", pull_requests: "write", metadata: "read" });
 
@@ -168,7 +177,7 @@ function forgejoLinker({ request }) {
 
 /**
  * Each forge's "blocked by" link (issue #1310): `(request) => link(repo, number, blocker)`, `blocker` the issue that blocks it,
- * `{ repo, number, id? }` on the same forge. GitLab and Azure DevOps have none here: their links are not measured yet (#1250,
+ * `{ repo, number, id? }` on the same forge. GitLab and Azure DevOps have none here: their links are not measured yet (#1661,
  * #1253), so what a task needs stands in its text there, as it does between two forges.
  */
 export const ITEM_LINKERS = Object.freeze({ github: githubLinker, forgejo: forgejoLinker });

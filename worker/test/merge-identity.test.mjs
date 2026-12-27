@@ -81,6 +81,7 @@ test("start hands the gate merge access only with an identity and App jobs, a to
 	// Issue #1309: the work look reads with the same credentials and is handed the reads and the identity alone, never
 	// an adapter that holds `merge`.
 	assert.match(start, /const read = WORK_READS\[kind\] \?\? limitedWorkReads\(adapter\.read\);/);
+	assert.match(start, /const WORK_READS = \{ github: mergeGateReads, forgejo: forgejoWorkReads, gitlab: gitlabWorkReads \};/, "the forges whose looks were measured read whole");
 	assert.match(start, /return \[kind, \{ kind, reads: adapter\.reads, selfId: adapter\.selfId, read: \{ \.\.\.read, pushedByOf \} \}\];/);
 	// Issue #1571: what puts a person's approved change on a branch holds the merge identity's token for a push, and nothing that merges or approves.
 	const changes = start.slice(start.indexOf("const changeForges = "), start.indexOf("const protectedChanges = "));

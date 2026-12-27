@@ -3374,8 +3374,7 @@ this attempt (a recovery's page marks the run it continues). Amounts are written
 Under them, when the task was last looked at, or what stands instead: not looked at yet, could not be read (its forge
 refused the last read), not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing
 moved on it for 7 days); each says what brings it back. Review and
-merging read "not read on this forge" where the forge's reads were not measured yet (GitLab, Forgejo and Azure DevOps
-for now).
+merging read "not read on this forge" where the forge's reads were not measured yet (Azure DevOps for now).
 
 A viewer sees the panel as an operator does: the record the console reads holds no check name and no text, and an agent
 token's copy of the page is rebuilt from its closed words and numbers. A cron run, a local run and a run whose item has
