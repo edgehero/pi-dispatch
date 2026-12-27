@@ -32,6 +32,8 @@ function extraUsage(value) {
  * Whether a provider's quota has the five-hour and seven-day account windows a usage read reports (issue #1397): a route
  * with a usage normalizer, or a provider the table does not hold, as before. Only for those does a window not yet read
  * stand as unknown; the Google AI Ultra plan reports none, and its one window is the monthly allowance a refusal writes.
+ * Once a limit of the account was measured, the reading itself says what is not known, and a limit it does not name is one the
+ * plan does not have (issue #1646).
  */
 const usageWindowsOf = provider => provider === null || subscriptionRoute(provider).quota.normalizer !== null;
 
@@ -45,7 +47,7 @@ function quotaOf(value, now, provider = null) {
     usedPercent: percent(row?.usedPercent), resetAt: instant(row?.resetAt),
     state: ["available", "exhausted"].includes(row?.state) ? row.state : "unknown",
   }));
-  if (usageWindowsOf(provider)) for (const window of ["five-hour", "seven-day"]) if (!windows.some(row => row.window === window && row.scope === "account")) windows.push({ id: null, window, scope: "account", usedPercent: null, resetAt: null, state: "unknown" });
+  if (usageWindowsOf(provider) && !windows.some(row => row.scope === "account" && row.usedPercent !== null)) for (const window of ["five-hour", "seven-day"]) if (!windows.some(row => row.window === window && row.scope === "account")) windows.push({ id: null, window, scope: "account", usedPercent: null, resetAt: null, state: "unknown" });
   return {
     observedAt, fresh, state: ["available", "exhausted"].includes(value?.state) ? value.state : "unknown",
     until: instant(value?.until), blockedUnknownReset: value?.blockedUnknownReset === true,

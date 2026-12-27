@@ -18,6 +18,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canAct, clockHtml, deploymentUnread, hostRowOf, upgradeButton, upgradeOfferOf } from "./common.mjs";
+import { fullestOf } from "./logins.mjs";
 import { authRowState } from "./subscription-auth.mjs";
 
 /** A button that opens its own form under it, one control (bundle.css `.wl-open`). */
@@ -128,8 +129,7 @@ function shortState(m, login) {
   if (login === undefined) return "its state is not known";
   if (login.state !== "connected") return login.state === "disconnected" ? "signed out" : login.state === "other-host" ? `kept on ${login.host}` : "needs a look on its card";
   if (login.quota.state === "exhausted") return login.quota.until === null ? "full, reset not known" : login.quota.until > m.now ? html`full until ${clockHtml(login.quota.until, m.now)}` : "signed in, and its limit has passed";
-  const five = login.quota.windows.find((w) => w.window === "five-hour" && w.scope === "account");
-  return five?.usedPercent == null ? "its use is not known" : `${five.usedPercent}% of its 5 hours`;
+  return fullestOf(login, m.now) ?? "its use is not known";
 }
 
 /** Every machine and provider with something to say of a list: two logins in its file, a list, or one login while others keep more. */

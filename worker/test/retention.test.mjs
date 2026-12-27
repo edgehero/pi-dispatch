@@ -211,6 +211,7 @@ const EXEMPT = [
 	{ file: "worker/src/watch-issue.mjs", line: /'PX',2678400000\)/, why: "a watch issue's activity mark: the 30-day watch duration ceiling (watch-contract.mjs) plus a day, not a job's retention" },
 	{ file: "worker/src/oauth-openai.mjs", line: /data\.expires_in > 31 \* 24 \* 3600/, why: "the longest token lifetime an OAuth answer may claim, a bound on the provider's response" },
 	{ file: "worker/src/community-auth-helper.mjs", line: /data\.expires_in > 31 \* 24 \* 3600/, why: "the same OAuth token lifetime bound, for a community adapter's answer" },
+	{ file: "worker/src/subscription-quota.mjs", line: /windowDurationMins >= 28 \* 1440 && value\.windowDurationMins <= 31 \* 1440/, why: "the length of a month, 28 to 31 days, by which a plan's monthly limit is known (#1646)" },
 ];
 
 function sourceFiles(dir) {
