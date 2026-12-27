@@ -19,7 +19,7 @@ test("the page says each machine's relay, whose forge tokens ran and how they en
   const said = wordsOf(await CREDENTIAL_PAGE_GOLDENS["settings-credentials.operator"]());
   for (const line of [
     /build3 answers, 5\.9\.0 counts; 12 of 50 jobs in a row agreed with pi's own count 1/, /mini1 answers, 5\.9\.0 counts, and keeps each job to its cap 2/, /mini2 does not answer, so jobs wait/, /mini4 not published: its worker is of an earlier release/,
-    /gh-8d14 .*acme\/web#517 with the job, which runs/, /gh-4c2e .*acme\/web#516 the GitHub App's, for this repository revoked with the job/, /acme\/infra#7 the machine's access token goes on: pi-dispatch cannot end it/,
+    /gh-8d14 .*acme\/web#517 with the job, which runs/, /gh-4c2e .*acme\/web#516 the GitHub App's, for this repository revoked with the job 14m ago/, /What it does Jobs using it/, /acme\/infra#7 the machine's access token goes on: pi-dispatch cannot end it 2h ago/,
     /2 revoked with their job/, /1 could not be revoked .*: each stopped working by itself within the hour/, /1 go on a token of the machine's own/, /12 calls through the model relay \$1\.01 in 2 runs\. Some came from another program in the job:/,
   ]) assert.match(said, line);
   assert.doesNotMatch(said, /PORTAL_TOKEN|undefined|null|\[object/);

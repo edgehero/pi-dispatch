@@ -16,7 +16,7 @@ import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { count, deploymentUnread, hostsUnread, mirrorUnread, plural, runLink, timeHtml, usdText } from "./common.mjs";
 import { automationNamed } from "./network-parts.mjs";
-import { hostHref, list, note, tableOf } from "./fleet-parts.mjs";
+import { WHAT_IT_IS, hostHref, list, note, tableOf } from "./fleet-parts.mjs";
 import { says } from "./machine-parts.mjs";
 
 const DAY_MS = 24 * 3_600_000;
@@ -63,7 +63,7 @@ export function credentialsRelay(view) {
     title: "Model keys stay on the machines",
     body: html`<p class="wf-say">${CREDENTIALS_WORDS.relay}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], [stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
       ? says("attention", ui.mark("fix"), CREDENTIALS_WORDS.unread)
-      : hosts.length === 0 ? note(CREDENTIALS_WORDS.noMachine) : tableOf("The model relay on each machine", [{ name: "State" }, "Machine", "Relay", "What it does", { label: "Jobs using it", num: true }], rows, { stack: true })}`,
+      : hosts.length === 0 ? note(CREDENTIALS_WORDS.noMachine) : tableOf("The model relay on each machine", [{ name: WHAT_IT_IS }, "Machine", "Relay", "What it does", { words: "Jobs using it", num: true }], rows)}`,
   });
 }
 
@@ -86,7 +86,7 @@ export function credentialsForge(view) {
   const running = list(view.data?.snapshot?.active).filter((j) => typeof j?.jobId === "string" && ["github", "gitlab", "forgejo", "azure"].includes(j.kind));
   const live = running.map((j) => [runLink(j.jobId), j.target ?? "", "", "with the job, which runs"]);
   const ended = (records ?? []).filter(({ held, r }) => held?.forge !== undefined && !running.some((j) => j.jobId === r.jobId))
-    .map(({ r, held, at }) => [runLink(r.jobId), r.target ?? "", forgeTokenOwnerText(held.forge), html`${forgeTokenEndText(held.forge, r.forgeTokenEnd)}${at > 0 ? html` <small class="muted">${timeHtml(new Date(at).toISOString(), view.now)}</small>` : null}`]);
+    .map(({ r, held, at }) => [runLink(r.jobId), r.target ?? "", forgeTokenOwnerText(held.forge), html`${forgeTokenEndText(held.forge, r.forgeTokenEnd)}${at > 0 ? html` <small class="muted">${timeHtml(at, view.now)}</small>` : null}`]);
   const rows = [...live, ...ended].slice(0, FORGE_ROWS);
   return wfCard({
     title: "Forge tokens",
