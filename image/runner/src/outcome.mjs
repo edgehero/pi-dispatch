@@ -391,10 +391,13 @@ function googleRpcAuthRefused(errorMessage) {
  */
 const RELAY_REFUSED = /^(?:OpenAI API error \(4\d\d\): |4\d\d:? )\{(?:"type":"error","error":\{)?"type":"model-relay-([a-z-]{1,40})"/;
 const RELAY_PASSING = new Set(["relay-busy", "provider-unreachable"]);
+const relayWord = (terminal) => (typeof terminal?.errorMessage === "string" ? (RELAY_REFUSED.exec(terminal.errorMessage)?.[1] ?? null) : null);
 export function relayRefusal(terminal) {
-	const word = typeof terminal?.errorMessage === "string" ? (RELAY_REFUSED.exec(terminal.errorMessage)?.[1] ?? null) : null;
+	const word = relayWord(terminal);
 	return RELAY_PASSING.has(word) ? null : word;
 }
+/** Whether the relay turned this call away itself, before any provider was asked, so that nobody can bill it. `provider-unreachable`, its one 5xx, is none: the call may have arrived. */
+export const relayKeptIt = (message) => relayWord(message) !== null;
 
 const PROVIDER_AUTH_REFUSED = [
 	/^(?:401|403)(?=[ :])/,

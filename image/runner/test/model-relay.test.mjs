@@ -7,7 +7,8 @@ import { parseCredentialDrop } from "../src/credential-refresh.mjs";
 import { tempDir } from "../../../worker/test/helpers/temp-dir.mjs";
 import { verifyModelRelay } from "./fixtures/model-relay-smoke.mjs";
 import { createJobModelRuntime, loadPiAuthStorage } from "../src/model-runtime.mjs";
-import { classifyStopReason, loadRetryPredicate, relayRefusal } from "../src/outcome.mjs";
+import { classifyStopReason, loadRetryPredicate, relayKeptIt, relayRefusal } from "../src/outcome.mjs";
+import { installProviderFailureObserver } from "../src/provider-failure.mjs";
 import { resolvePiAiCompat } from "../src/usage-meter.mjs";
 import { RELAY_CALL_HEADER, RELAY_ORIGINS, RELAY_TOKEN_RE, installModelRelay, parseModelRelay } from "../src/model-relay.mjs";
 
@@ -130,6 +131,8 @@ test("each refusal of the relay, as pi reports it on every api, ends the run as 
 	const isRetryable = await loadRetryPredicate({ candidates: resolvePiAiCompat() });
 	const runtime = await createJobModelRuntime({ ModelRuntime, AuthStorage: await loadPiAuthStorage(), agentDir: "/nonexistent", modelsPath: null });
 	const context = { messages: [{ role: "user", content: [{ type: "text", text: "hi" }], timestamp: 0 }] };
+	const observer = installProviderFailureObserver({ ModelRuntime });
+	t.after(() => observer.uninstall());
 	for (word of Object.keys(RELAY_REFUSALS)) {
 		for (const [provider, id] of [["anthropic", "claude-haiku-5-5"], ["openai", "gpt-5.5"], ["openrouter", "openai/gpt-5.5"]]) {
 			const terminal = await (await runtime.streamSimple(runtime.getModel(provider, id), context, { maxRetries: 0 })).result();
@@ -138,6 +141,10 @@ test("each refusal of the relay, as pi reports it on every api, ends the run as 
 			const wanted = word === "over-cap" ? { code: 2, reason: "cost-cap", why: "over-cap" } : { code: passes ? 1 : 2, reason: passes ? "error" : "model-relay-refused", message: terminal.errorMessage };
 			assert.deepEqual(said, wanted, `${word} on ${provider}`);
 			assert.equal(isRetryable(terminal), passes, `${word} on ${provider}: pi tries it again itself`);
+			// The relay's own answer is no evidence about the provider: no model is set aside, and no plan's credit is closed.
+			assert.deepEqual([observer.failure(terminal), observer.measured(terminal)], [null, { connection: true }], `${word} on ${provider}`);
+			assert.equal("providerFailure" in observer.exitFields(said, terminal) || "providerRefusal" in observer.exitFields(said, terminal), false, `${word} on ${provider}`);
+			assert.equal(relayKeptIt(terminal), word !== "provider-unreachable", `${word} on ${provider}`);
 		}
 	}
 	for (const errorMessage of ['500 upstream said {"type":"model-relay-over-cap"}', '403 {"type":"error","error":{"type":"permission_error","message":"model-relay-over-cap"}}', undefined]) assert.equal(relayRefusal({ errorMessage }), null);

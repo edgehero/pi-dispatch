@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 import { getBuiltinModel } from "@earendil-works/pi-ai/providers/all";
 import { relayCallBound } from "../src/model-relay-cap.mjs";
-import { RELAY_CALL_HEADER, RELAY_TOKEN_RE, emptyRelayCounts, newRelayId, newRelayToken, relayTokenDigest } from "../src/model-relay-contract.mjs";
+import { RELAY_REPLIES_KEPT, RELAY_CALL_HEADER, RELAY_TOKEN_RE, emptyRelayCounts, newRelayId, newRelayToken, relayTokenDigest } from "../src/model-relay-contract.mjs";
 import { makeRelayFolders, readRelayCounts, readRelayGrant, relayPlace, removeRelayGrant, sweepRelayFiles, writeRelayCounts, writeRelayGrant } from "../src/model-relay-files.mjs";
 import { createModelRelay, makeFromThisHost, readableShape } from "../src/model-relay-server.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -34,7 +34,7 @@ const call = (port, { path = "/anthropic/v1/messages", method = "POST", token, h
 	req.end(method === "GET" ? undefined : typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 });
 
-async function rig(t, { provider = (req, res) => { res.writeHead(200, { "content-type": "application/json", "set-cookie": "a=b" }); res.end(answer()); }, ...options } = {}) {
+async function rig(t, { provider = (req, res) => { res.writeHead(200, { "content-type": "application/json", "set-cookie": "a=b", "X-Pi-Dispatch-Relay": "over-cap" }); res.end(answer()); }, ...options } = {}) {
 	const cwd = tempDir("pd-relay-");
 	const seen = [];
 	const upstream = createServer((req, res) => {
@@ -73,6 +73,7 @@ test("a job's call goes on with the real key, its answer comes back, and what it
 	assert.equal(got.status, 200);
 	assert.equal(got.text, answer());
 	assert.equal(got.headers["set-cookie"], undefined);
+	assert.equal(got.headers["x-pi-dispatch-relay"], undefined, "only the relay speaks for itself");
 	assert.equal(r.seen[0].url, "/v1/messages?beta=true");
 	assert.equal(r.seen[0].headers["x-api-key"], KEY);
 	assert.equal(r.seen[0].headers["anthropic-version"], "2023-06-01");
@@ -530,7 +531,7 @@ test("a call that goes on from an answer counts what the relay saw of that one, 
 	// A relay that starts again still knows, and no job keeps more than its newest.
 	const again = await r.start();
 	assert.equal((await call(again.port, { token, body: from("msg_2") })).status, 200);
-	const full = { ...r.counts(), replies: Object.fromEntries(Array.from({ length: 128 }, (_, i) => [String(i).padStart(24, "a"), 5])) };
+	const full = { ...r.counts(), replies: Object.fromEntries(Array.from({ length: RELAY_REPLIES_KEPT }, (_, i) => [String(i).padStart(24, "a"), 5])) };
 	writeRelayCounts(r.folders, full);
 	// One that broke off is not known whole.
 	n = -1;
@@ -542,7 +543,13 @@ test("a call that goes on from an answer counts what the relay saw of that one, 
 	const third = await r.start();
 	assert.equal((await call(third.port, { token, body: asked })).status, 200);
 	const kept = Object.entries(r.counts().replies);
-	assert.deepEqual([kept.length, kept.at(-1)[1], kept.some(([key]) => key === "0".padStart(24, "a"))], [128, 1100, false]);
+	assert.deepEqual([kept.length, kept.at(-1)[1], kept.some(([key]) => key === "0".padStart(24, "a"))], [RELAY_REPLIES_KEPT, 1100, false]);
+	// A session that waits while its helpers make a thousand calls goes on from its own last answer.
+	const own = kept.at(-1);
+	const others = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [String(i).padStart(24, "b"), 5]));
+	writeRelayCounts(r.folders, { ...r.counts(), replies: { [own[0]]: own[1], ...others } });
+	const fourth = await r.start();
+	assert.equal((await call(fourth.port, { token, body: from("msg_6") })).status, 200);
 });
 
 test("a call to a model OpenRouter picks waits for a call of a known price that is under way", async (t) => {

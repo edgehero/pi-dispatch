@@ -13,7 +13,7 @@ import { readPidNamespace, runnerIdentity } from "./child-route.mjs";
 import { NO_MODELS, parseAllowedModels, parseCostMicros } from "./config.mjs";
 import { imageAllowance } from "./picture-tokens.mjs";
 export { IMAGE_RESIZE_MAX, IMAGE_TOKEN_CEILINGS } from "./picture-tokens.mjs";
-import { configError, COST_CAP, COST_CAP_UNENFORCEABLE, COST_REFUSAL_NUMBERS, COST_REFUSALS, MODEL_NOT_ALLOWED, MODEL_POLICY_UNENFORCEABLE, SUBSCRIPTION_ALLOWANCE, TOKEN_BUDGET } from "./outcome.mjs";
+import { relayKeptIt, configError, COST_CAP, COST_CAP_UNENFORCEABLE, COST_REFUSAL_NUMBERS, COST_REFUSALS, MODEL_NOT_ALLOWED, MODEL_POLICY_UNENFORCEABLE, SUBSCRIPTION_ALLOWANCE, TOKEN_BUDGET } from "./outcome.mjs";
 
 /**
  * Process-wide usage meter (issue #58; REQ-TOKEN-ACCOUNTING-AND-CAPS, CONST-BUDGET-BEFORE-TOKENS).
@@ -3267,7 +3267,8 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// answer) is charged its metered cost and counted as `costUnanswered`: charging it the bound would stop a
 		// rate-limited job as cost-cap at $0 spent, and the counter tells a settlement the cost may be a floor, because
 		// a provider that accepted the request and lost the answer may still bill it. One rule, every api. A call whose
-		// onPayload threw (`withheld`, issue #985) never sent its request: it is not counted.
+		// onPayload threw (`withheld`, issue #985) never sent its request: it is not counted. Nor is one the host's model relay turned away
+		// (`relayKeptIt`, issue #1311): no provider saw it.
 		//
 		// Any other call whose usage is BROKEN is charged its bound too: the same predicate the meter counts
 		// `costUnreported` by (unreportedUsage, issue #571: no input, a failure after it started, or answer content with
@@ -3276,7 +3277,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// not count it: the cap judges each call on its own worst case, and a router that answers itself after a failed
 		// forward must not run under the cap at $0.
 		const failed = message?.stopReason === "error" || message?.stopReason === "aborted";
-		const unanswered = failed && !started(message) && !ticket.withheld;
+		const unanswered = failed && !started(message) && !ticket.withheld && !relayKeptIt(message);
 		const catalogTiers = ticket.model?.cost?.tiers ?? [];
 		const inputSide = (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
 		// Issue #1056: a STARTED failed call on Anthropic's own API (anthropicInputTrusted) is charged the input it reported
@@ -3286,7 +3287,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// such evidence keeps the whole bound: another host, no reported input, an output part that is not a number.
 		const reportedInput = failed && started(message) ? trustedInputMicros(ticket, usage, inputSide, catalogTiers) : null;
 		if (failed && !started(message)) {
-			if (!ticket.withheld) state.unanswered += 1;
+			if (unanswered) state.unanswered += 1;
 		} else if (reportedInput !== null) charged = Math.max(charged, reportedInput + ticket.output);
 		else if (failed || unreportedUsage(message, ticket.model?.api)) charged = Math.max(charged, ticket.bound);
 		if (ANTHROPIC_PRICED_APIS.has(ticket.model?.api) && catalogTiers.length === 0 && inputSide > LONG_CONTEXT_TOKENS) {

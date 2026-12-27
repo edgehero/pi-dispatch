@@ -36,8 +36,15 @@ const HOLDS = new Set([
 	"text", "thinking", "redacted_thinking", "tool_result", "document", "content", "tool_addition", "tool_removal", "tool_definition", "tool_reference",
 	"message", "input_text", "output_text", "refusal", "reasoning", "summary_text", "reasoning_text", "reasoning.text", "reasoning.summary", "reasoning.encrypted", "function_call", "function_call_output",
 	"custom_tool_call", "custom_tool_call_output", "additional_tools", "configuration_update", "tool_search_call", "tool_search_output", "function", "custom", "grammar",
-	"ephemeral", "adaptive", "enabled", "disabled", "create", "continue", "json_schema", "json_object", "auto", "any", "none", "tool",
+	"image", "image_url", "input_image", "tool_use", "ephemeral", "adaptive", "enabled", "disabled", "create", "continue", "json_schema", "json_object", "auto", "any", "none", "tool",
 ]);
+/** The one field of a picture that holds it, and what makes it one here: its own bytes. An address may be anything, a PDF too. */
+const PICTURES = new Set(["image", "image_url", "input_image"]);
+const isPicture = (part) => /^data:image\//i.test(part.type === "image" ? (part.source?.type === "base64" ? `data:${part.source.media_type}` : "") : String(part.image_url?.url ?? part.image_url ?? ""));
+/** Names a file or a film stands under, whatever the part that holds it calls itself. */
+const FILE_KEYS = Object.freeze(["file_id", "file_url", "file_data", "file", "video_url", "input_audio"]);
+/** What only describes a tool, and is no more than its words. */
+const WORDS_ONLY = new Set(["input_schema", "input_examples", "parameters", "schema", "metadata"]);
 /** What the providers charge no more for than the list price. A dearer one has its own rule below, and any other word has no bound. */
 const PLAIN_TIERS = Object.freeze(["auto", "default", "standard", "standard_only", "flex"]);
 const DEAR_TIERS = Object.freeze(["priority", "fast"]);
@@ -67,13 +74,21 @@ function looksIn(body, usage) {
 			continue;
 		}
 		if (value.cache_control?.ttl === "1h") found.hour = true;
-		// A picture by its address counts by the most a picture can be (`imageAllowance`), and what a tool was called with is only its words.
-		if (["image", "image_url", "input_image", "tool_use"].includes(value.type)) continue;
-		if (["file_id", "file_url"].some((key) => !absent(value[key]))) found.elsewhere = true;
+		// A picture counts by the most a picture can be (`imageAllowance`), and what a tool was called with is only its words. Only that one field is
+		// passed over: what stands beside it is read as any other part, or a word on the outside would hide a file on the inside.
+		const passed = PICTURES.has(value.type) ? (value.type === "image" ? "source" : "image_url") : value.type === "tool_use" ? "input" : null;
+		if (PICTURES.has(value.type) && !isPicture(value)) found.elsewhere = true;
+		if (FILE_KEYS.some((key) => key !== passed && !absent(value[key]))) found.elsewhere = true;
+		// OpenAI keeps what a model thought, and reads it back by its id where the request does not hold it.
+		if (usage === "responses" && value.type === "reasoning" && absent(value.encrypted_content)) found.elsewhere = true;
 		if (typeof value.type === "string" && !HOLDS.has(value.type) && !OWN_TOOL.test(value.type)) found.elsewhere = true;
 		// Tools stand at the top, and in what a conversation adds later.
 		if (Array.isArray(value.tools) && value.tools.some((tool) => tool === null || typeof tool !== "object" || !(tool.type === undefined || OWN_TOOL.test(String(tool.type))) || tool.model !== undefined)) found.known = false;
-		for (const [key, item] of Object.entries(value)) if (item !== null && typeof item === "object" && !["input_schema", "parameters", "schema"].includes(key)) left.push(item);
+		for (const [key, item] of Object.entries(value)) if (item !== null && typeof item === "object" && !WORDS_ONLY.has(key) && key !== passed) {
+			// A part that does not say what it is may be anything.
+			if (["content", "output"].includes(key) && (Array.isArray(item) ? item : [item]).some((part) => part !== null && typeof part === "object" && absent(part.type))) found.elsewhere = true;
+			left.push(item);
+		}
 	}
 	return found;
 }
@@ -154,7 +169,7 @@ export function relayCallBound({ provider, usage, model, body, bytes, cost = nul
 	const api = listed?.api ?? API_OF[usage];
 	const window = positive(cost?.contextWindow) ? cost.contextWindow : (listed?.contextWindow ?? Infinity);
 	let input = bytes + imageAllowance({ ...(listed ?? {}), id: model, api }, body) + RELAY_OVERHEAD_TOKENS;
-	for (const id of [body.thread?.type === "continue" ? (body.thread.previous_message_id ?? "") : null, body.previous_response_id ?? null]) if (id !== null) input += replyTokens(id) ?? window;
+	for (const id of [body.thread?.previous_message_id ?? (body.thread?.type === "continue" ? "" : null), body.previous_response_id ?? null]) if (id !== null) input += replyTokens(id) ?? window;
 	if (elsewhere) input = Math.max(input, window);
 	if (!Number.isFinite(input)) return NONE;
 

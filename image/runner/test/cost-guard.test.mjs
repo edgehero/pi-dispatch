@@ -1013,6 +1013,12 @@ test("a failed call that STARTED is charged at least its bound; one that never s
 	assert.deepEqual([guard.state.spent, snap.costUnanswered], [200, 2], "input alone is not a start: metered, counted");
 	snap = await settleWith(failed({ stopReason: "aborted" }));
 	assert.deepEqual([guard.state.spent, snap.costUnanswered], [200, 3], "aborted before anything came back");
+	// Issue #1311: the host's model relay turned it away, so no provider saw it. One it could not deliver may have arrived.
+	const byRelay = (status, word) => ({ ...failed(), errorMessage: `${status} {"type":"error","error":{"type":"model-relay-${word}","message":"m"}}` });
+	for (const [status, word] of [[403, "over-cap"], [429, "relay-busy"], [401, "token-expired"]]) snap = await settleWith(byRelay(status, word));
+	assert.deepEqual([guard.state.spent, snap.costUnanswered], [200, 3], "refused by the relay: nothing to bill");
+	assert.equal((await settleWith(byRelay(502, "provider-unreachable"))).costUnanswered, 4);
+	guard.state.unanswered = 3;
 	// Started: any content block. Usage counts do not decide it.
 	snap = await settleWith(failed({ content: [{ type: "text", text: "partial" }] }));
 	assert.deepEqual([guard.state.spent, snap.costUnanswered], [1200, 3], "content came back: at least the bound");

@@ -145,8 +145,11 @@ export function emptyRelayCounts(id) {
 	return { version: MODEL_RELAY_VERSION, id, calls: 0, failed: 0, open: 0, unread: 0, unpriced: 0, cut: 0, outside: 0, outsideMicros: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicros: 0, chargedMicros: 0, replies: {}, refused: {} };
 }
 const COUNT_KEYS = Object.freeze(["calls", "failed", "open", "unread", "unpriced", "cut", "outside", "outsideMicros", "input", "output", "cacheRead", "cacheWrite", "costMicros", "chargedMicros"]);
-/** How many of its newest answers a job can go on from at the size the relay saw; one before those counts as the most its model reads. */
-export const RELAY_REPLIES_KEPT = 128;
+/**
+ * How many of its newest answers a job can go on from at the size the relay saw; one before those counts as the most its model reads. A session
+ * may wait while its helpers make hundreds of calls, so it is far more than one session needs.
+ */
+export const RELAY_REPLIES_KEPT = 4096;
 const REPLY_KEY_RE = /^[0-9a-f]{24}$/;
 
 /** A counts file's contents rebuilt from its known keys, or null. The worker reads what another process wrote, so nothing else passes. */

@@ -15,7 +15,8 @@ import { MODEL_RELAY_DIR, MODEL_RELAY_VERSION, modelRelayPort, modelRelaySetting
 import { ownerOfThisProcess, secretFileProcessIdentity } from "./secret-files.mjs";
 
 export const RELAY_GRANT_MAX_BYTES = 256 * 1024;
-export const RELAY_COUNTS_MAX_BYTES = 16 * 1024;
+/** Room for every answer the counts keep (`RELAY_REPLIES_KEPT`), at under 48 bytes each. */
+export const RELAY_COUNTS_MAX_BYTES = 256 * 1024;
 
 export function relayFolders(cwd) {
 	const root = join(cwd, MODEL_RELAY_DIR);

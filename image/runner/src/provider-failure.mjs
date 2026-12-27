@@ -666,6 +666,11 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 						throw error;
 					}
 					answers.push(response.status);
+					// Issue #1311: the host's model relay answered itself. That says nothing of the provider or its model, as a lost connection does not.
+					if (response.headers?.get?.("x-pi-dispatch-relay")) {
+						measured = { connection: true };
+						return response;
+					}
 					const resetAt = resetFromHeaders(response.headers, now());
 					const plan = model.api === GOOGLE_PLAN_API;
 					// A route whose models share an allowance, and the plan's api, are read for quota evidence below, never for a

@@ -31,7 +31,7 @@ const RELAY_LIMITS = Object.freeze({ body: RELAY_BODY_MAX_BYTES, jobHeld: RELAY_
 
 /** Never passed on: what belongs to one connection, and everything that could name another key or account to a provider. */
 const DROPPED = new Set(["host", "connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade", "expect", RELAY_CALL_HEADER, "content-length", "content-type", "content-encoding", "accept-encoding", "authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "forwarded", "via", "x-real-ip"]);
-const DROPPED_BACK = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "trailer", "set-cookie", "alt-svc"]);
+const DROPPED_BACK = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "trailer", "set-cookie", "alt-svc", "x-pi-dispatch-relay"]);
 
 const headersOut = (req, provider, key) => {
 	const out = {};

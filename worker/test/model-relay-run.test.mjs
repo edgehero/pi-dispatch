@@ -221,6 +221,20 @@ test("a job the relay has nothing for, or that was not told to use it, is starte
 	assert.equal((await same({ job: { provider: "mistral", model: "m" }, hostEnv: { MISTRAL_API_KEY: "mk" } })).MISTRAL_API_KEY, "mk");
 });
 
+test("the key of a plan's credit goes to the relay, and the run counts it as the model's key and never as a secret of its automation", async (t) => {
+	const cwd = tempDir("pd-relay-cwd-");
+	const relay = await relayAt(t, cwd);
+	const paid = "sk-ant-api03-the-key-of-the-credit";
+	const bag = { planCredit: { micros: 3_000_000 }, mainCredential: "ANTHROPIC_API_KEY", secrets: { ANTHROPIC_API_KEY: paid, OWN: "a-secret-of-its-own" } };
+	for (const modelRelay of [{ mode: "count" }, null]) {
+		const w = attempt({ cwd, port: relay.port, hostEnv: {}, bag: { ...bag, modelRelay } });
+		await w.started;
+		const held = JSON.stringify([w.args, w.env()]).includes(paid);
+		const { credentials } = await w.end();
+		assert.deepEqual([held, credentials.model[0].held, credentials.secrets], [modelRelay === null, modelRelay === null ? "key" : "relay", ["OWN"]], JSON.stringify(credentials));
+	}
+});
+
 /** The pickup, with the real gate over a relay that answers as `up` says. */
 function pickup({ setting = "auto", up = () => ({ up: true }), caps = ["modelRelay"], hostEnv = { ANTHROPIC_API_KEY: KEY }, venue = "docker", egress = true, over = {} } = {}) {
 	const w = { cwd: tempDir("pd-relay-pickup-"), calls: [], comments: [], logs: [], ran: [], asked: 0 };

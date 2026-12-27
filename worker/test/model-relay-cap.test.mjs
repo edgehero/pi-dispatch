@@ -117,7 +117,7 @@ test("what a request reads that is not in it counts as the most the model can re
 		{ mcp_servers: [{ url: "https://example.com" }] },
 		{ messages: [{ role: "user", content: [{ type: "document", source: { type: "url", url: "https://example.com/a.pdf" } }] }] },
 		{ messages: [{ role: "user", content: [{ type: "document", source: { type: "file", file_id: "f" } }] }] },
-		{ thread: { type: "continue", previous_message_id: "msg_1" } },
+		{ thread: { type: "continue", previous_message_id: "msg_1" } }, { thread: { previous_message_id: "msg_1" } }, { thread: { type: "create", previous_message_id: "msg_1" } },
 	]) assert.ok(at(body) >= full, JSON.stringify(body));
 	assert.ok(at({ tools: [{ name: "read", input_schema: {} }, { type: "bash_20250124", name: "bash" }] }) < full / 10, "a tool the job runs itself is only its words");
 	// pi goes on in a thread the provider holds: the relay saw how large that answer's was. Of any other it knows nothing.
@@ -134,7 +134,26 @@ test("what a request reads that is not in it counts as the most the model can re
 	for (const body of [{ input: [{ type: "item_reference", id: "msg_1" }] }, { input: [{ id: "msg_1" }] }, { input: [{ role: "user", content: [{ type: "input_file", filename: "a.pdf", file_data: "data:application/pdf;base64,JVBERg==" }] }] }, { previous_response_id: "resp_2", input: "go on" }]) assert.ok(responses(body) >= most, JSON.stringify(body));
 	assert.ok(responses({ previous_response_id: "resp_1", input: [{ role: "user", content: "go on" }] }) < most / 10);
 	const chat = relayCallBound({ provider: "openrouter", usage: "completions", model: "openai/gpt-5.5", body: { model: "openai/gpt-5.5", max_tokens: 1, messages: [{ role: "user", content: [{ type: "video_url", video_url: { url: "https://example.com/a.mp4" } }] }] }, bytes: 100 }).micros;
-	assert.ok(chat >= Math.floor(getBuiltinModel("openrouter", "openai/gpt-5.5").contextWindow * getBuiltinModel("openrouter", "openai/gpt-5.5").cost.input), "a film by its address");
+	const read = Math.floor(getBuiltinModel("openrouter", "openai/gpt-5.5").contextWindow * getBuiltinModel("openrouter", "openai/gpt-5.5").cost.input);
+	assert.ok(chat >= read, "a film by its address");
+	// What a part or its message calls itself on the outside hides nothing that it holds.
+	const says = (message) => relayCallBound({ provider: "openrouter", usage: "completions", model: "openai/gpt-5.5", body: { model: "openai/gpt-5.5", max_tokens: 1, messages: [{ role: "user", ...message }] }, bytes: 100 }).micros;
+	const pdf = "data:application/pdf;base64,JVBERg==";
+	const file = { type: "file", file: { filename: "a.pdf", file_data: pdf } };
+	const png = { type: "image_url", image_url: { url: "data:image/png;base64,iVBORw0KGgo=" } };
+	for (const message of [
+		{ content: [file] }, { type: "tool_use", content: [file] }, { type: "image_url", content: [file] }, { type: "image_url", image_url: png.image_url, content: [file] },
+		{ content: [{ file: file.file }] }, { content: { file: file.file } }, { content: [{ video_url: { url: "https://example.com/a.mp4" } }] }, { content: [{ input_audio: { data: "a", format: "mp3" } }] }, { content: [{ of: "a kind nobody named" }] },
+		{ content: [{ ...png, file: file.file }] }, { content: [{ type: "text", text: "a", video_url: { url: "https://example.com/a.mp4" } }] },
+		{ content: [{ type: "image_url", image_url: { url: pdf } }] }, { content: [{ type: "image_url", image_url: pdf }] }, { content: [{ type: "image_url", image_url: { url: "https://example.com/a" } }] }, { content: [{ type: "image_url" }] },
+	]) assert.ok(says(message) >= read, JSON.stringify(message));
+	for (const message of [{ content: [png] }, { content: [{ type: "text", text: "a" }, png] }, { content: "a" }, { role: "assistant", content: null, tool_calls: [{ id: "c", type: "function", function: { name: "a", arguments: "{\"file\":\"a\"}" } }] }]) assert.ok(says(message) < read / 2, JSON.stringify(message));
+	assert.ok(at(content({ type: "image", source: { type: "base64", media_type: "application/pdf", data: "JVBERg==" } })) >= full);
+	assert.ok(at(content({ type: "image", source: { type: "url", url: "https://example.com/a" } })) >= full);
+	assert.ok(at({ tools: [{ name: "a", input_schema: { properties: { file: { type: "a_word_of_its_own" } } }, input_examples: [{ file: "a" }] }] }) < full / 10, "what describes a tool is only its words");
+	// OpenAI bills what it kept of a model's thoughts, however little of it the request holds.
+	assert.ok(responses({ input: [{ type: "reasoning", id: "rs_1", summary: [] }] }) >= most);
+	assert.ok(responses({ input: [{ type: "reasoning", id: "rs_1", summary: [], encrypted_content: "gAAA" }] }) < most / 10);
 });
 
 test("pictures a model makes have no bound, and a classifier only where its words are free", () => {
