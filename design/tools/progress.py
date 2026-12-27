@@ -3,9 +3,9 @@ Overview (WorkProject), Projects (WorkProjects) and Home (WorkHome). The data st
 from pulse import ic
 
 WEEKS = ["5 Oct", "12 Oct", "19 Oct", "26 Oct", "2 Nov", "9 Nov", "16 Nov", "23 Nov", "30 Nov", "7 Dec"]   # Mondays; the last one is this week so far
-# 0 not started, 1 planned, 2 being built, 3 works, 4 proven, x broke
+# 0 not started, 1 planned, 2 being built, 3 works, 4 proven, x broke, q not known, u could not be read
 PST = {"0": ("", "", "Not started"), "1": ("clock", "idle", "Planned"), "2": ("running", "running", "Being built"), "3": ("done", "ok", "Works"),
-       "4": ("done", "ok", "Proven"), "x": ("failed", "failed", "Broke")}
+       "4": ("done", "ok", "Proven"), "x": ("failed", "failed", "Broke"), "q": ("", "", "Not known"), "u": ("", "", "Could not be read")}
 PARTS = {
     "web": [("Sign in", "2344444444"), ("Orders", "1223444444"), ("Search", "0012344444"), ("Checkout", "012234xx34"), ("Exports", "0001122222"), ("Invoices", "0000011122")],
     "api": [("Keys", "4444444444"), ("Orders", "3444444444"), ("Webhooks", "1223444444"), ("Rate limits", "0000112223"), ("Exports", "0012222222")],
@@ -34,7 +34,7 @@ def lane(name, s, more="", small=False):
     for c, n in runs_of(s):
         glyph, tone, word = PST[c]
         said.append(f"{word.lower()} from {WEEKS[at]}")
-        inner = "" if c == "0" else ic(glyph, "ic ic--sm") + (f"<b>{word}</b>" if n >= (4 if small else 2) else "")
+        inner = "" if c in "0qu" else ic(glyph, "ic ic--sm") + (f"<b>{word}</b>" if n >= (4 if small else 2) else "")
         blocks.append(f'<i class="pg-s pg-s--{c}{f" tone-{tone}" if tone else ""} pg-w{n}">{inner}</i>')
         at += n
     c, n = runs_of(s)[-1]
@@ -103,16 +103,22 @@ PROGRESS_CSS = """
 .pg-rs { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .pg-r { display: grid; grid-template-columns: 96px minmax(0, 1fr) 124px; gap: 12px; align-items: center; min-width: 0; }
 .pg-rs--sm .pg-r, .pg-r--sm { grid-template-columns: 84px minmax(0, 1fr) 104px; gap: 10px; }
-.pg-n { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.pg-n { min-width: 0; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); text-decoration: none; }
 .pg-b { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; min-width: 0; }
-.pg-s { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 28px; overflow: hidden; border-radius: 8px; font-size: 12px; line-height: 16px; font-style: normal; white-space: nowrap; color: var(--tone-ink); background: var(--tone-tint); }
+.pg-s { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; height: 28px; overflow: hidden; border-radius: 8px; font-size: 12px; line-height: 16px; font-style: normal; white-space: nowrap; color: var(--tone-ink); }
+.pg-s--2, .pg-s--3 { background: var(--tone-tint); }
 .pg-s b { overflow: hidden; font-weight: 650; }
 .pg-s--0 { background: var(--surface-2); }
-.pg-s--1 { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
+.pg-s--q { color: var(--ink-muted); }
+.pg-s--u { box-shadow: inset 0 0 0 1px var(--line); border-radius: 0; opacity: .7; }
+.pg-s--1 { box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
 .pg-s--4 { background: var(--tone); color: var(--on-tone); }
 .pg-s--x { background: var(--tone); color: var(--on-tone); }
 .pg-w1 { grid-column: span 1; } .pg-w2 { grid-column: span 2; } .pg-w3 { grid-column: span 3; } .pg-w4 { grid-column: span 4; } .pg-w5 { grid-column: span 5; }
 .pg-w6 { grid-column: span 6; } .pg-w7 { grid-column: span 7; } .pg-w8 { grid-column: span 8; } .pg-w9 { grid-column: span 9; } .pg-w10 { grid-column: span 10; }
+.pg-b--y { grid-template-columns: repeat(52, minmax(0, 1fr)); gap: 1px; }
+.pg-b--y .pg-s { border-radius: 4px; } .pg-b--y .pg-w1 .ic, .pg-b--y .pg-w2 .ic { display: none; }
+WIDE
 .pg-now { display: flex; align-items: flex-start; gap: 6px; color: var(--tone-ink, var(--ink-muted)); font-size: 13px; line-height: 17px; }
 .pg-now .ic { flex: none; margin-top: 1px; }
 .pg-now span { display: grid; }
@@ -131,12 +137,13 @@ PROGRESS_CSS = """
 .pg-f { display: grid; gap: 6px; margin: 0; min-width: 0; }
 .pg-f figcaption { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 .pg-pic { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; overflow: visible; }
+img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
 .pg-pic text { font-size: 7px; fill: var(--ink-muted); }
 .pg-i0 { fill: var(--surface); stroke: var(--line); } .pg-i1 { fill: var(--surface-2); } .pg-i2 { fill: var(--surface-3); } .pg-i3 { fill: var(--ink); } .pg-ix { fill: var(--failed-tint); }
 .pg-pic .pg-t3 { fill: var(--surface); } .pg-pic .pg-tx { fill: var(--failed-ink); }
 .pg-top { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 16px; }
 .pg-top p { margin: 0; }
-.pg-say { font-size: 18px; line-height: 26px; font-weight: 700; }
+.pg-say { overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
 .pg-hs { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .pg-hs li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: start; }
 .pg-hs li > :first-child { justify-self: start; }
@@ -146,9 +153,10 @@ PROGRESS_CSS = """
   .pg-rs { gap: 14px; }
   .pg-now span { display: flex; gap: 6px; }
   .pg-w1 b, .pg-w2 b, .pg-w3 b { display: none; }
+  .pg-b--y .pg-s b, .pg-b--y .pg-w3 .ic { display: none; }
   .pg-wk--on { min-width: max-content; padding: 4px 8px; justify-self: center; }
   .pg-r--h:not(.pg-r--sm) .pg-wk--odd { visibility: hidden; }
   .pg-r--h .pg-n, .pg-r--h .pg-now { display: none; }
   .pg-top { grid-template-columns: minmax(0, 1fr); }
 }
-"""
+""".replace("WIDE", " ".join(f".pg-w{n} {{ grid-column: span {n}; }}" for n in range(11, 53)))

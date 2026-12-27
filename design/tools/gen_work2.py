@@ -752,7 +752,7 @@ README2 = {
 **Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViews). The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
 
 **How a person uses it.**
-- **Tabs**: Overview, Progress (WorkProgress, planned by #1668), Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
+- **Tabs**: Overview, Progress (WorkProgress), Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
 - **Goal**: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. An operator changes its name and day here.
 - **What works** (#1668): one line for each part of the project over the last 10 weeks, each with its state now, the newest picture and one sentence. Progress opens all of it (WorkProgress). Without parts it is one line that offers to name them.
 - **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles. A project that opens with another view has that view drawn here.

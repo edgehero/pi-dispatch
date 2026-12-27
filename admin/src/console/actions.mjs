@@ -129,6 +129,7 @@ import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from ".
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
 import { PROJECT_GOAL_ACTION, PROJECT_GOAL_WRITE_RULE, projectGoalAction } from "./project-goal-actions.mjs";
+import { PART_ACTION_NAMES, PART_WRITE_RULES, partActions } from "./project-part-actions.mjs";
 import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
 import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
 import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
@@ -1684,6 +1685,8 @@ const configActions = [
   }),
   // Issue #1363: a project's goal, its name and date, a person's on the Roadmap tab's Goal panel (project-goal-actions.mjs).
   projectGoalAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
+  // Issue #1668: the parts of a project, what a person marks as working and which label says repair (project-part-actions.mjs).
+  ...partActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings). Issue #1363: a change
   // that only narrows what the flow may do says so (`atOnce`), and the Roadmap tab's form confirms it itself.
   atOnceWhenNarrows(fileAction({
@@ -4431,6 +4434,7 @@ const WRITE_RULES = {
   [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
   [PROJECT_FIX_DRAFTS_ACTION]: PROJECT_FIX_DRAFTS_WRITE_RULE,
   [PROJECT_GOAL_ACTION]: PROJECT_GOAL_WRITE_RULE,
+  ...PART_WRITE_RULES,
   // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
   "project-delete": { fields: ["id"], danger: false, undo: say(DELETED), inverse: none, confirmLabel: optOutEndLabel((out) => `Delete project ${out.plan?.deleted}`, "Delete it"), done: (out) => `Deleted project ${out.plan.deleted}` },
   "envelope-set": { fields: ["envelope"], danger: false, undo: say(twice(UNDO_SENTENCES.envelope, UNDO_SENTENCES.envelopeAfter)), inverse: none, confirmLabel: confirmWord, done: say("Changed the allocation envelope") },
@@ -5068,7 +5072,7 @@ function adoptable(facts, { name, version }) {
  * answer can be "may or may not", which the tracking around it once replaced with "nothing was changed". They take no
  * `becauseRun`: it is refused by name with every other field they do not take. No page sends it for them.
  */
-const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert", ...COUNCIL_DECIDE_ACTION_NAMES]);
+const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert", "part-mark", ...COUNCIL_DECIDE_ACTION_NAMES]);
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */
@@ -5145,8 +5149,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1361: nor what Spend changes, a counter raised among them: a page a job wrote never moves what holds that job's money back.
 // Issue #1581: nor a paid test of main, nor the merges that wait for it let go on.
 // Issue #1329: nor that a page may be given a project's numbers.
+// Issue #1668: nor what a project's parts are, nor that one of them works.
 // A dispatcher's switch, its marks and its proposals (issue #1268) are a person's judgment of what a model asked for, so no page a job wrote may ask for one.
-export const PAGE_UNASKABLE = Object.freeze(["dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

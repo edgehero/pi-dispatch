@@ -1,3 +1,4 @@
+import { WEEK_PHOTO_LARGE, WEEK_PHOTO_MAX_BYTES } from "../progress-view.mjs";
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
@@ -2665,6 +2666,39 @@ ${FIT_JS}
     if (el.tagName === "SELECT") return el.value !== (el.getAttribute("data-gets-was") || "");
     return getsTextMoved(el);
   }
+  // Issue #1668: a photo as this week's picture of a project (\`data-week-photo\`): it is sent as it is picked, and is no part of a form.
+  var WEEK_PHOTO = ${JSON.stringify({ path: "/api/week-photo", bytes: WEEK_PHOTO_MAX_BYTES, large: WEEK_PHOTO_LARGE })};
+  document.addEventListener("change", function (ev) {
+    var pick = ev.target;
+    var box = pick && pick.type === "file" && typeof pick.closest === "function" ? pick.closest("[data-week-photo]") : null;
+    var file = box && pick.files ? pick.files[0] : null;
+    if (!file) return;
+    var says = function (words) { var said = box.querySelector("[role=status]"); if (said) said.textContent = words; };
+    var end = function (words) { pick.value = ""; pick.disabled = false; says(words); };
+    pick.disabled = true;
+    says("Adding the photo…");
+    photoSmaller(file, WEEK_PHOTO.bytes).then(function (blob) {
+      if (blob.size > WEEK_PHOTO.bytes) { end(WEEK_PHOTO.large); return null; }
+      return photoText(blob).then(function (data) { return post(WEEK_PHOTO.path, { project: box.getAttribute("data-week-photo"), data: data }, true); }).then(function (r) {
+        if (signedOut(r)) return;
+        end(r.ok ? "Added. It is this week's picture once a worker that keeps files has taken it, within a minute: load the page again to see it." : r.status === 413 && !(r.body && typeof r.body.error === "string") ? PHOTO.between : errorOf(r));
+      });
+    }).catch(function () { end("The photo could not be sent. Add it again."); });
+  });
+  // Issue #1668: a week's picture that did not come says which machine keeps it, where the browser would draw a broken image. One that failed before
+  // this script ran is found as it stands.
+  function weekPictureGone(img) {
+    var figure = img.closest("figure"), said = figure ? figure.querySelector("figcaption") : null;
+    if (said) said.textContent = img.getAttribute("data-week-picture");
+    img.remove();
+  }
+  document.addEventListener("error", function (ev) {
+    if (ev.target && typeof ev.target.hasAttribute === "function" && ev.target.hasAttribute("data-week-picture")) weekPictureGone(ev.target);
+  }, true);
+  (function weekPicturesNow() {
+    var all = typeof document.querySelectorAll === "function" ? document.querySelectorAll("img[data-week-picture]") : [];
+    for (var i = 0; i < all.length; i++) if (all[i].complete && all[i].naturalWidth === 0) weekPictureGone(all[i]);
+  })();
   function getsLists(form) {
     var lists = Object.create(null);
     function listOf(key) { return lists[key] || (lists[key] = { was: [], now: [], weights: {} }); }
@@ -3046,7 +3080,8 @@ ${FIT_JS}
   }
   // The picture as it is sent: drawn again at most PHOTO.side on its long side, as a JPEG. One this browser cannot draw goes as it is,
   // and the server says what it is.
-  function photoSmaller(file) {
+  // At most \`most\` bytes, where the place it goes to takes less than a To do's report does.
+  function photoSmaller(file, most) {
     if (typeof createImageBitmap !== "function") return Promise.resolve(file);
     return createImageBitmap(file, { imageOrientation: "from-image" }).then(function (map) {
       var scale = Math.min(1, PHOTO.side / Math.max(map.width, map.height));
@@ -3060,7 +3095,7 @@ ${FIT_JS}
       pen.drawImage(map, 0, 0, canvas.width, canvas.height);
       if (typeof map.close === "function") map.close();
       var at = function (quality) { return new Promise(function (done) { canvas.toBlob(done, "image/jpeg", quality); }); };
-      return at(0.85).then(function (blob) { return blob && blob.size > PHOTO.bytes ? at(0.6) : blob; });
+      return at(0.85).then(function (blob) { return blob && blob.size > (most || PHOTO.bytes) ? at(0.6) : blob; });
     }).then(function (blob) { return blob || file; }, function () { return file; });
   }
   function photoText(blob) {

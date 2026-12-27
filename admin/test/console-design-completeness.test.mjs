@@ -25,7 +25,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkHomeCalm: "Planned by #1675, in the one layout of #1352: Home drawn calm; it takes WorkHome's ledger over when it is built.",
   WorkProjectsCalm: "Planned by #1675, in the one layout of #1352: Projects drawn calm; it takes WorkProjects's ledger over when it is built.",
   WorkProjectCalm: "Planned by #1675, in the one layout of #1352: a project's Overview drawn calm; it takes WorkProject's ledger over when it is built.",
-  WorkProgress: "Planned by #1668, in the one layout of #1352: a project's Progress tab; its ledger arrives when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {

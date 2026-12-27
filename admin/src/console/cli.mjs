@@ -1309,6 +1309,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       projectOutcomes: async () => (await deliveredIn(DELIVERED_DAYS)).report,
       // Issue #1572: a project's week; and epic #1327: what the runs of the same 30 days taught, beside the triggers file as it reads now.
       weeks: fleet.weeks,
+      // Issue #1668: what works in a project, week by week (progress-view.mjs).
+      projectProgress: fleet.projectProgress,
       learned: async ({ project = null } = {}) => {
         let doc = null;
         try { doc = JSON.parse(fs.readFileSync(side.paths.triggersPath, "utf8")); } catch { /* each pattern then says its automation is not there */ }

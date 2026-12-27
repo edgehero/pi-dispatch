@@ -79,7 +79,7 @@ function again(r, words) {
   if (word === "unread") return { ...base, word };
   return {
     ...base, word, branch: token(r.branch), since: time(r.since), seen: plain(r.seen) ? { sha: token(r.seen.sha), at: time(r.seen.at) } : null,
-    tested: plain(r.tested) ? { sha: token(r.tested.sha), at: time(r.tested.at), runId: token(r.tested.runId), count: int(r.tested.count) ?? 0, more: r.tested.more === true } : null,
+    tested: plain(r.tested) ? { sha: token(r.tested.sha), at: time(r.tested.at), runId: token(r.tested.runId), count: int(r.tested.count) ?? 0, more: r.tested.more === true, ...(r.tested.partless === true && { partless: true }) } : null,
     failed: words ? list(r.failed).slice(0, 10).map((line) => text(line, 200)).filter((line) => line !== null) : null,
     run: plain(r.run) ? { jobId: token(r.run.jobId), at: time(r.run.at), began: r.run.began === true, sha: token(r.run.sha), covers: list(r.run.covers).filter((n) => int(n) !== null).slice(0, 40) } : null, wanted: r.wanted === true, tries: int(r.tries) ?? 0, notBefore: time(r.notBefore), letGo: r.letGo === true,
     merges: list(r.merges).slice(0, MAIN_ROWS).filter((m) => int(m?.number) !== null).map((m) => ({ number: m.number, at: time(m.at), test: one(MAIN_MERGE_TESTS, m.test, "waiting"), title: words ? text(m.title, 200) : null, by: words ? text(m.by, 100) : null })), more: int(r.more) ?? 0, came: list(r.came).filter((n) => int(n) !== null).slice(0, 40),

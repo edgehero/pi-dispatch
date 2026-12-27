@@ -12,7 +12,7 @@ import { deploymentFacts } from "@edgehero/pi-dispatch/capacity-cli";
 import { LEARNED_MAX, learnedAnswer, learnedOf } from "@edgehero/pi-dispatch/learned";
 import { makeOutcomeStore } from "@edgehero/pi-dispatch/outcome-store";
 import { weekAfter, weekAt, weekEach, weekOf, weekSuggestions } from "@edgehero/pi-dispatch/week-record";
-import { WEEK_KEPT, isNothingKnown, makeWeekReader, makeWeekStore } from "@edgehero/pi-dispatch/week-store";
+import { WEEK_KEPT, isNothingCounted, makeWeekReader, makeWeekStore } from "@edgehero/pi-dispatch/week-store";
 import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 
 /** How many weeks the bars draw, the one shown among them. */
@@ -21,6 +21,8 @@ export const WEEKS_DRAWN = 4;
 export const TASKS_SHORT = Object.freeze(["days-gone", "earlier-runs-gone", "runs-unread", "tasks-unread"]);
 export const KIND_SHORT = Object.freeze([...TASKS_SHORT, "labels-unread", "automations-unread"]);
 export const COST_SHORT = Object.freeze(["days-gone", "runs-unread", "costs-unknown", "plans-unread"]);
+/** A record as this page counts it, or null: one that is kept for the project's parts alone has no numbers (issue #1668). */
+const counted = (record) => (record !== null && record.newer !== true && isNothingCounted(record) ? null : record);
 /** `now` for the week that is not over. */
 export const WEEK_NOW = "now";
 /** The console's own time zone, which a week starts and ends in. */
@@ -47,6 +49,8 @@ export function makeWeekService({ redis, paths, envFn = () => process.env, now =
   }
   const store = reader?.store ?? makeWeekStore({ redis });
   return {
+    /** What a page of a project's parts reads by (progress-view.mjs): the zone, the kept weeks and the reader of now. */
+    zone, store, readerNow,
     /** Say the console's zone, for the worker that closes the weeks. */
     async sayZone() { await store.sayZone(zone()); },
     /**
@@ -59,13 +63,13 @@ export function makeWeekService({ redis, paths, envFn = () => process.env, now =
       const monday = week === null ? bounds.last : week === WEEK_NOW ? bounds.now : week;
       if (weekOf(monday, own) === null || monday > bounds.now || monday < bounds.first) throw new RangeError("no week this page draws");
       const mondays = Array.from({ length: WEEKS_DRAWN }, (_, i) => weekAfter(monday, i - WEEKS_DRAWN + 1));
-      const kept = await store.read(project.id, mondays);
+      const kept = (await store.read(project.id, mondays)).map(counted);
       let record = kept.at(-1);
       let closed = record !== null;
       if (monday === bounds.now || (record === null && monday === bounds.last)) {
         [record] = await (await readerNow()).read({ project, weeks: [weekOf(monday, own)] });
         closed = false;
-        if (isNothingKnown(record)) record = null;
+        record = counted(record);
       }
       return { project: project.id, week: monday, ...bounds, closed, record, weeks: mondays.map((m, i) => ({ week: m, record: i === mondays.length - 1 ? record : kept[i] })) };
     },
@@ -73,7 +77,7 @@ export function makeWeekService({ redis, paths, envFn = () => process.env, now =
     async lastOf(ids) {
       const { last } = weekBounds(now(), zone());
       const got = await Promise.all(ids.map((id) => store.read(id, [last])));
-      return new Map(ids.map((id, i) => [id, got[i][0]?.newer === true ? null : got[i][0]]));
+      return new Map(ids.map((id, i) => [id, got[i][0]?.newer === true ? null : counted(got[i][0])]));
     },
     /**
      * What the runs taught (`learnedOf`), an operator's: each pattern with its automation as the file calls it and what can be proposed.

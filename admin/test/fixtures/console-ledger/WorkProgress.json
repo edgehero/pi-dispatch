@@ -1,0 +1,424 @@
+{
+  "card": "WorkProgress",
+  "pr": 1668,
+  "words": "6c61c274780de7597fe5b32c36425653e5ff5c92b4bb8b1a8329c0c7760a5c33",
+  "elements": [
+    {
+      "el": "p-wpg-now",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-progress.mjs#progressNow",
+      "golden": [
+        "project-progress.operator",
+        "project-progress.viewer",
+        "panels/project-progress.operator",
+        "panels/project-progress.viewer"
+      ],
+      "shows": "Where it stands"
+    },
+    {
+      "el": "p-wpg-weeks",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeeks",
+      "golden": [
+        "panels/project-progress.operator",
+        "panels/project-progress.viewer"
+      ],
+      "shows": "Week by week"
+    },
+    {
+      "el": "p-wpg-week",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeek",
+      "golden": [
+        "panels/project-progress.operator",
+        "panels/project-progress-week.operator"
+      ],
+      "shows": "The week of"
+    },
+    {
+      "el": "p-wpg-parts",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-progress.mjs#progressParts",
+      "golden": [
+        "panels/project-progress.operator",
+        "panels/project-progress-add.operator",
+        "panels/project-progress-part.operator"
+      ],
+      "shows": "The parts of web"
+    },
+    {
+      "el": "p-wpg-pic",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-progress.mjs#progressPicture",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": "The picture of a week"
+    },
+    {
+      "el": "p-wpg-when",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWhen",
+      "golden": [
+        "panels/project-progress.operator",
+        "panels/project-progress.viewer"
+      ],
+      "shows": "When a part moves"
+    },
+    {
+      "el": "p-wpg-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wpg-now",
+      "source": "admin/src/console/panels/project-progress.mjs#PROJECT_PROGRESS_WORDS",
+      "golden": [
+        "panels/project-progress-none.operator",
+        "panels/project-progress-gaps.operator",
+        "panels/project-progress-year.operator",
+        "panels/project-progress-agent.viewer"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of"
+    },
+    {
+      "el": "Where it stands: the newest picture, one sentence, and how many parts work, last week's tasks and how often it asked",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-now",
+      "source": "admin/src/console/panels/project-progress.mjs#progressNow",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "Checkout is proven. Exports and Invoices are being built.",
+        "4 of 6 parts",
+        "4 more than in the week of 3 Aug",
+        "3 times last week"
+      ]
+    },
+    {
+      "el": "Week by week: How it looked, a picture each week",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-weeks",
+      "source": "admin/src/console/panels/project-progress.mjs#picturesShown",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "How it looked",
+        "17 Aug, kept by Deploy web to staging"
+      ]
+    },
+    {
+      "el": "What works: one line for each part, a block for each state, as long as it lasted, that can go back to Broke",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-weeks",
+      "source": "admin/src/console/panels/progress-parts.mjs#partLines",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "What works",
+        "Broke"
+      ]
+    },
+    {
+      "el": "What it took: finished tasks as new, repair, upkeep and the pipeline itself, and how often a person was asked",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-weeks",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeeks",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "Where the work went",
+        "The pipeline itself",
+        "It asked you"
+      ]
+    },
+    {
+      "el": "A week opens by its date: its picture, its sentence, what broke or was fixed, what went on",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-week",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeek",
+      "golden": [
+        "panels/project-progress-week.operator"
+      ],
+      "shows": [
+        "Checkout broke. 8 of 14 tasks were repair.",
+        "The test of main failed: paying with a saved card. Merged before it: web#498.",
+        "Went on"
+      ]
+    },
+    {
+      "el": "What a person decided in that week",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-week",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeek",
+      "golden": [
+        "panels/project-progress-decided.operator"
+      ],
+      "shows": [
+        "Decided",
+        "Exports go out as a file."
+      ]
+    },
+    {
+      "el": "The parts: up to 10, each by a label, files or both; Change opens its form, with Mark as working and Take out",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-parts",
+      "source": "admin/src/console/panels/project-progress.mjs#progressParts",
+      "golden": [
+        "panels/project-progress-part.operator"
+      ],
+      "shows": [
+        "At most 10 parts",
+        "With a label and files, either is enough",
+        "Mark as working",
+        "Take out"
+      ]
+    },
+    {
+      "el": "pi may propose them, and a person confirms: Let pi propose parts",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1668: a small paid run of its own, which comes after the page; no button is drawn before it works"
+    },
+    {
+      "el": "What counts as repair: a label, and the task a failed test of main opened",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-parts",
+      "source": "admin/src/console/panels/project-progress.mjs#progressParts",
+      "golden": [
+        "panels/project-progress-repair.operator"
+      ],
+      "shows": [
+        "Change what counts as repair",
+        "so is one that a failed test of main opened"
+      ]
+    },
+    {
+      "el": "The picture of a week: where it is from, which one, how long, and Add a photo",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-pic",
+      "source": "admin/src/console/panels/project-progress.mjs#progressPicture",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "screen.png, kept by Deploy web to staging",
+        "a year, at most 1 MB each",
+        "Add a photo"
+      ]
+    },
+    {
+      "el": "When a part moves: a merge alone moves nothing to Works, and pi never calls its own work proven",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpg-when",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWhen",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "A merge alone moves nothing to Works, and pi never calls its own work proven.",
+        "it worked for 7 days, a test in those days passed too"
+      ]
+    },
+    {
+      "el": "No parts yet",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-now",
+      "source": "admin/src/console/panels/project-progress.mjs#progressNow",
+      "golden": [
+        "panels/project-progress-none.operator"
+      ],
+      "shows": [
+        "No parts yet. Name 5 to 10 parts of this project, and see them move week by week.",
+        "Name the parts"
+      ]
+    },
+    {
+      "el": "pi proposes parts",
+      "kind": "state",
+      "status": "illustrative",
+      "reason": "#1668: a small paid run of its own, which comes after the page"
+    },
+    {
+      "el": "Weeks before the parts were named, and one nobody kept",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-weeks",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeeks",
+      "golden": [
+        "panels/project-progress-gaps.operator"
+      ],
+      "shows": [
+        "when its parts were named"
+      ]
+    },
+    {
+      "el": "No test of main, and a part a person marked",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-now",
+      "source": "admin/src/console/panels/project-progress.mjs#progressNow",
+      "golden": [
+        "panels/project-progress-marked.operator"
+      ],
+      "shows": [
+        "No automation tests main here",
+        "one you marked never becomes Proven",
+        "Set up a test"
+      ]
+    },
+    {
+      "el": "The job image is from before parts, so the test says nothing about them",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-now",
+      "source": "admin/src/console/panels/project-progress.mjs#progressNow",
+      "golden": [
+        "panels/project-progress-old-image.operator"
+      ],
+      "shows": [
+        "The test of main ran in a job image from before parts"
+      ]
+    },
+    {
+      "el": "A week that could not be read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-weeks",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeeks",
+      "golden": [
+        "panels/project-progress-gaps.operator"
+      ],
+      "shows": [
+        "That is a gap, and says nothing of what worked"
+      ]
+    },
+    {
+      "el": "No picture that week",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-week",
+      "source": "admin/src/console/panels/progress-parts.mjs#weekPicture",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "No picture"
+      ]
+    },
+    {
+      "el": "The machine that keeps the picture is away",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-now",
+      "source": "admin/src/console/panels/progress-parts.mjs#weekPicture",
+      "golden": [
+        "panels/project-progress-away.operator"
+      ],
+      "shows": [
+        "mini9 keeps this picture"
+      ]
+    },
+    {
+      "el": "Broke and works again",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-week",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeek",
+      "golden": [
+        "panels/project-progress.operator"
+      ],
+      "shows": [
+        "Fixed",
+        "Checkout works again since 29 Sep",
+        "With web#503, in the second round."
+      ]
+    },
+    {
+      "el": "Files alone",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-parts",
+      "source": "admin/src/console/panels/project-progress.mjs#PROJECT_PROGRESS_WORDS",
+      "golden": [
+        "panels/project-progress-add.operator"
+      ],
+      "shows": [
+        "A part with files alone shows Not started until a pull request changes one of them"
+      ]
+    },
+    {
+      "el": "A year",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-weeks",
+      "source": "admin/src/console/panels/progress-parts.mjs#weeksHead",
+      "golden": [
+        "panels/project-progress-year.operator"
+      ],
+      "shows": [
+        "A year",
+        "13 Oct"
+      ]
+    },
+    {
+      "el": "As a viewer, and an agent's token: numbers alone",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-weeks",
+      "source": "admin/src/console/panels/project-progress.mjs#progressWeeks",
+      "golden": [
+        "panels/project-progress.viewer",
+        "panels/project-progress-agent.viewer"
+      ],
+      "shows": [
+        "Their states",
+        "3 proven, 1 works, 2 being built"
+      ]
+    },
+    {
+      "el": "A read-only console",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpg-parts",
+      "source": "admin/src/console/panels/project-progress.mjs#progressParts",
+      "golden": [
+        "panels/project-progress-read-only.operator"
+      ],
+      "shows": [
+        "The parts of web"
+      ]
+    },
+    {
+      "el": "The parts and how a task belongs to each; each part's state for every week; the week's tasks by kind, repair apart; how often a person was asked; the week's newest kept picture (#1668)",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/progress-view.mjs#makeProgressService"
+    },
+    {
+      "el": "web, its six parts, and the weeks from 5 Oct",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample values"
+    }
+  ]
+}

@@ -90,6 +90,7 @@ import { refusalHtml } from "./confirm-view.mjs";
 import { codeKindOf, invitationMatches } from "./login-codes.mjs";
 import { DECIDES_NOTHING } from "./panels/request.mjs";
 import { renderTriggerCheckResult } from "./panels/triggers.mjs";
+import { postWeekPhoto, WEEK_PHOTO_BODY_BYTES, WEEK_PHOTO_PATH } from "./week-photo-api.mjs";
 import { getTodoPhoto, postTodoPhoto, TODO_PHOTO_BODY_BYTES, TODO_PHOTO_PATH } from "./todo-photo-api.mjs";
 import { FILE_CHECK_BODY_BYTES, eventCheckParts, fileAnswerHtml, parseFileCheckInput } from "./panels/event-check.mjs";
 import { errorPage as realErrorPage, RUN_PATH_SENTENCES } from "./error-pages.mjs";
@@ -1476,6 +1477,8 @@ export const ROUTES = Object.freeze([
   // Issue #1475: the photo of a To do's report, added and looked at by an operator alone (todo-photo-api.mjs).
   { method: "POST", path: TODO_PHOTO_PATH, auth: "operator", write: true, bodyLimit: TODO_PHOTO_BODY_BYTES, handler: postTodoPhoto },
   { method: "GET", path: TODO_PHOTO_PATH, auth: "operator", write: false, handler: getTodoPhoto },
+  // Issue #1668: a photo as this week's picture of a project, an operator's (week-photo-api.mjs).
+  { method: "POST", path: WEEK_PHOTO_PATH, auth: "operator", write: true, bodyLimit: WEEK_PHOTO_BODY_BYTES, handler: postWeekPhoto },
   // Issue #1192: the same file for the console's own frame (the `/runs/kept` page, an Overview pin), the one answer the
   // console lets its pages frame, with a page's scripts sealed where PI_ARTIFACTS_SCRIPTS=1.
   { method: "GET", path: "/api/artifact/frame", auth: "viewer", write: false, handler: getArtifactFrame },

@@ -1414,6 +1414,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.optOut ? { optOut: cur.optOut } : {}),
     // Issue #1572: nor the rules that say what its tasks were for, an action of their own.
     ...(cur.taskKinds ? { taskKinds: cur.taskKinds } : {}),
+    // Issue #1668: nor its parts, whose loss would end their weeks.
+    ...(cur.progress ? { progress: cur.progress } : {}),
     // Issue #1605: nor its logins, whose loss would have another plan pay for its work.
     ...(cur.logins ? { logins: cur.logins } : {}),
   };

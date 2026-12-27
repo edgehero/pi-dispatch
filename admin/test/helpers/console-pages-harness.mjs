@@ -191,6 +191,8 @@ export const SHOTS = Object.freeze([
   ["project-skills", "project-skills", "id=web"],
   // Issue #1317: what a project knows; the fixture's knowledge is not read, which the page says.
   ["project-knowledge", "project-knowledge", "id=web"],
+  // Issue #1668: how a project's parts move; the fixture's web has none.
+  ["project-progress", "project-progress", "id=web"],
   ["project-views", "project-views", "id=web"],
   // Issue #1240: a project's latest councils; one council is drawn over the panel goldens (council-goldens.mjs).
   ["council", "council", "id=web"],

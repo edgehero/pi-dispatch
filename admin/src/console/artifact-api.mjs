@@ -3,7 +3,8 @@
  * one file a forge job kept in /artifacts, from this host's store or (issue #942) from the store of the host that kept
  * it, to a signed-in operator or viewer. The first agent-written bytes the console serves, so every line here is about
  * what a browser may do with them. `resident=<name>` in place of `id` (issue #1162) names one of a resident's pages, the
- * files its `/pages` folder left in the same store, served by every rule below.
+ * files its `/pages` folder left in the same store, served by every rule below. `week=<project>.<Monday>` (issue #1668) names the picture
+ * of a project's week, every one of which is an operator's.
  *
  *   - Never to an agent token, although an agent passes every viewer route (`roleRefusal`): a run's files are for the
  *     people who review it, and an agent reading them would be another way for one job's output to reach another.
@@ -113,7 +114,7 @@ export const HOST_ARTIFACT_REFUSALS = Object.freeze({
   changed: Object.freeze([503, "the file on the host that keeps it is no longer the one its manifest lists"]),
   unreadable: Object.freeze([503, "the file could not be read on the host that keeps it"]),
   // Issue #1162: a resident's page asked of a host whose release cannot send one.
-  earlier: Object.freeze([503, "that host runs an earlier version, which cannot send a resident's pages"]),
+  earlier: Object.freeze([503, "that host runs an earlier version, which cannot send this file"]),
 });
 
 /**
@@ -192,6 +193,13 @@ export const ARTIFACT_DOUBT_REFUSALS = Object.freeze({
 /** What anyone but an operator is told, by the reader's `{ operators: true, ... }`. */
 const operatorsRefusal = (got) => ARTIFACT_DOUBT_REFUSALS[got.requestDoubt] ?? (got.requestUnread === true ? ARTIFACT_UNREAD_REFUSAL : ARTIFACT_REQUEST_REFUSAL);
 
+/** How each subject's file is read: on this host, on another, and what is said where this host has none. */
+const FILE_READS = Object.freeze({
+  id: { here: "artifactFile", there: "hostArtifactFile", none: "this host keeps no such file for that run" },
+  resident: { here: "residentPageFile", there: "hostResidentPageFile", none: "this host keeps no such page for that resident" },
+  week: { here: "weekPictureFile", there: "hostWeekPictureFile", none: "this host keeps no such picture for that week" },
+});
+
 export async function getArtifact(ctx) {
   return serveArtifact(ctx, false);
 }
@@ -216,11 +224,10 @@ async function serveArtifact(ctx, frame) {
   const params = ctx.searchParams;
   if (frame && params.has("project")) return serveViewPage(ctx, params, refuse);
   const host = params.get("host");
-  // Exactly one subject: a run (`id`) or, since issue #1162, a resident (`resident`).
-  const resident = params.getAll("resident").length === 1 && params.getAll("id").length === 0;
-  const subject = resident ? "resident" : "id";
+  // Exactly one subject: a run (`id`), since issue #1162 a resident (`resident`), or a project's week (`week`, issue #1668).
+  const subject = ["resident", "week"].find((key) => params.has(key) && !params.has("id")) ?? "id";
   if ([...params.keys()].some((k) => k !== subject && k !== "name" && k !== "host") || params.getAll(subject).length !== 1 || params.getAll("name").length !== 1 || params.getAll("host").length > 1 || (host !== null && !WORKER_NAME_RE.test(host))) {
-    return refuse(400, "name exactly one run id or one resident, one file name, and at most one host by its worker name");
+    return refuse(400, "name exactly one run id, one resident or one week, one file name, and at most one host by its worker name");
   }
   const fleet = ctx.deps.pageDeps?.fleet;
   const renderHtml = ctx.deps.config?.renderHtml === true;
@@ -233,12 +240,12 @@ async function serveArtifact(ctx, frame) {
   };
   const operator = ctx.session?.role === "operator";
   // What the run's record says of its request, for anyone but an operator, before a byte is read or asked for.
-  const asks = operator || resident || typeof fleet?.requestAsks !== "function" ? null : await fleet.requestAsks(params.get("id"), host);
-  if (host !== null && host !== (typeof fleet?.selfHost === "function" ? fleet.selfHost() : null)) return sendHostArtifact(ctx, fleet, host, { resident, operator, asks, headersOf, refuse });
-  const local = resident ? fleet?.residentPageFile : fleet?.artifactFile;
+  const asks = operator || subject !== "id" || typeof fleet?.requestAsks !== "function" ? null : await fleet.requestAsks(params.get("id"), host);
+  if (host !== null && host !== (typeof fleet?.selfHost === "function" ? fleet.selfHost() : null)) return sendHostArtifact(ctx, fleet, host, { subject, operator, asks, headersOf, refuse });
+  const local = fleet?.[FILE_READS[subject].here];
   const got = typeof local === "function" ? local.call(fleet, params.get(subject), params.get("name"), { operator, asks }) : { unreadable: true };
   if (got?.operators === true) return refuse(403, operatorsRefusal(got));
-  if (got?.missing) return refuse(404, resident ? "this host keeps no such page for that resident" : "this host keeps no such file for that run");
+  if (got?.missing) return refuse(404, FILE_READS[subject].none);
   if (!Buffer.isBuffer(got?.bytes)) return refuse(503, "the file could not be read here");
   const headers = headersOf({ type: got.type, name: got.name, length: got.bytes.length, bytes: got.bytes });
   if (headers === null) return refuse(415, ARTIFACT_FRAME_NOT_TEXT);
@@ -307,7 +314,7 @@ function drained(res) {
  * Another host's file (see the header). The transfer is closed on every path, once the answer is sent or the browser
  * has gone, which also stops the requests: a closed transfer asks the host for nothing more.
  */
-async function sendHostArtifact(ctx, fleet, host, { resident = false, operator = false, asks = null, headersOf, refuse: say }) {
+async function sendHostArtifact(ctx, fleet, host, { subject = "id", operator = false, asks = null, headersOf, refuse: say }) {
   const { res, searchParams: params } = ctx;
   let remote = null;
   let gone = res.destroyed === true;
@@ -317,8 +324,8 @@ async function sendHostArtifact(ctx, fleet, host, { resident = false, operator =
   };
   res.once("close", left);
   try {
-    const ask = resident ? fleet?.hostResidentPageFile : fleet?.hostArtifactFile;
-    remote = typeof ask === "function" ? await ask.call(fleet, params.get(resident ? "resident" : "id"), params.get("name"), host, { operator, asks }) : { unreadable: true };
+    const ask = fleet?.[FILE_READS[subject].there];
+    remote = typeof ask === "function" ? await ask.call(fleet, params.get(subject), params.get("name"), host, { operator, asks }) : { unreadable: true };
     if (gone) return;
     if (remote?.operators === true) return say(403, operatorsRefusal(remote));
     const refuse = (got) => {

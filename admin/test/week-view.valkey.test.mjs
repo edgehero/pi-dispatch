@@ -46,6 +46,11 @@ test("#1572 a kept week is read as it was kept, one nobody kept is not known, an
   assert.deepEqual([old.record, old.closed], [null, false], "an old week nobody kept is not counted from what is left of it");
   for (const week of ["2026-12-14", "2025-11-24", "2026-12-08", "../x"]) await assert.rejects(weeks.read({ project: { id: PROJECT, members: [] }, week }), RangeError, week);
   assert.deepEqual([...(await weeks.lastOf([PROJECT, "week-view-none"]))].map(([id, r]) => [id, r?.week ?? null]), [[PROJECT, "2026-11-30"], ["week-view-none", null]]);
+  // A week that is kept for the project's parts alone (issue #1668) has no numbers here either.
+  const parts = { ...weekKept(WEEK_ROWS[3], { project: "week-view-parts" }), days: Array.from({ length: 7 }, (_, i) => `2026-11-${23 + i}`), runs: 0, tasks: [], progress: { parts: [{ id: "a", name: "A", state: "works", done: 0 }], repair: { product: 0, none: 0 }, asked: 0, picture: null, decided: [] } };
+  const bare = service({ reader: { store: { read: async (_, list) => list.map(() => parts) }, read: async () => [parts] } });
+  for (const week of [null, "now"]) assert.deepEqual((({ record, weeks: w }) => [record, w.map((x) => x.record)])(await bare.read({ project: { id: PROJECT }, ...(week && { week }) })), [null, [null, null, null, null]]);
+  assert.equal((await bare.lastOf(["x"])).get("x"), null);
   let asked = null;
   const counted = service({ reader: { store: { read: async () => [null, null, null, null] }, read: async ({ weeks: w }) => { asked = w.map((x) => x.week); return [weekKept(WEEK_ROWS[3], { project: PROJECT, week: asked[0] })]; } } });
   assert.deepEqual([(await counted.read({ project: { id: PROJECT } })).closed, asked], [false, ["2026-11-30"]], "a last week no worker closed yet");

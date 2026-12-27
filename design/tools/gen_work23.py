@@ -7,8 +7,8 @@ Card:
 from gen_work22 import *
 from progress import *
 
-PPRG = ("**Planned (#1668).** Not built. Today pi-dispatch counts tasks, their cost, goals and what each week was for (#1572). Nothing says what "
-        "the project can do now, or that a part stopped working.")
+PPRG = ("**Built by #1668**, part of #1352: the tab at `/projects/<id>/progress`. A viewer and an agent's token read how many parts are in each state, week by week. "
+        "Let pi propose parts, and its state here, is a small run of its own and comes after the page.")
 #        new, repair, upkeep, the pipeline itself
 WENT = [(5, 1, 1, 3), (6, 1, 1, 4), (5, 2, 1, 5), (6, 2, 1, 3), (7, 2, 1, 3), (6, 1, 1, 3), (2, 8, 1, 3), (4, 5, 1, 2), (7, 1, 1, 1), (3, 0, 0, 1)]
 ASKED = [9, 8, 11, 6, 5, 4, 8, 5, 3, 1]
@@ -39,7 +39,7 @@ def asked_col(i):
 
 def progress_page():
     n, all_ = works("web"), len(PARTS["web"])
-    facts = f"""<dl class="wac-facts">{fact("What works", f"{n} of {all_} parts", f"{n - works('web', 3)} more than 6 weeks ago")}{fact("Last week", f"{sum(WENT[8])} tasks", f"{WENT[8][0]} new, {WENT[8][1]} repair")}{fact("It asked you", f"{ASKED[8]} times last week", f"{ASKED[2]} in the week of 19 Oct")}</dl>"""
+    facts = f"""<dl class="wac-facts">{fact("What works", f"{n} of {all_} parts", f"{n - works('web', 0)} more than in the week of 5 Oct")}{fact("Last week", f"{sum(WENT[8])} tasks", f"{WENT[8][0]} new, {WENT[8][1]} repair")}{fact("It asked you", f"{ASKED[8]} times last week", f"{ASKED[2]} in the week of 19 Oct")}</dl>"""
     now = wcard("Where it stands", f'<div class="pg-top">{screen(9, "This week, from staging")}<div><p class="pg-say">Checkout is proven. Exports and Invoices are being built.</p></div></div>' + facts, id_="p-wpg-now", sub="this week so far")
     pics = '<div class="pgp">' + "".join(screen(i, cap) for i, cap in [(0, "5 Oct"), (2, "19 Oct"), (4, "2 Nov"), (6, "16 Nov"), (9, "This week")]) + "</div>"
     kinds = '<p class="pg-k">' + "".join(f'<span><i class="pgk pgk--{k}"></i>{w}</span>' for k, w in KINDS) + "</p>"
@@ -54,17 +54,17 @@ def progress_page():
                  pline("running", "Went on", "Exports", "2 tasks finished.") +
                  pline("idle", "Decided", "Guests can&#39;t save a card", "By sam, on 19 Nov.") + "</ul></div></div>", id_="p-wpg-week",
                  end=btn("Earlier", "ghost", "chev-l") + btn("Later", "ghost", "chev-r"))
-    P = lambda name, tests, by: [f"<b>{name}</b><small>{tests}</small>", by]
+    P = lambda name, tests, by: [f"<b>{name}</b><small>{tests}</small>", by, btn("Change", "ghost")]
     lab, files = (lambda x: f"the label {code(x)}"), (lambda x: f"files in {code(x)}")
-    parts = wcard("The parts of web", wt([("Part", False), ("A task belongs to it by", False)], [
+    parts = wcard("The parts of web", wt([("Part", False), ("A task belongs to it by", False), ("", False)], [
         P("Sign in", "signing in and out", lab("sign-in")), P("Orders", "opening and changing an order", files("src/orders/**")), P("Search", "finding an order by its number", files("src/search/**")),
-        P("Checkout", "paying with a new and a saved card", files("src/checkout/**")), P("Exports", "nothing yet", lab("exports")), P("Invoices", "nothing yet", lab("invoices"))]) +
-        acts(btn("Add a part", "", "plus") + btn("Let pi propose parts", "ghost", "edit")) + note("Under each part stands what the test of main checks. At most 10 parts. A new name keeps the part&#39;s history. A part you remove keeps its past weeks."), id_="p-wpg-parts", sub="yours to name")
-    pic = wcard("The picture of a week", props([("From", "screen.png, kept by Deploy web to staging"), ("Which one", "the newest of the week"), ("Kept", "a year, at most 1 MB each")]) + acts(btn("Add a photo", "", "plus")) +
+        P("Checkout", "paying with a new and a saved card", f'{lab("checkout")}, or {files("src/checkout/**")}'), P("Exports", "nothing yet", lab("exports")), P("Invoices", "nothing yet", lab("invoices"))]) +
+        acts(btn("Add a part", "", "plus") + btn("Let pi propose parts", "ghost", "edit")) + note("Under each part stands what the test of main checks. With a label and files, either is enough. At most 10 parts. A new name keeps the part&#39;s history. A part you remove keeps its past weeks.") + note(f"A task with the label {code('bug')} is repair, and so is one that a failed test of main opened.") + acts(btn("Change what counts as repair", "ghost")), id_="p-wpg-parts", sub="yours to name")
+    pic = wcard("The picture of a week", props([("From", "screen.png, kept by Deploy web to staging"), ("Which one", "the newest of the week: the image called screen, or else the first by its name"), ("Kept", "a year, at most 1 MB each, on mini1")]) + acts(btn("Add a photo", "", "plus")) +
                 note("A photo is for hardware, or for anything without a screen."), id_="p-wpg-pic")
     when = wcard("When a part moves", wt([("It becomes", False), ("When", False)], [
         ["<b>Planned</b>", "a task of it is on the roadmap or the board"], ["<b>Being built</b>", "a run works on it, or a pull request of it is open"],
-        ["<b>Works</b>", "the test of main passed for it, or you marked it"], ["<b>Proven</b>", "it worked for 7 days and nothing of it broke"],
+        ["<b>Works</b>", "the test of main passed for it, or you marked it"], ["<b>Proven</b>", "it worked for 7 days, a test in those days passed too, and nothing of it broke"],
         ["<b>Broke</b>", "the test of main failed for it, or a merge of it was taken back"]]) + note("A merge alone moves nothing to Works, and pi never calls its own work proven."), id_="p-wpg-when")
     states = wcard("In every state", tile_row(
         state_tile(None, "No parts yet", "Name 5 to 10 parts of this project, and see them move week by week.", btn("Name the parts", "", "plus") + btn("Let pi propose them", "ghost")),
@@ -75,6 +75,8 @@ def progress_page():
         state_tile("fix", "A week that could not be read", "That week has a gap and says so. It is never drawn as Not started.", ""),
         state_tile(None, "No picture that week", "The frame says no picture. An older one is not shown again as new.", ""),
         state_tile(None, "Broke and works again in one week", "The week shows Broke. The week itself says that it was fixed.", ""),
+        state_tile(None, "Files alone", "Not started, until a pull request changes one of its files: an issue does not say which files it is about.", ""),
+        state_tile(None, "A year", "52 weeks on the same lines, without words in the short blocks. One picture for each quarter, and the last.", ""),
         state_tile(None, "A quiet week", "Nothing finished: 0 tasks, and every part keeps its state.", ""),
         state_tile(None, "As a viewer", "How many parts are in each state, week by week. No names, no sentence and no picture.", ""),
         state_tile(None, "A read-only console", "The same page. The parts can&#39;t be changed here.", ""),
@@ -97,6 +99,10 @@ CSS23 = """
 .pgb__new { fill: var(--ok); } .pgb__repair { fill: var(--ok-tint); stroke: var(--ok); } .pgb__upkeep { fill: var(--idle); } .pgb__own { fill: var(--attention); } .pgb__ask { fill: var(--ink-muted); }
 .pgk { width: 14px; height: 14px; border-radius: 4px; }
 .pgk--new { background: var(--ok); } .pgk--repair { background: var(--ok-tint); box-shadow: inset 0 0 0 1px var(--ok); } .pgk--upkeep { background: var(--idle); } .pgk--own { background: var(--attention); }
+.pgb__none { fill: var(--surface); stroke: var(--line-strong); stroke-dasharray: 3 3; }
+.pgk--none { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pg-lb { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.pg-lb li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #p-wpg-parts td { white-space: normal; }
 #p-wpg-parts td small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
 .pgw { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -110,10 +116,10 @@ README23 = {
                        "- **Week by week** puts everything on the same weeks. How it looked is a picture each week. What works is one line for each part, with a block for each state, as long as it lasted. A block can go back to Broke.\n"
                        "- **What it took** stands under it: finished tasks as new, repair, upkeep and the pipeline itself, and how often a person was asked.\n"
                        "- **A week opens** by its date: its picture, its sentence, what broke or was fixed, what went on and what a person decided.\n"
-                       "- **The parts** are a person's: up to 10, each with how a task belongs to it. pi may propose them, and a person confirms.\n"
+                       "- **The parts** are a person's: up to 10, each with how a task belongs to it: a label, files, or both, where either is enough. **Change** opens its form, with Mark as working and Take out. pi may propose them, and a person confirms.\n"
                        "- **When a part moves** is on the page. A merge alone moves nothing to Works, and pi never calls its own work proven.\n"
                        "- **In short elsewhere**: the project's Overview has its lines and the newest picture (WorkProject), each card on Projects one mark for each part (WorkProjects), and Home one line for each project (WorkHome).\n"
-                       "- **Every state**: no parts yet, pi proposes parts, the weeks before, no test of main, the test says nothing about a part, a week that could not be read, no picture, broke and works again in one week, a quiet week, as a viewer, a read-only console, on a phone.",
+                       "- **Every state**: no parts yet, pi proposes parts, the weeks before, no test of main, the test says nothing about a part, a week that could not be read, no picture, broke and works again in one week, files alone, a year, a quiet week, as a viewer, a read-only console, on a phone.",
                        ["p-wpg-now", "p-wpg-weeks", "p-wpg-week", "p-wpg-parts", "p-wpg-pic", "p-wpg-when", "p-wpg-states"],
                        "The project's parts and how a task belongs to each; each part's state for every week, from the roadmap, the runs and the test of main (#1581); the week's tasks by kind (#1572), with repair apart; how often a person was asked (Zero touch); the week's newest kept picture (#1668).",
                        "A count of finished tasks goes up in a week that only repaired. What works can go down, so it says whether the project got better.\n\n"

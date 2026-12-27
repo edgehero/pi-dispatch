@@ -37,6 +37,7 @@ import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { makeMainCheckService } from "./main-check-view.mjs";
 import { makeWorkSetService } from "./work-set-view.mjs";
 import { makeOutcomeService } from "./outcome-view.mjs";
+import { makeProgressService } from "./progress-view.mjs";
 import { makeWeekService } from "./week-view.mjs";
 import { readRunsEver } from "@edgehero/pi-dispatch/runs-ever";
 import { declaredPlans } from "@edgehero/pi-dispatch/declared-plans";
@@ -73,7 +74,7 @@ import { GIT_READ_FLAGS, gitFolderEnv, gitReadLimits } from "@edgehero/pi-dispat
 import { join, delimiter, sep, isAbsolute, resolve as resolvePath } from "node:path";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf } from "@edgehero/pi-dispatch/artifacts-record";
+import { ARTIFACTS_FILES_DIR, ARTIFACTS_MANIFEST, ARTIFACTS_MANIFEST_MAX_BYTES, ARTIFACT_NAME_RE, RESIDENT_PAGES_STORE, artifactFilesOf, artifactRunDirOf, artifactsManifestOf, recordedArtifacts, residentPagesDirOf, residentPagesManifestOf, weekPictureDirOf } from "@edgehero/pi-dispatch/artifacts-record";
 import { ARTIFACTS_READ_MS, keptAhead, keptOrder, listKeptFiles, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest } from "@edgehero/pi-dispatch/artifacts-channel";
 import { DEFAULT_VALKEY_URL, artifactsDirPath, logsDirPath, defaultSandboxDir, delimitedList, workerName, CHAIN_DEPTH_MAX_DEFAULT, CHAIN_MAX_PER_JOB_DEFAULT, WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { JOB_IDLE_MINUTES_DEFAULT, JOB_STALL_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
@@ -107,7 +108,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedEgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedEgress, storedProgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-automation";
@@ -1920,9 +1921,10 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
   // Issue #1315: and what it keeps for a person (`optOut`).
   // Issue #1572: and the rules that say what its tasks were for (`taskKinds`).
+  // Issue #1668: and its parts, whose loss would end their weeks (`progress`).
   // Issue #1363: and its goal, as the writer in front of this one hands it on: one that says none takes it away, which is refused by
   // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs, project-goal-plan.mjs).
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) }));
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.progress ? { progress: p.progress } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1934,7 +1936,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p.logins ? { logins: storedLogins(p.logins) } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p.progress ? { progress: storedProgress(p.progress) } : {}), ...(p.logins ? { logins: storedLogins(p.logins) } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));
@@ -6705,8 +6707,36 @@ export function createFleetReader(
     const doubt = requestDoubtOf(asks, at, manifest);
     return doubt === null ? null : { operators: true, requestDoubt: doubt };
   };
+  // One file of a folder of this host's store whose manifest must name `id`: `artifactFile`'s answers, of a run's folder and of a week's picture.
+  const storedFile = (dir, id, name, { operator = false, asks = null } = {}) => {
+    try {
+      if (dir === null || typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof paths.artifactsDir !== "string") return { missing: true };
+      let text;
+      try {
+        text = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_MANIFEST), ARTIFACTS_MANIFEST_MAX_BYTES);
+      } catch (error) {
+        return error?.code === "ENOENT" ? { missing: true } : { unreadable: true };
+      }
+      const manifest = text === null ? null : artifactsManifestOf(text);
+      if (manifest === null || manifest.jobId !== id) return { unreadable: true };
+      const entry = manifest.files.find((f) => f.name === name);
+      if (!entry) return { missing: true };
+      const refused = operator === true ? null : operatorsOf(entry, manifest, asks, selfHostOf());
+      if (refused !== null) return refused;
+      let bytes;
+      try {
+        bytes = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_FILES_DIR, entry.name), entry.size, { raw: true });
+      } catch (error) {
+        return error?.code === "ENOENT" ? { missing: true } : { unreadable: true };
+      }
+      if (bytes === null || bytes.length !== entry.size) return { unreadable: true };
+      return { bytes, type: entry.type, name: entry.name };
+    } catch {
+      return { unreadable: true };
+    }
+  };
   // One kept file from `host`'s store over its artifacts channel, for `hostArtifactFile` (a run's, `{ jobId }`) and
-  // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162): their answers, a resident's manifest held to
+  // `hostResidentPageFile` (a resident's page, `{ resident }`, issue #1162) and `hostWeekPictureFile` (a week's picture, `{ week }`): their answers, a resident's manifest held to
   // naming the resident, and a host from before the channel's resident kind `{ unavailable: "earlier" }`. A file the
   // manifest marks as a request's (issue #1405) is `{ operators: true }` unless `operator`, before a chunk is asked for.
   const hostFile = async (subject, name, host, { operator = false, asks = null } = {}) => {
@@ -6728,7 +6758,7 @@ export function createFleetReader(
       if (!(await hostLive(host))) { close(); return { unavailable: "not-running" }; }
       const got = await askHost(() => readHostArtifactsManifestFn({ redis, host, ...subject }), HOST_ARTIFACT_BUSY_WAITS_MS);
       const manifest = got?.manifest;
-      const named = resident ? manifest?.resident === subject.resident : manifest?.jobId === subject.jobId;
+      const named = resident ? manifest?.resident === subject.resident : manifest?.jobId === (subject.week ?? subject.jobId);
       if (!manifest || !named || !Array.isArray(manifest.files)) {
         close();
         if (got?.missing === true) return { missing: true };
@@ -7400,6 +7430,10 @@ export function createFleetReader(
     return failed ? { error: "error" } : done ? { ok: true } : { gone: true };
   });
 
+  const weekService = makeWeekService({
+    redis, paths, envFn: dollarEnvFn, now: nowFn, plansFile: () => declaredPlans(paths.subscriptionsPath, { loadPricing: async () => { if (!pricing) throw new Error("no price tables were handed in"); return pricing; } }),
+    automations: () => { try { return automationRows(parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)); } catch { return null; } },
+  });
   return {
     watch,
     // Issue #1394: the named locks the triggers file names, who holds each and who waits (`readLocks`).
@@ -7440,10 +7474,9 @@ export function createFleetReader(
     outcome: makeOutcomeService({ redis }),
     // Issue #1572: each project's weeks, and what the runs taught (epic #1327). The automations and the plans are read as the worker that
     // closes a week reads them, from this console's own files.
-    weeks: makeWeekService({
-      redis, paths, envFn: dollarEnvFn, now: nowFn, plansFile: () => declaredPlans(paths.subscriptionsPath, { loadPricing: async () => { if (!pricing) throw new Error("no price tables were handed in"); return pricing; } }),
-      automations: () => { try { return automationRows(parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)); } catch { return null; } },
-    }),
+    weeks: weekService,
+    // Issue #1668: what works in a project, by the same weeks.
+    projectProgress: makeProgressService({ redis, weeks: weekService, now: nowFn }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
     // Issue #1309 part 3: what a person asks of a task's follow-ups, the worker's own operations over its record, and that record
@@ -9100,33 +9133,17 @@ export function createFleetReader(
     // kept here, so a caller that does not know it serves nothing it may not. `asks` is what the run's record says of its
     // request (`requestAsks`): where it leaves open which files that named, the answer is `{ operators: true, requestDoubt }`.
     // Never throws.
-    artifactFile(jobId, name, { operator = false, asks = null } = {}) {
-      try {
-        const dir = typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null;
-        if (dir === null || typeof name !== "string" || !ARTIFACT_NAME_RE.test(name) || typeof paths.artifactsDir !== "string") return { missing: true };
-        let text;
-        try {
-          text = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_MANIFEST), ARTIFACTS_MANIFEST_MAX_BYTES);
-        } catch (error) {
-          return error?.code === "ENOENT" ? { missing: true } : { unreadable: true };
-        }
-        const manifest = text === null ? null : artifactsManifestOf(text);
-        if (manifest === null || manifest.jobId !== jobId) return { unreadable: true };
-        const entry = manifest.files.find((f) => f.name === name);
-        if (!entry) return { missing: true };
-        const refused = operator === true ? null : operatorsOf(entry, manifest, asks, selfHostOf());
-        if (refused !== null) return refused;
-        let bytes;
-        try {
-          bytes = readBoundedFile(join(paths.artifactsDir, dir, ARTIFACTS_FILES_DIR, entry.name), entry.size, { raw: true });
-        } catch (error) {
-          return error?.code === "ENOENT" ? { missing: true } : { unreadable: true };
-        }
-        if (bytes === null || bytes.length !== entry.size) return { unreadable: true };
-        return { bytes, type: entry.type, name: entry.name };
-      } catch {
-        return { unreadable: true };
-      }
+    artifactFile(jobId, name, opts) {
+      return storedFile(typeof jobId === "string" && RUN_ID_RE.test(jobId) ? artifactRunDirOf(jobId) : null, jobId, name, opts);
+    },
+    // Issue #1668: the picture of a project's week, `week` `<project>.<Monday>`, by every rule of a run's file. Each is marked, so
+    // anyone but an operator gets `{ operators: true }`.
+    weekPictureFile(week, name, opts) {
+      return storedFile(weekPictureDirOf(week), week, name, opts);
+    },
+    // And from the host that kept it: `hostArtifactFile`'s answers, and `{ unavailable: "earlier" }` where that host's release knows no such picture.
+    async hostWeekPictureFile(week, name, host, { operator = false } = {}) {
+      return weekPictureDirOf(week) === null ? { missing: true } : hostFile({ week }, name, host, { operator });
     },
     // One kept file of run `jobId` from `host`'s store (issue #942, INT-ARTIFACTS-CHANNEL), for `/api/artifact` where this
     // host's own store does not hold it (`artifactFile` first). Before any byte: `{ missing: true }` (the host keeps
