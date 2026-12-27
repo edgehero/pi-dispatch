@@ -10,7 +10,7 @@ Spend > Models, calm: what needs a look, what pi suggests, and for each kind of 
 - **Who does what**: each role with its model, what follows when that can't run, and who uses it.
 - **Used of each plan and key**: a bar for each, in its own unit. They are never added up.
 - **A model opened** has all that is known of it in one place: what it runs on, where it is used, what it delivered on each kind of work, and its own limit.
-- **Under More**: a new pool, every model, the comparison in full, trying a model first, and models that retire. The forms are on Change models (WorkModelsEdit).
+- **The rest of it** is a line each: a new pool, every model, the comparison in full, trying a model first, models that retire, and when pi suggests something. The forms are on Change models (WorkModelsEdit).
 - **On a phone** a model is its letter in the mix, its name and its price, with what it merged under it.
 - **Its other states** stand under the page on this card, never on it.
 
@@ -20,6 +20,6 @@ Spend > Models, calm: what needs a look, what pi suggests, and for each kind of 
 
 **Why it works this way.** The page had six tables, and the same model stood in up to four of them. To decide on one, a person had to find it again in each. Two models can only be compared on the same work, so the work is the panel and the models are its lines.
 
-It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

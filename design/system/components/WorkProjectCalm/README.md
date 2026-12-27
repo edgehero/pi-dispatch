@@ -9,7 +9,8 @@ A project's Overview, calm: what is off, what waits for you, what it works towar
 - **What works**: the newest picture, how many parts work, and each part with its mark. Progress has the weeks (WorkProgress).
 - **Next**: the next three items of its roadmap, each with its goal.
 - **Delivered**: merged, the cost of each and what was reverted in 30 days, and what was paid this week against its limit.
-- **Five tabs**: Overview, Board, Roadmap, Progress and More. More holds the timeline, knowledge, runs, skills, its own views and settings.
+- **Its tabs** are all in sight: Overview, Board, Roadmap, Progress, Timeline, Runs, Knowledge, Skills, its own views and Settings. A phone scrolls them.
+- **The rest of api** is a line each: how work runs, its health targets, its council, what it knows, the week, and a new view.
 - **Its other states** stand under the page on this card, never on it.
 
 **Panels.** `p-wprc-off`, `p-wprc-you`, `p-wprc-goal`, `p-wprc-works`, `p-wprc-next`, `p-wprc-done`, `p-wprc-more`, `p-wprc-states`.
@@ -18,6 +19,6 @@ A project's Overview, calm: what is off, what waits for you, what it works towar
 
 **Why it works this way.** The Overview had 13 panels, so nothing led. These six answer how the project is; the rest has pages of its own.
 
-It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

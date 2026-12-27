@@ -10,14 +10,9 @@ from gen_work_spend import seg as seg_
 STRONG_ = [("fix", "claude-sonnet-5-5", "Claude Max", 43, 0, 71), ("", "gpt-6.2-sol", "ChatGPT Pro", 29, 50, 52), ("", "gemini-4-neon", "Google AI Ultra", 14, 25, 24), ("", "qwen3-coder", "OpenRouter", 14, 25, 23)]
 #          automation, project, on plans, on OpenRouter, what each model merged there: (percent, of) or its count alone where it says too little
 USERS = [("Fix api issues", "api", "$20.00", "$2.00", [(81, "58/72"), (76, "29/38"), (70, "14/20"), (58, "15/26")]),
-         ("Fix frontend issues", "web", "$20.00", "$5.00", [(84, "41/49"), (79, "26/33"), (73, "11/15"), (83, "19/23")]),
+         ("Fix frontend issues", "web", "$20.00", "$5.00", [(0, "8/9"), (0, "5/7"), (0, "2/3"), (0, "3/4")]),
          ("Fix billing issues", "billing", "$20.00", "$3.00", [(78, "14/18"), (73, "8/11"), (0, "3/4"), (0, "5/8")]),
          ("Review merge requests", "billing", "$5.00", "$0.50", [(0, "6 runs"), (0, "4 runs"), (0, "1 run"), (0, "2 runs")])]
-
-
-def pool_li(name, scope, pool, says_, n, who):
-    return (f'<li><a href="#"><span class="pl__n"><b>{name}</b><small>{scope}</small></span><span class="pl__m">{mix_now(pool, name)}<small>{says_}</small></span>'
-            f'<span class="pl__u"><b>{n}</b><small>{who}</small></span></a></li>')
 
 
 def pools_list():
@@ -39,7 +34,7 @@ def pools_calm():
         (mark("fix"), "Claude Max needs signing in again<small>Strong, Light and Reviewers each leave a model out, and 3 jobs wait.</small>", btn("Sign in")),
         (sm("clock"), "claude-opus-5-5 retires on 1 Mar<small>Reviewers draws it, for 3 automations. The replacement you checked is claude-sonnet-5-5.</small>", btn("Replace it"))]), id_="p-wpls-look")
     tips = wcard("pi suggests", lines_act([
-        (sm("spend"), "Give Fix api issues a Strong of its own<small>qwen3-coder merged 15 of 26 there, at $0.94 each. Fix frontend issues merged 19 of 23 with it.</small>", btn("Open the copy")),
+        (sm("spend"), "Give Fix api issues a Strong of its own<small>qwen3-coder merged 15 of 26 there, at $0.94 each. The three on plans merged 101 of 130.</small>", btn("Open the copy")),
         (sm("bolt"), "Let Docs nightly draw from Light<small>It runs on deepseek-v3.2 alone, which is paid. Light has that model too, beside three on plans.</small>", btn("Open the change"))]), id_="p-wpls-tips")
     pools = wcard("Pools", pools_list(), id_="p-wpls-pools", help_="Pool", sub="who draws now", end=btn("New pool", "", "plus"))
     roles = wcard("Who does what", says([(sm("flag"), "Planner", "claude-opus-5-5, then claude-sonnet-5-5", "agents in api"), (sm("search"), "Explorer", "claude-haiku-5-5", "agents in api and web"), (sm("bolt"), "Docs nightly", "deepseek-v3.2", "no pool")]),
@@ -54,7 +49,7 @@ def pools_calm():
         f'<li><a href="#">{sm("layers")}<span>{n}<small>{s}</small></span>{mix_line(p)}<small class="pk-n">{u}</small></a></li>' for n, s, p, u in [
             ("Strong", "every project", MIX_API, "4 use it"), ("Light", "every project", MIX_TALK, "4 use it"), ("Reviewers", "every project", MIX_REV, "3 use it"), ("Light", "ops", MIX_OPS, "2 use it"), ("Shop", "shop", MIX_OPS, "2 use it"), ("Heavy", "every project", plan2, "not used")]) +
                  "</ul>" + '<a class="link" href="#">6 more</a>', id_="p-wpls-many")
-    more = wcard("Under More", says([(sm("bolt"), "Pools of one automation", "they stand in this list by its name, each with Share it", "0"), (sm("layers"), "Every model", "where it is used, its limit, and whether it can run", "10"), (sm("pie"), "Compare in full", "first pass, sent back, what stood, turns and time", ""), (sm("play"), "Try a model first", "it replays runs you kept, without a forge", ""),
+    more = wcard("The rest of it, opened", says([(sm("bolt"), "Pools of one automation", "they stand in this list by its name, each with Share it", "0"), (sm("layers"), "Every model", "where it is used, its limit, and whether it can run", "10"), (sm("pie"), "Compare in full", "first pass, sent back, what stood, turns and time", ""), (sm("play"), "Try a model first", "it replays runs you kept, without a forge", ""),
                                      (sm("shield"), "Check the models", "one small paid call to each, with your limit", ""), (sm("clock"), "Models that retire", "asks the providers, and warns 90 days before", "on")]), id_="p-wpls-more")
     help_ = wcard("Behind the ?", says([(sm("rerun"), "What a pool is", "A few models under one name. Each run draws one by chance when it starts, by the shares you set.", ""), (sm("bolt"), "Who can use it", "Any number of automations. Change it once, and all of them follow from their next run.", ""),
                                          (sm("spend"), "What a run may cost", "Set on each automation, never on the pool.", ""), (sm("folder"), "A version for one project", "It has the same name, and only that project draws from it.", "")]), id_="p-wpls-help")
@@ -67,8 +62,8 @@ def pools_calm():
         state_tile("fix", "The file can&#39;t be read", "The last pools that were valid stay in use, and the page says since when.", btn("Open the file", "")),
         state_tile(None, "Machines differ", "A model that a machine can&#39;t run leaves the draw on that machine only.", ""),
         state_tile(None, "As a viewer", "Every pool, mix and name. No button, and no suggestion to open.", "")), id_="p-wpls-states")
-    return calm("System", "Models", "", cols2_(look, tips) + pools + cols2_(roles, plans), crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
-                end=btn("More", "", "chev", sm=False), below=cols2_(new + many, more + help_) + states)
+    return calm("System", "Models", "", cols2_(look, tips) + pools + cols2_(roles, plans) + ways("p-wpls-rest", [("bolt", "Pools of one automation", "0"), ("layers", "Every model", "10"), ("pie", "Compare in full", "first pass, sent back, time"), ("play", "Try a model first", "it replays runs you kept"), ("shield", "Check the models", "one small paid call to each"), ("clock", "Models that retire", "warns 90 days before")]), crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
+                below=cols2_(new + many, more + help_) + states)
 
 
 # ---------------------------------------------------------------- one pool
@@ -88,7 +83,7 @@ def pool_calm():
     used = wcard("What it merges for each automation", users_table(), id_="p-wpl-used", sub="30 days", end=btn("Use it in another", "", "plus"))
     models = wcard("Its models", pool_short(STRONG_), id_="p-wpl-models", cls="wpl-one", end='<a class="link" href="#">Compare in full</a>')
     tips = wcard("pi suggests", lines_act([
-        (sm("spend"), "Give Fix api issues a Strong of its own, without qwen3-coder<small>It merged 15 of 26 there, at $0.94 each, and 19 of 23 in Fix frontend issues. The other three keep this one.</small>", btn("Open the copy"))]), id_="p-wpl-tips")
+        (sm("spend"), "Give Fix api issues a Strong of its own, without qwen3-coder<small>It merged 15 of 26 there, at $0.94 each. The three on plans merged 101 of 130. The other three automations keep this one.</small>", btn("Open the copy"))]), id_="p-wpl-tips")
     # under the line
     change = wcard("Change it, opened", mix_change([("A", "claude-sonnet-5-5", "plan", 43, 60), ("B", "gpt-6.2-sol", "plan", 29, 20), ("C", "gemini-4-neon", "plan", 14, 10), ("D", "qwen3-coder", "paid", 14, 10)], "Strong") + '<ul class="setl">' +
                    weight_row("claude-sonnet-5-5", 6, "43% now, 60% after") + weight_row("gpt-6.2-sol", 2, "29% now, 20% after") + weight_row("gemini-4-neon", 1, "14% now, 10% after") + weight_row("qwen3-coder", 1, "14% now, 10% after") + "</ul>" +
@@ -101,8 +96,8 @@ def pool_calm():
                  acts(btn("Preview the change", "", "eye")) + note("The change waits until each has a number or No limit."), id_="p-wpl-paid")
     ver = wcard("A version for one project", '<ul class="cl cl--say">' + "".join(f'<li><a href="#">{sm("folder")}<span>{t}<small>{s}</small></span>{x}</a></li>' for t, s, x in [("Every project", "4 automations", mix_line(MIX_TALK)), ("ops", "2 automations", mix_line(MIX_OPS))]) + "</ul>" + acts(btn("Change the one of ops"), btn("Let ops use the common one", "ghost")) +
                 note("The automations of ops keep saying Light, and draw from their own version."), id_="p-wpl-project", sub="Light")
-    gone = wcard("Delete it, opened", say("<b>Strong can&#39;t be deleted yet.</b> 4 automations draw from it.", "attention", "fix") + acts(btn("Move them to Light"), btn("Give each its own copy", "ghost")), id_="p-wpl-delete")
-    more = wcard("Under More", says([(sm("layers"), "Make a copy", "under a new name, used by nothing yet", ""), (sm("folder"), "A version for one project", "the same name, and other models there", ""), (sm("shield"), "Check its models", "one small paid call to each, with your limit", ""),
+    gone = wcard("Delete, opened", say("<b>Strong can&#39;t be deleted yet.</b> 4 automations draw from it.", "attention", "fix") + acts(btn("Move them to Light"), btn("Give each its own copy", "ghost")), id_="p-wpl-delete")
+    more = wcard("The rest of it, opened", says([(sm("layers"), "Make a copy", "under a new name, used by nothing yet", ""), (sm("folder"), "A version for one project", "the same name, and other models there", ""), (sm("shield"), "Check its models", "one small paid call to each, with your limit", ""),
                                      (sm("rerun"), "Undo the last change", "sam added qwen3-coder on 2 Dec", ""), (sm("failed"), "Delete", "once nothing draws from it", "")]), id_="p-wpl-more")
     states = wcard("In every state", tile_row(
         state_tile(None, "Too few to compare", "Under 10 pull requests a model has its count and no bar.", ""),
@@ -111,7 +106,7 @@ def pool_calm():
         state_tile("fix", "None can run", "It says when the first is back, and which automations have jobs waiting.", btn("See the jobs", "")),
         state_tile(None, "Used by nothing", "The list makes place for one line.", btn("Use it in an automation", "", "plus")),
         state_tile(None, "As a viewer", "The same page, without a button.", "")), id_="p-wpl-states")
-    return calm("System", "Strong", "Every project can use it. 4 automations do.", mixed + used + cols2_(models, tips), crumbs=("System", "Spend", "Models"), end=btn("More", "", "chev", sm=False), below=cols2_(change, reach + paid) + cols2_(ver + gone, more) + states)
+    return calm("System", "Strong", "Every project can use it. 4 automations do.", mixed + used + cols2_(models, tips) + ways("p-wpl-rest", [("layers", "Make a copy", "under a new name"), ("folder", "A version for one project", "none yet"), ("shield", "Check its models", "one small paid call to each"), ("rerun", "Undo the last change", "qwen3-coder, by sam"), ("failed", "Delete", "once nothing draws from it")]), crumbs=("System", "Spend", "Models"), below=cols2_(change, reach + paid) + cols2_(ver + gone, more) + states)
 
 
 # ---------------------------------------------------------------- what an automation shows of it
@@ -145,13 +140,11 @@ def pick_page():
 
 
 CSS28 = """
-.pl { display: grid; margin: 0; padding: 0; list-style: none; } .pl li + li { border-top: 1px solid var(--line); } .pl a { display: grid; grid-template-columns: 170px minmax(0, 1fr) 270px; gap: 6px 28px; align-items: start; padding: 14px 0; color: var(--ink); text-decoration: none; font-size: 14.5px; line-height: 20px; } .pl li:first-child a { padding-top: 6px; }
-.pl small { display: block; margin-top: 5px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; font-weight: 400; } .pl small b { color: var(--ink); } .pl__n b { font-size: 16px; } .pl__n small { margin-top: 2px; } .pl__u small { margin-top: 2px; }
 .pu ul { margin: 0; padding: 0; list-style: none; } .pu li + li { border-top: 1px solid var(--line); } .pu a, .pu__h { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(4, minmax(0, 1fr)); gap: 22px; align-items: center; color: var(--ink); text-decoration: none; } .pu a { padding: 11px 0; font-size: 14.5px; line-height: 20px; } .pu__h { margin: 0; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
 .pu small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; font-weight: 400; } .pu__n small { display: block; margin-top: 2px; } .pu__c b { font-size: 14px; } .pu__c b small { margin-left: 6px; } .pu__few { color: var(--ink-muted); font-weight: 500; } .pu__c .mb { margin-bottom: 1px; }
 .pk-l { margin: 16px 0 6px; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; } .pk-f { max-width: 320px; } .setr > .pk-two { display: flex; flex: none; gap: 14px; align-items: center; } .field__check.field__check { display: inline-flex; gap: 7px; align-items: center; font-size: 14px; white-space: nowrap; } .pk-lim { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; } .pk-lim { align-items: end; } .pk-lim .field__check { padding-bottom: 9px; } .pk-mx { margin: 14px 0 4px; }
-.pk-o.pk-o { grid-template-columns: auto minmax(0, 1fr) auto 110px; } .pk-o > span:nth-child(2) { display: grid; gap: 2px; font-size: 14px; } .pk-n { width: 58px; text-align: right; white-space: nowrap; } #p-wpls-many .gl-pick { margin-bottom: 4px; } .pk-o .mx1, #p-wpp-named .mx1, #p-wpl-project .mx1, #p-wpls-many .mx1 { grid-template-columns: 150px 158px; font-size: 13px; } #p-wpp-named .mx1--drawn small { white-space: normal; } .seg { justify-self: start; } .wpl-one .mr--3 ul { grid-template-columns: minmax(0, 1fr); } .wpl-one .mr--3 li:nth-child(2) { border-top: 1px solid var(--line); } .wpl-one .mr--3 a { padding: 8px 0; } .pu__n .wf-ptag { margin-left: 4px; } .pk-u { text-align: right; } #p-wpp-choose .seg { margin-bottom: 12px; }
-@media (max-width: 760px) { .pl a { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding: 12px 0; } .pl__m { grid-column: 1 / -1; grid-row: 2; } .pl__u { text-align: right; } .pl__u small { display: none; } .pl .mx__v--one.mx__v--one { display: none; }
+.pk-o.pk-o { grid-template-columns: auto minmax(0, 1fr) auto 110px; } .pk-o > span:nth-child(2) { display: grid; gap: 2px; font-size: 14px; } .pk-n { width: 58px; text-align: right; white-space: nowrap; } #p-wpls-many .gl-pick { margin-bottom: 4px; } .pk-o .mx1, #p-wpp-named .mx1, #p-wpl-project .mx1, #p-wpls-many .mx1 { grid-template-columns: 150px 158px; font-size: 13px; } #p-wpp-named .mx1--drawn small { white-space: normal; } .seg { justify-self: start; } .wpl-one .mr--3 ul { grid-template-columns: minmax(0, 1fr); } .wpl-one .mr--3 li:nth-child(2) { border-top: 1px solid var(--line); } .wpl-one .mr--3 a { padding-block: 8px; } .pu__n .wf-ptag { margin-left: 4px; } .pk-u { text-align: right; } #p-wpp-choose .seg { margin-bottom: 12px; }
+@media (max-width: 760px) {
   .pu__h { display: none; } .pu a { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; } .pu__n { grid-column: 1 / -1; } .pu__c .mb { display: none; } .pu__c::before { content: attr(data-l) " "; color: var(--ink-muted); font-size: 13px; font-weight: 600; } .pu__c b small { display: block; margin: 0; } .pu__c .pu__few { font-size: 13px; }
   .pk-o.pk-o { grid-template-columns: auto minmax(0, 1fr) auto; } .pk-o .mx1.mx1 { grid-column: 2 / -1; grid-row: 2; } .pk-o .mx1.mx1, #p-wpp-named .mx1.mx1, #p-wpl-project .mx1.mx1, #p-wpls-many .mx1.mx1 { grid-template-columns: 72px auto; } #p-wpls-many .pk-n { order: -1; } #p-wpls-many .cl a > .ic { order: -3; } #p-wpls-many .cl a > span:not(.mx1) { order: -2; flex: 1 1 0; } .pk-u { grid-column: 3; grid-row: 1; } #p-wpp-choose .seg { flex-wrap: wrap; } }
 """
@@ -196,7 +189,7 @@ CARDS28 = [("WorkPools", 2600, 1440, "Spend > Models with shared pools: every po
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS28:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + MIX_CSS + CSS27 + CSS28)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + POOL_CSS + CSS27 + CSS28)
         if name in README28:
             readme(name, README28[name])
     print("work first, shared pools, written")

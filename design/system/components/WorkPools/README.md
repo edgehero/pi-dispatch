@@ -18,6 +18,6 @@ Spend > Models once a pool has a name: every pool a line, with who draws from it
 
 **Why it works this way.** The owner asked on 27 Dec for pools that many automations can use, and for a design that holds many of them. A list does: a pool more is a line more. A panel for each, as WorkModelsCalm draws them while a pool belongs to one automation, does not.
 
-It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

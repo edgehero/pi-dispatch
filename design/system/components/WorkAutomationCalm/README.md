@@ -1,4 +1,4 @@
-One automation, calm: does it do its job, its steps, its latest tasks and its limits.
+One automation, calm: does it do its job, which models do it, its steps, its latest tasks and its limits.
 
 **Planned (#1675).** Not built. It takes the place of WorkAutomation once it is, on the same address, and that card goes.
 
@@ -6,17 +6,19 @@ One automation, calm: does it do its job, its steps, its latest tasks and its li
 - **Its sentence** stands under its name: what starts it and what pi then does. The switch and Edit stand beside it.
 - **Needs you**: the first request of its tasks, to answer here with what it is about and why pi suggests an answer.
 - **Last 30 days**: merged, first time right, the cost of each, and a bar for each week.
+- **Its models**: the pool it draws from and who else uses it; its mix in full (WorkPoolMix), the share you set and who draws now, with what a run may cost on a plan and on OpenRouter; then a line for each model with why it is left out, its runs of 7 days, what it merged for this automation, and what each cost. Under 10 pull requests that is a dot for each, filled when it merged, and no percentage. What is wrong with the pool is one line under them. It is the same panel for a pool of its own, and one line for one model.
+- **Change the weights** shows today and after while you type, and asks for whom: only here, which makes a copy, or for all that use it. **Use another pool** has the pools with their mix, a pool of its own, one model, and another pool for its review.
 - **Its steps**: from the fix to the merge, on one line. A step that is not set is an outline and opens its field.
-- **Latest tasks**: five, with where each is.
+- **Latest tasks**: five, with where each is, the model that did it, and whether a plan paid.
 - **Its limits**: a run, the repairs of a task, the turns, and how near it is to merging by itself.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wa1c-you`, `p-wa1c-did`, `p-wa1c-steps`, `p-wa1c-tasks`, `p-wa1c-limits`, `p-wa1c-more`, `p-wa1c-states`.
+**Panels.** `p-wa1c-you`, `p-wa1c-did`, `p-wa1c-models`, `p-wa1c-weights`, `p-wa1c-another`, `p-wa1c-steps`, `p-wa1c-tasks`, `p-wa1c-limits`, `p-wa1c-more`, `p-wa1c-states`.
 
 **The server provides.** What an automation's page has today.
 
-**Why it works this way.** The Overview had seven panels and about 600 words. A person asks one thing of an automation: does it do its job? The tabs Tasks, Edit, Merging and History keep the rest, and a panel under the page names where.
+**Why it works this way.** The Overview had seven panels and about 600 words. A person asks one thing of an automation: does it do its job? Which models do it is a part of that answer, and it stood behind one line until the owner missed it. The tabs Tasks, Edit, Merging and History keep the rest, and a panel under the page names where.
 
-It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

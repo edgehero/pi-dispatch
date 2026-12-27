@@ -5,7 +5,7 @@ Home, calm: what needs you, whether the goals are on time, and today.
 **How a person uses it.**
 - **One sentence** under the greeting: the goal that ends first, and what it needs from you.
 - **What should pi do next?** is one line to type in. It takes the sentence to New task, where you write the rest or let pi draft it.
-- **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. More opens it whole. Two more are lines that say what they are about, the rest a number.
+- **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. Details opens it whole. Two more are lines that say what they are about, the rest a number.
 - **Goals**: each with its day, the projects that work toward it, its slack and a mark for each subgoal. Under them the two subgoals whose day comes first, with their project.
 - **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.
 - **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list.
@@ -21,6 +21,6 @@ Home, calm: what needs you, whether the goals are on time, and today.
 
 **Why it works this way.** Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. The first drawing had three panels, and the owner found it too clean. So what came back is what a person reads at a glance: numbers, bars and pictures. #1675 names where each panel goes, so nothing is lost.
 
-It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
