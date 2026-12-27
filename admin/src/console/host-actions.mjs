@@ -110,6 +110,7 @@ export function hostReasonWords(reason, { host = "the machine", version = null, 
     "canary-window": `A pause window is on for a run ${host} would replay. A canary holds every start of the fleet, so it does not wait for the window to end: run it again after that. Settings, Pause windows says when. Nothing was asked.`,
     "canary-room": `${host} has no room for a replay: it runs at the size the run's own job would have, beside always-on automations and paused questions. Lower that size, or free the machine first. Nothing was asked.`,
     "canary-scope": `The queue no longer holds the job of any run ${host} kept of this flow, so which repository and which limits they fall under is not known. Run the flow again, then try this within a day. Nothing was asked.`,
+    "canary-sandbox": `${host} keeps the sandbox of none of this flow's runs any more, and a canary starts from it. Run the flow again and try this while its sandbox is kept: 24 hours, unless PI_SANDBOX_RETENTION_HOURS in ${host}'s Settings says otherwise. Nothing was asked.`,
     "setup-busy": `${host}'s deployment is busy with an upgrade or a setup step, so nothing was started beside it. Try again when it has finished.`,
     // The PR 11 lab: the lock's holder is gone, which no request removes (a backup's own run aside: its worker does).
     // PR 10's own safety refusals, as a restore's check meets them.

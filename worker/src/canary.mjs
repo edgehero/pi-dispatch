@@ -48,9 +48,10 @@ export function selectCanarySources(records, options, { now, windowMs = 7 * 8640
 /** How many runs past those asked for are looked at: a flow that runs every few minutes leaves thousands in a week, and older ones are gone too. */
 const LOOKED_PAST_MAX = 100;
 /**
- * The sources `judge` takes, newest first and at most `options.count`. One whose job no queue holds any more makes room for the next (issue
- * #1650): a run on a folder is kept for a day, so beside any limit the second newest of a daily flow would refuse every canary of it. Any other
- * refusal is thrown, and so is that one where no run is left.
+ * The sources `judge` takes, newest first and at most `options.count`. One whose sandbox is gone (`sandbox`, issue #1662) or whose job no queue
+ * holds any more (`scope`, issue #1650) makes room for the next: both are kept for a day, so the second newest of a daily flow would refuse every
+ * canary of it. Any other refusal is thrown. Where no run is left, so is one of these: `scope` where a run still had its sandbox, since that one
+ * came nearest.
  */
 export async function admittedSources(records, options, { now, judge }) {
 	const taken = [];
@@ -58,7 +59,10 @@ export async function admittedSources(records, options, { now, judge }) {
 	for (const record of selectCanarySources(records, { ...options, count: options.count + LOOKED_PAST_MAX }, { now })) {
 		if (taken.length === options.count) break;
 		try { await judge(record); taken.push(record); }
-		catch (error) { if (error?.reason !== "scope") throw error; gone = error; }
+		catch (error) {
+			if (error?.reason !== "scope" && error?.reason !== "sandbox") throw error;
+			if (error.reason === "scope" || gone?.reason !== "scope") gone = error;
+		}
 	}
 	if (taken.length === 0 && gone !== null) throw gone;
 	return taken;
@@ -67,7 +71,7 @@ export async function admittedSources(records, options, { now, judge }) {
 /**
  * Allocate the whole experiment before starting. Unreported spend never buys another replay: each
  * original gets at most its fixed share, even if a prior container died without a trustworthy meter.
- * Every source is checked first, so an expired last source cannot strand a paid partial experiment.
+ * Every source is checked first, so one that cannot be replayed cannot strand a paid partial experiment.
  */
 export async function executeCanary(options, { records, now = Date.now, inspectSource, execute, deploymentCapUsd = null, id = () => `canary-${randomUUID()}` }) {
 	const sources = [];

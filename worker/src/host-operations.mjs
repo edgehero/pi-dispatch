@@ -176,7 +176,7 @@ export function makeHostOperations({
 	piUpdate = null,
 	// Issue #1293 (PR 6c): the model canary, `{ survey(input), start(input), running(), last(), boundMs(count) }`: `survey`
 	// answers `{ sources, shareMicros }` or `{ refusal }` (`canary-venue`, `canary-model`, `canary-no-sources`,
-	// `canary-busy`, `canary-window`, `canary-room`, `canary-scope`), `start` the bounded child (true where it started). Null where this worker runs none (`unsupported`).
+	// `canary-busy`, `canary-window`, `canary-room`, `canary-scope`, `canary-sandbox`), `start` the bounded child (true where it started). Null where this worker runs none (`unsupported`).
 	canary = null,
 	// Issue #1322 (PR 11): `(shared) => { plan(op, input), apply(op, input, expected, meta), running() }` (`host-backup.mjs`
 	// `makeHostBackup`), built once here with the running jobs, the boot identity, the lock and the two "something else

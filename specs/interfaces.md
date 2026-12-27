@@ -19683,7 +19683,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     shape (`MODEL_ROLE_RE` but `inherit`, a `provider/model` ref with one slash, `SKILL_NAME_RE`, 1 to 10, a dollar amount
     above 0 with at most 6 decimals), rebuilt at the enqueue and again at the consumer. Its plan is `{ role, model,
     flow, count, capMicros, sources, shareMicros, boundMin, running, last }`: the retained runs this host would replay
-    (`admittedSources` over the run records written in the last eight days, at most `count`, passing over those `canary-scope` below names), each replay's share of
+    (`admittedSources` over the run records written in the last eight days, at most `count`, passing over those `canary-sandbox` and `canary-scope` below name), each replay's share of
     the cap (never past the deployment's per-job cap), the bound in minutes (`canaryBoundMs`: 30 a replay and 10 more),
     and `last` `{ at, state, reason, role, model, flow }` (`CANARY_ENDINGS`, `CANARY_ENDING_REASONS`), read from the
     child's exit and its fixed error line, never the line. Refusals before anything runs: `canary-venue` (not the local
@@ -19693,7 +19693,9 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     fails is `unavailable`, never free), and since issue #1650, of any run it would replay, `canary-window` (a pause window
     is on), `canary-room` (its size does not fit the machine or the project's share, or not beside paused sandboxes and
     leftovers; running jobs are not counted, since the canary itself starts only once none runs) and `canary-scope` (the queue holds
-    the job of none of them any more; a run whose job is gone makes room for the next). `last.reason` gained `window`, `room`, `limit` (a limit had no room for the first replay) and `limits`
+    the job of none of them any more; a run whose job is gone makes room for the next), and since issue #1662 `canary-sandbox` (none of them
+    has a sandbox that is there and in its window; one without makes room too, and is asked for first, by `sandboxOf` in the preview and in the command. Where
+    a run still had its sandbox and not its job, the refusal is `canary-scope`). `last.reason` gained `window`, `room`, `limit` (a limit had no room for the first replay) and `limits`
     (they could not be read); one that ends later is `partial`. A console older than the worker refuses a plan with a word it
     does not know, so the two are upgraded together. Its digest binds `canaryArgs(input)` and the bound. The apply plans again and
     starts `pi-dispatch canary ... --json` as the worker's child with the worker's environment and folder, its bound a
@@ -25073,6 +25075,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1662, a canary past a run without its sandbox) | **`INT-HOST-REQUESTS` AMENDED**: the canary's plan refuses `canary-sandbox`, and `sources` leaves out runs whose sandbox is gone. |
 | 2026-12-27 (#1650) | **`INT-HOST-REQUESTS` AMENDED**: the canary's plan refuses `canary-window`, `canary-room` and `canary-scope`, its last ending gained `window`, `room`, `limit` and `limits`, and `canary-venue` no longer covers limits, pause windows or a machine budget. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a replay's record carries the `project` and `size` every job's does). |
 | 2026-12-25 (#1308, the review of its pages) | **`INT-RUN-OUTCOME` AMENDED**, its report: `recorded` on a row and a group, and `run-records-missing` of a narrowed report. **`INT-CONSOLE-STATE-API` AMENDED**: `delivered.recordsGone`. The record, its keys, its looks and `outcomes30d` UNCHANGED, checked: its `complete` is false for every project while a run record of its 30 days is gone. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`INT-RUN-OUTCOME` AMENDED**, its report: the split by forge, the runs on a forge nobody follows, a row's `reason`, `forge` and `pending`, and what `completed` and `noChange` count, in the portfolio snapshot's block too. The record, its keys and its looks UNCHANGED, checked; `INT-CONSOLE-STATE-API` UNCHANGED, checked. |

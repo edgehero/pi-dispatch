@@ -3924,8 +3924,17 @@ test("issue #1293 PR 6c: a person's pi update and model canary are the worker's 
 	writeFileSync(record, JSON.stringify({ jobId: `gone-${process.pid}`, flow: "edit", modelRole: "editor", provider: "anthropic", model, outcome: "completed", endedAt: new Date(Date.now() - 1000).toISOString() }));
 	// The plan skips a file written over eight days ago, and the suite also runs with `Date` moved ahead and not the disk's clock.
 	utimesSync(record, new Date(), new Date());
-	let beside = null;
-	await runStart({ env: { PI_LOGS_DIR: dir, PI_PAUSE_WINDOWS_FILE: join(dir, "windows.json") }, makeDoctorSpawner: (args) => ({ args, start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }), startHostRequestsWorker: (args) => ((operations = args.operations), real(args)), whileRunning: async () => { beside = await operations.plan("canary", { role: "editor", model: `anthropic/${model}`, flow: "edit", count: 1, capUsd: "1" }); } });
+	// Issue #1662: by its sandbox first, which this worker looks for where it keeps them.
+	const sandboxes = join(dir, "sandboxes"), kept = join(sandboxes, `gone-${process.pid}`);
+	let beside = null, swept = null;
+	await runStart({ env: { PI_LOGS_DIR: dir, PI_SANDBOX_DIR: sandboxes, PI_PAUSE_WINDOWS_FILE: join(dir, "windows.json") }, makeDoctorSpawner: (args) => ({ args, start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }), startHostRequestsWorker: (args) => ((operations = args.operations), real(args)), whileRunning: async () => {
+		const ask = () => operations.plan("canary", { role: "editor", model: `anthropic/${model}`, flow: "edit", count: 1, capUsd: "1" });
+		swept = await ask();
+		mkdirSync(kept, { recursive: true });
+		writeFileSync(join(kept, "manifest.json"), JSON.stringify({ jobId: `gone-${process.pid}`, createdAt: new Date().toISOString() }));
+		beside = await ask();
+	} });
+	assert.equal(swept.reason, process.getuid?.() ? "canary-sandbox" : "canary-venue");
 	assert.equal(beside.reason, process.getuid?.() ? "canary-scope" : "canary-venue");
 	const none = [];
 	await runStart({ env: { PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (none.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });

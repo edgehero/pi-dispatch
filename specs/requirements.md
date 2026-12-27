@@ -15358,6 +15358,11 @@ instead of drifting.
 
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
+- **AMENDED 2026-12-27 (#1662): a run whose sandbox is gone makes room for the next.** A canary of a model shall pass over a completed run whose sandbox is absent or
+  past its window, as over one whose job is gone (at most 100 in all), and its preview shall name the number of runs it then replays, by the same check. With no run
+  left both shall refuse and name `PI_SANDBOX_RETENTION_HOURS`. Every other fault of a source still refuses the whole canary before it pays: a sandbox kept by a newer release, no
+  base commit, a run with secrets, a session it went on from, a recovery or a fork.
+  - Acceptance: `worker/test/canary.test.mjs` and `worker/test/host-pi-update-canary.test.mjs`, the parts under "issue #1662".
 - **AMENDED 2026-12-27 (#1650): a canary goes through the deployment's limits.** Every replay, of a model or of an instruction, and every comparison of a question shall
   be admitted as the original run's own job would be, right before its container and by the limits and the settings as they then stand:
   - It reserves in the job-count and dollar windows of the original's repository or folder, its project and its models, beside the deployment's. The scope is the original
@@ -17200,6 +17205,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1662, a canary past a run without its sandbox) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: such a run makes room for the next, in the canary and its preview. |
 | 2026-12-27 (#1650, a canary goes through the limits) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: a replay reserves in the original run's own limits, runs at its size, refuses in a pause window and has the skills the automation brought; a full limit ends the experiment with what was done. **`REQ-ZERO-TOUCH-RATE` AMENDED**: the command is shown beside limits and own skills. UNCHANGED, checked: `REQ-SCOPED-LIMITS`, `REQ-HOST-BUDGET` and `REQ-SCOPED-PAUSE-WINDOWS` (their rules are asked, not restated). |
 | 2026-12-27 (#1640, #1642, paid extra usage and another machine's login from the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-auth-extra`, `host-auth-extra-stop`, `host-auth-link` and `host-auth-unlink`. UNCHANGED, checked: `REQ-WORK-LOGINS`, which login a job gets, and `REQ-SUBSCRIPTION-AUTHENTICATION`, what paid extra usage lets a job do. |
 | 2026-12-27 (#1641, an answer about main that needs no run) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: such an answer is carried out before the gates of a run. **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED** in one sentence. UNCHANGED, checked: `REQ-WORK-LOGINS` and `REQ-PLAN-CREDIT` (one more round still waits for its login and its credit), `REQ-QUESTION-LIFECYCLE` (the continuation claims its record as before, once), `INT-MAIN-CHECK-STATE` and `INT-QUESTION-STATE-CONTRACT` (no field, no key), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY`. |

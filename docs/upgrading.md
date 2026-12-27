@@ -1008,6 +1008,8 @@ has the file says **No longer kept** ([Home](console.md#home)). Only the console
   [the limits](canary.md#limits-pause-windows-and-room) of the run it replays, and a full one ends the canary with what was done. It used to refuse such a deployment whole.
 - **It can fill a limit.** A canary's replays now count on the run's own repository, project and model, not only on the deployment.
 - **A replay has the skills its automation brought,** as the kept run had them, so an automation made by a starter can be tried.
+- **A run without a sandbox no longer stops a model canary** (#1662). It is passed over, so a daily automation can be tried on the runs whose sandbox is still
+  kept, and the preview on Models names that number.
 - **Worker and console together.** An older console does not know the new reasons a worker can refuse a canary with, and an older worker still refuses beside limits.
 
 ### Runs and a kept page in the one layout, and a list of every kept page

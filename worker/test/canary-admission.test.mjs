@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CanaryRefusal, canaryDaemonFacts, limitWords, makeCanaryAdmission } from "../src/canary-admission.mjs";
+import { CanaryRefusal, canaryDaemonFacts, limitWords, makeCanaryAdmission, sandboxOf } from "../src/canary-admission.mjs";
 import { ALLOC_PLAN_KEY } from "../src/allocation.mjs";
 import { hostBudgetSettings } from "../src/host-budget.mjs";
 import { jobSizeDefaults } from "../src/job-size.mjs";
@@ -175,5 +175,7 @@ test("every way a canary refuses at its limits is one a Models page has words fo
 		assert.deepEqual(said, { state: "refused", reason: { envelope: "venue", scope: "source" }[reason] ?? reason });
 		assert.ok(CANARY_ENDING_REASONS.includes(said.reason));
 	}
+	// Issue #1662: the sandboxes went between the preview and the canary.
+	assert.throws(() => sandboxOf(run, { sandboxDir: null, sandboxRetentionHours: 24 }, 0), (e) => e.reason === "sandbox" && /PI_SANDBOX_RETENTION_HOURS/.test(e.message) && canaryEnding({ code: 1, stderr: `error: ${e.message}\n` }).reason === "source");
 	assert.equal(canaryEnding({ code: 1, stderr: "error: canary stopped at a limit: the project's day limit of $2.00 has no room for a replay of up to $1.00; no run was tried" }).reason, "limit");
 });

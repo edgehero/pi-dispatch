@@ -21,11 +21,12 @@ import { formatCpus, formatMemory, resolveJobSize } from "./job-size.mjs";
 import { formatMicros } from "./money.mjs";
 import { loadPauseWindows, pauseHoldOf, pauseHoldOfEverything, pauseHolds } from "./pause-windows.mjs";
 import { loadProjects, memberScopeOf, projectOf } from "./projects.mjs";
+import { readManifest, sandboxExpiry } from "./sandbox-store.mjs";
 import { checkProjectRows, dollarCapsFor, isModelScope, loadScopedLimits, modelDollarRows, projectDollarCapsFor, scopedLedgers } from "./scoped-limits.mjs";
 import { draftRepository } from "./task-draft-ref.mjs";
 import { makeFindTriggerSize } from "./triggers-file.mjs";
 
-/** A replay that may not start: `reason` a closed word (`limits`, `envelope`, `scope`, `window`, `room`), the message a fixed sentence. */
+/** A replay that may not start: `reason` a closed word (`limits`, `envelope`, `scope`, `sandbox`, `window`, `room`), the message a fixed sentence. */
 export class CanaryRefusal extends Error {
 	constructor(reason, message) {
 		super(message);
@@ -33,6 +34,18 @@ export class CanaryRefusal extends Error {
 	}
 }
 const refuse = (reason, message) => { throw new CanaryRefusal(reason, message); };
+
+/** What is kept of the sandbox of a run, or null once it is absent or expired: a replay starts from nothing else. */
+export function keptSandbox({ jobId }, { sandboxDir, sandboxRetentionHours }, at) {
+	const kept = readManifest({ sandboxDir, jobId });
+	return kept?.jobId === jobId && !sandboxExpiry(kept, { at, retentionHours: sandboxRetentionHours }).expired ? kept : null;
+}
+
+/**
+ * The same, or a `CanaryRefusal`. The preview and the canary itself ask it of each run before anything else of that run (issue #1662): it reads one
+ * local file, and a run it refuses makes room for the next (`admittedSources`).
+ */
+export const sandboxOf = (record, config, at) => keptSandbox(record, config, at) ?? refuse("sandbox", "canary has no source sandbox left: those of the kept runs are absent or expired; keep them longer with PI_SANDBOX_RETENTION_HOURS and run the flow again");
 
 /** The size a record says its trigger set: the one part of a size that is lost with the job. */
 const ownSize = (size) => size?.source === "trigger" && [size.memMiB, size.cpuCenti].every((n) => Number.isSafeInteger(n) && n > 0);
