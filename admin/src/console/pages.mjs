@@ -2100,6 +2100,10 @@ function askedInOneLine(value) {
 }
 const ASKED_LINE_MAX = 160;
 
+/** What Home's first run offers the Assistant with, as the live hub's loads last read it, by console (issue #1365): Home is drawn every second and this moves by hand. */
+const FIRST_RUN_SETUP = new WeakMap();
+const FIRST_RUN_SETUP_MS = 5000;
+
 /**
  * Read what screen `name` shows for `query` (a `parsePageQuery` result's `query`). `deps`:
  *
@@ -2600,14 +2604,22 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   // Issue #1365: before the first task an operator's Home offers the Assistant: whether it is on, and the models that could run it. After the
   // snapshot, which says whether this is a first run at all, so no other load of Home pays for either read.
+  // The live hub's load, which one or more operators' streams show, reads them too: else its first update would take the panel away. It keeps
+  // the models for a few seconds, since it draws Home every second.
+  const forOperators = who?.role === "operator" || (who?.live === true && who?.role === undefined);
   const firstRunRead = async () => {
-    if (name !== "overview" || who?.role !== "operator" || !isFirstRun({ role: who.role, now, data })) return;
+    if (name !== "overview" || !forOperators || !isFirstRun({ role: "operator", now, data })) return;
     const chat = deps.fleetChat ?? null;
     if (typeof chat?.state !== "function") return;
     const state = await askedOr(() => Promise.resolve().then(() => chat.state()).catch(() => null), null);
     data.fleetChat = { state, conversations: [], conversation: null };
     if (state?.state === "none" && typeof deps.setup === "function") {
-      try { data.setup = setupFacts(await drawn(() => deps.setup({ role: who.role, snapshot: data.snapshot, within })), { role: who.role }); } catch { /* the panel then says a model comes first */ }
+      const held = who.live === true ? FIRST_RUN_SETUP.get(deps) : undefined;
+      if (held && Math.abs(now - held.at) < FIRST_RUN_SETUP_MS) { data.setup = held.facts; return; }
+      try {
+        data.setup = setupFacts(await drawn(() => deps.setup({ role: who.role, snapshot: data.snapshot, within })), { role: "operator" });
+        FIRST_RUN_SETUP.set(deps, { at: now, facts: data.setup });
+      } catch { /* the panel then says a model comes first */ }
     }
   };
   const modelsRead = async () => {
@@ -4038,7 +4050,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const chat = deps.fleetChat ?? null;
     const person = typeof who?.person === "string" ? who.person : null;
     if (chat === null || person === null) {
-      data.fleetChat = { state: null, conversations: [], conversation: null };
+      // The live hub's load is no one person's, so it holds nobody's conversations: whether the Assistant is on it does, which is all Setup draws.
+      const state = chat !== null && forOperators && typeof chat.state === "function" ? await askedOr(() => Promise.resolve().then(() => chat.state()).catch(() => null), null) : null;
+      data.fleetChat = { state, conversations: [], conversation: null };
       return;
     }
     const unread = { running: false, state: "unknown", sentence: "the Assistant's state could not be read, so whether it runs is not known" };

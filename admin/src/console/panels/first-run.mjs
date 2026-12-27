@@ -73,8 +73,8 @@ export const needsWaiting = (view) => {
   const need = needsOf(view?.data?.snapshot ?? null, { now: view?.now ?? null });
   const got = needsCountOf(need);
   if (got === null || got.atLeast) return true;
-  const forge = firstRunOf(view).steps.find((s) => s.id === "forge")?.state !== "optional";
-  return got.count > need.failingHosts.filter((row) => failsOnStepsAlone(row, { forge })).length;
+  const triggers = view.data.snapshot.triggers?.triggers;
+  return got.count > need.failingHosts.filter((row) => failsOnStepsAlone(row, { triggers })).length;
 };
 const onFirstRun = (render) => (view) => (isFirstRun(view) ? render(view) : html``);
 

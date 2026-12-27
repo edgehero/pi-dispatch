@@ -26,7 +26,7 @@ import { providerInventoryView } from "../../provider-inventory.mjs";
 import { heldModelsView } from "../../held-models.mjs";
 import { SETUP_PROGRESS_STAGES, SETUP_PROGRESS_STATES, SETUP_REASON_TEXT, SETUP_SERVICE_STATES, SETUP_STATES, setupState } from "../../setup-view.mjs";
 import { SETUP_REASON_WORDS } from "../../setup-reason-words.mjs";
-import { FIRST_RUN_COMMANDS, doctorHostsOf, firstRunCommandHint, stepSentenceText } from "../../doctor-view.mjs";
+import { FIRST_RUN_COMMANDS, doctorHostsOf, firstRunCommandHint, forgesAsked, stepSentenceText } from "../../doctor-view.mjs";
 import { githubAppReasonWords } from "../github-app-words.mjs";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -84,7 +84,7 @@ function terminal(view, step) {
   return ui.fallback(commands.map((argv) => [...argv]), { host: hint === null ? null : stepSentenceText(hint) });
 }
 /** Whether a step was judged on another machine than this console's own, whose services the setup child cannot reach. */
-const elsewhere = (view, step) => typeof step.host === "string" && step.host !== "" && step.state !== "ready" && step.host !== selfOf(view);
+const elsewhere = (view, step) => typeof step.host === "string" && step.host !== "" && step.state !== "ready" && step.state !== "optional" && step.host !== selfOf(view);
 /** The one button of a step, or null: a step that is ready asks for nothing, but for a model, which may change. */
 function stepButton(view, state, step) {
   if (!canAct(view)) return null;
@@ -97,9 +97,13 @@ function stepButton(view, state, step) {
     if (service === "not-installed") return doing(view, state, "setup-worker-install", "Install and start", { icon: "play", kind: "primary" });
     return service === "stopped" ? doing(view, state, "setup-worker-start", "Start", { icon: "play", kind: "primary" }) : null;
   }
-  if (step.id === "egress") return step.state === "ready" ? null : doing(view, state, "setup-egress-start", "Start the proxy", { icon: "play", kind: step.state === "not-yet" ? "primary" : null });
+  if (step.id === "egress") return step.state === "ready" || step.state === "optional" ? null : doing(view, state, "setup-egress-start", "Start the proxy", { icon: "play", kind: step.state === "not-yet" ? "primary" : null });
   if (step.id === "provider") return step.state === "ready" ? to("#p-wsu-model", "Change", "edit", "ghost") : to("#p-wsu-model", "Add a model", "key", step.state === "not-yet" ? "primary" : null);
-  if (step.id === "forge") return step.state === "ready" ? null : to("#p-wsu-github", "Connect GitHub", "git");
+  if (step.id === "forge") {
+    if (step.state === "ready") return null;
+    const asked = forgesAsked(view.data?.snapshot?.triggers?.triggers);
+    return asked.other && !asked.github ? to(hrefOf("connections"), "Connections", "git") : to("#p-wsu-github", "Connect GitHub", "git");
+  }
   if (step.id === "trigger") return step.state === "ready" ? null : to("#p-wsu-first", "Choose one", "plus");
   return null;
 }

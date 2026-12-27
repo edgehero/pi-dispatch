@@ -407,6 +407,12 @@ test("first run: egress and provider take the worst any host published, repeats 
   const absent = egressOf(rows(["a", M, [{ id: "node.1", level: "ok" }]]));
   assert.equal(absent.state, "check");
   assert.match(stepSentenceText(absent.sentence), /egress may be off there, or its doctor predates the check/);
+  // Switched off on purpose, by the word of every worker that beats: nothing to start, and never where one of them has it on or did not say.
+  const off = (...settings) => stepOf(firstRunState(firstRun({ doctor: rows(["a", M, [{ id: "node.1", level: "ok" }]]), hostBudgets: settings.map((plainSettings, i) => ({ name: `h${i}`, ttlAgeMs: 1000, plainSettings })) })), "egress");
+  assert.equal(off({ PI_EGRESS: false }).state, "optional");
+  assert.match(stepSentenceText(off({ PI_EGRESS: false }).sentence), /^The network policy is off on h0, so jobs reach the whole internet and need no proxy\. PI_EGRESS=0 /);
+  assert.match(stepSentenceText(off({ PI_EGRESS: false }, { PI_EGRESS: false }).sentence), /off on h0 and 1 more, so/);
+  for (const said of [[{ PI_EGRESS: true }], [null], [{ PI_EGRESS: false }, { PI_EGRESS: true }], [{ PI_EGRESS: false }, null]]) assert.equal(off(...said).state, "check", JSON.stringify(said));
   assert.equal(egressOf({ hosts: [], more: 0 }).state, "to-do");
   // An unread doctor is no verdict, and not "no result yet" either (issue #844): a check, marked unread, that says not known.
   const unreadEgress = egressOf({ unreachable: "build3.lan" });
@@ -476,7 +482,11 @@ test("first run: the forge step is optional without a forge trigger, else the wo
   assert.deepEqual(forgeOf([], []).commands, [FIRST_RUN_COMMANDS.github]);
   const label = [{ type: "label", forge: "github" }];
   assert.equal(forgeOf(label, [{ id: "github.1", level: "ok" }, { id: "forges.2", level: "ok" }]).state, "ready");
-  assert.equal(forgeOf(label, [{ id: "github.1", level: "ok" }, { id: "forges.2", level: "warn", label: "gitlab token expires soon" }]).state, "check");
+  assert.equal(forgeOf(label, [{ id: "github.1", level: "ok" }, { id: "forges.2", level: "warn", label: "gitlab token expires soon" }]).state, "ready", "another forge's, which no automation of GitHub's needs");
+  const both = [{ id: "github.1", level: "warn", label: "gh is not signed in" }, { id: "forges.2", level: "ok" }];
+  assert.equal(forgeOf([{ type: "label", forge: "forgejo" }], both).state, "ready", "GitHub's says nothing to Forgejo");
+  assert.equal(forgeOf([{ type: "label", forge: "forgejo" }, { type: "cron", forge: "github" }], both).state, "ready", "nor does a schedule on GitHub ask for it here");
+  for (const more of [{ type: "comment", forge: "github" }, { type: "comment" }]) assert.equal(forgeOf([{ type: "label", forge: "forgejo" }, more], both).state, "check", JSON.stringify(more));
   assert.equal(forgeOf(label, [{ id: "github.12-2", level: "fail", label: "no app id" }]).state, "not-yet");
   assert.equal(forgeOf(label, [{ id: "node.1", level: "ok" }]).state, "to-do");
 });

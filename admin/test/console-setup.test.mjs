@@ -32,6 +32,13 @@ test("setup GET reads only safe facts once, remains a direct destination and ren
   assert.ok(data.setup.actions.includes("setup-worker-start"));
 });
 
+test("the forge step's button goes where that forge is set up: GitHub's App only where an automation is on GitHub, or none is yet", async () => {
+  const row = async (...forges) => { const s = setupSnapshot(); s.triggers = { triggers: forges.map((forge, index) => ({ index, type: "label", forge, name: "Fix" })) }; return parseDocument((await draw({ snapshot: s })).page).querySelector('[data-setup-step="forge"]').innerHTML; };
+  for (const forges of [[], ["github"], ["forgejo", "github"]]) assert.match(await row(...forges), /href="#p-wsu-github"/, forges.join());
+  const own = await row("forgejo");
+  assert.match(own, /href="\/settings\/connections"/); assert.doesNotMatch(own, /p-wsu-github/);
+});
+
 test("setup role/read-only projections withhold mutation fields, names and endpoint addresses", async () => {
   const operator = await draw();
   assert.match(operator.page, /data-action="setup-worker-start"/);

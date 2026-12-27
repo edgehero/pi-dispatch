@@ -186,6 +186,16 @@ const PROVIDER_ID_RE = /^provider\.key(?:-\d+)?$/;
 const PROVIDER_DERIVED_RE = /^provider\.\d+(?:-\d+)?$/;
 /** A forge credentials check: any check of the `github` or the `forges` section (no one check holds them). */
 const FORGE_ID_RE = /^(?:github|forges)\./;
+/**
+ * Which forges' credentials the automations ask for: `{ github, other }`, each true where one that answers a forge's event (every type but a
+ * schedule) is on it. One that names no forge asks for both, since which it is on is not known.
+ */
+export function forgesAsked(triggers) {
+  const on = (Array.isArray(triggers) ? triggers : []).filter((t) => t && t.type !== "cron").map((t) => (typeof t.forge === "string" ? t.forge : null));
+  return { github: on.some((f) => f === "github" || f === null), other: on.some((f) => f !== "github") };
+}
+/** Whether a check is of a forge those automations are on: a warning of GitHub's says nothing to who works on Forgejo alone. */
+const askedForge = (asked) => (id) => (asked.github && id.startsWith("github.")) || (asked.other && id.startsWith("forges."));
 
 /**
  * The worst published level of the checks `test` picks, across the readable doctor rows: `{ level, host, ageMs, label }`
@@ -205,14 +215,14 @@ function worstCheck(rows, test) {
 }
 
 /**
- * Whether every failing check of a host's doctor is one a step of the first run says. The forge step says doctor's word only once an automation
- * answers a forge's event; until then it reads optional, and a forge's failing check (`forge` false) is one nothing else on the page says.
+ * Whether every failing check of a host's doctor is one a step of the first run says. The forge step says doctor's word only on the forges whose
+ * events one of `triggers` answers; a failing check of another is one nothing else on the page says.
  */
-export function failsOnStepsAlone(row, { forge = false } = {}) {
-  const said = forge ? [EGRESS_ID_RE, PROVIDER_ID_RE, FORGE_ID_RE] : [EGRESS_ID_RE, PROVIDER_ID_RE];
+export function failsOnStepsAlone(row, { triggers = [] } = {}) {
+  const ofForge = askedForge(forgesAsked(triggers));
   const fails = doctorProblems(row).filter((c) => c.level === "fail");
   // A record holds its checks up to a bound: a failure it counts and does not hold is not known to be a step's.
-  return !(row?.counts?.fail > fails.length) && fails.every((c) => typeof c.id === "string" && said.some((re) => re.test(c.id)));
+  return !(row?.counts?.fail > fails.length) && fails.every((c) => typeof c.id === "string" && (EGRESS_ID_RE.test(c.id) || PROVIDER_ID_RE.test(c.id) || ofForge(c.id)));
 }
 
 /** Whether a machine's doctor found a forge's credentials in order. Doctor looks only once an automation uses that forge, so false is not "none". */
@@ -306,9 +316,10 @@ function inUse(s) {
  * snapshot or without: the trigger step, and the forge step with it, are marked the same way.
  *
  * The egress and provider steps take the WORST published level of their named check across every host's record
- * (`egress.proxy` with its repeats, one per venue that runs a proxy); the forge step is optional without a forge
- * trigger, and otherwise the worst of every check in the `github` and `forges` sections, since no one check holds a
- * forge's credentials (`INT-DOCTOR-RESULTS-KEY`).
+ * (`egress.proxy` with its repeats, one per venue that runs a proxy), or are optional where no doctor names a proxy and
+ * every beating worker says its network policy is off; the forge step is optional without a forge
+ * trigger, and otherwise the worst of every check in the `github` and `forges` sections that its triggers' forges are in,
+ * since no one check holds a forge's credentials (`INT-DOCTOR-RESULTS-KEY`).
  */
 export function firstRunState(snapshot, { session = null, deployment = null, freshMs = FIRST_RUN_FRESH_MS, files = null } = {}) {
   const s = snapshot !== null && typeof snapshot === "object" ? snapshot : null;
@@ -368,6 +379,9 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   const newest = newestDoctor(doctorRows);
   if (egress !== null) {
     steps.push(step("egress", stateOfLevel(egress.level), doctorSaid(egress, { ok: "found the egress proxy running, which decides what jobs reach on the internet", notOk: ["It decides what jobs reach on the internet, and no job starts until it runs."] }), { commands: egress.level === "ok" ? [] : [FIRST_RUN_COMMANDS.up] , host: egress.host }));
+  } else if (doctorRead && fresh.length > 0 && !readInPart && fresh.every((h) => h.plainSettings?.PI_EGRESS === false)) {
+    // Switched off on every machine whose worker beats, by those workers' own word: nothing is to be started, and a person should know what it means.
+    steps.push(step("egress", "optional", ["The network policy is off on ", { b: fresh[0].name }, fresh.length === 1 ? "" : ` and ${fresh.length - 1} more`, ", so jobs reach the whole internet and need no proxy. ", { code: "PI_EGRESS=0" }, " in the worker's .env is what switched it off."], { host: fresh[0].name }));
   } else if (newest !== null) {
     steps.push(step("egress", "check", ["Doctor on ", { b: newest.host }, " names no egress proxy: egress may be off there, or its doctor predates the check."], { commands: [FIRST_RUN_COMMANDS.doctor] , host: newest.host }));
   } else if (doctorUnread) steps.push(unread("egress", DOCTOR_UNREAD("whether the egress proxy runs"), { commands: [FIRST_RUN_COMMANDS.doctor] }));
@@ -389,7 +403,8 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   else steps.push(step("trigger", "to-do", ["An automation starts work by itself: on a schedule, or when someone labels, comments or opens a pull request. You can start a task yourself without one."]));
   // 8. The forge credentials: only a forge's triggers need them.
   const forgeTrigger = triggerList.some((t) => t && t.type !== "cron");
-  const forge = forgeTrigger && doctorRead ? worstCheck(doctorRows, (id) => FORGE_ID_RE.test(id)) : null;
+  const asked = forgesAsked(triggerList);
+  const forge = forgeTrigger && doctorRead ? worstCheck(doctorRows, askedForge(asked)) : null;
   if (!triggersRead) steps.push(unread("forge", ["The triggers file was not read, so nothing here says whether a trigger needs forge credentials."], { commands: [FIRST_RUN_COMMANDS.github] }));
   else if (!forgeTrigger) steps.push(step("forge", "optional", ["Only automations that answer a label, a comment, an issue or a pull request need them. Work in a local folder does not."], { commands: [FIRST_RUN_COMMANDS.github] }));
   else if (forge !== null) steps.push(step("forge", stateOfLevel(forge.level), doctorSaid(forge, { ok: "found the forge credentials", notOk: ["A forge trigger's jobs need them to read and answer on the forge."] }), { commands: forge.level === "ok" ? [] : [FIRST_RUN_COMMANDS.github] }));

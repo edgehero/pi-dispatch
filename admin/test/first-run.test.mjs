@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { FIRST_RUN_CAP_USD, FIRST_RUN_CHOICES, FIRST_RUN_WORDS, firstRunPanel, firstRunSteps, isFirstRun, needsWaiting } from "../src/console/panels/first-run.mjs";
 import { OLD_PAGE_ANCHORS } from "../src/console/addresses.mjs";
-import { PAGES, panelIds } from "../src/console/pages.mjs";
+import { PAGES, loadPageData, pagePanels, panelIds } from "../src/console/pages.mjs";
 import { createStarterActions } from "../src/starter-apply.mjs";
 import { faultSnapshot } from "./helpers/fault-goldens.mjs";
 import { NOW, draw, viewOf } from "./helpers/overview-snapshot.mjs";
@@ -118,6 +118,8 @@ test("what needs a person stays on Home while the first run stands, whatever its
   assert.equal(waits(failing(["egress.proxy", "provider.key"])), false, "the steps say these");
   // The forge step says doctor's word only where an automation answers a forge's event; with a schedule alone nothing else says it.
   assert.equal(waits(failing(["github.1"])), false, "a label automation: its step says it");
+  assert.equal(waits(failing(["forges.1"])), true, "another forge's, which that step does not say");
+  assert.equal(waits({ ...failing(["forges.1"]), triggers: { triggers: [{ index: 0, type: "label", forge: "forgejo", name: "Fix" }] } }), false, "until an automation is on it");
   assert.equal(waits({ ...failing(["github.1"]), triggers: { triggers: [{ index: 0, type: "cron", forge: "github", name: "Nightly" }] } }), true, "a schedule: Needs you says it");
   assert.equal(waits(failing(["egress.proxy"], 2)), true, "one more failure than its record holds");
 });
@@ -137,6 +139,26 @@ test("Azure DevOps is not on the form, which cannot name its project; the page s
   assert.equal((await deployment().actions.preview("starter-apply", body, PERSON)).refusal, "Dev team would add nothing for these answers: review, it works on github only.");
 });
 
+test("the live hub's load, which is no one person's, keeps the Assistant on Home's first run and on Setup; a viewer's reads nothing of it", async () => {
+  let asked = 0, read = 0, at = NOW;
+  const inventory = { complete: true, rows: [] };
+  const deps = { fleet: { snapshot: async () => firstRunConnected() }, now: () => at, deployment: { folder: "acme" }, fleetChat: { state: async () => { asked += 1; return { running: false, state: "none" }; }, conversations: async () => [] }, setup: async () => { read += 1; return { enabled: true, actions: [], providerKeys: inventory }; } };
+  const panel = async (name, who) => {
+    const data = await loadPageData(name, {}, deps, who);
+    return (await pagePanels(name, { query: {}, session: { name: "rob", role: "operator" }, data, readOnly: false })).find((p) => p.id === (name === "setup" ? "p-wsu-ask" : "p-wfr-ask")).html;
+  };
+  for (const name of ["overview", "setup"]) {
+    const drawn = await panel(name, { role: "operator", person: "rob" });
+    assert.match(drawn, /Rather talk it through\?/, name);
+    assert.equal(await panel(name, { live: true }), drawn, `${name}: a live update draws what the page held`);
+  }
+  [asked, read] = [0, 0];
+  await panel("overview", { live: true }); assert.deepEqual([asked, read], [1, 0], "the models are kept between two live reads of Home");
+  at += 5000; await panel("overview", { live: true }); assert.deepEqual([asked, read], [2, 1], "and read again after a few seconds");
+  assert.equal((await loadPageData("overview", {}, deps, { role: "viewer", live: true })).fleetChat, undefined);
+  assert.equal((await loadPageData("setup", {}, deps, { role: "viewer", live: true })).fleetChat?.state ?? null, null);
+  assert.equal(asked, 2, "a load only viewers see asks for no state");
+});
 test("an old link into Setup or Home's first run lands on a panel that stands there", () => {
   for (const page of ["setup", "overview"]) {
     const moved = OLD_PAGE_ANCHORS[PAGES[page].path];
