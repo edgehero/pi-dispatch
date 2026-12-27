@@ -129,7 +129,7 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
 ### Changing the logins of a machine
 
 On the console's Connections page each login has its own card: **Add a login** in the head of Subscriptions, and on a card **Make it the
-default**, **Edit** for its name and plan, **Sign in**, **Sign out** and **Remove**. The machine that keeps the login makes each change, after
+default**, **Edit** for its name and plan, **Set paid extra usage**, **Use it on another machine too**, **Sign in**, **Sign out** and **Remove**. The machine that keeps the login makes each change, after
 a preview. A machine of an earlier release is not offered, and the page says so with its upgrade. A viewer and an agent token read a login's id, never
 the name or the plan you gave it.
 
@@ -142,6 +142,10 @@ pi-dispatch auth edit chatgpt-two --name "Home" --no-plan
 pi-dispatch auth default chatgpt-two
 pi-dispatch auth next openai chatgpt-main chatgpt-two --accept-terms
 pi-dispatch auth next openai --off
+pi-dispatch auth extra chatgpt-two --usd <amount> --on-my-bill
+pi-dispatch auth extra-stop chatgpt-two
+pi-dispatch auth link chatgpt-far openai --on mini2
+pi-dispatch auth unlink chatgpt-far
 pi-dispatch auth remove chatgpt-two
 ```
 
@@ -151,6 +155,11 @@ Each says what it would change and asks; `--yes` answers for you. The worker rea
 - A Claude login (`anthropic`) takes the reviewed package this machine's other Claude login uses, or the only one [staged](#claude-community-compatibility) here.
 - A Google login (`google-ai-ultra`) needs `--client pi`, or the id of a login here whose client it takes, and `--accept-terms`
   ([its terms](#googles-unpaid-services-terms)).
+- **The same login on another machine.** Use it on another machine too adds it there under the same id, signed out. Sign in there, to the same account:
+  no credential is copied. From then on either machine takes the work that chose it. On the command line that is `auth add` with the same id on that machine.
+- **A login that another machine keeps.** `auth link` only names it in this machine's file, so that [a list of next logins](#going-on-with-the-next-login)
+  here can have it. It is refused unless that machine runs and says that it keeps the login. `auth unlink` takes the name out again, once no list and
+  no default here uses it. A Google login needs `--accept-terms` here too.
 - A login that is a default, on a list, chosen by a project, an automation or a resident, or used by a job in line or at work is not
   removed, and the command names what uses it. So is one that a run waiting for your answer or approval was on. Sign it out first too
   (`pi-dispatch auth logout`).
@@ -184,8 +193,8 @@ the terms. **Take the list away** ends it.
 - **No paid extra usage.** The job runs inside the next login's plan. A used-up plan counts as full there, also where
   `extraUsageCreditMicros` lets that login's own work spend past it. A plan that fills up during the run can still bill extra, up to
   the job's own cost cap.
-- **On another machine.** Put the login's row in this file too, with its own `ownerHost`. The job then goes to that machine. Where the login
-  is full or signed out by then, the job is put back on its own. No page and no command writes that row: do it by hand.
+- **On another machine.** This machine's file has to name the login too. On Connections, **Add** beside it does that, or `pi-dispatch auth link` here. Then
+  tick it on the list. The job goes to that machine. Where the login is full or signed out by then, the job is put back on its own.
 - The run's record says the login, and that it was the next one.
 
 ### The credit that comes with a plan
@@ -955,6 +964,14 @@ Claude `extra_usage` that is enabled or unknown refuses by default. To authorize
 positive safe-integer `extraUsageCreditMicros` on that connection and set a per-job dollar cap no larger than
 it. For example, `250000` is a conservative model-cost ceiling of 0.25 USD per job, not 250000 provider credits.
 Deployment and scoped dollar windows still apply. Authorization never silently changes the bound account.
+
+On Connections, **Set paid extra usage** on the login's card takes the dollars a job may cost and your word that this can be on your bill. On its
+machine that is `pi-dispatch auth extra CONNECTION --usd <amount> --on-my-bill`, and `auth extra-stop` turns it off. A Google login has none. The preview says:
+
+- every call on the login then counts for a job's dollar limit and for the deployment's, also the calls inside the plan;
+- a job with no dollar limit, or a higher one, does not start on it. It names the automations that this stops;
+- a run at work goes on, but its sign-in is not renewed after the change. A long one can end early, and one that is tried again can be refused
+  ([`auth-binding-changed`](reasons.md#auth-binding-changed)). The same is so when you turn it off. Best is a moment when none is at work.
 
 The same field declares ChatGPT purchased credits. A ChatGPT account with purchased credits can be billed for calls
 past its plan, and a connection without the field counts none of its calls ([below](#the-cost-cap-and-the-dollar-windows)).
