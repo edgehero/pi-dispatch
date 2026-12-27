@@ -40,14 +40,14 @@ def calm_tabbar(active):
     return '<nav class="wf-tabbar" aria-label="Console, on a phone">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == active else ""}>{ic(i)}<span>{n}</span></a>' for i, n in items) + "</nav>"
 
 
-def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below="", here="", lead=""):
+def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below="", here="", lead="", search="Search"):
     cr = ('<nav class="wf-crumbs" aria-label="Where you are">' + "".join(f'<a href="#">{c}</a> <span aria-hidden="true">/</span> ' for c in crumbs) + f'<span aria-current="page">{here or title}</span></nav>') if crumbs else ""
     return f"""<a class="skip" href="#main">Skip to content</a>
 <div class="wf">
 {calm_side(active)}
 <main id="main" class="wf-main">
 <div class="calm" data-calm>
-<div class="wf-top">{cr}<label class="wf-search">{ic("search", "ic ic--sm")}<input type="search" placeholder="Search" aria-label="Search"></label></div>
+<div class="wf-top">{cr}<label class="wf-search">{ic("search", "ic ic--sm")}<input type="search" placeholder="{search}" aria-label="{search}"></label></div>
 {head(title, sub, end)}{f'<p class="calm-lead">{lead}</p>' if lead else ""}{tabs}
 {inner}
 </div>
@@ -211,12 +211,17 @@ def goals_card(id_, title="Goals"):
     return wcard(title, f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>{days}', id_=id_, end='<a class="link" href="#">All</a>')
 
 
+def next_line():
+    """What should pi do next, as one line. It takes the sentence to New task, where a person writes the rest or lets pi draft it."""
+    return f'<div class="nxt" id="whc-next">{pi_avatar()}<input type="text" placeholder="What should pi do next?" aria-label="What should pi do next?">{btn("Write the task", "", "edit")}</div>'
+
+
 def home_calm():
     you = wcard("Needs you", ask_first("Holds up two goals") + ask_lines(["raise", "ups"]) + '<a class="cl-more" href="#">7 more</a>', id_="p-whc-you")
     chart = run_summary().split('<p class="rsum__sum">')[0]
     today = wcard("Today", chart, id_="p-whc-today", help_="Today", end='<a class="link" href="#">What pi did</a><a class="link" href="#">Timeline</a>')
     first, *rest = SUGGEST
-    tips = wcard("pi suggests", f'<div class="ask1"><p class="ask1__s">{first[1]}</p><p class="ask1__t">{first[2]}</p><div class="tk__acts">{btn(first[4])}{btn("Not now", "ghost")}</div></div>' + lines([(sm(i), t, "", "") for i, t, *_ in rest]) + f'<a class="cl-more on-phone" href="#">{len(rest)} more</a>', id_="p-whc-tips")
+    tips = wcard("pi suggests", f'<div class="ask1"><p class="ask1__s">{first[1]}</p><p class="ask1__t">{first[2]}</p><div class="tk__acts">{btn(first[4])}{btn("Not now", "ghost")}<a class="cl-more on-phone" href="#">{len(rest)} more</a></div></div>' + lines([(sm(i), t, "", "") for i, t, *_ in rest]), id_="p-whc-tips")
     week = wcard("Last 7 days", f'<p class="wk__tot"><span><b>{sum(m for _, _, m in DAYS)}</b> merged</span><span><b>${sum(v for _, v, _ in DAYS):.2f}</b> paid</span></p>{week_svg(DAYS)}', id_="p-whc-week", end='<a class="link" href="#">The week</a>')
     states = wcard("In every state", tile_row(
         state_tile("ready", "Nothing needs you", "The panel is one line, Nothing needs you, and Goals leads.", ""),
@@ -226,9 +231,9 @@ def home_calm():
         state_tile("fix", "The page is not live", "Only then a line says so, on top: Not live since 15:20.", ""),
         state_tile(None, "Nothing is pinned", "The panel is not there. A kept page has the button that pins it.", ""),
         state_tile(None, "Nothing ran today", "Today is one line: nothing ran, and what is next.", ""),
-        state_tile(None, "As a viewer", "Counts and states, with no question, no answer and no goal&#39;s name.", ""),
+        state_tile(None, "As a viewer", "Counts and states, with no question, no answer and no goal&#39;s name. The line to type in is not there.", ""),
         state_tile(None, "Before the first task", "The first run stands here (WorkFirstRun).", "")), id_="p-whc-states")
-    return calm("Home", "Good afternoon, ops", "The billing launch is on time. One answer from you keeps it that way.", cols2_(you, goals_card("p-whc-goals")) + strip("p-whc-work") + today + pins_calm("p-whc-pins") + cols2_(tips, week), below=states)
+    return calm("Home", "Good afternoon, ops", "The billing launch is on time. One answer from you keeps it that way.", next_line() + cols2_(you, goals_card("p-whc-goals")) + strip("p-whc-work") + today + pins_calm("p-whc-pins") + cols2_(tips, week), below=states)
 
 
 def projects_calm():
@@ -291,7 +296,7 @@ def roadmap_calm():
 
 
 CSS24 = """
-.calm { display: grid; gap: 18px; min-width: 0; }
+.calm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
 .calm .wf-head { margin-bottom: 4px; }
 .calm .wf-sub { font-size: 16px; line-height: 24px; } .calm .wf-sub .wf-ptag { vertical-align: 1px; margin-right: 6px; }
 .calm .wf-card { padding: 24px; }
@@ -303,6 +308,7 @@ CSS24 = """
 .ask1 p { margin: 0; }
 .ask1__w { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .ask1__t.ask1__t { max-width: 62ch; color: var(--ink-muted); font-size: 14.5px; line-height: 21px; } .ask1__t b { color: var(--ink); }
+.nxt { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-radius: 999px; background: var(--surface); } .nxt input { flex: 1; min-width: 0; padding: 8px 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; } .nxt input::placeholder { color: var(--ink-muted); opacity: 1; } .nxt:focus-within { box-shadow: 0 0 0 2px var(--ink); } .nxt input:focus { outline: none; } .nxt .btn { flex: none; }
 .calm-lead { margin: -8px 0 0; max-width: 70ch; font-size: 15.5px; line-height: 23px; }
 .cl--say.cl--say a { align-items: flex-start; } .cl--say a > span small.cl-x, .cl--say a > span > small { display: block; margin-top: 2px; font-weight: 400; line-height: 18px; }
 .ask1 + .cl--say { margin-top: 14px; }
@@ -339,7 +345,7 @@ CSS24 = """
 .gl-pick { display: flex; flex-wrap: wrap; gap: 8px; } .chip--on { background: var(--primary); color: var(--on-primary); }
 #p-wgl-when td { white-space: normal; } #p-wgl-when td:first-child { white-space: nowrap; } #p-wprc-more { max-width: 640px; }
 #p-wgl-when .gl-m { width: 20px; height: 20px; border-radius: 6px; margin-right: 6px; vertical-align: middle; }
-@media (max-width: 760px) { .pn { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; } .pn li:nth-child(n + 4), #p-whc-tips .cl { display: none; } .cl-more.on-phone { display: inline-block; margin-top: 8px; } .pn a { font-size: 12px; line-height: 16px; } .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } .way li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; } .way li > svg { height: 26px; } .way .way-l { padding: 10px 0 0; } .way .way-l > svg { display: none; } .way .way-b { transform: translateY(-9px); } .way .way-w { display: none; } .calm .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } .calm .fl__s { padding-inline: 10px 6px; } .calm .fl__l { min-height: 36px; font-size: 12.5px; line-height: 17px; } .pct :is(th, td):nth-child(2) { display: none; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; } }
+@media (max-width: 760px) { .calm, .calm .wf-cols, .calm .wf-stack { gap: 12px; } .calm .wf-card { padding: 20px 18px; } .nxt { padding: 6px 6px 6px 16px; } .nxt > :first-child { display: none; } .pn { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; } .pn li:nth-child(n + 4), #p-whc-tips .cl { display: none; } .cl-more.on-phone { display: inline-block; margin: 0 0 0 6px; align-self: center; } .pn a { font-size: 12px; line-height: 16px; } .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } .way li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; } .way li > svg { height: 26px; } .way .way-l { padding: 10px 0 0; } .way .way-l > svg { display: none; } .way .way-b { transform: translateY(-9px); } .way .way-w { display: none; } .calm .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } .calm .fl__s { padding-inline: 10px 6px; } .calm .fl__l { min-height: 36px; font-size: 12.5px; line-height: 17px; } .pct :is(th, td):nth-child(2) { display: none; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; } }
 """
 
 CARDS24 = [
@@ -381,6 +387,7 @@ README24 = {
                        "A person opens a goal to see what it waits for. The rest is under More.\n\n" + BOUND, PGOL),
     "WorkHomeCalm": rd("Home, calm: what needs you, whether the goals are on time, and today.",
                        "- **One sentence** under the greeting: the goal that ends first, and what it needs from you.\n"
+                       "- **What should pi do next?** is one line to type in. It takes the sentence to New task, where you write the rest or let pi draft it.\n"
                        "- **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. More opens it whole. Two more are lines that say what they are about, the rest a number.\n"
                        "- **Goals**: each with its day, the projects that work toward it, its slack and a mark for each subgoal. Under them the two subgoals whose day comes first, with their project.\n"
                        "- **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.\n"

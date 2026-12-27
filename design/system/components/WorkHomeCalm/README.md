@@ -4,6 +4,7 @@ Home, calm: what needs you, whether the goals are on time, and today.
 
 **How a person uses it.**
 - **One sentence** under the greeting: the goal that ends first, and what it needs from you.
+- **What should pi do next?** is one line to type in. It takes the sentence to New task, where you write the rest or let pi draft it.
 - **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. More opens it whole. Two more are lines that say what they are about, the rest a number.
 - **Goals**: each with its day, the projects that work toward it, its slack and a mark for each subgoal. Under them the two subgoals whose day comes first, with their project.
 - **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.
