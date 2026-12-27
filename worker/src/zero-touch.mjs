@@ -1,5 +1,6 @@
 import { readCapacityRecords } from "./capacity-records.mjs";
 import { RECORD_CLOCK_SKEW_MS } from "./run-history.mjs";
+import { fixVerdictOf } from "./zero-touch-fixes.mjs";
 import { TOUCH_CAUSES, WAIT_END_REASONS, makeTouchStore } from "./touch-state.mjs";
 
 const DAY = 86400_000;
@@ -30,7 +31,9 @@ export function computeZeroTouch({ records = [], events = [], stops = [], fixes 
 	const reasons = [...new Set(Array.isArray(coverage.reasons) ? coverage.reasons : [])];
 	const byId = new Map();
 	for (const r of records) {
-		if (!r || !ID.test(r.jobId ?? "") || !validTime(time(r.endedAt)) || time(r.endedAt) > nowMs || ["zero-touch-grouping", "answer-draft", "model-pool-check", "dispatcher-decision", "merge-review", "council", "task-draft"].includes(r.purpose)) continue;
+		// A canary's replay (issues #717 and #1314) is no run of its automation. Its record names no touch tracking either, and counted as
+		// one from before the tracking began it would end the window at itself.
+		if (!r || r.canary || !ID.test(r.jobId ?? "") || !validTime(time(r.endedAt)) || time(r.endedAt) > nowMs || ["zero-touch-grouping", "answer-draft", "model-pool-check", "dispatcher-decision", "merge-review", "council", "task-draft", "fix-draft"].includes(r.purpose)) continue;
 		const prior = byId.get(r.jobId);
 		if (!prior || time(prior.endedAt) < time(r.endedAt)) byId.set(r.jobId, r);
 	}
@@ -173,7 +176,10 @@ export function computeZeroTouch({ records = [], events = [], stops = [], fixes 
 	const fixed = fixes.filter((f) => validTime(f?.at) && f.at <= nowMs && zeroTouchProjectMatches(f.project, project) && (scopeId === null || f.scopeId === scopeId)).map((f) => {
 		const reverted = validTime(f.undoneAt);
 		const spanMs = Math.max(0, Math.min(windowDays * DAY, nowMs - f.at, reverted ? f.undoneAt - f.at : Infinity));
-		const eligible = selected.filter((r) => (!f.scopeId || scopeOf(r) === f.scopeId) && (!f.project || r.project === f.project));
+		// The runs that could have run into it: the automation's own, in this repository (issue #1314). A fix that names no
+		// automation is one of a refusal whose run had none, and is judged over the repository's runs.
+		const its = Number.isSafeInteger(f.triggerIndex);
+		const eligible = selected.filter((r) => (!f.scopeId || scopeOf(r) === f.scopeId) && (!f.project || r.project === f.project) && (!its || r.triggerIndex === f.triggerIndex));
 		const group = groups.find((g) => (g.groupId ?? g.id) === f.groupId);
 		const members = new Set(group?.runIds ?? []);
 		const matches = (r) => f.reason ? r.reason === f.reason : f.groupId ? members.has(r.jobId) : (eventsByRun.get(r.jobId) ?? []).some((e) => e.cause === f.cause);
@@ -185,8 +191,8 @@ export function computeZeroTouch({ records = [], events = [], stops = [], fixes 
 		// is evidence only after classification; the unassigned bucket cannot prove that a fix worked.
 		const unclassified = f.groupId && [...beforeRows, ...afterRows].some((r) => r.reason === "awaiting-input" && !assignedQuestionRuns.has(r.jobId));
 		const partial = coverage.partial === true || fromMs > f.at - spanMs || spanMs === 0 || Boolean(unclassified);
-		const status = partial || afterRows.length === 0 || reverted ? "observing" : after < before ? "improved" : after > before ? "worse" : "unchanged";
-		return { ...f, spanMs, before, after, beforeRuns: beforeRows.length, afterRuns: afterRows.length, beforeCount: before, afterCount: after, subsequentRuns: afterRows.length, partial, status, worked: status === "improved" };
+		const status = fixVerdictOf({ before, beforeRuns: beforeRows.length, after, afterRuns: afterRows.length, partial, undone: reverted });
+		return { ...f, spanMs, before, after, beforeRuns: beforeRows.length, afterRuns: afterRows.length, beforeCount: before, afterCount: after, subsequentRuns: afterRows.length, partial, status, worked: status === "helping" };
 	});
 	const medianWaitMs = waits.partial ? null : waits.medianWaitMs;
 	return { nowMs, windowDays, coverage: { requestedFromMs, fromMs: intervalFrom, toMs: nowMs, partial: coverage.partial === true || intervalFrom > requestedFromMs || reasons.length > 0, reasons: [...new Set(reasons)], unknownRuns: legacy.filter((r) => time(r.endedAt) >= requestedFromMs).length, stopsPartial: stoppedUnattributed.size > 0 },

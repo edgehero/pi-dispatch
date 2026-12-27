@@ -1,5 +1,5 @@
 /**
- * The browser sign-in's routes (issue #1193, the SetupLogin card), over `setup-login.mjs`'s sessions: an operator's alone
+ * The browser sign-in's routes (issue #1193), over `setup-login.mjs`'s sessions: an operator's alone
  * (never the fleet chat's role, never an agent's), refused on a read-only console like every write, and audited as a
  * `write` of kind `subscription-login` naming the connection, never a link, a code or an answer.
  *

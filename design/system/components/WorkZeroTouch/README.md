@@ -1,6 +1,6 @@
 System > Runs > Zero touch: how often an attempt needed a person, where, and the fix for a question runs keep asking.
 
-**Built by #1360.** The drafted sentence, Room left, Tried on, Edit first, Try on kept runs and the verdicts *worse* and *unknown* wait for #1314; the page shows one tile naming it. The deployment's 214 runs, 38 touches, trend, groups and fixes are sample data.
+**Built by #1360.** **#1314** added the drafted sentence, Room left, Tried on, Edit first, Try on kept runs and the verdicts *worse* and *unknown*. As built, Try on kept runs opens the command to copy, since the console never runs it; every draft that came to nothing says why; and Questions and drafts holds the settings of both. The deployment's 214 runs, 38 touches, trend, groups and fixes are sample data.
 
 **How a person uses it.**
 - **The numbers**, over 7, 30 or 90 days: touches per 10 attempts with the week by week line, the 5% goal and a word (*Under goal*, *Above goal*, *High* from 30%); attempts with no person; questions; approvals; the zero-touch streak, whose 30 days make a zero-touch project; the hours runs waited for a person, the median and what waits now; what was answered from a draft.
@@ -12,7 +12,7 @@ System > Runs > Zero touch: how often an attempt needed a person, where, and the
 
 **Panels.** `p-wzt-numbers`, `p-wzt-asks`, `p-wzt-projects`, `p-wzt-fixed`, `p-wzt-rules`.
 
-**The server provides.** Touch facts and run records, question groups and the fixes log (#777, on this page since #1360). From #1314: a sentence drafted by a run, the room left for it, its replay on kept runs, and a verdict by how often each run asks.
+**The server provides.** Touch facts and run records, question groups and the fixes log (#777, on this page since #1360). Since #1314: a sentence drafted by a run, the room left for it, its replay on kept runs, and a verdict by how often each run asks.
 
 **Why it works this way.** A number to drive to zero, and the one action that lowers it, on one page. A person writes every name and every sentence.
 

@@ -218,6 +218,6 @@ test("each reason a credit stays closed, in the order they are asked, and only w
 	assert.deepEqual([edge(-1_000_000, 3_000_000).why, edge(0, 1_999_999).why, edge(1_000_000, 500_000).why, edge(2_000_000, 18_000_000).ok], ["renewal-pending", "used-up", "too-little-left", true], "only what the old cycle alone keeps closed waits for that moment");
 	assert.deepEqual(creditVerdict({ ...ok, job: { maxCostUsd: 30, maxCostMicros: 30_000_000 } }), { ok: false, why: "too-little-left", until: null }, "a limit above the whole amount fits in no cycle");
 	// What builds each of them is asked in its own test: a canary, a pool check, a draft, a dispatcher's decision and a resident, the chat being one.
-	for (const field of ["canary", "packageCanary", "modelPoolCheck", "taskDraft", "dispatcherDecision"]) assert.equal(neverOnCredit({ kind: "local", [field]: {} }), true, field);
+	for (const field of ["canary", "packageCanary", "modelPoolCheck", "taskDraft", "fixDraft", "dispatcherDecision"]) assert.equal(neverOnCredit({ kind: "local", [field]: {} }), true, field);
 	assert.equal(neverOnCredit({ kind: "local", canary: undefined, taskDraft: null }), false);
 });

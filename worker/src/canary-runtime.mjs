@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { loadConfig, ensureJobsDir } from "./config.mjs";
 import { readOverlay, resolveSettings } from "./runtime-settings.mjs";
 import { readManifest, sandboxExpiry, sandboxManifestNewer } from "./sandbox-store.mjs";
-import { builtinModel, isBuiltinModel } from "./model-catalog.mjs";
+import { builtinChatModels, builtinModel, isBuiltinModel } from "./model-catalog.mjs";
 import { resolveProviderCredentialAndSource } from "./env-allowlist.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { makeImagePreflight } from "./image-preflight.mjs";
@@ -20,8 +20,15 @@ import { makeRedisClient, parseConnection } from "./connection.mjs";
 import { makeQueue } from "./queue.mjs";
 import { acquireCanaryLease, canaryQueueNames } from "./canary-lock.mjs";
 import { CANARY_PROVIDER_HOSTS } from "./canary.mjs";
+import { candidateInstructions, selectInstructionSources, withInstructions } from "./canary-instructions.mjs";
+import { makeQuestionGroupStore } from "./question-groups.mjs";
+import { prepareQuestionGrouping, readGroupingOutput } from "./question-group-runtime.mjs";
+import { decisionModelIn, inputOnlyClassifier } from "./model-status.mjs";
+import { readQuestionHandoff } from "./question-runtime.mjs";
+import { requestHandoffDir } from "./request-images.mjs";
 import { MODEL_ROLE_RE } from "./model-roles.mjs";
-import { parseTriggersDocument } from "./triggers.mjs";
+import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
+import { isForgeTriggerOf } from "./trigger-identity.mjs";
 import { CONTAINER_HOME } from "./container-spec.mjs";
 import { readAuthPolicy } from "./subscription-config.mjs";
 import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
@@ -73,7 +80,8 @@ export function copyCanaryObjects(source, destination) {
 	copy(source, destination);
 }
 
-function sourceFor(record, config, now) {
+/** `trial` for a replay that tries a sentence (issue #1314): its source may have no role, and has the sentence where its instructions stand. */
+function sourceFor(record, config, now, trial = null) {
 	const source = readManifest({ sandboxDir: config.sandboxDir, jobId: record.jobId });
 	if (!source || source.jobId !== record.jobId || sandboxExpiry(source, { at: now(), retentionHours: config.sandboxRetentionHours }).expired) fail("a selected source sandbox is absent or expired; enable retention and run the flow again");
 	// Issue #761: a manifest a newer pi-dispatch kept may have reshaped the fields read below (its venue, its base commit,
@@ -83,9 +91,69 @@ function sourceFor(record, config, now) {
 	if (!source.workspace || !fs.lstatSync(source.workspace).isDirectory() || !fs.lstatSync(join(source.workspace, ".git")).isDirectory()) fail("a selected source has no self-contained retained git repository");
 	// These files were mounted read-only to the original job. Never reconstruct a task from its PII-free record.
 	if (record.bundle || record.secretsProfile || record.session?.resumed === true || record.fork || record.recoveryOf) fail("canary cannot replay a source requiring secrets, a previous session, recovery or a fork");
-	const roles = JSON.parse(regular(join(source.dir, "model-roles.json")));
-	if (roles.version !== 1 || !roles.roles || !Object.hasOwn(roles.roles, record.modelRole)) fail("canary source has no retained role snapshot; run the flow again");
-	return { ...source, roles: roles.roles, prompt: regular(join(source.dir, "prompt.md")), event: regular(join(source.dir, "event.json")) };
+	const roled = trial === null || record.modelRole !== undefined || fs.existsSync(join(source.dir, "model-roles.json"));
+	const roles = roled ? JSON.parse(regular(join(source.dir, "model-roles.json"))) : { version: 1, roles: {} };
+	if (roles.version !== 1 || !roles.roles || ((trial === null || record.modelRole !== undefined) && !Object.hasOwn(roles.roles, record.modelRole))) fail("canary source has no retained role snapshot; run the flow again");
+	const kept = regular(join(source.dir, "prompt.md"));
+	// Decoded strictly: bytes that are no text would come back changed outside the one region.
+	const readable = trial === null || Buffer.from(kept.toString("utf8"), "utf8").equals(kept);
+	const prompt = trial === null ? kept : readable ? withInstructions(kept.toString("utf8"), trial.text) : null;
+	if (prompt === null) fail("canary cannot find where instructions stand in a retained prompt; let the trigger run again with this version");
+	return { ...source, roles: roles.roles, prompt, event: regular(join(source.dir, "event.json")) };
+}
+
+/** The text a replay's question is compared by, scrubbed as every kept question is, or null where the runner handed over none that holds. */
+function askedText({ out, prepared }) {
+	const got = readQuestionHandoff({ dir: requestHandoffDir(prepared), digest: out.askDigest, ...(typeof prepared.questionRedact === "function" ? { redact: prepared.questionRedact } : {}), secrets: prepared.credentialSecretValues ?? [] });
+	const text = got.ask?.question;
+	return typeof text === "string" && text.trim() !== "" ? text.slice(0, 8_000) : null;
+}
+
+/** What a trial runs on and is compared with: `{ text, digest, originals, comparison, check, checkMicros }`, `comparison` "group" or why there is none. */
+async function planTrial({ options, entry, entries, candidate, records, config, zeroTouch, now, routeFor, store, retainedJob }) {
+	let kept = null;
+	if (options.group !== null) {
+		const seen = await store.publicSnapshot();
+		if (seen.state !== "ok") fail("canary cannot read the kept question groups; check Valkey and run it again");
+		kept = seen.groups.find((group) => group.id === options.group) ?? null;
+		if (kept !== null && kept.triggerIndex !== options.index) fail("the question group belongs to another trigger; copy the command again from Zero touch");
+	}
+	const strangers = new Set();
+	const retained = (record) => {
+		if (strangers.has(record.jobId)) return false;
+		const source = readManifest({ sandboxDir: config.sandboxDir, jobId: record.jobId });
+		return Boolean(source) && !sandboxExpiry(source, { at: now(), retentionHours: config.sandboxRetentionHours }).expired;
+	};
+	// A record names its trigger by a place in the file, where another may stand by now: the file reordered, or the trigger edited. So each run
+	// is held to its own retained job, by the rule every other use of an old run's trigger asks (trigger-identity.mjs), and one that fails, or
+	// whose job is gone, makes room for the next. Nothing is reserved yet.
+	const isOurs = async ({ jobId }) => {
+		const job = await retainedJob(jobId);
+		return job !== null && job.trigger?.matched?.index === options.index && isForgeTriggerOf(entries, entry, job);
+	};
+	const pick = () => selectInstructionSources(records, { index: options.index, kind: entry.run.kind, groupRuns: new Set(kept?.runIds ?? []), count: options.count }, { now: now(), retained });
+	const proven = new Set();
+	let originals = pick();
+	for (let next; (next = originals.find((r) => !proven.has(r.jobId))) !== undefined;) {
+		if (await isOurs(next)) proven.add(next.jobId);
+		else { strangers.add(next.jobId); originals = pick(); }
+	}
+	if (originals.length === 0 && strangers.size > 0) fail("the kept runs under this trigger's number were not started by the trigger as it is now; let it run again first");
+	const none = (comparison) => ({ ...candidate, originals, comparison, check: null, checkMicros: 0 });
+	if (options.group === null) return none("no-group");
+	if (zeroTouch?.capture !== true) return none("off");
+	if (zeroTouch.secrets !== undefined) return none("own-keys");
+	const excerpt = kept === null ? null : (await store.groupExcerpts({ groupId: kept.id, scopeId: kept.scopeId, runIds: kept.runIds.slice(0, 20) }))[0]?.excerpt ?? null;
+	if (excerpt === null) return none("gone");
+	const { provider, model: id } = splitModelEntry(zeroTouch.model);
+	const classifier = decisionModelIn(null, { provider, id });
+	const checkMicros = Math.round(Number(zeroTouch.maxCostUsd) * 1e6);
+	// As a grouping job is admitted: the whole context at its input price fits the section's own cap.
+	if (!Object.hasOwn(PROVIDER_HOSTS, provider) || !inputOnlyClassifier(classifier) || new URL(classifier.baseUrl).hostname !== PROVIDER_HOSTS[provider] || !(classifier.contextWindow > 0) || Math.ceil(classifier.contextWindow * classifier.cost.input) > checkMicros) return none("provider");
+	const main = builtinChatModels(provider).find((model) => new URL(model.baseUrl).hostname === PROVIDER_HOSTS[provider])?.id;
+	let route;
+	try { route = routeFor(`${provider}/${main}`); } catch { return none("credential"); }
+	return { ...candidate, originals, comparison: "group", checkMicros, check: { route, main, ref: { provider, id }, excerpt, confidence: zeroTouch.confidence } };
 }
 
 /**
@@ -102,14 +170,15 @@ function sourceFor(record, config, now) {
  */
 export const CANARY_STOP_SIGNALS = Object.freeze(["SIGTERM", "SIGINT", ...(process.platform === "win32" ? ["SIGBREAK"] : [])]);
 
-export async function createCanaryRuntime({ env, options, now = Date.now, execCommand = exec, redisFactory = makeRedisClient, queueFactory = makeQueue, imagePreflightFactory = makeImagePreflight, containerFactory = makeRunContainer, runJobFn = runJob, signals = process, restingLookMs = 5_000 }) {
+export async function createCanaryRuntime({ env, options, now = Date.now, execCommand = exec, redisFactory = makeRedisClient, queueFactory = makeQueue, imagePreflightFactory = makeImagePreflight, containerFactory = makeRunContainer, groupStoreFactory = makeQuestionGroupStore, runJobFn = runJob, signals = process, restingLookMs = 5_000 }) {
 	const config = loadConfig(env);
+	const trying = options.instructions === true;
+	// Issue #1605: any login of a provider here, the default or not: a replay on a key would not measure what its work runs on.
+	let signedIn = new Set();
 	if (config.authConnectionsFile) {
-		let policy;
-		try { policy = readAuthPolicy(config.authConnectionsFile); }
+		try { signedIn = new Set(readAuthPolicy(config.authConnectionsFile).connections.map((row) => row.provider)); }
 		catch { fail("canary cannot validate the subscription connection policy; fix the reviewed file before retrying"); }
-		// Issue #1605: any login of the provider here, the default or not: a replay on a key would not measure what its work runs on.
-		if (policy.connections.some((row) => row.provider === splitModelEntry(options.model)?.provider)) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
+		if (!trying && signedIn.has(splitModelEntry(options.model)?.provider)) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
 	}
 	const settings = resolveSettings(config, readOverlay(config.settingsFile));
 	if (settings.invalid) fail("canary settings overlay is invalid; run doctor");
@@ -117,20 +186,27 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 	if (!process.getuid?.() || !process.getgid?.()) fail("canary requires a non-root local account");
 	if (config.envelopeFile || config.scopedLimitsFile || config.pauseWindowsFile !== null || env.PI_HOST_MEMORY_BUDGET || env.PI_HOST_CPU_BUDGET || env.PI_HOST_RESERVE_MEMORY || env.PI_HOST_RESERVE_CPUS) fail("canary cannot bypass envelope, scoped, pause-window or host-capacity admission; use a deployment without those policies");
 	if (env.PI_MODEL_ENDPOINTS_FILE) fail("canary cannot use declared custom endpoints; use a first-party-only deployment");
-	if (!MODEL_ROLE_RE.test(options.role)) fail("canary role is invalid");
-	let declared;
-	try { declared = parseTriggersDocument(fs.readFileSync(config.triggersFile ?? "triggers.json", "utf8"), config.triggersFile ?? "triggers.json").modelRoles; }
-	catch { fail("canary cannot read the reviewed modelRoles map; check triggers.json"); }
-	if (!Object.values(declared ?? {}).some((map) => Object.hasOwn(map, options.role))) fail("canary role is not declared in modelRoles");
-	const { provider, model } = splitModelEntry(options.model);
-	const policy = canaryProxyPolicy(provider);
-	const builtin = builtinModel(provider, model);
-	if (!isBuiltinModel(provider, model, { chatOnly: true }) || new URL(builtin.baseUrl).hostname !== PROVIDER_HOSTS[provider]) fail("canary candidate must be a pinned first-party chat model");
-	// Issue #998: and where it came from. The replay's container is handed it as its whole host environment, so its own
-	// builder would call any key `host-env`; the record says the source this host read it from instead.
-	const { env: credential, source: credentialSource } = resolveProviderCredentialAndSource({ provider, hostEnv: env, authFromPi: config.authFromPi });
-	if (!credential || !Object.values(credential).some(Boolean)) fail("canary provider credential is missing; configure the first-party provider key");
-	const providerEnv = credential;
+	let document;
+	if (!trying && !MODEL_ROLE_RE.test(options.role)) fail("canary role is invalid");
+	try { document = parseTriggersDocument(fs.readFileSync(config.triggersFile ?? "triggers.json", "utf8"), config.triggersFile ?? "triggers.json"); }
+	catch { fail(trying ? "canary cannot read the reviewed triggers file" : "canary cannot read the reviewed modelRoles map; check triggers.json"); }
+	if (!trying && !Object.values(document.modelRoles ?? {}).some((map) => Object.hasOwn(map, options.role))) fail("canary role is not declared in modelRoles");
+	/** The one provider a container of this experiment reaches: its proxy's policy, and its key with where it came from. */
+	const routeFor = (ref) => {
+		const { provider, model } = splitModelEntry(ref);
+		if (signedIn.has(provider)) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
+		const policy = canaryProxyPolicy(provider);
+		if (!isBuiltinModel(provider, model, { chatOnly: true }) || new URL(builtinModel(provider, model).baseUrl).hostname !== PROVIDER_HOSTS[provider]) fail("canary candidate must be a pinned first-party chat model");
+		// Issue #998: and where it came from. The replay's container is handed it as its whole host environment, so its own
+		// builder would call any key `host-env`; the record says the source this host read it from instead.
+		const { env: credential, source: credentialSource } = resolveProviderCredentialAndSource({ provider, hostEnv: env, authFromPi: config.authFromPi });
+		if (!credential || !Object.values(credential).some(Boolean)) fail("canary provider credential is missing; configure the first-party provider key");
+		return { provider, model, policy, providerEnv: credential, credentialSource };
+	};
+	let route = trying ? null : routeFor(options.model);
+	const entry = trying ? entriesAsWritten(document.triggers)[options.index] ?? null : null;
+	const candidate = trying ? candidateInstructions(entry, options.sentence) : null;
+	if (candidate?.refusal) fail(candidate.refusal);
 	let records;
 	// A record a newer pi-dispatch wrote is left out here (issue #761, `recordReadable`): the role and flow a source is chosen
 	// by are not core fields, so they may mean something else in it. `selectCanarySources` asks again, for any caller.
@@ -139,12 +215,14 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 	ensureJobsDir(config.jobsDir, { env });
 	const root = fs.mkdtempSync(join(config.jobsDir, "canary-"));
 	const name = `pi-dispatch-canary-${randomUUID()}`;
-	const proxy = `${name}-proxy`, outNetwork = `${name}-out`;
+	const outNetwork = `${name}-out`;
+	/** By provider: a container reaches its own provider's host and no other, a trial's comparison on another provider too. */
+	const proxies = new Map();
 	const run = async (args) => {
 		try { return await execCommand("docker", args, { timeout: 30_000, maxBuffer: 1024 * 1024 }); }
 		catch { fail("canary Docker operation failed; check the local daemon and pinned images"); }
 	};
-	let redis, queues = [], proxyMade = false, proxyTried = false, outMade = false, lease = null, renewTimer = null, leaseLost = false, interrupted = false;
+	let redis, queues = [], outMade = false, lease = null, renewTimer = null, leaseLost = false, interrupted = false;
 	const active = new Set();
 	const stops = new Set();
 	// Issue #1293 (PR 6c): one handler for the runtime's whole life, removed at the end of `close()`. While it is attached,
@@ -167,10 +245,10 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 			const leftovers = [];
 			for (const container of active) await removeContainer(container).catch(() => leftovers.push(container));
 			// Issue #978: whenever its `run` was ATTEMPTED, not only after it answered. A `run -d` the 30 s bound killed may
-			// still have made the container (a slow VM-backed daemon can create it after the CLI is gone), and `proxyMade` is set
+			// still have made the container (a slow VM-backed daemon can create it after the CLI is gone), and `made` is set
 			// only on success, so that proxy was never removed. `rm -f` of a name that is not there exits 0 (measured on Docker
 			// 28.0.4), and a failed rm is proved absent by `removeContainer`'s listing or named as a leftover.
-			if (proxyTried) await removeContainer(proxy).catch(() => leftovers.push(proxy));
+			for (const { name: proxy } of proxies.values()) await removeContainer(proxy).catch(() => leftovers.push(proxy));
 			if (outMade) await run(["network", "rm", outNetwork]).catch(() => leftovers.push(outNetwork));
 			for (const queue of queues) await queue.close().catch(() => {});
 			if (lease && !leftovers.length) await lease.release().catch(() => leftovers.push("canary lease (expires in 60 seconds)"));
@@ -184,20 +262,40 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 	};
 	try {
 		// Proxy validation and the model/image checks run before the first count or dollar reservation.
+		const connect = async () => {
+			redis = redisFactory(config.valkeyUrl, { failFast: true, lazyConnect: true });
+			redis.on("error", () => {});
+			if (typeof redis.connect === "function") await redis.connect();
+			await redis.ping();
+		};
+		// Issue #1314: which runs a sentence is tried on is asked of the kept groups first, and what they ran on says where the containers go.
+		if (trying) await connect();
+		const openQueues = async () => (await canaryQueueNames(redis)).map((name) => queueFactory(parseConnection(config.valkeyUrl, { failFast: true }), { name }));
+		if (trying) queues = await openQueues();
+		/** The data of the job a kept run was, from whichever queue still holds it, or null. */
+		const retainedJob = async (jobId) => {
+			try {
+				for (const queue of queues) { const job = await queue.getJob(jobId); if (job) return job.data ?? null; }
+				return null;
+			} catch { fail("canary cannot check which trigger started the kept runs; check Valkey and run it again"); }
+		};
+		const trial = trying ? await planTrial({ options, entry, entries: entriesAsWritten(document.triggers), candidate, records, config, zeroTouch: document.zeroTouch, now, routeFor, store: groupStoreFactory({ redis, now }), retainedJob }) : null;
+		if (trying) route = routeFor(trial.originals.length === 0 ? fail("no retained run of this trigger in the last seven days; let it run with sandbox retention enabled first") : `${trial.originals[0].provider}/${trial.originals[0].model}`);
 		await run(["image", "inspect", CANARY_PROXY_IMAGE]);
 		const preflight = imagePreflightFactory({ image: config.jobImage });
-		const checked = await preflight({ kind: "local", models: [options.model], maxCostMicros: 1 });
+		const asks = trying && entry.run.awaitInput === true;
+		const checked = await preflight({ kind: "local", models: trying ? [...new Set(trial.originals.map((r) => `${r.provider}/${r.model}`))] : [options.model], maxCostMicros: 1, ...(asks ? { awaitInput: true } : {}) });
 		if (!checked.ok || !["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid"].every((c) => checked.capabilities?.includes(c))) fail("canary job image must declare costCap, modelPolicy, modelRoles, exitAuth and anyUid; rebuild the job image");
-		redis = redisFactory(config.valkeyUrl, { failFast: true, lazyConnect: true });
-		redis.on("error", () => {});
-		if (typeof redis.connect === "function") await redis.connect();
-		await redis.ping();
+		if (trial?.check && !checked.capabilities.includes("questionGrouping")) { trial.check = null; trial.checkMicros = 0; trial.comparison = "image"; }
+		if (!trying) await connect();
 		lease = await acquireCanaryLease(redis);
 		if (!lease) fail("another canary owns the deployment admission lease; wait for it to finish");
 		stoppedHere();
 		const loseLease = () => { leaseLost = true; for (const stop of stops) stop(); };
 		renewTimer = setInterval(() => { void lease.renew().then((ok) => { if (!ok) loseLease(); }, loseLease); }, 10_000);
-		queues = (await canaryQueueNames(redis)).map((name) => queueFactory(parseConnection(config.valkeyUrl, { failFast: true }), { name }));
+		// Asked again under the lease, since a host may have made its queue meanwhile; what the look above opened is closed first.
+		for (const queue of queues) await queue.close().catch(() => {});
+		queues = await openQueues();
 		// Issue #1567: a job that only waits in a paused sandbox runs nothing, and its answer waits its turn while this lease stands (index.mjs
 		// `mayStart`). One that began to go on just before the lease was taken says so by the second look.
 		const resting = async () => {
@@ -222,17 +320,25 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		await unpaused();
 		const sink = makeLogSink({ logsDir: config.logsDir, enabled: false });
 		const writer = makeRecordWriter({ logsDir: config.logsDir });
-		const createProxy = async () => {
-			if (proxyMade) return;
+		const createProxy = async ({ provider, policy }) => {
+			const there = proxies.get(provider);
+			if (there?.made) return there.name;
 			stoppedHere();
-			fs.writeFileSync(join(root, "squid.conf"), policy, { mode: 0o644 });
-			await run(["network", "create", outNetwork]); outMade = true;
+			const proxy = `${name}-proxy${proxies.size === 0 ? "" : `-${proxies.size + 1}`}`;
+			const file = join(root, `squid-${provider}.conf`);
+			fs.writeFileSync(file, policy, { mode: 0o644 });
+			if (!outMade) { await run(["network", "create", outNetwork]); outMade = true; }
 			// Before the `run`, so `close()` removes it however the run ends; labelled as doctor's short-lived helpers are.
-			proxyTried = true;
-			await run(["run", "--pull=never", "--rm", "-d", "--name", proxy, "--label", `${HELPER_LABEL_KEY}=canary-proxy`, "--network", outNetwork, "--user", "proxy", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--entrypoint", "/usr/sbin/squid", "--mount", `type=bind,source=${join(root, "squid.conf")},target=/etc/squid/squid.conf,readonly`, CANARY_PROXY_IMAGE, "-f", "/etc/squid/squid.conf", "-NYC"]); proxyMade = true;
+			const made = { name: proxy, made: false };
+			proxies.set(provider, made);
+			await run(["run", "--pull=never", "--rm", "-d", "--name", proxy, "--label", `${HELPER_LABEL_KEY}=canary-proxy`, "--network", outNetwork, "--user", "proxy", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--entrypoint", "/usr/sbin/squid", "--mount", `type=bind,source=${file},target=/etc/squid/squid.conf,readonly`, CANARY_PROXY_IMAGE, "-f", "/etc/squid/squid.conf", "-NYC"]);
+			made.made = true;
 			await run(["exec", proxy, "squid", "-k", "parse"]);
+			return proxy;
 		};
-		const prepareSource = async (source) => {
+		/** What a run of this experiment is: the person's role, model and flow, or for a trial the source's own. */
+		const termsOf = (record) => (trying ? { ref: `${record.provider}/${record.model}`, flow: record.flow, role: record.modelRole ?? null } : { ref: options.model, flow: options.flow, role: options.role });
+		const prepareSource = async (source, { flow }) => {
 			const jobDir = fs.mkdtempSync(join(root, "job-")), workspace = join(jobDir, "workspace");
 			const gitEnv = { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" };
 			const git = async (args) => { try { return await execCommand("git", args, { env: gitEnv, timeout: 30_000, killSignal: "SIGKILL", maxBuffer: 16 * 1024 * 1024 }); } catch { fail("canary base commit cannot be restored from its retained object store"); } };
@@ -251,52 +357,107 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 			fs.writeFileSync(join(jobDir, "event.json"), source.event, { mode: 0o400 });
 			const materialized = await materializePiDir({ gitDir: workspace, sha: source.baseSha, destDir: jobDir });
 			if (materialized.outcome === "policy") fail(materialized.reason === REPOSITORY_ALTERED ? "canary base repository does not hold what its commit says" : "canary base instructions exceed the materializer limits");
-			try { regular(join(jobDir, "pi", "skills", options.flow, "SKILL.md")); }
+			try { regular(join(jobDir, "pi", "skills", flow, "SKILL.md")); }
 			catch { fail("canary flow must be present in the retained base repository; injected and overlay-only flows are unsupported"); }
 			return { ...source, prepared: { jobDir, workspace, sha: source.baseSha } };
 		};
+		/** What `runJob` is given for one container of the experiment: the deployment's limits, and a run that a signal, the clock or a pause ends. */
+		const admission = ({ route, proxy, jobId, prepared, onEnd = () => {} }) => {
+			const runContainer = containerFactory({ image: config.jobImage, hostEnv: route.providerEnv, allowGlobalExtensions: false, packagePaths: [], egress: true, egressProxy: proxy, onOutput: () => {}, openJobLog: sink });
+			return { redis, caps: { day: settings.dailyCap, week: settings.weeklyCap, month: settings.monthlyCap }, softHoldPct: settings.softHoldPct, tokenCap: settings.dailyTokenCap, dollarCaps: dollarWindowCaps(settings), now: new Date(now()), imagePreflight: async () => checked, checkProviderCredential: () => ({ ok: true }), prepareWorkspace: async () => prepared, runContainer: async (args) => {
+				const controller = new AbortController();
+				const stop = () => { interrupted = true; if (!controller.signal.aborted) { controller.abort(); void run(["stop", "-t", "5", jobId]).catch(() => {}); } };
+				// A signal that came before this replay's container starts stops it before it runs (`onStopSignal`).
+				if (interrupted) controller.abort();
+				stops.add(stop);
+				const timer = setTimeout(stop, 30 * 60_000);
+				const pausePoll = setInterval(() => { void unpaused().catch(stop); }, 1000);
+				active.add(jobId);
+				try {
+					const out = await runContainer({ ...args, name: jobId, signal: controller.signal, exitAuth: true, jobId, user: `${process.getuid()}:${process.getgid()}`, home: CONTAINER_HOME });
+					onEnd({ out, prepared: args.prepared });
+					return out;
+				}
+				finally { stops.delete(stop); clearTimeout(timer); clearInterval(pausePoll); await removeContainer(jobId).then(() => active.delete(jobId), () => {}); }
+			}, comment: async () => {}, collectChain: async () => ({ enqueued: 0, refused: 0 }), cleanup: async () => {} };
+		};
+		/**
+		 * Whether a replay's question is one of its group's, by the group's own classifier in a container of its own, as a grouping job is run:
+		 * the question and one kept question of the group go in, a slot comes out, and nothing is stored. Never throws: what could not be
+		 * compared is said so, and is not asked again.
+		 */
+		const compare = async ({ question, jobId: replayId }) => {
+			if (question === null) return "unknown";
+			const { route: to, ref, excerpt, confidence, main } = trial.check;
+			const jobId = `canary-${randomUUID()}`;
+			const jobDir = fs.mkdtempSync(join(root, "group-"));
+			const startedAt = new Date(now()).toISOString();
+			const grouping = { runId: replayId, digest: trial.digest };
+			Object.defineProperty(grouping, "input", { value: { version: 1, model: ref, source: question, candidates: [{ slot: "g0", excerpt }], confidence } });
+			const job = { kind: "local", purpose: "zero-touch-grouping", provider: to.provider, model: main, maxCostMicros: trial.checkMicros, models: [`${to.provider}/${main}`, `${ref.provider}/${ref.id}`], maxTurns: 1, packages: false, github: false, questionGroupModel: ref, questionGrouping: grouping };
+			let result, error, answer = "unknown";
+			try {
+				await unpaused();
+				const proxy = await createProxy(to);
+				const prepared = prepareQuestionGrouping(job, { jobDir });
+				if (prepared.outcome === "policy") return answer;
+				result = await runJobFn(job, admission({ route: to, proxy, jobId, prepared }));
+				if (result?.outcome === "completed") {
+					const { slot } = readGroupingOutput({ outboxDir: prepared.outboxDir, candidates: 1, confidence });
+					answer = slot === "g0" ? "same" : slot === "new" ? "other" : "unknown";
+				}
+			} catch (e) { error = e; }
+			finally {
+				if (result || error) await writer(buildRecord({ job: { id: jobId, data: job }, result, error: result ? undefined : error, startedAt, endedAt: new Date(now()).toISOString(), host: config.workerName, defaultBackend: "local" }));
+				if (!active.has(jobId)) fs.rmSync(jobDir, { recursive: true, force: true });
+			}
+			return answer;
+		};
 		return {
-			records, deploymentCapUsd: settings.maxCostUsd, close,
+			records, trial, deploymentCapUsd: settings.maxCostUsd, close,
 			inspectSource: async (record) => {
 				stoppedHere();
-				const source = sourceFor(record, config, now);
-				for (const entry of Object.values({ ...source.roles, [options.role]: options.model })) {
+				const source = sourceFor(record, config, now, trial);
+				const terms = termsOf(record);
+				for (const entry of [...Object.values({ ...source.roles, ...(terms.role === null ? {} : { [terms.role]: terms.ref }) }), terms.ref]) {
 					const ref = splitModelEntry(entry);
-					if (ref.provider !== provider || !isBuiltinModel(ref.provider, ref.model, { chatOnly: true }) || new URL(builtinModel(ref.provider, ref.model).baseUrl).hostname !== PROVIDER_HOSTS[provider]) fail("canary source roles need endpoints outside the isolated provider policy; use a single first-party provider");
+					if (ref.provider !== route.provider || !isBuiltinModel(ref.provider, ref.model, { chatOnly: true }) || new URL(builtinModel(ref.provider, ref.model).baseUrl).hostname !== PROVIDER_HOSTS[route.provider]) fail("canary source roles need endpoints outside the isolated provider policy; use a single first-party provider");
 				}
-				return prepareSource(source);
+				return prepareSource(source, terms);
 			},
 			execute: async ({ source, original, jobId, maxCostMicros }) => {
 				await unpaused();
-				await createProxy();
+				const proxy = await createProxy(route);
 				const { jobDir, workspace } = source.prepared;
-				const modelRoles = { ...source.roles, [options.role]: options.model };
-				const job = { kind: "local", folder: workspace, flow: options.flow, provider, model, modelRole: options.role, modelRoles, models: [...new Set([options.model, ...Object.values(modelRoles)])], maxCostMicros, maxTurns: settings.maxTurns, maxTokens: settings.maxTokens, packages: false, canary: { sourceJobId: original.jobId, role: options.role, candidate: options.model } };
+				const terms = termsOf(original);
+				const { provider, model } = splitModelEntry(terms.ref);
+				const modelRoles = { ...source.roles, ...(terms.role === null ? {} : { [terms.role]: terms.ref }) };
+				const lineage = trying ? { sourceJobId: original.jobId, instructions: trial.digest, triggerIndex: options.index, ...(options.group === null ? {} : { group: options.group }) } : { sourceJobId: original.jobId, role: options.role, candidate: options.model };
+				// A trial's replay may ask, as its source could. It is a local job whose question nothing publishes and no pause is offered to,
+				// so asking ends it (issue #1567), and its question file is read here alone.
+				const job = { kind: "local", folder: workspace, flow: terms.flow, provider, model, ...(terms.role === null ? {} : { modelRole: terms.role }), ...(Object.keys(modelRoles).length === 0 ? {} : { modelRoles }), models: [...new Set([terms.ref, ...Object.values(modelRoles)])], maxCostMicros, maxTurns: settings.maxTurns, maxTokens: settings.maxTokens, packages: false, ...(asks ? { awaitInput: true } : {}), canary: lineage };
 				const startedAt = new Date(now()).toISOString();
-				let result, error;
+				const write = () => writer(buildRecord({ job: { id: jobId, data: job }, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: "local" }));
+				let result, error, ended = null, endedAt = null;
 				try {
-					const runContainer = containerFactory({ image: config.jobImage, hostEnv: providerEnv, allowGlobalExtensions: false, packagePaths: [], egress: true, egressProxy: proxy, onOutput: () => {}, openJobLog: sink });
-					result = await runJobFn(job, { redis, caps: { day: settings.dailyCap, week: settings.weeklyCap, month: settings.monthlyCap }, softHoldPct: settings.softHoldPct, tokenCap: settings.dailyTokenCap, dollarCaps: dollarWindowCaps(settings), now: new Date(now()), imagePreflight: async () => checked, checkProviderCredential: () => ({ ok: true }), prepareWorkspace: async () => ({ jobDir, workspace, sha: source.baseSha }), runContainer: async (args) => {
-						const controller = new AbortController();
-						const stop = () => { interrupted = true; if (!controller.signal.aborted) { controller.abort(); void run(["stop", "-t", "5", jobId]).catch(() => {}); } };
-						// A signal that came before this replay's container starts stops it before it runs (`onStopSignal`).
-						if (interrupted) controller.abort();
-						stops.add(stop);
-						const timer = setTimeout(stop, 30 * 60_000);
-						const pausePoll = setInterval(() => { void unpaused().catch(stop); }, 1000);
-						active.add(jobId);
-						try { return await runContainer({ ...args, name: jobId, signal: controller.signal, exitAuth: true, jobId, user: `${process.getuid()}:${process.getgid()}`, home: CONTAINER_HOME }); }
-						finally { stops.delete(stop); clearTimeout(timer); clearInterval(pausePoll); await removeContainer(jobId).then(() => active.delete(jobId), () => {}); }
-					}, comment: async () => {}, collectChain: async () => ({ enqueued: 0, refused: 0 }), cleanup: async () => {} });
-					if (result) result = { ...result, modelRole: options.role, ...(result.mainCredential ? { mainCredential: { source: credentialSource } } : {}) };
-					return result;
+					result = await runJobFn(job, admission({ route, proxy, jobId, prepared: { jobDir, workspace, sha: source.baseSha }, onEnd: (it) => { ended = it; } }));
+					if (result) result = { ...result, ...(terms.role === null ? {} : { modelRole: terms.role }), ...(result.mainCredential ? { mainCredential: { source: route.credentialSource } } : {}) };
+					if (!trying || result?.outcome !== "completed") return result;
+					// Said before anything is compared, so a comparison that is stopped or fails leaves a record that says a question was asked.
+					lineage.asked = ended?.out?.exitReason === "awaiting-input" ? "unknown" : "none";
+					if (lineage.asked === "none" || trial.check === null) return { ...result, asked: lineage.asked };
+					endedAt = new Date(now()).toISOString();
+					await write();
+					lineage.asked = await compare({ question: askedText(ended), jobId });
+					return { ...result, asked: lineage.asked };
 				} catch (e) {
 					error = e;
-					try { if (e?.mainCredential) e.mainCredential = { source: credentialSource }; } catch {}
+					try { if (e?.mainCredential) e.mainCredential = { source: route.credentialSource }; } catch {}
 					throw new Error("canary replay failed; inspect its run record before retrying");
 				}
 				finally {
-					await writer(buildRecord({ job: { id: jobId, data: job }, result, error, startedAt, endedAt: new Date(now()).toISOString(), host: config.workerName, defaultBackend: "local" }));
+					endedAt ??= new Date(now()).toISOString();
+					await write();
 					if (!active.has(jobId)) fs.rmSync(jobDir, { recursive: true, force: true });
 				}
 			},

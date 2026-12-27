@@ -949,7 +949,7 @@ opens the page it pointed at.
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
-| `/setup` | The live first-run checklist, bounded person-only host setup when explicitly granted, and terminal alternatives ([First run](#first-run)). |
+| `/setup` | Set up pi-dispatch: what is ready and what is not, each with its button, the services, a model, a first automation, a viewer and the GitHub App ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and what the runs of the last 7 days delivered ([Outcomes](#outcomes)). On a phone each run is a block of its own. |
 | `/runs/outcomes` | What the runs of the last 7, 30 or 90 days delivered: pull requests, merges, the first pass, what one merged cost and whether it held, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn, `?week=` a week by its Monday (or `now`) and `?of=` whose; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
@@ -1392,11 +1392,13 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 - **pi is working on**: each running job, the oldest first, with its project and reference, for an operator the tool
   it runs now, its step, how long it has run, its limit (what its run reserved) and that its spend is shown when the
   run ends. A list of running jobs that was not read whole says so. **On the board** opens [Tasks](#tasks).
-- **pi suggests**: up to three schedules that your [learning automations](dispatchers.md#what-its-steps-may-start) suggest, each with
-  its reason in pi's words. **Look at it** opens New automation, filled in, and **Not now** takes it away. Suggestions from what your
-  runs keep asking wait for #1314; until then a tile says so where nothing is suggested. An operator's alone.
+- **pi suggests**: the question your runs asked most this week, where pi [drafted a fix](zero-touch.md#let-pi-draft-the-fix) or can: **Read the draft**
+  or **Draft a fix** opens it on Zero touch. Then up to three schedules that your [learning automations](dispatchers.md#what-its-steps-may-start)
+  suggest, each with its reason in pi's words: **Look at it** opens New automation, filled in, and **Not now** takes it away. Where neither
+  has one, it says so. An operator's alone.
 - **Pinned**: the pins ([Pinned](#pinned)).
-- **What pi did**: today's runs (UTC), newest first, as sentences of how each ended; under them **Always on**, one chip
+- **What pi did**: today's runs (UTC), newest first, as sentences of how each ended, and among them what your always-on
+  automations did: started, stopped (why, for an operator) and asked a question; under them **Always on**, one chip
   per automation that runs all the time (its state, its open questions, one line and its machine), waiting on a person
   first, six at most and then how many more; and for an operator the agent writes today on this console's host.
 - **Last 7 days**: the pull requests merged on each of the last 7 UTC days as bars, the part on pi's first push apart, and
@@ -2493,10 +2495,11 @@ resident its own pages through its `pin_page` tool ([residents](residents.md#its
 is, its host, who pinned it and when. A page or text is drawn in the sealed frame of
 [A kept file inside the console](#a-kept-file-inside-the-console), 150 pixels high, with Open for the whole page; an
 image small; anything else is a download. A resident's page follows its latest copy; a run's file is that one file,
-and once its host's retention removes it, its frame says it is no longer kept, and the pin stays until someone
-unpins it. Pin and Unpin each open a preview first, audited as `artifact-pin` and `artifact-unpin`. A ninth pin is
+and the pin stays until someone unpins it. A pin whose machine no longer has the file says **No longer kept**, with no frame and no
+link. Home learns that on the side: opening it starts a look at each pin, at most once in ten minutes, and never waits for it;
+no live update asks another machine. Pin and Unpin each open a preview first, audited as `artifact-pin` and `artifact-unpin`. A ninth pin is
 refused: unpin one first. When a person unpins a page its resident pinned, that resident cannot pin it again for 7
-days. The pins live in Valkey (`artifact:pins`); the row never reads a file to draw itself. An agent's page names each
+days. The pins live in Valkey (`artifact:pins`); the row never reads a file's bytes to draw itself. An agent's page names each
 pin and where it points, never the file.
 
 ### The Needs you item
@@ -2724,20 +2727,40 @@ names the job that has waited longest, and what holds it. Then, always:
 
 ### First run
 
-For an operator, `/setup` starts with **Setting up**, the way in by step (#1193): a model to work with (a provider key, or
-a ChatGPT or Claude sign-in on Connections), then the Assistant (switched on there with the model you choose, at most $2
-a day), then a starter (ask the Assistant, or choose one on [Starters](starters.md)), then ready, with GitHub events next: the GitHub
-App, made on this page (#1265, [from the console](github.md#from-the-console)). It says nothing where what it reads could
-not be read, rather than send you a step back.
+Until the first task ran, **Home** is three steps to a first finished task (#1365):
 
-`/setup` is the live checklist for finishing a deployment. Home links to it while Valkey answers,
-no run is recorded and either no host is registered or no trigger exists. The direct setup page remains available
-once jobs run. A temporary outage never turns an established deployment into a new one. When this console has host
-setup granted (`--host-setup`), Home's checklist sends an operator to `/setup` for the steps it can do there
-(the worker service, egress and doctor, a provider key, the GitHub App) when the step is about this console's own host.
-Every command a step names folds below its way in, under "Or on the host" (#1293): a link to `/setup`, a host's own
-button (Start the egress proxy on a host whose doctor found it down), Access for a viewer's invitation, or a line that
-says why the browser cannot do it here (no grant, read-only, another host's step). A command with a placeholder says
+1. **Connect where the work lives**: GitHub, GitLab, Forgejo, Azure DevOps or a plain folder. The step lists what is still
+   missing, and its button opens Setup. It is done once nothing is missing and a forge is known to be connected, or an automation
+   runs on a schedule or in a folder. A GitLab, Forgejo or Azure DevOps login is known once an automation uses it.
+2. **Choose what pi may do on its own.** Tick one or more: fix issues with a label, answer questions with a label, review pull requests.
+   Each says what one run may cost. Give the project and the repository, and one preview shows every file before you confirm. A
+   starter needs [a strong and a cheap model](model-roles.md) first; the step links to where you choose them. For Azure DevOps, start from
+   scratch: that form asks for its project too.
+3. **Give pi its first task**, in a sentence. The same field stands beside the steps.
+
+Beside them are the six lanes a task moves through, and the Assistant, which can do the setup with you: it asks one thing at a time and
+drafts, and nothing starts before you confirm. A viewer reads the steps without buttons. Home shows this while Valkey
+answers and until the first run is recorded. A deployment that keeps an [always-on automation](residents.md), or where a question, a goal's
+decision or a task further than its first steps waits, is in use already, so its Home is the usual one. Anything else that needs you, such as a failed job, stands beside the steps. A temporary outage never turns an
+established deployment into a new one.
+
+**Setup** (`/setup`) stays available after that:
+
+- **Getting ready** lists eight steps with what each one waits for, and its button. When a step is about another machine, the button
+  asks that machine, or the step says that it is done there.
+- **Services** has a row for the worker, the receiver, the egress proxy, Valkey, this console, the [model relay](model-relay.md), the network
+  keeper, the GitHub poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
+  The preview of an install or an uninstall shows the service file. What it cannot do says why, with the command folded below.
+- **Sign in to a model** saves a provider key, or leads to the ChatGPT and Claude sign-in. Saving makes no paid call.
+- **A first automation** opens a filled-in form. Once automations are on, **What happens next** gives each schedule's next start, and **Start it now**.
+- **Add a viewer** makes a private link that works once, for 60 seconds.
+- **GitHub App** makes the App from this page ([from the console](github.md#from-the-console)).
+
+Uninstall stops the service and removes its file. Your settings, keys, runs and queue stay. It takes away only the worker's and the
+receiver's own service; `pi-dispatch service uninstall` in a terminal also removes the proxy's and the keeper's.
+
+Every command a step names folds below its button, under "Or on the host" (#1293). Where the browser cannot do a step, a line says
+why: no grant (`--host-setup`), a read-only console, or another host's step. A command with a placeholder says
 what to put there under it. Every host's Doctor card on its own page has Run doctor, and so has its card on Fleet where the result is old or missing, and so does each
 first-run step that names doctor (see [Host operations](#host-operations)).
 
@@ -2824,7 +2847,7 @@ a browser request or a fleet host row cannot enable it. Reinstall without the fl
 Linux user systemd and macOS LaunchAgents are supported; Windows, system services and foreign/shared units use the
 terminal. Each supported action has its own preview, Confirm, audit intent and Undo explanation.
 
-Worker and installed receiver services can be installed/started, stopped or restarted. The preview names the
+Worker and installed receiver services can be installed/started, stopped, restarted or uninstalled. The preview names the
 actual unit dependencies and, for worker starts/restarts, timestamped waiting/manual/cron exposure and reserve
 estimates. An incomplete scan refuses. Starting can consume waiting work and arm cron; later arrivals still pass
 the normal admission gates. Setup itself reserves no budget. Queue scans bypass the display cache; ambiguous
@@ -2836,7 +2859,8 @@ restart, removal, rules refresh, adoption and uncertain ownership require the te
 
 All setup mutations share the deployment lock, including viewer writes. A crash can leave
 `.pi-dispatch-setup.lock`. Inspect its PID and the external service/file effects on the host first; remove it only
-when no setup operation remains. The console never guesses that a stale lock is safe to remove.
+when no setup operation remains. The console never guesses that a stale lock is safe to remove. **When a step is refused**, folded under
+Services, lists every refusal with what to do about it.
 
 **Run doctor** is an explicit non-live, non-fixing observation. Its setup mode withholds probe containers, sweeps
 and container-based forge authentication probes; the published warning says which probes were withheld. It makes
@@ -4986,8 +5010,7 @@ Triggers list (`/automation/triggers` and `/triggers`, a `kind` filter as the li
 `/config/trigger-add`, `/triggers/check`, `/watch` and `/watch/board`, `/dispatchers`, `/fleet/residents`,
 `/fleet/resident?name=` (with a `message`, straight to that one's Messages, as its own page's `?message=` does), `/starters`,
 `/starters/starter?name=` and Spend's Flows map (`/spend/flows` and `/insights/flows`, which keep the map's view, rule, paths
-and project and leave Spend's range behind). The old layout's cards these pages replaced are gone from the design;
-`design/legacy/README.md` names where each went.
+and project and leave Spend's range behind). The old layout's cards these pages replaced are gone from the design.
 
 ## Watch and rule boards
 
@@ -6105,7 +6128,7 @@ it (`?view=lanes` or `?view=timeline` and `?repo=` on a Roadmap tab, `?id=` on L
 bookmark to one of the old pages' panels by its anchor lands on what took its part, since the page's script swaps the
 fragment in place: `#p-roadmap-waiting` is `#p-wrm-waiting`, `#p-list-lanes` the list's board, `#p-projects-timeline` the
 chart, and so on for the fifteen panels the three old pages had. The old layout's cards these pages replaced are gone
-from the design; `design/legacy/README.md` names where each went.
+from the design.
 
 ## The Projects list
 
@@ -6225,14 +6248,13 @@ The main column:
 The side column:
 
 - **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: today its
-  [follow-ups](follow-ups.md) (issue #1309). Turning the switch off applies at once, with an Undo. Turning it back on previews first: which
-  triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
-  whose hosts keep their own copies needs it on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
+  [follow-ups](follow-ups.md) (issue #1309) and its [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314). Turning either off applies at
+  once, with an Undo. Turning it back on previews first; for follow-ups that says which triggers send them on the project's forges, and what each may
+  cost. They are kept in projects.json (`followUps: false`, `optOut: ["fix-drafts"]`), and a fleet whose hosts keep their own copies needs them on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
   and other agents may put a merge grant of this project back in shadow. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. **Custom views** too (issue #1329, `optOut: ["custom-views"]`): it says whether a [page somebody drew](project-views.md#a-page-of-your-own)
   may show as a view here, with this project's numbers. **The model relay** (issue #1311,
   `optOut: ["model-relay"]`) says whether the project's jobs hold a token of their own or the model key itself; turning it off puts the
-  key in its jobs, so both ways need a Confirm. One more waits for its issue (#1314) and has no switch. A viewer reads
-  their state.
+  key in its jobs, so both ways need a Confirm. A viewer reads their state.
 - **Settled for the whole project**, [below](#what-is-settled-for-a-project).
 - **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
   refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
@@ -6491,16 +6513,18 @@ days, against a goal of 5%, and what would lower it. Its panels, in order:
 - **A question runs keep asking**, for operators: each group of similar questions with its runs, **Name this group**, and **Add
   to instructions**, whose preview is the exact change to the triggers file. A fixed group stays, with "none since" where no
   question came back. **Preview grouping job** starts the small paid job that groups a question. The page never quotes one.
+  **Draft a fix** has pi write the sentence, as a paid job you confirm ([how](zero-touch.md#let-pi-draft-the-fix)). A ready one shows with why, the room left and what it
+  was tried on, and with **Add to instructions**, **Edit first** and **Try on kept runs**, which holds
+  [a command to copy](zero-touch.md#try-it-on-kept-runs). **Questions and drafts** sets what is kept, which model groups and drafts, and what each may cost.
 - **By project**: a meter with the goal's tick, the change against the interval before, the days since the last touch and the
   most common cause. A project opens to its repositories and folders, and **Open as runs** lists the touched runs.
-- **Fixes and how they do**: each fix with its count before and after over equal spans, and **Preview removing the sentence**.
+- **Fixes and how they do**: each fix with its count before and after over equal spans, [a word for how it does](zero-touch.md#see-whether-a-fix-helps), and **Undo**.
 - **What counts as a touch**: the six causes as one bar for every project, each with its count and a link to its fix, and by
   project in a fold, with each project's counts in words under its bar.
 
 A viewer reads the numbers, projects, causes and fixes, with no question groups, no person and no instruction text, and no
-Sandboxes tab. Until tracking has started, or when the report could not be read, only the first panel stands, and says so. A
-sentence pi drafts, tried on kept runs, and a verdict by how often a run still asks wait for #1314, and a tile says so. All
-writes are for operators, and grouping is a capped job a person confirms, not a page-load model call. Read
+Sandboxes tab. Until tracking has started, or when the report could not be read, only the first panel stands, and says so. All
+writes are for operators, and grouping and drafting are capped jobs a person confirms, not a page-load model call. Read
 [Zero touch](zero-touch.md) for counting rules, opt-in private capture, retention, source-linked fixes and settling
 incomplete accounting.
 

@@ -1,6 +1,6 @@
 Home: what needs you, what pi is doing, what comes next, and one line of health. It replaces the Overview's ten panels.
 
-**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
+**Built (#1356)**, at `/`, with #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console).
 
 **How a person uses it.**
 - **The greeting** says the state in one sentence: the decisions a goal waits for, 3 tasks moving, 10 requests need you, and what the first of them blocks, in the references its request names. Where that is a task of an open plan (#1310), it names the plan.
@@ -20,11 +20,11 @@ Home: what needs you, what pi is doing, what comes next, and one line of health.
 
 **What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, a plan's words and date, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314 where no learning automation suggests one, the Kept pages link for #1271 and a plan's line for #1310 (`p-wh-waiting`, `p-wh-states`).
+**pi suggests with nothing.** It keeps its place and says that there is nothing to suggest, with no button (`p-wh-none`). A plan's line is not drawn yet (`p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
-**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-goal`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-waiting`, `p-wh-states`.
+**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-goal`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-none`, `p-wh-states`.
 
 **The server provides.** #1309's work records and lane counts; each request's fields (#1238); each project's open decisions with what each unblocks (#1573); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 

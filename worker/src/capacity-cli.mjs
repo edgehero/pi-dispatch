@@ -196,9 +196,8 @@ export function noRunText(cov, when) {
 
 /**
  * Why a host's history starts inside the window when the run mirror cut it (`coverage.truncated`), in the words the CLI
- * uses; the insights page restates them (admin/src/insights-html.mjs `capGapWhy`, pinned by its test): the mirror
- * holds nothing older, because it started then (`runs:since`: a new deployment, or a Valkey that lost its keys), or its
- * cap or a peer's shorter retention cut it.
+ * uses: the mirror holds nothing older, because it started then (`runs:since`: a new deployment, or a Valkey that lost its
+ * keys), or its cap or a peer's shorter retention cut it.
  */
 export const MIRROR_CUT_WHY = "the run mirror holds nothing older: it started then, or its cap or a peer's shorter retention cut it";
 

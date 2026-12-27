@@ -113,7 +113,7 @@ export function refusalNetText({ data, result, posted = 0, replay = false } = {}
 		if (result.itemTold === true) return null;
 		if (data === null || typeof data !== "object" || !isForgeKind(data.kind)) return null;
 		if (data.target === null || typeof data.target !== "object") return null;
-		if (data.answerDraft || data.purpose === "answer-draft" || data.watch || data.questionGrouping || data.modelPoolCheck || data.dispatcherDecision || data.taskDraft || data.todoReport !== undefined) return null;
+		if (data.answerDraft || data.purpose === "answer-draft" || data.watch || data.questionGrouping || data.modelPoolCheck || data.dispatcherDecision || data.taskDraft || data.fixDraft || data.todoReport !== undefined) return null;
 		if (Object.hasOwn(SILENT_REFUSALS, reason)) return null;
 		// The pickup's cancel rewrite (index.mjs) turns a refusal that ended after the operator's cancel was acknowledged
 		// into `operator-cancel`; the catalog's sentence for that token is the general one shared with a cancel mid-run,

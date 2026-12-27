@@ -21,7 +21,6 @@ from pulse import *
 from gen_config2 import code
 from gen_roadmaps import sm
 
-ISSUE = "#1352"
 GROUP = "Work first"
 HEALTH = ("attention", "3 problems")  # build3's proxy (billing#260 could not start), ops-desk's crash loop, claude-team's sign-in
 NEEDS = 10  # everything that waits for a person: the 5 tasks of the lane and the 5 of HOME_MORE; the badge on every card
@@ -192,13 +191,6 @@ POOLS = {
     "strong": [("claude-sonnet-5-5", "claude", 3), ("gpt-6.2-sol", "chatgpt", 2), ("gemini-4-neon", "ultra", 1), ("qwen3-coder", "or", 1)],
     "light": [("claude-haiku-5-5", "claude", 2), ("gpt-6-luna", "chatgpt", 1), ("gemini-3.5-flash-lite", "ultra", 1), ("deepseek-v3.2", "or", 2)],
 }
-POOL_CAPS = {"strong": ("$2.00", "$20.00"), "light": ("$1.00", "$10.00")}  # maxCostUsd for OpenRouter draws, maxSubscriptionUsd at list price
-
-
-def pool_bounds(pool="strong"):
-    """What bounds a run that has not drawn its model yet: one line, both kinds."""
-    cap, allow = POOL_CAPS[pool]
-    return f"its model is drawn from its pool when it starts: on OpenRouter up to {cap}; on a plan, no dollars, up to {allow} at list price"
 
 
 def pool_shares(pool="strong"):
@@ -927,13 +919,6 @@ def coming_up(id_="p-wh-next"):
                  sub="from your roadmaps", id_=id_, end=f'<a class="link" href="#">Timeline</a>')
 
 
-def system_card(id_="p-wh-system"):
-    return wcard("System", f"""<p class="wf-sys tone-attention"><span class="dot"></span><span><b>3 problems.</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span></p>
-  {meterrow("Paid today", "of $25.00, on OpenRouter", 0.6, "$15.04", "$25.00")}
-  <p class="wf-sys__l">Plans: Claude Max needs signing in again · ChatGPT Pro no limit met · Google AI Ultra 44% of its month</p>
-  <p class="wf-sys__l">3 machines · 5 of 9 slots busy · 3 tasks in line, the longest 1h</p>""", id_=id_, end=btn("Open System", "ghost", "chev-r"))
-
-
 # ---------------------------------------------------------------- WorkHome
 # What triage, always on, asks on its page: its own words, which Home's row, the board's card, Tasks > Needs you and its
 # page quote for an operator (the owner's decision of 15 Dec, #1462: Home drew a question in words as its cue alone, so
@@ -1288,7 +1273,7 @@ def home_page():
         ("Coming up", "references and their states; a plan as how many of its tasks are done, without its words or its date")]) +
         '<p class="wf-sys__l">The composer, pi suggests and every write are an operator&#39;s.</p>', id_="p-wh-viewer")
     clear = wcard("Needs you", state_tile("ready", "All clear", "No questions, failures or refusals in the last 24 hours."), sub="0, nothing needs you", id_="p-wh-clear")
-    waiting = waiting_panel("pi suggests", "#1314", "What your learning automations suggest shows here. What runs keep asking and what you start by hand comes with #1314.", id_="p-wh-waiting")
+    nothing = wcard("pi suggests", state_tile(None, "Nothing to suggest", "What your runs keep asking, and the schedules your learning automations suggest, show here."), id_="p-wh-none")
     states = wcard("Home in every state", f"""<div class="stts">{"".join([
         state_tile("ready", "All clear", "The headline: All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m. Needs you says so, as drawn beside; every panel keeps its place."),
         state_tile(None, "As a viewer", "References, counts and states, panel by panel, as drawn beside."),
@@ -1310,14 +1295,14 @@ def home_page():
         state_tile("ready", "A council settled something", "Councils settled 2 requests in the last 24 hours, with nobody asked: api#118, api#120. One line under Needs you, which leads to Settled there; it is drawn only where a council decides."),
         state_tile(None, "Waits only a person can clear", "Used up, sign in again and a wait check unread join Needs you by age, each with the jobs that wait and Open (WorkNeedsYou)."),
         state_tile(None, "What should pi do next?", "The composer takes a sentence to New task, where a person writes the rest or lets pi draft it. Hidden to a viewer and on a read-only console."),
-        state_tile(None, "pi suggests", "Waits for #1314, as drawn beside, where no learning automation suggests one (#1268)."),
+        state_tile(None, "pi suggests", "The question your runs asked most this week comes first (#1314): Read the draft, or Draft a fix, opens it on Zero touch. Then up to three schedules a learning automation suggests (#1268): Look at it opens New automation, filled in. Neither, and it says so, as drawn beside."),
         state_tile("fix", "Last 7 days, in part", "A day since a run nobody followed has no bar and no 0: its merges are not known, and one seen is at least. Not read, not followed yet and switched off draw the spend alone and say why."),
         state_tile(None, "Kept pages", "Waits for #1271: until then Pinned has no Kept pages link."),
         state_tile(None, "Coming up&#39;s plan", "Waits for #1310: of the open plans (WorkGoal) the one with the nearest date: its words, its date, how many of its tasks are done, its slack from the roadmap&#39;s forecasts, and its first task that is not done. No open plan with a date, no line: one that closed before its date is no longer named."),
         state_tile(None, "What the first one blocks", "The greeting names what the first request says it blocks. Where that is a task of an open plan it names the plan, once #1310 lands.")])}</div>""", id_="p-wh-states")
     inner = (head("Good afternoon, ops", f"api&#39;s goal waits for {len(DECISIONS)} decisions. 10 requests need you too; the first blocks api#140 and billing#270. pi is working on 3 tasks.") + flow_strip() + home_runs() +
              f'<div class="wf-cols"><div class="wf-stack">{left}</div><div class="wf-stack">{right}</div></div>' +
-             f'<div class="wf-cols"><div class="wf-stack">{viewer}</div><div class="wf-stack">{clear}{waiting}</div></div>' + states)
+             f'<div class="wf-cols"><div class="wf-stack">{viewer}</div><div class="wf-stack">{clear}{nothing}</div></div>' + states)
     return wshell("Home", ["Home"], inner)
 
 
@@ -2105,30 +2090,7 @@ def firstrun_page():
     return wshell("Home", ["Home"], inner, needs=0, health=("ok", "All normal"), first_run=True)
 
 
-FIRST_CSS = """
-.wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
-.wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }
-.wf-setup__s p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-setup__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-weight: 800; }
-.wf-setup__s--done { opacity: .75; }
-.wf-setup__s--done .wf-setup__n { background: var(--ok); color: var(--on-ok); }
-.wf-setup__s--now { background: var(--surface); box-shadow: 0 0 0 2px var(--ink); }
-.wf-setup__s--now .wf-setup__n { background: var(--ink); color: var(--surface); }
-.wf-opts { display: grid; gap: 8px; margin-top: 4px; }
-.wf-opt { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px var(--line-strong); cursor: pointer; }
-.wf-opt input { accent-color: var(--ink); }
-.wf-opt > span:last-child { display: grid; gap: 2px; font-size: 14px; }
-.wf-opt small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
-.wf-opt--on { box-shadow: inset 0 0 0 2px var(--ink); }
-.wf-opt .wf-tpl__i { margin: 0; background: var(--surface-2); }
-.wf-setup__a { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; }
-.wf-lanes-mini { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.wf-lanes-mini li { display: flex; gap: 10px; align-items: flex-start; }
-.wf-lanes-mini .ic { margin-top: 2px; color: var(--tone); }
-.wf-lanes-mini li > span { display: grid; font-size: 13.5px; }
-.wf-lanes-mini small { color: var(--ink-muted); font-size: 12px; }
-"""
+# The first run's steps, choices and lanes (.wf-setup, .wf-opts, .wf-lanes-mini) are bundle.css's since #1365 builds the card.
 
 
 # ---------------------------------------------------------------- WorkMap
@@ -2359,13 +2321,14 @@ MAP_CSS = """
 
 
 # ---------------------------------------------------------------- READMEs
-P = "**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console)."
+HOME_BUILT = "**Built (#1356)**, at `/`, with #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console)."
+MAP_BUILT = "**Carried out (#1352).** Not a page of its own: the plan the eleven builds followed, with #1309, #1294 and #1292, kept in step with the console's addresses."
 FIX = "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data."
 
 README = {
 "WorkMap": f"""The redesign on one page: why Home overwhelms, the loop a task follows, the six lanes, where every page goes, and fewer words.
 
-{P}
+{MAP_BUILT}
 
 **How a person uses it.**
 - **The loop.** Four ways in (New task, Ask pi, a forge label, an automation), then the six lanes in order.
@@ -2386,7 +2349,7 @@ README = {
 """,
 "WorkHome": f"""Home: what needs you, what pi is doing, what comes next, and one line of health. It replaces the Overview's ten panels.
 
-{P}
+{HOME_BUILT}
 
 **How a person uses it.**
 - **The greeting** says the state in one sentence: the decisions a goal waits for, 3 tasks moving, 10 requests need you, and what the first of them blocks, in the references its request names. Where that is a task of an open plan (#1310), it names the plan.
@@ -2406,11 +2369,11 @@ README = {
 
 **What a viewer sees.** References, counts and states, panel by panel (`p-wh-viewer`): each Needs you item's kind, project, reference, priority, wait and how the council decided; each task's reference, step, time and limit; each pin with its frame or image and Open; Always on with each state and count; roadmap references and their states. Titles, a request's or a page's words, a plan's words and date, agent writes, the composer, pi suggests and every write are an operator's.
 
-**Before its sources land.** Every panel is drawn. One whose source is not built yet keeps its title and shows one tile naming the issue that fills it, with no button: pi suggests waits for #1314 where no learning automation suggests one, the Kept pages link for #1271 and a plan's line for #1310 (`p-wh-waiting`, `p-wh-states`).
+**pi suggests with nothing.** It keeps its place and says that there is nothing to suggest, with no button (`p-wh-none`). A plan's line is not drawn yet (`p-wh-states`).
 
 **All clear.** The headline says what still waits ("All clear. 4 jobs running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m."), Needs you says No questions, failures or refusals in the last 24 hours, and every panel keeps its place (`p-wh-clear`).
 
-**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-goal`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-waiting`, `p-wh-states`.
+**Panels.** `p-wh-flow`, `p-wh-runs`, `p-wh-new`, `p-wh-goal`, `p-wh-you`, `p-wh-work`, `p-wh-suggest`, `p-wh-pins`, `p-wh-activity`, `p-wh-week`, `p-wh-next`, `p-wh-viewer`, `p-wh-clear`, `p-wh-none`, `p-wh-states`.
 
 **The server provides.** #1309's work records and lane counts; each request's fields (#1238); each project's open decisions with what each unblocks (#1573); the roadmap's Now and Next; the lifecycle feed for activity, written as sentences; the health summary Fleet already reads; Zero touch's drafts, learning automations' records and the model comparison for suggestions; merged changes and spend by day.
 
@@ -2581,16 +2544,16 @@ README = {
 """,
 "WorkFirstRun": f"""Home before the first task: three steps to a first finished task, how a task moves, and the assistant to do it with.
 
-{P}
+**Built by #1365, part of #1352**, on Home until the first task ran. As built: more than one choice may be ticked, and all of them stand in one preview with every file; the form asks the forge and the repository, since a starter needs both; and no starter sorts new issues yet, so *Triage new issues* stands as *Answer questions with a label*. A viewer reads the steps with no button. A deployment that already keeps an automation always on has chosen, so its Home is Home.
 
 **How a person uses it.**
-- **Three steps**: connect where the work lives (done: GitHub, with the App made in the browser, #1265; GitLab, Forgejo, Azure DevOps or a plain folder work too), choose what pi may do on its own (one starter), give pi its first task. These steps replace the four setup pages (#1267).
+- **Three steps**: connect where the work lives (done: GitHub, with the App made in the browser, #1265; GitLab, Forgejo, Azure DevOps or a plain folder work too), choose what pi may do on its own (one starter or more), give pi its first task. These steps replace the four setup pages (#1267).
 - **How a task moves**: the six lanes, one line each.
 - **Rather talk it through?** The assistant suggests what pi should do from how the person works.
 
 **Panels.** `p-wfr-steps`, `p-wfr-new`, `p-wfr-lanes`, `p-wfr-ask`.
 
-**The server provides.** Setup's state (#1193): models, connections and starters.
+**The server provides.** Setup's state (#1193): the queue, the workers and doctor's results; the starters this release ships; whether the Assistant is on.
 
 **Why it works this way.** A new person sees the three things to do, in order, and what will happen after.
 
@@ -2598,7 +2561,7 @@ README = {
 """,
 }
 
-PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + FIRST_CSS + MAP_CSS
+PAGE_CSS = HOME_CSS + TASK_CSS + NEW_CSS + AS_CSS + MAP_CSS
 
 CARDS = [
     ("WorkMap", 1900, 1440, "The redesign on one page: why, the loop, the lanes, where pages go, fewer words", "Work first", map_page),

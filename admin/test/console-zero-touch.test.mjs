@@ -5,9 +5,13 @@ import { zeroTouchView, ZERO_TOUCH_NOT_STARTED, ZERO_TOUCH_UNREAD_REASONS } from
 import { loadPageData, parsePageQuery, pageQueryString, renderPage, panelIds } from "../src/console/pages.mjs";
 import { QUESTION_GROUP_STATUSES } from "@edgehero/pi-dispatch/question-groups";
 import { ZERO_TOUCH_CAUSES, ZERO_TOUCH_COVERAGE_WORDS, ZERO_TOUCH_PANELS, ZERO_TOUCH_SOURCE_WORDS, ZERO_TOUCH_WORDS, zeroTouchAsks, zeroTouchFixed, zeroTouchNumbers, zeroTouchProjects, zeroTouchRules } from "../src/console/panels/zero-touch.mjs";
-import { zeroTouchFixture, ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS } from "./helpers/zero-touch-goldens.mjs";
+import { FIX_DRAFT_WHY } from "@edgehero/pi-dispatch/fix-draft";
+import { FIX_DRAFT_NOT } from "../src/fix-draft-view.mjs";
+import { TRIAL_STOP_WORDS, argvShown, trialCapUsd, trialCommand, trialEnvOf, trialOf, trialShown, trialStop, trialText } from "../src/fix-trial-view.mjs";
+import { CANARY_VENUE_KEYS, decodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
+import { zeroTouchFixture, ZERO_TOUCH_DRAFT, ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, ZERO_TOUCH_SETTINGS } from "./helpers/zero-touch-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
-import { makeZeroTouchService } from "../src/zero-touch-data.mjs";
+import { fixesInPart, makeZeroTouchService, trialFor, undoRates } from "../src/zero-touch-data.mjs";
 import { computeZeroTouch, TOUCH_NOT_STARTED, TOUCH_UNREAD_REASONS } from "@edgehero/pi-dispatch/zero-touch";
 const NOW = 1800000000000;
 /** One number of the page: its tile by its label, as text. */
@@ -143,6 +147,15 @@ test("cause charts, project/repository values and metric scale retain the actual
   assert.equal(panelIds("zero-touch").filter((id) => id.startsWith("p-wzt-")).length, 5);
 });
 
+test("a fix whose questions were read in part is observed while its runs are few, and not known after that; a fix of the settings keeps its own word (#1314)", () => {
+  const fix = (over) => ({ id: "f", groupId: "g", beforeCount: 6, beforeRuns: 20, afterCount: 0, subsequentRuns: 20, partial: false, worked: true, status: "helping", undoneAt: null, ...over });
+  const [many, few, undone, config] = fixesInPart([fix(), fix({ subsequentRuns: 9 }), fix({ undoneAt: 5 }), fix({ groupId: null })], true);
+  assert.deepEqual([many, few, undone].map((f) => [f.status, f.partial, f.worked]), [["unknown", true, false], ["observing", true, false], ["observing", true, false]]);
+  assert.deepEqual(config, fix({ groupId: null }));
+  const whole = [fix()];
+  assert.equal(fixesInPart(whole, false), whole);
+});
+
 test("operators can preview only guarded writes; viewer/read-only keep the read interactions", async () => {
   const operator = await ZERO_TOUCH_DRAW["zero-touch-populated.operator"]();
   for (const action of ["zero-touch-name", "zero-touch-instruction", "zero-touch-group", "zero-touch-undo"]) assert.ok(operator.includes(`data-action="${action}"`), action);
@@ -167,7 +180,7 @@ test("missing and partial history cannot render a reassuring zero-rate or succes
   assert.ok(partial.includes("Partial 90-day window"));
   assert.ok(partial.includes("the interval before was not covered"));
   const observing = await ZERO_TOUCH_DRAW["zero-touch-observing.operator"]();
-  assert.ok(observing.includes("Partial observation: effectiveness is not established."));
+  assert.ok(observing.includes("A part of the days before or after it is not covered, so its counts are not compared."));
 });
 
 test("unreadable touch coverage and a collapsed observed window never render known zero counts", async () => {
@@ -402,14 +415,13 @@ test("causes: six, across the fleet and by project, each counted and linked to i
   assert.ok(!String(zeroTouchRules(viewOf(zeroTouchFixture(NOW), { role: "viewer" }))).includes("#p-wzt-asks"), "a viewer is sent to no question groups");
 });
 
-test("grouping and settling: name, instruction and the paid grouping job are previews; a fixed group says none since; #1314 is named", () => {
+test("grouping and settling: name, instruction and the paid grouping job are previews; a fixed group says none since", () => {
   const out = String(zeroTouchAsks(viewOf(zeroTouchFixture(NOW))));
   assert.match(out, /data-action="zero-touch-group"[^]*?<button class="btn btn--sm btn--paid" type="submit">Preview grouping job</);
   assert.match(wordsOf(out), /2 similar questions, not named yet acme\/web 2 runs [^]*? Name this group /);
   assert.match(wordsOf(out), /Package manager acme\/web Fixed Asked in gh-09fa , gh-7f21 and 3 more\. Fixed 2027-01-01 UTC, none since\. See the fix/);
-  assert.equal((out.match(/data-action="zero-touch-instruction"/g) ?? []).length, 3, "none for the fixed group");
+  assert.equal((out.match(/data-action="zero-touch-instruction"/g) ?? []).length, 5, "one a group and two more for the draft, none for the fixed group");
   assert.match(out, /name="index" value="2" data-type="int"/);
-  assert.ok(out.includes(ZERO_TOUCH_WORDS.later) && out.includes(ZERO_TOUCH_WORDS.asksLater));
   // None since is said only over a whole observation with runs in it.
   const raw = zeroTouchFixture(NOW); raw.fixes[0].partial = true;
   assert.ok(!wordsOf(zeroTouchAsks(viewOf(raw))).includes("none since"));
@@ -419,17 +431,70 @@ test("grouping and settling: name, instruction and the paid grouping job are pre
   for (const sentence of Object.values(ZERO_TOUCH_SOURCE_WORDS)) assert.ok(sentence.length > 10);
 });
 
-test("fixes: helping, no change and worse only over whole equal spans with runs since; else observing, or undone", () => {
-  const badge = (over) => { const raw = zeroTouchFixture(NOW); raw.fixes = [{ ...raw.fixes[0], ...over }]; const out = String(zeroTouchFixed(viewOf(raw))); return /<span class="badge tone-[a-z]+">[^]*?<\/svg>([^<]+)<\/span>/.exec(out)?.[1]; };
-  assert.equal(badge({}), "Helping");
-  assert.equal(badge({ status: "unchanged", afterCount: 5 }), "No change");
-  assert.equal(badge({ status: "worse", afterCount: 7 }), "Asked more");
-  assert.equal(badge({ partial: true }), "Observing");
-  assert.equal(badge({ subsequentRuns: 0 }), "Observing");
-  assert.equal(badge({ undoneAt: NOW - 1000 }), "Undone");
+test("fixes: one word each from the report's own verdict, with Undo in sight where the fix does not help (issue #1314)", () => {
+  const drawn = (over, options) => { const raw = zeroTouchFixture(NOW); raw.fixes = [{ ...raw.fixes[0], ...over }]; return String(zeroTouchFixed(viewOf(raw, options))); };
+  const badge = (over) => /<span class="badge tone-[a-z]+">[^]*?<\/svg>([^<]+)<\/span>/.exec(drawn(over))?.[1];
+  assert.deepEqual([{}, { status: "no-change" }, { status: "worse" }, { status: "unknown" }, { status: "observing", subsequentRuns: 4 }, { undoneAt: NOW - 1000 }, { status: "made up" }].map(badge), ["Helping", "No change", "Worse", "Unknown", "Observing", "Undone", "Observing"]);
+  const inSight = (over) => /<div class="tk__acts"><form class="act" data-action="zero-touch-undo"/.test(drawn(over));
+  assert.deepEqual([inSight({ status: "worse" }), inSight({ status: "no-change" }), inSight({}), inSight({ status: "observing" })], [true, true, false, false]);
+  assert.match(drawn({}), /<b>Undo this fix<\/b>[^]*?data-action="zero-touch-undo"[^]*?name="days" value="30" data-type="int"/, "any fix can still be taken back");
+  assert.ok(!drawn({ status: "worse", undoneAt: NOW - 1000 }).includes("data-action="), "one taken back already is not taken back again");
+  assert.ok(!drawn({ status: "worse" }, { role: "viewer" }).includes("data-action="));
+  assert.match(wordsOf(drawn({ status: "worse", afterCount: 9 })), /It was asked in 9 of 20 runs, against 5 of 22 runs before\. That is more often/);
+  assert.match(wordsOf(drawn({ status: "observing", subsequentRuns: 4 })), /4 of 10 runs so far/);
   const out = String(zeroTouchFixed(viewOf(zeroTouchFixture(NOW))));
-  assert.equal((out.match(/data-action="zero-touch-undo"/g) ?? []).length, 1, "a sentence can be taken out; a configuration change is undone where it was made");
-  assert.ok(out.includes(ZERO_TOUCH_WORDS.fixedLater) && wordsOf(out).includes("The same 14 days before and after; 20 runs since."));
+  assert.equal((out.match(/data-action="zero-touch-undo"/g) ?? []).length, 2, "a sentence can be taken out; a configuration change is undone where it was made");
+  assert.match(wordsOf(out), /The same 14 days before and after\. Drafted by run fix-draft-00000000000000d2/);
+  assert.ok(!drawn({}, { role: "viewer" }).includes("fix-draft-"), "a viewer reads the word and the counts");
+});
+
+test("a group's draft: offered, on its way, ready, not usable, over; and what each lets a person do (issue #1314)", async () => {
+  const part = (over, options) => { const raw = zeroTouchFixture(NOW); raw.groups = [{ ...raw.groups[0], ...over }]; return String(zeroTouchAsks(viewOf(raw, options))); };
+  const buys = (out) => (out.match(/data-action="zero-touch-draft"/g) ?? []).length;
+  const none = part({ draft: undefined });
+  assert.match(none, /data-action="zero-touch-draft"[^]*?name="groupId" value="a{31}1"[^]*?btn--paid" type="submit">Draft a fix</);
+  assert.ok(!none.includes('name="again"') && !none.includes("Drafted by run"));
+  const ready = part({});
+  assert.match(wordsOf(ready), /Drafted by run fix-draft-00000000000000d1 , for trigger 3's instructions Run the export tests with npm run test:export; .* Why: Each run asked .* Room left 1,412 of 2,000 characters Tried on 5 kept runs: 4 completed without asking, 1 asked the same question; \$0\.82 against \$0\.95 Made from 3 questions of the 4 it read /);
+  assert.equal((ready.match(/name="draft" value="00000000000000d1"/g) ?? []).length, 2, "added as it is, or edited first");
+  assert.match(ready, /<b>Edit first<\/b>[^]*?<textarea[^>]*name="sentence"[^>]*>Run the export tests with/);
+  assert.match(wordsOf(ready), /The draft was a paid job\. It cost \$0\.04 ?\./);
+  assert.equal(buys(ready), 0, "one that is ready is not bought again");
+  for (const state of ["pending", "running"]) {
+    const out = part({ draft: { ...ZERO_TOUCH_DRAFT, state, sentence: undefined } });
+    assert.deepEqual([buys(out), out.includes('data-action="zero-touch-draft-stop"')], [0, true], state);
+  }
+  for (const over of [{ unusable: "changed" }, { unusable: "room" }, { state: "failed", why: "cap" }, { state: "failed", why: null }, { state: "stopped" }, { state: "expired" }, { state: "lost" }]) {
+    const out = part({ draft: { ...ZERO_TOUCH_DRAFT, ...over } });
+    assert.deepEqual([buys(out), out.includes('name="again" value="00000000000000d1"'), out.includes("Run the export tests")], [1, true, false], JSON.stringify(over));
+  }
+  for (const why of FIX_DRAFT_WHY) assert.ok(!part({ draft: { ...ZERO_TOUCH_DRAFT, state: "failed", why } }).includes("The draft failed"), `${why} has its own words`);
+  for (const not of Object.keys(FIX_DRAFT_NOT)) {
+    const out = part({ draft: undefined, draftNot: not });
+    assert.deepEqual([buys(out), wordsOf(out).includes(FIX_DRAFT_NOT[not])], [0, true], not);
+  }
+  assert.ok(!part({}, { readOnly: true }).includes("data-action="));
+  assert.ok(!part({}, { role: "viewer" }).includes("npm run test:export"));
+  // What a model wrote is drawn as text, and one that does not read as a draft is not drawn at all.
+  assert.ok(part({ draft: { ...ZERO_TOUCH_DRAFT, sentence: "<img src=x onerror=alert(1)>" } }).includes("&lt;img src=x"));
+  assert.ok(!part({ draft: { ...ZERO_TOUCH_DRAFT, sentence: "a\u202eb" } }).includes("Drafted by run"));
+});
+
+test("an Undo's preview says both rates and both spans, or that they are not known (issue #1314)", () => {
+  const fix = { at: Date.UTC(2027, 0, 10), spanMs: 4 * 86_400_000, beforeCount: 5, beforeRuns: 22, afterCount: 6, subsequentRuns: 12, partial: false };
+  assert.equal(undoRates(fix), "Before the fix, 2027-01-06 to 2027-01-10: asked in 5 of 22 runs (23%). After it, 2027-01-10 to 2027-01-14: 6 of 12 runs (50%).");
+  assert.match(undoRates({ ...fix, beforeRuns: 0, beforeCount: 0, partial: true }), /asked in no run of this trigger\. .*A part of those days is not covered\.$/);
+  assert.match(undoRates({ ...fix, spanMs: 0 }), /made just now/);
+  for (const none of [undefined, null, { ...fix, beforeRuns: null }, { ...fix, afterCount: undefined }, { ...fix, spanMs: null }]) assert.match(undoRates(none), /could not be read\.$/);
+});
+
+test("Questions and drafts: the zeroTouch section as a form, its keys by name alone (issue #1314)", () => {
+  const form = (settings, options) => { const raw = zeroTouchFixture(NOW); raw.grouping.settings = settings; return String(zeroTouchAsks(viewOf(raw, options))); };
+  const out = form({ ...ZERO_TOUCH_SETTINGS, keys: ["ANTHROPIC_API_KEY"], secrets: { ANTHROPIC_API_KEY: "op://vault/key" } });
+  for (const name of ["capture", "model", "maxCostUsd", "confidence", "drafts", "draftModel", "draftMaxCostUsd", "secrets", "secretsProfile"]) assert.match(out, new RegExp(`name="${name}"`), name);
+  assert.ok(out.includes("Now ANTHROPIC_API_KEY.") && !out.includes("op://"));
+  assert.match(wordsOf(form(null)), /Questions and drafts off /);
+  assert.ok(!form(ZERO_TOUCH_SETTINGS, { readOnly: true }).includes("zero-touch-settings"));
 });
 
 test("as a viewer: no question group, no group's name, no person on a fix, no instruction text, no form and no Sandboxes tab", async () => {
@@ -547,22 +612,13 @@ test("unreadable grouping and fix stores never announce known empty histories", 
   assert.ok(!page.includes(ZERO_TOUCH_WORDS.noFixes));
 });
 
-test("fix observations distinguish improvement, regression, unchanged and unproven effectiveness", async () => {
-  const cases = [
-    [{ beforeCount: 0, afterCount: 5, status: "worse" }, "failed", "More occurrences over equal observed spans."],
-    [{ beforeCount: 5, afterCount: 0, status: "improved" }, "ok", "Fewer occurrences over equal observed spans."],
-    [{ beforeCount: 5, afterCount: 5, status: "unchanged" }, "attention", "The same number of occurrences over equal observed spans."],
-    [{ status: "improved", partial: true }, "idle", "Partial observation: effectiveness is not established."],
-    [{ status: "improved", subsequentRuns: 0 }, "idle", "No subsequent runs yet: effectiveness is not established."],
-    [{ status: "improved", undoneAt: NOW - 1000 }, "idle", "Reverted 2027-01-15 UTC: this observation does not establish current effectiveness."],
-  ];
-  for (const [changes, tone, observation] of cases) {
+test("a fix's bar has the tone of its word, and only one that helps is green", async () => {
+  const cases = [[{ status: "worse" }, "failed"], [{ status: "helping" }, "ok"], [{ status: "no-change" }, "attention"], [{ status: "unknown", partial: true }, "idle"], [{ status: "observing" }, "idle"], [{ status: "helping", undoneAt: NOW - 1000 }, "idle"]];
+  for (const [changes, tone] of cases) {
     const report = zeroTouchFixture(NOW);
     report.fixes = [{ ...report.fixes[0], ...changes }];
     const page = String((await renderPage("zero-touch", { session: { name: "ops", role: "operator" }, data: { now: NOW, zeroTouch: report }, query: { days: 30 } })).html);
-    assert.ok(page.includes(observation), JSON.stringify(changes));
     assert.ok(page.includes(`<span>After</span><svg class="pbar tone-${tone}"`), JSON.stringify(changes));
-    if (tone !== "ok") assert.ok(!page.includes('<span>After</span><svg class="pbar tone-ok"'));
   }
 });
 
@@ -606,4 +662,62 @@ test("why a window is covered in part is said in words for every code the report
   assert.ok(page.includes(`<p class="wf-sys__l">${ZERO_TOUCH_COVERAGE_WORDS["touch-events-missing"]}</p>`));
   assert.ok(page.includes('<p class="wf-sys__l">the run mirror did not answer.</p>'));
   assert.doesNotMatch(page, /touch-events-missing/);
+});
+
+test("trying a sentence (issue #1314): the command is the worker's own, carries the sentence where no shell reads it, and is offered only where it can run", () => {
+  const entry = { on: { type: "label" }, run: { kind: "github" } };
+  const nasty = "Run `npm test`; $(id) && 'x' > /tmp/y";
+  const argv = trialCommand({ entry, index: 2, groupId: "a".repeat(32), sentence: nasty, capUsd: "3" });
+  assert.deepEqual([argv.slice(0, 7), argv.slice(-2)], [["pi-dispatch", "canary", "--instructions", "--trigger", "3", "--group", "a".repeat(32)], ["--cap-usd", "3"]]);
+  assert.equal(decodeCandidate(argv[8]), nasty);
+  assert.deepEqual(argvShown(argv), argv);
+  assert.equal(trialCommand({ entry, index: 2, sentence: nasty, capUsd: "3" }).includes("--group"), false);
+  for (const over of [{ entry: null }, { entry: { on: { type: "cron" }, run: {} } }, { entry: { on: { type: "label" }, run: { command: "go" } } }, { sentence: "two\nlines" }, { sentence: "x".repeat(2001) }]) assert.equal(trialCommand({ entry, index: 0, sentence: "x", capUsd: "1", ...over }), null, JSON.stringify(over).slice(0, 60));
+  for (const bad of [null, [], ["rm"], [...argv.slice(0, 2), "--role", ...argv.slice(3)], [...argv.slice(0, 8), "$(id)", ...argv.slice(9)]]) assert.equal(argvShown(bad), null);
+});
+
+test("trying a sentence: its numbers are those of that exact text on that trigger, each kept run once, and only pairs with a known cost are compared", () => {
+  const digest = "d".repeat(64);
+  const minute = (n) => new Date(NOW - n * 60_000).toISOString();
+  const paid = (cost) => ({ provider: "anthropic", model: "claude-haiku-4-5", tokens: { total: 10, cost, metered: true } });
+  const original = (jobId, cost) => ({ jobId, triggerIndex: 2, outcome: "completed", endedAt: minute(90), ...paid(cost) });
+  const replay = (jobId, sourceJobId, asked, { cost = 0.1, ended = 10, outcome = "completed", ...over } = {}) => ({ jobId, outcome, endedAt: minute(ended), ...paid(cost), canary: { sourceJobId, instructions: digest, triggerIndex: 2, ...(asked === null ? {} : { asked }), ...over } });
+  const records = [original("a", 0.2), original("b", 0.3), original("c", null), original("d", 0.4),
+    replay("r1", "a", "same", { ended: 30 }), replay("r2", "a", "none"), replay("r3", "b", "same"), replay("r4", "c", "other"), replay("r5", "d", null, { outcome: "failed", cost: null }), replay("r6", "gone", "unknown"),
+    replay("x1", "e", "none", { instructions: "e".repeat(64) }), replay("x2", "f", "none", { triggerIndex: 1 }), { ...replay("x3", "g", "none"), v: 99 }, { ...replay("x4", "h", "none"), canary: { sourceJobId: "h", role: "editor", candidate: "anthropic/m" } }];
+  const t = trialOf(records, { digest, index: 2 });
+  assert.deepEqual(t, { runs: 5, none: 1, same: 1, other: 1, unknown: 1, ended: 1, cost: 200_000, before: 500_000, priced: 2 });
+  assert.equal(trialText(t), "5 kept runs: 1 completed without asking, 1 asked the same question, 1 asked another question, 1 asked a question that was not compared, 1 did not complete; $0.20 against $0.50 for the 2 with a known cost");
+  assert.equal(trialText({ runs: 1, none: 1, same: 0, other: 0, unknown: 0, ended: 0, cost: 0, before: 0, priced: 0 }), "1 kept run: 1 completed without asking");
+  assert.deepEqual([trialOf(records, { digest: null, index: 2 }), trialOf([], { digest, index: 2 })], [null, null]);
+  assert.deepEqual(trialShown({ ...t, sentence: "PRIVATE" }), t);
+  for (const bad of [null, "x", {}, { ...t, runs: 0 }, { ...t, cost: -1 }, { ...t, none: "1" }]) assert.equal(trialShown(bad), null);
+  assert.deepEqual([trialCapUsd([], 2), trialCapUsd(records, 2), trialCapUsd(records, 2, { compareUsd: 0.05 }), trialCapUsd(records, 1)], ["1", "3", "4", "1"]);
+});
+
+test("trying a sentence: a ready draft offers the command to an operator who can act, folded, and nothing on the page runs it", () => {
+  const html = String(zeroTouchAsks({ role: "operator", data: { zeroTouch: zeroTouchFixture(NOW) } }));
+  assert.match(wordsOf(html), /Try on kept runs pi-dispatch canary --instructions --trigger 3 --group a{31}1 --candidate [A-Za-z0-9_-]+ --cap-usd 3 Copy Run it on the machine that kept the runs, while no job is running\./);
+  assert.ok(!/data-action="[^"]*canary/.test(html));
+  const readOnly = String(zeroTouchAsks({ role: "operator", readOnly: true, data: { zeroTouch: zeroTouchFixture(NOW) } }));
+  assert.ok(!readOnly.includes("--candidate") && readOnly.includes("Tried on"));
+  const viewer = String(zeroTouchAsks({ role: "viewer", data: { zeroTouch: zeroTouchFixture(NOW) } }));
+  assert.ok(!viewer.includes("--candidate") && !viewer.includes("Tried on"));
+});
+
+test("a deployment the canary refuses gets the reason and no command; an automation with its own skills gets both", () => {
+  assert.equal(trialStop({ entry: { run: { flow: "fix" } }, env: { VALKEY_URL: "redis://x" } }), null);
+  assert.equal(trialStop({ entry: { run: {} }, env: { PI_MODEL_ENDPOINTS_FILE: "x" } }), "limits");
+  assert.equal(trialStop({ entry: { run: { flow: "fix", skillsDir: "starters/dev-light/skills" } }, env: {} }), "skills");
+  // What the worker's .env says counts, over what this console was started with; a file that cannot be read leaves the console's own.
+  assert.deepEqual(trialEnvOf({ env: { A: "1", PI_BACKENDS: "local" }, readEnv: (keys) => ({ env: Object.fromEntries(keys.map((k) => [k, k])) }) }), { A: "1", ...Object.fromEntries(CANARY_VENUE_KEYS.map((k) => [k, k])) });
+  for (const key of CANARY_VENUE_KEYS) assert.equal(trialStop({ entry: { run: {} }, env: trialEnvOf({ readEnv: () => ({ env: {}, unread: [key] }) }) }), "limits", `${key}: a line nobody could take`);
+  const argvOf = (run, env) => trialFor([], { entry: { on: "label", run }, index: 0, groupId: "a".repeat(32), sentence: "Use pnpm.", config: null, env });
+  assert.deepEqual([argvOf({ flow: "fix", skillsDir: "s" }, {}), argvOf({ flow: "fix" }, { PI_BACKENDS: "podman" })].map((t) => [t.trialArgv !== null, t.trialStop]), [[true, "skills"], [false, "limits"]]);
+  assert.deepEqual(trialEnvOf({ env: { A: "1" }, readEnv: () => { throw new Error("no"); } }), { A: "1" });
+  for (const [stop, words] of Object.entries(TRIAL_STOP_WORDS)) {
+    const raw = zeroTouchFixture(NOW); raw.groups = raw.groups.map((g) => (g.trialArgv ? { ...g, trialArgv: stop === "limits" ? null : g.trialArgv, trialStop: stop } : g));
+    const html = wordsOf(String(zeroTouchAsks({ role: "operator", data: { zeroTouch: raw } })));
+    assert.ok(html.includes(words), stop); assert.equal(html.includes("canary --instructions"), stop === "skills", stop);
+  }
 });

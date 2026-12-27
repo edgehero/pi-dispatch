@@ -42,6 +42,7 @@ import { REQUEST_BLOCKS_MAX, REQUEST_DETAILS_MAX, REQUEST_IMAGES_MAX, REQUEST_LI
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
+import { FIX_DRAFT_KIND, isDraftJob, isFixDraft } from "./fix-draft-ref.mjs";
 import { TASK_DRAFT_KIND, isTaskDraft } from "./task-draft-ref.mjs";
 import { LOGIN_ID_RE } from "./login-choice.mjs";
 import { LOGIN_WHYS } from "./login-pins.mjs";
@@ -54,7 +55,13 @@ export { EARLIER_MAX, recordedEarlier };
 
 /** Host-authored replay lineage only, never a path or the original task text. */
 export function recordedCanary(value) {
-	if (!value || typeof value !== "object" || typeof value.sourceJobId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(value.sourceJobId) || typeof value.role !== "string" || !MODEL_ROLE_RE.test(value.role) || value.role === "inherit" || modelListProblem([value.candidate]) !== null) return null;
+	if (!value || typeof value !== "object" || typeof value.sourceJobId !== "string" || !/^[A-Za-z0-9._:-]{1,200}$/.test(value.sourceJobId)) return null;
+	// Issue #1314: a replay with a candidate sentence in the trigger's instructions. The digest names what was tried and never says it.
+	if (value.instructions !== undefined) {
+		if (!/^[a-f0-9]{64}$/.test(value.instructions) || !Number.isSafeInteger(value.triggerIndex) || value.triggerIndex < 0 || (value.group !== undefined && !/^[a-f0-9]{32}$/.test(value.group))) return null;
+		return { sourceJobId: value.sourceJobId, instructions: value.instructions, triggerIndex: value.triggerIndex, ...(value.group !== undefined ? { group: value.group } : {}), ...(["none", "same", "other", "unknown"].includes(value.asked) ? { asked: value.asked } : {}) };
+	}
+	if (typeof value.role !== "string" || !MODEL_ROLE_RE.test(value.role) || value.role === "inherit" || modelListProblem([value.candidate]) !== null) return null;
 	return { sourceJobId: value.sourceJobId, role: value.role, candidate: value.candidate };
 }
 
@@ -282,6 +289,8 @@ export const MCP_RUNNER_REASONS = Object.freeze(["mcp-unavailable", "mcp-config-
 export const ANSWER_DRAFT_RUNNER_REASONS = Object.freeze(["answer-draft-refused"]);
 /** The runner's exit-2 refusal of a task draft whose input it does not read (issue #1358), before any call. */
 export const TASK_DRAFT_RUNNER_REASONS = Object.freeze(["task-draft-invalid"]);
+/** The same of a drafted fix (issue #1314). */
+export const FIX_DRAFT_RUNNER_REASONS = Object.freeze(["fix-draft-invalid"]);
 /**
  * The runner's exit-2 refusals of a council (issue #1240), each before any call: its input or a member's model could not be
  * used, and a cap that has no room for one vote of one member, which the worker records as `cap-reached`.
@@ -327,7 +336,7 @@ export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
  * refusal (image/runner/src/outcome.mjs providerStopRefused). It is named in the set itself, beside `provider-auth-refused`,
  * because the operator's fix is the request or the model, not a budget, and a retry would likely meet the same refusal.
  */
-export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-relay-refused", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
+export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-relay-refused", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...FIX_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
 
 /**
  * The runner's reasons that ride a COMPLETED exit (`code: 0`) and that the worker acts on, closed (issue #625). One so
@@ -1622,7 +1631,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		jobId: job.id,
 		// Internal references can refuse before they resolve to a local execution envelope. Keep the public
 		// forge/local vocabulary intact; purpose below identifies this analysis without inventing a forge kind.
-		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" || kind === "dispatcher-decision" || kind === "merge-review" || kind === "council" || kind === TASK_DRAFT_KIND ? null : kind ?? null,
+		kind: kind === "question-grouping" || kind === "answer-draft" || kind === "model-pool-check" || kind === "dispatcher-decision" || kind === "merge-review" || kind === "council" || kind === TASK_DRAFT_KIND || kind === FIX_DRAFT_KIND ? null : kind ?? null,
 		target: targetFor(kind, data),
 		flow: data.flow ?? null,
 		startedAt: startedAt ?? null,
@@ -1925,6 +1934,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...((data.purpose === "council" || kind === "council") && /^[a-f0-9]{64}$/.test(data.council?.id ?? "") ? { purpose: "council", council: { id: data.council.id } } : {}),
 		// Issue #1358: a draft of a task; nothing of the person's words or of what it wrote, and out of workload rates.
 		...(isTaskDraft(data) ? { purpose: TASK_DRAFT_KIND } : {}),
+		// Issue #1314: a drafted fix; nothing of the kept questions or of the sentence, and out of workload rates.
+		...(isFixDraft(data) ? { purpose: FIX_DRAFT_KIND } : {}),
 		...(data.purpose === "answer-draft" && ANSWER_RUN_RE.test(data.answerDraft?.runId ?? "") && ANSWER_ID_RE.test(data.answerDraft?.ruleId ?? "") ? { purpose: "answer-draft", answerDraft: { sourceRunId: data.answerDraft.runId, ruleId: data.answerDraft.ruleId } } : {}),
 		...(touchTracking ? { touchTrackingVersion: 1, touchScopeId: touchScopeOf(data, host) } : {}),
 		...(Array.isArray(source.touches) ? { touches: source.touches.slice(0, 16).map(cleanTouch).filter(Boolean) } : {}),
@@ -2314,7 +2325,7 @@ export function targetFor(kind, data) {
 	// Issue #1240: the item a council's request is on, the resolved job's own; a reference alone names none.
 	if (kind === "council" || kind === "local" && data.purpose === "council") return typeof data.council?.item === "string" ? data.council.item : null;
 	// Issue #1358: a draft of a task has no folder and is on no item yet.
-	if (isTaskDraft(data)) return null;
+	if (isDraftJob(data)) return null;
 	// Issue #1358: a run of a task pi-dispatch keeps itself is on that task; every other local run on its folder.
 	// Issue #1474: and so is a question that run asked, whose record names the task itself.
 	if (kind === "local") return folderTaskOfJob(data)?.item ?? localItemOfRecord(data) ?? localFolderTarget(basename(data.folder ?? ""));

@@ -125,18 +125,3 @@ DAY = [("16:52", "gl-af91", "ok"), ("17:15", "gh-c3f8", "ok"), ("17:41", "gh-476
        ("14:06", "gh-e12d", "ok"), ("14:09", "gh-bd09", "ok"), ("14:17", "gh-8251-r2", "ok"), ("14:34", "gh-a3ac", "ok"),
        ("14:39", "gh-4add", "ok"), ("14:48", "gh-ebd7", "ok"), ("15:10", "gh-f0c2", "failed"), ("15:12", "gh-9575", "ok"),
        ("15:13", "gh-2f6a", "parked"), ("15:25", "gh-a91e", "ok"), ("15:30", "gh-e9a0", "refused")]
-
-def day_matrix(rows=5, cls="matrix"):
-    """24 columns (16:00 yesterday .. 15:00 today), dots stacked bottom-up by outcome."""
-    hours = list(range(16, 24)) + list(range(0, 16))
-    cols = {h: [] for h in hours}
-    for t, jid, oc in DAY:
-        cols[int(t[:2])].append(oc)
-    order = {"failed": 0, "refused": 1, "parked": 2, "idle": 3, "ok": 4}
-    cells = []
-    for r in range(rows - 1, -1, -1):
-        for h in hours:
-            v = sorted(cols[h], key=lambda x: order[x])
-            v = v[::-1]
-            cells.append(f'<i class="{v[r]}"></i>' if r < len(v) else "<i></i>")
-    return f'<div class="{cls}" role="img" aria-label="Runs that ended in each hour of the last 24 hours: 23 completed, 1 failed, 1 refused, 1 awaiting input, 1 cancelled">{"".join(cells)}</div>'

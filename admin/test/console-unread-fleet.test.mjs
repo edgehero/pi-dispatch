@@ -301,20 +301,17 @@ test("the console hands the models view the page's snapshot as it is: no default
   assert.match(cli, /\(await modelsView\?\.\(\)\)\?\.canaries/, "the canary sample gives none");
 });
 
-test("the overview's empty timeline and the first run's preview say nothing is running only of an active list that was read", async () => {
+test("the overview's empty timeline says nothing is running only of an active list that was read, and a first run whose list was not read says so in the lanes", async () => {
   const quiet = (over) => overviewSnapshot({ ...OVERVIEW_CALM, runsDay: { runs: [], floor: false, partial: false }, runs: [], parked: [], hostBudgets: overviewSnapshot().hostBudgets.map((h) => ({ ...h, jobs: [] })), waiting: { at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false }, active: [], ...over });
   const NONE = "No run in this window, and nothing in line.";
   assert.ok((await panelsOf("timeline", quiet({})))["p-wrt-chart"].includes(NONE), "read whole, and empty");
   const lost = (await panelsOf("timeline", quiet({ activeUnreachable: true })))["p-wrt-chart"];
   assert.ok(!lost.includes(NONE) && lost.includes("The running jobs could not be read, so runs under way may be missing."), lost);
-  // The first run's preview of the panels: Running's line.
-  const first = (over) => panelsOf("overview", { ...firstRun(), active: [], ...over });
-  const preview = (p) => all(p).slice(all(p).indexOf("Home and System, once it runs"));
-  assert.match(preview(await first({})), /Running nothing is running/);
-  assert.match(preview(await first({ activeUnreachable: true })), /Running could not be read/);
-  const one = [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }];
-  assert.match(preview(await first({ active: one })), /Running 1 job running/);
-  assert.match(preview(await first({ active: one, activeUnreachable: true })), /Running at least 1 job running/);
+  // The first run: no lanes over a list that is read and empty; they stand where a job runs, and where whether one does is not known.
+  const first = async (over) => (await panelsOf("overview", { ...firstRun(), active: [], ...over }))["p-wh-flow"];
+  assert.equal(await first({}), "");
+  assert.notEqual(await first({ activeUnreachable: true }), "");
+  assert.notEqual(await first({ active: [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }] }), "");
 });
 
 test("dataUnread: a failed read, or a snapshot read with the registry, the active jobs or the parked runs missing; nothing else on a page with no reads of its own", () => {
@@ -671,11 +668,11 @@ test("dispatch_cancel plans no cancel of a queued job while the running jobs cou
   assert.equal((await toolActionRequest("dispatch_cancel", { jobId: "gh-other" }, { fleet: fleet({}) })).action, "cancel-queued");
 });
 
-test("issue #1356: the first run's checklist leads Home, its panels under it, and never stands in for the System page's machinery", async () => {
+test("issue #1356: the first run's steps stand for Home's own panels (#1365), and never for the System page's machinery", async () => {
   const s = { ...firstRun(), active: [] };
   const home = await panelsOf("overview", s);
-  assert.ok(home["p-setup"].length > 0, "the checklist");
-  for (const id of ["p-wh-flow", "p-wh-you", "p-wh-work", "p-wh-activity", "p-wh-week", "p-wh-next"]) assert.ok(home[id].length > 0, `Home's ${id} is drawn under the steps`);
+  assert.ok(home["p-wfr-steps"].length > 0, "the steps");
+  for (const id of ["p-wh-flow", "p-wh-you", "p-wh-work", "p-wh-activity", "p-wh-week", "p-wh-next"]) assert.equal(home[id], "", `Home's ${id} waits for the first task`);
   const system = await panelsOf("system", s);
   for (const id of ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);
 });

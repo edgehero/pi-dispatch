@@ -19,6 +19,8 @@ export const COUNCIL_REFUSED = "council-refused";
 export const COUNCIL_OVER_CAP = "council-over-cap";
 /** Issue #1358: a task draft's input this runner does not read, before any call. */
 export const TASK_DRAFT_INVALID = "task-draft-invalid";
+/** Issue #1314: a fix draft's input this runner does not read, before any call. */
+export const FIX_DRAFT_INVALID = "fix-draft-invalid";
 export const EXIT_POLICY = 2; // not retried: turn budget, cap, config error, provider refused the credential or the request
 
 /**

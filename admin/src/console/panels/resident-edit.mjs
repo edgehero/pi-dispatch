@@ -334,14 +334,15 @@ export function residentsStats(view) {
   const known = models.filter((r) => r.spend && !r.spend.unknown && Number.isSafeInteger(r.spend.settledMicros));
   const settled = known.reduce((n, r) => n + r.spend.settledMicros, 0);
   const money = models.length === 0 ? ["Settled today", "none", "none calls a model"] : known.length === 0 ? ["Settled today", "not known", `of ${usd(holds)} in day holds`] : ["Settled today", `${known.length < models.length ? "at least " : ""}${usd(settled)}`, `of ${usd(holds)} in day holds`];
-  const reserved = residentReservations(view.data?.snapshot).filter((h) => h.count > 0);
+  const published = residentReservations(view.data?.snapshot);
+  const reserved = published.filter((h) => h.count > 0);
   const mem = reserved.reduce((n, h) => n + h.memMiB, 0);
   const cpu = reserved.reduce((n, h) => n + h.cpuCenti, 0);
   const gib = `${Math.round((mem / 1024) * 100) / 100} GiB`;
   // A machine's words count every one it runs, the Assistant's among them (issue #1292): said where it keeps a container on one.
   const chat = rs.fleetChat;
   const withChat = chat !== null && ["starting", "running", "restarting"].includes(chat.state) && reserved.some((h) => h.host === (chat.elsewhere?.host ?? chat.host));
-  const keep = !Array.isArray(view.data?.snapshot?.hostBudgets) ? ["Reserved", "not known", "the machines' registry could not be read"] : reserved.length === 0 ? ["Reserved", "nothing", "no machine reserves for one now"] : [reserved.length === 1 ? `Reserved on ${reserved[0].host}` : "Reserved", gib, `${cpu / 100} ${cpu === 100 ? "core" : "cores"}, outside the job slots${reserved.length > 1 ? `, on ${andList(reserved.map((h) => h.host))}` : ""}${withChat ? ", the Assistant's share included" : ""}`];
+  const keep = !Array.isArray(view.data?.snapshot?.hostBudgets) || view.data.snapshot.queue?.fleetDegraded ? ["Reserved", "not known", "the machines' registry could not be read whole"] : published.length === 0 ? ["Reserved", "not known", "no machine's worker says it"] : reserved.length === 0 ? ["Reserved", "nothing", "no machine reserves for one now"] : [reserved.length === 1 ? `Reserved on ${reserved[0].host}` : "Reserved", gib, `${cpu / 100} ${cpu === 100 ? "core" : "cores"}, outside the job slots${reserved.length > 1 ? `, on ${andList(reserved.map((h) => h.host))}` : ""}${withChat ? ", the Assistant's share included" : ""}`];
   const stat = ([label, value, small]) => html`<div class="wf-stat"><span>${label}</span><b>${value}</b><small>${small}</small></div>`;
   return html`<div class="wf-stats">${[["Always on", String(rs.rows.length), hosts.length === 0 ? "on no machine yet" : `on ${andList(hosts)}`], ["Running", unknown > 0 ? `at least ${running}` : String(running), held.length === 0 ? "none held" : held.join(", ")], money, keep].map(stat)}</div>`;
 }
@@ -376,7 +377,7 @@ export function residentsTable(view) {
   const pairs = new Map();
   for (const r of rs.rows) {
     const p = r.exchange?.with ? byName.get(r.exchange.with) : null;
-    if (p && p.exchange?.with === r.name) pairs.set(r.name, p.name);
+    if (p && p !== r && p.exchange?.with === r.name) pairs.set(r.name, p.name);
   }
   const needs = residentNeeds(rs.rows, residentAsks(view.data?.snapshot, { now: view.now }), { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
   const first = [...new Set(needs.map((n) => n.r.name))];
@@ -412,6 +413,9 @@ function lookLine(n, view) {
   return ["spend", html`${name}: its day is spent`, n.said];
 }
 
+/** Needs a look with every read made and nothing in it: what was looked for. */
+export const RESIDENTS_LOOK_NONE_TEXT = "Nothing: none is in a crash loop, refused, stopped, without its grant, asking you something or past its day.";
+
 /**
  * Needs a look (`p-wre-look`): crash loops first, then refusals, an exit 2, a grant that does not hold, a shared worker name,
  * questions and a spent day (`residentNeeds`' order), and then the ones a person paused; with Resume for the first that a
@@ -421,11 +425,15 @@ export function residentsLook(view) {
   const rs = listedResidentsOf(view);
   if (rs === null || rs.state !== "read") return null;
   const help = tip("Needs a look", "Crash loops first, then refusals, an exit 2, an egress grant that does not hold, a shared worker name, questions, and a day that is spent.");
-  const needs = residentNeeds(rs.rows, residentAsks(view.data?.snapshot, { now: view.now }), { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
+  const asks = residentAsks(view.data?.snapshot, { now: view.now });
+  const needs = residentNeeds(rs.rows, asks, { now: view.now, unknown: rs.unknown, operator: view.role === "operator" });
+  // What was not read is said, never counted as nothing: a state Valkey did not answer for, and the questions.
+  const unread = [rs.unknown ? "what each one's worker last said" : null, asks.read ? null : "whether one asks you something"].filter(Boolean);
+  const gap = unread.length === 0 ? null : say(`Not known: ${unread.join(", and ")}. Valkey did not answer that read; the next refresh tries again.`, "attention");
   const named = new Set(needs.map((n) => n.r.name));
   const paused = rs.rows.filter((r) => r.paused && !named.has(r.name)).map((r) => ({ r, paused: true, act: "resume", said: html`${residentPauseWords(r.paused, { names: view.role === "operator" })}${Number.isFinite(Date.parse(r.paused.at ?? "")) ? html`, at ${clockHtml(Date.parse(r.paused.at))}` : null}` }));
   const all = [...needs, ...paused];
-  if (all.length === 0) return cardHtml({ title: "Needs a look", help, sub: "0", body: say("Nothing: none is in a crash loop, refused, stopped, without its grant, asking you something or past its day.") });
+  if (all.length === 0) return cardHtml({ title: "Needs a look", help, sub: gap === null ? "0" : "not known", body: gap ?? say(RESIDENTS_LOOK_NONE_TEXT) });
   const items = html`<ul class="wf-next">${all.map((n) => { const [glyph, title, small] = lookLine(n, view); return html`<li>${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html`<small>${small}</small>`}</span></li>`; })}</ul>`;
   const resume = canAct(view) ? all.find((n) => n.act === "resume" && n.r.paused) ?? null : null;
   const open = all.find((n) => n.r !== resume?.r && n.act !== "resume") ?? null;
@@ -433,5 +441,5 @@ export function residentsLook(view) {
     resume === null ? null : ui.actForm({ action: "resident-resume", hidden: [["name", resume.r.name]], label: `Resume ${resume.r.name}`, kind: ["sm", "primary"], icon: "play" }),
     open === null ? null : ui.btn({ href: hrefOf("resident", { name: open.r.name }), kind: resume === null ? ["sm", "primary"] : ["sm", "ghost"], icon: "chev-r", label: `Open ${open.r.name}` }),
   ].filter(Boolean);
-  return cardHtml({ title: "Needs a look", help, sub: String(all.length), body: html`${items}${acts.length === 0 ? null : html`<div class="tk__acts">${acts}</div>`}` });
+  return cardHtml({ title: "Needs a look", help, sub: gap === null ? String(all.length) : `at least ${all.length}`, body: html`${items}${gap}${acts.length === 0 ? null : html`<div class="tk__acts">${acts}</div>`}` });
 }

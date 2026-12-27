@@ -4,7 +4,7 @@
  */
 import { PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
 import { escapeInterpreted } from "../../panel.mjs";
-import { normAllocation, splitExpectedOtherText, splitHistoryBehindText } from "../../insights-html.mjs";
+import { normAllocation, splitExpectedOtherText, splitHistoryBehindText } from "../../spend-slices.mjs";
 import { MANAGER_NAME, prioritiesStart } from "../../portfolio-manager.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { capitalised } from "../../words.mjs";
@@ -12,8 +12,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, noChangeText, plural, shownPath } from "./common.mjs";
-import { insightsFullPaths } from "./insights.mjs";
-import { NOT_KNOWN, acts, box, card, evidenceCells, facts, field, fold, key, note, numbersOf, payload, pick, ptag, say, send, stats, table, tick, usd, when, whole, wholeTime } from "./spend-parts.mjs";
+import { NOT_KNOWN, acts, box, card, evidenceCells, facts, field, fold, insightsFullPaths, key, note, numbersOf, payload, pick, ptag, say, send, stats, table, tick, usd, when, whole, wholeTime } from "./spend-parts.mjs";
 
 export const allocationOf = (v) => normAllocation(payload(v).allocation);
 /** The forms are drawn for an operator of a console that takes changes, and only where the split itself was read (#988). */

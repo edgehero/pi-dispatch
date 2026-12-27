@@ -1,6 +1,5 @@
 /** Updates keeps the card's own columns: what jobs run beside how it keeps up. Long names and version pairs stay inside their cells, and a phone stacks them. */
 export const UPDATES_CSS = `
-.updates-layout{grid-template-columns:minmax(0,2fr) minmax(260px,1fr)}
 .up-what{display:grid;gap:2px;min-width:0}
 .up-what b{font-weight:650;overflow-wrap:anywhere}
 .up-what span{font-size:12px;color:var(--ink-muted)}
@@ -24,7 +23,6 @@ export const UPDATES_CSS = `
 #p-up-recent .rowpill{padding-top:6px;padding-bottom:6px;padding-right:12px;border-radius:var(--radius-md)}
 .up-foot{display:flex;gap:8px;align-items:flex-start;padding:var(--space-3) 0 0;font-size:12px;line-height:18px;color:var(--ink-muted);border-top:1px solid var(--line)}
 .up-foot .ic{flex:none;margin-top:2px}
-@media (max-width:1180px){.updates-layout{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:1000px){.up-line{min-width:180px}.up-act select{max-width:150px}}
 @media (max-width:760px){.up-line{min-width:0}.up-act{text-align:left;white-space:normal}.up-act .config-form{align-items:flex-start;margin-left:0}.up-bk select{justify-self:start}}
 `;

@@ -1252,6 +1252,7 @@ def built11(card):
 
 # Issue #1359: what a card says once its page is built, in place of P11.
 BUILT11 = {
+    "WorkEventCheck": "**Built (#1359)**, at `/automation/check`, with a whole triggers file checked there too.",
     "WorkAutomations": ("**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, `/automation/starters` and "
                         "`/automation/starters/<name>`, with a starter's upgrade, its roll back and its five states (#1324). Not yet in the console: "
                         "a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),
@@ -1365,7 +1366,7 @@ README11 = {
 **Added for #1462.** A count of what waits on each automation, as the owner asked on 14 Dec. Fix billing issues and ops-desk count too, since Needs you holds an item of each.
 
 **Words that changed.** "When an issue in web gets the label" became "When an issue is labelled": no rule can say the first. Fix billing issues has a label of its own, `pi:fix-billing`. "See the change" is gone, since Upgrade opens it and writes nothing before its Confirm. The six templates of before are the nine starters that ship. Docs nightly runs one OpenRouter model: with a pool of plans it could start, and then no file proves it never does. "Trigger" is "rule" everywhere, with the same number.""" ),
-    "WorkEventCheck": rd11(
+    "WorkEventCheck": built11("WorkEventCheck")(
         "Automations > Check an event: describe an event, see which automation would start a task and why the others would not, what that task would meet now, and the rules that never take effect. A whole triggers file is checked here too.",
         WHERE11["WorkEventCheck"],
         """- **An event**: the forge, the repository, what happens, who does it (taken as you say it), the labels and the number. A field another event needs shows when it applies, and the closed fold names each. Nothing is sent, queued, reserved or spent, and the text is never in an address or a log.

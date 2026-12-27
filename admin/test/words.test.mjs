@@ -318,7 +318,7 @@ test("the panel and the console both import words.mjs, and neither keeps its own
   // Issue #737: the console's panels are one module per screen under console/panels/, which console/panels.mjs
   // re-exports. Every one is read, the barrel too, so a module added later is held to the same rule.
   const panelModules = readdirSync(fileURLToPath(new URL("../src/console/panels/", import.meta.url))).filter((f) => f.endsWith(".mjs")).sort();
-  assert.ok(panelModules.includes("common.mjs") && panelModules.includes("insights.mjs"), "the panels' modules were found");
+  assert.ok(panelModules.includes("common.mjs") && panelModules.includes("spend.mjs"), "the panels' modules were found");
   const panels = [SRC("console/panels.mjs"), ...panelModules.map((f) => SRC(`console/panels/${f}`))].join("\n");
   const pages = SRC("console/pages.mjs");
   assert.match(panel, /^import \{[^}]*\boutcomeWord\b[^}]*\} from "\.\/words\.mjs";$/m);
@@ -329,7 +329,6 @@ test("the panel and the console both import words.mjs, and neither keeps its own
   assert.match(SRC("console/transcript.mjs"), /^import \{[^}]*\boutcomeWord\b[^}]*\} from "\.\.\/words\.mjs";$/m, "the live transcript's end");
   assert.match(SRC("console/live.mjs"), /^import \{[^}]*\boutcomeWord\b[^}]*\} from "\.\.\/words\.mjs";$/m, "the page stream resolves reason-aware words before the browser sees them");
   assert.match(panels, /^import \{[^}]*\bOUTCOME_WORD_OF\b[^}]*\} from "\.\.\/\.\.\/words\.mjs";$/m);
-  assert.match(panels, /buildGraphScene\(p\.graph, \{[^}]*outcomeWords: OUTCOME_WORD_OF[^}]*\}\)/, "the topology, which loads no module, is handed the words");
   assert.match(panel, /\(run ended: \$\{scrubControl\(outcomeWord\(tail\.ended\)\.word \?\? tail\.ended\)\}\)/, "the panel's tail");
   for (const [name, src] of [["dashboard.ts", panel], ["panels.mjs", panels], ["pages.mjs", pages]]) {
     for (const copy of ['"✔ done"', '"Held on a wait"', '"Spend and insights"', 'title: "SPEND"', 'title: "HELD"', '"spend & limits"', 'head: ["held"', 'outcome === "policy" ? "⚠"', '"Venue"', 'kv("backend", show(r.backend))']) {

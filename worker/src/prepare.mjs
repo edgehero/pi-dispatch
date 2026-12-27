@@ -114,6 +114,8 @@ export function makePrepareWorkspace({
 	councilRuntime = null,
 	// Issue #1358: prepares a draft of a task (task-draft-runtime.mjs); unwired, such a job is refused free.
 	taskDrafts = null,
+	// Issue #1314: and a drafted fix (fix-draft-runtime.mjs).
+	fixDrafts = null,
 	// Issue #1358: gives a folder's task its words and its copy (folder-task-runtime.mjs); unwired, such a job is refused free.
 	folderTasks = null,
 }) {
@@ -160,6 +162,7 @@ export function makePrepareWorkspace({
 		if (job.purpose === "merge-review") return mergeReview ? discardOnPolicy(await mergeReview.prepare(job, { jobDir, capabilities }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "merge-review-invalid", budgetReserved: false }, jobDir);
 		if (job.council) return councilRuntime ? discardOnPolicy(await councilRuntime.prepare(job, { jobDir }), jobDir) : discardOnPolicy({ outcome: "policy", reason: "council-unavailable", budgetReserved: false }, jobDir);
 		// Issue #1358: a draft of a task, its repository's newest commit and the person's words (task-draft-runtime.mjs).
+		if (job.fixDraft) return discardOnPolicy(fixDrafts ? fixDrafts.prepare(job, { jobDir }) : { outcome: "policy", reason: "fix-draft-invalid", budgetReserved: false }, jobDir);
 		if (job.taskDraft) return discardOnPolicy(taskDrafts ? await taskDrafts.prepare(job, { jobDir }) : { outcome: "policy", reason: "task-draft-invalid", budgetReserved: false }, jobDir);
 		if (job.workflowStep) return prepareWorkflowStep(job, { jobDir });
 		// The trigger's injected skills (REQ-PER-TRIGGER-SKILLS, issue #60), COPIED here rather than

@@ -1,6 +1,6 @@
 # Model-role canaries
 
-This page is about trying a **model**. To try a new version of a staged **extension** on one paid job, see [Updates](console.md#updates).
+This page is about trying a **model**, and [an instruction](#try-an-instruction). To try a new version of a staged **extension** on one paid job, see [Updates](console.md#updates).
 
 `pi-dispatch canary --role editor --model anthropic/<model-id> --flow edit --cap-usd 1`
 replays recent completed jobs whose main session used the named role and flow. It prints each original
@@ -68,6 +68,29 @@ flow is refused before the first paid replay. Other roles retain their original 
 candidate replaces only the role whose main-session runs were selected.
 
 Upgrade every queue consumer before running a canary ([the order](upgrading.md#the-order)), and keep legacy worker builds stopped throughout the experiment. The exclusive admission lease is honored by this implementation; older workers do not check it. The command takes the lease before checking all discovered active lists, and ordinary upgraded workers defer before paid work. It stops candidate runs on lost lease ownership. The usual lease residual remains: a control process frozen beyond its lease lifetime cannot stop its container until it resumes.
+
+## Try an instruction
+
+`pi-dispatch canary --instructions --trigger <number> --candidate <text> --cap-usd <amount>` tries one more sentence of an automation's
+[instructions](triggers.md) on runs it already had (issue #1314). [Zero touch](zero-touch.md#try-it-on-kept-runs) copies the whole command, with
+the sentence in base64url, so nothing a model wrote is ever read by your shell. The command prints the sentence before it starts.
+
+- **What it replays.** Up to five kept runs of that automation (`--count 1` to `5`, default 5) that ended in the last seven days: completed ones,
+  and with `--group <id>` runs that stopped to ask that group's question. Each replay keeps its original's model, skill and roles. All are of the
+  newest run's provider, since a canary reaches one provider's host. Each run is checked against its own kept job: one that was started by
+  another automation is passed over, and the next takes its place.
+- **What it changes.** The sentence goes after the instructions the automation has now, in the one place of the kept prompt where instructions
+  stand. Every other byte stays as it was. A prompt whose place is not certain is refused.
+- **A question ends a replay.** It is never paused, posted or answered. With `--group` the replay's question is compared once with a kept question of
+  that group, by the model that groups your questions, in a small container of its own. The report then says same or another question.
+  Where that model is not one of Anthropic or OpenAI, or the grouping has keys of its own, the question is only counted, and the report says why.
+- **What it costs.** The cap is for everything: it is split over the replays before the first one starts, and what each comparison may cost is held
+  in it too. A replay never gets more than the deployment lets one job cost.
+- **What stays.** Each run record names its source run, the automation, the group, one word for the question, and a digest of the whole
+  instructions. The sentence and the question are in none. No instruction is changed.
+
+Everything under [Retained sources](#retained-sources) and [Enforced execution boundary](#enforced-execution-boundary) holds here as well. Automations
+on a schedule, watch rules and ones that run a command are refused, since they take no instructions.
 
 ## Retained comparisons in Models
 

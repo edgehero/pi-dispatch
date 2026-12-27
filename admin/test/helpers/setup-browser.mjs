@@ -34,7 +34,10 @@ export async function startSetupBrowserFixture(dir, { readOnly = false, enabled 
   const readTokens = () => readTokensFile({ path: paths.tokensPath });
   const digest = () => createHash("sha256").update(readFileSync(join(dir, ".env"))).digest("hex");
   const readyWorker = () => { snapshot.hostBudgets = [{ name: "build3", ttlAgeMs: 1000 }]; };
+  // Issue #1365: what the setup child reads of this machine's two services; a start or a stop of one changes it.
+  const running = { worker: false, receiver: false };
   const broker = {
+    async status(action) { return { state: running[action.includes("worker") ? "worker" : "receiver"] ? "applied" : "unchanged", reason: "ready" }; },
     async preview(action, input, options = {}) {
       const component = action.includes("worker") ? "worker" : action.includes("receiver") ? "receiver" : action === "setup-egress-start" ? "egress" : action.startsWith("setup-provider-key") ? "provider" : "doctor";
       if (component === "provider" && delayedKeyPreview) { const delayed = delayedKeyPreview; delayedKeyPreview = null; delayed.seen(options.signal); await delayed.gate; }
@@ -49,6 +52,7 @@ export async function startSetupBrowserFixture(dir, { readOnly = false, enabled 
     async apply(action, request) {
       if (request.expected !== digest()) return { state: "refused", reason: "plan-stale" };
       effects.push(action);
+      for (const which of ["worker", "receiver"]) if (action.startsWith(`setup-${which}-`)) running[which] = !/-(stop|uninstall)$/.test(action);
       if (action.startsWith("setup-provider-key")) updateEnvFile(join(dir, ".env"), request.input.key, request.input.value, { narrow: true, overwrite: action === "setup-provider-key-replace" });
       if (action === "setup-doctor") snapshot.doctor.hosts[0].checks.forEach(check => { check.level = "ok"; });
       return { state: "applied", reason: "ready" };

@@ -72,7 +72,7 @@ export const CHAT_ALONE_CONV = Object.freeze({
 });
 
 /**
- * Issue #1235: a setup in the chat (SetupChat's questions): the starters asked as buttons and answered, then which model
+ * Issue #1235: a setup in the chat (its questions as cards): the starters asked as buttons and answered, then which model
  * does what asked as a form, still open. With `answered`, the roles card answered too, its Map buttons drawn.
  */
 const SETUP_CHOICE = { kind: "ask", question: "What will you use it for?", choices: [{ key: "dev-light", label: "Development, light", detail: "Fixes, reviews and a weekly digest" }, { key: "marketing", label: "Marketing", detail: "Drafts posts from what shipped" }, { key: "sales", label: "Sales" }], multi: true };

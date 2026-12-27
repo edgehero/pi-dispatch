@@ -162,3 +162,33 @@ test("every rendered unit sets umask 022; a unit installed before it, or before 
 	fs.writeFileSync(p.path, p.text.replace("UMask=0022", "UMask=0000"));
 	assert.equal((await planServiceSetup(["start"], deps)).refusal, "foreign-service", "a umask edited by hand is not setup's");
 });
+
+test("#1365: a console's Uninstall removes one service and leaves the stack's own units beside it", async () => {
+	const { deps, calls } = service();
+	deps.env = { ...deps.env, XDG_RUNTIME_DIR: "/run/user/1000" };
+	assert.equal((await planServiceSetup(["uninstall"], deps)).refusal, "missing-service");
+	const install = await planServiceSetup(["install"], deps);
+	const dir = dirname(install.path), quadlets = join(deps.home, ".config", "containers", "systemd");
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(install.path, install.text);
+	fs.mkdirSync(quadlets, { recursive: true });
+	const stack = ["pi-dispatch-valkey.container", "pi-dispatch-egress-proxy.container"].map((name) => join(quadlets, name));
+	for (const path of stack) fs.writeFileSync(path, "[Container]\n");
+	const planned = await planServiceSetup(["uninstall"], deps);
+	assert.equal(planned.refusal, undefined);
+	assert.deepEqual(planned.effects, ["stop-worker", "remove-worker-unit"]);
+	assert.equal(planned.text, install.text);
+	assert.ok(fs.existsSync(install.path), "a plan removes nothing");
+	calls.length = 0;
+	let said = "";
+	assert.equal(await runService(["uninstall"], { ...deps, keepStack: true, setupExpected: planned, err: (t) => { said += t; } }), 0, said);
+	assert.equal(fs.existsSync(install.path), false);
+	for (const path of stack) assert.ok(fs.existsSync(path), `${path} stays`);
+	assert.ok(calls.some((argv) => argv.join(" ") === "systemctl --user disable --now pi-dispatch-worker.service"));
+	assert.equal(calls.some((argv) => /valkey|proxy/.test(argv.join(" "))), false, "nothing of the stack is stopped");
+	// A unit someone changed is not this tool's to take away.
+	fs.writeFileSync(install.path, `${install.text}\nExecStartPost=/other\n`);
+	assert.equal((await planServiceSetup(["uninstall"], deps)).refusal, "foreign-service");
+	assert.notEqual(await runService(["uninstall"], { ...deps, keepStack: true, setupExpected: planned }), 0);
+	assert.ok(fs.existsSync(install.path), "a plan that no longer holds removes nothing");
+});

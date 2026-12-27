@@ -1688,7 +1688,7 @@ export function makeFindTriggerSize({ triggersPath, fs = nodeFs, log = () => {},
  * What makes a job no automation's own work, whatever trigger its data still names (issue #1605): a watch rule's, a council's, a
  * merge gate's or review's, a draft's, and everything the worker resolves into a job of a `purpose`. Its project chooses its logins.
  */
-export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council", "mergeGate", "mergeReview", "taskDraft", "answerDraft", "modelPoolCheck", "questionGrouping"]);
+export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council", "mergeGate", "mergeReview", "taskDraft", "fixDraft", "answerDraft", "modelPoolCheck", "questionGrouping"]);
 
 /**
  * Issue #1605: `(job) => answer`, the logins the job's automation chooses (`run.logins`, login-choice.mjs), read at pickup from this

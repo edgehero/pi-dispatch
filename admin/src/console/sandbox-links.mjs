@@ -64,10 +64,3 @@ export function sandboxDriverLine(view, shell) {
   const text = sandboxDriverText(view, shell);
   return text === null ? null : html`<p class="sx-open__s"${driverOf(view, shell) === null ? html` role="status"` : null}>${text}</p>`;
 }
-
-/** Open in Terminal with its command folded below it, for a row of a list (the host page's kept workspaces). */
-export function sandboxLinks({ id, host, config = null, unread = false } = {}) {
-  const link = sandboxNativeLink({ id, host });
-  if (link === null) return html`<p class="card__sub">The sandbox id or host is not usable. Inspect this workspace on its host.</p>`;
-  return sandboxCopy({ id, host, config, unread, list: true, lead: link });
-}

@@ -119,6 +119,12 @@ test("applying the identical instruction after Undo records a new current fix", 
   assert.equal(fixes.fixes.find(row => row.id === second.fixId).undoneAt, undefined);
   assert.equal((await f.service.read()).groups.find(row => row.id === assigned.groupId).status, "fixed");
   assert.equal(JSON.parse(fs.readFileSync(f.paths.triggersPath)).triggers[0].run.instructions, params.sentence);
+  // Issue #1314: a run that asked and whose question nobody kept may be one of this group's, so no fix is judged by the counts any more.
+  const fixIn = async () => (await f.service.read()).fixes.find(row => row.id === second.fixId);
+  f.advance();
+  assert.equal((await fixIn()).partial, false);
+  f.record("unkept", scopeId, { reason: "awaiting-input" });
+  assert.equal((await fixIn()).partial, true);
 });
 
 test("the service reads the shared run index against PI_RUN_MIRROR_MAX_RUNS, so an index at that cap starts no earlier than its oldest run (issue #761)", { skip }, async t => {

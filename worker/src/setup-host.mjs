@@ -10,7 +10,7 @@ import { ENV_WRITER_FS, planEnvEdit, readEnvAssignments, updateEnvFile } from ".
 import { planServiceSetup, runService } from "./service.mjs";
 import { apiKeyVariable, needsHostAuthentication, nonApiKeyKind } from "./provider-key.mjs";
 import { resolveSetupWorkerEntry } from "./setup-host-entry.mjs";
-import { SETUP_LIMITS, SETUP_VERSION, validSetupRequest } from "./setup-contract.mjs";
+import { SETUP_LIMITS, SETUP_VERSION, validSetupRequest, SETUP_UNIT_MAX } from "./setup-contract.mjs";
 import { acquireSetupLock } from "./setup-lock.mjs";
 import { envelopeJobPaths } from "./schedules.mjs";
 import { scriptJobPaths } from "./script-roots.mjs";
@@ -163,7 +163,7 @@ async function makePlan(request, ctx) {
 		if (planned.refusal) return planned;
 		return { component: "env", key: planned.key, before: planned.before, after: planned.after, widens: planned.widens, unchanged: planned.unchanged, effects: ["write-env"], inputs: envDigestInputs(planned), envPlanned: planned };
 	}
-	const [, component, operation] = /^setup-(worker|receiver)-(install|start|stop|restart)$/.exec(request.operation) ?? [];
+	const [, component, operation] = /^setup-(worker|receiver)-(install|start|stop|restart|uninstall)$/.exec(request.operation) ?? [];
 	if (!component) return failure("invalid-request");
 	const argv = [operation, ...(component === "receiver" ? ["--receiver"] : [])];
 	const planned = await ctx.servicePlan(argv, ctx.serviceDeps);
@@ -171,6 +171,9 @@ async function makePlan(request, ctx) {
 	if (planned.refusal) return planned;
 	return { component, effects: planned.effects, inputs: { env: envRead.digest, unit: planned }, service: { argv, planned } };
 }
+
+/** Issue #1365: whether a plan shows its service file: an install writes it whole, an uninstall removes it. */
+const unitShown = (plan) => ["install", "uninstall"].includes(plan.service?.argv[0]) && typeof plan.service.planned.text === "string" && Buffer.byteLength(plan.service.planned.text, "utf8") <= SETUP_UNIT_MAX;
 
 /** Injectable worker boundary; production callers enter through the fixed CLI's stdin only. */
 export async function runSetupHost(request, deps = {}) {
@@ -204,7 +207,7 @@ export async function runSetupHost(request, deps = {}) {
 		if (workerRead.untrusted || workerRead.unreadable || workerRead.unread?.length || workerRead.hazardSkipped?.length) return answer("refused", "unsafe-deployment");
 		const registeredName = workerName({ ...env, ...workerRead.env });
 		const digest = hash({ operation: request.operation, entry: entry.entry, uid, dir, registeredName, inputs: plan.inputs });
-		const publicPlan = { digest, component: plan.component, manager: platform === "linux" ? "systemd" : "launchd", host: String((deps.hostname ?? hostname)()).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), workerName: registeredName, account: String(deps.account ?? userInfo().username).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), effects: plan.effects, ...(plan.component === "provider" ? { key: plan.key, provider: plan.provider, mode: plan.mode, aliases: plan.aliases, source: plan.source, ...(plan.fallbackKey ? { fallbackKey: plan.fallbackKey } : {}) } : {}), ...(plan.component === "env" ? { key: plan.key, before: { set: plan.before !== null, value: plan.before }, after: { set: plan.after !== null, value: plan.after }, widens: plan.widens === true } : {}) };
+		const publicPlan = { digest, component: plan.component, manager: platform === "linux" ? "systemd" : "launchd", host: String((deps.hostname ?? hostname)()).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), workerName: registeredName, account: String(deps.account ?? userInfo().username).replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 64), effects: plan.effects, ...(plan.component === "provider" ? { key: plan.key, provider: plan.provider, mode: plan.mode, aliases: plan.aliases, source: plan.source, ...(plan.fallbackKey ? { fallbackKey: plan.fallbackKey } : {}) } : {}), ...(plan.component === "env" ? { key: plan.key, before: { set: plan.before !== null, value: plan.before }, after: { set: plan.after !== null, value: plan.after }, widens: plan.widens === true } : {}), ...(unitShown(plan) ? { unit: { path: plan.service.planned.path, text: plan.service.planned.text } } : {}) };
 		if (plan.component === "env" && plan.unchanged && request.phase !== "status") return answer("unchanged", "ready", { plan: publicPlan });
 		if (request.phase === "plan") return answer("planned", "ready", { plan: publicPlan });
 		if (request.phase === "status") return answer(plan.service?.planned.active ? "applied" : "unchanged", "ready", { plan: publicPlan });
@@ -256,8 +259,13 @@ export async function runSetupHost(request, deps = {}) {
 			const result = await applySetupEgress(plan, ctx);
 			return answer(result.state, result.reason, { effects: result.effects ?? [] });
 		}
-		const code = await ctx.runService(plan.service.argv, { ...serviceDeps, setupExpected: plan.service.planned, out: () => {}, err: () => {} });
+		const code = await ctx.runService(plan.service.argv, { ...serviceDeps, setupExpected: plan.service.planned, keepStack: true, out: () => {}, err: () => {} });
 		const readback = await ctx.servicePlan(["start", ...(plan.component === "receiver" ? ["--receiver"] : [])], serviceDeps);
+		// Issue #1365: an uninstall is read back as the unit being gone, which a start's plan says as `missing-service`.
+		if (plan.service.argv[0] === "uninstall") {
+			if (readback?.refusal === "missing-service") return answer(code === 0 ? "applied" : "partial", code === 0 ? "ready" : "process-failed", { effects: plan.effects });
+			return answer("unknown", code === 0 ? "readback-unavailable" : "process-failed", { effects: plan.effects });
+		}
 		const wanted = plan.service.argv[0] !== "stop";
 		if (!readback?.refusal && Boolean(readback.active) === wanted) return answer(code === 0 ? "applied" : "partial", code === 0 ? "ready" : "process-failed", { effects: plan.effects });
 		return answer("unknown", code === 0 ? "readback-unavailable" : "process-failed", { effects: plan.effects });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { html, isSafeHtml, page, raw, signedInPage } from "../src/console/html.mjs";
+import { html, isSafeHtml, page, raw } from "../src/console/html.mjs";
 import { loginCodePage, loginPage } from "../src/console/shell.mjs";
 import { SYSTEM_SCHEME, THEMES } from "../src/console/theme.mjs";
 
@@ -42,21 +42,12 @@ test("raw() joins fragments and refuses a string, so nothing can be smuggled pas
   assert.equal(String(html`${{ toString: () => "<x>" }}`), "&lt;x&gt;");
 });
 
-test("the signed-in page escapes a hostile token name and role", () => {
-  const out = String(signedInPage({ name: `${HOSTILE}${ESC}`, role: "<b>operator</b>", readOnly: true }));
-  assert.ok(!out.includes(HOSTILE));
-  assert.ok(!out.includes(ESC));
-  assert.match(out, /&lt;img src=x onerror=alert\(1\)&gt;/);
-  assert.match(out, /&lt;b&gt;operator&lt;\/b&gt;/);
-  assert.match(out, /read-only/);
-});
-
 test("no page carries inline script, inline style or an event handler; each loads the one script by URL", () => {
-  for (const page of [loginPage(), loginCodePage(), signedInPage({ name: "alice", role: "operator", readOnly: false })]) {
+  for (const page of [loginPage(), loginCodePage()]) {
     const out = String(page);
     assert.deepEqual(out.match(/<script[^>]*>/g), ['<script src="/static/console.js" defer>']);
     assert.ok(!/<style|style=|\son[a-z]+=/i.test(out), out);
-    assert.match(out, /<body data-page="(login|login-code|home)">/);
+    assert.match(out, /<body data-page="(login|login-code)">/);
   }
   // the sign-in form has no action: a plain submit would be form-encoded, which the server refuses
   assert.ok(!/action=/.test(String(loginPage())));

@@ -60,12 +60,16 @@ export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3,
 /**
  * What a project may turn off that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
  * merge grant that serves the project back in shadow, and `custom-views` (issue #1329), a page somebody drew shown as a view of the project
- * with its numbers. `model-relay` (issue #1311) is the other kind of word, a default the project does not take: its jobs hold their
+ * with its numbers, and `fix-drafts` (issue #1314), pi drafting a sentence for a question its runs keep asking. `model-relay` (issue #1311) is the other kind of word, a default the project does not take: its jobs hold their
  * model key themselves. A later default adds its word here, with the version that knows it (`PROJECT_OPT_OUT_VERSIONS`).
  */
-export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow", "custom-views", "model-relay"]);
+export const PROJECT_OPT_OUTS = Object.freeze(["merge-shadow", "custom-views", "model-relay", "fix-drafts"]);
+
+/** Whether `project` turned the default named by `word` off. */
+export const optedOutOf = (project, word) => project?.optOut?.includes(word) === true;
+
 /** The words of `optOut` that came after the field, with the version that introduced each: an older build refuses the whole file over one, so the file says it first. */
-export const PROJECT_OPT_OUT_VERSIONS = Object.freeze({ "custom-views": 7, "model-relay": 7 });
+export const PROJECT_OPT_OUT_VERSIONS = Object.freeze({ "custom-views": 7, "model-relay": 7, "fix-drafts": 7 });
 export const optOutVersionFor = (optOut) => Math.max(PROJECTS_FIELD_VERSIONS.optOut, ...(Array.isArray(optOut) ? optOut : []).map((word) => (Object.hasOwn(PROJECT_OPT_OUT_VERSIONS, word) ? PROJECT_OPT_OUT_VERSIONS[word] : 1)));
 
 /**

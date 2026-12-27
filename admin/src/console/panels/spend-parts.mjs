@@ -10,8 +10,27 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { exactTimeHtml, plural, timeHtml } from "./common.mjs";
-import { INSIGHTS_DEFAULT_RANGE, INSIGHTS_RANGES, insightsFullPaths } from "./insights.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
+
+/**
+ * The spend window's choices, in the order the picker shows them, and the one a bare `/spend` shows. Issue #1361: a day and
+ * 90 days beside the three; the tools' own windows (`COSTS_WINDOWS`) stay the three.
+ */
+export const INSIGHTS_RANGES = Object.freeze(["24h", "7d", "30d", "90d", "mtd"]);
+export const INSIGHTS_DEFAULT_RANGE = "7d";
+
+/**
+ * Whether this view draws full local folder paths: `?paths=full`, and the OPERATOR role. A viewer always gets
+ * basenames, whatever the query says: a host's directory layout is host detail (`../panels.mjs`'s PATHS rule),
+ * and the console reads the data once for both roles (`loadPageData` asks the assembly for full paths only on an
+ * operator's request, so a viewer's page never even holds them).
+ */
+export function insightsFullPaths(view) {
+  return view?.role === "operator" && view?.query?.paths === "full";
+}
+
+/** A flow name, the worker's skill charset (`SKILL_NAME_RE`), restated for the datalist and held to it by a test. */
+export const WHATIF_FLOW_RE = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
 
 export const SPEND_VIEWS = Object.freeze([
   ["insights", hrefOf("insights"), "Spend"],

@@ -17,12 +17,12 @@
  * person would read, and an automation only by a key the worker gave. It is never written anywhere but in the form a person
  * reads and edits; what could reach someone or close something from there is named beside it (`draftMarks`), never taken out.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
+import { DRAFT_OPEN, draftDayKey as dayKeyOf, draftSameKey as sameKeyOf, makeDraftStore } from "./draft-store.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { folderMember } from "./folder-tasks.mjs";
-import { valkeyClock } from "./new-task.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { makeFieldsOf, unseenIn } from "./roadmap-asks.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
@@ -35,8 +35,8 @@ export { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 export { redactAsRead } from "./unseen.mjs";
 
 export const TASK_DRAFTS_KEY = "tasks:drafts";
-export const draftSameKey = (same, key = TASK_DRAFTS_KEY) => `${key}:same:${same}`;
-export const draftDayKey = (at, key = TASK_DRAFTS_KEY) => `${key}:day:${new Date(at).toISOString().slice(0, 10)}`;
+export const draftSameKey = (same, key = TASK_DRAFTS_KEY) => sameKeyOf(same, key);
+export const draftDayKey = (at, key = TASK_DRAFTS_KEY) => dayKeyOf(at, key);
 
 /** A person's words: at most this many bytes of UTF-8, as an issue's text. */
 export const TASK_DRAFT_WORDS_BYTES = 8192;
@@ -68,7 +68,7 @@ export const DRAFT_DONE_WHEN_CHARS = 300;
  * it ended, so its whole cap counts as spent).
  */
 export const TASK_DRAFT_STATES = Object.freeze(["pending", "running", "drafted", "failed", "stopped", "expired", "lost"]);
-export const TASK_DRAFT_OPEN = Object.freeze(["pending", "running"]);
+export const TASK_DRAFT_OPEN = DRAFT_OPEN;
 /**
  * Why a draft failed, a closed word each, which the console says in its own words:
  *   cap         its cap had no room for it, or none left before it was done
@@ -232,143 +232,11 @@ export function draftStands(d, at) {
 	return d;
 }
 
-/**
- * Keep a draft, unless its words have one. KEYS: the drafts, the same words' key, the day's count. ARGV: the id, the record, how
- * long the drafts are kept, the most of them, how long the same words are one draft, the most a day, the most open at once, the
- * draft the person saw end and asks another of ("" for none). "ok", "full", "day", "busy", "used", or `same:<id>`.
- */
-const ADD_SCRIPT = `-- task-draft-add
-local held = redis.call('GET', KEYS[2])
-if held then
-  if held ~= ARGV[8] then return 'same:' .. held end
-  local raw = redis.call('HGET', KEYS[1], held)
-  if raw then
-    local ok, was = pcall(cjson.decode, raw)
-    if not ok or was['state'] == 'pending' or was['state'] == 'running' then return 'same:' .. held end
-  end
-end
-if redis.call('HEXISTS', KEYS[1], ARGV[1]) == 1 then return 'used' end
-if redis.call('HLEN', KEYS[1]) >= tonumber(ARGV[4]) then return 'full' end
-local open = 0
-for _, raw in ipairs(redis.call('HVALS', KEYS[1])) do
-  local ok, was = pcall(cjson.decode, raw)
-  if ok and (was['state'] == 'pending' or was['state'] == 'running') then open = open + 1 end
-end
-if open >= tonumber(ARGV[7]) then return 'busy' end
-if tonumber(redis.call('GET', KEYS[3]) or '0') >= tonumber(ARGV[6]) then return 'day' end
-redis.call('INCR', KEYS[3])
-redis.call('PEXPIRE', KEYS[3], 172800000)
-redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
-redis.call('PEXPIRE', KEYS[1], ARGV[3])
-redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[5])
-return 'ok'`;
-
-/** Change one draft, only while it is as it was read. KEYS: the drafts. ARGV: the id, as read, as changed ("" to drop it), the keep. */
-const SWAP_SCRIPT = `-- task-draft-swap
-if redis.call('HGET', KEYS[1], ARGV[1]) ~= ARGV[2] then return 0 end
-if ARGV[3] == '' then redis.call('HDEL', KEYS[1], ARGV[1]) else redis.call('HSET', KEYS[1], ARGV[1], ARGV[3]) end
-redis.call('PEXPIRE', KEYS[1], ARGV[4])
-return 1`;
-
-const READ_TRIES = 4;
-const contended = () => Object.assign(new Error("a draft that changes at every read"), { code: "contended" });
-
-/**
- * The drafts over one Valkey client (`hgetall`, `hget`, `get`, `eval`, `time`). Throws only where Valkey did not answer. Every
- * age is judged by Valkey's own clock, as a new task's is.
- *   `read(id)`           one draft as it stands now, or null
- *   `sameAs(fields)`     the id of the draft these words on this repository have, or null
- *   `add(fields, { again })`  `{ outcome: "added", draft }`, `{ outcome: "same", id }`, or `{ outcome: "full" | "busy" | "day" }`
- *   `waiting()`          the drafts of a folder that nobody began, each as it is stored
- *   `claim(id, host)`    the one step that lets a host put a folder's draft in line: true for the one host that has it, as often as it asks
- *   `begin(id, host)`    the one step that lets it be bought: the draft, now `running`, or null where it is not `pending` any more
- *   `end(id, next)`      write its end; true where this write is the one that ended it. A late end of one called `lost` counts, and
- *                        one that never began cost nothing, whatever ended it
- *   `stop(id)`           a person's stop: "stopped" (it never begins), "running" (its run has to be stopped), or null
- */
-export function makeTaskDrafts({ redis, now = valkeyClock(redis), newId = () => randomBytes(8).toString("hex"), key = TASK_DRAFTS_KEY }) {
-	const swap = async ({ id, raw }, next) => Number(await redis.eval(SWAP_SCRIPT, 1, key, id, raw, next === null ? "" : JSON.stringify(next), String(TASK_DRAFT_KEEP_MS))) === 1;
-	const rowOf = async (id) => {
-		const raw = isTaskDraftId(id) ? await redis.hget(key, id) : null;
-		const draft = typeof raw === "string" ? taskDraftOf(raw) : null;
-		return draft === null ? null : { id, raw, draft };
-	};
-	/** Change a draft by `step(draft, at)`: the next record, or undefined to leave it. Answers the record as written, or null. */
-	async function change(id, step) {
-		for (let tries = 0; tries < READ_TRIES; tries += 1) {
-			const row = await rowOf(id);
-			if (row === null) return null;
-			const at = await now();
-			const next = step(row.draft, at);
-			if (next === undefined) return null;
-			if (await swap(row, next)) return next;
-		}
-		throw contended();
-	}
-	/** Every one past its time is written as it stands, and room is made: the oldest that ended go first. */
-	async function tidy() {
-		const at = await now();
-		const rows = Object.entries((await redis.hgetall(key)) ?? {}).map(([id, raw]) => ({ id, raw, draft: taskDraftOf(raw) }));
-		const kept = [];
-		for (const row of rows) {
-			const next = row.draft === null ? null : draftStands(row.draft, at);
-			if (next !== row.draft || row.draft === null) await swap(row, next);
-			else kept.push(row);
-		}
-		const ended = kept.filter((row) => !TASK_DRAFT_OPEN.includes(row.draft.state)).sort((a, b) => Date.parse(a.draft.at) - Date.parse(b.draft.at));
-		for (const row of ended.slice(0, Math.max(0, kept.length - TASK_DRAFTS_MAX + 1))) await swap(row, null);
-	}
-	return {
-		key,
-		now: async () => now(),
-		tidy,
-		async read(id) {
-			for (let tries = 0; tries < READ_TRIES; tries += 1) {
-				const row = await rowOf(id);
-				if (row === null) return null;
-				const stands = draftStands(row.draft, await now());
-				// An end that only the clock gives it is written before it is said, as a new task's is.
-				if (stands === row.draft || (await swap(row, stands))) return stands;
-			}
-			throw contended();
-		},
-		async sameAs(fields) {
-			return (await redis.get(draftSameKey(draftDigest(fields), key))) ?? null;
-		},
-		async add(fields, { again = null } = {}) {
-			await tidy();
-			const at = await now();
-			const draft = { v: 1, id: newId(), ...fields, same: draftDigest(fields), at: iso(at), state: "pending" };
-			const text = JSON.stringify(draft);
-			if (taskDraftOf(text) === null) throw Object.assign(new Error("a draft that does not read back"), { code: "invalid" });
-			const said = String(await redis.eval(ADD_SCRIPT, 3, key, draftSameKey(draft.same, key), draftDayKey(at, key), draft.id, text, String(TASK_DRAFT_KEEP_MS), String(TASK_DRAFTS_MAX), String(TASK_DRAFT_SAME_MS), String(TASK_DRAFTS_DAY), String(TASK_DRAFTS_IN_HAND), isTaskDraftId(again) ? again : ""));
-			if (said === "ok") return { outcome: "added", draft };
-			if (said.startsWith("same:")) return { outcome: "same", id: said.slice(5) };
-			if (["full", "busy", "day"].includes(said)) return { outcome: said };
-			throw Object.assign(new Error("a draft that could not be kept"), { code: "used" });
-		},
-		async waiting() {
-			const rows = Object.values((await redis.hgetall(key)) ?? {}).map(taskDraftOf).filter((d) => d !== null && d.state === "pending" && folderMember(d.member) !== null);
-			if (rows.length === 0) return [];
-			const at = await now();
-			return rows.filter((d) => draftStands(d, at) === d).map((d) => ({ ...d, waited: at - Date.parse(d.at) }));
-		},
-		async claim(id, host) {
-			const row = await rowOf(id);
-			if (row?.draft.host === host && row.draft.state === "pending") return true;
-			return (await change(id, (d, at) => (d.state === "pending" && d.host === undefined && draftStands(d, at) === d ? { ...d, host } : undefined))) !== null;
-		},
-		async begin(id, host) {
-			return change(id, (d, at) => (d.state === "pending" && draftStands(d, at) === d ? { ...d, state: "running", startedAt: iso(at), host } : undefined));
-		},
-		async end(id, next) {
-			const open = next.state === "drafted" ? [...TASK_DRAFT_OPEN, "lost"] : TASK_DRAFT_OPEN;
-			return (await change(id, (d, at) => (open.includes(d.state) ? { ...d, ...(d.state === "pending" && { costMicros: 0 }), ...next, endedAt: iso(at) } : undefined))) !== null;
-		},
-		async stop(id) {
-			const ended = await change(id, (d, at) => (d.state === "pending" ? { ...d, state: "stopped", endedAt: iso(at) } : undefined));
-			if (ended !== null) return "stopped";
-			return (await rowOf(id))?.draft.state === "running" ? "running" : null;
-		},
-	};
+/** The drafts of tasks over one Valkey client (draft-store.mjs, whose steps these are). `waiting()` here is the drafts of a folder. */
+export function makeTaskDrafts({ redis, now, newId, key = TASK_DRAFTS_KEY }) {
+	const store = makeDraftStore({
+		redis, ...(now && { now }), ...(newId && { newId }), key, isId: isTaskDraftId, recordOf: taskDraftOf, digestOf: draftDigest, standsAt: draftStands,
+		limits: { keepMs: TASK_DRAFT_KEEP_MS, max: TASK_DRAFTS_MAX, sameMs: TASK_DRAFT_SAME_MS, day: TASK_DRAFTS_DAY, inHand: TASK_DRAFTS_IN_HAND },
+	});
+	return { ...store, waiting: async () => (await store.waiting()).filter((d) => folderMember(d.member) !== null) };
 }

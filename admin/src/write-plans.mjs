@@ -34,7 +34,7 @@ import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-r
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
 import { TASK_KINDS, TASK_KIND_NONE, TASK_KIND_RULES_MAX, taskAutomationProblem, taskLabelProblem } from "@edgehero/pi-dispatch/task-kinds";
 import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
-import { RESERVED_PROJECT_IDS, ROADMAP_ALONE_DEFAULT, ROADMAP_DEFAULTS, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { RESERVED_PROJECT_IDS, ROADMAP_ALONE_DEFAULT, ROADMAP_DEFAULTS, optedOutOf, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
 import {
   BUNDLE_FORMATS,
@@ -1527,6 +1527,18 @@ export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
     extra: { project: cur.id, on: params.on, members: cur.members },
     optOutEnds: judged.planned.optOutEnds,
     fs,
+  });
+}
+
+/** Issue #1314: a project's drafted fixes (`project-fix-drafts`, a person's alone). On starts nothing: each draft is a person's paid press. */
+export function planProjectFixDrafts({ params, paths, env, fs = nodeFs }) {
+  return planProjectOptOut({
+    word: "fix-drafts", params, paths, env, fs, extra: {},
+    same: (id) => `Drafted fixes are ${params.on ? "on" : "off"} for ${id} already; nothing was changed`,
+    title: (id) => `Turn drafted fixes ${params.on ? "on" : "off"} for ${id}`,
+    message: params.on
+      ? "Zero touch offers Draft a fix for a question its runs keep asking: a paid run, which a person confirms each time"
+      : "Zero touch offers no Draft a fix for its questions, so none of them is read for one\nOne that runs now goes on; one that waits in line ends when it is picked up, free",
   });
 }
 

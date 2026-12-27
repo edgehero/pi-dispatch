@@ -318,6 +318,8 @@ const KEY_FAMILIES = new Map([
 	["tasks:drafts*", [["worker/src/task-draft.mjs", 'TASK_DRAFTS_KEY = "tasks:drafts"']]],
 	["tasks:folder*", [["worker/src/folder-tasks.mjs", 'FOLDER_TASKS_KEY = "tasks:folder"']]],
 	["tasks:*", [["worker/src/new-task.mjs", 'NEW_TASKS_KEY = "tasks:new"']]],
+	// Issue #1314: the fixes pi drafted.
+	["zero-touch:drafts*", [["worker/src/fix-draft.mjs", 'FIX_DRAFTS_KEY = "zero-touch:drafts"']]],
 	["skills:*", [["worker/src/skill-asks.mjs", 'SKILL_ASKS_KEY = "skills:asks"'], ["worker/src/skill-asks.mjs", "`skills:repo:"], ["worker/src/skill-asks.mjs", "`skills:host:"]]],
 	["knowledge:*", [["worker/src/knowledge-looks.mjs", '"knowledge:looks"'], ["worker/src/knowledge-looks.mjs", "`knowledge:claim:"], ["worker/src/knowledge-notes.mjs", "`knowledge:note:"], ["worker/src/knowledge-notes.mjs", "`knowledge:notes:"], ["worker/src/knowledge-notes.mjs", "`knowledge:seen:"]]],
 	["answerer:*", [["worker/src/answerer.mjs", 'prefix = "answerer:"']]],

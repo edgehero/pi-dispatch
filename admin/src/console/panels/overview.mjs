@@ -3,7 +3,7 @@ import { libraryTimelineHtml } from "../timeline-view.mjs";
 import { timelineSeed } from "../timeline-data.mjs";
 import { loginMachine, partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
 /**
- * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen,
+ * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone,
  * TimelineAndWaitlists, Status and CardsAndBanners cards), re-exported by `../panels.mjs`. The rules every panel keeps
  * (one pure, deterministic renderer per region, every value through `html`, the role and run-text rule, the action
  * controls and the PATHS rule) are stated once, in `../panels.mjs`'s header. Drawn in the Pulse kit's markup: the screen
@@ -11,10 +11,7 @@ import { loginMachine, partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerso
  *
  * THE PANELS, each `(view) -> SafeHtml`:
  *   - the headline (`overviewHeadline`), the shell's `#p-headline` under the title: what needs the person, or "All
- *     clear", or on a first run how many steps stand before the first job;
- *   - the first run's three (`overviewSetup`, `overviewSetupPi`, `overviewSetupEmpty`), drawn only while
- *     `firstRunState(...).applies`, each on the page in both states, an empty panel hidden (`section[data-panel]:empty`),
- *     so the live stream moves a deployment from the checklist to Home by swapping panels, with no reload;
+ *     clear", or on a first run how many steps stand before the first job (the first run's own panels are `first-run.mjs`'s);
  *   - the Timeline page's chart (`overviewTimeline`), which the overview drew until issue #1356;
  *   - what the System page draws from (issue #1360, `system.mjs`, which took the machinery's cards): the waiting read
  *     (`waitingOf`, `waitingSentence`), a host's slots, clock and queue, and the machinery's problems (`healthOf`);
@@ -49,21 +46,21 @@ import { loginMachine, partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerso
  */
 import { DEFER_PROJECT_RE, DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
-import { FIRST_RUN_COMMANDS, FIRST_RUN_STATES, doctorHostsOf, doctorProblems, firstRunCommandHint, firstRunState, stepSentenceText } from "../../doctor-view.mjs";
+import { doctorHostsOf, doctorProblems, firstRunState } from "../../doctor-view.mjs";
 import { usd2 } from "../../panel.mjs";
 import { councilHas } from "../../council-view.mjs";
 import { FLAGGED_VIEWER_TEXT, councilAdvice, councilViewerText, councilWhy } from "../council-part.mjs";
 import { askedAgainAt, waitingSinceOf, workItemOfRun } from "../../work-view.mjs";
 import { forgeLinkOf, OPEN_QUESTIONS_MAX, OPEN_RESIDENT_QUESTIONS_MAX } from "../../read-model.mjs";
 import { residentsNeedingAPerson } from "../../residents-view.mjs";
-import { OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, overviewResidentsView } from "./residents.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { FORGE_LABELS, docsHref, outcomeKey, recordReason, shortRef, wholeRef } from "../../words.mjs";
+import { FORGE_LABELS, outcomeKey, recordReason, shortRef, wholeRef } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, WAITING_CUT_TEXT, registryReadInPart, waitBucketOf, waitingFloor, RUN_ID_RE, ageText, dayText, beatFresh, canAct, count, durText, unaskedQueuesText, moneyHtml, residentQuestionHref, residentWordsOf, timeHtml, workersOnline, hostOperation, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
+import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_ZOOMS, timelineLegend, timelineModel } from "../timeline.mjs";
+import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, WAITING_CUT_TEXT, registryReadInPart, waitBucketOf, waitingFloor, RUN_ID_RE, ageText, dayText, beatFresh, canAct, count, durText, unaskedQueuesText, residentQuestionHref, residentWordsOf, workersOnline, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { FIRST_RUN_SUB } from "../first-run-words.mjs";
 import { faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { faultNeedItem } from "./fault.mjs";
@@ -82,7 +79,7 @@ import { decisionsCount, decisionsSentence } from "./goal-decisions.mjs";
 import { waitsForTest } from "@edgehero/pi-dispatch/work-lanes";
 import { rejectionStays } from "../review-part.mjs";
 import { comesFirst, waitsPaused } from "../pause-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldImagesText, heldUnnamedOf, markOfItem, needGroupOf, needItemHtml, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldWords, heldUnnamedOf, markOfItem, needGroupOf, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -106,7 +103,7 @@ export const COUNT_WINDOWS_UTC_TEXT = "Days, weeks (Monday to Sunday) and months
 export const OVERVIEW_UNREAD_HEADLINE = "Valkey could not be read; the next refresh tries again.";
 /**
  * What a panel says when the snapshot could not be read at all (the panels' shared sentence, `common.mjs`'s
- * `SNAPSHOT_MISSING`), for a Valkey that did not answer; `snapshotMissingText` says it in the words of each cause.
+ * `snapshotMissingText`), for a Valkey that did not answer, which says it in the words of each cause.
  */
 export const OVERVIEW_UNREAD_TEXT = "The deployment's Valkey could not be read, so this panel has nothing to show. The next refresh tries again.";
 
@@ -742,7 +739,7 @@ export function overviewHeadline(view) {
   // In the words of the cause (issue #1073): the line said Valkey could not be read of every failed read.
   if (!s) return html`${unreadCauseOf(view?.data).kind === "silent" ? OVERVIEW_UNREAD_HEADLINE : unreadText(view, { retry: NEXT_REFRESH_TEXT })}`;
   const setup = setupOf(view);
-  if (setup.applies) return html`${setup.lead}`;
+  if (setup.applies) return html`${FIRST_RUN_SUB}`;
   const need = needsOf(s, { now: view.now });
   const running = runningText(s);
   const goals = decisionsCount(s);
@@ -950,7 +947,7 @@ export function needsItemsOf(need, view, projects) {
     const at = waitingSinceOf(p);
     const again = askedAgainAt(p);
     // Who asked, as pi-dispatch knows it: the run that asked, or the always-on automation's own page.
-    const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldImagesText(request) === null ? [] : [["Held back", heldImagesText(request)]])] : null;
+    const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldWords(request) === null ? [] : [["Held back", heldWords(request)]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
     // Issue #1571: one whose answer an approval on its task goes before is no answer to give here yet: it says what comes first.
@@ -1251,18 +1248,6 @@ export function needsNotes(s, view, need, items, shownCount, { whole = false, on
 // ---- In line ---------------------------------------------------------------------------------------------------------------
 
 
-/**
- * How many jobs are in line, `{ n, label, cut }` for the big number and its label: a count where the read was whole; a
- * floor in the label where it was cut and found jobs ("5 or more jobs waiting to start"); and where it was cut before
- * it found any, a dash with "not known", as Needs you writes a number nothing was read for (`cut`), since "0 or more"
- * says nothing and "nothing is waiting" would be false. The setup's preview says the same.
- */
-export function inLineOf(w) {
-  const n = w.rows.length;
-  if (waitingFloor(w) !== null) return n > 0 ? { n: count(n), label: "or more jobs waiting to start", cut: false } : { n: "-", label: "jobs waiting: not known", cut: true };
-  return { n: count(n), label: n === 0 ? WAITING_EMPTY.title : n === 1 ? "job waiting to start" : "jobs waiting to start", cut: false };
-}
-
 // ---- Running ---------------------------------------------------------------------------------------------------------------
 
 /** A host whose list of running jobs could not be read (the reader's `jobsUnreadable`), as its row says it. */
@@ -1469,113 +1454,4 @@ export function hostSkewText(row) {
   if (!Number.isSafeInteger(skew) || !Number.isSafeInteger(age) || age < 0 || Math.abs(skew) <= HOST_SKEW_CLAIM_MS || typeof row.name !== "string") return null;
   if (skew > 0) return `${row.name}'s clock is about ${durText(skew)} behind this console's: its beat says ${Number.isSafeInteger(row.staleMs) ? `${ageText(row.staleMs)} ago` : "nothing readable"}, and Valkey last refreshed its row ${ageText(age)} ago.`;
   return `${row.name}'s clock is about ${durText(-skew)} ahead of this console's: Valkey last refreshed its row ${ageText(age)} ago, and its beat is stamped later than that.`;
-}
-
-// ---- the first run -------------------------------------------------------------------------------------------------------
-
-/** A step's sentence parts (`firstRunState`'s) as markup: text, a name in the code face, bold, an age. */
-const partsHtml = (parts) => html`${(Array.isArray(parts) ? parts : []).map((p) => (typeof p === "string" ? p : typeof p?.code === "string" ? html`<span class="code">${p.code}</span>` : typeof p?.b === "string" ? html`<b>${p.b}</b>` : Number.isFinite(p?.age) ? ageText(p.age) : null))}`;
-
-/** The icon a step's tile carries while it is to do or optional (a state's own icon otherwise). */
-const STEP_ICONS = Object.freeze({ deployment: "folder", queue: "queue", token: "key", worker: "fleet", egress: "globe", provider: "key", trigger: "plus", forge: "git" });
-
-/** A step's tile icon: the state's (done, failed, attention), or the step's own while it is to do or optional. */
-const stepIcon = (st) => (st.state === "ready" ? "done" : st.state === "not-yet" ? "failed" : st.state === "check" ? "attention" : STEP_ICONS[st.id] ?? "clock");
-
-/** The segmented bar under the count: a segment per step in its state's tone, a step to do on the inset's grey. */
-function progressBar(steps) {
-  const gap = 0.8;
-  const w = (100 - gap * (steps.length - 1)) / steps.length;
-  const n = (state) => steps.filter((x) => x.state === state).length;
-  const label = `${count(n("ready"))} of ${count(steps.length)} ready: ${count(n("not-yet"))} not yet, ${count(n("check"))} to check, ${count(n("to-do") + n("optional"))} to do`;
-  return html`<svg class="su-bar" height="10" role="img" aria-label="${label}">${steps.map((x, i) => {
-    const st = FIRST_RUN_STATES[x.state];
-    const todo = x.state === "to-do" || x.state === "optional";
-    return html`<rect class="${todo ? `su-seg tone-${st.status} su-seg--todo` : `su-seg tone-${st.status}`}" x="${ui.svgNum(i * (w + gap), 0, 100, 2)}%" y="0" width="${ui.svgNum(w, 0, 100, 2)}%" height="10" rx="5"/>`;
-  })}</svg>`;
-}
-
-/**
- * The first-run steps /setup does in the browser when the host-setup grant is on (issue #849): the worker service, the egress stack and doctor, a
- * provider key, and (issue #1265, closing `OQ-054`) the forge's GitHub App, each on this console's own host only. Every command a step names folds
- * below its way in (issue #1293, `kit.fallback`): a link to /setup, a host's own button, Access for a viewer's invitation, or the line that says why
- * the browser cannot do it here.
- */
-export const SETUP_DOES_STEPS = Object.freeze(["worker", "egress", "provider", "forge"]);
-
-/** The line a granted step shows in place of its commands, which move into a disclosure beside it. */
-export const SETUP_DOES_TEXT = "Do this on Set up, here in the browser.";
-
-/** One step of the checklist, the card's: its tile, number, title, word, sentence, and an operator's commands or action. */
-function stepHtml(st, i, view) {
-  const word = FIRST_RUN_STATES[st.state];
-  const operator = view.role === "operator";
-
-  // Issue #1293: doctor is a button, Run doctor on the host the line is about (the step's, else this console's own), the
-  // host's worker running it, its command folded below; the other commands as before.
-  const isDoctor = (argv) => argv.length === 2 && argv[0] === "pi-dispatch" && argv[1] === "doctor";
-  const self = view.data?.snapshot?.doctorSelf;
-  const doctorHost = typeof st.host === "string" && st.host !== "" ? st.host : typeof self === "string" && self !== "" ? self : null;
-  const doctor = operator && st.commands.some(isDoctor) ? hostOperation(view, { action: "host-doctor", host: doctorHost, label: doctorHost ? `Run doctor on ${doctorHost}` : "Run doctor", icon: "rerun", argv: [...FIRST_RUN_COMMANDS.doctor], cls: "su-alt" }) : null;
-  const commands = st.commands.filter((argv) => !isDoctor(argv));
-  // Issue #1293: every command folds below the step's way in (`kit.fallback`), never the way in itself.
-  // A command with a placeholder in it says what to put there (`firstRunCommandHint`), as the fold's own line under it.
-  const hint = commands.map((argv) => firstRunCommandHint(argv)).find((h) => h !== null) ?? null;
-  const fold = operator && commands.length > 0 ? ui.fallback(commands.map((argv) => [...argv]), { host: hint === null ? null : stepSentenceText(hint) }) : null;
-  const ownHost = st.host === undefined || (typeof self === "string" && self !== "" && st.host === self);
-  const viaSetup = operator && canAct(view) && view.data?.setupGranted === true && SETUP_DOES_STEPS.includes(st.id) && st.state !== "ready" && st.commands.length > 0 && ownHost;
-  let way = null;
-  if (viaSetup) way = html`<p class="su-alt"><a class="link" href="${st.id === "forge" ? "/setup#p-setup-github" : "/setup"}">${SETUP_DOES_TEXT}</a></p>${fold}`;
-  else if (operator && commands.length > 0) {
-    if (st.id === "token") way = html`<p class="su-alt"><a class="link" href="${hrefOf("devices")}#p-dev-invite">Invite a viewer on Access</a></p>${fold}`;
-    // A proxy that is down on a host whose worker runs (its doctor said so): that worker starts it, asked from here.
-    else if (st.id === "egress" && typeof st.host === "string" && st.host !== "") way = hostOperation(view, { action: "egress-start", host: st.host, label: `Start the egress proxy on ${st.host}`, icon: "running", argv: [...commands[0]], cls: "su-alt" });
-    else way = html`<p class="su-alt">${!canAct(view) ? "This console is read-only, so it does no step on a machine." : view.data?.setupGranted === true ? "That machine is not this console's, so this step is done there." : "This console has no host setup grant, so this step is done on the machine."}</p>${fold}`;
-  }
-  const cmds = html`${way}${doctor}`;
-  const href = docsHref("docs/triggers.md");
-  const add = st.id === "trigger" && st.state !== "ready" && canAct(view) ? html`<div class="su-act">${ui.btn({ kind: "primary", label: "Add a trigger", icon: "plus", href: hrefTo(view, "trigger-add", null, "config") })}${href === null ? null : ui.outLink({ href, label: "What triggers can do", btn: "ghost" })}</div>` : null;
-  return html`<li class="${st.state === "ready" ? "su-step su-step--done" : "su-step"}">${ui.tile(word.status, { icon: stepIcon(st) })}<div class="su-step__b"><p class="su-step__t"><span class="su-n">${count(i + 1)}</span>${st.title}${ui.chip(word.word, { status: word.status })}</p><p class="su-step__s">${partsHtml(st.sentence)}</p>${cmds}${add}</div></li>`;
-}
-
-/**
- * The first run's checklist (the SetupScreen card's "Getting ready"): how many of the eight steps are ready with a bar
- * of them, what jobs wait for, then each step. Nothing unless the first run applies (`firstRunState`).
- */
-export function overviewSetup(view) {
-  const st = setupOf(view);
-  if (!st.applies) return html``;
-  const from = st.doctor === null ? null : html`from doctor on ${st.doctor.host}${st.doctor.at === null ? null : html`, ${timeHtml(st.doctor.at, view.now)}`}`;
-  const prog = html`<div class="su-prog"><p><b class="su-big">${count(st.ready)}</b> of ${count(st.total)} ready</p>${progressBar(st.steps)}<p class="muted">${st.sub}</p></div>`;
-  return ui.card({ title: "Getting ready", sub: from, body: html`${prog}<p class="su-p"><a class="btn" href="/setup">Open setup</a></p><ol class="su-steps">${st.steps.map((x, i) => stepHtml(x, i, view))}</ol>` });
-}
-
-/** "Do it from pi": the guided setup, `/dispatch setup`, its command an operator's. */
-export function overviewSetupPi(view) {
-  if (!setupOf(view).applies) return html``;
-  // Issue #1293: pi's guided setup runs in pi on the host, so its command folds as every host command does.
-  return ui.card({ title: "Do it from pi", body: html`<p class="muted su-p">The guided setup in pi walks through every step and asks before each one. It never asks for the provider key.</p>${view.role === "operator" ? ui.fallback([[...FIRST_RUN_COMMANDS.pi]]) : null}` });
-}
-
-/**
- * The overview's panels as they will read once it runs: each one's empty words (the panels' own constants), or for In
- * line, Running and Hosts what they already have to show.
- */
-export function overviewSetupEmpty(view) {
-  if (!setupOf(view).applies) return html``;
-  const s = view.data.snapshot;
-  const line = (icon, title, body) => ui.collapsed({ icon, title, body });
-  // A panel that already has something to show says what, from the rows the checklist reads (the first run's own
-  // registry rows, its waiting and active jobs), so the preview never says "no host is registered yet" beside step 4's
-  // host that beats.
-  const hosts = hostsOf(s).length;
-  const active = Array.isArray(s.active) ? s.active.length : 0;
-  const w = waitingOf(s);
-  const inLine = w === null ? null : inLineOf(w);
-  const waiting = inLine === null ? "could not be read" : inLine.cut ? waitingFloor(w).text : w.rows.length === 0 ? WAITING_EMPTY.title : `${inLine.n} ${inLine.label}`;
-  return ui.card({
-    title: "Home and System, once it runs",
-    sub: "each panel says what it is waiting for",
-    body: html`<div class="stack su-empties">${line("parked", "Needs you", NEEDS_EMPTY.title)}${line("queue", "In line", waiting)}${line("running", "Running", activeUnread(s) && active === 0 ? "could not be read" : active === 0 ? RUNNING_EMPTY.title : `${activeUnread(s) ? "at least " : ""}${plural(active, "job")} running`)}${line("spend", "Spend today", SPEND_EMPTY.title)}${line("fleet", "Machines", hosts === 0 ? HOSTS_EMPTY.title : `${plural(hosts, "machine")} registered`)}</div>`,
-  });
 }

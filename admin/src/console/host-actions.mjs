@@ -38,7 +38,7 @@ import { fallback } from "./kit.mjs";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { BACKUP_ID_RE } from "@edgehero/pi-dispatch/setup-contract";
-import { SETUP_REASON_WORDS } from "../setup-actions.mjs";
+import { SETUP_REASON_WORDS } from "../setup-reason-words.mjs";
 import { backupLines, restoreLines } from "./backup-words.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "../words.mjs";

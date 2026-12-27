@@ -108,6 +108,9 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
   pi-dispatch canary --role <role> --model <provider/model> --flow <flow> --cap-usd <amount>
                            replay up to three retained recent jobs in disposable workspaces with forge
                            access blocked, under one experiment cap [--count 1..10] [--json]
+  pi-dispatch canary --instructions --trigger <number> [--group <id>] --candidate <text> --cap-usd <amount>
+                           try one more sentence of instructions on up to five retained runs of a trigger, the
+                           same way [--count 1..5] [--json]; Zero touch copies the whole command
 
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)
   pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead

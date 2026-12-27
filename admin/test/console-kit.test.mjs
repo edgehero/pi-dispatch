@@ -5,8 +5,6 @@ import { createHash } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as ui from "../src/console/kit.mjs";
-import { buildGraphScene } from "../src/graph-html.mjs";
-import { spendFixture } from "./helpers/spend-goldens.mjs";
 import { html, isSafeHtml } from "../src/console/html.mjs";
 import { PAGES, renderPage } from "../src/console/pages.mjs";
 import { ICON_NAMES, SPRITE } from "../src/console/pulse-icons.mjs";
@@ -323,7 +321,7 @@ test("tbl: a row id, held to the kit's id rule, so a link can open the page at a
   const t = out(ui.tbl({ caption: "Audit log", heads: ["Seq", "Who"], rows: [{ cells: [41, "ops"], id: "seq-41" }, { cells: [40, "x"], mark: "failed", id: "line-2026-10-5" }, { cells: [39, "y"], id: null }] }));
   assert.ok(t.includes(`<tbody><tr id="seq-41"><td>41</td><td>ops</td></tr><tr id="line-2026-10-5" class="row--failed"><td>40</td><td>x</td></tr><tr><td>39</td><td>y</td></tr></tbody>`), t);
   // Reserved, family, malformed: each refused like any kit id; and a row option the kit does not know throws.
-  for (const id of ["main", "confirm-slot", "live-note", "held-note", "p-audit", "i-runs", "n3", "Seq-1", "a b", "", 7]) {
+  for (const id of ["main", "confirm-slot", "live-note", "held-note", "p-audit", "i-runs", "Seq-1", "a b", "", 7]) {
     assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], id }] }), RangeError, String(id));
   }
   assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], klass: "x" }] }), /unknown row option "klass"/);
@@ -612,7 +610,7 @@ test("outLink: a link out of the console, rel and target stamped as the page rul
   assert.equal(out(ui.outLink({ href: "https://github.com/acme/web/issues/415", label: "acme/web#415" })), `<a class="link" href="https://github.com/acme/web/issues/415" rel="noreferrer noopener" target="_blank">acme/web#415</a>`);
   assert.equal(out(ui.outLink({ href: "http://gitlab.internal:8080/g/p/-/issues/3", label: "g/p#3", code: true })), `<a class="link code" href="http://gitlab.internal:8080/g/p/-/issues/3" rel="noreferrer noopener" target="_blank">g/p#3</a>`);
   assert.equal(out(ui.outLink({ href: "https://x.example/?a=1&b=%22#f", label: HOSTILE })), `<a class="link" href="https://x.example/?a=1&amp;b=%22#f" rel="noreferrer noopener" target="_blank">${ESCAPED}</a>`);
-  // Drawn as a button (the SetupScreen card's ghost "What triggers can do"), the same link: rel and target as ever.
+  // Drawn as a button (a ghost one), the same link: rel and target as ever.
   assert.equal(out(ui.outLink({ href: "https://github.com/edgehero/pi-dispatch/blob/main/docs/triggers.md", label: "What triggers can do", btn: "ghost" })), `<a class="btn btn--ghost" href="https://github.com/edgehero/pi-dispatch/blob/main/docs/triggers.md" rel="noreferrer noopener" target="_blank">What triggers can do</a>`);
   assert.equal(out(ui.outLink({ href: "https://x.example/", label: "x", btn: ["sm", "ghost"] })), `<a class="btn btn--sm btn--ghost" href="https://x.example/" rel="noreferrer noopener" target="_blank">x</a>`);
   assert.throws(() => ui.outLink({ href: "https://x.example/", label: "x", btn: "bogus" }), RangeError);
@@ -1141,7 +1139,7 @@ test("RESERVED_IDS is every id the page frame draws and the script finds by name
   };
   // The ids the script looks up by a literal name.
   const scriptIds = new Set(Array.from(CONSOLE_SCRIPT.matchAll(/getElementById\("([^"]+)"\)/g), (m) => m[1]));
-  assert.ok(scriptIds.has("logout") && scriptIds.has("login-form") && scriptIds.has("graph-nodes"), [...scriptIds].join(", "));
+  assert.ok(scriptIds.has("logout") && scriptIds.has("login-form"), [...scriptIds].join(", "));
   // The ids the frame draws on every screen, both roles, live and not, read-only and not, with a write's banner and
   // without, on the sign-in pages and on every error page.
   const frameIds = new Set();
@@ -1168,28 +1166,6 @@ test("RESERVED_IDS is every id the page frame draws and the script finds by name
   for (const id of [...scriptIds, ...frameIds]) assert.ok(reserved(id), id);
   // And the list holds nothing else: each entry is still drawn by the frame or found by the script.
   for (const id of ui.RESERVED_IDS) assert.ok(frameIds.has(id) || scriptIds.has(id), `RESERVED_IDS lists #${id}, which neither the frame draws nor the script finds: drop it`);
-});
-
-test("RESERVED_ID_FAMILIES is every ordinal family the spend topology mints, each drawn id refused, and only an ordinal is", () => {
-  assert.ok(Object.isFrozen(ui.RESERVED_ID_FAMILIES));
-  const refused = (id) => assert.throws(() => ui.btn({ label: "x", id }), RangeError, `#${id} is refused as a kit id`);
-  const allowed = (id) => assert.ok(String(ui.btn({ label: "x", id })).includes(` id="${id}"`), `#${id} is a kit id`);
-  // Both ways against graph-html.mjs's own minting (`id: \`<family>${...}\``): a family added there is a failure here
-  // until the kit reserves it, and a family listed here that the topology no longer mints is one too.
-  const src = readFileSync(new URL("../src/graph-html.mjs", import.meta.url), "utf8");
-  const minted = [...new Set(Array.from(src.matchAll(/\bid: `([a-z]+)\$\{/g), (m) => m[1]))].sort();
-  assert.deepEqual(minted, ["g", "n", "sg", "w"], "the families graph-html.mjs mints");
-  assert.deepEqual([...ui.RESERVED_ID_FAMILIES].sort(), minted);
-  // Every topology id the scene draws (its chips and wires), by graph-html's own families, is refused. No page draws that scene
-  // since the map moved to Automations, Map (issue #1359), so it is built here from the Spend fixture's model.
-  const golden = buildGraphScene(spendFixture().graph, { now: spendFixture().nowMs }).svgBody;
-  const family = new RegExp(`^(?:${minted.join("|")})\\d+$`);
-  const drawn = Array.from(golden.matchAll(/\sid="([^"]+)"/g), (m) => m[1]).filter((id) => family.test(id));
-  assert.ok(drawn.includes("n0") && drawn.includes("w0") && drawn.length >= 10, drawn.join(" "));
-  for (const id of drawn) refused(id);
-  for (const f of minted) for (const id of [`${f}0`, `${f}7`, `${f}123456`]) refused(id);
-  // A family is the letters and a number, nothing more: a word that starts or ends like one is the page's own.
-  for (const id of ["n", "g", "sg", "nav", "n1x", "n-1", "run1", "log2", "wsg1", "s1", "gn1", "w1-hint", "sg1a"]) allowed(id);
 });
 
 // ---- the sweeps (keep these last: they read every fragment built above) -------------------------------------------------------------

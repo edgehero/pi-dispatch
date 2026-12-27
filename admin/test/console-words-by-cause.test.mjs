@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadPageData, renderPage, snapshotFailureOf } from "../src/console/pages.mjs";
-import { DEPLOYMENT_UNREAD_WORDS, SNAPSHOT_MISSING, UNREAD_FAULT_TEXT, noChangeText, unreadCauseOf, unreadText } from "../src/console/panels/common.mjs";
+import { DEPLOYMENT_UNREAD_WORDS, UNREAD_FAULT_TEXT, noChangeText, unreadCauseOf, unreadText } from "../src/console/panels/common.mjs";
 import { OVERVIEW_UNREAD_HEADLINE, OVERVIEW_UNREAD_TEXT } from "../src/console/panels/overview.mjs";
-import { FILES_ONLY_TEXT } from "../src/console/panels/config-ui.mjs";
+import { filesOnlyText } from "../src/console/panels/config-ui.mjs";
 import { SECRETS_FILES_ONLY_TEXT } from "../src/console/panels/secrets.mjs";
 import { RUNS_TRIGGER_ROW_ONLY, runsTableModel } from "../src/console/panels/runs.mjs";
 import { parseRunFilter, runMatches, triggerFilterValueOf, triggerIdentityOf } from "../src/run-filter.mjs";
@@ -67,9 +67,8 @@ test("the five banners say the cause: the silent words byte for byte, an error's
   const view = (snapshotFailure) => ({ data: { snapshot: null, readFailed: true, ...(snapshotFailure ? { snapshotFailure } : {}) } });
   const silent = view(null);
   // Silence: every site's own words, as they were.
-  assert.equal(unreadText(silent, { lead: "The deployment's Valkey could not be read", then: "so this panel has nothing to show", retry: "The next refresh tries again." }), SNAPSHOT_MISSING);
-  assert.equal(SNAPSHOT_MISSING, OVERVIEW_UNREAD_TEXT);
-  assert.equal(unreadText(silent, { then: "so this shows what the file holds and offers no change", retry: "Reload to try again." }), FILES_ONLY_TEXT);
+  assert.equal(unreadText(silent, { lead: "The deployment's Valkey could not be read", then: "so this panel has nothing to show", retry: "The next refresh tries again." }), OVERVIEW_UNREAD_TEXT);
+  assert.equal(filesOnlyText(silent), "Valkey could not be read, so this shows what the file holds and offers no change. Reload to try again.");
   assert.equal(unreadText(silent, { then: "so this shows what the settings overlay, the triggers file and the .env declare, and offers no change", retry: "Reload to try again." }), SECRETS_FILES_ONLY_TEXT);
   assert.equal(unreadText(silent, { prefix: "Not known: ", then: "so no next fire can be shown" }), "Not known: Valkey could not be read, so no next fire can be shown.");
   // An error of a lasting class: its code, its class and its remedy, and no "try again".

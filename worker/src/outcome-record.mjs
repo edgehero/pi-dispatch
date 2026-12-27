@@ -19,7 +19,7 @@ export const OUTCOME_KINDS = Object.freeze(["github", "forgejo"]);
  * The purposes no outcome is kept for: a job on no one's change, and a review, which judges one another run made (its cost still
  * counts toward the pull request it reviewed). The work record's own list and the review, held equal by a test.
  */
-export const OUTCOME_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "model-pool-check", "dispatcher-decision", "answer-draft", "council", "task-draft", "merge-review"]);
+export const OUTCOME_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "model-pool-check", "dispatcher-decision", "answer-draft", "council", "task-draft", "fix-draft", "merge-review"]);
 export const OUTCOME_BRANCHES = Object.freeze(["issue", "schedule", "pull-request"]);
 export const OUTCOME_CHANGES = Object.freeze(["none", "pushed", "unknown"]);
 export const OUTCOME_CHECK_STATES = Object.freeze(["passed", "failed", "pending", "none", "unreadable"]);

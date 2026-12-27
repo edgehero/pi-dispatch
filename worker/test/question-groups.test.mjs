@@ -4,7 +4,6 @@ import { validateZeroTouchConfig, privateQuestionExcerpt, makeQuestionGroupStore
 import { parseTriggersDocument, triggersFileVersionFor } from "../src/triggers.mjs";
 import { makeQuestionGroupRuntime, questionGroupConfigDigest, prepareQuestionGrouping } from "../src/question-group-runtime.mjs";
 import { enqueueQuestionGroupJob } from "../src/queue.mjs";
-import { compareZeroTouchFixes } from "../src/zero-touch-fixes.mjs";
 const nowMs = 1900000000000;
 const config = { capture: true, model: "test/classifier", maxCostUsd: "0.05", confidence: 0.9, names: {} };
 const scopeId = "a".repeat(64), digest = "b".repeat(64), groupId = "c".repeat(32);
@@ -106,18 +105,6 @@ test("collector imports only a closed slot and cannot retry paid work when impor
 	const bad = runtimeFixture({ fs: { lstatSync: () => ({ isFile: () => true, size: 50 }), readFileSync: () => JSON.stringify({ version: 1, slot: "g0", confidence: 0.95, name: "PRIVATE QUESTION" }) } });
 	assert.equal((await bad.runtime.collect({ job: (await bad.runtime.resolve(bad.data, "job")).data, prepared: { outboxDir: "/outbox" }, completed: true })).status, "failed");
 	assert.ok(!bad.calls.some(row => row[0] === "assign"));
-});
-test("fix recurrence counts untouched refusals and unanswered groups over equal spans, with exposure", () => {
-	const at = nowMs - 2 * 86400000;
-	const fix = { id: groupId, kind: "config", at, runId: "source", scopeId, project: null, groupId: null, reason: "secret-unresolved", triggerIndex: 0 };
-	const record = (ended, reason) => ({ touchScopeId: scopeId, endedAt: new Date(ended).toISOString(), reason });
-	const records = [record(at - 86400000, "secret-unresolved"), record(at + 86400000, "secret-unresolved"), record(at + 3600000, null)];
-	const comparison = compareZeroTouchFixes({ fixes: [fix], records, coverageFromMs: nowMs - 30 * 86400000, nowMs, windowDays: 30 })[0];
-	assert.equal(comparison.spanMs, 2 * 86400000);
-	assert.equal(comparison.beforeCount, 1); assert.equal(comparison.afterCount, 1); assert.equal(comparison.subsequentRuns, 2); assert.equal(comparison.status, "unchanged");
-	const questionFix = { ...fix, groupId, reason: null };
-	assert.equal(compareZeroTouchFixes({ fixes: [questionFix], records, assignments: [{ scopeId, groupId, at: at + 1000 }], coverageFromMs: at - 10000, nowMs, windowDays: 30 })[0].afterCount, 1, "an unanswered recurrence still counts");
-	assert.equal(compareZeroTouchFixes({ fixes: [fix], records: [], coverageFromMs: nowMs - 30 * 86400000, nowMs, windowDays: 30 })[0].status, "observing");
 });
 test("classifier type, a priced api, known context bound and configured cap are free pickup refusals", async () => {
 	// pi 1.6.1's pi-decision (Radius) and an overlay's own api are refused before any reservation: the runner's bound does

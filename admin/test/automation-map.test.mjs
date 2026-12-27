@@ -4,7 +4,7 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { hrefOf, newAddressOf, OLD_ADDRESSES } from "../src/console/addresses.mjs";
 import { SECTIONS } from "../src/console/sections.mjs";
 import { loadPageData, pageQueryString, PAGES, parsePageQuery } from "../src/console/pages.mjs";
-import { normalizeModel } from "../src/graph-html.mjs";
+import { normalizeModel } from "../src/graph-slice.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { cronShort, listPanel, mapPanel, mapSceneOf, notPanel, paidText, selectedPanel, startsOn, viewerPanel } from "../src/console/panels/automation-map.mjs";
 import { MAP_DRAW, MAP_TRIGGERS, drawMap, mapModel, riskModel } from "./helpers/automation-map-goldens.mjs";

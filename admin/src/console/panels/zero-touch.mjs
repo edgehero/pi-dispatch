@@ -10,11 +10,16 @@
  * A page with nothing to count (tracking not started, a report that could not be read, touches that wait to be settled) draws
  * the numbers panel alone, which says why once and offers the settle; the other panels are then empty (`zeroTouchLayout`).
  *
- * WHAT IS NOT BUILT: a sentence pi drafts, the room left for it, its replay on kept runs, and a verdict by how often each run
- * asks are #1314's. A tile names it; no number stands in for one.
+ * THE DRAFT (issue #1314) is a sentence pi wrote for a group, after a person's paid press. It is drawn as text, it fills the Add to
+ * instructions field, and nothing but that action's own Confirm writes it. A group shows where its draft stands and, where it cannot be
+ * used, why; one that is over is bought again only by another press.
  */
+import { TRIAL_STOP_WORDS, trialText } from "../../fix-trial-view.mjs";
+import { FIX_DRAFT_RUN_MS, FIX_DRAFT_WAIT_MS } from "@edgehero/pi-dispatch/fix-draft";
+import { FIX_VERDICT_RUNS } from "@edgehero/pi-dispatch/zero-touch-fixes";
+import { FIX_DRAFT_NOT } from "../../fix-draft-view.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
-import { plural } from "./common.mjs";
+import { moneyHtml, plural } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -43,9 +48,11 @@ export const ZERO_TOUCH_WORDS = Object.freeze({
   rules: "What counts as a touch",
   notATouch: "Not a touch: a merge (always a person's), reading a run, opening a sandbox, or a start by a label or a schedule.",
   counting: "The rate counts workload runs with a retained record that ended in the covered interval. Each run counts once. Bars assign it to its first successful human intervention; later interventions remain in history. Jobs stopped before starting are separate. Reads, sandbox opens, automatic starts and internal grouping jobs do not enter the touch count.",
-  later: "Waits for #1314",
-  asksLater: "pi drafts the sentence, says how much room is left for it, and tries it on kept runs before you add it.",
-  fixedLater: "Each fix is judged by how often a run still asks, not by a count, and says so when nothing can be said yet.",
+  tryOn: "Try on kept runs",
+  tryHost: "Run it on the machine that kept the runs, while no job is running.",
+  tryNote: "It replays up to five of them with this sentence added, under the one cap in the command, and changes nothing. Reload the page when it is done.",
+  draftFoot: "A draft and a replay are paid runs, and neither counts as a run or as a touch here.",
+  settings: "Questions and drafts",
 });
 
 /** The six causes: `fix` is what lowers it, `to` where that is (`anchor` on this page, an operator's where `operator`). */
@@ -282,10 +289,51 @@ function nameForm(g, index) {
   const key = `zt-name-${index}`;
   return fold(g.name ? "Rename this group" : "Name this group", null, guardedForm("zero-touch-name", { hidden: [["groupId", g.id]], fields: ui.field({ label: "Group name", id: key, control: ui.input({ id: key, name: "name", value: g.name, required: true }), hint: "Write your own name, up to 120 characters. Question text is read only on its run page." }), label: "Preview name" }));
 }
-function instructionForm(g, index) {
+/** The Add to instructions form: empty for a sentence a person writes, or with pi's in it, which they read and change first. */
+function instructionForm(g, index, { draft = null } = {}) {
   if (!g.runIds[0] || g.triggerIndex === null) return line("Add to instructions is unavailable: a retained run and a current non-cron trigger are required.");
-  const key = `zt-sentence-${index}`;
-  return fold("Add to instructions", `trigger ${g.triggerIndex + 1}`, guardedForm("zero-touch-instruction", { hidden: [["runId", g.runIds[0]], ["groupId", g.id], ["index", g.triggerIndex, "int"]], fields: ui.field({ label: "Sentence to add", id: key, control: ui.textarea({ id: key, name: "sentence", required: true, rows: 3, maxlength: 2000 }), hint: "The preview shows the exact change to triggers.json, then Confirm. The trigger's own instructions count toward the 2,000 characters." }), label: `Preview trigger ${g.triggerIndex + 1}`, kind: ["sm", "primary"] }));
+  const key = `zt-${draft === null ? "sentence" : "draft"}-${index}`;
+  const hidden = [["runId", g.runIds[0]], ["groupId", g.id], ["index", g.triggerIndex, "int"], ...(draft === null ? [] : [["draft", draft.id]])];
+  const said = draft === null ? null : html`Drafted by run ${link(draft.jobId)}. `;
+  return fold(draft !== null ? "Edit first" : g.draft?.state === "drafted" && g.draft.unusable === null ? "Write your own" : "Add to instructions", `trigger ${g.triggerIndex + 1}`, guardedForm("zero-touch-instruction", { hidden, fields: ui.field({ label: "Sentence to add", id: key, control: ui.textarea({ id: key, name: "sentence", value: draft?.sentence ?? "", required: true, rows: 3, maxlength: 2000 }), hint: html`${said}The preview shows the exact change to triggers.json, then Confirm.${g.room === null ? " The trigger's own instructions count toward the 2,000 characters." : ` ${roomText(g.room)} are left.`}` }), label: `Preview trigger ${g.triggerIndex + 1}`, kind: ["sm", "primary"] }));
+}
+const roomText = (room) => `${Math.max(0, room).toLocaleString("en-US")} of 2,000 characters`;
+
+/** Why a draft came to nothing, `[title, text]`, by the closed words of `FIX_DRAFT_WHY`. */
+const draftFailed = (d) => ({
+  cap: ["The cap had no room for a draft", "The questions are too long for it on this model. Give drafts a higher cap or another model under Questions and drafts."],
+  bound: ["The draft was stopped", "Its model was billed more for the call than the most it was weighed at, so nothing of it is shown."],
+  budget: ["No room for a draft now", "A limit of the deployment, of the project or of the repository is reached."],
+  model: ["pi could not use the model", `It may not be used on ${d.host ?? "its machine"}, or did not let it in. Look at Connections.`],
+  image: ["That machine's job image is too old", `The image on ${d.host ?? "the machine that took it"} is from before drafted fixes. Rebuild it.`],
+  changed: ["Not drafted", "The trigger or the draft's model changed after you confirmed."],
+  off: ["Not drafted", "Drafting was turned off after you confirmed, here or for the project."],
+  gone: ["Not drafted", "None of the group's questions is kept any more."],
+  "no-draft": ["pi came back without a draft", "What it handed in is empty, too long for the room there is, or does not read as a sentence, so none of it is shown."],
+  stopped: ["The draft was stopped", d.costMicros === 0 ? "Its container never started." : "It ended before it was done."],
+}[d.why] ?? ["The draft failed", "It ended before it was done."]);
+const draftCost = (d) => (d.costMicros === 0 ? "Nothing was spent." : d.costMicros === null ? html`Its whole cap, ${moneyHtml(d.capMicros ?? 0)}, counts as spent.` : html`It cost ${moneyHtml(d.costMicros)}.`);
+
+/** The command that tries a sentence on the trigger's kept runs, folded: a person runs it, on the machine that kept them. */
+const trialFold = ({ trialArgv: argv, trialStop }) => (argv === null ? (trialStop === null ? null : line(TRIAL_STOP_WORDS[trialStop])) : fold(ZERO_TOUCH_WORDS.tryOn, null, html`${trialStop === null ? null : line(TRIAL_STOP_WORDS[trialStop])}${ui.cmd(argv, { host: ZERO_TOUCH_WORDS.tryHost })}${line(ZERO_TOUCH_WORDS.tryNote)}`));
+
+/** Where a group's fix by pi stands, and the one thing to do next: `{ body, over }`, `over` where Draft a fix is offered again. */
+function draftPart(g, index, view) {
+  const d = g.draft;
+  const ask = (label, again = null) => (!acts(view) ? null : g.draftNot !== null ? line(FIX_DRAFT_NOT[g.draftNot]) : guardedForm("zero-touch-draft", { hidden: [["groupId", g.id], ...(again === null ? [] : [["again", again]])], label, kind: ["sm", "paid"] }));
+  if (d === null) return ask("Draft a fix");
+  const said = (title, text, { fix = false, again = null, acts: more = null } = {}) => html`<article class="${fix ? "stt stt--fix" : "stt"}">${ui.mark(fix ? "fix" : undefined)}<div><b>${title}</b><p>${text}</p>${again === null ? null : ask(again, d.id)}${more}</div></article>`;
+  const stop = acts(view) ? guardedForm("zero-touch-draft-stop", { hidden: [["draft", d.id]], label: "Stop the draft", kind: ["sm", "ghost"] }) : null;
+  if (d.state === "pending") return said("Waiting for a machine", `One takes it within ${FIX_DRAFT_WAIT_MS / 60_000} minutes, or nothing is spent.`, { acts: stop });
+  if (d.state === "running") return said("pi is drafting a fix", html`Run ${link(d.jobId)}, up to ${moneyHtml(d.capMicros ?? 0)}. It has ${FIX_DRAFT_RUN_MS / 60_000} minutes at most.`, { acts: stop });
+  if (d.state === "stopped") return said("You stopped the draft", "It had not begun, so nothing was spent.", { again: "Draft a fix" });
+  if (d.state === "expired") return said("No machine took it", "Nothing was spent. Look at Fleet, then ask again.", { fix: true, again: "Draft a fix" });
+  if (d.state === "lost") return said("Not known how the draft ended", html`${d.host ?? "Its machine"} took run ${link(d.jobId)} and said nothing more. Its whole cap, ${moneyHtml(d.capMicros ?? 0)}, counts as spent, and nothing asks again by itself.`, { fix: true, again: "Draft again" });
+  if (d.state === "failed") return said(draftFailed(d)[0], html`${draftFailed(d)[1]} ${draftCost(d)}`, { fix: true, again: "Draft again" });
+  if (d.unusable !== null) return said("This draft is not usable", html`${d.unusable === "changed" ? "The trigger changed after pi drafted it, so its sentence may not fit any more." : "The instructions have no room for its sentence any more."} Run ${link(d.jobId)}. ${draftCost(d)} Nothing asks again by itself.`, { fix: true, again: "Draft again" });
+  const add = acts(view) && g.runIds[0] ? html`<div class="tk__acts">${guardedForm("zero-touch-instruction", { hidden: [["runId", g.runIds[0]], ["groupId", g.id], ["index", g.triggerIndex, "int"], ["draft", d.id], ["sentence", d.sentence]], label: "Add to instructions", kind: ["sm", "primary"] })}</div>${instructionForm(g, index, { draft: d })}` : null;
+  const from = `${plural(d.addresses, "question")} of the ${d.read} it read${d.skill ? "" : ", without the skill, which no kept run here still had"}`;
+  return html`<h4 class="wf-h4">Drafted by run ${link(d.jobId)}, for trigger ${g.triggerIndex + 1}'s instructions</h4><pre class="sk-yaml" aria-label="Drafted sentence"><code>${d.sentence}</code></pre>${d.because === null ? null : line(html`<b>Why:</b> ${d.because}`)}<dl class="wf-props"><div><dt>Room left</dt><dd>${g.room === null ? "not known" : roomText(g.room)}</dd></div>${g.trial === null ? null : html`<div><dt>Tried on</dt><dd>${trialText(g.trial)}</dd></div>`}<div><dt>Made from</dt><dd>${from}</dd></div></dl>${add}${acts(view) ? trialFold(g) : null}${line(html`The draft was a paid job. ${draftCost(d)}`)}`;
 }
 
 /** Whether a fixed group's fix was observed over whole spans with runs after it and no question since. */
@@ -296,7 +344,27 @@ function groupRow(m, g, index, view) {
   const state = fixed ? ui.badge("ok", "Fixed") : ui.badge("parked", `${plural(g.count, "run")}${g.status === "unassigned" ? ", unassigned" : ""}`);
   const asked = g.runIds.length > 0 ? line(html`Asked in ${g.runIds.slice(0, 8).map((id, at) => html`${at ? ", " : ""}${link(id)}`)}${g.count > Math.min(8, g.runIds.length) ? ` and ${g.count - Math.min(8, g.runIds.length)} more` : null}.`) : null;
   const done = fixed ? line(html`${g.fixedAt === null ? "Fixed" : `Fixed ${date(g.fixedAt)} UTC`}${noneSince(m, g) ? ", none since" : ""}. <a class="link" href="#p-wzt-fixed">See the fix</a>`) : null;
-  return html`<li><div class="wzt-q__h"><span><b>${g.name ?? `${g.count} similar questions, not named yet`}</b><small>${g.repo ?? g.project ?? "Repository not known"}</small></span>${state}</div>${asked}${done}${acts(view) ? html`${fixed ? null : instructionForm(g, index)}${nameForm(g, index)}` : null}</li>`;
+  return html`<li><div class="wzt-q__h"><span><b>${g.name ?? `${g.count} similar questions, not named yet`}</b><small>${g.repo ?? g.project ?? "Repository not known"}</small></span>${state}</div>${asked}${done}${fixed || g.status === "unassigned" ? null : draftPart(g, index, view)}${acts(view) ? html`${fixed ? null : instructionForm(g, index)}${nameForm(g, index)}` : null}</li>`;
+}
+
+/** What is kept of the questions runs ask, and what groups and drafts from them (issue #1314): the `zeroTouch` section as a form. */
+function settingsForm(m, view) {
+  const g = m.grouping;
+  if (!acts(view) || g.settings === undefined || ["configuration-unavailable"].includes(g.state)) return null;
+  const c = g.settings ?? { capture: false, model: "", maxCostUsd: "0.05", confidence: 0.9, keys: [], secretsProfile: null, drafts: true, draftModel: "role:strong", draftMaxCostUsd: "0.20" };
+  const onOff = (id, name, on) => ui.select({ id, name, value: on ? "on" : "off", options: [{ value: "on", label: "On" }, { value: "off", label: "Off" }] });
+  const text = (label, name, value, hint = null, more = {}) => ui.field({ label, id: `zt-set-${name.toLowerCase()}`, control: ui.input({ id: `zt-set-${name.toLowerCase()}`, name, value, code: true, spellcheck: false, ...more }), hint });
+  const sub = !c.capture ? "off" : `on, grouping at most $${c.maxCostUsd} each, drafts ${c.drafts ? `at most $${c.draftMaxCostUsd}` : "off"}`;
+  const fields = html`${ui.field({ label: "Keep the questions runs ask", id: "zt-set-capture", control: onOff("zt-set-capture", "capture", c.capture), hint: "Private, with secrets taken out, for at most 90 days. Off, nothing new is kept, grouped or drafted." })}
+    ${text("Model that groups them", "model", c.model, "A decision model, as provider/model. It picks a group and writes no text.", { required: true, placeholder: "provider/model" })}
+    ${text("Most one grouping may cost, in dollars", "maxCostUsd", c.maxCostUsd, null, { required: true })}
+    ${text("How sure it must be", "confidence", String(c.confidence), "Above 0.5, at most 1. Below it a question stays in no group.", { required: true })}
+    ${ui.field({ label: "Let pi draft fixes", id: "zt-set-drafts", control: onOff("zt-set-drafts", "drafts", c.drafts), hint: "Each draft is a paid run you confirm. A project can opt out in its Settings." })}
+    ${text("Model that drafts", "draftModel", c.draftModel, "provider/model, or a role such as role:strong.", { required: true })}
+    ${text("Most one draft may cost, in dollars", "draftMaxCostUsd", c.drafts ? c.draftMaxCostUsd : "0.20", "At most 1.00.", { required: true })}
+    ${ui.field({ label: "Its own provider keys", id: "zt-set-secrets", control: ui.textarea({ id: "zt-set-secrets", name: "secrets", type: "json", rows: 2, placeholder: '{"ANTHROPIC_API_KEY": "a reference your resolver reads"}' }), hint: `${c.keys.length === 0 ? "None: grouping uses this deployment's keys." : `Now ${c.keys.join(", ")}. What they point at is not shown.`} Leave it empty to keep that, or write the whole map as JSON. {} takes them out.` })}
+    ${text("Secret profile that reads them", "secretsProfile", c.secretsProfile ?? "", "Only with keys of its own. Empty is the profile named default.")}`;
+  return fold(ZERO_TOUCH_WORDS.settings, sub, guardedForm("zero-touch-settings", { fields, label: "Preview the change", kind: ["sm", "primary"] }), "zt-settings");
 }
 
 export function zeroTouchAsks(view) {
@@ -316,25 +384,30 @@ export function zeroTouchAsks(view) {
   const ungrouped = sources.length === 0 ? null : fold(`${plural(sources.length, "question")} in no group yet`, null, html`<ul class="wzt-src">${sources.slice(0, 20).map((x) => html`<li data-group-status="${x.status}">${link(x.runId)}<span>${ZERO_TOUCH_SOURCE_WORDS[x.status]}</span>${acts(view) && ["unassigned", "stale", "refused", "failed"].includes(x.status) ? guardedForm("zero-touch-group", { hidden: [["runId", x.runId]], label: "Preview grouping job", kind: ["sm", "paid"] }) : null}</li>`)}</ul>${sources.length > 20 ? line(`And ${sources.length - 20} more.`) : null}${line("A small paid job groups a question by its meaning. You name each group.")}`);
   const pending = g.enabled
     ? `${plural(g.pending, "grouping job")} pending; ${plural(g.unassigned, "question")} unassigned. Expired or unavailable context stays ungrouped.`
-    : "Private capture and a capped classifier must be enabled in the reviewed zeroTouch configuration before questions can be grouped.";
+    : `No question is kept, so none is grouped or drafted from. Turn it on under ${ZERO_TOUCH_WORDS.settings}.`;
   return wfCard({
     title: ZERO_TOUCH_WORDS.asks,
     sub: "operators only",
-    body: html`${g.partial || g.state === "partial" ? status("Question grouping is partial. Missing or unclassified sources are not evidence that a question stopped recurring.") : null}${unread ? status(unreadText) : null}${list}${ungrouped}${line(ZERO_TOUCH_WORDS.asksNote)}${line(pending)}${tile(ZERO_TOUCH_WORDS.later, ZERO_TOUCH_WORDS.asksLater)}`,
+    body: html`${g.partial || g.state === "partial" ? status("Question grouping is partial. Missing or unclassified sources are not evidence that a question stopped recurring.") : null}${unread ? status(unreadText) : null}${list}${ungrouped}${g.draftsUnread ? status("Whether pi drafted a fix for one of these could not be read. Reload to try again.") : null}${line(ZERO_TOUCH_WORDS.asksNote)}${line(ZERO_TOUCH_WORDS.draftFoot)}${line(pending)}${settingsForm(m, view)}`,
   });
 }
 
 // ---- Fixes and how they do -------------------------------------------------------------------------------------------------
 
-/** A fix's word, its tone, and the sentence behind it: helping only over whole, equal spans with runs after it. */
+/** How often it was asked in a span: `5 of 22 runs`, or that no run of the automation is known from then. */
+const often = (count, runs) => (count === null || runs === null ? "not known" : runs === 0 ? "no run" : `${count} of ${plural(runs, "run")}`);
+/** A fix's word (`fixVerdictOf`, by rate), its tone, and the sentence behind it. */
 function verdict(f) {
-  if (f.undoneAt !== null) return { status: "idle", word: "Undone", bar: "idle", text: `Reverted ${date(f.undoneAt)} UTC: this observation does not establish current effectiveness.` };
-  if (f.partial) return { status: "idle", icon: "clock", word: "Observing", bar: "idle", text: "Partial observation: effectiveness is not established." };
-  if (f.subsequentRuns === 0) return { status: "idle", icon: "clock", word: "Observing", bar: "idle", text: "No subsequent runs yet: effectiveness is not established." };
-  if (f.status === "improved") return { status: "ok", word: "Helping", bar: "ok", text: "Fewer occurrences over equal observed spans." };
-  if (f.status === "worse") return { status: "failed", word: "Asked more", bar: "failed", text: "More occurrences over equal observed spans." };
-  if (f.status === "unchanged") return { status: "attention", word: "No change", bar: "attention", text: "The same number of occurrences over equal observed spans." };
-  return { status: "idle", icon: "clock", word: "Observing", bar: "idle", text: "Still observing the targeted cause." };
+  const rates = `It was asked in ${often(f.afterCount, f.subsequentRuns)}, against ${often(f.beforeCount, f.beforeRuns)} before.`;
+  const said = f.undoneAt !== null ? "undone" : f.status;
+  return {
+    undone: { status: "idle", word: "Undone", bar: "idle", text: `Taken out ${date(f.undoneAt)} UTC, so nothing more is said of it.` },
+    helping: { status: "ok", word: "Helping", bar: "ok", text: `${rates} That is at most half as often.` },
+    worse: { status: "failed", word: "Worse", bar: "failed", text: `${rates} That is more often, so the fix does not help.` },
+    "no-change": { status: "attention", word: "No change", bar: "attention", text: `${rates} That is not half as often, and not more.` },
+    unknown: { status: "idle", icon: "clock", word: "Unknown", bar: "idle", text: "A part of the days before or after it is not covered, so its counts are not compared." },
+    observing: { status: "idle", icon: "clock", word: "Observing", bar: "idle", text: f.subsequentRuns < FIX_VERDICT_RUNS ? `${f.subsequentRuns} of ${FIX_VERDICT_RUNS} runs so far. Nothing is said of it before that.` : "It was asked in no run before it or after it, so there is nothing to compare yet." },
+  }[said];
 }
 function beforeAfter(label, value, max, tone = "attention") {
   return html`<p class="wzt-ba"><span>${label}</span><svg class="${`pbar tone-${tone}`}" height="8" role="img" aria-label="${`${label}: ${value === null ? "not known" : value}`}"><rect class="pbar__bed" width="100%" height="8" rx="4"/>${value ? html`<rect class="pbar__fill" width="${`${ui.svgNum((value / max) * 100, 0, 100)}%`}" height="8" rx="4"/>` : null}</svg><b>${value ?? "?"}</b></p>`;
@@ -345,9 +418,13 @@ function fixRow(m, f, view) {
   // A group's name is an operator's (the projection holds none for a viewer), so a viewer reads what kind of fix it was.
   const group = f.groupId === null ? null : m.groups.find((g) => g.id === f.groupId) ?? null;
   const what = f.reason ? `${f.reason} refusals` : group?.name ?? "A question runs kept asking";
-  const how = f.kind === "instructions" ? `Trigger ${f.triggerIndex === null ? "not known" : f.triggerIndex + 1}'s instructions gained a sentence` : "Configuration changed to address a refusal";
-  const undo = acts(view) && f.kind === "instructions" && f.undoneAt === null ? guardedForm("zero-touch-undo", { hidden: [["fixId", f.id]], label: "Preview removing the sentence", kind: ["sm"] }) : null;
-  return html`<li><div class="wzt-q__h"><span><b>${what}</b><small>${how}, ${date(f.at)} UTC. The same ${span(f.spanMs)} before and after; ${plural(f.subsequentRuns, "run")} since.</small></span>${ui.badge(v.status, v.word, v.icon ? { icon: v.icon } : {})}</div>${beforeAfter("Before", f.beforeCount, max)}${beforeAfter("After", f.afterCount, max, v.bar)}${line(v.text)}${undo}</li>`;
+  const where = f.triggerIndex === null ? "Trigger not known" : `Trigger ${f.triggerIndex + 1}`;
+  const how = f.kind === "instructions" ? `${where}'s instructions gained a sentence` : "Configuration changed to address a refusal";
+  const drafted = f.draftRun === null ? null : html` Drafted by run ${link(f.draftRun)}.`;
+  // Offered where the fix does not help (issue #1314). It can be taken back at any time, from a fold where there is no reason to.
+  const undo = acts(view) && f.kind === "instructions" && f.undoneAt === null ? guardedForm("zero-touch-undo", { hidden: [["fixId", f.id], ["days", m.windowDays, "int"]], label: "Undo", kind: ["sm"] }) : null;
+  const offered = undo === null ? null : ["worse", "no-change"].includes(f.status) ? html`<div class="tk__acts">${undo}</div>` : fold("Undo this fix", null, undo);
+  return html`<li><div class="wzt-q__h"><span><b>${what}</b><small>${how}, ${date(f.at)} UTC. The same ${span(f.spanMs)} before and after.${drafted}</small></span>${ui.badge(v.status, v.word, v.icon ? { icon: v.icon } : {})}</div>${beforeAfter("Before", f.beforeCount, max)}${beforeAfter("After", f.afterCount, max, v.bar)}${line(v.text)}${offered}</li>`;
 }
 
 export function zeroTouchFixed(view) {
@@ -370,7 +447,7 @@ export function zeroTouchFixed(view) {
     : null;
   const incomplete = !m.fixesPartial ? null : waitingFixes || open ? html`${waitingFixes}${open}` : status("Fix history is incomplete. Reload to retry; missing changes are not evidence that no fix was made.");
   const list = m.fixes.length > 0 ? html`<ol class="wzt-fx">${m.fixes.map((f) => fixRow(m, f, view))}</ol>` : m.fixesPartial ? null : html`<p class="wf-say">${view.role === "agent" ? `Which fixes were made and how they do is ${LEFT_OUT_TEXT}.` : ZERO_TOUCH_WORDS.noFixes}</p>`;
-  return wfCard({ title: ZERO_TOUCH_WORDS.fixed, sub: m.fixes.length > 0 ? String(m.fixes.length) : null, body: html`${incomplete}${list}${tile(ZERO_TOUCH_WORDS.later, ZERO_TOUCH_WORDS.fixedLater)}` });
+  return wfCard({ title: ZERO_TOUCH_WORDS.fixed, sub: m.fixes.length > 0 ? String(m.fixes.length) : null, body: html`${incomplete}${list}` });
 }
 
 export const ZERO_TOUCH_PANELS = Object.freeze([["p-wzt-numbers", zeroTouchNumbers], ["p-wzt-asks", zeroTouchAsks], ["p-wzt-projects", zeroTouchProjects], ["p-wzt-fixed", zeroTouchFixed], ["p-wzt-rules", zeroTouchRules]]);

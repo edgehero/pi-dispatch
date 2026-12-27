@@ -339,7 +339,7 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
     };
     const picked = job => PICK_FIELDS.map(key => job[key] ?? null);
     const judge = async (data, eligible = { hosts: [], whole: false }) => {
-      if (data?.kind === "zero-touch-grouping" || data?.questionGrouping) return { unknown: true };
+      if (data?.kind === "zero-touch-grouping" || data?.questionGrouping || data?.fixDraft) return { unknown: true };
       // Refused on its own model fields before the role step (`pickupModelPrecheck`, the worker's first check), whatever
       // the map says: not this edit's.
       if (pickupModelPrecheck(data).refused) return {};

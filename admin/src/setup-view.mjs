@@ -39,6 +39,22 @@ export function unsafeEntryText(loose, deployment) {
   return `The worker entry is not one only this account can change: ${looseSetupAdvice({ path: loose.path, mode: loose.mode }, deployment, { then: "restart the console, which checks the entry when it starts" })}`;
 }
 
+/** Issue #1365: how a service this deployment can install stands, in Setup's table. */
+export const SETUP_SERVICE_STATES = Object.freeze({ running: "running", stopped: "installed, not running", "not-installed": "not installed", refused: "cannot be changed from here" });
+function servicesOf(raw, role) {
+  if (raw === null || typeof raw !== "object") return null;
+  const one = (v) => {
+    if (!Object.hasOwn(SETUP_SERVICE_STATES, v?.state ?? "")) return null;
+    return { state: v.state, reason: v.state === "refused" && role === "operator" && Object.hasOwn(SETUP_REASON_TEXT, v.reason ?? "") ? v.reason : null };
+  };
+  return { worker: one(raw.worker), receiver: one(raw.receiver) };
+}
+/** What Setup says of this console itself: its version, whether a service manager runs it, and whether it may set its machine up. */
+function consoleOf(raw) {
+  if (raw === null || typeof raw !== "object" || typeof raw.managed !== "boolean") return null;
+  return { version: typeof raw.version === "string" && /^[0-9A-Za-z.+-]{1,64}$/.test(raw.version) ? raw.version : null, managed: raw.managed };
+}
+
 /** Rebuild known fields, rather than trusting an executor result or copying its diagnostics into a page. */
 export function setupFacts(raw, { role = "viewer" } = {}) {
   const enabled = raw?.enabled === true;
@@ -57,6 +73,7 @@ export function setupFacts(raw, { role = "viewer" } = {}) {
     allowlistCount: Number.isSafeInteger(raw?.allowlistCount) && raw.allowlistCount >= 0 ? raw.allowlistCount : null,
     progress, providerKeys: providerInventoryView(raw?.providerKeys),
     githubApp: githubAppFacts(raw?.githubApp, { role }),
+    services: role === "agent" ? null : servicesOf(raw?.services, role), console: role === "agent" ? null : consoleOf(raw?.console),
   };
 }
 

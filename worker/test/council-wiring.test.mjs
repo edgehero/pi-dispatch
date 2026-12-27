@@ -194,7 +194,7 @@ test("the container gets no global extension, nothing forwarded and a read-only 
 	const container = source("run-container.mjs");
 	for (const field of ["allowGlobalExtensions", "workspaceReadOnly"]) assert.ok(container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.council")), field);
 	assert.match(container, /const forwardedNames = forwardedInto\(job, forwardEnv\);/, "the names a container gets are that rule's");
-	for (const job of [{ council: {} }, { answerDraft: {} }, { watch: {} }, { questionGrouping: {} }, { modelPoolCheck: {} }, { dispatcherDecision: {} }, { taskDraft: {} }, { purpose: "merge-review" }]) assert.deepEqual(forwardedInto(job, ["TOOL_KEY"]), [], JSON.stringify(job));
+	for (const job of [{ council: {} }, { answerDraft: {} }, { watch: {} }, { questionGrouping: {} }, { modelPoolCheck: {} }, { dispatcherDecision: {} }, { taskDraft: {} }, { fixDraft: {} }, { purpose: "merge-review" }]) assert.deepEqual(forwardedInto(job, ["TOOL_KEY"]), [], JSON.stringify(job));
 	assert.deepEqual(forwardedInto({ kind: "local" }, ["TOOL_KEY"]), ["TOOL_KEY"], "an ordinary job gets them");
 	assert.match(source("start.mjs"), /job\.modelPoolCheck \|\| job\.council \? \[\] : config\.forwardEnv/, "and its credentials are judged without it");
 	assert.match(source("start.mjs"), /const councilTicker = setInterval\(\(\) => \{ void councilRuntime\.tick\(\); \}, 60_000\);\n\tcouncilTicker\.unref\?\.\(\);/, "the sweep runs every minute and holds no process open");

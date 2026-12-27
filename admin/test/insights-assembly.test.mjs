@@ -7,10 +7,11 @@ import { build } from "esbuild";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { resolvePaths } from "../src/read-model.mjs";
 import { assembleInsights, assembleInsightsView } from "../src/insights-assembly.mjs";
-import * as html from "../src/insights-html.mjs";
-import { buildGraphScene } from "../src/graph-html.mjs";
+import { normAllocation, splitExpectedOtherText, splitHistoryBehindText } from "../src/spend-slices.mjs";
+import { escapeHtml } from "../src/text-fit.mjs";
 import * as ia from "../src/insights-assembly.mjs";
-import { insightsBody } from "../src/console/panels.mjs";
+import { splitStates, splitTop } from "../src/console/panels/spend-split.mjs";
+import { cardText } from "./helpers/card-structure.mjs";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { modelDollarKeyPrefix, scopeDollarKeyPrefix } from "@edgehero/pi-dispatch/scoped-limits";
 
@@ -129,14 +130,11 @@ test("a triggers file that could not be read leaves the spend by trigger not com
   // Back to the file nobody could read, for what follows.
   mkdirSync(paths.triggersPath, { recursive: true });
   assert.ok(rowsOf(without) !== "" && !rowsOf(without).includes("<table"), "no empty table");
-  // The insights page's own words hold for this shape as for a caller that wired no join.
-  const REASON = "not computed (no list of triggers to join its runs to)";
-  assert.ok(html.breakdownHtml(html.normFold(failed.fold), new Map(), []).includes(REASON));
   // Issue #1359: the map's view folds no Spend window, a file it reads or not: its money is the graph's own, of 30 days.
   for (const at of [paths, deployment().paths]) assert.equal(Object.hasOwn(await assembleInsightsView(at, "7d", { view: "flows", role: "operator", nowMs, pricing: PRICING, envFn: () => env, reads: { graph: async () => null } }), "costByTrigger"), false);
 });
 
-test("assembleInsights runs in a process without pi, over a small deployment, and its sections render", async () => {
+test("assembleInsights runs in a process without pi, over a small deployment, and Spend's pages are drawn over it", async () => {
   const { env, paths } = deployment();
   const nowMs = Date.now();
   let envReads = 0;
@@ -151,69 +149,20 @@ test("assembleInsights runs in a process without pi, over a small deployment, an
   assert.deepEqual(payload.allocation, { unset: true }, "no envelope file is named");
   assert.equal(typeof payload.budget.unreachable, "string", "the Valkey read degraded and said so");
   assert.ok(envReads >= 1, "the deployment's environment came from envFn, not this process's");
-  // The console's whole insights body still builds from it, and carries every section as the renderers draw it.
-  const page = String(insightsBody(payload, nowMs));
-  assert.ok(page.includes('id="graph"'));
-  const tips = [];
-  const nf = html.normFold(payload.fold);
-  const scene = buildGraphScene(payload.graph, { now: nowMs });
-  const { minted, html: spendHtml } = html.topologySpend(scene, html.normSpendMap(payload.costByTrigger));
-  const names = html.normProjectNames(payload.projects);
-  const label = html.insightsWindowLabel(payload.window);
-  const sections = {
-    kpis: html.kpisHtml(nf),
-    budget: html.budgetSectionHtml(html.normBudget(payload.budget)),
-    split: html.splitSectionHtml(html.normAllocation(payload.allocation), tips, names, label),
-    sizing: html.sizingSectionHtml(html.normSizing(payload.sizing), tips, scene.nowMs),
-    capacity: html.capacitySectionHtml(html.normCapacity(payload.capacity), tips, scene.nowMs, label),
-    plans: html.planCardsHtml(nf.plans),
-    daily: html.dailyChartHtml(nf.daily, tips) + html.cumulativeHtml(nf.daily, tips),
-    flows: String(html.flowLinesHtml(nf, tips)),
-    breakdown: html.breakdownHtml(nf, minted, tips, names),
-    topology: html.topologySectionHtml(scene, spendHtml),
-    footer: html.footerHtml(nf, label),
-    banners: html.costBannersHtml(payload, nf, html.normBudget(payload.budget), html.normAllocation(payload.allocation)),
-  };
-  for (const [name, out] of Object.entries(sections)) {
-    assert.equal(typeof out, "string", name);
-    assert.ok(page.includes(out.trim().split("\n")[0]), `${name}: the page carries the same markup`);
+  // Every one of Spend's pages is drawn over it.
+  for (const page of ["insights", "insights-breakdown", "insights-budget-split", "insights-capacity"]) {
+    const { status, html } = await renderPage(page, { query: parsePageQuery(page, "").query, session: { name: "ops", role: "operator" }, data: { now: nowMs, env: {}, insights: { ...payload, nowMs } }, readOnly: false });
+    assert.equal(status, 200, page);
+    assert.doesNotMatch(String(html), /NaN|undefined|\[object Object\]/, page);
   }
-  assert.ok(sections.breakdown.includes("tidy"), "the breakdown names the run's flow");
-});
-
-/** What the console's CSP (no inline style, no inline script) refuses, in markup. */
-const INLINE = /\sstyle\s*=\s*["'`$]|<style\b|<script\b|\son[a-z]+\s*=\s*["'`$]/i;
-
-test("the exported section renderers emit no inline style, script or handler (the console's CSP)", () => {
-  // By source, over everything the renderers can emit: both modules minus the stylesheet and the label fitter (which the
-  // console serves as its stylesheet and inside its one script).
-  const cut = (src, start, end) => {
-    const i = src.indexOf(start);
-    assert.ok(i >= 0, start);
-    const j = src.indexOf(end, i + start.length);
-    assert.ok(j >= 0, end);
-    return src.slice(0, i) + src.slice(j + end.length);
-  };
-  let ih = readFileSync(new URL("../src/insights-html.mjs", import.meta.url), "utf8");
-  ih = cut(ih, "export const INSIGHTS_CSS = `", "\n`;");
-  ih = ih.replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, ""); // comments name what is refused
-  let gh = readFileSync(new URL("../src/graph-html.mjs", import.meta.url), "utf8");
-  gh = cut(gh, "export const FIT_JS = `", "\n`;");
-  gh = gh.replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, "");
-  assert.doesNotMatch(ih, INLINE);
-  assert.doesNotMatch(gh, INLINE);
-  // And the topology pane's scale cap, the one inline style the page had, is an attribute the CSP allows.
-  assert.match(ih, /<svg id="graph" class="canvas" width="\$\{/);
 });
 
 // ---- moved from the retired /dispatch insights command (the insights move to the console) ----
-// What that command's suite held about the PAGE (its budget, split and capacity sections, the full-paths opt-in, both
-// windows) is held here on the console's own renderer over `assembleInsights`; what it held about writing a file and
-// opening a browser left with the file.
+// What that command's suite held about the budget, the split and the capacity report is held here over what the assembler
+// returns and the console's own Budget split page; what it held about writing a file and opening a browser left with it.
 
-
-/** The console's insights body for a payload, as a string (the spend screen's `p-insights` panel draws exactly this). */
-const pageOf = (payload, now, opts) => String(insightsBody(payload, now, opts));
+/** The Budget split page's state and first card over a slice, as the console draws them. */
+const splitPage = (allocation, now = 0) => { const v = { role: "operator", query: {}, now, data: { insights: { nowMs: now, allocation } } }; return cardText(`${splitStates(v)} ${splitTop(v)}`); };
 
 const cmdFixtureDir = tempDir("admin-insights-cmd-fixture-");
 const cmdLogsDir = tempDir("admin-insights-cmd-logs-");
@@ -232,40 +181,27 @@ function cannedPaths() {
   };
 }
 
-/** `assembleInsights` then the console's renderer, at one instant, as the spend screen does for one request. */
-async function assembledPage(paths, window, { fullPaths = false, now = 1770000000000 } = {}) {
-  const payload = await assembleInsights(paths, window, { pricing: PRICING, fullPaths, nowMs: now, envFn: () => ({}) });
-  return pageOf(payload, now, { fullPaths });
-}
+/** What `assembleInsights` gives for a deployment, at one instant. */
+const assembled = (paths, window, { fullPaths = false, now = 1770000000000 } = {}) => assembleInsights(paths, window, { pricing: PRICING, fullPaths, nowMs: now, envFn: () => ({}) });
 
-test("full paths are the explicit opt-in that puts run.folder paths into the page (an operator's ?paths=full)", async () => {
+test("full paths are asked for by name: a folder's own path is in the graph's rules only then, and a broken envelope says its file's name alone", async () => {
   const probe = join(cmdFixtureDir, "absent");
-  assert.ok(!(await assembledPage(cannedPaths(), "30d")).includes(probe), "the default page carries no absolute host path");
-  assert.ok((await assembledPage(cannedPaths(), "30d", { fullPaths: true })).includes(probe), "the opted-in page names the configured folder by its full path");
+  const flows = (graph) => JSON.stringify(graph.nodes.map(({ id, folderKey, ...said }) => said));
+  assert.ok(!flows((await assembled(cannedPaths(), "30d")).graph).includes(probe), "what a page may say of a rule carries no absolute path");
+  const envelopeFile = join(cmdFixtureDir, "broken-envelope.json");
+  writeFileSync(envelopeFile, "{ not json");
+  assert.ok(!(await assembled({ ...cannedPaths(), envelopeFile }, "30d")).allocation.problem.includes(cmdFixtureDir));
+  assert.ok((await assembled({ ...cannedPaths(), envelopeFile }, "30d", { fullPaths: true })).allocation.problem.includes(envelopeFile), "asked for, it is the whole path");
 });
 
-test("the page carries both halves: the topology svg and the spend section, windows both stated", async () => {
-  const page = await assembledPage(cannedPaths(), "7d");
-  assert.ok(page.includes('id="graph"'), "the topology pane is in the page");
-  assert.ok(page.includes("spend window: last 7d"), "the requested spend window is stated");
-  assert.ok(page.includes("topology: fixed 30d record window"), "the fixed topology window is stated beside it");
-});
-
-test("the page carries the budget panel: unreachable canned queue stated as a banner, the lever named", async () => {
-  const page = await assembledPage(cannedPaths(), "30d");
-  assert.ok(page.includes("<h2>budget</h2>"), "the budget panel renders even with the canned dead queue");
-  assert.ok(page.includes("budget unreachable:"), "the absence is a banner, not a silent gap");
-  assert.ok(page.includes("adjust: /dispatch set dailyCap"), "the lever is named -- the panel exists to point at it");
-});
-
-test("the budget slice carries the scoped rows from the limits file; a dead queue leaves used as ? not 0", async () => {
+test("the budget slice carries the scoped rows from the limits file; a dead queue leaves used unknown, not 0", async () => {
   const dir = tempDir("admin-insights-sl-");
   const slPath = join(dir, "scoped-limits.json");
   writeFileSync(slPath, JSON.stringify({ version: 1, limits: [{ scope: "acme/web", day: 10, concurrent: 2 }] }));
-  const page = await assembledPage({ ...cannedPaths(), scopedLimitsPath: slPath }, "30d");
-  assert.ok(page.includes("scoped limits (scoped-limits.json)"), "the configured limits reach the page");
-  assert.ok(page.includes("day used ? / cap 10"), "the dead queue leaves used unknown, never an invented zero");
-  assert.ok(page.includes("concurrent ≤2 (config; in-flight not shown)"), "concurrency stays config-only");
+  const { budget } = await assembled({ ...cannedPaths(), scopedLimitsPath: slPath }, "30d");
+  assert.equal(typeof budget.unreachable, "string", "the queue did not answer, and the slice says so");
+  const [row] = budget.scoped;
+  assert.deepEqual([budget.scoped.length, row.scope, row.day.cap, row.day.used ?? null, row.concurrent], [1, "acme/web", 10, null, 2], "the dead queue leaves used unknown, never an invented zero");
 });
 
 test("the budget slice carries a scoped row's dollar windows, so a dollar-only row is not drawn bare (#507)", async () => {
@@ -301,7 +237,7 @@ test("the budget slice carries a scoped row's dollar windows, so a dollar-only r
 
 test("with an envelope set, the split is read through readAllocations, without hosts or reasons, and counted from the records (#507)", async () => {
   // The slice's assembler on its own: the rest of assembleInsights dials the real queue (the budget read), which a unit
-  // test cannot fake, so the page half is the console's insights body over exactly what this returns.
+  // test cannot fake, so the page half is the console's Budget split page over exactly what this returns.
   const { fakeAllocRedis } = await import("./helpers/fake-alloc-redis.mjs");
   const { readEnvelope } = await import("../src/read-model.mjs");
   const dir = tempDir("admin-insights-split-");
@@ -341,10 +277,7 @@ test("with an envelope set, the split is read through readAllocations, without h
   assert.deepEqual(slice.log, [{ at: "2026-10-05T06:00:00.000Z", writer: "portfolio-job", outcome: "applied", reason: null, planId: "3f9a0c1d2e4b5a67" }], "a row cut to its enum fields: no host");
   assert.equal(JSON.stringify(slice).includes("CANARY"), false, "no host and no reason text leave the assembler");
   assert.equal(slice.mismatch, false);
-  const page = pageOf({ allocation: slice, window: "30d" }, 0);
-  assert.ok(page.includes('<span class="wl">envelope</span><span>$100.00 per week · delegation on</span>'), "the envelope the worker's parser read");
-  assert.ok(page.includes('plan 3f9a0c1d2e4b5a67 · written by portfolio-job · applied <time datetime="2026-10-05T06:00:00Z" data-time="exact">2026-10-05 06:00 UTC</time>'));
-  assert.ok(page.includes("plans collected in runs on this host, last 30d: applied 1 · plan-absent 1 · plan-stale 1</div>"));
+  assert.match(splitPage(slice), /Envelope \$100\.00 paid a week, plans allowed/, "the envelope the worker's parser read");
   assert.equal(ia.splitCounts({ unreachable: "EACCES" }), null, "an unread scan counts nothing");
   assert.equal(slice.outsideEdit, null);
 
@@ -424,18 +357,18 @@ test("during an envelope mismatch every total shown is the applied split's, and 
   assert.match(text[0], /^ALLOCATION · week · total \$28\.00 · /);
   assert.ok(text.includes(`made for envelope ${made}, not this host's: governed jobs here refuse as envelope-mismatch.${note}`), text.join("\n"));
   assert.ok(text.includes("  unallocated $1.00 · deployment spent $8.00 of $28.00"), text.join("\n"));
-  const page = pageOf({ allocation: slice, window: "30d" }, 0);
-  assert.ok(page.includes("<span>$28.00 per week · delegation on</span>"), "the envelope row");
-  assert.ok(page.includes(`governed jobs on this host refuse as envelope-mismatch.${note}</span>`), "the page's mismatch line, in render.mjs' words");
-  assert.ok(page.includes("of $28.00</span>"), "the headroom");
-  assert.ok(!page.includes("of $30.00"));
+  const page = splitPage(slice);
+  assert.match(page, /Envelope \$28\.00 paid a week, plans allowed/, "the split's own total, not the file's");
+  assert.ok(page.includes("The split was made for another envelope"), page);
+  assert.ok(!page.includes("$30.00"));
+  assert.equal(normAllocation(slice).fileTotal, 30 * M, "the file's differs, and the slice says it");
   // The same split on a host whose file agrees: no note, and the totals are the same number.
   const agreeing = renderAllocations({ envelope: { ...read.envelope, totalMicros: 28 * M }, digest: read.digest, alloc: { state, log: [], spend: {} } });
   assert.ok(!agreeing.includes("This host's file says"), agreeing);
   assert.ok(agreeing.includes(`made for envelope ${made}, not this host's: governed jobs here refuse as envelope-mismatch\n`), "the line ends where it always did");
 });
 
-test("during an envelope mismatch an entry only the split allocates is listed and marked on the text twin and the insights page, by one rule (#507)", async () => {
+test("during an envelope mismatch an entry only the split allocates is listed and marked on the text twin and listed on the page, by one rule (#507)", async () => {
   const { fakeAllocRedis } = await import("./helpers/fake-alloc-redis.mjs");
   const { allocationRowIds, renderAllocations, SPLIT_ONLY_MARK } = await import("../src/render.mjs");
   const { readEnvelope } = await import("../src/read-model.mjs");
@@ -467,14 +400,16 @@ test("during an envelope mismatch an entry only the split allocates is listed an
   } finally {
     ia._setAllocationSeamsForTests({});
   }
-  const page = pageOf({ allocation: slice, window: "30d" }, 0);
-  assert.ok(page.includes(`$7.00 allocated · ${SPLIT_ONLY_MARK.replace("'", "&#39;")}`), "the page's bar row, in render.mjs' words, escaped");
-  assert.ok(page.includes(`>legacy</text>`), "its label");
-  const agreeingPage = pageOf({ allocation: { ...slice, mismatch: false }, window: "30d" }, 0);
-  assert.ok(!agreeingPage.includes(">legacy</text>"));
+  // The page's rows are render.mjs `allocationRowIds`', restated because the page may not load it.
+  for (const mismatch of [true, false]) {
+    const rows = allocationRowIds(read.envelope.floors, state, mismatch).map((r) => [r.id, r.splitOnly === true]).sort();
+    assert.deepEqual(normAllocation({ ...slice, mismatch }).rows.map((r) => [r.id, r.splitOnly]).sort(), rows, String(mismatch));
+  }
+  assert.match(splitPage(slice), /legacy .*\$7\.00/, "its row and its share");
+  assert.ok(!splitPage({ ...slice, mismatch: false }).includes("legacy"));
 });
 
-test("the outside-edit notice is one rule and one sentence on the panel's text twin, the assembler and the insights page (#507)", async () => {
+test("the outside-edit notice is one rule on the panel's text twin, the assembler and the Budget split page (#507)", async () => {
   const { fakeAllocRedis } = await import("./helpers/fake-alloc-redis.mjs");
   const { outsideEdit, outsideEditText, renderAllocations } = await import("../src/render.mjs");
   const { readEnvelope } = await import("../src/read-model.mjs");
@@ -510,14 +445,14 @@ test("the outside-edit notice is one rule and one sentence on the panel's text t
     assert.equal(rule !== null, want, label);
     assert.deepEqual(slice.outsideEdit, rule, `the assembler applies the rule: ${label}`);
     const text = renderAllocations({ envelope: read.envelope, digest, alloc: { state, log, spend: {} } });
-    const page = pageOf({ allocation: slice, window: "30d" }, 0);
+    const page = splitPage({ ...slice, expectedOther: null, historyBehind: null }); // one thing at a time is said, and those two come first
+    assert.equal(page.includes("The split was changed outside the console"), want, `the page: ${label}`);
     if (want) {
       const words = outsideEditText(rule);
       assert.equal(words, `a host reported envelope e2e2e2e2 at 10-05 13:00, not the one the split was made for (${digest.slice(0, 8)}); a host still on it refuses governed jobs as envelope-mismatch`);
       assert.ok(text.split("\n").includes(words), `the text twin: ${label}`);
-      assert.ok(page.includes(`<span class="state">${words}</span>`), `the page: ${label}`);
     } else {
-      assert.ok(!text.includes("a host reported envelope") && !page.includes("a host reported envelope"), label);
+      assert.ok(!text.includes("a host reported envelope"), label);
     }
   }
 });
@@ -525,7 +460,6 @@ test("the outside-edit notice is one rule and one sentence on the panel's text t
 test("the split slice carries what a budget write whose answer was lost leaves, by render.mjs's two rules, and the page says each in that module's words (#987)", async () => {
   const { fakeAllocRedis } = await import("./helpers/fake-alloc-redis.mjs");
   const { expectedOther, expectedOtherText, historyBehind, historyBehindText } = await import("../src/render.mjs");
-  const { escapeHtml } = await import("../src/graph-html.mjs");
   const { readEnvelope } = await import("../src/read-model.mjs");
   const dir = tempDir("admin-insights-lost-write-");
   const files = { envelope: join(dir, "envelope.json"), projects: join(dir, "projects.json"), settings: join(dir, "settings.json") };
@@ -560,11 +494,12 @@ test("the split slice carries what a budget write whose answer was lost leaves, 
   assert.deepEqual(lost.historyBehind, { writer: "operator-revert", at: "10-05 06:00" });
   assert.deepEqual(lost.historyBehind, historyBehind(state, [earlier], { limit: 20, nowMs: APPLIED + 60_000 }));
   // The page says each in render.mjs's own words, which the page module restates because it may not load that module.
-  assert.equal(html.splitExpectedOtherText(lost.expectedOther), expectedOtherText(lost.expectedOther));
-  assert.equal(html.splitHistoryBehindText(lost.historyBehind), historyBehindText(lost.historyBehind));
-  const page = pageOf({ allocation: lost, window: "30d" }, 0);
-  assert.ok(page.includes(`<span class="state">${escapeHtml(expectedOtherText(lost.expectedOther))}</span>`), "the stray key on the page");
-  assert.ok(page.includes(`<span class="state">${escapeHtml(historyBehindText(lost.historyBehind))}</span>`), "the missing row on the page");
+  assert.equal(splitExpectedOtherText(lost.expectedOther), expectedOtherText(lost.expectedOther));
+  assert.equal(splitHistoryBehindText(lost.historyBehind), historyBehindText(lost.historyBehind));
+  const said = (allocation) => String(splitStates({ role: "operator", query: {}, now: 0, data: { insights: { allocation } } }));
+  assert.ok(said(lost).includes(escapeHtml(expectedOtherText(lost.expectedOther))), "the stray key on the page, first of the two");
+  const missing = historyBehindText(lost.historyBehind);
+  assert.ok(said({ ...lost, expectedOther: null }).includes(escapeHtml(missing[0].toUpperCase() + missing.slice(1))), "the missing row, where the key is right");
   // The console's views carry the same facts, for a viewer and an operator alike: neither is a secret.
   for (const role of ["viewer", "operator"]) {
     const consoleView = await view({ log: [earlier], expected: stray, nowMs: APPLIED + 60_000, options: { consoleView: true, role, nowMs: APPLIED + 60_000 } });
@@ -573,8 +508,7 @@ test("the split slice carries what a budget write whose answer was lost leaves, 
   // A split whose row is there and whose key names this host's envelope says neither, and the page holds neither sentence.
   const whole = await view({ log: [own, earlier], expected: digest, nowMs: APPLIED + 60_000 });
   assert.deepEqual([whole.expectedOther, whole.historyBehind], [null, null]);
-  const calm = pageOf({ allocation: whole, window: "30d" }, 0);
-  assert.ok(!calm.includes("alloc:envelope:expected names envelope") && !calm.includes("has no row in this history"));
+  assert.equal(said(whole), "");
   // A split written a moment ago is not said to lack its row: the push follows the write by milliseconds.
   assert.equal((await view({ log: [earlier], expected: digest, nowMs: APPLIED + 5_000 })).historyBehind, null);
   // The rule is told how many rows were READ, the same number the reader was asked for. Twenty refusals pushed after
@@ -595,9 +529,9 @@ test("the split slice carries what a budget write whose answer was lost leaves, 
   assert.deepEqual([differs.mismatch, differs.expectedOther], [true, null]);
   assert.deepEqual((await view({ log: [own, earlier], expected: stray, nowMs: APPLIED + 60_000 })).expectedOther, { expected: "01234567", file: digest.slice(0, 8) }, "said where this host's file is the split's envelope");
   // The normalizer bounds what it is handed: a digest that is not one is no notice, a writer that is no word is "?".
-  assert.equal(html.normAllocation({ ...lost, expectedOther: { expected: "<b>", file: "01234567" } }).expectedOther, null);
-  assert.deepEqual(html.normAllocation({ ...lost, historyBehind: { writer: "<b>", at: "junk" } }).historyBehind, { writer: "?", at: "?" });
-  assert.deepEqual([html.normAllocation({ ...lost, expectedOther: undefined, historyBehind: undefined }).expectedOther, html.normAllocation({ ...lost, historyBehind: null }).historyBehind], [null, null], "an older payload has neither");
+  assert.equal(normAllocation({ ...lost, expectedOther: { expected: "<b>", file: "01234567" } }).expectedOther, null);
+  assert.deepEqual(normAllocation({ ...lost, historyBehind: { writer: "<b>", at: "junk" } }).historyBehind, { writer: "?", at: "?" });
+  assert.deepEqual([normAllocation({ ...lost, expectedOther: undefined, historyBehind: undefined }).expectedOther, normAllocation({ ...lost, historyBehind: null }).historyBehind], [null, null], "an older payload has neither");
 });
 
 // ---- the capacity section's assembler (issue #599, phase 4) ----
@@ -673,11 +607,9 @@ test("assembleCapacityView: the page's window and instant reach the read, mtd fr
   assert.deepEqual(await ia.assembleCapacityView(paths, "7d", CNOW, { readCapacityFn: async () => { throw new Error("EACCES"); }, env: {} }), { unreachable: "the capacity report could not be read (EACCES)" });
 });
 
-test("the page carries the capacity section for its window, read with the page's own instant", async () => {
-  const page = await assembledPage(cannedPaths(), "mtd", { now: CNOW });
-  assert.ok(page.includes("<h2>capacity</h2>"));
-  assert.ok(page.includes('month to date, from <time datetime="2026-10-01T00:00:00.000Z" data-time="exact">2026-10-01 00:00 UTC</time> to <time datetime="2026-10-08T12:00:00.000Z" data-time="exact">2026-10-08 12:00 UTC</time>'), "the window is the page's, ending at its instant");
-  assert.ok(page.includes("Jobs only: a machine busy with other work reads as idle."));
+test("the capacity report is read for the page's window, ending at the page's own instant", async () => {
+  const { capacity } = await assembled(cannedPaths(), "mtd", { now: CNOW });
+  assert.deepEqual([capacity.window.fromMs, capacity.window.toMs], [Date.parse("2026-10-01T00:00:00.000Z"), CNOW]);
 });
 
 test("assembleCapacityView: a report it cannot word degrades the section, and the month's first millisecond is no time yet", async () => {

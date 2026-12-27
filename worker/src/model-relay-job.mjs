@@ -96,7 +96,7 @@ export function relayPlan({ env, job, subscriptionAuth = [], overlayModels = nul
 }
 
 /** The names the operator forwards into this job: none for the closed kinds, which run no tool that could want one. */
-export const forwardedInto = (job, names) => (job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft ? [] : names);
+export const forwardedInto = (job, names) => (job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft ? [] : names);
 
 /** The bash the proxy's own container runs to ask the relay the way a job does: a tunnel through squid, then one small request. */
 const PROBE = `exec 3<>/dev/tcp/127.0.0.1/3128 || exit 7

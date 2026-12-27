@@ -14,7 +14,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     github-app-write github-app-installation github-app-share github-app-end package-canary package-adopt package-undo model-role-edit starter-apply starter-undo starter-upgrade starter-rollback
     sandbox-prepare sandbox-pin sandbox-host-set egress-allow egress-block egress-remove egress-answer egress-start host-proxy-reload host-proxy-rules setup-egress-start valkey-listen
     host-restart host-leftover-remove host-import-pi host-upgrade host-pi-update host-canary host-restore host-rename host-name host-retire host-image-pull host-image-adopt host-disk-clean
-    setup-worker-install setup-worker-start setup-worker-stop setup-worker-restart setup-receiver-install setup-receiver-start setup-receiver-stop setup-receiver-restart receiver-restart
+    setup-worker-install setup-worker-start setup-worker-stop setup-worker-restart setup-worker-uninstall setup-receiver-install setup-receiver-start setup-receiver-stop setup-receiver-restart setup-receiver-uninstall receiver-restart
     fleet-upgrade-start fleet-upgrade-stop fleet-upgrade-go-on fleet-upgrade-end fleet-upgrade-back fleet-upgrade-rerun
     host-global-write host-endpoint-set host-forge-connect integration-add integration-remove mcp-server-add setting-everywhere`)),
   no: Object.freeze(kinds(`
@@ -26,7 +26,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     project-view-dismiss project-view-repository task-create plan-create plan-close plan-task-again task-draft task-draft-stop folder-task-create folder-task-again folder-task-apply folder-task-put-back folder-task-drop
     pause-windows-set trigger-name pause-window-add pause-window-edit pause-window-delete limit-add limit-edit limit-delete roadmap-settings council-settings council-undo council-mandate council-notes council-narrow
     council-decide-on council-decide-off envelope-set priorities-set allocation-revert board-freeze board-unfreeze board-clear board-revert board-adopt zero-touch-group zero-touch-name zero-touch-instruction zero-touch-undo
-    zero-touch-settle sandbox-end device-remove sessions-end-all resident-add resident-edit resident-delete main-test main-let-go merge-floor-add merge-grant-person learned-later fleet-chat-declare merge-grant-on merge-grant-shadow envelope-rebase health-set task-end follow-up-stop
+    zero-touch-draft zero-touch-draft-stop zero-touch-settings zero-touch-settle sandbox-end device-remove sessions-end-all resident-add resident-edit resident-delete main-test main-let-go merge-floor-add merge-grant-person learned-later fleet-chat-declare merge-grant-on merge-grant-shadow envelope-rebase health-set task-end follow-up-stop
     follow-up-resume settled-drop settled-project-drop decision-answer decision-undo question-keep question-free fault-try fault-go-on finish-set answer-draft-drop standing-answer-add knowledge-adopt knowledge-dismiss
     knowledge-reconfirm setup-doctor setup-viewer-add setup-viewer-revoke host-doctor host-backup host-log-read host-venue-check host-metrics-timer host-retire-gone host-image-list dollar-counter-restore
     portfolio-manager-setup split-remove plan-save plan-remove model-checks-save trigger-fire-elsewhere resident-log-read host-auth-usage host-auth-trial github-app-create github-app-callback console-restart change-applied

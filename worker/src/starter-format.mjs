@@ -61,6 +61,8 @@ export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task",
  * leaves it out by, so no part and no desk may be named so.
  */
 export const STARTER_HEALTH_KEY = "health";
+/** Why a part is not there when the person who asked left it out. */
+export const STARTER_LEFT_OUT = "you left it out";
 export const STARTER_HEALTH_MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days"]);
 const HEALTH_FIELDS = Object.freeze(["where", "forges", "intervalMinutes", "closeAfter", "targets"]);
 /** The resident fields a starter's desk may set; image, folder, worker, venue and egress are the apply's. */
@@ -260,7 +262,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 	const source = doc.health !== undefined && noHealth === null ? healthSourceNameOf(doc.name) : null;
 	const everyDay = [];
 	for (const part of doc.parts) {
-		if (leaveOut.includes(part.key)) { leftOut.push({ key: part.key, why: "you left it out" }); continue; }
+		if (leaveOut.includes(part.key)) { leftOut.push({ key: part.key, why: STARTER_LEFT_OUT }); continue; }
 		if (part.where === "folder" && !folder) { leftOut.push({ key: part.key, why: "it runs on a schedule, which needs a folder on this computer (a clone of the repository will do)" }); continue; }
 		if (part.where === "repo" && !forge) { leftOut.push({ key: part.key, why: part.trigger.on.type === "cron" ? "it runs on a repository, and none was named" : "it answers a forge's events, and no forge was chosen" }); continue; }
 		if (part.where === "repo" && part.trigger.on.type === "cron" && !repo) { leftOut.push({ key: part.key, why: "it runs on a repository, and none was named" }); continue; }
@@ -289,7 +291,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 	const residents = {};
 	const keptCron = new Set(triggers.filter((t) => t.on.type === "cron").map((t) => t.on.id));
 	for (const [name, desk] of Object.entries(doc.residents ?? {})) {
-		if (leaveOut.includes(name)) { leftOut.push({ key: name, why: "you left it out" }); continue; }
+		if (leaveOut.includes(name)) { leftOut.push({ key: name, why: STARTER_LEFT_OUT }); continue; }
 		if (desk.where === "folder" && !folder) { leftOut.push({ key: name, why: "its desk reads a folder, and none was given" }); continue; }
 		if (desk.where === "repo" && !(forge && repo)) { leftOut.push({ key: name, why: "its desk follows a repository, and none was named" }); continue; }
 		const entry = fillPlaceholders(desk.entry, answers);
@@ -313,7 +315,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 
 /** Why what a starter measures is left out for these answers, in words, or null where it is set up. */
 function healthLeftOut(health, { forge, repo, project, repoInProject, leaveOut }) {
-	if (leaveOut.includes(STARTER_HEALTH_KEY)) return "you left it out";
+	if (leaveOut.includes(STARTER_HEALTH_KEY)) return STARTER_LEFT_OUT;
 	if (!forge || !repo) return "it measures a repository, and none was named";
 	if (!health.forges.includes(forge)) return `it is measured on ${health.forges.join(", ")} only`;
 	if (String(repo).split("/").length !== 2) return "the rule that keeps its issues takes a repository as owner/name";

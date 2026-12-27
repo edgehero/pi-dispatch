@@ -110,14 +110,6 @@ function egressProxyText(r) {
   return html`${parts.map((part, i) => html`${i > 0 ? " " : ""}${part}`)}`;
 }
 
-/** What today's triggers file says the trigger matches, or nothing: an agent's copy keeps its name alone (issue #1359), and an empty clause would still name the file. */
-function triggerMatchWords(view) {
-  const trigger = view.data?.trigger;
-  // Its own name first (issue #1359), as today's file has it.
-  const said = trigger ? [trigger.name, trigger.phrase, trigger.label, trigger.pattern].filter(Boolean).join(", ") : "";
-  return said === "" ? "" : `: ${said} (as the triggers file says now)`;
-}
-
 /**
  * The Run card's MCP row: what today's triggers file names, and only where nothing better is on the page. A record whose `loaded.mcp`
  * says what connected is the Loaded card's, and today's file beside it could disagree. Every other record says nothing of it (older,
@@ -129,22 +121,6 @@ function triggerServersRow(view, r) {
   if (!trigger || view.role === "agent") return null;
   const servers = trigger.mcp?.length ? trigger.mcp.join(", ") : "none";
   return Array.isArray(loadedOf(r)?.mcp) ? null : `${servers} (as the triggers file says now; the record does not say which connected)`;
-}
-
-/**
- * The run summary's OpenShell rows (issue #712): "Sandbox policy" (the mode, the credential providers and placeholders
- * the sandbox was given) and "Rule hosts" (the hosts its policy admitted, with the count of any the record does not
- * list), the worker's rebuild (`recordOpenshell`: hosts held to the host-name charset), escaped by the renderer; and
- * "Secrets profile", the profile NAME run.secrets resolved through. No row for a record without the keys, so every
- * other run renders byte-identical. MCP connection state is no part of these fields: the record's `loaded.mcp` holds it (#800).
- */
-function openshellRows(r) {
-  const o = recordOpenshell(r);
-  return [
-    ["Sandbox policy", o !== null ? openshellCountsText(o) : null],
-    ["Rule hosts", o !== null ? openshellHostsText(o) : null],
-    ["Secrets profile", recordSecretsProfile(r)],
-  ];
 }
 
 /**
@@ -495,13 +471,13 @@ export function runSecrets(view) {
  * Where the run's main model got its credential (issue #998), from the record's `mainCredential` (the worker's closed word
  * and, for a declared key, its variable's name, never a value), or null for a record without one: a run refused before
  * its container, or one an earlier release wrote. A declared key is named by what declared it, the record's purpose
- * telling an answer draft and a question grouping from a trigger's job.
+ * telling an answer draft, a question grouping and a drafted fix from a trigger's job.
  */
 export function mainCredentialText(record) {
   const c = recordedMainCredential(record?.mainCredential);
   if (c === null) return null;
   if (c.source === "run-secret") {
-    const owner = record.purpose === "answer-draft" ? "the answer rule's" : record.purpose === "zero-touch-grouping" ? "the zeroTouch block's" : "the trigger's";
+    const owner = record.purpose === "answer-draft" ? "the answer rule's" : ["zero-touch-grouping", "fix-draft"].includes(record.purpose) ? "the zeroTouch block's" : "the trigger's";
     return `${owner} declared key${c.variable ? ` ${c.variable}` : ""}`;
   }
   return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)", "plan-credit": "the credit that comes with its login's plan" }[c.source];
@@ -753,6 +729,7 @@ const PURPOSE_STARTERS = Object.freeze({
   "model-pool-check": "pi-dispatch: a check of a model pool",
   "dispatcher-decision": "pi-dispatch: a dispatcher that had to decide",
   "task-draft": "pi-dispatch: a draft of a task",
+  "fix-draft": "pi-dispatch: a draft of a fix, for a question runs keep asking",
 });
 /** The same, for the runs whose record names no purpose and whose id does: the ids are the worker's own (`enqueueWorkflowStepJob`, `enqueueWatchJob`, `executeCanary`). */
 const ID_STARTERS = Object.freeze([

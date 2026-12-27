@@ -619,7 +619,6 @@ export const messagesOlderWorkerText = (host) => `${host ?? "Its worker"} runs a
 export const MESSAGE_WAIT_WORDS = Object.freeze({ paused: "paused", "crash-loop": "stopped in a crash loop", stopped: "stopped", refused: "refused at its start", "not-started": "not started yet", "no-word": "not heard from in a day" });
 export const messagesWaitText = (name, state) => `${name} is ${MESSAGE_WAIT_WORDS[state] ?? "not running"}: a message waits for its next start, and Withdraw takes it back. Once delivered, Withdraw removes its file, which it may have read.`;
 export const messagesFileUnreadText = (name, unread) => `Not known: the triggers file ${unread?.why === "invalid" ? `does not load here${unread.newer ? " (a newer pi-dispatch wrote it)" : ""}` : "could not be read"}, so whether ${name} takes messages from people is not known. Nothing can be sent or withdrawn here until it ${unread?.why === "invalid" ? "loads" : "is read"}.`;
-export const MESSAGES_ONE_ANSWER_TEXT = "Each message gets one answer. One still open after 7 days expires.";
 
 /** Why a refused message was refused, by its record's word (`RESIDENT_MESSAGE_RECORD_REASONS`, held both ways by a test). */
 export const MESSAGE_REFUSED_WORDS = Object.freeze({
