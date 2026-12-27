@@ -42,7 +42,7 @@ export const taskFits = (part, item, { labels, paths }) => {
  * `kept` without what was broken in a repository the part is no longer in: no test there can put it right any more, so nothing is broken there. The
  * weeks that are closed keep what they said.
  */
-function factsHere(project, part, kept) {
+export function factsHere(project, part, kept) {
 	if (kept.unread) return kept;
 	const here = (member) => member === undefined || (partIsIn(part, member) && (project.members ?? []).some((m) => String(m).toLowerCase() === member.toLowerCase()));
 	const facts = kept.facts.filter((f) => !["failed", "taken"].includes(f.k) || here(f.member));

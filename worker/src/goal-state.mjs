@@ -1,0 +1,201 @@
+/**
+ * How every goal stands (issue #1674, `REQ-GOALS`): its state, its slack, the path of tasks it still needs, what holds it up and who works toward it.
+ * One pass over all goals from what the pages and the worker read once, so forty goals cost as many reads as four. Pure: no store, no clock.
+ *
+ * FIVE STATES (`GOAL_STATES`), and one at a time:
+ *   reached   every subgoal is; a goal without subgoals when its parts are proven, or a person said so. A part that breaks after that takes it back;
+ *   waits     a request holds up a task of its path that nothing else is before;
+ *   late      its last forecast ends after its day, or its day went by with a task still open;
+ *   work      a task of it runs or ran, or a subgoal has been under way;
+ *   none      none of that.
+ * A goal that waits for a person and is late too says that it waits: that is what somebody can do now, and its slack beside it still says how late it is.
+ *
+ * ITS PATH is its own open tasks, those of its subgoals that are not reached, and what any of them waits for, all the way up. A task on Not planned is not of
+ * it. For a project a goal names where nobody sorted a task yet, by a word, a label or a part, everything on Now and Next counts, as it did before goals
+ * had tasks. A plan's tasks do not end that: the plan says only which tasks are its own.
+ *
+ * ITS SLACK (`GOAL_SLACKS`) is a number only where every task on the path has a forecast. A task of its own in Later has no turn yet, so a goal with
+ * a day is not reached in time while one stands there (`later`): that is known, whatever else is missing.
+ */
+import { goalsUnder, isEnded, dayOfGoal, subgoalMap } from "./goals.mjs";
+import { heldOf, pathFrom, pathIndex, readWhole } from "./goal-path.mjs";
+import { dayNumberOf } from "./project-goal.mjs";
+
+export const GOAL_STATES = Object.freeze(["none", "work", "waits", "late", "reached"]);
+/**
+ * What the slack says: `slack` (days, 0 or more), `late` (the last forecast ends `-days` after the day), `past` (the day went by `-days` ago), `later` (a task of it
+ * stands in Later), `unknown` (`missing` and `without` say why), `idle` (nothing of it is open), `none` (it has no day), `dates` (its projects say two days in
+ * projects.json), `reached`.
+ */
+export const GOAL_SLACKS = Object.freeze(["slack", "late", "past", "later", "unknown", "idle", "none", "dates", "reached"]);
+
+const LANES = Object.freeze(["now", "next", "later", "notPlanned"]);
+const lower = (v) => String(v).toLowerCase();
+const listOf = (v) => (Array.isArray(v) ? v : []);
+export const partKey = (project, part) => `${project}/${part}`;
+
+/** Where each item of the roadmaps stands: a Map of the reference to its lane. */
+export function lanesOf(held) {
+	const out = new Map();
+	for (const p of held) for (const lane of LANES) for (const e of listOf(p.roadmap.lanes?.[lane])) {
+		const ref = typeof e === "string" ? e : e?.ref;
+		if (typeof ref === "string" && !out.has(ref)) out.set(ref, lane);
+	}
+	return out;
+}
+
+/** The open tasks of the projects, `[{ ref, project, labels }]`: every open item but a pull request that closes an open issue, which is that issue's work. */
+export function openTasks(index) {
+	const out = [];
+	for (const [ref, item] of index.open) {
+		if (item.kind === "pr" && listOf(item.closes).some((on) => index.open.has(on))) continue;
+		out.push({ ref, project: index.projectOf(ref), labels: Array.isArray(item.labels) ? item.labels : null });
+	}
+	return out;
+}
+
+/** The slack of one path against `day` (a day's number, or null), as `{ word, days }`. */
+function slackOf({ day, dates, path, missing, without, later, today }) {
+	if (dates) return { word: "dates", days: null };
+	if (day === null) return { word: "none", days: null };
+	if (today > day && path.length > 0) return { word: "past", days: day - today };
+	if (later.length > 0) return { word: "later", days: null };
+	if (missing.length > 0 || without.length > 0) return { word: "unknown", days: null };
+	if (path.length === 0) return { word: "idle", days: null };
+	// `end` is the day after the last day of work: one that is the goal's own leaves none, and is not late.
+	const days = day + 1 - Math.max(...path.map((row) => row.end));
+	return { word: days < 0 ? "late" : "slack", days };
+}
+
+/**
+ * Every goal of `goals` (a Map, `goalsOf`) as it stands today: a Map of its id to
+ *
+ *   `{ id, state, slack: { word, days }, day, dayOf, path, missing, without, later, own, holds, subgoals, began, projects }`
+ *
+ * `path`, `missing` and `without` as goal-path.mjs has them; `later` its own tasks in Later; `own` its own open tasks `[{ ref, project, lane, end, by }]`; `holds` the requests
+ * that hold up its path, the longest first, `next` true for one that nothing else is before; `projects` the ids of the ones that work toward it. An ended goal is in no
+ * other's path and has the state it would have.
+ *
+ * `reads` `[{ id, roadmap, facts, unread? }]` of every project; `goalOf(ref, known)` `makeTaskGoals`'; `paths` a Map of a task to `{ paths, whole }`; `ran` the tasks
+ * a run was on, in small letters; `parts` a Map of `partKey` to `{ state, since }`, or null for one nobody could read; `holds` `[{ id, item, at, line? }]` what waits for a
+ * person, by task or pull request; `kept` a Map of a goal to what was kept of it (`{ began, done: [{ project }] }`); `today` the day's number.
+ */
+export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ goal: null }), paths = new Map(), ran = new Set(), parts = new Map(), holds = [], kept = new Map(), today }) {
+	const { held, without } = heldOf(reads);
+	const index = pathIndex(reads);
+	const lanes = lanesOf(held);
+	const subs = subgoalMap(goals);
+	const wholeOf = new Map(held.map((p) => [p.id, readWhole(p.facts)]));
+
+	// Which goal each open task is for, and which projects have begun to say so.
+	const tasks = openTasks(index);
+	const own = new Map([...goals.keys()].map((id) => [id, []]));
+	const taskGoal = new Map();
+	const sorted = new Set();
+	for (const t of tasks) {
+		const known = paths.get(lower(t.ref));
+		const at = goalOf(t.ref, { labels: t.labels, paths: known?.paths ?? null, whole: known?.whole === true });
+		taskGoal.set(t.ref, at);
+		// Also one that is for none, or whose goal ended: somebody sorts this project's tasks, and what has no goal there is for none.
+		if (at.two !== undefined || (at.by !== undefined && at.by !== "plan")) sorted.add(t.project);
+		if (at.goal === null || !own.has(at.goal)) continue;
+		if (lanes.get(t.ref) === "notPlanned") continue;
+		own.get(at.goal).push({ ref: t.ref, project: t.project, lane: lanes.get(t.ref) ?? null, end: index.end(t.ref), by: at.by });
+	}
+	const laneOrder = (row) => { const n = LANES.indexOf(row.lane); return n === -1 ? LANES.length : n; };
+	for (const rows of own.values()) rows.sort((a, b) => laneOrder(a) - laneOrder(b));
+	/** The projects of which a goal still counts everything on Now and Next. */
+	const counted = (goal) => goal.projects.filter((id) => !sorted.has(id));
+
+	// A request is about a task, or about the pull request of one.
+	const issueOf = new Map([...index.open].filter(([, i]) => i.kind === "pr").flatMap(([ref, i]) => { const on = listOf(i.closes).find((x) => index.open.has(x)); return on === undefined ? [] : [[lower(ref), on]]; }));
+	const holding = new Map();
+	for (const h of holds) {
+		const ref = lower(issueOf.get(lower(h.item)) ?? h.item);
+		holding.set(ref, [...(holding.get(ref) ?? []), h]);
+	}
+
+	const reached = new Map();
+	/** Whether a goal is reached. A circle, which no preview lets through, is none that is. */
+	const isReached = (id, seen = new Set()) => {
+		if (reached.has(id)) return reached.get(id);
+		if (seen.has(id)) return false;
+		const goal = goals.get(id);
+		const under = subs.get(id) ?? [];
+		let is;
+		if (under.length > 0) is = under.every((g) => isReached(g.id, new Set([...seen, id])));
+		else {
+			const states = goal.parts.map((p) => parts.get(partKey(p.project, p.part)));
+			// Said by a person, it stands until a part of it breaks; what was broken when they said it, they knew.
+			const said = goal.reached !== undefined && !states.some((p) => p?.state === "broke" && p.since > goal.reached.at);
+			is = said || (states.length > 0 && states.every((p) => p?.state === "proven"));
+		}
+		if (seen.size === 0) reached.set(id, is);
+		return is;
+	};
+
+	const out = new Map();
+	const rowOf = (goal) => {
+		if (out.has(goal.id)) return out.get(goal.id);
+		const subgoals = subs.get(goal.id) ?? [];
+		const isIt = isReached(goal.id);
+		const family = [goal, ...goalsUnder(subs, goal.id).filter((g) => !isReached(g.id))];
+		const seeds = isIt ? [] : family.flatMap((g) => [
+			...own.get(g.id),
+			...["now", "next"].flatMap((lane) => counted(g).flatMap((id) => listOf(held.find((p) => p.id === id)?.roadmap.lanes?.[lane]).map((ref) => ({ ref, project: id })))),
+		]);
+		const { path, missing } = pathFrom(index, seeds, today);
+		const later = isIt ? [] : family.flatMap((g) => own.get(g.id)).filter((t) => t.lane === "later").map((t) => t.ref);
+		// What is not known of a project counts only where the goal counts everything of it: a task of a project nobody read is not known to be there at all.
+		const named = [...new Set(family.flatMap((g) => g.projects))];
+		const gaps = isIt ? [] : [
+			...without.filter((w) => named.includes(w.id)),
+			...(path.length === 0 ? [...new Set(family.flatMap(counted))].filter((id) => wholeOf.get(id) === false).map((id) => ({ id, why: "items-unread" })) : []),
+		];
+		const { day, of } = dayOfGoal(goals, goal.id);
+		const slack = isIt ? { word: "reached", days: null } : slackOf({ day: dayNumberOf(day), dates: goal.days !== undefined, path, missing, without: gaps, later, today });
+		const asked = path.flatMap((row) => (holding.get(lower(row.ref)) ?? []).map((h) => ({ ...h, ref: row.ref, next: row.after.length === 0 }))).sort((a, b) => a.at - b.at);
+		const was = kept.get(goal.id);
+		const began = was?.began === true || path.some((row) => ran.has(lower(row.ref))) || goal.reached !== undefined || listOf(was?.done).length > 0
+			|| goal.parts.some((p) => ["building", "works", "proven", "broke"].includes(parts.get(partKey(p.project, p.part))?.state))
+			|| subgoals.some((g) => rowOf(g).state !== "none");
+		const state = isIt ? "reached" : asked.some((h) => h.next) ? "waits" : slack.days !== null && slack.days < 0 ? "late" : began ? "work" : "none";
+		const row = {
+			id: goal.id, state, slack, day, dayOf: of, path, missing, without: gaps, later, own: own.get(goal.id), holds: asked, subgoals: subgoals.map((g) => g.id), began,
+			projects: [...new Set([...goal.projects, ...goal.parts.map((p) => p.project), ...own.get(goal.id).map((t) => t.project), ...listOf(was?.done).map((t) => t.project), ...subgoals.flatMap((g) => rowOf(g).projects)])].filter((id) => typeof id === "string"),
+		};
+		out.set(goal.id, row);
+		return row;
+	};
+	// The deepest first where the links allow it: `rowOf` asks its subgoals, and a circle written straight into Valkey would ask for ever.
+	const order = [...goals.values()].sort((a, b) => goalsUnder(subs, a.id).length - goalsUnder(subs, b.id).length);
+	const inCircle = new Set(order.filter((g) => goalsUnder(subs, g.id).some((x) => goalsUnder(subs, x.id).some((y) => y.id === g.id))).map((g) => g.id));
+	for (const id of inCircle) out.set(id, { id, state: "none", slack: { word: "unknown", days: null }, day: goals.get(id).day ?? null, dayOf: id, path: [], missing: [], without: [], later: [], own: own.get(id), holds: [], subgoals: subs.get(id).map((g) => g.id), began: false, projects: goals.get(id).projects, circle: true });
+	for (const goal of order) rowOf(goal);
+	return { goals: out, tasks: taskGoal, sorted, index, lanes };
+}
+
+/** The open tasks that have no goal, `[{ ref, project, two? }]`, without the ones somebody said are for none. */
+export const tasksWithoutGoal = (now) => [...now.tasks].filter(([ref, at]) => at.goal === null && at.by === undefined && now.lanes.get(ref) !== "notPlanned").map(([ref, at]) => ({ ref, project: now.index.projectOf(ref), ...(at.two && { two: at.two }) }));
+
+/** What comes first of goals: the ones that wait for a person, then the late ones, then by their day, a goal without one after them, and what is reached or ended last. */
+export function goalOrder(goals, now) {
+	const rank = (id) => (isEnded(goals.get(id)) ? 5 : { waits: 0, late: 1, reached: 4 }[now.get(id)?.state] ?? 2);
+	return [...goals.keys()].sort((a, b) => rank(a) - rank(b)
+		|| (now.get(a)?.day ?? "9999").localeCompare(now.get(b)?.day ?? "9999")
+		|| (now.get(a)?.slack.days ?? 1e6) - (now.get(b)?.slack.days ?? 1e6)
+		|| goals.get(a).name.localeCompare(goals.get(b).name));
+}
+
+/** How many goals each request holds up and the least slack among them: a Map of the request's id to `{ goals: [ids], slack }`, for the order of what needs a person. */
+export function heldUp(now) {
+	const out = new Map();
+	for (const row of now.values()) for (const h of row.holds) {
+		const at = out.get(h.id) ?? { goals: [], slack: null };
+		if (at.goals.includes(row.id)) continue;
+		at.goals.push(row.id);
+		if (row.slack.days !== null) at.slack = at.slack === null ? row.slack.days : Math.min(at.slack, row.slack.days);
+		out.set(h.id, at);
+	}
+	return out;
+}
