@@ -21,7 +21,7 @@ def tcard(t, lane):
     says = f'<small>{SAYS[t["ref"]]}</small>' if SAYS.get(t["ref"]) else ""
     title = t["title"].split(", in the API")[0]
     now = f'<small class="tc__n">{t["say"].split(" on PR")[0]}</small>' if lane == "work" else ""
-    end = f'<div class="tc__a">{btn("Merge", "answer", "pr")}</div>' if lane == "merge" else ""
+    end = f'<div class="tc__a">{btn("Merge", "answer", "pr") if lane == "merge" else btn("Start now", "", "play")}</div>' if lane == "merge" or t.get("act") == "Start now" else ""
     return f'<li><a href="#" title="{t["ref"]}"><span class="tc__t">{ptag(t["p"])}{says}</span><b>{title}</b>{now}{goal_tag(GOAL_OF.get(t["ref"]))}{st}</a>{end}</li>'
 
 
@@ -130,7 +130,7 @@ def task_calm():
     d = NEED_MORE["api#131"]["details"]
     said = wcard("More about it", '<div class="abt" data-ask>' + fold(d[0][0], shot_svg("issue") + "<p>lee asks it, and sam replies: per account, because their team shares keys.</p>", open_=True) + fold(d[1][0], para(d[1][1]) + shot_svg("code")) + fold(d[2][0], para(d[2][1])) +
                  fold("Links", lines([(sm("globe"), t, h, "") for t, h in NEED_MORE["api#131"]["links"]]), sub="3") + "</div>", id_="p-wkc-said", end='<a class="link" href="#">On GitHub</a>')
-    more = wcard("Under More", lines([(sm("runs"), "Runs of this task", "1", ""), (sm("spend"), "Cost", "nothing paid, $0.12 at list price", ""), (sm("clock"), "Everything that happened", "7 lines", ""), (sm("info"), "What pi-dispatch checked", "no secrets, 3 links", ""), (sm("config"), "Model, machine and limits", "", "")]) + acts(btn("Pass it to someone", "", ), btn("Stop this task", "ghost", "cancel")), id_="p-wkc-more")
+    more = wcard("Under More", lines([(sm("runs"), "Runs of this task", "1", ""), (sm("spend"), "Cost", "nothing paid, $0.12 at list price", ""), (sm("clock"), "Everything that happened", "7 lines", ""), (sm("info"), "What pi-dispatch checked", "no secrets, 3 links", ""), (sm("config"), "Model, machine and limits", "", ""), (sm("edit"), "Answers pi may draft", "its rules", "")]) + acts(btn("Pass it to someone", "", ), btn("Stop this task", "ghost", "cancel")), id_="p-wkc-more")
     after = wcard("After you send it", steps_([("done", "Council split", ""), ("done", "Per API key", "by ops, 15:41"), ("now", "pi goes on", "in line"), ("to", "Review", ""), ("to", "Merge", "yours")]) + acts(btn("Undo", "", "rerun")) + note("Undo works until pi goes on."), id_="p-wkc-after")
     states = wcard("In every state", tile_row(
         state_tile("run", "pi is at work", "Your answer makes place for what pi does now, step by step, and Message pi.", ""),
@@ -140,6 +140,9 @@ def task_calm():
         state_tile("ready", "It waits for a merge", "The pull request leads, with its checks and its review.", btn("Merge on GitHub", "", "pr")),
         state_tile("ready", "Done", "What changed, when it was merged, what it cost.", ""),
         state_tile(None, "Several questions", "One after the other, with 1 of 3 above the choices.", ""),
+        state_tile("ask", "pi drafted an answer", "The draft leads, with the sources it cites and why pi may draft it.", btn("Open the draft", "") + btn("Answer myself", "ghost") + btn("Drop it", "ghost")),
+        state_tile("decide", "Its rounds are used up", "Three rounds did not end it. You say how it ends: once more, as it is, or not at all.", btn("Choose how it ends", "")),
+        state_tile(None, "The council still has it", "Its votes so far, and a button that asks you now.", btn("Decide now", "")),
         state_tile(None, "No goal", "The goals leave It holds up, and one line offers to pick a goal.", btn("Pick a goal", "", "flag")),
         state_tile(None, "As a viewer", "Its state, how long and its project. No question and no answer.", "")), id_="p-wkc-states")
     return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', cols2_(ask, holds) + way_ + cols2_(why, said), crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("More", "", "chev", sm=False), below=cols2_(after, more) + states)
@@ -170,12 +173,15 @@ def automations_calm():
     all_ = wcard("What starts pi", chips_(["All 25", "On the forge", "On a schedule", "Always on", "Watching", "Learning"]) + auto_rows(rows) + '<a class="cl-more" href="#">18 more</a>', id_="p-wac-list")
     week = wcard("The next 7 days", plan_week([("Tidy the site folder", "rwwwwww"), ("Docs nightly", "xxxxxxx"), ("api roadmap", "rwwwwww"), ("Weekly report", ".....w.")]), id_="p-wac-week")
     new = wcard("Say what you want", '<div class="sayit"><input type="text" value="Every Monday, update the dependencies in billing" aria-label="What should start pi, and what should it do?">' + btn("Draft it", "primary") + "</div>" + chips_(["Docs that stay true", "Maintenance", "Support answers", "6 more"], on=-1), id_="p-wac-new")
+    more = wcard("Under More", '<ul class="cl cl--say">' + "".join(f'<li><a href="#">{sm(i)}<span>{t}<small>{w}</small></span></a></li>' for i, t, w in [
+        ("flows", "Map", "what starts what, from the event to the merge"), ("eye", "Check an event", "which automations would this one start?"), ("box", "Starters", "what each set up, with its upgrade and the way back"),
+        ("chain", "Workflows and dispatchers", "the ones that wait between steps, and their journal"), ("clock", "Quiet hours", "when nothing starts by itself"), ("folder", "The files", "each automation as its file holds it")]) + "</ul>", id_="p-wac-more")
     row = wcard("A row opened", '<p class="pg-say">Tidy the site folder</p>' + props([("Starts", "every day at 03:00"), ("Does", "the skill tidy, in the folder site"), ("May cost", "$0.50 a run"), ("Last run", "today, went well")]) + acts(btn("Open", "", "chev-r"), btn("Edit", "ghost", "edit"), btn("Start now", "ghost", "play")), id_="p-wac-row")
     states = wcard("In every state", tile_row(
         state_tile("ready", "Nothing needs a look", "The first panel is gone.", ""), state_tile(None, "No automations yet", "Say what you want leads, with the templates.", ""),
-        state_tile(None, "Switched off", "Its row stays, in grey, and starts nothing. What runs goes on.", btn("Undo", "", "rerun")), state_tile(None, "One time only", "It says when it ran, and has no switch any more.", ""),
+        state_tile(None, "Switched off", "Its row stays, in grey, and starts nothing. What runs goes on.", btn("Undo", "", "rerun")), state_tile(None, "One time only", "It says when it ran, and has no switch any more.", btn("Arm again", "", "rerun")),
         state_tile(None, "An event to check", "Which automation would this start? Check an event stands under More.", ""), state_tile(None, "A read-only console", "The same page. The switches can&#39;t be pressed.", "")), id_="p-wac-states")
-    return calm("Automations", "Automations", "", look + all_ + cols2_(week, new), end=btn("More", "", "chev", sm=False), below=cols2_(row, "") + states)
+    return calm("Automations", "Automations", "", look + all_ + cols2_(week, new), end=btn("New automation", "", "plus", sm=False) + btn("More", "", "chev", sm=False), below=cols2_(row, more) + states)
 
 
 # ---------------------------------------------------------------- one automation
@@ -268,7 +274,7 @@ README25 = {
     "WorkTasksCalm": rd("Tasks, calm: the lane Needs you with what each request is about, and the board beside it.",
                         "- **The lane Needs you** comes first and is the widest, in purple. Each request says who asks and how long ago, the question, what it is about in one or two sentences, what pi suggests and why, what it holds up, and has its answers. A question always takes your own words too. The four most urgent stand here, the rest is a number.\n"
                         "- **The tab Needs you** has all of them, each with what it is about, under Decide, Do and Approve a change.\n"
-                        "- **The other lanes** stand beside it: In line, Working, In review and Ready to merge. A card is its project, what it waits for, its title, its goal and how far it is. One in Working says what pi is doing now, in a few words. Its number is on hover. A task that is ready to merge has its Merge. **Done** lies flat under them.\n"
+                        "- **The other lanes** stand beside it: In line, Working, In review and Ready to merge. A card is its project, what it waits for, its title, its goal and how far it is. One in Working says what pi is doing now, in a few words. Its number is on hover. A task that is ready to merge has its Merge, and one that waits for a time has Start now. **Done** lies flat under them.\n"
                         "- **On a phone** Needs you comes first and whole. Each other lane folds to its name and its number, and Working is open.\n"
                         "- **Search** is the one on top. On this page it narrows the board and Needs you as you type, by number or title. Enter looks everywhere, as on any page.\n"
                         "- **Filters**: one project or all, and one goal with what helps it, all goals or no goal. They narrow the board and Needs you alike. Who works on it, Everyone, pi or People, is on the tab List.\n"
@@ -287,8 +293,8 @@ README25 = {
                        "- **How far it is**: the steps from opened to merged, and where it is now. When pi is at work the same line shows pi's own steps.\n"
                        "- **Why pi suggests it**: its reason, what would change its mind, and each member of the council with its vote and its reason.\n"
                        "- **More about it** folds: what the issue says, with its picture, how it works today, what each choice takes, and the links. The first is open.\n"
-                       "- **Under More**: its runs, its cost, everything that happened, what was checked, the model, the machine and the limits.\n"
-                       "- **Its other states** stand under the page on this card: at work, an approval, something to do, failed, waits for a merge, done.",
+                       "- **Under More**: its runs, its cost, everything that happened, what was checked, the model, the machine and the limits, and the rules for the answers pi may draft (`/parked/rules`).\n"
+                       "- **Its other states** stand under the page on this card: at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.",
                        ["p-wkc-ask", "p-wkc-holds", "p-wkc-way", "p-wkc-why", "p-wkc-said", "p-wkc-after", "p-wkc-more", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674).",
                        "About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences.\n\n" + BOUND, PCD("WorkTask")),
     "WorkAutomationsCalm": rd("Automations, calm: what needs a look, what starts pi, the next 7 days, and say what you want.",
@@ -297,9 +303,11 @@ README25 = {
                               "- **The kinds** are a filter: on the forge, on a schedule, always on, watching, learning.\n"
                               "- **The next 7 days**: ran, will start, will be refused.\n"
                               "- **Say what you want**: a sentence, and the Assistant drafts it. The templates stand under it.\n"
-                              "- **Under More**: the map, check an event, the week's numbers and the files.\n"
+                              "- **New automation** opens the form, to fill in by hand (WorkAutomationEdit). Say what you want is the same with pi's draft in it.\n"
+                              "- **Under More**: the map, check an event, the starters with their upgrade and the way back, workflows and dispatchers, quiet hours, and the files.\n"
+                              "- **The switch** of one that is always on pauses and resumes it.\n"
                               "- **Its other states** stand under the page on this card, never on it.",
-                              ["p-wac-look", "p-wac-list", "p-wac-week", "p-wac-new", "p-wac-row", "p-wac-states"], "What Automations has today, and the outcome of each automation's last 7 runs.",
+                              ["p-wac-look", "p-wac-list", "p-wac-week", "p-wac-new", "p-wac-row", "p-wac-more", "p-wac-states"], "What Automations has today, and the outcome of each automation's last 7 runs.",
                               "25 automations in six groups are a list to search, not to read. A person comes here for what is wrong, or to switch or add one.\n\n" + BOUND, PCD("WorkAutomations")),
     "WorkAutomationCalm": rd("One automation, calm: does it do its job, its steps, its latest tasks and its limits.",
                              "- **Its sentence** stands under its name: what starts it and what pi then does. The switch and Edit stand beside it.\n"

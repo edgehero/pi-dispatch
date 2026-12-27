@@ -10,8 +10,8 @@ A task, calm: your answer, what it holds up, how far it is, and why pi suggests 
 - **How far it is**: the steps from opened to merged, and where it is now. When pi is at work the same line shows pi's own steps.
 - **Why pi suggests it**: its reason, what would change its mind, and each member of the council with its vote and its reason.
 - **More about it** folds: what the issue says, with its picture, how it works today, what each choice takes, and the links. The first is open.
-- **Under More**: its runs, its cost, everything that happened, what was checked, the model, the machine and the limits.
-- **Its other states** stand under the page on this card: at work, an approval, something to do, failed, waits for a merge, done.
+- **Under More**: its runs, its cost, everything that happened, what was checked, the model, the machine and the limits, and the rules for the answers pi may draft (`/parked/rules`).
+- **Its other states** stand under the page on this card: at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.
 
 **Panels.** `p-wkc-ask`, `p-wkc-holds`, `p-wkc-way`, `p-wkc-why`, `p-wkc-said`, `p-wkc-after`, `p-wkc-more`, `p-wkc-states`.
 

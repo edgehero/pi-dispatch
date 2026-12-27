@@ -8,10 +8,12 @@ Automations, calm: what needs a look, what starts pi, the next 7 days, and say w
 - **The kinds** are a filter: on the forge, on a schedule, always on, watching, learning.
 - **The next 7 days**: ran, will start, will be refused.
 - **Say what you want**: a sentence, and the Assistant drafts it. The templates stand under it.
-- **Under More**: the map, check an event, the week's numbers and the files.
+- **New automation** opens the form, to fill in by hand (WorkAutomationEdit). Say what you want is the same with pi's draft in it.
+- **Under More**: the map, check an event, the starters with their upgrade and the way back, workflows and dispatchers, quiet hours, and the files.
+- **The switch** of one that is always on pauses and resumes it.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wac-look`, `p-wac-list`, `p-wac-week`, `p-wac-new`, `p-wac-row`, `p-wac-states`.
+**Panels.** `p-wac-look`, `p-wac-list`, `p-wac-week`, `p-wac-new`, `p-wac-row`, `p-wac-more`, `p-wac-states`.
 
 **The server provides.** What Automations has today, and the outcome of each automation's last 7 runs.
 

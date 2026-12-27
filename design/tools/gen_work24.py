@@ -251,7 +251,7 @@ def projects_calm():
         state_tile(None, "Many projects", "What needs you first, then what is late, then by name.", "")), id_="p-wpc-states")
     soon = wcard("Coming up", lines([(gmark("you"), "Exports are stable", f'{ptag("api")}8 Jan', ""), (gmark("work"), "Invoices are right", f'{ptag("billing")}12 Jan', ""), (sm("flag"), "Billing launch", "15 Jan", "")]), id_="p-wpc-soon", end='<a class="link" href="#">Timeline</a>')
     merged = wcard("Merged", hbars([("web", 31), ("api", 23), ("billing", 9), ("docs", 6)]), id_="p-wpc-merged", sub="30 days")
-    return calm("Projects", "Projects", "", f'<section class="wf-card" id="p-wpc-list" data-panel aria-label="Projects">{t}</section>' + cols2_(soon, merged), end=btn("New project", "", "plus", sm=False), below=states)
+    return calm("Projects", "Projects", "", f'<section class="wf-card" id="p-wpc-list" data-panel aria-label="Projects">{t}</section>' + cols2_(soon, merged), tabs=views(["Projects", "Timeline", "Lists"], "Projects", "Projects views"), end=btn("New project", "", "plus", sm=False), below=states)
 
 
 def project_calm():
@@ -392,7 +392,7 @@ README24 = {
                        "- **Goals**: each with its day, the projects that work toward it, its slack and a mark for each subgoal. Under them the two subgoals whose day comes first, with their project.\n"
                        "- **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.\n"
                        "- **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list.\n"
-                       "- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it and how long it stays is on hover. One that is gone says so.\n"
+                       "- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it, how long it stays and Unpin are on hover, and on All kept pages. One that is gone says so.\n"
                        "- **pi suggests**: the first one with its reason, to try here, and the others as lines. On a phone those are a number.\n"
                        "- **Last 7 days**: what was merged each day, and what was paid.\n"
                        "- **All that is fine says nothing.** The problems stand beside System in the sidebar.\n"
@@ -407,6 +407,7 @@ README24 = {
                            "- **Coming up**: the next three days that a goal has.\n"
                            "- **Merged**: one bar for each project, over 30 days.\n"
                            "- **New project** opens a page of its own.\n"
+                           "- **Its tabs**: Projects, Timeline and Lists (WorkTimeline, WorkLists), as today.\n"
                            "- **On a phone** the goals leave the line; they stand on the project.\n"
                            "- **Its other states** stand under the page on this card, never on it.",
                            ["p-wpc-list", "p-wpc-soon", "p-wpc-merged", "p-wpc-states"], "What Projects has today, with the goals of #1674 and the parts of #1668.",

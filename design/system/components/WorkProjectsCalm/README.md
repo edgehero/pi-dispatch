@@ -9,6 +9,7 @@ Projects, calm: one line for each project.
 - **Coming up**: the next three days that a goal has.
 - **Merged**: one bar for each project, over 30 days.
 - **New project** opens a page of its own.
+- **Its tabs**: Projects, Timeline and Lists (WorkTimeline, WorkLists), as today.
 - **On a phone** the goals leave the line; they stand on the project.
 - **Its other states** stand under the page on this card, never on it.
 
