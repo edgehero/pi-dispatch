@@ -41,7 +41,7 @@ and a call by a subagent or a child pi process the job started.
 - network traffic in the container, such as `gh run watch` polling a remote CI.
 
 A step or a line of output restarts the idle limit at once. CPU and network traffic in the background restart it only when
-there was enough of them since the last step or line of output ([how much](#what-is-enough-in-the-background)). An explicitly configured stall limit needs no
+there was enough of them since it last restarted ([how much](#what-is-enough-in-the-background)). An explicitly configured stall limit needs no
 step for its whole length, however busy the container is. It can bound an endless loop, but it can also end a long build,
 so it is off by default. Continuing CPU use, network traffic or tool output keeps a regular job alive without a step.
 
@@ -55,19 +55,23 @@ Waits that happen before a container exists never count against a limit: a job h
 
 A command that froze often leaves something running, such as a headless browser that was never closed. Such a browser uses
 almost no CPU and sends a few kilobytes every few minutes, and one such burst used to restart the whole idle limit, so the
-frozen job kept its slot long past it (#1634). So the background is judged over the length of the idle limit, not by one sign:
+frozen job kept its slot long past it (#1634). So the background has to add up within the length of the idle limit. Once it has
+restarted the limit, a pause of more than about three minutes makes it count anew:
 
 | | Counts as busy | Enough to restart the limit | At 15 minutes | At 20 minutes | At 60 minutes |
 |---|---|---|---|---|---|
-| CPU | at least 5% of a core over 15 seconds | the busy moments add up to 2% of a core over the limit, and to 15 seconds at least | 18 s of CPU | 24 s | 72 s |
-| Network | at least 4 KiB in 15 seconds | busy in 30% of the limit's minutes, and two more | 7 minutes | 8 minutes | 20 minutes |
+| CPU | at least 5% of a core over 15 seconds | the busy moments add up to 2% of a core over the limit, and to 15 seconds at least (4% under a limit of about 6 minutes) | 18 s of CPU | 24 s | 72 s |
+| Network | at least 4 KiB in 15 seconds | busy in 30% of the limit's minutes | 5 minutes | 6 minutes | 18 minutes |
 
-- A silent build and a command that asks a server something every second, every minute or every two minutes stay well above that.
+- A silent build, and a command that asks a server something every second, every minute or every two minutes, are enough.
+- A leftover browser may still earn one restart with the traffic of its first minutes. The job then ends after about two limits.
 - Work that only just began could not show enough yet, so the job is not stopped until the last sign of life is a minute and a half old.
+  Small signs that keep coming put the stop off no further than real work needs: at a limit of 20 minutes, nine and a half more.
 - The job's image does the judging, so this needs the job image of the release that brought it.
 
-**A silent check every few minutes is stopped.** `sleep 300` in a loop around a quiet request looks the same as a leftover
-browser. Print a line each time round, or give that trigger a longer `run.idleTimeoutMinutes`.
+**A silent check every three minutes or less often may be stopped.** `sleep 300` in a loop around a quiet request looks the same as a
+leftover browser. Print a line each time round. A longer `run.idleTimeoutMinutes` helps only when it is longer than the whole wait,
+since a longer limit asks for more.
 
 ### A job that has taken no step for an hour
 
@@ -79,12 +83,13 @@ going: "No step for 2 h 10 min. Kept alive by network traffic."
 - **In `pi-dispatch status`**: the field `noStep` lists such runs, and a note names each ([status output](service.md#status-output)).
 - **In the worker's log**: one line, `run_no_step`.
 
-It goes away at the next step, and it is not said while a run [waits for a person](questions.md#a-sandbox-that-waits). An
-older job image does not say what keeps the job going, so only the time stands there. If nothing useful runs, cancel the job. To
+It goes away at the next step, or within five minutes where Valkey did not answer, and it is not said while a run [waits for a person](questions.md#a-sandbox-that-waits). An
+older job image does not say what keeps the job going, so only the time stands there. With `PI_RUN_PROGRESS=0` the console has no
+progress to show it with, and `status` and the log still say it. If nothing useful runs, cancel the job. To
 have such jobs stopped by themselves, set a stall limit for that trigger, `run.stallTimeoutMinutes`: it ends a job without a step
 whatever else is busy, a long silent build too.
 
-An ended run's page says when the last activity was seen, and what it was.
+The page of a run that ended without a step says what had kept it alive.
 
 ## Waiting on slow work
 

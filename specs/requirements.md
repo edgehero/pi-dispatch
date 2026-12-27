@@ -774,10 +774,10 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   record says `limits.why`.
 - **Enough activity, and said when a run takes no step (AMENDED 2026-12-27, #1634)**: a few signs of life are not activity. A step or a
   tool's output restarts the idle limit at once; CPU and network traffic in the background restart it only when there was enough of them
-  since the last one, inside one limit's length (`DES-JOB-ACTIVITY-WATCH`, "Enough of it"), and never later than one sign did before. A
+  since it last restarted, inside one limit's length (`DES-JOB-ACTIVITY-WATCH`, "Enough of it"), and never later than one sign did before. A
   run at work that has taken no step for an hour is said, on its page, on its task and in `pi-dispatch status`, with what keeps it
   going (`INT-RUN-NO-STEP-KEY`); it is not stopped, raises nothing on Needs you and sends nothing (#895 stands). Not while it waits for a person.
-  Acceptance: `activity.test.mjs` (the measured bursts of a leftover browser stop at the limit; a build, and a check every minute or two, go on),
+  Acceptance: `activity.test.mjs` (the measured bursts of a leftover browser end within two limits; a build, and a check every minute or two, go on),
   `worker/test/no-step.test.mjs`, `cli-control.test.mjs`, `admin/test/console-no-step.test.mjs`.
 - **What a run with no turn limit is left with (AMENDED 2026-12-15, #1456)**: the sentence below that spend is bounded by the turn
   budget and the caps holds where they are set. Where a person lifted both (`REQ-RUNNER-TURN-BUDGET`, "No limit"), these limits are

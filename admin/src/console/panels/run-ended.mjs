@@ -336,7 +336,9 @@ const timePairs = (r) => [
     ["Limits", limitsText(r.limits)],
     ["Time warning", limitWarningText(r.tokens?.timeWarned, "time limit")],
     ["Last step seen", r.limits?.lastStepAt ? timeHtml(msOf(r.limits.lastStepAt)) : null],
-    ["Last activity seen", r.limits?.lastActivityAt ? html`${timeHtml(msOf(r.limits.lastActivityAt))}${noStepWords(r.limits.lastActivityBy) === null ? null : `, ${noStepWords(r.limits.lastActivityBy)}`}` : null],
+    ["Last activity seen", r.limits?.lastActivityAt ? timeHtml(msOf(r.limits.lastActivityAt)) : null],
+    // Issue #1634: what kept it going without a step, which need not be what was seen last.
+    ["Kept alive by", noStepWords(r.limits?.keptAliveBy)],
 ];
 
 /** Where a run's size came from, the worker's `JOB_SIZE_SOURCES` in words (issue #1610). */

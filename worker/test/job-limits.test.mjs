@@ -241,7 +241,7 @@ test("issue #1634: the backstop keeps what the runner says keeps the job going, 
 
 test("issue #1634: a record keeps what its last activity was, from the closed list alone", () => {
 	const limits = { idleMinutes: 15, stallMinutes: 0, maxMinutes: null, basis: "activity" };
-	assert.deepEqual(recordedLimits({ ...limits, lastActivityBy: ["network", "nope"] }).lastActivityBy, ["network"]);
-	assert.equal("lastActivityBy" in recordedLimits({ ...limits, lastActivityBy: ["nope"] }), false);
-	assert.equal("lastActivityBy" in recordedLimits(limits), false);
+	assert.deepEqual(recordedLimits({ ...limits, keptAliveBy: ["network", "nope"] }).keptAliveBy, ["network"]);
+	assert.equal("keptAliveBy" in recordedLimits({ ...limits, keptAliveBy: ["nope"] }), false);
+	assert.equal("keptAliveBy" in recordedLimits(limits), false);
 });

@@ -1248,7 +1248,7 @@ export function makeRunContainer({
 			if (activityNoted || !activityWanted) return;
 			activityNoted = true;
 			try {
-				noteActivity?.(backstop !== null ? { channel: activityChannel, lastStepAt: new Date(backstop.state.lastStepAt).toISOString(), lastActivityAt: new Date(backstop.state.lastActivityAt).toISOString(), ...(backstop.state.by === null ? {} : { lastActivityBy: backstop.state.by }) } : { channel: null, unavailable: activityUnavailable });
+				noteActivity?.(backstop !== null ? { channel: activityChannel, lastStepAt: new Date(backstop.state.lastStepAt).toISOString(), lastActivityAt: new Date(backstop.state.lastActivityAt).toISOString(), ...(backstop.state.by === null ? {} : { keptAliveBy: backstop.state.by }) } : { channel: null, unavailable: activityUnavailable });
 			} catch {}
 		};
 		// Issue #1567: what the wait does to this container (question-pause.mjs decides when). `closing` is the signed line it is closed on:

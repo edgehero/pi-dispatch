@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { noStepKeyFor } from "@edgehero/pi-dispatch/no-step";
 import { makeProgress, progressKeyFor, serializeProgress } from "@edgehero/pi-dispatch/run-progress";
+import { agentReadProjection } from "../src/agent-read.mjs";
 import { noStepLine, readProgress } from "../src/read-model.mjs";
 import { runLiveProgress } from "../src/console/panels/run-live.mjs";
 import { runResources } from "../src/console/panels/run.mjs";
@@ -40,6 +41,8 @@ test("issue #1634: nothing is said without the key, with one that is not the con
     assert.equal(progress.v, 1, "and the progress itself is read as ever");
     assert.equal(noStepLine(progress, AT), null);
   }
+  // An earlier attempt's, whose worker died: this one began after it.
+  assert.equal("noStep" in (await read(value({ since: AT - 260 * MIN }))), false);
   const silent = await read(value(), { updatedAt: AT - 60 * MIN });
   assert.doesNotMatch(String(runLiveProgress(view({ progress: silent }))), /No step for/);
   assert.equal(noStepLine(null, AT), null);
@@ -74,6 +77,13 @@ test("issue #1634: the task says it on its card, in its row and in its panel, un
 test("issue #1634: an ended run says what its last activity was, where its record does", () => {
   const record = (limits) => ({ jobId: "gh-1", outcome: "policy", reason: "idle", kind: "github", target: "acme/web#520", flow: "fix", startedAt: new Date(AT - 200 * MIN).toISOString(), endedAt: new Date(AT).toISOString(), limits: { idleMinutes: 20, stallMinutes: 0, maxMinutes: null, basis: "activity", lastActivityAt: new Date(AT - 2 * MIN).toISOString(), ...limits } });
   const out = (limits) => String(runResources(view({ run: { record: record(limits) } })));
-  assert.match(out({ lastActivityBy: ["cpu", "network"] }), /Last activity seen.*?<\/time>, processor use in the background and network traffic</);
+  assert.match(out({ keptAliveBy: ["cpu", "network"] }), /Kept alive by.*?processor use in the background and network traffic</);
   assert.doesNotMatch(out({}), /network traffic|undefined/);
+});
+
+test("issue #1634: an agent's copy of a page says it too, in the closed words alone", async () => {
+  const progress = { ...(await read(value())), noStep: { since: AT - 130 * MIN, by: ["network", "a word of its own"] } };
+  assert.equal(noStepLine(agentReadProjection(progress, "progress"), AT), LINE);
+  assert.equal(noStepLine(agentReadProjection({ "gh-1": progress }, "taskProgress")["gh-1"], AT), LINE);
+  assert.deepEqual(agentReadProjection({ limits: { keptAliveBy: ["cpu", "nope"] } }, "record").limits, { keptAliveBy: ["cpu"] });
 });

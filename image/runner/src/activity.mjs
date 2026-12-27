@@ -30,15 +30,23 @@ import { configError } from "./outcome.mjs";
  *
  * ENOUGH OF IT, NOT ONE SIGN OF IT (issue #1634). A step or a tool's output restarts the idle limit at once. CPU and network
  * traffic in the background do not: one burst of 4 KiB used to restart the whole limit, and a headless Chrome that an earlier
- * call left behind sends one every few minutes, so a frozen job outlived its limit and held its slot. They are judged over
- * the time since the last step or output, inside one limit's length, and restart the limit only when there was enough:
- *   - CPU: the busy samples add up to 2% of a core over the limit, and never under 15 s of it (24 s for 20 minutes);
- *   - network: busy in 30% of the limit's minutes and two more, marks at least a minute apart (8 for 20 minutes).
- * Measured with a limit of 20 minutes, the most of those minutes a leftover Chrome reached was 6 (blank page and loaded, both
- * architectures; its traffic crowds in the first minutes and then thins out), a poll every two minutes reaches 10 and one
- * every minute 20. MINUTES and not samples, because the crowd at Chrome's start is 9 samples but 6 minutes.
+ * call left behind sends one every few minutes, so a frozen job outlived its limit and held its slot. Each kind restarts the
+ * limit only when there was enough of it inside one limit's length:
+ *   - CPU: the busy samples add up to 2% of a core over the limit, and to 15 s at least (24 s for 20 minutes), or 4% where
+ *     that is less, so that the slowest work that counts can be enough under a limit of a few minutes too;
+ *   - network: busy in 30% of the limit's minutes, marks at least a minute apart (6 for 20 minutes).
+ * COUNTED ANEW after a pause (`ACTIVITY_PAUSE_MS`) in a kind that had restarted the limit: with a long build still inside the
+ * window, one small peak after it bought almost a whole limit more. Counted anew after every restart instead, a job whose real
+ * work ended had less than its limit of silence left. A step or an output starts both counts anew.
+ * Replayed on the traffic of leftover Chromes (blank page and loaded, both architectures; it crowds in the first minutes and
+ * then thins out): each ends, after one limit mostly and after about two at worst, since its first minutes may earn a
+ * restart. A check every two minutes is enough under every limit of three minutes and more; two minutes more to reach (the
+ * first draft) stopped it under a limit of 12. MINUTES and not samples, because the crowd at Chrome's start is 9 samples but 6
+ * minutes.
  * WORK THAT HAS ONLY JUST BEGUN had no time to show enough, so a stop also waits until the last sign is
- * `ACTIVITY_GRACE_MS` old: a build that starts in the limit's last minute goes on, one burst buys a minute and a half.
+ * `ACTIVITY_GRACE_MS` old: a build that starts in the limit's last minute goes on, one burst buys a minute and a half. Not for
+ * ever: a peak in every minute and a half would hold the job without ever being enough, so the wait ends when the slowest work
+ * that counts at all would have shown enough (`graceEndsMs`, 8 minutes for a limit of 20).
  * NEVER LATER THAN BEFORE: only a sample that restarted the limit before #1634 can count here, and a limit's length without
  * any sign still stops the job at once.
  * REJECTED: counting only the running call's own processes. A build an earlier call started looks exactly like a leftover
@@ -94,9 +102,13 @@ export const ACTIVITY_KINDS = Object.freeze([ACTIVITY_OUTPUT, ACTIVITY_CPU, ACTI
 /** How long after the last sign of activity an idle stop still waits: work that has just begun could not show enough yet. */
 export const ACTIVITY_GRACE_MS = 90_000;
 const MINUTE_MS = 60_000;
+/** A gap this long between two signs of a kind is a pause: the mean gap of just enough busy minutes (30%), so no work that is enough has one. */
+export const ACTIVITY_PAUSE_MS = 200_000;
 /** How much background activity inside one idle limit restarts it: CPU time in ms, and busy minutes on the network. */
-export const enoughCpuMs = (idleMs) => Math.max(15_000, idleMs * 0.02);
-export const enoughNetMinutes = (idleMs) => Math.ceil((idleMs / MINUTE_MS) * 0.3) + 2;
+export const enoughCpuMs = (idleMs) => Math.max(Math.min(15_000, idleMs * 0.04), idleMs * 0.02);
+export const enoughNetMinutes = (idleMs) => Math.ceil((idleMs / MINUTE_MS) * 0.3);
+/** How far past the limit signs that are not enough can put a stop off: what the slowest CPU use that counts needs to be enough, and the grace. */
+export const graceEndsMs = (idleMs) => enoughCpuMs(idleMs) / ACTIVITY_CPU_FLOOR + ACTIVITY_GRACE_MS;
 /**
  * How long a stopped job's abort may take to settle before the runner writes its exit line and exits anyway: a minute,
  * or the shortest limit when that is shorter (never below 5 s), so a job with a short limit is not held past it.
@@ -264,7 +276,7 @@ export function createActivityWatch({
 	// Issue #1567: while the run waits for a person's answer nothing is judged, and the wait is not idleness afterwards.
 	let held = false;
 
-	// Issue #1634: the background activity since the last step or output, inside one idle limit: the busy CPU samples
+	// Issue #1634: the background activity since the last step, output or pause, inside one idle limit: the busy CPU samples
 	// (`{ at, ms }`) and the busy moments on the network, each at least a minute after the one before it (less half a sample,
 	// so that a poll every minute is not halved by a timer's jitter).
 	let cpuBusy = [];
@@ -272,10 +284,13 @@ export function createActivityWatch({
 	/** Per kind: when it was last seen, and when it last restarted the limit. */
 	const seenAt = new Map();
 	const restartedAt = new Map();
+	/** The kinds that restarted the limit and have not paused since. */
+	const earned = new Set();
 	const restart = (at) => {
 		state.lastRestartAt = at;
 		cpuBusy = [];
 		netBusy = [];
+		earned.clear();
 	};
 
 	const markStep = (at) => {
@@ -301,19 +316,26 @@ export function createActivityWatch({
 		seenAt.set(kind, at);
 		if (!enough) return;
 		restartedAt.set(kind, at);
+		earned.add(kind);
 		state.lastRestartAt = at;
 	};
-	const within = (at) => (entry) => idleMs === null || entry.at > at - idleMs;
+	const within = (at) => (entry) => entry.at > at - idleMs;
+	/** Whether `kind` restarted the limit and then paused: what it did before the pause counts no more. Once for each restart, so work in bursts with longer gaps adds up as well. */
+	const afterPause = (kind, at) => at - seenAt.get(kind) > ACTIVITY_PAUSE_MS + interval / 2 && earned.delete(kind);
 	const cpuSample = (at, ms) => {
-		cpuBusy = cpuBusy.filter(within(at));
+		if (idleMs === null) return markBackground(ACTIVITY_CPU, at, true);
+		cpuBusy = afterPause(ACTIVITY_CPU, at) ? [] : cpuBusy.filter(within(at));
 		cpuBusy.push({ at, ms });
-		markBackground(ACTIVITY_CPU, at, idleMs === null || cpuBusy.reduce((sum, entry) => sum + entry.ms, 0) >= enoughCpuMs(idleMs));
+		const enough = cpuBusy.reduce((sum, entry) => sum + entry.ms, 0) >= enoughCpuMs(idleMs);
+		markBackground(ACTIVITY_CPU, at, enough);
 	};
 	const netSample = (at) => {
-		netBusy = netBusy.filter(within(at));
+		if (idleMs === null) return markBackground(ACTIVITY_NETWORK, at, true);
+		netBusy = afterPause(ACTIVITY_NETWORK, at) ? [] : netBusy.filter(within(at));
 		const last = netBusy.at(-1);
 		if (last === undefined || at - last.at >= MINUTE_MS - interval / 2) netBusy.push({ at });
-		markBackground(ACTIVITY_NETWORK, at, idleMs === null || netBusy.length >= enoughNetMinutes(idleMs));
+		const enough = netBusy.length >= enoughNetMinutes(idleMs);
+		markBackground(ACTIVITY_NETWORK, at, enough);
 	};
 	/** What keeps a job without a step going: what restarted the limit inside its length, else what was seen just now. */
 	const keptBy = (at) => {
@@ -414,7 +436,10 @@ export function createActivityWatch({
 		if (stallMs !== null && at - stepAt >= stallMs) stopFor(ACTIVITY_STALLED);
 		else if (idleMs !== null && at - activityAt >= idleMs) stopFor(ACTIVITY_IDLE);
 		// Issue #1634: signs of life there were, and too few of them to have restarted the limit.
-		else if (idleMs !== null && at - Math.max(state.lastRestartAt, state.suspendedUntil) >= idleMs && at - activityAt >= ACTIVITY_GRACE_MS) stopFor(ACTIVITY_IDLE);
+		else if (idleMs !== null) {
+			const over = at - Math.max(state.lastRestartAt, state.suspendedUntil) - idleMs;
+			if (over >= 0 && (at - activityAt >= ACTIVITY_GRACE_MS || over >= graceEndsMs(idleMs))) stopFor(ACTIVITY_IDLE);
+		}
 	}
 
 	return {

@@ -11108,12 +11108,13 @@ export function withDeclaredSteps(snapshot, raw) {
 
 /**
  * A snapshot with the time its run last took a step beside it (issue #1634, `INT-RUN-NO-STEP-KEY`), as `noStep`, `{ since, by }`:
- * there only while the run is at work and has taken none for an hour. A value that is not the contract's adds nothing.
+ * there only while the run is at work and has taken none for an hour. A value that is not the contract's adds nothing, nor
+ * one from before this attempt began (an earlier one of the same run, whose worker died; a minute for the two clocks read apart).
  */
 function withNoStep(snapshot, raw) {
   if (!isProgressSnapshot(snapshot) || snapshot.ended) return snapshot;
   const got = parseNoStep(raw);
-  return got === null ? snapshot : { ...snapshot, noStep: got };
+  return got === null || got.since < snapshot.startedAt - 60_000 ? snapshot : { ...snapshot, noStep: got };
 }
 
 /** "No step for 2 h 10 min. Kept alive by network traffic.", or null for a run it is not so of. Every role reads it: a time and a word of a closed list. */

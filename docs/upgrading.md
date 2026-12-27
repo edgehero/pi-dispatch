@@ -621,12 +621,12 @@ limit. From this job image on, background CPU and network traffic restart it onl
 
 - **Upgrade the job image**, and rebuild the ones you made from it: the image does the judging. Until then a job is judged as before.
 - **Look for commands that wait in silence** and check something every three minutes or less often. Such a job may now be stopped as
-  `idle`. Have the command print a line each time round, or give its trigger a longer `run.idleTimeoutMinutes`.
+  `idle`. Have the command print a line each time round. A longer `run.idleTimeoutMinutes` helps only when it is longer than the whole wait.
 - **A job that has taken no step for an hour is said**, on its run page, on its task and in `pi-dispatch status` (`noStep`), with what keeps
   it going. It is not stopped. This needs the worker and the console of this release; what keeps it going needs the job image too.
 - **In a fleet of mixed versions nothing breaks.** An earlier worker and an earlier console leave the new parts out.
 
-What it stores is the Valkey key `run:no-step:<run>`, for five minutes at a time, and `limits.lastActivityBy` in a run record. Going back needs nothing.
+What it stores is the Valkey key `run:no-step:<run>`, for five minutes at a time, and `limits.keptAliveBy` in a run record. Going back needs nothing.
 
 ### A script that runs when something waits for you
 
@@ -2322,7 +2322,7 @@ possible](project-views.md#a-page-of-your-own) before you adopt one.
 |---|---|
 | Valkey keys | NEW: `resident:audit:<machine>` and `resident:audit-hosts` (at most 35 days), `run:messages:<run>` (as long as the run is listed), `run:spent:<run>` (8 days) and `run:step-times:<digest>` (35 days) ([backup](backup.md)). Nothing to move. Each is a copy or a display: a lost one costs words on a page. |
 | Valkey `run:inbox:state:<run>` | Two more fields a message: who sent it and when pi read it. An older worker or console leaves them alone. |
-| Valkey `run:no-step:<run>`, run records | NEW: since when a run at work has taken no step and what keeps it going, five minutes at a time (#1634). A record's `limits` gains `lastActivityBy`, additive, no version. An older reader leaves both out. |
+| Valkey `run:no-step:<run>`, run records | NEW: since when a run at work has taken no step and what keeps it going, five minutes at a time (#1634). A record's `limits` gains `keptAliveBy`, additive, no version. An older reader leaves both out. |
 | Valkey `run:steps:<run>`, run records | `lastTook` beside a run's steps, and `skillSteps.took` in its record: how long each step took. Additive, no version. An older reader leaves them out. |
 | Files | UNCHANGED, checked: `PI_LOGS_DIR/residents/audit/` stays the record of what an always-on automation did, and the console's audit chain keeps its rows and its check. |
 | Mixed versions | Safe in any order. An older worker writes none of these, and an older job image does not say what a run has spent: the page says so. |

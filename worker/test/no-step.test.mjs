@@ -5,18 +5,18 @@ import { makeNoStepNotice, NO_STEP_AFTER_MS, NO_STEP_TTL_MS, noStepFor, noStepKe
 const MIN = 60_000;
 
 function harness({ status = "ready", fail = false } = {}) {
-	const h = { t: 1_700_000_000_000, keys: new Map(), sent: [], logs: [] };
+	const h = { fail, t: 1_700_000_000_000, keys: new Map(), sent: [], logs: [] };
 	const redis = {
 		status,
 		set: async (key, value, px, ttl) => {
 			h.sent.push(["set", key, px, ttl]);
-			if (fail) throw new Error("no answer");
+			if (h.fail) throw new Error("no answer");
 			h.keys.set(key, value);
 			return "OK";
 		},
 		del: async (key) => {
 			h.sent.push(["del", key]);
-			if (fail) throw new Error("no answer");
+			if (h.fail) throw new Error("no answer");
 			h.keys.delete(key);
 			return 1;
 		},
@@ -25,6 +25,12 @@ function harness({ status = "ready", fail = false } = {}) {
 	h.redis = redis;
 	h.notice = makeNoStepNotice({ redis, jobId: "gh:7", log: (event, fields) => h.logs.push({ event, ...fields }), now: () => h.t });
 	h.step = h.t;
+	/** The attempt's first reading, which takes away what an earlier one may have left, answered. */
+	h.first = async () => {
+		h.notice.look({ lastStepAt: h.step });
+		await new Promise((resolve) => setImmediate(resolve));
+		h.sent.length = 0;
+	};
 	/** One reading each 15 s for `ms`, as the backstop reads. */
 	h.run = (ms, by) => {
 		for (let done = 0; done < ms; done += 15_000) {
@@ -35,8 +41,9 @@ function harness({ status = "ready", fail = false } = {}) {
 	return h;
 }
 
-test("issue #1634: nothing is said before an hour without a step; then one log line and a key that is kept alive", () => {
+test("issue #1634: nothing is said before an hour without a step; then one log line and a key that is kept alive", async () => {
 	const h = harness();
+	await h.first();
 	h.run(NO_STEP_AFTER_MS - 15_000, ["network"]);
 	assert.deepEqual([h.sent, h.logs], [[], []]);
 	h.run(15_000, ["network"]);
@@ -50,13 +57,15 @@ test("issue #1634: nothing is said before an hour without a step; then one log l
 	assert.deepEqual(parseNoStep(h.keys.get(noStepKeyFor("gh:7"))).by, ["cpu"], "what keeps it going changed: written at once");
 });
 
-test("issue #1634: a step, and the end of the reads, take the key away, and the next hour is a spell of its own", () => {
+test("issue #1634: a step, and the end of the reads, take the key away, and the next hour is a spell of its own", async () => {
 	const h = harness();
+	await h.first();
 	h.run(61 * MIN, ["output"]);
 	h.step = h.t;
 	h.run(15_000, undefined);
 	assert.equal(h.keys.size, 0);
 	assert.deepEqual(h.sent.at(-1), ["del", "run:no-step:gh_7"]);
+	await new Promise((resolve) => setImmediate(resolve));
 	const sent = h.sent.length;
 	h.run(30 * MIN);
 	h.notice.clear();
@@ -100,4 +109,47 @@ test("issue #1634: many runs in one read, a recovery by the run it continues, th
 	h.keys.set(noStepKeyFor("b"), '{"v":1,"since":5}');
 	assert.deepEqual(await readNoSteps(h.redis, ["a", "b.r2", "b", "c"]), [{ run: "b", since: 5, by: null }, { run: "a", since: 9, by: ["cpu"] }]);
 	assert.deepEqual(await readNoSteps({}, []), []);
+});
+
+test("issue #1634: a key an earlier attempt of the same run left goes at the first reading, once", async () => {
+	const h = harness();
+	h.keys.set(noStepKeyFor("gh:7"), JSON.stringify({ v: 1, since: h.t - 90 * MIN, by: ["cpu"] }));
+	h.run(15_000);
+	assert.equal(h.keys.size, 0);
+	await new Promise((resolve) => setImmediate(resolve));
+	h.run(30 * MIN);
+	h.notice.clear();
+	assert.deepEqual(h.sent, [["del", "run:no-step:gh_7"]]);
+});
+
+test("issue #1634: a key that Valkey did not take away at the step is taken away at the next reading it answers", async () => {
+	for (const away of [(h) => (h.redis.status = "reconnecting"), (h) => (h.fail = true)]) {
+		const h = harness();
+		h.run(61 * MIN, ["cpu"]);
+		away(h);
+		h.step = h.t;
+		h.run(15_000);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(h.keys.size, 1);
+		h.redis.status = "ready";
+		h.fail = false;
+		h.run(15_000);
+		assert.equal(h.keys.size, 0);
+	}
+});
+
+test("issue #1634: a DEL answered after a newer write does not make the notice forget that a key stands", async () => {
+	const h = harness();
+	h.notice.look({ lastStepAt: h.t });
+	h.t += 61 * MIN;
+	h.notice.look({ lastStepAt: h.step, by: ["cpu"] });
+	await new Promise((resolve) => setImmediate(resolve));
+	h.notice.clear();
+	assert.equal(h.keys.size, 0);
+});
+
+test("issue #1634: a recovery is listed as the run it goes on with, once", async () => {
+	const h = harness();
+	h.keys.set(noStepKeyFor("gh:7"), JSON.stringify({ v: 1, since: 5 }));
+	assert.deepEqual(await readNoSteps(h.redis, ["gh:7.r1", "gh:7"]), [{ run: "gh:7", since: 5, by: null }]);
 });

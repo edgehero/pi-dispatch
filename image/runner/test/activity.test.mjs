@@ -367,11 +367,12 @@ const untilStop = (h, max, during) => {
 
 test("issue #1634: a leftover browser's bursts of traffic do not restart the limit", () => {
 	for (const [name, minutes] of [["arm64", CHROME_ARM64], ["amd64", CHROME_AMD64]]) {
-		for (const limit of [5, 10, 15, 20, 30, 60]) {
+		for (const limit of [3, 5, 10, 15, 20, 30, 60]) {
 			const h = harness({ idleMs: limit * MIN });
 			const at = untilStop(h, 180 * MIN, bursts(minutes));
 			assert.deepEqual(h.stops, ["idle"], `${name} ${limit}`);
-			assert.ok(at >= limit && at <= limit + 3, `${name}, a limit of ${limit}: stopped at ${at}`);
+			// Its first minutes may earn one restart, and never a second under the limits a job has.
+			assert.ok(at >= limit && at <= (limit <= 10 ? 22 : limit * 2), `${name}, a limit of ${limit}: stopped at ${at}`);
 		}
 	}
 });
@@ -390,10 +391,10 @@ test("issue #1634: one burst or one CPU peak in every limit's length does not ho
 });
 
 test("issue #1634: how much is enough, at its edge", () => {
-	assert.deepEqual([5, 15, 20, 60].map((m) => enoughNetMinutes(m * MIN)), [4, 7, 8, 20]);
-	assert.deepEqual([5, 15, 20, 60].map((m) => enoughCpuMs(m * MIN)), [15_000, 18_000, 24_000, 72_000]);
-	// Network: the eighth busy minute restarts the limit, the seventh does not.
-	for (const [count, stop] of [[7, 20], [8, 28]]) {
+	assert.deepEqual([5, 15, 20, 60].map((m) => enoughNetMinutes(m * MIN)), [2, 5, 6, 18]);
+	assert.deepEqual([3, 5, 10, 15, 20, 60].map((m) => enoughCpuMs(m * MIN)), [7_200, 12_000, 15_000, 18_000, 24_000, 72_000]);
+	// Network: the sixth busy minute restarts the limit, the fifth does not.
+	for (const [count, stop] of [[5, 20], [6, 26]]) {
 		const h = harness({ idleMs: 20 * MIN });
 		assert.equal(Math.round(untilStop(h, 60 * MIN, bursts(Array.from({ length: count }, (_, i) => i + 0.9)))), stop, `${count} busy minutes`);
 	}
@@ -412,11 +413,14 @@ test("issue #1634: how much is enough, at its edge", () => {
 });
 
 test("issue #1634: a command that checks a remote every one or two minutes is still waited on", () => {
-	for (const every of [0.05, 1, 2]) {
-		for (const limit of [15, 20, 60]) {
-			const h = harness({ idleMs: limit * MIN });
-			const minutes = Array.from({ length: Math.ceil(300 / every) }, (_, i) => (i + 1) * every);
-			assert.equal(untilStop(h, 290 * MIN, bursts(minutes, 6000)), null, `every ${every} min, a limit of ${limit}`);
+	// Two minutes of sleep and ten seconds to ask, too; and whether it asks first or sleeps first.
+	for (const every of [0.05, 1, 2, 2 + 1 / 6]) {
+		for (const first of [0.05, every]) {
+			for (const limit of [3, 5, 8, 10, 12, 15, 20, 60]) {
+				const h = harness({ idleMs: limit * MIN });
+				const minutes = Array.from({ length: Math.ceil(300 / every) }, (_, i) => first + i * every);
+				assert.equal(untilStop(h, 290 * MIN, bursts(minutes, 6000)), null, `every ${every} min from ${first}, a limit of ${limit}`);
+			}
 		}
 	}
 	// Once it ends the job has the whole limit again.
@@ -455,11 +459,11 @@ test("issue #1634: a frozen container's time moves the window along", () => {
 	const every = (x) => {
 		x.net += 6000;
 	};
-	h.run(10 * MIN, every);
+	h.run(5 * MIN, every);
 	h.tick(120 * MIN);
 	h.net += 6000;
 	h.tick();
-	// The ten busy minutes before the freeze still count, so this one sample restarted the limit.
+	// The five busy minutes before the freeze still count, so this sixth one restarted the limit.
 	const from = stoppedAt(h);
 	assert.equal(untilStop(h, 60 * MIN, () => {}) - from, 20);
 });
@@ -488,6 +492,47 @@ test("issue #1634: `by` says what keeps a job without a step going", () => {
 	h.tick();
 	assert.equal(last(h), undefined);
 	assert.ok(h.counters.every((c) => JSON.stringify({ v: 1, ...c }).length <= 256), "an older worker reads at most 256 bytes");
+});
+
+test("issue #1634: after a pause it is earned anew: a small peak or burst after real work buys no second limit", () => {
+	// Real work that ends leaves the whole limit of silence, a check every two minutes too.
+	for (const limit of [3, 5, 15, 20, 60]) {
+		const h = harness({ idleMs: limit * MIN });
+		assert.equal(Math.round(untilStop(h, 180 * MIN, bursts(Array.from({ length: 20 }, (_, i) => (i + 1) * 2)))), 40 + limit, `a limit of ${limit}`);
+	}
+	// Work in bursts with longer gaps goes on where it is enough: ten seconds of CPU every five minutes.
+	const gaps = harness({ idleMs: 20 * MIN });
+	assert.equal(untilStop(gaps, 12 * 60 * MIN, (x) => {
+		if ((x.t - 1_000_000) % (5 * MIN) === 0) x.cpu += 10_000_000;
+	}), null);
+	const cpu = harness({ idleMs: 20 * MIN });
+	const build = (x) => {
+		const minute = (x.t - 1_000_000) / MIN;
+		if (minute < 10) x.cpu += ACTIVITY_SAMPLE_MS * 1000;
+		else if (minute === 25) x.cpu += 1_000_000;
+	};
+	const ended = untilStop(cpu, 90 * MIN, build);
+	assert.ok(ended >= 29.5 && ended <= 30, `a build until minute 10 and a peak at 25: stopped at ${ended}`);
+	const net = harness({ idleMs: 20 * MIN });
+	const at = untilStop(net, 90 * MIN, bursts([...Array.from({ length: 9 }, (_, i) => i + 0.1), 20]));
+	assert.ok(at >= 28 && at <= 28.5, `nine minutes of traffic and a burst at 20: stopped at ${at}`);
+});
+
+test("issue #1634: a peak in every minute does not put the stop off for ever", () => {
+	for (const [limit, stop] of [[5, 10.5], [20, 29.5]]) {
+		const h = harness({ idleMs: limit * MIN });
+		// 0.8 s in a minute: over a sample's floor, and 1.3% of a core.
+		assert.equal(untilStop(h, 12 * 60 * MIN, (x) => {
+			if (x.t % MIN < ACTIVITY_SAMPLE_MS) x.cpu += 800_000;
+		}), stop, `a limit of ${limit}`);
+	}
+	// The slowest work that counts, begun in the limit's last minute, has the time to show enough.
+	for (const limit of [3, 5, 15, 20, 60]) {
+		const h = harness({ idleMs: limit * MIN });
+		assert.equal(untilStop(h, limit * 5 * MIN, (x) => {
+			if (x.t >= 1_000_000 + (limit - 0.5) * MIN) x.cpu += ACTIVITY_SAMPLE_MS * 1000 * 0.05;
+		}), null, `a limit of ${limit}`);
+	}
 });
 
 test("issue #1634: without an idle limit any background activity is what keeps it going", () => {

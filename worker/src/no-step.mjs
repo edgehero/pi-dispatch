@@ -12,7 +12,7 @@ import { sanitizeJobId } from "./run-history.mjs";
  *
  * A KEY OF ITS OWN, beside `run:progress:`, because that key's readers refuse a field they do not know, so an older console
  * would lose the whole progress of such a run. It is written again every minute and lives for five, so a worker that died
- * leaves nothing standing, and it goes at the next step, as the container ends, and while the run waits for a person.
+ * leaves nothing standing for longer, and it goes at the next step, as the container ends, and while the run waits for a person.
  */
 
 /** How long a run goes without a step before it is said. */
@@ -48,21 +48,29 @@ export function parseNoStep(raw) {
  * `makeNoStepNotice({ redis, jobId, log, now })` -> `{ look({ lastStepAt, by }), clear() }`, both synchronous and never
  * throwing. `look` is called at every reading of the counters: from `NO_STEP_AFTER_MS` on it writes the key (once a minute,
  * and at once when what keeps the run going changed) and one `run_no_step` line for each spell; at a step it clears.
+ *
+ * `standing` is whether a key may be there: true at first, because an attempt whose worker died leaves its own for the next
+ * one of the same run, and until a DEL is answered, so one that Valkey did not take is sent again at the next reading.
  */
 export function makeNoStepNotice({ redis = null, jobId, log = () => {}, now = () => Date.now() }) {
 	let said = null;
 	let wrote = null;
-	const send = (what) => {
+	let standing = true;
+	let writes = 0;
+	const send = (what, done = () => {}) => {
 		try {
 			if (redis === null || (typeof redis.status === "string" && redis.status !== "ready")) return;
-			Promise.resolve(what(redis)).catch(() => {});
+			Promise.resolve(what(redis)).then(done, () => {});
 		} catch {}
 	};
 	const clear = () => {
 		said = null;
-		if (wrote === null) return;
 		wrote = null;
-		send((r) => r.del(noStepKeyFor(jobId)));
+		if (!standing) return;
+		const before = writes;
+		send((r) => r.del(noStepKeyFor(jobId)), () => {
+			if (writes === before) standing = false;
+		});
 	};
 	return {
 		look({ lastStepAt, by } = {}) {
@@ -76,6 +84,8 @@ export function makeNoStepNotice({ redis = null, jobId, log = () => {}, now = ()
 			const value = JSON.stringify({ v: 1, since: lastStepAt, ...(kinds === null ? {} : { by: kinds }) });
 			if (wrote !== null && wrote.value === value && at - wrote.at < NO_STEP_WRITE_MS) return;
 			wrote = { value, at };
+			standing = true;
+			writes += 1;
 			send((r) => r.set(noStepKeyFor(jobId), value, "PX", NO_STEP_TTL_MS));
 		},
 		clear,

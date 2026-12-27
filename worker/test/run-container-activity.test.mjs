@@ -128,7 +128,7 @@ test("issue #1634: each reading says when the last step was and what keeps the r
 	recorder.close(143);
 	await done;
 	assert.equal(h.noSteps.at(-1), null);
-	assert.deepEqual(h.noted[0].lastActivityBy, ["network"]);
+	assert.deepEqual(h.noted[0].keptAliveBy, ["network"]);
 });
 
 test("a run that must keep its wall clock is watched but never hands it over", { skip }, async () => {

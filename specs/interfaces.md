@@ -1449,7 +1449,7 @@ refactor apart.
   (`tool_execution_update`), CPU used in the container by any process other than the runner (the cgroup's
   `usage_usec`, less `process.cpuUsage()`) of at least 5% of a core over a sample, and at least 4 KiB moved on the
   container's non-loopback interfaces (`/proc/net/dev`) in a sample. AMENDED 2026-12-27 (#1634): such CPU and network
-  samples restart the idle limit only once there were enough of them since the last step or output (`DES-JOB-ACTIVITY-WATCH`,
+  samples restart the idle limit only once there were enough of them since the last restart (`DES-JOB-ACTIVITY-WATCH`,
   "Enough of it"), and an idle stop waits until the last of them is 90 s old. Samples come every 15 s (a quarter of the
   shortest limit when that is shorter, never under 250 ms). pi's `auto_retry_start` suspends both clocks for its
   `delayMs`; a sample more than three intervals late (a checkpoint's freeze, an event loop held by synchronous work)
@@ -11806,7 +11806,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   shared cases' `next.maximal` carries it, so the `next` fixtures were regenerated (`--next-only`); the released shapes
   are untouched.
   **`limits` (issue #888, `REQ-JOB-ACTIVITY-LIMITS`) is what bounded the run**: `{ idleMinutes, stallMinutes, maxMinutes,
-  basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt?, lastActivityBy? }`, rebuilt by `recordedLimits`
+  basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt?, keptAliveBy? }`, rebuilt by `recordedLimits`
   (`worker/src/run-history.mjs`) from closed keys only. The three limits are the effective ones (job-limit-rules.mjs
   `effectiveJobLimits`: the trigger's idle and stall, else the deployment's; the smaller ceiling; 30 for a watch job),
   whole minutes, `stallMinutes` 0 for off and `maxMinutes` null for none. `basis` is `activity` when the activity watch
@@ -21471,11 +21471,12 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
 - **Key**: `run:no-step:<sanitized job id>`, by the progress key's id (the RUN id, `runIdOf`).
 - **Value**: `{ "v": 1, "since": <ms>, "by"?: ["output" | "cpu" | "network", ...] }`. `since` is this worker's clock at the last step its backstop saw (`INT-JOB-ACTIVITY-FILE`),
   `by` the runner's, absent from an image before it.
-- **Writes**: from 60 minutes without a step (`NO_STEP_AFTER_MS`), once a minute with a TTL of 5 minutes, and at once when `by` changes. Deleted at the next step,
-  at the container's end and as it is frozen on a question. Best effort and never waited for. One `run_no_step` log line for each spell.
-- **Reading**: strict (`parseNoStep`): anything else is no key. `readProgress` adds it to a snapshot that has not ended as `noStep`; `readProgressMany`, for the
+- **Writes**: from 60 minutes without a step (`NO_STEP_AFTER_MS`), once a minute with a TTL of 5 minutes, and at once when `by` changes. Deleted at an attempt's first
+  reading (an earlier attempt's, whose worker died), at the next step, at the container's end and as it is frozen on a question; a DEL that got no answer is sent again at the next reading,
+  and the TTL ends what is left. Best effort and never waited for. One `run_no_step` log line for each spell.
+- **Reading**: strict (`parseNoStep`): anything else is no key. `readProgress` adds it to a snapshot that has not ended as `noStep`, unless `since` is over a minute before the snapshot's `startedAt`; `readProgressMany`, for the
   lists, does not read it. `status` reads those of the active jobs in one `MGET` and prints `noStep`: `[{ run, since, by? }]`, the longest first.
-- **Who reads it**: every role. It holds a time and words of a closed list, and nothing decides anything from it.
+- **Who reads it**: every role, and an agent's copy of a page (`agentReadProjection`). It holds a time and words of a closed list, and nothing decides anything from it.
 
 ## INT-STEP-TIMES-KEY
 
@@ -26059,4 +26060,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |
 | 2026-12-27 (#1654, a review paid again on an older git) | **`INT-MERGE-GATE-STATE` AMENDED**: how `sameChange` asks git, from 2.38 on, and the log lines `merge_review_git_old` and `merge_review_same_change_unread`. Nothing stored changes. |
-| 2026-12-27 (#1634, a frozen job and what it left running) | **NEW `INT-RUN-NO-STEP-KEY`**. **`INT-JOB-ACTIVITY-FILE` AMENDED**: `by`, additive. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: when CPU and network traffic restart the idle limit, and `sinceRestartS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.lastActivityBy`, additive. |
+| 2026-12-27 (#1634, a frozen job and what it left running) | **NEW `INT-RUN-NO-STEP-KEY`**. **`INT-JOB-ACTIVITY-FILE` AMENDED**: `by`, additive. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: when CPU and network traffic restart the idle limit, and `sinceRestartS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.keptAliveBy`, additive. |
