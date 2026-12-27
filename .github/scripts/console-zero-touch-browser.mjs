@@ -39,14 +39,15 @@ export function zeroTouchMetrics() {
     spark: spark ? { label: spark.getAttribute("aria-label"), height: box(spark)?.height, stroke: color(getComputedStyle(spark.querySelector(".wzt-spark__l")).stroke), ink: token(spark, "ink"), goalColor: goal ? color(getComputedStyle(goal).stroke) : null, goalExpected: token(spark, "ok"), dashed: goal ? getComputedStyle(goal).strokeDasharray : "none" } : null,
     legends, labels, bars, meters, stacked: cells.length > 1 && cells.every((c, i) => i === 0 || c.top >= cells[i - 1].bottom - 1), head: shown(document.querySelector("#p-wzt-projects .wzt-row--head")),
     draft: draft ? { value: draft.textContent, text: drafted.textContent, font: parseFloat(getComputedStyle(draft).fontSize), color: color(getComputedStyle(draft).color), ...box(draft) } : null,
-    groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter(shown).length,
+    groups: [...document.querySelectorAll(".wzt-qs>li")].filter(shown).length, openForms: [...document.querySelectorAll("#p-wzt-asks form[data-action]")].filter((f) => shown(f) && f.dataset.action !== "zero-touch-draft" && !f.querySelector("[name=draft]")).length,
+    readyDrafts: [...document.querySelectorAll('#p-wzt-asks form[data-action="zero-touch-instruction"] [name=draft]')].filter((f) => shown(f.closest("form"))).length,
     writeControls: [...document.querySelectorAll("form[data-action]")].length, questionsText: document.querySelector("#p-wzt-asks")?.textContent,
-    text: document.body.textContent, actions: [...document.querySelectorAll("form[data-action]")].map((f) => f.dataset.action),
+    text: document.body.textContent, actions: [...document.querySelectorAll("#p-wzt-numbers form[data-action]")].map((f) => f.dataset.action),
   };
 }
 
 /** Pure verdicts have counterexample tests and a browser-side negative control. */
-export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswers = 6 } = {}) {
+export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswers = 6, readyDrafts = 1 } = {}) {
   // The page's phone rules serve up to PAGE_PHONE_MAX: beside the sidebar an 800 px window leaves the page no more.
   const out = [], stacks = width <= PAGE_PHONE_MAX;
   if (!m.css || m.fonts !== "loaded" || !/system-ui|Segoe UI|Arial/.test(m.font)) out.push("Shared stylesheet or system fonts are missing");
@@ -63,7 +64,7 @@ export function zeroTouchProblems(m, { width, role, readOnly = false, draftAnswe
   const order = [...m.sections].sort((a, b) => a.top - b.top || a.left - b.left).map((r) => r.id);
   if (stacks && order.join() !== "p-wzt-numbers,p-wzt-asks,p-wzt-projects,p-wzt-fixed,p-wzt-rules") out.push("Phone sections are not in numbers, questions, projects, fixes, rules order");
   if (m.sections.length !== 5) out.push("A panel of the page is missing");
-  if (role === "operator" && (m.groups !== 4 || m.openForms)) out.push("The four question groups are not drawn with their forms folded");
+  if (role === "operator" && (m.groups !== 4 || m.openForms || m.readyDrafts !== readyDrafts)) out.push("The four question groups are not drawn with their forms folded, all but the sentence pi drafted");
   if (!m.numbers?.includes("2 runs stopped before they started") || !m.numbers?.includes("gh-2f6a") || !m.numbers?.includes("median 34m")) out.push("Stopped jobs, waiting run or wait median were lost");
   if (role === "viewer") {
     if (m.writeControls || /Test command|Rate limit scope|Package manager/.test(m.questionsText ?? "")) out.push("The viewer received question groups or write controls");
@@ -131,17 +132,17 @@ export async function checkZeroTouchBrowser({ browser, docs, origin, openPage, c
     await t.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", unmodifiedText: "\r" });
     await t.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
     ensure(await evaluate("(()=>{const d=document.querySelector('#p-wzt-rules details.wf-fold'),style=getComputedStyle(d.querySelector('summary'));return d.open&&d.querySelectorAll('.wzt-cb').length===5&&d.querySelector('.wzt-cb').getBoundingClientRect().height>0&&style.outlineStyle!=='none'&&parseFloat(style.outlineWidth)>=2;})()"), "The causes by project do not open without JavaScript, or keyboard focus is invisible");
-    ensure(await evaluate("document.querySelectorAll('#p-wzt-fixed .wzt-fx>li').length===2&&document.querySelector('#p-wzt-fixed .wzt-ba').getBoundingClientRect().height>0"), "The fixes' before and after are not drawn on a phone");
+    ensure(await evaluate("document.querySelectorAll('#p-wzt-fixed .wzt-fx>li').length===3&&document.querySelector('#p-wzt-fixed .wzt-ba').getBoundingClientRect().height>0"), "The fixes' before and after are not drawn on a phone");
   }, { width: 390, noScript: true });
   await run("instruction-and-paid-group-preview-schemas", populated("operator"), async ({ evaluate }) => {
-    await evaluate(`(()=>{window.__ztPosts=[];const old=window.fetch;window.fetch=(url,init)=>{if(String(url).startsWith('/api/act/')){window.__ztPosts.push({url:String(url),headers:init.headers,body:JSON.parse(init.body)});return Promise.resolve({ok:false,status:409,json:async()=>({error:'The source changed. Reload and preview it again.'})});}return old(url,init);};const f=document.querySelector('form[data-action="zero-touch-instruction"]');f.closest('details').open=true;f.querySelector('[name=sentence]').value='Use the reviewed test command.';f.requestSubmit();})()`);
+    await evaluate(`(()=>{window.__ztPosts=[];const old=window.fetch;window.fetch=(url,init)=>{if(String(url).startsWith('/api/act/')){window.__ztPosts.push({url:String(url),headers:init.headers,body:JSON.parse(init.body)});return Promise.resolve({ok:false,status:409,json:async()=>({error:'The source changed. Reload and preview it again.'})});}return old(url,init);};const f=[...document.querySelectorAll('form[data-action="zero-touch-instruction"]')].find(e=>e.querySelector('textarea[name=sentence]')&&!e.querySelector('[name=draft]'));window.__ztSentence=f.querySelector('[name=sentence]');f.closest('details').open=true;f.querySelector('[name=sentence]').value='Use the reviewed test command.';f.requestSubmit();})()`);
     await evaluate("new Promise(r=>setTimeout(r,30))", true);
     await evaluate("document.querySelector('form[data-action=\"zero-touch-group\"]').requestSubmit()");
     await evaluate("new Promise(r=>setTimeout(r,30))", true);
     const posts = await evaluate("window.__ztPosts");
     ensure(posts.length === 2 && posts[0].url === "/api/act/zero-touch-instruction/preview" && Object.keys(posts[0].body).sort().join() === "groupId,index,runId,sentence" && posts[0].body.index === 2 && posts[0].body.sentence === "Use the reviewed test command.", "Instruction preview dropped source identity, integer trigger index or exact sentence");
     ensure(posts[1].url === "/api/act/zero-touch-group/preview" && Object.keys(posts[1].body).join() === "runId" && posts[1].body.runId === "gh-ungrouped" && posts.every((p) => Object.keys(p.headers).some((key) => key.toLowerCase() === "x-console-as")), "Paid grouping did not use its reference-only, person-bound preview schema");
-    ensure(await evaluate("!location.href.includes('reviewed')&&document.querySelector('[name=sentence]').value==='Use the reviewed test command.'"), "Refused instruction preview lost input or placed it in URL history");
+    ensure(await evaluate("!location.href.includes('reviewed')&&window.__ztSentence.value==='Use the reviewed test command.'"), "Refused instruction preview lost input or placed it in URL history");
   });
   await run("exceptional-grouping-controls", docs.find((d) => d.file === "panels/zero-touch-grouping-errors.operator.html"), async ({ evaluate }) => {
     const states = await evaluate("[...document.querySelectorAll('[data-group-status]')].map(e=>({status:e.dataset.groupStatus,button:!!e.querySelector('form[data-action]'),text:e.textContent}))");

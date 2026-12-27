@@ -1,13 +1,12 @@
 /**
  * Residents in the console (issue #1136, `REQ-RESIDENT-SERVICES`, `INT-CONSOLE-STATE-API` "Residents and the lifecycle
- * feed"): the Residents tab of Fleet (`/automation/residents`) and the words one resident's page shares with it (since
- * issue #1359 that page is the WorkResident card's, `resident-page.mjs`; `/automation/residents/<name>`), drawn from
+ * feed"): the words, the needs and the actions that Always on (`/automation/residents`, `resident-edit.mjs`), one resident's page
+ * (`resident-page.mjs`, `/automation/residents/<name>`), Home, Fleet and Settings share, drawn from
  * the snapshot's `residents` (`residents-view.mjs`), the page's host-local read (`data.residentLocal`), its living page
  * read from Valkey (`data.residentLiving`, issue #1164 and #1166) and its pages (`data.residentPages`, issue #1162).
  *
- * EACH FACT ONCE (issue #1167). The tab says what it is in one summary line; a problem is said in Needs a look and only
- * there (a spent hold among them, which was said six times); each card says what the resident does now, in its page's
- * summary line or one sentence of its state. A resident's page says how it runs in one status line, what it gets one
+ * EACH FACT ONCE (issue #1167). On Always on a problem is said in Needs a look and only there (a spent hold among them,
+ * which was said six times). A resident's page says how it runs in one status line, what it gets one
  * line per kind, and folds its feed, its entry and its audit under More. What a grant that does not hold, a proxy no
  * check could read and a lease held elsewhere mean stays outside the fold.
  *
@@ -26,7 +25,7 @@
  * said, never now.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RESIDENT_EGRESS_UNREAD_TEXT, RESIDENT_STATES, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
+import { RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
 import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentAsksText, residentLastSaid, residentNeedKinds, residentPageState, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { notOfferedRefs } from "../../held-models.mjs";
@@ -34,7 +33,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEXT_REFRESH_TEXT, ageText, canAct, clockHtml, timeHtml, unreadText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { automationTabs, fleetSectionTabs } from "./section-tabs.mjs";
+import { fleetSectionTabs } from "./section-tabs.mjs";
 import { chatMoneyText } from "../chat-parts.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
@@ -61,21 +60,6 @@ export const RESIDENT_STATE_WORDS = Object.freeze({
   "not-started": Object.freeze(["idle", "clock", "Not started yet"]),
   "no-word": Object.freeze(["attention", "clock", "No word in a day"]),
   unknown: Object.freeze(["attention", "attention", "Not known"]),
-});
-
-/**
- * What each closed state means, and its one action, for the Every state card. A refused resident's action names what a
- * person does (issue #1167): its worker tries again on its own, and what to fix is its reason's, said on its card.
- */
-export const RESIDENT_STATE_MEANING = Object.freeze({
-  starting: ["Its lease is held and its hold and network are being made; its container is not up yet.", "Pause"],
-  running: ["Its container is up and, where it declares a heartbeat, beating.", "Pause"],
-  restarting: ["Between a crash or a missed beat and its next start, inside the backoff.", "Pause"],
-  paused: ["Stopped by a person's pause, after an exit 2, or while the fleet's kill switch holds; a pause of its own stays until a person resumes it.", "Resume, or Fleet's resume for the kill switch"],
-  "crash-loop": ["Stopped: a failure would have been one restart more than its window allows.", "Resume"],
-  stopped: ["Not running for a planned reason: its worker is stopping, or its entry was removed.", "none"],
-  refused: ["Its entry or this machine cannot serve it now, for the closed reason it names; its worker tries again on its own.", "Fix what its card says to fix: the next try starts it"],
-  elsewhere: ["Its lease is held by a worker other than the one its entry names, or its holder's name is one two workers carry, and that holder has not reported it yet: the holder runs it, and a worker without its lease starts nothing. Once the holder reports, its own state shows, with who holds the lease. Worker names must be unique.", "none"],
 });
 
 /**
@@ -210,17 +194,6 @@ export function stateBadge(state, { lastSaid = false } = {}) {
  */
 export const fleetTabs = (view) => fleetSectionTabs(view);
 
-/**
- * Today's spend of a model side: `{ settled, held, hold, left, spent }` in micros, or null where the amounts are not
- * known or there is no hold. `left` is the hold less what is settled and what is held; `spent` is the worker's word
- * (`residentsForRole`'s `spent`), never this arithmetic: a segment that holds its key holds the whole rest of the hold,
- * and a spent day may have money left over.
- */
-function spendNow(r) {
-  const s = r.spend;
-  if (!s || s.unknown || !Number.isSafeInteger(s.holdMicros) || !Number.isSafeInteger(s.settledMicros) || !Number.isSafeInteger(s.heldMicros)) return null;
-  return { settled: s.settledMicros, held: s.heldMicros, hold: s.holdMicros, left: Math.max(0, s.holdMicros - s.settledMicros - s.heldMicros), spent: s.spent === true };
-}
 /** Whether the worker says today's hold is spent: the day ledger's mark, or its status. */
 const holdSpent = (r) => r.side === "model" && r.spend?.spent === true;
 
@@ -323,7 +296,7 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
       if (operator && typeof r.reason === "string") return { tone: "refused", icon: "refused", text: html`Refused (<span class="code">${r.reason}</span>). ${fix ?? "A reason this console does not know: doctor on its machine says more"}. Its worker tries again on its own.` };
       return { tone: "refused", icon: "refused", text: REFUSED_VIEWER_TEXT };
     }
-    case "stopped": return { tone: "idle", icon: "cancel", text: `Stopped: ${RESIDENT_STATE_MEANING.stopped[0].charAt(0).toLowerCase()}${RESIDENT_STATE_MEANING.stopped[0].slice(1)}` };
+    case "stopped": return { tone: "idle", icon: "cancel", text: "Stopped: not running for a planned reason: its worker is stopping, or its entry was removed." };
     case "elsewhere": return { tone: "idle", icon: "fleet", text: elsewhereText(r) };
     case "not-started": return { tone: "idle", icon: "clock", text: "Not started yet: no worker has reported it in the last day." };
     case "no-word": return { tone: "attention", icon: "clock", text: `${NO_WORD_TEXT}.` };
@@ -334,6 +307,8 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
 /** A sentence as a line with its tone's glyph (the design's `lp-line`). */
 const toneLine = (tone, glyph, text, cls = "lp-line") => html`<span class="${cls} tone-${tone}">${ui.icon(glyph, { size: "sm" })}<span>${text}</span></span>`;
 
+/** Issue #1292: a block whose only entry is the fleet chat, which no resident list draws. */
+export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the Assistant, the console's own helper: its state is in the chat's header and under Settings. A person adds a resident from a starter, or confirms one the Assistant proposes, and changes its entry on its own page.";
 /** Why there is no list to draw, in one sentence, or null where there is one. */
 function noListText(rs, view) {
   if (rs === null) return unreadText(view, { lead: "The deployment's Valkey could not be read", then: "so what each resident's worker last said is not known", retry: NEXT_REFRESH_TEXT });
@@ -342,66 +317,10 @@ function noListText(rs, view) {
   return null;
 }
 
-/** Valkey did not answer every read: each row it could not read is "Not known", said here once. */
-export const RESIDENTS_UNKNOWN_TEXT = "Valkey did not answer every read of the residents, so what their workers last said is not known for each one marked Not known, and a lease, a pause or a closed segment may be missing from the others. The next refresh tries again.";
-/** No block, or an empty one. */
-export const RESIDENTS_NONE_TEXT = "No residents: the triggers file declares none. A person adds one from a starter, or confirms one the Assistant proposes, and changes its entry on its own page.";
-/** Issue #1292: a block whose only entry is the fleet chat, which no resident list draws. */
-export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the Assistant, the console's own helper: its state is in the chat's header and under Settings. A person adds a resident from a starter, or confirms one the Assistant proposes, and changes its entry on its own page.";
-const noneText = (rs) => (rs?.fleetChat ? RESIDENTS_ONLY_CHAT_TEXT : RESIDENTS_NONE_TEXT);
-
-export const residentsTabs = (view) => automationTabs(view);
-
 /** What the hosts' workers say their residents reserve (the registry row's `residentMemMiB`, `residentCpuCenti`, `residentCount`). */
 export function residentReservations(snapshot) {
   const int = (v) => (typeof v === "string" && /^\d{1,9}$/.test(v) ? Number(v) : Number.isSafeInteger(v) && v >= 0 ? v : null);
   return list(snapshot?.hostBudgets).map((h) => ({ host: h.name, memMiB: int(h.residentMemMiB), cpuCenti: int(h.residentCpuCenti), count: int(h.residentCount) })).filter((h) => h.memMiB !== null && h.cpuCenti !== null && h.count !== null);
-}
-
-/**
- * What residents reserve, as the summary line's last item: from the hosts' own words, never summed from the entries. A
- * host's words count every resident it runs, the fleet chat among them (issue #1292), so where the fleet chat keeps a
- * container on one of those hosts the item says so rather than pass its share off as the listed residents'.
- */
-function reservedItem(snapshot, chat = null) {
-  if (!Array.isArray(snapshot?.hostBudgets) || snapshot?.queue?.fleetDegraded) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not known</b>: the machine registry could not be read whole</span>`;
-  const published = residentReservations(snapshot);
-  if (published.length === 0) return html`<span>${ui.icon("layers", { size: "sm" })}what they reserve <b>not said</b>: no machine's worker publishes it</span>`;
-  const hosts = published.filter((h) => h.count > 0);
-  if (hosts.length === 0) return html`<span>${ui.icon("layers", { size: "sm" })}<b>nothing</b> reserved now</span>`;
-  const mem = hosts.reduce((n, h) => n + h.memMiB, 0);
-  const cpu = hosts.reduce((n, h) => n + h.cpuCenti, 0);
-  const withChat = chat !== null && RESIDENT_KEEPING_STATES.includes(chat.state) && hosts.some((h) => h.host === (chat.elsewhere?.host ?? chat.host));
-  return html`<span>${ui.icon("layers", { size: "sm" })}<b>${gib(mem)} and ${cores(cpu)}</b> reserved${hosts.length === 1 ? ` on ${hosts[0].host}` : ""} before any job, no job slot${withChat ? ", the Assistant's share included" : ""}</span>`;
-}
-
-/** Today's money across the model sides, as the summary line's item: settled (and held) against the day holds. */
-function moneyItem(rs) {
-  const models = rs.rows.filter((r) => r.side === "model");
-  if (models.length === 0) return html`<span>${ui.icon("spend", { size: "sm" })}<b>no model money</b>: none calls a model</span>`;
-  const holds = models.reduce((n, r) => n + (Number.isSafeInteger(r.spend?.holdMicros) ? r.spend.holdMicros : 0), 0);
-  const known = models.map(spendNow).filter((s) => s !== null);
-  if (known.length === 0) return html`<span>${ui.icon("spend", { size: "sm" })}today's money <b>not known</b> of ${usd(holds)} in day holds</span>`;
-  const settled = known.reduce((n, s) => n + s.settled, 0);
-  const held = known.reduce((n, s) => n + s.held, 0);
-  const floor = known.length < models.length ? "at least " : "";
-  return html`<span>${ui.icon("spend", { size: "sm" })}<b>${floor}${usd(settled)} of ${usd(holds)}</b> settled today${held > 0 ? `, ${usd(held)} held` : ""}</span>`;
-}
-
-/**
- * The Residents tab's one summary line (issue #1167, in place of four number cards): how many and on which hosts, how
- * many run, today's money and what they reserve. A spent hold is not said here: Needs a look says it.
- */
-export function residentsSummary(view) {
-  const rs = listedResidentsOf(view);
-  const why = noListText(rs, view);
-  if (why !== null) return html`<div class="lp-strip"><span>${ui.icon("attention", { size: "sm" })}${why}</span></div>`;
-  if (rs.state === "none") return html`<div class="lp-strip"><span><b>No residents</b>: ${rs.fleetChat ? "the triggers file declares none but the Assistant" : "the triggers file declares none"}</span></div>`;
-  const hosts = [...new Set(rs.rows.map((r) => r.host).filter(Boolean))].sort();
-  const live = rs.rows.filter((r) => !residentLastSaid(r, { now: view.now, unknown: rs.unknown }));
-  const running = live.filter((r) => r.state === "running").length;
-  const unknown = rs.rows.filter((r) => r.state === "unknown").length + (rs.rows.length - live.length);
-  return html`<div class="lp-strip"><span>${ui.icon("box", { size: "sm" })}<b>${rs.rows.length}</b> ${rs.rows.length === 1 ? "resident" : "residents"}${hosts.length ? ` on ${hosts.join(", ")}` : ""}</span><span>${ui.icon("running", { size: "sm" })}<b>${unknown > 0 ? `at least ${running}` : running}</b> running${unknown > 0 ? `, ${unknown} not known` : ""}</span>${moneyItem(rs)}${reservedItem(view.data?.snapshot, rs.fleetChat)}</div>`;
 }
 
 /** What a viewer is not shown, said once: the operator's facts, and that a feed line's job folder is named by its last part. */
@@ -415,12 +334,6 @@ export const RESIDENT_LOGIN_WORDS = Object.freeze({
   paid: "with paid extra usage on its connection: calls past what the subscription includes are billed, within its day hold",
   none: "no subscription sign-in in this segment",
 });
-
-export const RESIDENTS_VIEWER_TEXT = "You see each resident's state, machine, segments, heartbeat, restarts and spend, of its living page its state, its time and its questions' fixed words, and on its page the job lines its feed copy holds, a job's folder by its last part. Its entry and its own folders, the credentials it holds by name, its egress machines, the reason codes behind its state and behind each segment's end, the words its living page holds, its audit rows, Pause, Resume and the answers to its questions are for operators.";
-
-export function residentsViewer(view) {
-  return view.role === "operator" ? html`` : html`<p class="collapsed">${ui.icon("eye", { size: "sm" })}<b>Viewer.</b> ${RESIDENTS_VIEWER_TEXT}</p>`;
-}
 
 /**
  * Each need's line in Needs a look (`residentNeedKinds`' kinds): its tone, glyph and action, and its sentence after the
@@ -466,24 +379,6 @@ export function residentNeeds(rows, asks = { read: false, counts: new Map() }, {
   return out;
 }
 
-/** Needs a look's sub line: its order, kind by kind, as `residentNeeds` keeps it. */
-export const NEEDS_ORDER_TEXT = "crash loops first, then refusals, exits 2, egress lost or unconfirmed, shared worker names, questions and holds spent";
-
-export function residentsNeeds(view) {
-  const rs = listedResidentsOf(view);
-  const asks = residentAsks(view?.data?.snapshot, { now: view.now });
-  const needs = rs?.state === "read" ? residentNeeds(rs.rows, asks, { now: view.now, unknown: rs.unknown, operator: view.role === "operator" }) : [];
-  const body = needs.length === 0
-    ? html`<p class="note">${rs?.state === "read" && !rs.unknown && asks.read ? NEEDS_NONE_TEXT : rs?.state === "read" && !rs.unknown ? NEEDS_NONE_UNASKED_TEXT : rs?.state === "none" ? (rs.fleetChat ? "Nothing: there are no residents but the Assistant." : "Nothing: there are no residents.") : "Not known: what each resident's worker last said could not be read."}</p>`
-    : html`<ul class="rs-needs">${needs.map((n) => html`<li class="rs-need${n.question ? " rs-need--q" : ""}"><span class="tile tile--sm tone-${n.tone}">${ui.icon(n.icon, { size: "sm" })}</span><div><p><b class="code">${n.r.name}</b> ${n.said}${view.role === "operator" && n.r.reason && n.reasoned === true ? html` <span class="code">${n.r.reason}</span>` : null}${typeof n.why === "string" ? html` <span class="code">${n.why}</span>` : null}</p></div>${n.act === "resume" && canAct(view) ? residentAction(n.r, view) : ui.btn({ kind: "sm", label: "Open", href: residentHref(n.r.name), icon: "chev-r" })}</li>`)}</ul>`;
-  return ui.card({ title: "Needs a look", sub: NEEDS_ORDER_TEXT, body });
-}
-
-/** Needs a look with nothing in it, every read made: each need it names, so "nothing" says what was looked for. */
-export const NEEDS_NONE_TEXT = "Nothing: no resident is in a crash loop, refused, stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, held under a worker name two workers carry, asking a question or running past its hold.";
-/** The same where the parked questions could not be read: what was looked for, and that a question is not known. */
-export const NEEDS_NONE_UNASKED_TEXT = "No resident is in a crash loop, refused, stopped after an exit 2, running with its egress grant lost or with it unconfirmed for more than a minute, held under a worker name two workers carry or running past its hold; whether one asks a question is not known, since the parked questions could not be read.";
-
 // ---- a resident's living page in words (issue #1164), for its card and its page ------------------------------------
 
 /** Each state of a living page as a tone, a glyph and a word (the ResidentPageStates card). */
@@ -507,7 +402,7 @@ export const PAGE_TONE_VIEWER = Object.freeze({ ok: "Its page says all is well."
 const pageStateOf = (r, view) => residentPageState(r, { now: view.now });
 
 /**
- * A card's page line (issue #1167): an operator reads the page's summary with its tone (and its state where it is not
+ * The line of a resident's own page on Home's chip (issue #1167): an operator reads the page's summary with its tone (and its state where it is not
  * live), anyone else its state; null where its entry has no `pages`.
  */
 function cardPageLine(r, view) {
@@ -523,60 +418,6 @@ function cardPageLine(r, view) {
 }
 
 // ---- the tab's cards: pairs and singles (issue #1167) ----------------------------------------------------------------
-
-/** One resident as a card: its state, purpose, its page's line or a sentence of its state, Open and its action. */
-function residentCard(r, view, unsure) {
-  const said = residentLastSaid(r, { now: view.now, unknown: unsure });
-  const page = cardPageLine(r, view);
-  // Its page's line where it has one, else a sentence of its state; a state that holds it (stopped, refused, elsewhere)
-  // is said beside a page's line too, since the page cannot say it.
-  const sentence = page !== null && r.state === "running" && !said && !r.elsewhere ? null : stateSentence(r, view, unsure);
-  return html`<section class="card rs-card" aria-labelledby="rs-${r.name}"><div class="rs-head"><h2 id="rs-${r.name}" class="code">${r.name}</h2>${stateBadge(r.state, { lastSaid: said })}</div>${r.purpose ? html`<p class="rs-purpose">${r.purpose}</p>` : null}${page === null ? null : html`<p class="rc-page">${page}</p>`}${sentence === null ? null : html`<p class="rc-say">${toneLine(sentence.tone, sentence.icon, sentence.text)}</p>`}<div class="rs-act">${ui.btn({ kind: "sm", label: "Open", href: residentHref(r.name), icon: "chev-r" })}${residentAction(r, view)}</div></section>`;
-}
-
-/**
- * The residents as the tab draws them: each exchange as a pair, in the block's order of its first resident, then each
- * resident with no partner in the list on its own. Two residents are a pair where each names the other as its partner.
- */
-export function residentGroups(rows) {
-  const byName = new Map(rows.map((r) => [r.name, r]));
-  const taken = new Set();
-  const out = [];
-  for (const r of rows) {
-    if (taken.has(r.name)) continue;
-    const partner = r.exchange?.with ? byName.get(r.exchange.with) : null;
-    if (partner && partner !== r && !taken.has(partner.name) && partner.exchange?.with === r.name) {
-      out.push({ pair: [r, partner] });
-      taken.add(r.name).add(partner.name);
-    } else {
-      out.push({ one: r });
-      taken.add(r.name);
-    }
-  }
-  return out;
-}
-
-/** Two residents of one exchange, side by side with an arrow between (issue #1167). */
-function residentPair([a, b], rs, view) {
-  const hosts = [...new Set([a.host, b.host].filter(Boolean))];
-  return html`<section class="rc-pair" aria-label="${`${a.name} and ${b.name}, one exchange`}"><h2 class="rc-pair__h">${ui.icon("chain", { size: "sm" })}<b class="code">${a.name}</b> and <b class="code">${b.name}</b> share one exchange<span>${hosts.length ? `on ${hosts.join(" and ")}` : "machines not known"}</span></h2><div class="rc-pair__g">${residentCard(a, view, unsureOf(rs, a))}<span class="rc-arrow" aria-hidden="true">${ui.icon("chev-r")}</span>${residentCard(b, view, unsureOf(rs, b))}</div></section>`;
-}
-
-export function residentsList(view) {
-  const rs = listedResidentsOf(view);
-  const why = noListText(rs, view);
-  if (why !== null) return html`<p class="note">${why}</p>`;
-  if (rs.state === "none") return ui.empty({ status: "idle", icon: "box", title: "No residents", body: noneText(rs) });
-  const groups = residentGroups(rs.rows);
-  const singles = groups.filter((g) => g.one).map((g) => residentCard(g.one, view, unsureOf(rs, g.one)));
-  return html`${rs.unknown ? ui.banner({ status: "attention", title: "Not every read answered", body: RESIDENTS_UNKNOWN_TEXT, sm: true }) : null}${groups.filter((g) => g.pair).map((g) => residentPair(g.pair, rs, view))}${singles.length ? html`<div class="rs-grid">${singles}</div>` : null}`;
-}
-
-/** Every state, folded (issue #1167): what each means, and its one action. */
-export function residentsStates() {
-  const rows = RESIDENT_STATES.map((s) => html`<tr><td data-l="">${stateBadge(s)}</td><td class="wide" data-l="">${RESIDENT_STATE_MEANING[s][0]}</td><td class="act" data-l="">${RESIDENT_STATE_MEANING[s][1]}</td></tr>`);
-  return html`<div class="card"><details class="lp-fold lp-fold--card"><summary><b>Every state</b><span>what each means, and its one action</span></summary><div class="lp-fold__b"><div class="tbl-wrap"><table class="tbl tbl--stack rs-st"><caption class="sr">Every state a resident can show</caption><thead><tr><th scope="col">State</th><th scope="col">What it means</th><th scope="col" class="act">Its one action</th></tr></thead><tbody>${rows}</tbody></table></div></div></details></div>`;
-}
 
 // ---- Home's Always on chips (issue #1168, Overview's Residents card until #1356 and #1359) ------------------------------
 

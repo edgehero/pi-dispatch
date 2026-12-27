@@ -26,8 +26,7 @@ import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { canAct, exactTimeHtml, plural, runLink, shownPath } from "./common.mjs";
-import { automationTabs } from "./section-tabs.mjs";
+import { canAct, exactTimeHtml, plural, runLink } from "./common.mjs";
 
 /** The page's own words, the WorkEventCheck card's, for its ledger and its tests. */
 export const EVENT_CHECK_WORDS = Object.freeze({
@@ -563,6 +562,3 @@ export function eventCheckViewer(v) {
 export function eventCheckHead() {
   return { title: EVENT_CHECK_WORDS.title, crumb: EVENT_CHECK_WORDS.crumb, description: EVENT_CHECK_WORDS.sub };
 }
-
-/** The views row under the head, Check an event current. */
-export const eventCheckTabs = (v) => automationTabs(v);

@@ -70,14 +70,6 @@ const isAgent = (v) => v.role === "agent";
 const gateText = triggerWhoMayFire;
 /** Who may fire it, where this view can say. Its forge decides that for all but a schedule, and with none to read the rule would read as GitHub's. */
 const whoMayFire = (v, t) => (isAgent(v) && !OWN_START_TYPES.includes(t.type) ? null : gateText(t));
-export function triggerTitle(v) {
-  const t = trigger(v);
-  // Its own name is the title (issue #1359), with its row, which every other page links it by.
-  if (typeof t?.name === "string") return `${t.name} · row ${v.query.index + 1}`;
-  return t
-    ? `${t.type} ${t.phrase ?? t.id ?? t.action?.join(", ") ?? ""} → ${t.flow ?? t.command ?? (isAgent(v) ? AGENT_UNREAD : "deployment default")}${t.forge ? ` · ${t.forge}` : ""} · row ${v.query.index + 1}`
-    : "Trigger unavailable";
-}
 /** What an automation that is off does and does not (issue #1359), on its own page. */
 export const SWITCHED_OFF_TEXT = "Nothing starts this automation until it is switched on. Jobs it queued before go on, and so do their questions, approvals and follow-ups.";
 /** A forge's comment automation that is off: a comment goes on with what was begun (the receiver's off-comment.mjs). */

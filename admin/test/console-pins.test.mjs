@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { PINNED_CSS } from "../src/console/artifact-css.mjs";
 import { PAGE_CSS } from "../src/console/page-css.mjs";
-import { PAGE_READS } from "../src/console/pages.mjs";
+import { PAGE_READS, loadPageData } from "../src/console/pages.mjs";
+import { PIN_CHECK_EVERY_MS, makePinChecks } from "../src/console/pin-checks.mjs";
 import { PINS_UNREAD_TEXT, pinControl } from "../src/console/panels/pins.mjs";
 import { homePins } from "../src/console/panels/home.mjs";
 import { agentPins, agentReadProjection } from "../src/agent-read.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { OVERVIEW_PINS } from "./helpers/residents-goldens.mjs";
+import { OVERVIEW_PINS, OVERVIEW_PINS_GONE } from "./helpers/residents-goldens.mjs";
 
 const view = (role, pins, readOnly = false) => ({ role, readOnly, data: { pins }, query: {}, now: 0 });
 const text = (h) => String(h);
@@ -37,6 +38,51 @@ test("Home's Pinned: each pin by its kind, who pinned it, Open, and Unpin for an
   assert.equal(text(homePins(view("operator", undefined))), "");
   assert.match(text(homePins(view("operator", { unread: "ETIMEDOUT" }))), new RegExp(PINS_UNREAD_TEXT.replace(/[().?]/g, "\\$&")));
   assert.match(text(homePins(view("operator", { pins: OVERVIEW_PINS.pins, unreadable: 2 }))), /2 stored pins could not be read, and are not drawn\./);
+});
+
+test("a pin whose machine no longer has the file says so, with no frame and no link to it, and can still be unpinned (#1356)", () => {
+  const op = text(homePins(view("operator", OVERVIEW_PINS_GONE)));
+  const rows = op.split("<li ").slice(1);
+  assert.match(rows[0], /^class="pin pin--gone">.*No longer kept: it shows again when the automation writes this page\./s);
+  assert.match(rows[1], /^class="pin pin--gone">.*No longer kept: its machine does not have the file any more\./s);
+  for (const row of rows.slice(0, 2)) { assert.doesNotMatch(row, /<iframe|<img|Open<|Download|\/api\/artifact/); assert.match(row, /data-action="artifact-unpin"/); }
+  for (const row of rows.slice(2)) assert.doesNotMatch(row, /No longer kept/);
+});
+
+test("whether a pinned file is kept is asked by a person's own load alone, not waited for, one round at a time, and not again for ten minutes (#1356)", async () => {
+  let at = 1_000_000; const asked = []; const answers = new Map(); let release = null;
+  const [a, b] = OVERVIEW_PINS.pins;
+  const checks = makePinChecks({ now: () => at, entryOf: (q) => { asked.push(q); return new Promise((resolve, reject) => { release = () => { const got = answers.get(q.name); if (got instanceof Error) reject(got); else resolve(got); }; }); } });
+  const read = { pins: [a, b], unreadable: 0 };
+  const settle = async () => { while (release) { const go = release; release = null; go(); await new Promise((r) => setImmediate(r)); } await checks.settled(); };
+  // A live tick starts nothing.
+  assert.deepEqual(checks.mark(read), read);
+  assert.deepEqual(asked, []);
+  // A person's load is answered at once, and a second load beside it starts no second round.
+  answers.set(a.name, { state: "missing", host: a.host }); answers.set(b.name, { state: "kept", host: b.host });
+  assert.deepEqual(checks.mark(read, { ask: true }), read);
+  checks.mark(read, { ask: true });
+  await settle();
+  assert.deepEqual(asked, [a, b].map((p) => ({ ...(p.kind === "run" ? { id: p.subject } : { resident: p.subject }), name: p.name, host: p.host })));
+  assert.deepEqual(checks.mark(read).pins.map((p) => p.gone === true), [true, false], "a live tick draws what was learned");
+  // Ten minutes on: no answer, and another machine's word, change nothing that was known; its machine's own word does.
+  at += PIN_CHECK_EVERY_MS - 1; checks.mark(read, { ask: true }); assert.equal(asked.length, 2, "not yet");
+  at += 1; answers.set(a.name, new Error("no answer")); answers.set(b.name, { state: "missing", host: "another" });
+  checks.mark(read, { ask: true }); await settle();
+  assert.deepEqual(checks.mark(read).pins.map((p) => p.gone === true), [true, false]);
+  at += PIN_CHECK_EVERY_MS; answers.set(a.name, { state: "kept", host: a.host }); answers.set(b.name, { state: "elsewhere", host: b.host });
+  checks.mark(read, { ask: true }); await settle();
+  assert.deepEqual(checks.mark(read).pins.map((p) => p.gone === true), [false, false], "and one that is there again is drawn again");
+  assert.deepEqual(checks.mark({ unread: "ETIMEDOUT" }, { ask: true }), { unread: "ETIMEDOUT" });
+});
+
+test("Home starts the look on a person's load, never on a live tick and never for an agent (#1356)", async () => {
+  const calls = [];
+  const deps = { now: 1_000_000, pins: { read: async () => OVERVIEW_PINS }, pinChecks: { mark: (read, opts) => { calls.push(opts); return { ...read, marked: true }; } } };
+  assert.equal((await loadPageData("overview", {}, deps, { role: "operator" })).pins.marked, true);
+  await loadPageData("overview", {}, deps, { role: "viewer", live: true });
+  await loadPageData("overview", {}, deps, { role: "agent" });
+  assert.deepEqual(calls, [{ ask: true }, { ask: false }]);
 });
 
 test("Pin beside a kept file for an operator, Pinned where the pins hold it, nothing for a viewer or where the pins were not read (#1192)", () => {

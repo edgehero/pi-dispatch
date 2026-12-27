@@ -3,7 +3,7 @@ import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { ANSWERER_CSS } from "../src/console/answerer-css.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { specificity } from "./helpers/css-specificity.mjs";
 import { TRIGGERS_CSS } from "../src/console/triggers-css.mjs";
@@ -42,10 +42,25 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "eacac1b2a43a915f64d904429d5d9f5c4c35fe5cf668a470ae5b3f0ad08fcc48", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "dec8e3890862ab9eb6b653d7fe27783f250dc645875902e5d093e7704eab4254", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
+});
+
+/** Classes a page draws that no rule names: a test, the script or a colour of its parent's reads each. One that gains a rule comes off. */
+const NO_RULE = new Set("as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-items rm-lane rm-lanes rm-move run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done tone-fleet transcript undo up-look vwc__strip wf-slot--free wl__do wt--ven".split(" "));
+test("every class a recorded page draws has a rule in the stylesheet, so a join or a clean-up that drops a block of them shows (#1366)", () => {
+  const GOLDENS = new URL("./fixtures/console/", import.meta.url);
+  const ruled = new Set([...[CONSOLE_CSS, ...Object.values(PAGE_CSS)].join("\n").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
+  const bare = new Map();
+  for (const name of readdirSync(GOLDENS, { recursive: true }).map(String).filter((file) => file.endsWith(".html"))) {
+    for (const [, classes] of readFileSync(new URL(name, GOLDENS), "utf8").matchAll(/ class="([^"]*)"/g)) {
+      for (const cls of classes.split(/\s+/)) if (cls !== "" && !ruled.has(cls) && !bare.has(cls)) bare.set(cls, name);
+    }
+  }
+  assert.deepEqual([...bare].filter(([cls]) => !NO_RULE.has(cls)), [], "drawn with no rule");
+  assert.deepEqual([...NO_RULE].filter((cls) => !bare.has(cls)), [], "listed, and it has a rule or no page draws it");
 });
 
 test("the stylesheet is the tokens, then bundle.css, the shell and pages (their breakpoints moved for the sidebar), and it fetches nothing", () => {
@@ -94,7 +109,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "setup", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger-edit", "answer-rules", "resident", "task", "outcomes"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger-edit", "answer-rules", "resident", "task", "outcomes"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
@@ -250,7 +265,7 @@ test("the one shell's breakpoints are bundle.css's: a phone, the sidebar's narro
   assert.ok(PULSE_CSS.includes(`@media (max-width: ${SHELL_LAYOUT.phoneMax}px) {`) && PULSE_CSS.includes(`@media (max-width: ${SHELL_LAYOUT.narrowMax}px) {`));
   // The shell's own blocks: between a phone and the window its content was a phone's, and a phone.
   assert.deepEqual(Object.keys(SHELL.media), [BAND, PHONE]);
-  // No rule for the pill bar, its More menu, its end or its title bar: the one shell drew them out.
+  // No rule for what a page outside the shell has (its top line, its title bar), and none for the bar that is gone.
   for (const sel of selectorsOf(SHELL_CSS)) assert.doesNotMatch(sel, /\.top(?![\w-])|top__|pillnav|\.who(?![\w-])|titlebar|details\.more|brandpill/, sel);
 });
 
@@ -288,8 +303,8 @@ test("between a phone and 988 px a page's parts take bundle.css's phone layout, 
   assert.deepEqual(page[".wf-views"], { gap: "16px", "overflow-x": "auto" });
   assert.deepEqual(B[".wf-views"], { "flex-wrap": "wrap", "overflow-x": "visible" }, "the later rule, over bundle.css's");
   assert.ok(SHELL_CSS.indexOf(".wf-views{flex-wrap:wrap;overflow-x:visible}") > SHELL_CSS.indexOf(".wf-views{gap: 16px; overflow-x: auto;}"), "after it");
-  for (const sel of [".cards-4, .cards-3, .cards-2, .cols, .cols--wide-side", ".wf-views", ".tbl--stack tr", ".filterbar .search", ".hostrow"]) assert.ok(Object.hasOwn(page, sel), sel);
-  for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|pillnav|who|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
+  for (const sel of [".cards-4, .cards-3, .cards-2, .cols", ".wf-views", ".tbl--stack tr", ".filterbar .search", ".hostrow"]) assert.ok(Object.hasOwn(page, sel), sel);
+  for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
   const all = cssBlocks(PULSE_CSS).filter((b) => b.prelude === "@media (max-width: 760px)").flatMap((b) => cssBlocks(b.body));
   assert.ok(Object.keys(page).length > 40 && Object.keys(page).length < all.length, "most of bundle.css's phone rules, and not its frame's");
   assert.equal(Object.keys(B).length, Object.keys(page).length, "nothing else");
@@ -600,42 +615,13 @@ function bundleRule(selector, { phone = false } = {}) {
   return declsOf(m[1]);
 }
 
-test("the overview's page rules: the first run's checklist as SetupScreen writes it, the running label at full ink, the chip row, the widths below the cards'", () => {
+test("the overview's page rules: the running label at full ink, the chip row, the widths below the cards'", () => {
   assert.deepEqual(OVERVIEW_LAYOUT, { stackMax: 1199 });
   assert.ok(Object.isFrozen(OVERVIEW_LAYOUT));
   const O = rulesOf(PAGE_CSS.overview);
   const STACK = `@media (max-width: ${OVERVIEW_LAYOUT.stackMax}px)`;
   assert.deepEqual(Object.keys(O.media), [STACK, PHONE]);
-  // The SetupScreen card's own style block, every rule as it writes it (the space after a comma aside), su- names kept.
-  const SETUP = `.su-prog { display: grid; gap: 10px; padding: var(--space-4) var(--space-5); margin-bottom: var(--space-4); border-radius: var(--radius-md); background: var(--surface-2); }
-.su-prog p { font-size: 14px; color: var(--ink-muted); }
-.su-prog p b { color: var(--ink); }
-.su-big { font-size: 40px; line-height: 44px; font-weight: 800; letter-spacing: -0.02em; margin-right: 4px; font-variant-numeric: tabular-nums; }
-.su-bar { width: 100%; display: block; overflow: visible; }
-.su-seg { fill: var(--tone); }
-.su-seg--todo { fill: var(--surface-3); }
-.su-steps { display: grid; gap: 8px; }
-.su-step { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4); border-radius: var(--radius-md); background: var(--surface-2); }
-.su-step--done { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
-.su-step__b { display: grid; gap: 8px; min-width: 0; }
-.su-step__t { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 15px; font-weight: 700; }
-.su-step__t .chip { margin-left: auto; }
-.su-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); color: var(--ink-muted); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.su-step--done .su-n { background: var(--surface-2); }
-.su-step__s { font-size: 13px; line-height: 20px; color: var(--ink-muted); }
-.su-step__s b { color: var(--ink); }
-.su-step .cmd { background: var(--surface); }
-.su-step--done .cmd { background: var(--surface-2); }
-.su-alt { font-size: 12px; color: var(--ink-muted); }
-.su-act { display: flex; gap: 8px; flex-wrap: wrap; }
-.su-p { font-size: 13px; margin-bottom: var(--space-3); }
-.su-empties { gap: 8px; }
-.su-empties .collapsed { background: var(--surface-2); }
-@media (max-width: 760px) { .su-step { grid-template-columns: minmax(0, 1fr); gap: 10px; } .su-step__t .chip { margin-left: 0; } }`;
-  const card = rulesOf(SETUP);
-  assert.equal(Object.keys(card.top).length, 24);
-  for (const [sel, decls] of Object.entries(card.top)) assert.deepEqual(O.top[sel], tightDecls(decls), sel);
-  for (const [sel, decls] of Object.entries(card.media[PHONE])) assert.deepEqual(O.media[PHONE][sel], tightDecls(decls), `phone ${sel}`);
+  assert.ok(!Object.keys(O.top).some((sel) => /\.su-/.test(sel)), "the old first run's rules went with it (issue #1365)");
   // The timeline at least as wide as bundle.css holds it on a phone, at every width: its labels are fitted to lanes at
   // that width, and its box scrolls inside the card at every width.
   assert.deepEqual(O.top[".tl-wrap .tl"], bundleRule(".tl-wrap .tl", { phone: true }));
@@ -718,18 +704,17 @@ test("the overview's spacing: notes 6 px apart, and a banner a row gap above wha
   assert.deepEqual(O.top[".card>.rows+.card__sub,.card>.axis+.card__sub"], { "margin-top": "var(--space-3)" });
 });
 
-test("the overview's long names: a sentence's and a step's break, a timeline row's name is cut, and a phone's timeline opens at now", () => {
+test("the overview's long names: a sentence's break, a timeline row's name is cut, and a phone's timeline opens at now", () => {
   const O = rulesOf(PAGE_CSS.overview);
   // Every name in running text breaks anywhere, in the code face too: a card's sentence and a first run's step (the host its
   // worker step names). bundle.css breaks neither and keeps a code span on one line, so a 64-character host name pushed a
   // phone's page sideways (the worker step's to 584 px).
   assert.equal(bundleRule(".code")["white-space"], "nowrap");
   assert.equal(bundleRule(".card__sub")["overflow-wrap"], undefined);
-  assert.equal(O.top[".su-step__s"]["overflow-wrap"], undefined, "the step's own rule is its type");
-  assert.deepEqual(O.top[".card__sub,.su-step__s"], { "overflow-wrap": "anywhere" });
+  assert.deepEqual(O.top[".card__sub"], { "overflow-wrap": "anywhere" });
   // A name is a box of its own, as wide as its line at most: it moves whole to the next line where it fits there, and
   // breaks only where it is longer than a line. As text, "nightly-tidy" broke after its dash at the end of a line.
-  assert.deepEqual(O.top[".card__sub .code,.su-step__s .code"], { display: "inline-block", "max-width": "100%", "white-space": "normal", "overflow-wrap": "anywhere" });
+  assert.deepEqual(O.top[".card__sub .code"], { display: "inline-block", "max-width": "100%", "white-space": "normal", "overflow-wrap": "anywhere" });
   // A card head's end group (the Hosts head: a pause chip, Pause fleet and Resume fleet) wraps within the head, which
   // bundle.css wraps, rather than running past a phone's edge in one line.
   assert.equal(bundleRule(".card__head .end")["flex-wrap"], undefined);
@@ -864,7 +849,7 @@ test("the Question card's rules, the run page's: its form a grid, and nothing mo
   assert.equal(Q.top[".qform"].display, "grid");
   // bundle.css's two columns, the side one --side-w, and one column on a phone.
   assert.match(PULSE_CSS, /\n\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) var\(--side-w\);/);
-  assert.match(PULSE_CSS, /\n {2}\.cards-4, \.cards-3, \.cards-2, \.cols, \.cols--wide-side \{ grid-template-columns: minmax\(0, 1fr\); \}/);
+  assert.match(PULSE_CSS, /\n {2}\.cards-4, \.cards-3, \.cards-2, \.cols \{ grid-template-columns: minmax\(0, 1fr\); \}/);
 });
 
 test("cssBlocks reads a backslash escape inside a quoted string as part of the string", () => {

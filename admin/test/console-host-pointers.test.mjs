@@ -264,10 +264,11 @@ test("no golden points a person at a file, a variable or a command but those lis
  * #1293 PR 6c) the sandbox gateway's "enabled by hand per host", which shows wherever the browser terminal is described
  * and is followed there by why: it needs its own HTTPS origin and an enrollment of the console's sign-in origins, which
  * no browser may make (REQ-SANDBOX-BROWSER-GATEWAY). And (issue #1361) a lost spend counter beside an always-on
- * automation with a day hold: no machine can say what it spent, so no button may write a number for it.
+ * automation with a day hold: no machine can say what it spent, so no button may write a number for it. And (issue #1314) the trial of a
+ * drafted sentence: it pays for replays on the machine that keeps the runs, and a person starts it there; the page shows what it found.
  */
 const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|(?:panels\/)?host-add(?:-[a-z-]+)?|panels\/restart-needed(?:-managed)?)$/;
-const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by default and enabled by hand per host.", "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets."]);
+const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by default and enabled by hand per host.", "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.", "pi-dispatch canary --instructions --trigger <arg> --group <arg> --candidate"]);
 
 test("section D is what stays outside the browser for good, and every other entry names the pull request that removes it", () => {
   const list = readList();

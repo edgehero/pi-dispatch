@@ -88,6 +88,7 @@ import { COUNCIL_BAR } from "@edgehero/pi-dispatch/council-count";
 import { councilStands } from "../council-view.mjs";
 import { projectAt } from "../write-plans.mjs";
 import { hrefOf } from "./addresses.mjs";
+import { TRIAL_STOP_WORDS, trialText } from "../fix-trial-view.mjs";
 import { bulkResultsHtml, diffHtmlOf, displayLines, entryLinesText, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
 import { streamEndOf } from "./session-ends.mjs";
@@ -132,6 +133,7 @@ import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-ac
 import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
 import { PAUSE_ASKS_MAX } from "@edgehero/pi-dispatch/question-pause";
 import { PROJECT_FOLLOW_UPS_ACTION, PROJECT_FOLLOW_UPS_WRITE_RULE, optOutEndAction, optOutEndLabel, projectFollowUpsAction } from "./project-follow-ups.mjs";
+import { PROJECT_FIX_DRAFTS_ACTION, PROJECT_FIX_DRAFTS_WRITE_RULE, projectFixDraftsAction } from "./project-fix-drafts.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "./roadmap-actions.mjs";
 import { LIST_ACTIONS, LIST_WRITE_RULES } from "./list-actions.mjs";
 import { PROJECT_VIEW_ACTIONS, PROJECT_VIEW_UNASKABLE, PROJECT_VIEW_WRITE_RULES } from "./project-view-actions.mjs";
@@ -141,6 +143,7 @@ import { COUNCIL_ACTION_NAMES, COUNCIL_WRITE_RULES, councilActions } from "./cou
 // Issue #1358: a task a person writes here, made by a worker that serves its repository (new-task-actions.mjs).
 import { NEW_TASK_ACTIONS, newTaskWriteRules } from "./new-task-actions.mjs";
 import { GOAL_ACTIONS, GOAL_WRITE_RULES } from "./goal-actions.mjs";
+import { FIX_DRAFT_ACTIONS, fixDraftWriteRules } from "./fix-draft-actions.mjs";
 import { TASK_DRAFT_ACTIONS, taskDraftWriteRules } from "./task-draft-actions.mjs";
 import { FOLDER_TASK_ACTIONS, folderTaskWriteRules } from "./folder-task-actions.mjs";
 import { FOLDER_ANSWER_UNDO, folderAnswerPreview, folderOf, folderReportPreview } from "./folder-question-actions.mjs";
@@ -1641,6 +1644,8 @@ const configActions = [
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
   }),
+  // Issue #1314: and of drafted fixes (project-fix-drafts.mjs).
+  projectFixDraftsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1311: whether its jobs hold a token for the model relay or the model key itself, a person's switch in the same panel.
   // Off is the wider one, and its preview says so: from then on the key is in every job of the project.
   dangerWhen((out) => out.plan.on === false, fileAction({
@@ -1723,7 +1728,7 @@ const configActions = [
       return {
         target: p.target,
         expect: p.expect,
-        diff: diffHtmlOf(p.beforeText, p.afterText, { file: p.target }),
+        diff: diffHtmlOf(p.shownBefore ?? p.beforeText, p.shownText ?? p.afterText, { file: p.target }),
         payload: { files: p.files, change: p.change },
         summary: [p.title, ...(Array.isArray(p.summary) ? p.summary : []), "This machine’s envelope file is written. Every machine re-bases the split with no step; a machine with another copy refuses governed jobs as envelope-mismatch until it has this envelope.", ...(expectedLine ? [expectedLine] : [])],
         // The envelope's own digests (the parsed envelope's, the worker's comparison), as the tool's audit row has them.
@@ -4094,6 +4099,7 @@ const WRITE_RULES = {
   // Issue #1310: a goal as several tasks, its plan's close, and a refused task tried again (goal-actions.mjs).
   ...GOAL_WRITE_RULES,
   ...taskDraftWriteRules(paidLabel),
+  ...fixDraftWriteRules(paidLabel),
   ...folderTaskWriteRules(paidLabel),
   ...COUNCIL_DECIDE_WRITE_RULES,
   "roadmap-settings": {
@@ -4286,8 +4292,9 @@ const WRITE_RULES = {
   "sandbox-host-set": { fields: ["host", "target", "deployment", "nodePath", "cliPath", "shell"], danger: false, undo: () => "Edit this machine's terminal target again. Import the changed file into the opener on your own computer.", inverse: () => null, confirmLabel: () => "Save terminal target", done: (out) => `Saved terminal target for ${out.payload.params.host}` },
   "zero-touch-group": { fields: ["runId"], danger: false, undo: () => "A completed classification cannot be withdrawn; it never answers the question.", inverse: none, confirmLabel: () => "Start grouping job", done: () => "Queued the capped question grouping job" },
   "zero-touch-name": { fields: ["groupId", "name"], danger: false, undo: () => "Rename the group again from Zero touch.", inverse: none, confirmLabel: () => "Save group name", done: () => "Saved the group name" },
-  "zero-touch-instruction": { fields: ["runId", "groupId", "index", "sentence"], danger: false, atConfirm: true, undo: () => "Remove this sentence while the trigger still matches the confirmed change.", inverse: (out, body, result) => result?.fixId ? { action: "zero-touch-undo", body: { fixId: result.fixId } } : null, confirmLabel: () => "Add instruction sentence", done: () => "Added the instruction sentence and linked its cause" },
-  "zero-touch-undo": { fields: ["fixId"], danger: false, undo: () => "Add a new reviewed sentence from the same cause.", inverse: none, confirmLabel: () => "Remove instruction sentence", done: () => "Removed the instruction sentence" },
+  "zero-touch-settings": { fields: ["capture", "model", "maxCostUsd", "confidence", "secrets", "secretsProfile", "drafts", "draftModel", "draftMaxCostUsd"], danger: false, undo: () => "Save the settings as they were again, from Zero touch.", inverse: none, confirmLabel: () => "Save", done: () => "Saved questions and drafts" },
+  "zero-touch-instruction": { fields: ["runId", "groupId", "index", "sentence", "draft"], danger: false, atConfirm: true, undo: () => "Remove this sentence while the trigger still matches the confirmed change.", inverse: (out, body, result) => result?.fixId ? { action: "zero-touch-undo", body: { fixId: result.fixId } } : null, confirmLabel: () => "Add instruction sentence", done: () => "Added the instruction sentence and linked its cause" },
+  "zero-touch-undo": { fields: ["fixId", "days"], danger: false, undo: () => "Add a new reviewed sentence from the same cause.", inverse: none, confirmLabel: () => "Remove instruction sentence", done: () => "Removed the instruction sentence" },
   "zero-touch-settle": { fields: [], danger: false, undo: () => "Settled accounting stays recorded until its retention ends; no action ran again.", inverse: none, confirmLabel: () => "Settle pending accounting", done: () => "Settled the pending Zero touch accounting" },
   // Issue #1359: each board change's Undo, Confirm and banner are its preview's (`boardActions`).
   ...Object.fromEntries(["freeze", "unfreeze", "clear", "revert", "adopt"].map((op) => [`board-${op}`, { fields: ["rule", "expectedVersion", ...(op === "revert" ? ["version"] : []), ...(op === "adopt" ? ["proposalId"] : [])], danger: op !== "unfreeze" && op !== "adopt", undo: (out) => out.plan.undo, inverse: (out) => out.plan.inverse, confirmLabel: (out) => out.plan.confirm, done: (out) => out.plan.done }])),
@@ -4422,6 +4429,7 @@ const WRITE_RULES = {
     done: (out) => `Edited project ${out.plan.before.id}`,
   },
   [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
+  [PROJECT_FIX_DRAFTS_ACTION]: PROJECT_FIX_DRAFTS_WRITE_RULE,
   [PROJECT_GOAL_ACTION]: PROJECT_GOAL_WRITE_RULE,
   // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
   "project-delete": { fields: ["id"], danger: false, undo: say(DELETED), inverse: none, confirmLabel: optOutEndLabel((out) => `Delete project ${out.plan?.deleted}`, "Delete it"), done: (out) => `Deleted project ${out.plan.deleted}` },
@@ -4493,24 +4501,49 @@ function withRules(a) {
   } });
 }
 
+/** The Questions and drafts form (issue #1314), each field as the section keeps it; its keys are sent only where a person wrote them again. */
+function zeroTouchSettingsOf(body) {
+  // Every field is read before any is judged, so a refusal of the first says nothing of which fields there are.
+  const { capture, model, maxCostUsd, confidence, secrets, secretsProfile, drafts, draftModel, draftMaxCostUsd } = body;
+  const sent = { capture, model, maxCostUsd, confidence, secrets, secretsProfile, drafts, draftModel, draftMaxCostUsd };
+  const needed = (key, max) => str(sent, key, { required: true, max });
+  const onOff = (key) => { const v = needed(key, 3); if (v !== "on" && v !== "off") throw new BadRequest(`${key} must be on or off`); return v === "on"; };
+  const sure = Number(needed("confidence", 8));
+  if (!Number.isFinite(sure)) throw new BadRequest("confidence must be a number");
+  return {
+    capture: onOff("capture"), model: needed("model", 200), maxCostUsd: needed("maxCostUsd", 16), confidence: sure,
+    drafts: onOff("drafts"), draftModel: needed("draftModel", 200), draftMaxCostUsd: str(sent, "draftMaxCostUsd", { max: 16 }) ?? "0",
+    ...(secrets !== undefined ? { secrets: obj(sent, "secrets") } : {}), ...(secretsProfile ? { secretsProfile: str(sent, "secretsProfile", { max: 64 }) } : {}),
+  };
+}
+
+/** Under an instruction's diff (issue #1314): what trying this exact text on kept runs said, and the command that tries it. */
+function trialHtml(p) {
+  const seen = p.trial ? `Tried on ${trialText(p.trial)}.` : p.trialsUnread ? "Whether this was tried on kept runs could not be read." : "Not tried on kept runs yet.";
+  const stop = p.trialStop ? ` ${TRIAL_STOP_WORDS[p.trialStop]}` : "";
+  if (p.trialArgv === null) return html`<p class="card__sub">${seen}${stop}</p>`;
+  return html`<p class="card__sub">${seen}${stop} This tries it, and changes nothing:</p>${ui.cmd(p.trialArgv, { host: "Run it on the machine that kept the runs, while no job is running. Then preview this again." })}`;
+}
+
 /**
  * These writes are console-only: no model tool can add instructions or create a model-owned group name. `settle`
  * (issue #1076) records the accounting an earlier write left pending, which the page's read once did on every view.
  */
-const zeroTouchActions = ["group", "name", "instruction", "undo", "settle"].map((operation) => ({
+const zeroTouchActions = ["group", "name", "instruction", "undo", "settle", "settings"].map((operation) => ({
   name: `zero-touch-${operation}`, kind: `zero-touch-${operation}`, paid: operation === "group", bulk: false, needs: ["zeroTouch"],
   async preview(body, ctx) {
     const params = operation === "group" ? { runId: jobIdOf({ jobId: body.runId }) }
       : operation === "name" ? { groupId: str(body, "groupId", { required: true, max: 32 }), name: str(body, "name", { required: true, max: 240 }) }
-      : operation === "undo" ? { fixId: str(body, "fixId", { required: true, max: 32 }) }
+      : operation === "undo" ? { fixId: str(body, "fixId", { required: true, max: 32 }), ...([7, 30, 90].includes(body.days) ? { days: body.days } : {}) }
       : operation === "settle" ? {}
-      : { runId: jobIdOf({ jobId: body.runId }), ...(body.groupId ? { groupId: str(body, "groupId", { max: 32 }) } : {}), index: index(body, "index"), sentence: str(body, "sentence", { required: true, max: 2000 }) };
+      : operation === "settings" ? zeroTouchSettingsOf(body)
+      : { runId: jobIdOf({ jobId: body.runId }), ...(body.groupId ? { groupId: str(body, "groupId", { max: 32 }) } : {}), index: index(body, "index"), sentence: str(body, "sentence", { required: true, max: 2000 }), ...(body.draft ? { draft: str(body, "draft", { max: 16 }) } : {}) };
     const got = await ctx.a.zeroTouch.preview(this.name, params);
     if (!got.plan) return got;
     const p = got.plan;
     return { target: p.target, payload: { params, ...(p.configDigest ? { configDigest: p.configDigest, digest: p.digest } : {}) }, expect: p.expect,
       beforeDigest: p.beforeText ? sha256(p.beforeText) : null, afterDigest: sha256(p.afterText ?? JSON.stringify({ params, configDigest: p.configDigest, digest: p.digest })),
-      summary: [p.title, ...p.summary], ...(p.beforeText !== undefined ? { diff: diffHtmlOf(p.beforeText, p.afterText, { file: p.target }) } : {}),
+      summary: [p.title, ...p.summary], ...(p.beforeText !== undefined ? { diff: html`${diffHtmlOf(p.shownBefore ?? p.beforeText, p.shownText ?? p.afterText, { file: p.target })}${operation === "instruction" ? trialHtml(p) : null}` } : {}),
       ...(operation === "group" ? { reserve: { dollarsMicros: Math.round(Number(p.maxCostUsd) * 1e6) } } : {}) };
   },
   apply(entry, ctx) { return ctx.a.zeroTouch.apply(this.name, entry); },
@@ -5071,7 +5104,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -5106,12 +5139,14 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1416: nor a host allowed, blocked or taken off a list: a page a job wrote never asks for its own way out.
 // Issue #1605: nor a login added, chosen or taken away, the list of next logins or a plan's credit: a page a job wrote never asks who pays.
 // Issue #1573: nor an answer to what a project's goal waits for, which binds every later job of it.
+// Issue #1314: nor a sentence for an automation's instructions, a draft of one or what drafts are made with: `run.instructions` is a
+// person's text, and no page a job wrote brings its own words to that preview.
 // Issue #1580: nor a fault's try, nor its jobs let go on: each starts paid runs.
 // Issue #1361: nor what Spend changes, a counter raised among them: a page a job wrote never moves what holds that job's money back.
 // Issue #1581: nor a paid test of main, nor the merges that wait for it let go on.
 // Issue #1329: nor that a page may be given a project's numbers.
 // A dispatcher's switch, its marks and its proposals (issue #1268) are a person's judgment of what a model asked for, so no page a job wrote may ask for one.
-export const PAGE_UNASKABLE = Object.freeze(["dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, PROJECT_GOAL_ACTION, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

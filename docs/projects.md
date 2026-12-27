@@ -59,6 +59,8 @@ and the worker logs `projects_reload_invalid`.
     since that only makes the worker merge less. The file then needs version 6.
   - `custom-views`: no [page of your own](project-views.md#a-page-of-your-own) is drawn as a view of this project, and none gets its numbers. The
     file then needs version 7.
+  - `fix-drafts`: pi drafts no [fixes](zero-touch.md#let-pi-draft-the-fix) from this project's questions. Without it nothing is drafted either
+    until a person asks for it. The file then needs version 7.
   - `model-relay`: its jobs hold the model key itself, and not a token for the [model relay](model-relay.md). The file then needs version 7.
 - `taskKinds`: optional, what this project's tasks are for, at most 50 rules, each `{ "kind": "product", "label": "customer" }` or
   `{ "kind": "upkeep", "automation": "Update dependencies" }`. `kind` is `product`, `upkeep` or `self` (the pipeline itself). The first that fits

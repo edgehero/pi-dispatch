@@ -144,8 +144,6 @@ OTHER_RUNS = {
     "gh-6d3b": ("15:20", "acme/docs#88", "fix", "mini1", "local", "awaiting"),
 }
 
-PARKED_QUESTION = "Should the export rate limit apply per API key or per account? The issue mentions both."
-
 # Residents (#1136): long-running services an operator reviewed, supervised by their worker outside the job slots.
 # The resident cards draw them, and so do the built cards residents touch (Overview's needs you, Fleet, Host detail and
 # Spend capacity). Both run on mini2, venue local, and share one exchange: triage writes actions that labeler reads, and

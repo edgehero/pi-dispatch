@@ -156,9 +156,9 @@ const STEP_TITLES = Object.freeze({
   token: Object.freeze({ todo: "Console token", done: "Console token" }),
   worker: Object.freeze({ todo: "Start a worker", done: "A worker runs" }),
   egress: Object.freeze({ todo: "Start the egress proxy", done: "Egress proxy running" }),
-  provider: Object.freeze({ todo: "Provider key", done: "Provider key" }),
-  trigger: Object.freeze({ todo: "Add a first trigger", done: "A first trigger" }),
-  forge: Object.freeze({ todo: "Forge credentials", done: "Forge credentials" }),
+  provider: Object.freeze({ todo: "A model", done: "A model" }),
+  trigger: Object.freeze({ todo: "A first automation", done: "A first automation" }),
+  forge: Object.freeze({ todo: "GitHub, or another forge", done: "GitHub, or another forge" }),
 });
 
 /**
@@ -186,6 +186,19 @@ const PROVIDER_ID_RE = /^provider\.key(?:-\d+)?$/;
 const PROVIDER_DERIVED_RE = /^provider\.\d+(?:-\d+)?$/;
 /** A forge credentials check: any check of the `github` or the `forges` section (no one check holds them). */
 const FORGE_ID_RE = /^(?:github|forges)\./;
+/**
+ * Which forges' credentials the automations ask for: `{ github, other }`, each true where one that answers a forge's event (every type but a
+ * schedule) is on it. One that names no forge asks for both, since which it is on is not known.
+ */
+export function forgesAsked(triggers) {
+  const on = (Array.isArray(triggers) ? triggers : []).filter((t) => t && t.type !== "cron").map((t) => (typeof t.forge === "string" ? t.forge : null));
+  return { github: on.some((f) => f === "github" || f === null), other: on.some((f) => f !== "github") };
+}
+/**
+ * Whether a check is of a forge those automations are on: a warning of GitHub's login says nothing to who works on Forgejo alone. The `forges`
+ * section counts for each of them, since doctor says the receiver's own there, GitHub's webhook secret among it.
+ */
+const askedForge = (asked) => (id) => (asked.github && id.startsWith("github.")) || ((asked.github || asked.other) && id.startsWith("forges."));
 
 /**
  * The worst published level of the checks `test` picks, across the readable doctor rows: `{ level, host, ageMs, label }`
@@ -203,6 +216,20 @@ function worstCheck(rows, test) {
   }
   return best;
 }
+
+/**
+ * Whether every failing check of a host's doctor is one a step of the first run says. The forge step says doctor's word only on the forges whose
+ * events one of `triggers` answers; a failing check of another is one nothing else on the page says.
+ */
+export function failsOnStepsAlone(row, { triggers = [] } = {}) {
+  const ofForge = askedForge(forgesAsked(triggers));
+  const fails = doctorProblems(row).filter((c) => c.level === "fail");
+  // A record holds its checks up to a bound: a failure it counts and does not hold is not known to be a step's.
+  return !(row?.counts?.fail > fails.length) && fails.every((c) => typeof c.id === "string" && (EGRESS_ID_RE.test(c.id) || PROVIDER_ID_RE.test(c.id) || ofForge(c.id)));
+}
+
+/** Whether a machine's doctor found a forge's credentials in order. Doctor looks only once an automation uses that forge, so false is not "none". */
+export const forgeFound = (snapshot) => worstCheck(doctorHostsOf(snapshot).filter((r) => !r.unreadable), (id) => FORGE_ID_RE.test(id))?.level === "ok";
 
 /** The newest readable doctor row as `{ host, ageMs, at }`, `at` when it ran (null where its record does not say), or null when no host has published one. */
 function newestDoctor(rows) {
@@ -235,7 +262,7 @@ function doctorSaid(hit, { ok, notOk }) {
 const DOCTOR_UNREAD = (what) => [`The doctor results could not be read, so nothing here says ${what}.`];
 
 /** The sentence when no host has published a doctor result at all. */
-const NO_DOCTOR_YET = (what) => [`No doctor result yet. A worker runs doctor a minute after it starts, and doctor says ${what}.`];
+const NO_DOCTOR_YET = (what) => [`Not checked yet. Doctor, pi-dispatch's own check of a machine, runs a minute after a worker starts and says ${what}.`];
 
 /**
  * How long ago a host row last beat: Valkey's measure (`ttlAgeMs`, the row's TTL minus its PTTL, on Valkey's clock as a
@@ -251,13 +278,26 @@ export function beatAgeOf(h) {
 }
 
 /**
- * What stands between this deployment and its first job (issue #737, the SetupScreen card): `{ applies, ready, total,
+ * Whether a deployment with no run on record is in use all the same: a question or a goal's decision waits for a person, a task stands further
+ * than a first one gets, or an automation is always on. Records go after their days, and then what waits for a person has to stay in sight.
+ * What waits and could not be read counts too, since Home is the page that says so.
+ */
+function inUse(s) {
+  const some = (v) => Array.isArray(v) && v.length > 0;
+  const lanes = s.work?.lanes ?? {};
+  return some(s.parked) || Boolean(s.parkedUnreachable) || some(s.goalDecisions?.rows) || Boolean(s.goalDecisions?.unreadable) || some((s.residents?.rows ?? []).filter?.((r) => r && r.fleetChat !== true))
+    || ["you", "review", "merge", "done"].some((lane) => lanes[lane]?.count > 0);
+}
+
+/**
+ * What stands between this deployment and its first job (issue #737; drawn by WorkSetup and WorkFirstRun): `{ applies, ready, total,
  * lead, sub, doctor, steps }`, from the snapshot (`createFleetReader`'s), the session asking (its ROLE only: a live
  * panel is drawn once per role, so a name here would be one session's name on every operator's page) and the console's
  * deployment folder (`{ folder }`, its last folder alone).
  *
- * `applies` is true only when the snapshot was read, no run is on record (neither the newest runs nor the last 24
- * hours'), and there is no host row or no trigger: a Valkey blink (no snapshot) or every worker down on a deployment
+ * `applies` is true only when the snapshot was read and no run is on record (neither the newest runs nor the last 24
+ * hours'), so it lasts until the first task ran (issue #1365), unless a deployment with a machine and an automation shows that it is in use
+ * without a run to tell of (`inUse`): a Valkey blink (no snapshot) or every worker down on a deployment
  * that has run jobs never turns the overview into this checklist. `ready` counts the steps that are ready, `total` is
  * 8, `lead` is the headline (how many steps are not yet ready: those stand before the first job), `sub` the sentence
  * under the progress (what jobs wait for), `doctor` the newest published doctor run `{ host, ageMs, at }` or null.
@@ -279,9 +319,10 @@ export function beatAgeOf(h) {
  * snapshot or without: the trigger step, and the forge step with it, are marked the same way.
  *
  * The egress and provider steps take the WORST published level of their named check across every host's record
- * (`egress.proxy` with its repeats, one per venue that runs a proxy); the forge step is optional without a forge
- * trigger, and otherwise the worst of every check in the `github` and `forges` sections, since no one check holds a
- * forge's credentials (`INT-DOCTOR-RESULTS-KEY`).
+ * (`egress.proxy` with its repeats, one per venue that runs a proxy), or are optional where no doctor names a proxy and
+ * every beating worker says its network policy is off; the forge step is optional without a forge
+ * trigger, and otherwise the worst of every check in the `github` and `forges` sections that its triggers' forges are in,
+ * since no one check holds a forge's credentials (`INT-DOCTOR-RESULTS-KEY`).
  */
 export function firstRunState(snapshot, { session = null, deployment = null, freshMs = FIRST_RUN_FRESH_MS, files = null } = {}) {
   const s = snapshot !== null && typeof snapshot === "object" ? snapshot : null;
@@ -296,7 +337,7 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   const runsDay = s?.runsDay ?? null;
   const noRun = s !== null && Array.isArray(s.runs) && s.runs.length === 0 && runsDay !== null && Array.isArray(runsDay.runs) && runsDay.runs.length === 0 && runsDay.partial !== true;
   const noHost = hosts.length === 0 && !s?.queue?.fleetDegraded;
-  const applies = s !== null && noRun && (noHost || triggerList.length === 0);
+  const applies = s !== null && noRun && (noHost || triggerList.length === 0 || !inUse(s));
   const doctorRows = doctorHostsOf(s).filter((r) => !r.unreadable);
   const doctorRead = s !== null && s.doctor && !s.doctor.unreachable;
   // The doctor results were asked for and not read: no snapshot, or a read of them that failed. A snapshot that holds
@@ -330,17 +371,20 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   if (s === null) steps.push(unread("worker", ["Valkey could not be read, so nothing here says whether a worker runs."], { commands: workerCommands }));
   // Over a registry read in part, a row it read that beats says a worker runs; else whether one does is not known.
   else if (s?.queue?.fleetDegraded && !(readInPart && fresh.length > 0)) steps.push(step("worker", "check", [readInPart ? "The host registry was read in part, so whether a worker runs is not known." : "The host registry could not be read, so whether a worker runs is not known."], { commands: workerCommands }));
-  else if (fresh.length > 0) steps.push(step("worker", "ready", fresh.length === 1 ? [{ b: fresh[0].name }, " beats."] : [`${fresh.length} hosts beat, `, { b: fresh[0].name }, " among them."]));
+  else if (fresh.length > 0) steps.push(step("worker", "ready", fresh.length === 1 ? ["The worker on ", { b: fresh[0].name }, " is running."] : [`Workers run on ${fresh.length} machines, `, { b: fresh[0].name }, " among them."]));
   else if (hosts.length > 0) {
     const newest = hosts.reduce((a, h) => (beatAgeOf(h) !== null && (a === null || beatAgeOf(h) < beatAgeOf(a)) ? h : a), null);
-    steps.push(step("worker", "check", newest === null ? ["A host is registered, but no beat from it can be read."] : [{ b: newest.name }, " is registered, but its last beat is ", { age: beatAgeOf(newest) }, " old."], { commands: workerCommands, ...(newest === null ? {} : { host: newest.name }) }));
+    steps.push(step("worker", "check", newest === null ? ["A machine is known, but whether its worker still runs cannot be read."] : ["The worker on ", { b: newest.name }, " gave no sign of life for ", { age: beatAgeOf(newest) }, "."], { commands: workerCommands, ...(newest === null ? {} : { host: newest.name }) }));
   } else if (connected > 0) steps.push(step("worker", "ready", ["The queue sees a worker connected."]));
-  else steps.push(step("worker", "not-yet", ["No host is registered. A worker registers when it starts, and until one does nothing in the queue starts."], { commands: workerCommands }));
+  else steps.push(step("worker", "not-yet", ["No worker runs yet. It is the service that does the jobs, so nothing starts until one runs."], { commands: workerCommands }));
   // 5. The egress proxy, on every venue that runs one: the worst any host's doctor published.
   const egress = doctorRead ? worstCheck(doctorRows, (id) => EGRESS_ID_RE.test(id)) : null;
   const newest = newestDoctor(doctorRows);
   if (egress !== null) {
-    steps.push(step("egress", stateOfLevel(egress.level), doctorSaid(egress, { ok: "found the egress proxy running", notOk: ["Every job is refused before it starts until the egress proxy runs."] }), { commands: egress.level === "ok" ? [] : [FIRST_RUN_COMMANDS.up] , host: egress.host }));
+    steps.push(step("egress", stateOfLevel(egress.level), doctorSaid(egress, { ok: "found the egress proxy running, which decides what jobs reach on the internet", notOk: ["It decides what jobs reach on the internet, and no job starts until it runs."] }), { commands: egress.level === "ok" ? [] : [FIRST_RUN_COMMANDS.up] , host: egress.host }));
+  } else if (doctorRead && fresh.length > 0 && !s.queue?.fleetDegraded && fresh.every((h) => h.plainSettings?.PI_EGRESS === false) && !hosts.some((h) => h.plainSettings?.PI_EGRESS === true)) {
+    // Switched off on every machine whose worker beats, by those workers' own word, and on for none that is known, back soon or not: nothing is to be started, and a person should know what it means.
+    steps.push(step("egress", "optional", ["The network policy is off on ", { b: fresh[0].name }, fresh.length === 1 ? "" : ` and ${fresh.length - 1} more`, ", so jobs reach the whole internet and need no proxy. ", { code: "PI_EGRESS=0" }, " in the worker's .env is what switched it off."], { host: fresh[0].name }));
   } else if (newest !== null) {
     steps.push(step("egress", "check", ["Doctor on ", { b: newest.host }, " names no egress proxy: egress may be off there, or its doctor predates the check."], { commands: [FIRST_RUN_COMMANDS.doctor] , host: newest.host }));
   } else if (doctorUnread) steps.push(unread("egress", DOCTOR_UNREAD("whether the egress proxy runs"), { commands: [FIRST_RUN_COMMANDS.doctor] }));
@@ -348,7 +392,7 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   // 6. The provider key: present or not, never its value.
   const provider = doctorRead ? worstCheck(doctorRows, (id) => PROVIDER_ID_RE.test(id)) : null;
   if (provider !== null) {
-    steps.push(step("provider", stateOfLevel(provider.level), doctorSaid(provider, { ok: "found the provider key", notOk: ["Use a configured API key or a bound, host-owned managed subscription. For API-key setup, add the key with the Provider keys form, then run doctor again."] }), { commands: provider.level === "ok" ? [] : [FIRST_RUN_COMMANDS.doctor] , host: provider.host }));
+    steps.push(step("provider", stateOfLevel(provider.level), doctorSaid(provider, { ok: "found the provider key", notOk: ["A job needs a model. Add a provider's API key, or sign in with ChatGPT or Claude, then run doctor again."] }), { commands: provider.level === "ok" ? [] : [FIRST_RUN_COMMANDS.doctor] , host: provider.host }));
   } else if (newest !== null) {
     const predates = doctorRows.some((r) => (Array.isArray(r.checks) ? r.checks : []).some((c) => typeof c?.id === "string" && PROVIDER_DERIVED_RE.test(c.id)));
     steps.push(step("provider", "check", predates ? ["Doctor on ", { b: newest.host }, " checked the provider but not the key by name: its doctor predates the check."] : ["Doctor on ", { b: newest.host }, " did not judge the provider key."], { commands: [FIRST_RUN_COMMANDS.doctor] , host: newest.host }));
@@ -359,12 +403,13 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   else if (triggersUnreadable) steps.push(unread("trigger", [`The triggers file could not be read here${typeof triggersView.unreadable === "string" ? ` (${triggersView.unreadable})` : ""}, so this cannot say which triggers it holds.`]));
   else if (!triggersRead) steps.push(unread("trigger", ["The triggers file was not read, so this cannot say which triggers it holds."]));
   else if (triggersView?.invalid) steps.push(step("trigger", "not-yet", ["The triggers file does not load, so no trigger can match."]));
-  else steps.push(step("trigger", "to-do", ["A matching trigger starts a scheduled or forge job: a cron trigger for a folder, or a label, comment or pull request trigger for a repository. A manual run can be queued without a trigger."]));
+  else steps.push(step("trigger", "to-do", ["An automation starts work by itself: on a schedule, or when someone labels, comments or opens a pull request. You can start a task yourself without one."]));
   // 8. The forge credentials: only a forge's triggers need them.
   const forgeTrigger = triggerList.some((t) => t && t.type !== "cron");
-  const forge = forgeTrigger && doctorRead ? worstCheck(doctorRows, (id) => FORGE_ID_RE.test(id)) : null;
+  const asked = forgesAsked(triggerList);
+  const forge = forgeTrigger && doctorRead ? worstCheck(doctorRows, askedForge(asked)) : null;
   if (!triggersRead) steps.push(unread("forge", ["The triggers file was not read, so nothing here says whether a trigger needs forge credentials."], { commands: [FIRST_RUN_COMMANDS.github] }));
-  else if (!forgeTrigger) steps.push(step("forge", "optional", ["Only label, comment, issue and pull request triggers need them. Cron triggers on local folders run without."], { commands: [FIRST_RUN_COMMANDS.github] }));
+  else if (!forgeTrigger) steps.push(step("forge", "optional", ["Only automations that answer a label, a comment, an issue or a pull request need them. Work in a local folder does not."], { commands: [FIRST_RUN_COMMANDS.github] }));
   else if (forge !== null) steps.push(step("forge", stateOfLevel(forge.level), doctorSaid(forge, { ok: "found the forge credentials", notOk: ["A forge trigger's jobs need them to read and answer on the forge."] }), { commands: forge.level === "ok" ? [] : [FIRST_RUN_COMMANDS.github] }));
   else if (doctorUnread) steps.push(unread("forge", DOCTOR_UNREAD("whether the forge credentials work"), { commands: [FIRST_RUN_COMMANDS.github] }));
   else steps.push(step("forge", "to-do", newest === null ? NO_DOCTOR_YET("whether the forge credentials work") : ["Doctor on ", { b: newest.host }, " did not check the forge credentials."], { commands: [FIRST_RUN_COMMANDS.github] }));

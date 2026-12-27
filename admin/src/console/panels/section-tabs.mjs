@@ -86,4 +86,3 @@ export function settingsNav(view) {
   const items = sectionOf("settings").tabs.filter(([, , only]) => only !== "operator" || view?.role === "operator");
   return html`<nav class="st__nav" aria-label="Settings">${items.map(([page, label]) => html`<a href="${hrefOf(page)}"${page === view?.page ? html` aria-current="page"` : null}>${label}</a>`)}</nav>`;
 }
-export const spendSectionTabs = (view) => sectionTabs(view, "spend");

@@ -527,6 +527,17 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_main_check_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare support for a test of main (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner could not say whether the test passed. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1314: a drafted fix, in a mode of its own (image/runner/src/fix-draft.mjs), for `taskDraft`'s reason: an older runner would
+	// run an ordinary agent on an empty prompt.
+	Object.freeze({
+		token: "fixDraft",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => Boolean(job?.fixDraft),
+		result: "fixDraftUnsupported",
+		reason: "job-image-fix-draft-unsupported",
+		event: "refused_image_fix_draft_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare drafted fixes, which take both \`fixDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not draft one and hand it back signed. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**

@@ -36,11 +36,11 @@ export const PI_TREE_FILES = Object.freeze({
 });
 const put = (root, path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text); };
 
-/** One whole draft's job over a repository of `files`: `{ code, line, signed, out, requests, draft, digest }`. */
-export async function draftJob({ root, provider = "anthropic", model = "claude-sonnet-5-5", capMicros = CAP_MICROS, input = INPUT, files = {}, look = [LOOK, "NONE"], answers = [ANSWER], env = {}, ownProcesses = false, timeoutMs = 60_000 }) {
+/** One whole draft's job over a repository of `files`, a drafted fix's where `mode` is that (fix-draft-smoke.mjs): `{ code, line, signed, out, requests, draft, digest }`. */
+export async function draftJob({ root, provider = "anthropic", model = "claude-sonnet-5-5", capMicros = CAP_MICROS, input = INPUT, mode = "task-draft", files = {}, look = [LOOK, "NONE"], answers = [ANSWER], env = {}, ownProcesses = false, timeoutMs = 60_000 }) {
 	for (const dir of ["job/pi/skills", "workspace", "session", "outbox", "opt/pi-global", "opt/pi-dispatch", "home", "tmp"]) mkdirSync(join(root, dir), { recursive: true });
 	writeFileSync(join(root, "job/prompt.md"), "");
-	writeFileSync(join(root, "job/task-draft.json"), JSON.stringify(input));
+	writeFileSync(join(root, `job/${mode}.json`), JSON.stringify(input));
 	const tree = { "README.md": "# Exports\n\nThe site that exports rows.\n", "src/export/button.js": "BUTTON-SOURCE\nexport const button = () => start();\n", "src/export/rows.js": "ROWS-SOURCE\nexport const rows = () => [];\n", ".pi/skills/frontend-fix/SKILL.md": "---\nname: frontend-fix\ndescription: SKILL-SAYS fixes a page\n---\n", ...PI_TREE_FILES, ...files };
 	for (const [path, text] of Object.entries(tree)) if (text !== null) put(join(root, "workspace"), path, text);
 	const here = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -60,7 +60,7 @@ export async function draftJob({ root, provider = "anthropic", model = "claude-s
 	const line = out.split("\n").findLast((l) => l.includes('"event":"exit"')) ?? null;
 	const at = line?.lastIndexOf(',"auth":"') ?? -1;
 	const signed = at > 0 && createHmac("sha256", KEY).update(`${line.slice(0, at)}}`).digest("hex") === line.slice(at + 9, -2);
-	const path = join(root, "outbox/task-draft.json");
+	const path = join(root, `outbox/${mode}.json`);
 	const text = existsSync(path) ? readFileSync(path, "utf8") : null;
 	return { code, line: line && JSON.parse(line), signed, out, requests: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : [], draft: text && JSON.parse(text), digest: text && createHash("sha256").update(text).digest("hex") };
 }

@@ -17,7 +17,7 @@ anything during an earlier attempt of the same job. A record written before this
 A repository's and a project's streak still count every touch in them.
 
 The denominator is distinct workload runs whose records ended in the covered interval. Internal grouping jobs keep
-normal history and spend but, like internal answer-draft jobs, are excluded from workload rates, so analysing a rate cannot improve it. The Open as
+normal history and spend but, like answer drafts, drafted fixes and every [canary's](canary.md) replays, are excluded from workload rates, so analysing a rate cannot improve it. The Open as
 runs links list the touched source runs, with the same window and scope.
 
 ## What the numbers can prove
@@ -112,6 +112,56 @@ Confirm applies precisely that diff, or refuses if the trigger changed. It requi
 the current trigger still matches. Instructions are limited to 2,000 characters in total and this write is available
 only in the operator console, never through model tools. Cron instructions belong in the task, so that action says
 why it is unavailable there. Undo restores the previous instructions only while the exact trigger still matches.
+
+### Let pi draft the fix
+
+**Draft a fix** on a question group asks a model for that sentence. The preview says which model, the most it can cost ($0.20 unless you change it) and what
+it reads: the kept questions of up to 8 of the group's runs, the instructions the automation has now, and the skill those runs followed, the repository's or the
+automation's own, where a run's sandbox is still kept. It does not read your repository, it holds no forge token, and it is not told how often anything was asked. Confirm queues one ordinary budgeted job.
+
+The draft arrives in the **Add to instructions** field with why pi wrote it. Read it, change it and confirm it, or leave it: nothing is
+added without your Confirm. A draft is kept for a week. Once the automation changes, or its instructions have no room for the sentence, the
+page says that the draft can no longer be used.
+
+Drafting is on wherever questions are kept. To choose its model or cap, add `fixDraft` to the `zeroTouch` section (triggers file version 24):
+
+```json
+"fixDraft": { "model": "role:strong", "maxCostUsd": "0.20" }
+```
+
+`model` is a `provider/model` or a role (`role:strong` unless you set it, and the deployment's default model where no such role is set). The cap is at most $1.00, and
+`"0"` turns drafting off everywhere. To turn it off for one project, put `"fix-drafts"` in its `optOut` in `projects.json`, or use its Settings.
+
+### Try it on kept runs
+
+Before you add a sentence, you can see how it does on runs the automation already had. **Try on kept runs** under a draft, and the preview of every sentence, drafted or
+typed, hold the command:
+
+```bash
+pi-dispatch canary --instructions --trigger 3 --group <id> --candidate <the sentence, encoded> --cap-usd 3
+```
+
+Copy it and run it on the machine that kept the runs, while no job is running. The console never runs it. It replays up to five kept runs of the last seven days with the
+sentence added, one at a time, and stays under the one cap in the command, which you can change. It prints the sentence before it starts. What it does and refuses is in
+[Try an instruction](canary.md#try-an-instruction). Where the deployment sets something the canary refuses to run beside, such as limits per
+project, the page says that and shows no command. For an automation that brings its own skills it adds that the repository needs a skill of that name.
+
+Then reload the page or preview the sentence again. It says how many completed without asking, how many asked the same question or another one, and what they cost
+against the originals. Those numbers belong to exactly that text on exactly that automation: change either, and they are gone.
+
+### See whether a fix helps
+
+**Fixes and how they do** compares how often the question was asked before the fix and after it, over equal days, by the automation's own runs:
+
+| Word | When |
+|---|---|
+| Observing | Fewer than 10 runs since the fix, or nothing to compare yet |
+| Helping | Asked at most half as often as before |
+| No change | Not half as often, and not more |
+| Worse | Asked more often than before |
+| Unknown | A part of those days is not covered, so its counts are not compared |
+
+**Undo** stands beside No change and Worse, and in a fold otherwise. Its preview says both rates. A fix names the run that drafted it.
 
 From a refusal's run page, **Fix configuration** opens Configuration with that source explicitly attached. Navigation
 within Configuration retains the context. Normal preview and Confirm apply the selected write and record its link

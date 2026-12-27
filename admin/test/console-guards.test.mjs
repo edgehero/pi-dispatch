@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { contentTypeRefusal, GATEWAY_HOSTS, hostnameOf, hostRefusal, isGatewayHost, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "../src/console/guards.mjs";
+import { contentTypeRefusal, GATEWAY_HOSTS, hostnameOf, hostRefusal, makeLoginLimiter, originRefusal, readOnlyRefusal, roleRefusal } from "../src/console/guards.mjs";
 
 // The console's pure guards (issue #640, REQ-CONSOLE-SECURITY b, c, d). The HTTP tests drive them through the
 // dispatcher; these pin each rule's edges without a socket.
@@ -26,7 +26,7 @@ test("hostRefusal: loopback names on any port pass; rebinding names, gateway nam
     assert.match(hostRefusal(`${gw}:4790`, []), /container gateway/);
     // even when someone managed to list it: the gateway rule is checked first
     assert.match(hostRefusal(gw, [gw]), /container gateway/);
-    assert.ok(isGatewayHost(`${gw.toUpperCase()}.`));
+    assert.match(hostRefusal(`${gw.toUpperCase()}.`, []), /container gateway/, "another spelling of it");
   }
   assert.equal(hostRefusal("console.lan:8443", ["console.lan"]), null);
   assert.equal(hostRefusal("console.lan.", ["Console.LAN"]), null);

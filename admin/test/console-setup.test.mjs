@@ -12,8 +12,8 @@ import { planTriggerAdd } from "../src/write-plans.mjs";
 import { writeTriggers } from "../src/read-model.mjs";
 
 const NOW = Date.UTC(2026, 10, 1, 12);
-export const setupSnapshot = () => ({ readAt: NOW, runs: [], runsDay: { runs: [], partial: false }, hostBudgets: [], queue: { workers: 0 }, triggers: { triggers: [] }, doctor: { hosts: [{ name: "build3", ageMs: 60_000, every: 24, checks: [{ id: "egress.proxy", level: "fail" }, { id: "provider.key", level: "fail" }] }] } });
-const facts = () => ({ enabled: true, actions: [...SETUP_ACTIONS], providerKey: "ANTHROPIC_API_KEY", allowlistCount: 12, progress: [] });
+export const setupSnapshot = () => ({ readAt: NOW, runs: [], runsDay: { runs: [], partial: false }, hostBudgets: [], queue: { workers: 0 }, doctorSelf: "build3", triggers: { triggers: [] }, doctor: { hosts: [{ name: "build3", ageMs: 60_000, every: 24, checks: [{ id: "egress.proxy", level: "fail" }, { id: "provider.key", level: "fail" }] }] } });
+const facts = () => ({ enabled: true, actions: [...SETUP_ACTIONS], providerKey: "ANTHROPIC_API_KEY", allowlistCount: 12, progress: [], services: { worker: { state: "stopped" }, receiver: { state: "not-installed" } } });
 async function draw({ role = "operator", readOnly = false, snapshot = setupSnapshot(), setup = facts() } = {}) {
   const data = await loadPageData("setup", {}, { now: () => NOW, deployment: { folder: "pi-dispatch" }, fleet: { snapshot: async () => snapshot }, setup: () => setup }, { role });
   const ctx = { data, session: { name: "private-session-name", role }, readOnly, query: {} };
@@ -32,13 +32,20 @@ test("setup GET reads only safe facts once, remains a direct destination and ren
   assert.ok(data.setup.actions.includes("setup-worker-start"));
 });
 
+test("the forge step's button goes where that forge is set up: GitHub's App only where an automation is on GitHub, or none is yet", async () => {
+  const row = async (...forges) => { const s = setupSnapshot(); s.triggers = { triggers: forges.map((forge, index) => ({ index, type: "label", forge, name: "Fix" })) }; return parseDocument((await draw({ snapshot: s })).page).querySelector('[data-setup-step="forge"]').innerHTML; };
+  for (const forges of [[], ["github"], ["forgejo", "github"]]) assert.match(await row(...forges), /href="#p-wsu-github"/, forges.join());
+  const own = await row("forgejo");
+  assert.match(own, /href="\/settings\/connections"/); assert.doesNotMatch(own, /p-wsu-github/);
+});
+
 test("setup role/read-only projections withhold mutation fields, names and endpoint addresses", async () => {
   const operator = await draw();
   assert.match(operator.page, /data-action="setup-worker-start"/);
   assert.match(operator.page, /href="\/settings\/connections#p-provider-keys"/);
   assert.doesNotMatch(operator.page, /data-action="setup-provider-key/);
   const doc = parseDocument(operator.page);
-  for (const form of doc.querySelectorAll("form[data-action]")) assert.equal(form.querySelector("fieldset").disabled, true, "no-script mutations start disabled");
+  for (const form of doc.querySelectorAll("form[data-action]")) if (form.querySelector("input:not([type=hidden]), select, textarea")) assert.equal(form.querySelector("fieldset").disabled, true, "a form to fill in starts disabled without the script");
   for (const role of ["viewer", "agent"]) {
     const got = await draw({ role });
     assert.doesNotMatch(got.page, /data-action="setup-|type="password"|name="value"|ANTHROPIC_API_KEY/);
@@ -127,19 +134,12 @@ for (const [id, recipe] of Object.entries(TRIGGER_RECIPES)) test(`recipe ${id}: 
 }));
 
 
-test("the setup stylesheet is copied exactly from the source generator before page scoping", async () => {
-  const { SETUP_CSS } = await import("../src/console/setup-css.mjs");
-  const source = readFileSync(new URL("../../design/tools/gen_access.py", import.meta.url), "utf8");
-  assert.equal(SETUP_CSS, /SETUP_CSS = """([^]*?)"""/.exec(source)?.[1]);
-});
-
-
 test("doctor failures and uncertain effects remain visible even beside already-ready steps", async () => {
   const setup = facts();
   setup.progress = [{ step: "doctor", state: "unknown", stage: "complete", atMs: NOW, reason: "readback-unavailable" }, { step: "worker", state: "partial", stage: "complete", atMs: NOW, reason: "process-timeout" }];
   const snapshot = setupSnapshot(); snapshot.hostBudgets = [{ name: "build3", ttlAgeMs: 1000 }];
   const got = await draw({ setup, snapshot });
-  assert.match(got.page, /Doctor: Outcome unknown/);
-  assert.match(got.page, /Host operation: Partly applied/);
+  assert.match(got.page, /<b>Doctor<\/b> <small role="status">Outcome unknown/);
+  assert.match(got.page, /data-setup-step="worker"[^]*?<small role="status">Partly applied/);
   assert.match(got.page, /Inspect the host before retrying|Inspect its effects before retrying/);
 });

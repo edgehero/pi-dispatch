@@ -9,10 +9,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { stripAnsi } from "../src/style.mjs";
 import { hostBudgetsOf, readSizeSuggestions } from "../src/read-model.mjs";
 import { projectSizing } from "../src/insights-assembly.mjs";
-import { PAGE_THEME } from "../src/graph-html.mjs";
-import { insightsBody } from "../src/console/panels.mjs";
 import { projectSizing as projectSizingCard } from "../src/console/panels/project-size.mjs";
-import { INSIGHTS_CAP_MISSING, INSIGHTS_CPU_REASONS, INSIGHTS_MEMORY_HELD, SIZING_NO_CAP_WORDS, INSIGHTS_MEMORY_REASONS, INSIGHTS_SIZE_FACTS, layoutSizingChart, sizeCoresText, sizeCpuText, sizeMemText } from "../src/insights-html.mjs";
 import { CPU_REASONS, MEMORY_CAP_MISSING, MEMORY_HELD, MEMORY_REASONS, SIZE_FACTS, coresText, hostCap, suggestSize } from "@edgehero/pi-dispatch/size-suggest";
 import { formatCpus, formatMemory } from "@edgehero/pi-dispatch/job-size";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
@@ -21,8 +18,7 @@ import { sizeSuggestionChecks } from "../../worker/src/doctor.mjs";
 /**
  * Issue #596, phase 3 (DES-SIZE-SUGGESTIONS): the admin's size suggestion surfaces. The reader over the run records,
  * the PROJECTS view (size, p95 peaks, the suggestion and the exact call), the `dispatch_limit_edit` preview (the
- * project's peaks when a size field is edited) and the insights page (peak against size over time, the hosts'
- * budgets). Every clock is injected; records written to disk are dated relative to the clock the subject reads.
+ * project's peaks when a size field is edited) and what `assembleSizingView` gives the console. Every clock is injected; records written to disk are dated relative to the clock the subject reads.
  */
 const piRequire = createRequire(import.meta.resolve("@earendil-works/pi-coding-agent"));
 const { createJiti } = piRequire("jiti");
@@ -232,10 +228,9 @@ test("the PROJECTS view says why a raise has no cap (none read, none holds the s
     // the verdict, its wrapped continuation lines joined back with the space they broke at
     return out.match(/^4g, 2 CPUs · p95 4g, 1 core · suggest\n([^]*?)\ngithub:acme\/web$/m)?.[1].replace(/\n/g, " ");
   };
-  assert.equal(await shopWith([]), `memory wants 6g (oom-killed, ${SIZING_NO_CAP_WORDS.unread}: no call)`);
-  assert.equal(await shopWith([{ memMiB: 16384, cpuCenti: 100 }]), `memory wants 6g (oom-killed, ${SIZING_NO_CAP_WORDS["none-holds"]}: no call)`);
-  assert.equal(await shopWith([{ memMiB: Infinity, cpuCenti: Infinity }]), `memory wants 6g (oom-killed, ${SIZING_NO_CAP_WORDS.off}: no call)`);
-  assert.deepEqual(Object.values(SIZING_NO_CAP_WORDS), ["no host budget read as a number", "no live host's budget holds this size", "every live host's budget is off"]);
+  assert.equal(await shopWith([]), `memory wants 6g (oom-killed, no host budget read as a number: no call)`);
+  assert.equal(await shopWith([{ memMiB: 16384, cpuCenti: 100 }]), `memory wants 6g (oom-killed, no live host's budget holds this size: no call)`);
+  assert.equal(await shopWith([{ memMiB: Infinity, cpuCenti: Infinity }]), `memory wants 6g (oom-killed, every live host's budget is off: no call)`);
   // a host whose budget is below the size already set: the size is above what it offers, not at it
   assert.equal(await shopWith([{ memMiB: 2048, cpuCenti: 800 }]), "memory stays (oom-killed, already above the most a live host offers)");
   assert.equal(await shopWith([{ memMiB: 4096, cpuCenti: 800 }]), "memory stays (oom-killed, already the largest size a live host offers)");
@@ -355,131 +350,7 @@ test("sizingNote names a project with no measured runs, and a limits file that d
   assert.match(indexMod.sizingNote({ ...paths, logsDir: hot }, "project:shop", NOW), /CPUs fits\. The median run was held back 50% of its time by this host's CPU ceiling \(its CPU budget, shared by every job\), which a job's cpus do not change\.$/);
 });
 
-// ── the insights page ─────────────────────────────────────────────────────────────────────────────────
-
-test("the insights page restates the worker's reasons and spellings, held equal here", () => {
-  assert.deepEqual(INSIGHTS_MEMORY_REASONS, MEMORY_REASONS);
-  assert.deepEqual(INSIGHTS_CPU_REASONS, CPU_REASONS);
-  assert.deepEqual(INSIGHTS_MEMORY_HELD, MEMORY_HELD);
-  assert.deepEqual(INSIGHTS_SIZE_FACTS, SIZE_FACTS);
-  assert.deepEqual(INSIGHTS_CAP_MISSING, MEMORY_CAP_MISSING);
-  assert.deepEqual(Object.keys(SIZING_NO_CAP_WORDS), MEMORY_CAP_MISSING);
-  for (let c = 25; c <= 25600; c += 25) assert.equal(sizeCoresText(c), coresText(c));
-  for (let mib = 512; mib <= 70000; mib += 37) assert.equal(sizeMemText(mib), formatMemory(mib));
-  for (let c = 25; c <= 25600; c += 7) assert.equal(sizeCpuText(c), formatCpus(c));
-});
-
-test("the sizing chart: points in time order inside the plot, the size line a step through each run's size to the current one", () => {
-  const day = 24 * 60 * MIN;
-  const series = [
-    { at: NOW - 20 * day, peakMiB: 4096, sizeMiB: 4096, oom: true },
-    { at: NOW - 10 * day, peakMiB: 5000, sizeMiB: 6144, oom: false },
-    { at: NOW - 40 * day, peakMiB: 100, sizeMiB: 512, oom: false }, // outside the window: not drawn
-  ];
-  const lay = layoutSizingChart(series, { nowMs: NOW, windowDays: 30, currentMiB: 8192 });
-  assert.equal(lay.points.length, 2);
-  for (const pt of lay.points) {
-    assert.ok(pt.x >= lay.plot.x && pt.x <= lay.plot.x + lay.plot.w);
-    assert.ok(pt.y >= lay.plot.y && pt.y <= lay.plot.y + lay.plot.h);
-  }
-  assert.ok(lay.points[0].x < lay.points[1].x);
-  // 20 of 30 days from the right edge is a third of the plot
-  assert.ok(Math.abs(lay.points[0].x - (lay.plot.x + lay.plot.w / 3)) < 1e-9);
-  assert.ok(lay.scaleMax >= 8192, "the scale holds the current size");
-  const ys = lay.steps.map((s) => s.y);
-  const yOf = (mib) => lay.plot.y + lay.plot.h - (mib / lay.scaleMax) * lay.plot.h;
-  assert.deepEqual(ys, [yOf(4096), yOf(4096), yOf(6144), yOf(8192)], "4g until the first run, 4g to the second, 6g to the edge, then up to the current 8g");
-  assert.equal(lay.steps.at(-1).from, yOf(6144));
-  const empty = layoutSizingChart([], { nowMs: NOW, currentMiB: 4096 });
-  assert.deepEqual([empty.points.length, empty.steps.length, empty.steps[0].y], [0, 1, yOf4096(empty)]);
-  function yOf4096(l) {
-    return l.plot.y + l.plot.h - (4096 / l.scaleMax) * l.plot.h;
-  }
-});
-
-function sizingPayload(overrides = {}) {
-  return {
-    hosts: { rows: [{ name: "mini1", budgetMemMiB: "29492", budgetCpuCenti: "700", usedMemMiB: "4096", usedCpuCenti: "off" }] },
-    budget: { memMiB: 29492, cpuCenti: 700 },
-    windowDays: 30,
-    projects: {
-      shop: {
-        memory: { current: 4096, suggested: 6144, reason: "oom-killed", overBudget: false, evidence: { samples: 1, p95MiB: 4096 } },
-        cpu: { current: 200, suggested: null, reason: "not-enough-runs", overBudget: false, evidence: { samples: 1, p95CoresCenti: 100 } },
-        call: 'dispatch_limit_edit {"index":0,"memory":"6g"}',
-        series: [{ at: NOW - MIN, peakMiB: 4096, sizeMiB: 4096, oom: true }],
-      },
-    },
-    ...overrides,
-  };
-}
-
-test("the insights page draws a job sizes section: the hosts' budgets in use, each project's chart, suggestion and call", () => {
-  const html = String(insightsBody({ sizing: sizingPayload() }, NOW));
-  assert.match(html, /<h2>job sizes<\/h2>/);
-  assert.match(html, /<span class="pid">mini1<\/span> promised memory 4g of 29492m, CPU \? of 7</, "each dimension in the HOSTS view's words");
-  assert.match(html, /<span class="pid">shop<\/span> <span class="dim">size 4g, 2 CPUs · p95 4g, 1 core<\/span>/);
-  assert.match(html, /memory: suggest 6g \(oom-killed\) · CPUs: not enough runs at 2 CPUs \(1\)/);
-  assert.match(html, /<code>dispatch_limit_edit \{&quot;index&quot;:0,&quot;memory&quot;:&quot;6g&quot;\}<\/code>/);
-  assert.match(html, /aria-label="peak memory against size · shop"/);
-  assert.match(html, /peak 4g of 4g · oom-killed/, "the point's tip");
-  assert.ok(html.includes(`r="2.5" fill="${PAGE_THEME.danger}"`), "an oom-killed run's dot is drawn in the danger colour");
-  const ok = sizingPayload();
-  ok.projects.shop.series = [{ at: NOW - MIN, peakMiB: 1000, sizeMiB: 4096 }];
-  assert.ok(String(insightsBody({ sizing: ok }, NOW)).includes(`r="2.5" fill="${PAGE_THEME.accent}"`));
-  const over = sizingPayload();
-  over.projects.shop.call = null;
-  over.projects.shop.refusal = { memMiB: null, cpuCenti: "share" };
-  assert.match(String(insightsBody({ sizing: over }, NOW)), /<div class="small">no call: no live host admits it \(its 2 CPUs are above its hostShare of every live host&#39;s budget\)<\/div>/);
-  over.projects.shop.refusal = { memMiB: "host", cpuCenti: "made-up" };
-  assert.match(String(insightsBody({ sizing: over }, NOW)), /no live host admits it \(memory 6g is above every live host&#39;s budget\)/, "an unknown kind names no dimension");
-  assert.doesNotMatch(String(insightsBody({ sizing: sizingPayload() }, NOW)), /no live host admits/);
-  // a held raise says what the hosts offer, never "raise the budget"; a fact is information below the call
-  const held = (h, more = {}) => {
-    const p = sizingPayload();
-    p.projects.shop.memory = { ...p.projects.shop.memory, held: h, wanted: 6144, ...more };
-    return String(insightsBody({ sizing: p }, NOW));
-  };
-  assert.match(held("cap", { suggested: 5120 }), /memory: suggest 5g \(oom-killed, the most a live host offers\)/);
-  assert.match(held("largest", { suggested: null }), /memory: stays \(oom-killed, already the largest size a live host offers\)/);
-  assert.match(held("no-cap", { suggested: null }), /memory: wants 6g \(oom-killed, no host budget read as a number: no call\)/);
-  // why no cap is known, worded apart: budgets that WERE read are never called unread
-  assert.match(held("no-cap", { suggested: null, capMissing: "unread" }), /memory: wants 6g \(oom-killed, no host budget read as a number: no call\)/);
-  assert.match(held("no-cap", { suggested: null, capMissing: "none-holds" }), /memory: wants 6g \(oom-killed, no live host&#39;s budget holds this size: no call\)/);
-  assert.match(held("no-cap", { suggested: null, capMissing: "off" }), /memory: wants 6g \(oom-killed, every live host&#39;s budget is off: no call\)/);
-  assert.match(held("no-cap", { suggested: null, capMissing: "made-up" }), /no host budget read as a number: no call/, "an unknown reason reads as unread");
-  // a size above the cap is above it, not at it
-  assert.match(held("largest", { suggested: null, cap: 2048 }), /memory: stays \(oom-killed, already above the most a live host offers\)/);
-  assert.match(held("largest", { suggested: null, cap: 4096 }), /memory: stays \(oom-killed, already the largest size a live host offers\)/);
-  assert.match(held("made-up", { suggested: null }), /memory: oom-killed ·/, "an unknown held is dropped");
-  const facts = sizingPayload();
-  facts.projects.shop.memory = { ...facts.projects.shop.memory, fact: "pressure", evidence: { samples: 10, p95MiB: 4096, pressured: 3 } };
-  facts.projects.shop.cpu = { ...facts.projects.shop.cpu, reason: "fits", fact: "ceiling", evidence: { samples: 10, p95CoresCenti: 100, throttledPct: 60 } };
-  const fhtml = String(insightsBody({ sizing: facts }, NOW));
-  assert.match(fhtml, /<div class="dim small">3 of 10 runs reached the memory limit while stalled for memory<\/div><div class="dim small">the median run was held back 60% of its time by its host&#39;s CPU ceiling, which a job&#39;s cpus do not change<\/div><svg/);
-  facts.projects.shop.memory.fact = "at-limit";
-  assert.doesNotMatch(String(insightsBody({ sizing: facts }, NOW)), /reached the memory limit/, "an unknown fact is dropped");
-  assert.doesNotMatch(fhtml + held("cap", { suggested: 5120 }), /raise (?:the|this|a) host|budget first/i);
-  assert.doesNotMatch(String(insightsBody({}, NOW)), /job sizes/, "no slice, no section");
-  assert.match(String(insightsBody({ sizing: { unreachable: "logs dir unreadable (EACCES)" } }, NOW)), /job sizes not read: logs dir unreadable \(EACCES\)/);
-  assert.match(String(insightsBody({ sizing: sizingPayload({ hosts: { unreachable: "timed out" } }) }, NOW)), /host budgets not read: timed out/);
-  assert.match(String(insightsBody({ sizing: sizingPayload({ hosts: { rows: [] } }) }, NOW)), /no live host publishes a budget/);
-});
-
-test("the insights sizing slice is allowlisted: junk ids, reasons, calls and points are dropped, never drawn", () => {
-  const p = sizingPayload();
-  p.projects["Bad Id"] = p.projects.shop;
-  p.projects.ok = { ...p.projects.shop, call: 'dispatch_limit_edit {"index":0,"memory":"<script>"}', memory: { ...p.projects.shop.memory, reason: "made-up" } };
-  p.projects.pts = { ...p.projects.shop, call: "rm -rf /", series: [{ at: "x", peakMiB: 1, sizeMiB: 1 }, { at: NOW - MIN, peakMiB: -1, sizeMiB: 4096 }, { at: NOW - MIN, peakMiB: 9999, sizeMiB: 4096 }] };
-  p.hosts.rows.push({ name: "<img>", budgetMemMiB: "1" });
-  const html = String(insightsBody({ sizing: p }, NOW));
-  assert.doesNotMatch(html, /Bad Id|&lt;script&gt;|made-up|rm -rf|&lt;img&gt;/);
-  assert.match(html, /<span class="pid">pts<\/span>/);
-  assert.doesNotMatch(html, /peak 9999m/, "a peak above its size is drawn at the size");
-  // a hostile getter takes only this section down
-  const hostile = { get projects() { throw new Error("boom"); }, hosts: { rows: [] } };
-  assert.doesNotMatch(String(insightsBody({ sizing: hostile }, NOW)), /job sizes/);
-});
+// ── the assembled slice ───────────────────────────────────────────────────────────────────────────────
 
 test("assembleSizingView reads the registry through its seam and caps a raise per host", async () => {
   const dir = tempDir("pd-596-assemble-");
@@ -498,9 +369,6 @@ test("assembleSizingView reads the registry through its seam and caps a raise pe
   // would fit on may be one whose row was not read.
   const part = await indexMod.assembleSizingView(paths, NOW, { readHostsFn: async () => ({ hosts: rows.slice(0, 1), incomplete: "1 of 2 host rows not read" }) });
   assert.deepEqual([part.hosts, part.projects.shop.memory.held, part.projects.shop.call], [{ rows: rows.slice(0, 1), readInPart: "1 of 2 host rows not read" }, "no-cap", null]);
-  const drawn = String(insightsBody({ sizing: part }, NOW));
-  assert.match(drawn, /host budgets read in part: 1 of 2 host rows not read; a raise offers no call/);
-  assert.doesNotMatch(drawn, /host budgets not read/);
   // the real reader on an unparseable URL degrades at once, without a connection
   const real = await indexMod.assembleSizingView(paths, NOW);
   assert.ok(typeof real.hosts.unreachable === "string");
@@ -554,50 +422,6 @@ test("doctor and the panel offer the call for exactly the same pairs (one rule, 
     else if (panel.call !== null) offered++;
   }
   assert.ok(withheld >= 10 && offered >= 10, `both sides exercised: ${withheld} withheld, ${offered} offered`);
-});
-
-test("insights job sizes chart: every date under the axis fits inside the chart, the last one ending at its right edge", () => {
-  const NOW_AT = Date.UTC(2026, 9, 8, 15, 39, 8);
-  const lay = layoutSizingChart([], { nowMs: NOW_AT, windowDays: 30, currentMiB: 4096 });
-  // A date label is "MM-DD" at font size 8: about 0.62 em a digit, so about 25 px. Middle-anchored labels extend half
-  // of that each side, an end-anchored one all of it to the left.
-  const textW = (label) => label.length * 8 * 0.62;
-  for (const xl of lay.xLabels) {
-    const [left, right] = xl.anchor === "end" ? [xl.x - textW(xl.label), xl.x] : xl.anchor === "start" ? [xl.x, xl.x + textW(xl.label)] : [xl.x - textW(xl.label) / 2, xl.x + textW(xl.label) / 2];
-    assert.ok(left >= 0 && right <= lay.width, `${xl.label} (${xl.anchor}) spans ${left.toFixed(1)}..${right.toFixed(1)} of ${lay.width}`);
-  }
-  assert.equal(lay.xLabels.at(-1).label, "10-08");
-  assert.equal(lay.xLabels.at(-1).anchor, "end");
-});
-
-test("the job sizes section says a host with no budget has none, in the HOSTS view's words", () => {
-  const html = String(insightsBody({ sizing: sizingPayload({ hosts: { rows: [{ name: "mini2", budgetMemMiB: "off", budgetCpuCenti: "off", usedMemMiB: "", usedCpuCenti: "" }, { name: "mini1", budgetMemMiB: "16384", budgetCpuCenti: "800", usedMemMiB: "6144", usedCpuCenti: "300" }] } }) }, NOW));
-  assert.match(html, /<span class="pid">mini2<\/span> no memory budget, no CPU budget</);
-  assert.match(html, /<span class="pid">mini1<\/span> promised memory 6g of 16g, CPU 3 of 8</);
-  assert.doesNotMatch(html, /off CPUs|in use unknown/);
-});
-
-test("the job sizes section keeps the panel's budget states apart: not known yet, unreadable, not published", () => {
-  const rows = [
-    { name: "a1", budgetMemMiB: "", budgetCpuCenti: "", usedMemMiB: "", usedCpuCenti: "" },
-    { name: "a2", budgetMemMiB: "0", budgetCpuCenti: "x", usedMemMiB: "", usedCpuCenti: "" },
-    { name: "a3" },
-    { name: "a4", budgetMemMiB: "8192", budgetCpuCenti: "", usedMemMiB: "4096", usedCpuCenti: "" },
-  ];
-  const html = String(insightsBody({ sizing: sizingPayload({ hosts: { rows } }) }, NOW));
-  assert.match(html, /<span class="pid">a1<\/span> budget not known yet</);
-  assert.match(html, /<span class="pid">a2<\/span> budget unreadable</);
-  assert.match(html, /<span class="pid">a3<\/span> no host budget published</);
-  assert.match(html, /<span class="pid">a4<\/span> promised memory 4g of 8g, CPU budget not known yet</);
-});
-
-test("the page's not-enough-runs words are the worker's (#599)", async () => {
-  const { notEnoughRunsText, cpusText } = await import("@edgehero/pi-dispatch/size-suggest");
-  const { sizingNotEnoughText } = await import("../src/insights-html.mjs");
-  for (const [current, samples, smaller] of [[4096, 0, 20], [4096, 3, 0], [2048, 9, 1]]) {
-    assert.equal(sizingNotEnoughText({ current, samples, smaller }, sizeMemText), notEnoughRunsText({ current, evidence: { samples, smaller } }, formatMemory));
-  }
-  assert.equal(sizingNotEnoughText({ current: 100, samples: 0, smaller: 2 }, (v) => `${sizeCpuText(v)} CPU${v === 100 ? "" : "s"}`), notEnoughRunsText({ current: 100, evidence: { samples: 0, smaller: 2 } }, cpusText));
 });
 
 test("the PROJECTS view says fits only when both dimensions fit; one still short of runs says so beside the other (#599)", async () => {

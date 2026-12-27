@@ -240,7 +240,7 @@ def setup_page():
                   id_="p-wsu-list", sub="4 of 8 ready, 1 starting")
     svc = wcard("Services on mini1", wt([("Service", False), ("State", False), ("", False)], [
         ["Worker", "starting", btn("Stop", "ghost", "pause") + btn("Restart", "ghost", "rerun")], ["Receiver", "not installed", btn("Install and start", "", "play")],
-        ["Egress proxy", "not running", btn("Start", "", "play")]]) +
+        ["Egress proxy", "not running", btn("Start", "", "play")], ["Model relay", "not set up: its jobs hold the key", ""]]) +
         note("Each previews first: the service unit, jobs in line it would take, schedules it arms, and what starting it could spend.") +
         acts(btn("Run doctor", "", "doctor")) + cmd("pi-dispatch service install"), id_="p-wsu-services")
     model = wcard("Sign in to a model", props([("API key", '<span class="wf-box wf-box--sm">Anthropic</span> <span class="wf-box wf-box--sm">sk-…</span>'),
@@ -257,13 +257,9 @@ def setup_page():
     return wshell("Home", ["Home", "Setup"], inner, needs=0, first_run=True)
 
 
+# The setup checklist (.su-list, .su-s) is bundle.css's since #1365 builds WorkSetup.
 CSS6 = """
 .rta-box { min-height: 64px; padding: 10px 12px; }
-.su-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.su-s { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.su-s:last-child { border-bottom: 0; }
-.su-s small { display: block; color: var(--ink-muted); font-size: 12.5px; }
-@media (max-width: 760px) { .su-s { grid-template-columns: 22px minmax(0, 1fr); } .su-s > span:last-child { grid-column: 2; } }
 """
 
 README6 = {
@@ -281,7 +277,7 @@ README6 = {
                           "- **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.\n- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts; a project by name with Show, and a window from 1 hour to 4 weeks.\n- **Around the timeline**: back in time, a dense project, a source that could not be read with Retry, an empty window.\n- **A run on hover or focus**: its id, project and machine, target, outcome, start and end, and its duration once it has ended; its spend is shown when it ends. Open run, or Runs as a list.\n- **What a viewer sees**: every bar, reference, project, machine, outcome and time; no titles.",
                           ["p-wrt-chart", "p-wrt-states", "p-wrt-hover"],
                           "Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.",
-                          "It keeps the Overview's run timeline whole, opened from Home.", P6),
+                          "It keeps the Overview's run timeline whole, opened from Home.", "**Built (#1356)**, at `/timeline`, opened from Home."),
     "WorkRunActions": rd("A run's actions: Steer and Follow up, its inbox, its question with Withdraw, Run again and Fork, and when each is not offered.",
                          "- **Message pi**: Steer or Follow up, both from the run's reservation, with a preview.\n- **Inbox**: each message with its state, sender and size; the limits as meters; Withdraw.\n- **Its question**: asked how often, answered by whom, and each question of a set with whether it stands in the answer (#1566); Open its task leads to where it is answered; Withdraw until its run starts, which takes the answer back so the request waits for you again.\n- **Run again**: Run after, the reserve against today, Undo.\n- **Fork**: from a saved point, model, thinking, message; a separate branch.\n- **Not offered**: each reason, in the words of the check that refuses it; a run that still goes on has one for Run again and Fork together.",
                          ["p-wra-chat", "p-wra-inbox", "p-wra-question", "p-wra-rerun", "p-wra-fork", "p-wra-states"],
@@ -295,10 +291,10 @@ README6 = {
                            "It keeps ConfigScreen whole as Settings' editors.",
                            "**Built by #1362**, part of #1352: `/settings`, a change opening beside the list as `?change=<key>`, a window as `?window=<n>` and a limit as `?limit=<n>`. As built, the diff is in the preview, before Confirm, and the .env file stands whole below the settings."),
     "WorkSetup": rd("Setup as a live checklist with a button on every step, the services, model sign-in, a first automation and a viewer's link.",
-                    "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart, each previewed; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
+                    "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart and uninstall, each previewed with the service file; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
                     ["p-wsu-list", "p-wsu-services", "p-wsu-model", "p-wsu-first", "p-wsu-viewer"],
                     "Each host's heartbeat and doctor, service units (`setup-actions.mjs`), provider keys, recipes, viewer links.",
-                    "It keeps SetupScreen and SetupLogin whole; every step is a button, the terminal way folded.", P6),
+                    "It keeps the old setup pages whole; every step is a button, the terminal way folded.", "**Built by #1365, part of #1352**, at `/setup`. As built: a provider key is saved without a paid check, and doctor and the first run say whether it works; the services table names every part of the deployment, with Uninstall for the two services this page installs; the GitHub App (#1265) and the Assistant stand on the page as cards of their own; What happens next leads the first automation once one is on; and a step another machine's doctor judged is asked of that machine, or said to be done there."),
 }
 
 CARDS6 = [

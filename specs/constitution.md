@@ -947,7 +947,10 @@ passing, on the record — issue #80.)
   parts: it sits in the instruction region and never inside the fence; it is **never derived from a
   payload**, and nothing reachable from a webhook, an issue or comment body, or `dispatch_run` can supply
   it; it does not move the delimiter, which is still asserted to follow it; and the data region below is
-  byte-identical with and without it. This widens WHO may write an instruction (from the flow author and
+  byte-identical with and without it.
+  **CLARIFIED 2026-12-26 (#1314):** a sentence a model drafted from what runs asked is shown to a person as data, and becomes
+  `run.instructions` only by that person's own Confirm of the exact change (`DES-FIX-DRAFT`). No tool, job or webhook writes it.
+  This widens WHO may write an instruction (from the flow author and
   the deploy-time operator to the same operator per trigger) and not WHAT may become one.
 - **Traces to**: `INT-CONTAINER-JOB-INPUTS`, `CONST-PERSONA-IN-CACHED-PREFIX`,
   `DES-TRIGGER-INSTRUCTION-IN-THE-ENVELOPE`
@@ -2446,5 +2449,6 @@ passing, on the record — issue #80.)
 | 2026-12-25 (#1581, main after a merge) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, one clause, "After a merge": what a merge may start, and the task that fixes the branch. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (it only holds merges back), `CONST-BUDGET-BEFORE-TOKENS` (each job reserves at its pickup), `CONST-TOKEN-SCOPED-PER-JOB` (the test's token reads; the worker's writes never enter a container). |
 | 2026-12-25 (#1363, pi 1.12.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.12.0 artifact, and both changed files were read again before their content pin moved), `CONST-BUDGET-BEFORE-TOKENS` (a removed catalog model is refused at pickup before anything is reserved), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`CONST-RETRY-INFRA-ONLY` AMENDED**: a run that one fault stopped with others may go again when that is over, a refusal about the setup too. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: a held job reserved nothing, and every try and every job that goes on is asked all bounds again. |
+| 2026-12-26 (#1314, a fix pi drafts) | **`CONST-ISSUE-TEXT-IS-DATA` CLARIFIED**, one clause: a drafted sentence is data until a person confirms it. **`CONST-TOKEN-SCOPED-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: the job is handed no forge token, its whole cap is reserved before its container starts, and it has one attempt. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**, narrower and never wider: a GitHub App token lives as long as its attempt and not an hour past it. A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's, so nothing changes for them. **`CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: no gate moved, a retry mints its own token as it did, and a revocation decides no outcome. |
 | 2026-12-26 (#1311, the model relay) | **`CONST-EGRESS-POLICY-IN-THE-ARGV` AMENDED**: a relay for model calls is admitted on `local` and `podman` under four conditions, with its compromise story. The rejection of a TLS-terminating proxy stands. **`CONST-VENUE-EGRESS-LAYER` UNCHANGED, checked**: it is for venues that declare their own layer. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: every gate before the start is as it was, and the relay is a second bound after it. |

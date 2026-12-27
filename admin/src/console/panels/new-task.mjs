@@ -373,7 +373,7 @@ function projectLabel(project, triggers) {
  * `p-wh-new`, What should pi do next? (the WorkHome card's composer): the sentence and its project, taken to New task, where
  * the rest is written and nothing is made before its Confirm. An operator's, on a console that takes changes.
  */
-export function homeComposer(view) {
+export function homeComposer(view, { id = "p-wh-new-t", big = true } = {}) {
   if (!canAct(view)) return html``;
   const s = view.data?.snapshot ?? null;
   const projects = (Array.isArray(s?.projects?.projects) ? s.projects.projects : []).filter((p) => typeof p?.id === "string");
@@ -384,5 +384,5 @@ export function homeComposer(view) {
   const labels = projects.map((p) => [p.id, projectLabel(p, s?.triggers?.triggers)]);
   const same = new Set(labels.map(([, label]) => label)).size === 1;
   const hint = labels.map(([id, label], i) => (label === null ? null : html`<span class="wf-compose__hint" data-nt-of="${id}"${same && i === 0 ? null : html` hidden`}>or add the label <code>${label}</code> on the forge, as before</span>`));
-  return html`<form class="wf-compose wf-compose--big" data-new-task-from action="${go}" method="get" data-live-hold><label class="wf-compose__l" for="p-wh-new-t"><span class="wf-pi" aria-label="pi">pi</span><span>${NEW_TASK_WORDS.composer}</span></label><textarea class="wf-compose__t" id="p-wh-new-t" rows="2" maxlength="4000" placeholder="${NEW_TASK_WORDS.composerFor}"></textarea><div class="wf-compose__row">${project}${hint}${ui.btn({ type: "submit", kind: "primary", icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
+  return html`<form class="wf-compose${big ? " wf-compose--big" : ""}" data-new-task-from action="${go}" method="get" data-live-hold><label class="wf-compose__l" for="${id}"><span class="wf-pi" aria-label="pi">pi</span><span>${NEW_TASK_WORDS.composer}</span></label><textarea class="wf-compose__t" id="${id}" rows="2" maxlength="4000" placeholder="${NEW_TASK_WORDS.composerFor}"></textarea><div class="wf-compose__row">${project}${hint}${ui.btn({ type: "submit", kind: "primary", icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
 }

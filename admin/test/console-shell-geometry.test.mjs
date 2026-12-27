@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEVICE_PARTS, FRAME_SIDES, PHONE_SIDES, SHELL_LAYOUT, SHELL_SIZES, contentWidth, shellMedia, windowFor, windowWas } from "../src/console/shell-geometry.mjs";
 import { CONSOLE_CSS, PAGE_STYLESHEETS } from "../src/console/style.mjs";
-import { COLS_DOCK_MAX, DOCK_NARROW_MAX, OWN_COLUMNS, WIDE_COLS_DOCK_MAX } from "../src/console/chat-css.mjs";
+import { COLS_DOCK_MAX, DOCK_NARROW_MAX, OWN_COLUMNS } from "../src/console/chat-css.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 
 // The one shell's geometry (issue #1356, `shell-geometry.mjs`): what the sidebar leaves a page, and the page breakpoints
@@ -95,14 +95,13 @@ test("issue #1495: a two-column page stands in one column beside the open dock u
   };
   const dock = px(/\.page--chat-open \{ padding-right: (\d+)px; \}/, "the open dock's width");
   const sideW = px(/--side-w: ?(\d+)px/, "--side-w");
-  const wideW = px(/\.cols--wide-side \{ grid-template-columns: minmax\(0, 1fr\) (\d+)px; \}/, "the wide side column");
   const gapVar = /\.cols \{ display: grid; grid-template-columns: minmax\(0, 1fr\) var\(--side-w\); gap: var\((--[a-z0-9-]+)\);/.exec(CONSOLE_CSS)?.[1];
   assert.ok(gapVar, ".cols' gap");
   const gap = px(new RegExp(`${gapVar}: ?(\\d+)px`), gapVar);
   const main = (w, side) => contentWidth(w) - dock - side - gap;
   assert.equal(contentWidth(1440) - dock, 716, "the page beside the dock at 1,440, as measured");
   assert.equal(main(1440, sideW), 230, "the main column it squeezed at 1,440");
-  for (const [max, side, cls] of [[COLS_DOCK_MAX, sideW, ".cols"], [WIDE_COLS_DOCK_MAX, wideW, ".cols--wide-side"]]) {
+  for (const [max, side, cls] of [[COLS_DOCK_MAX, sideW, ".cols"]]) {
     const served = windowWas(max);
     assert.ok(main(served, side) < 490 && main(served + 1, side) >= 490, `${cls}: one column to ${served} px, two from where the main column keeps 490`);
     // Every two-column page but those that set columns of their own (`OWN_COLUMNS`).

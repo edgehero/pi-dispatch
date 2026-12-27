@@ -344,6 +344,21 @@
     },
     {
       "kind": "command",
+      "snippet": "pi-dispatch canary --instructions --trigger <arg> --group <arg> --candidate",
+      "until": "D",
+      "reason": "A trial of a sentence (#1314) replays kept runs on the machine that keeps them, for money, and the person who pays for it starts it there: the page hands over the whole command and shows what it found.",
+      "pages": [
+        "panels/zero-touch-fixes-waiting",
+        "panels/zero-touch-grouping-errors",
+        "panels/zero-touch-long-names",
+        "panels/zero-touch-observing",
+        "panels/zero-touch-partial",
+        "panels/zero-touch-populated",
+        "zero-touch"
+      ]
+    },
+    {
+      "kind": "command",
       "snippet": "pi-dispatch doctor",
       "until": "D",
       "reason": "A console that cannot read Valkey has no worker to ask, so doctor on the host is how a person finds out why (section D).",

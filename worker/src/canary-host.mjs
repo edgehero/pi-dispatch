@@ -18,6 +18,7 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { canaryModelOk, canaryOptions, selectCanarySources } from "./canary.mjs";
+import { canaryVenueOk } from "./canary-instructions.mjs";
 import { canaryArgs, canaryBoundMs, canaryEnding } from "./host-operations.mjs";
 import { optionalUsdMicros } from "./money.mjs";
 import { recordReadable } from "./run-history.mjs";
@@ -28,15 +29,6 @@ const RECORDS_DAYS = 8;
 const RECORD_MAX_BYTES = 256 * 1024;
 /** How long the lease read may take. */
 const BUSY_TIMEOUT_MS = 2_000;
-
-/** Whether this deployment is one a canary can run in, the runtime's own refusals that need no daemon, no file of a source and no network. */
-export function canaryVenueOk({ config, env = {}, uid = process.getuid?.() }) {
-	if (!Array.isArray(config?.backends) || config.backends.length !== 1 || config.defaultBackend !== "local") return false;
-	if (!uid) return false;
-	if (config.envelopeFile || config.scopedLimitsFile || (config.pauseWindowsFile !== null && config.pauseWindowsFile !== undefined)) return false;
-	if (env.PI_HOST_MEMORY_BUDGET || env.PI_HOST_CPU_BUDGET || env.PI_HOST_RESERVE_MEMORY || env.PI_HOST_RESERVE_CPUS || env.PI_MODEL_ENDPOINTS_FILE) return false;
-	return true;
-}
 
 /** The run records written in the last eight days, readable by this release: what a canary picks its sources from. */
 export function recentRecords(logsDir, { now = Date.now(), fs = nodeFs } = {}) {

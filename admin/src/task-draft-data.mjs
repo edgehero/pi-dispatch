@@ -3,20 +3,23 @@
  * draft's, so asking twice queues nothing new.
  */
 import { parseConnection } from "@edgehero/pi-dispatch/connection";
-import { QUEUE, closeWithin, enqueueTaskDraftJob, makeQueue } from "@edgehero/pi-dispatch/queue";
+import { QUEUE, closeWithin, enqueueFixDraftJob, enqueueTaskDraftJob, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { CONFIRM_READ_TIMEOUT_MS, addNeverLeft, connectedQueue, dropDeadQueue } from "./job-actions.mjs";
 import { QUEUE_CLOSE_TIMEOUT_MS } from "./read-model.mjs";
 
 /** `{ ok: true, jobId }`, `{ unreachable: true }` where it was certainly not queued, or `{ unknown: true }` where it may have been. */
-export async function enqueueTaskDraft(id, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+async function enqueueOnce(enqueue, id, { url, queueFn = makeQueue, parseConnectionFn = parseConnection, connectTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
   const connected = await connectedQueue({ url, options: { name: QUEUE }, queueFn, parseConnectionFn, connectTimeoutMs });
   if (!connected.queue) return { unreachable: true };
   const { queue } = connected;
   try {
-    return { ok: true, jobId: await enqueueTaskDraftJob(queue, { id }) };
+    return { ok: true, jobId: await enqueue(queue, { id }) };
   } catch (error) {
     if (!addNeverLeft(error)) return { unknown: true };
     dropDeadQueue(queue);
     return { unreachable: true };
   } finally { void closeWithin(queue, QUEUE_CLOSE_TIMEOUT_MS); }
 }
+export const enqueueTaskDraft = (id, options) => enqueueOnce(enqueueTaskDraftJob, id, options);
+/** The same for a drafted fix (issue #1314, INT-FIX-DRAFTS). */
+export const enqueueFixDraft = (id, options) => enqueueOnce(enqueueFixDraftJob, id, options);

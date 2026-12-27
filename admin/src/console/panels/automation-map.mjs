@@ -22,7 +22,8 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { clipColumns, drawnColumns, normalizeModel } from "../../graph-html.mjs";
+import { normalizeModel } from "../../graph-slice.mjs";
+import { clipColumns, drawnColumns } from "../../text-fit.mjs";
 import { fmtCost } from "../../panel.mjs";
 import { FORGE_LABELS, OUTCOME_WORD_OF } from "../../words.mjs";
 import { dayText, timeWords } from "../when.mjs";
@@ -222,7 +223,6 @@ const FLAG_WORDS = Object.freeze({
   "charset-invalid": "no skill can have this name, so no commit can make it work",
   "no-skill": "its skill is in no place it can be",
 });
-const DOT_FLAGS = Object.freeze(["pr-spend-loop-risk", "unread", "injected-ai-trigger"]);
 
 /** The model's facts the drawing needs, indexed once. */
 function factsOf(norm) {

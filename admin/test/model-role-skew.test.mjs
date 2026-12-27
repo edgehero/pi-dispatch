@@ -138,7 +138,7 @@ test("the worker's model selection and this preview call the same export, and th
   // The runtimes that write a job's data anew before the step: a grouping job's comes from the runtime alone, while a watch
   // job and an answer draft keep the field that makes the step read no map.
   for (const branch of ['job.data?.kind === "answer-draft" || job.data?.answerDraft', 'job.data?.kind === "zero-touch-grouping" || job.data?.questionGrouping', 'job.data?.kind === "watch" || job.data?.watch']) assert.equal(index.split(`if (${branch}) {`).length, 2, branch);
-  assert.ok(plans.includes('if (data?.kind === "zero-touch-grouping" || data?.questionGrouping) return { unknown: true };'));
+  assert.ok(plans.includes('if (data?.kind === "zero-touch-grouping" || data?.questionGrouping || data?.fixDraft) return { unknown: true };'));
   // The checks the worker makes before the role step on the job's own fields (an unbounded auxiliary grant, a pool beside
   // fixed fields): one export, asked first by both, so the preview never names a job those refuse anyway.
   assert.match(index, /^import \{[^}\n]*\bpickupModelPrecheck\b[^}\n]*\} from "\.\/model-roles\.mjs";$/m);

@@ -2,7 +2,7 @@
  * Spend, Capacity (issue #1361, the WorkSpendViews and WorkSpendCapacity cards): how busy each machine was, hour by hour, over the
  * capacity report's own checked numbers and geometry. Time nobody recorded is "no data", never idle.
  */
-import { INSIGHTS_CAPACITY_JOBS_ONLY, layoutCapacityChart, normCapacity } from "../../insights-html.mjs";
+import { INSIGHTS_CAPACITY_JOBS_ONLY, layoutCapacityChart, normCapacity } from "../../capacity-chart.mjs";
 import { VENUE_LABEL } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";

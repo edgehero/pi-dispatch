@@ -16,7 +16,7 @@ Every screen card opens with a dashed **design status** ribbon. It is a note on 
 - **Proposed**: drawn so it can be discussed, with its issue if there is one. Nothing is decided.
 - **Needs a decision**: it reverses or extends a recorded decision, and waits for that issue first.
 
-A card shows the page as it will be built, in the one layout. There is no legacy in this design: the old layout's cards (the pill bar of #1257 and its pages) are in `design/legacy`, each with the card that replaces it, and none is published. They stay there only while the built console's tests read them; each build issue of #1352 deletes the old cards of the page it replaces. Why a page works the way it does is in its card's README, under *Why it works this way*, not in the page. Component cards carry no ribbon.
+A card shows the page as it will be built, in the one layout. There is no legacy in this design: the old layout's cards (the pill bar of #1257 and its pages) are gone since #1366, and git's history before it has them, with the card that replaced each. Why a page works the way it does is in its card's README, under *Why it works this way*, not in the page. Component cards carry no ribbon.
 
 Start with **Start here**: the map shows the loop, the lanes and where every page went; the shell card holds the parts and the rules for building a page; the concept map shows how the services connect; the sample story is the one deployment every card draws.
 
@@ -24,7 +24,7 @@ Start with **Start here**: the map shows the loop, the lanes and where every pag
 | Group | Answers | Built | Planned, proposed or waiting on a decision |
 |---|---|---|---|
 | Start here | How does it fit together, and what is every page built from? | Work first; The one shell; Retry gh-5d10; Live and outage states; Needs you; How pi-dispatch fits together; The sample deployment | Every open issue (#1352) |
-| Work | What needs me, and how do I add work? | Home, work first; Timeline; Tasks; Needs you; Task api#131; Where a task is; Questions; Approve a change; Jobs stop on mini1; New task; New task, a goal; Ask pi; Assistant; What the Assistant can change | Welcome (#1365); Set up pi-dispatch (#1365) |
+| Work | What needs me, and how do I add work? | Home, work first; Timeline; Tasks; Needs you; Task api#131; Where a task is; Questions; Approve a change; Jobs stop on mini1; New task; New task, a goal; Ask pi; Assistant; What the Assistant can change; Welcome; Set up pi-dispatch | none |
 | Projects | What does each project work toward, and how does it run? | Projects; Project api; web, main; Project api, Roadmap; api#163 on the roadmap; An update of api’s roadmap; Timeline; Lists; Exports migration; Project api, Knowledge; Project web, Skills; Council on api#131; api, Settings | none |
 | Automations | What starts work on its own? | Automations; Check an event; Fix frontend issues; Fix frontend issues, Merging; Fix frontend issues, History; New automation; triage; Change triage; Watch and learning; Map | none |
 | System | What ran, where, and what did it cost? | System; Runs; Attempt gh-4c2e; Attempt gh-8d14, live; Attempt gh-5e7a; Outcomes; Outcomes; Zero touch; Kept pages; decisions.html; Sandboxes; Fleet; Jobs; Locks; Venues; Network; build3; mini1, Disk; build3, Settings; Add a machine; mini2, Retire; Upgrade; Spend; Spend, below its first screen; Spend, included credit; Budget split; Spend, Budget split; Spend, Capacity; Spend, Breakdown; Models; Change models | none |
@@ -58,8 +58,8 @@ A page is done when it looks like its card. A change that only adds data, or dra
 4. **Light and dark** from the same tokens. 1440 first; the phone is not required now.
 5. **Proof in the pull request**: screenshots of the built page at 1440, light and dark, beside the card's, under `launch/evidence/issue-<n>/`.
 6. **A ledger** (`admin/test/fixtures/console-ledger/<Card>.json`) for the new card, its disposition removed from `OUTSIDE_LEDGERS`, and the card's status moved to Built in `design/tools/fix_markers.py`.
-7. **No feature lost**: `design/legacy/CARRYOVER.md` lists, per build issue, what the old cards, the built console or an open issue have that the cards draw only in a line or not at all. The build issue builds each item in its card's layout and ticks it.
-8. **The old page goes**: its route redirects to the new one, and its old cards and ledgers in `design/legacy` are deleted in the same pull request (`design/legacy/README.md` names which).
+7. **No feature lost**: what a page has today is built in its new card's layout, or the pull request says what is left and which open issue holds it.
+8. **The old page goes**: its route redirects to the new one, and its card, ledger, styles and generator are deleted in the same pull request.
 
 ## Sandbox gateway
 
@@ -157,7 +157,7 @@ The original #753 proposals are implemented by #770 (Zero touch), #771 (native s
 | An automation's pages (#1359) | its On or Off in the head `wf-onoff`; what applies in groups `wt--groups`, `wt__g`, the row that holds a job `wt__hold` with its tone, the rows after it `wt__after`; a cell and its note `wt__v`, `wt__s`, `wt--top`; forms `ae-forms`, `ae-form`, `ae-kinds`, a stage `ae-st` (`--off`), a limit `ae-lim` with its reason `ae-why`, a chip a tool or a word `ae-tools`, `ae-tool`, boxes `ae-n` and `ae-w`, switches under their heading `ae-set`, a form's parts, each a line until it is opened, `ae-parts`, `ae-part` (`__b`), what is changed and not written `ae-bar`, a line added or removed `ae-add`, `ae-del`, a field a person sets `ae-who`; an always-on automation's thread `rs-thread`, `rs-q`, `rs-t`, `rs-re`, its list `rs-list` and its log `rs-log` |
 | Home's runs in short (#1476) | the summary `rsum` (`__lbl`, `__name` a project id cut in its tag, `__r`, `__r--axis`, `__sum`, `__note` a note that may name a host), a refused run `rsum-ref`, an axis label a narrow card drops `tax--wide`; its bars are the timeline's own `tp--*`, `tail`, `tl-future`, `tnow`, `tax`, `tnowcap` |
 | Shell parts both layouts use | `live` (`--retry`, `--off`) in the top line, `roundbtn`, `brandpill__m` (the pi mark beside the name) |
-| The old bar | `page`, `top`, `brandpill`, `pillnav`, `who`, `titlebar`, `back`: kept until #1366 removes them; no published card draws them |
+| A page outside the shell (sign-in, an error, a gateway's page) and the guide's | `page`, `top` (`__end`), `brandpill`, `titlebar` (`__lead`, `__sub`); `back`, the way back on a kept file |
 | Filters | `fpill` (`--on`), `projseg`, `search`, `filterbar` (`--collapsible`, `__toggle`) |
 | Card | `card` (`--flush`, `--tint`, `--ring`), `card__head`, `card__sub`, `cards-2/3/4`, `cols`, `stack` |
 | Big numbers | `kpi`, `bigpair`, `big`, `tri`, `rows`, `rowpill` |

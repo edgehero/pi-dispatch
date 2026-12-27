@@ -35,7 +35,7 @@ import { join } from "node:path";
 import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
 import { RESERVED_PROJECT_IDS, parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
-import { BUILTIN_STARTERS_RELEASE, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, builtinStarters, readAppliedStarterFiles, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFilesOf, starterFromFiles, startersDirOf } from "@edgehero/pi-dispatch/starter-format";
+import { BUILTIN_STARTERS_RELEASE, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_LEFT_OUT, STARTER_NAME_RE, builtinStarters, readAppliedStarterFiles, readStarterFolder, resolveStarter, starterFilesDigestOf, starterFilesOf, starterFromFiles, startersDirOf } from "@edgehero/pi-dispatch/starter-format";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { planProjectsWrite, writeInputs, writeProjects, writeScopedLimits } from "./read-model.mjs";
@@ -290,7 +290,11 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       const roleModels = Object.fromEntries(["strong", "cheap", "explorer"].map((r) => [r, roleModelOf(entries[r])]).filter(([, m]) => typeof m === "string"));
       const skillsDir = join(startersDir(), doc.name, "skills");
       const r = resolveStarter(doc, { forge, repo, folder, skillsDir, project: projectId, repoInProject: !sharedProject || !forge || sharedProject.members.includes(`${forge}:${repo}`), leaveOut: item.leaveOut ?? [], include: item.include ?? [], roleModels });
-      if (r.triggers.length === 0 && Object.keys(r.residents).length === 0) return refuse(`${doc.label} would add nothing for these answers: ${r.leftOut.map((l) => `${l.key}, ${l.why}`).join("; ")}.`, 409);
+      if (r.triggers.length === 0 && Object.keys(r.residents).length === 0) {
+        // What stands in the way first: the parts the person left out themselves are named only where nothing else is.
+        const why = r.leftOut.filter((l) => l.why !== STARTER_LEFT_OUT);
+        return refuse(`${doc.label} would add nothing for these answers: ${(why.length > 0 ? why : r.leftOut).map((l) => `${l.key}, ${l.why}`).join("; ")}.`, 409);
+      }
       const missing = new Set();
       for (const t of r.triggers) {
         // The rule that keeps an issue for what the starter measures runs no model (issue #1626).

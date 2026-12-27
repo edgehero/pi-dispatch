@@ -613,3 +613,29 @@ test("Add fills a loader-proven empty quoted slot; nonempty literal whitespace s
 		assert.equal(fs.readFileSync(join(deps.cwd, ".env"), "utf8"), "OPENAI_API_KEY=new-key\n");
 	}
 });
+
+test("#1365: an install shows its service file, an uninstall is read back as gone, and no other operation carries a file", async () => {
+	const deps = host();
+	let gone = false, code = 0, sent = null;
+	const unit = { path: "/home/u/.config/systemd/user/pi-dispatch-worker.service", text: "[Unit]\n\tDescription=worker\n" };
+	Object.assign(deps, {
+		servicePlan: async ([verb]) => gone ? { refusal: "missing-service" } : { ...unit, effects: verb === "uninstall" ? ["stop-worker", "remove-worker-unit"] : [`${verb === "install" ? "start" : verb}-worker`], before: null, active: true },
+		runService: async (argv, opts) => { sent = { argv, keepStack: opts.keepStack }; gone = code === 0; return code; },
+	});
+	const install = await runSetupHost(request("setup-worker-install"), deps);
+	assert.deepEqual(install.plan.unit, unit);
+	assert.equal(validSetupResult(install), true);
+	assert.equal((await runSetupHost(request("setup-worker-stop"), deps)).plan.unit, undefined);
+	for (const bad of [{ ...unit, path: "relative" }, { ...unit, text: "" }, { ...unit, text: "a\u001b[2J" }, { ...unit, text: "x".repeat(48 * 1024 + 1) }, { ...unit, more: 1 }]) assert.equal(validSetupResult({ ...install, plan: { ...install.plan, unit: bad } }), false);
+	const stop = await runSetupHost(request("setup-worker-stop"), deps);
+	assert.equal(validSetupResult({ ...stop, plan: { ...stop.plan, unit } }), false, "a stop carries no file");
+	const p = await runSetupHost(request("setup-worker-uninstall"), deps);
+	const done = await runSetupHost(request("setup-worker-uninstall", "apply", { expected: p.plan.digest }), deps);
+	assert.deepEqual([done.state, done.reason], ["applied", "ready"]);
+	assert.deepEqual(sent, { argv: ["uninstall"], keepStack: true });
+	gone = false; code = 1;
+	const failed = await runSetupHost(request("setup-worker-uninstall", "apply", { expected: p.plan.digest }), deps);
+	assert.deepEqual([failed.state, failed.reason], ["unknown", "process-failed"], "a unit still there is never said to be gone");
+	const receiver = await runSetupHost(request("setup-receiver-uninstall"), deps);
+	assert.equal(receiver.plan.component, "receiver");
+});

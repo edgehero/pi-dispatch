@@ -680,6 +680,8 @@ export async function runService(argv = [], deps = {}) {
 		setupExpected: deps.setupExpected,
 		// Issue #1361: a machine that leaves the fleet keeps Valkey's units where they are, whatever else goes.
 		keepValkey: deps.keepValkey === true,
+		// Issue #1365: a console's Uninstall takes one service away, never the queue, the proxy or the keeper beside it.
+		keepStack: deps.keepStack === true,
 		// Issue #1311: the model relay's half that is not a unit (its mark in the deployment folder and the proxy's rule).
 		relayRule: deps.relayRule ?? applyRelayRule,
 		// The operator's env-setup script, or null for the shipped default. Null is load-bearing: with no
@@ -956,7 +958,7 @@ async function setupServicePlan(ctx, operation) {
 		}
 		active = status.code === 0 && /state = running/.test(status.stdout);
 	}
-	return { operation, which: ctx.which, path: paths.installPath, text, before, active, loaded, stack: stack?.plan ?? null, effects: [...(operation === "install" ? [`write-${ctx.which}-unit`] : []), `${operation === "install" ? "start" : operation}-${ctx.which}`, ...(stack?.plan.files.some((f) => f.state === "new") ? ["write-stack-files"] : []), ...(stack?.plan.start ?? []).flatMap((unit) => unit.includes("valkey") ? ["start-valkey"] : unit.includes("proxy") ? ["start-proxy"] : unit.includes("keeper") ? ["start-keeper"] : [])] };
+	return { operation, which: ctx.which, path: paths.installPath, text, before, active, loaded, stack: stack?.plan ?? null, effects: operation === "uninstall" ? [`stop-${ctx.which}`, `remove-${ctx.which}-unit`] : [...(operation === "install" ? [`write-${ctx.which}-unit`] : []), `${operation === "install" ? "start" : operation}-${ctx.which}`, ...(stack?.plan.files.some((f) => f.state === "new") ? ["write-stack-files"] : []), ...(stack?.plan.start ?? []).flatMap((unit) => unit.includes("valkey") ? ["start-valkey"] : unit.includes("proxy") ? ["start-proxy"] : unit.includes("keeper") ? ["start-keeper"] : [])] };
 }
 
 /**
@@ -2025,7 +2027,7 @@ async function doUninstall(ctx) {
 	// The podman venue's Quadlet units (issue #430), removed with the worker, or on their own when `up` installed them
 	// and no worker unit was ever written. Decided by what EXISTS, not by today's PI_BACKENDS: an operator who dropped
 	// podman from the list still has the units, and they are still this tool's to remove.
-	const quadlets = ctx.platform === "linux" && ctx.which === "worker" && ctx.scope === "user" ? ALL_QUADLET_FILES.filter((q) => !(ctx.keepValkey && (q === QUADLET_FILES.valkey || q === QUADLET_FILES.valkeyNetwork)) && ctx.fs.existsSync(join(quadletDir(ctx.home), q.file))) : [];
+	const quadlets = ctx.platform === "linux" && ctx.which === "worker" && ctx.scope === "user" && !ctx.keepStack ? ALL_QUADLET_FILES.filter((q) => !(ctx.keepValkey && (q === QUADLET_FILES.valkey || q === QUADLET_FILES.valkeyNetwork)) && ctx.fs.existsSync(join(quadletDir(ctx.home), q.file))) : [];
 	// No user manager to talk to (`sudo -iu`, round 3 D3, measured): every `systemctl --user` below would fail, and the
 	// old code ignored the exits, printed success with exit 0, and left the worker and the stack running with a
 	// dangling default.target.wants link. Refused before anything is touched, whenever this run would talk to it.

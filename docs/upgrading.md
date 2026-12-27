@@ -455,7 +455,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, `taskKinds`, and `custom-views` or `model-relay` in `optOut`, `logins` on a project, an automation or an always-on automation, a second login, a login's name or plan, a list of [next logins](subscription-auth.md#going-on-with-the-next-login) or an included credit ([several logins](#several-logins-of-one-provider-1605)), and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, a dispatcher's `starts`, `proposes` and `wake.sameFields`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5, 6 or 7, and holds a job with data version 28 or 29. It refuses a connections file of version 2 whole: a running worker then refuses every job, and one that starts does not start |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, `taskKinds`, and `custom-views`, `model-relay` or `fix-drafts` in `optOut`, `logins` on a project, an automation or an always-on automation, a second login, a login's name or plan, a list of [next logins](subscription-auth.md#going-on-with-the-next-login) or an included credit ([several logins](#several-logins-of-one-provider-1605)), and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, a dispatcher's `starts`, `proposes` and `wake.sameFields`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5, 6 or 7, and holds a job with data version 28 or 29. It refuses a connections file of version 2 whole: a running worker then refuses every job, and one that starts does not start |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -505,7 +505,7 @@ Do the first two while this release still runs.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
    `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, `run.onlyWhenOff`, a
    dispatcher's `starts`, `proposes` and `wake.sameFields`, a
-   resident's `proposeNotes`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
+   resident's `proposeNotes`, `zeroTouch.fixDraft`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
    there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
    from `projects.json` each `egress`, each `optOut`, each `taskKinds`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
    `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5, 6 or 7 ([the
@@ -961,6 +961,34 @@ the next three schedules, and the limits of single projects, repositories and fo
 project and the fixes in the same layout ([Zero touch](console.md#zero-touch)). Both keep their address and every action they
 had, and a link to one of the old cards by its anchor lands on what took its part. Nothing is stored differently, and nothing
 needs doing.
+
+### Setup and the first run in the one layout (#1365)
+
+**Home before the first task** is three steps, and **Setup** has a button on every step it can do, in the same layout as every other page
+([First run](console.md#first-run)). New on them: several starters in one preview, a row for every service, **Uninstall** for the
+worker's and the receiver's service, and the service file in the preview. `/setup` and `/` keep their address, and a link to
+one of the old cards by its anchor lands on what took its part. Only the console is needed: nothing is stored differently, and nothing needs doing. Uninstall and the service file need the worker
+package of the same release in the deployment's folder, as every setup action does.
+
+### Home says what your always-on automations did, and which pins are gone
+
+**What pi did** also lists each start, stop and open question of your [always-on automations](residents.md), and a pin whose machine no longer
+has the file says **No longer kept** ([Home](console.md#home)). Only the console is needed, and nothing needs doing.
+
+### pi drafts a fix for a question your runs keep asking (#1314)
+
+- **What is new.** Zero touch offers [Draft a fix](zero-touch.md#let-pi-draft-the-fix) on a question group: a paid job, at most $0.20 unless you change it, that
+  writes one sentence for the automation's instructions. You read it and confirm it, or leave it.
+  [Try on kept runs](zero-touch.md#try-it-on-kept-runs) is a command that replays kept runs with a sentence before you add it. Each fix now
+  says [whether it helps](zero-touch.md#see-whether-a-fix-helps).
+- **It is on where you keep questions** (`zeroTouch.capture`). Nothing is drafted or paid without a person's Confirm. To turn it off, set the cap of a draft to
+  `"0"` under Questions and drafts, or opt a project out in its Settings.
+- **The order.** The job image and every worker first, then every console. An older job image is refused before it spends anything (`job-image-fix-draft-unsupported`).
+  An older worker does not take a draft's job. The settings of drafts (`zeroTouch.fixDraft`) need triggers file version 24, so an older worker or
+  receiver refuses a file that has them. A project that opts out (`fix-drafts` in its `optOut`) needs projects.json version 7, which the console writes.
+- **An older console** counts a fix that names the run that drafted it as a missing row, and says its fix history is incomplete.
+- **Zero touch's rates can change once.** A canary's replays no longer count as history from before touch tracking began. If you ran a model canary, the page showed no
+  days before it; now it does.
 
 ### Runs and a kept page in the one layout, and a list of every kept page
 

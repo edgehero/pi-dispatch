@@ -1385,7 +1385,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 	let prepared = null;
 	let retrySandboxAttempt = null;
 	// Issue #1358: a draft of a task has no item to say anything on; its record and the page of New task say how it ended.
-	const comment = job.answerDraft || job.taskDraft ? async () => {} : rawComment;
+	const comment = job.answerDraft || job.taskDraft || job.fixDraft ? async () => {} : rawComment;
 	let watchCompleted = false;
 	// Issue #789: a workflow step's wait file digest, off its verified signed exit line, for the workflow runtime's collect.
 	let stepWaitDigest = null;
@@ -3284,7 +3284,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// Refused here, after prepare and before the token-cap read and every reserve: free, determinate, never retried. A
 		// resolved folder in no project is not refused, because the named spelling is the operator's own membership
 		// (a symlinked member is listed by the path the triggers use, docs/projects.md).
-		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.council && !job.dispatcherDecision && job.purpose !== "merge-review" && !job.taskDraft && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
+		if (job.kind === "local" && !job.questionGrouping && !job.modelPoolCheck && !job.council && !job.dispatcherDecision && job.purpose !== "merge-review" && !job.taskDraft && !job.fixDraft && typeof folderProject === "function" && typeof prepared?.workspace === "string") {
 			// A folder's task mounts its copy (issue #1358): the folder it was made of is the one asked about.
 			const resolvedProject = folderProject(prepared.folderTask ? prepared.folder : prepared.workspace);
 			if (resolvedProject !== null && resolvedProject !== pickupProject) {
@@ -3311,6 +3311,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (job.taskDraft && (deps.taskDrafts ? await deps.taskDrafts.begin(job) : false) !== true) {
 			log("refused_task_draft_not_needed", {});
 			return { outcome: "policy", reason: "task-draft-not-needed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
+		}
+		// Issue #1314: a drafted fix the same way, off its own record.
+		if (job.fixDraft && (deps.fixDrafts ? await deps.fixDrafts.begin(job) : false) !== true) {
+			log("refused_fix_draft_not_needed", {});
+			return { outcome: "policy", reason: "fix-draft-not-needed", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false };
 		}
 
 		// Issue #1240: a council's whole cap on its project's day, at the same place and for the same reason; collect gives it back
@@ -3569,7 +3574,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// answer draft or a watch decision, which decide one thing each. A read that fails arms nothing: the job runs.
 		let roadmapEditProject = null;
 		const ownRoadmapPrefix = ownPrefixOf(job);
-		if (typeof pickupProject === "string" && ownRoadmapPrefix !== null && !job.answerDraft && job.purpose !== "merge-review" && !job.council && !job.taskDraft && !job.watch && typeof prepared?.jobDir === "string") {
+		if (typeof pickupProject === "string" && ownRoadmapPrefix !== null && !job.answerDraft && job.purpose !== "merge-review" && !job.council && !job.taskDraft && !job.fixDraft && !job.watch && typeof prepared?.jobDir === "string") {
 			try {
 				const lanes = await roadmapEditOf({ project: pickupProject, own: ownRoadmapPrefix });
 				if (lanes) {
@@ -4459,11 +4464,11 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// is handed the stored queue job, whose data has no level then. Not a fork's chosen level (outbox.mjs says why).
 				// Issue #1605: and the logins a person chose for the parent, which its data need not say.
 				// Issue #1358: nor does a folder's task, whose outbox holds its words for a person and starts nothing.
-				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}), ...(deps.chosenLogins ? { parentLogins: deps.chosenLogins } : {}) });
+				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}), ...(deps.chosenLogins ? { parentLogins: deps.chosenLogins } : {}) });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.
-				const plan = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft ? null : await collectPlan({ job, prepared, portfolio });
+				const plan = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft ? null : await collectPlan({ job, prepared, portfolio });
 				// Issue #1254: a roadmap job's plan, the same branch and the same reason; only when prepare wrote its snapshot.
 				const roadmapUpdate = roadmapProject !== null && prepared?.roadmap === roadmapProject ? await collectRoadmap({ job, prepared, project: roadmapProject }) : null;
 				// Issue #1317: the notes this run proposes for its project, on this branch alone for the plan's reason. Never throws.
@@ -4954,6 +4959,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		if (prepared && job.council) await deps.councilRuntime?.collect({ job, prepared, containerRan: containerRan || (containerAsked && !provedNotStarted), usage: watchUsage }).catch(() => log("council_collect_unavailable", {}));
 		// Issue #1358: a task's draft, read off the digest its runner signed. One that did not complete is index.mjs' to end.
 		if (prepared && job.taskDraft) await deps.taskDrafts?.collect({ job, prepared, completed: watchCompleted, usage: watchUsage, pastBound: billedPastBound }).catch(() => {});
+		if (prepared && job.fixDraft) await deps.fixDrafts?.collect({ job, prepared, completed: watchCompleted, usage: watchUsage, pastBound: billedPastBound }).catch(() => {});
 		// Issue #1358: what a folder's task changed in its copy, kept for a person, and the copy's scratch removed, whatever the run did.
 		if (prepared?.folderTask) await deps.folderTasks?.collect({ job, prepared, containerRan: containerRan || (containerAsked && !provedNotStarted), completed: watchCompleted }).catch(() => log("folder_task_uncollected", {}));
 		// Issue #834: a merge review's verdict, read from its outbox for the head it was asked about, and the gate's next look.

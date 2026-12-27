@@ -11,6 +11,22 @@ const policy = (reason) => ({ outcome: "policy", reason, budgetReserved: false }
 const modelRef = (text) => { const slash = text.indexOf("/"); return { provider: text.slice(0, slash), id: text.slice(slash + 1) }; };
 export const questionGroupConfigDigest = (config) => questionDigest(config);
 
+/** What a grouping job wrote, read strictly: `{ version, slot, confidence }`, `slot` a candidate's `g<n>`, `new` or `unassigned`. Throws on anything else. */
+export function readGroupingOutput({ outboxDir, candidates, confidence, responseIdAsked = false, fs = nodeFs }) {
+	const path = join(outboxDir, "question-group.json");
+	const stat = fs.lstatSync(path);
+	if (!stat.isFile() || stat.isSymbolicLink?.() || stat.size > 1024) throw new Error("invalid output");
+	const bytes = fs.readFileSync(path);
+	if (Buffer.byteLength(bytes) > 1024) throw new Error("invalid output");
+	const output = JSON.parse(bytes);
+	const allowed = ["new", "unassigned", ...Array.from({ length: candidates }, (_, i) => `g${i}`)];
+	// Issue #1097: `responseId` only when this job asked for it (an image that declares `decisionResponseId`).
+	const keys = responseIdAsked && output && Object.hasOwn(output, "responseId") ? "confidence,responseId,slot,version" : "confidence,slot,version";
+	if (output && Object.hasOwn(output, "responseId") && !isResponseId(output.responseId)) throw new Error("invalid output");
+	if (!output || Object.keys(output).sort().join() !== keys || output.version !== 1 || !allowed.includes(output.slot) || typeof output.confidence !== "number" || !Number.isFinite(output.confidence) || output.confidence < confidence || output.confidence > 1) throw new Error("invalid output");
+	return output;
+}
+
 /** Queue data is references only. Private context is non-enumerable because queue deferrals serialize job.data.
  * `providerKeyNames` (issue #1013) is pi's variable list for a provider, as the answer draft's builder takes it: it decides
  * which of the block's declared keys the grouping job receives. Unwired, none. */
@@ -70,17 +86,7 @@ export function makeQuestionGroupRuntime({ store, triggersPath, getSettings = ()
 				if (!completed) { await store.setStatus(ref.runId, "failed"); return { status: "failed" }; }
 				const current = config();
 				if (!current?.capture || questionGroupConfigDigest(current) !== ref.configDigest) { await store.setStatus(ref.runId, "stale"); return { status: "stale" }; }
-				const path = join(prepared.outboxDir, "question-group.json");
-				const stat = fs.lstatSync(path);
-				if (!stat.isFile() || stat.isSymbolicLink?.() || stat.size > 1024) throw new Error("invalid output");
-				const bytes = fs.readFileSync(path);
-				if (Buffer.byteLength(bytes) > 1024) throw new Error("invalid output");
-				const output = JSON.parse(bytes);
-				const allowed = ["new", "unassigned", ...ref.candidateIds.map((_, i) => `g${i}`)];
-				// Issue #1097: `responseId` only when this job asked for it (an image that declares `decisionResponseId`).
-				const keys = prepared.responseIdAsked === true && output && Object.hasOwn(output, "responseId") ? "confidence,responseId,slot,version" : "confidence,slot,version";
-				if (output && Object.hasOwn(output, "responseId") && !isResponseId(output.responseId)) throw new Error("invalid output");
-				if (!output || Object.keys(output).sort().join() !== keys || output.version !== 1 || !allowed.includes(output.slot) || typeof output.confidence !== "number" || !Number.isFinite(output.confidence) || output.confidence < current.confidence || output.confidence > 1) throw new Error("invalid output");
+				const output = readGroupingOutput({ outboxDir: prepared.outboxDir, candidates: ref.candidateIds.length, confidence: current.confidence, responseIdAsked: prepared.responseIdAsked === true, fs });
 				// The operator's log alone keeps it, as for answer drafts: the group store's readers take exact keys.
 				if (output.responseId !== undefined) log("question_group_response", { runId: ref.runId, responseId: output.responseId });
 				if (output.slot === "unassigned") { await store.setStatus(ref.runId, "unassigned"); return { status: "unassigned" }; }

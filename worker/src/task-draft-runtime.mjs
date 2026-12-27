@@ -188,7 +188,7 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 	async function collect({ job, prepared, completed = false, usage = null, pastBound = false }) {
 		const id = refOf(job);
 		if (id === null || completed !== true) return null;
-		const costMicros = costOf(usage);
+		const costMicros = draftCostOf(usage);
 		let draft = null;
 		// A call that was billed more than it was weighed at: the sum a person was told does not hold, so neither does its draft.
 		if (pastBound === true) {
@@ -223,17 +223,20 @@ export function makeTaskDraftRuntime({ drafts, projects, readTriggers, capMicros
 		const reason = typeof result?.reason === "string" ? result.reason : "worker-error";
 		// A pickup that found nothing to buy says nothing of the one that did.
 		if (reason === "task-draft-not-needed" || reason === "task-draft-invalid") return;
-		// No container ran: refused before the reserve, or by a limit (`budgetReserved` there is the job counted against it, not
-		// money), or never started, whose whole reserve is given back (processor.mjs).
-		const free = BUDGET.has(reason) || reason === "container-never-started" || (result?.budgetReserved === false && result?.exitCode == null);
-		await end(id, { state: "failed", why: result?.tokens?.boundExceeded > 0 ? "bound" : draftWhyOf(reason), reason, ...(free ? { costMicros: 0 } : costOf(result?.tokens)) });
+		await end(id, { state: "failed", why: result?.tokens?.boundExceeded > 0 ? "bound" : draftWhyOf(reason), reason, ...(draftNeverRan(reason, result) ? { costMicros: 0 } : draftCostOf(result?.tokens)) });
 	}
 
 	return { resolve, prepare, begin, collect, refused };
 }
 
+/**
+ * Whether no container of a draft's ran: refused before the reserve, or by a limit (`budgetReserved` there is the job counted against
+ * it, not money), or never started, whose whole reserve is given back (processor.mjs).
+ */
+export const draftNeverRan = (reason, result) => BUDGET.has(reason) || reason === "container-never-started" || (result?.budgetReserved === false && result?.exitCode == null);
+
 /** What a run says it cost, as a field of the record: nothing where it did not say. */
-function costOf(tokens) {
+export function draftCostOf(tokens) {
 	const usd = tokens?.costUsd ?? tokens?.cost;
 	return Number.isFinite(usd) && usd >= 0 ? { costMicros: Math.ceil(usd * 1e6) } : {};
 }

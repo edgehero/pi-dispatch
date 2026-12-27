@@ -60,6 +60,7 @@ import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
 import { draftTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePinsService } from "../pins-view.mjs";
+import { makePinChecks } from "./pin-checks.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
 import { dialogRunnerFor, makeApprovals } from "./approve-dialog.mjs";
 import { LAN_HOSTNAME, announceCommandFor, lanAddressOf, lanBindsFor, lanUrlOf, superviseAnnouncer } from "./lan.mjs";
@@ -994,7 +995,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     });
     // Issue #1325: what applies to a trigger's jobs and what can never take effect, over a page's own snapshot.
     const applies = m.appliesView?.makeAppliesReader({ triggersPath: side.paths.triggersPath, readEnv: readHostEnv, readNow: (needs) => fleet.appliesNow(needs), endpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }), overlay: () => m.modelEndpoints?.readOverlayModels?.(side.paths.globalPiDir ?? null, { readFileSync: fs.readFileSync, lstatSync: fs.lstatSync }) ?? null, builtinModel: m.modelCatalog?.builtinModel, fs, now }) ?? null;
-    const zeroTouch = m.zeroTouchData?.makeZeroTouchService({ paths: side.paths, env: side.env, fs, now, log: zeroTouchLog(log) });
+    const zeroTouch = m.zeroTouchData?.makeZeroTouchService({ paths: side.paths, env: side.env, trialEnv: () => m.zeroTouchData.trialEnvOf({ env: shellEnv, readEnv: readHostEnv }), fs, now, log: zeroTouchLog(log) });
     // The console's hosts file, always a path: the read side's environment takes PI_SANDBOX_HOSTS_FILE from this shell
     // only, so a value set only in the deployment .env reaches the service through the console's configuration.
     const sandboxes = m.sandboxData?.makeSandboxService({ paths: side.paths, env: { ...side.env, PI_SANDBOX_HOSTS_FILE: config.sandboxHostsFile }, deploymentDir: config.dir, fleet, fs, now });
@@ -1144,6 +1145,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       fleet,
       sandboxes,
       // Doctor publishes these once a run, usually daily, and a run page reads them every tick: `doctorResults`' reason.
+      intake: cachedFor(() => m.readModel.readIntake?.({ url: side.paths.valkeyUrl }) ?? null, { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !got?.receivers && !got?.pollers, failedMs }),
       hostLoads: cachedFor(() => m.hostLoadsView?.readHostLoadsView(redis, { now }) ?? null, { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => got?.unreachable === true, failedMs }),
       gatewayView: async () => {
         if (gateway) return gateway.view();
@@ -1204,6 +1206,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         const state = setup?.state(role ?? "operator", snapshot) ?? { enabled: false, reason: "host-setup-disabled", actions: [], providerKey: null, progress: [], allowlistCount: null };
         // Issue #1265: the GitHub App's setup as every operator may read it (never its form's door), and whether one can start.
         state.githubApp = { available: githubAppRelay?.available?.() === true, flow: githubAppRelay?.view?.() ?? null };
+        // Issue #1365: this console's own row in Setup's services.
+        state.console = { version: ownVersion ?? null, managed: consoleRestart.managed() === true };
         // Connections owns the allowlist reader; setup copies only its count, never a sample or secret.
         if (typeof m.connectionsView?.readConnections === "function") {
           try {
@@ -1371,6 +1375,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       deployment: deploymentOf(config.dir),
       now,
     };
+    // Issue #1356: whether a pinned file is still kept, by the kept-file page's own read, as a viewer: a file of an operator's is there, and says no more.
+    pageDeps.pinChecks = makePinChecks({ entryOf: async (query) => (await m.pages.loadPageData("artifact", query, pageDeps, { role: "viewer" })).artifactEntry, now });
     hub = m.live.makeLiveHub({
       loadPageData: (page, query, who) => m.pages.loadPageData(page, query, pageDeps, who),
       pagePanels: (page, ctx) => m.pages.pagePanels(page, ctx),

@@ -2629,14 +2629,20 @@ async function setupPreview(w, action) {
 
 stateTest("setup live refresh arms the replaced controls so a real preview can reach Confirm", async () => {
   const w = await bootSetup();
-  const original = w.document.getElementById("p-setup-start").innerHTML;
-  w.streams[0].emit("panel", { id: "p-setup-start", html: original });
-  const form = formOf(w, "setup-worker-start");
+  const original = w.document.getElementById("p-wsu-services").innerHTML;
+  w.streams[0].emit("panel", { id: "p-wsu-services", html: original });
+  const form = formOf(w, "setup-worker-install");
   assert.ok(form);
-  assert.equal(form.querySelector("[data-config-controls]").disabled, false);
-  await setupPreview(w, "setup-worker-start");
+  assert.equal(form.querySelector("button").disabled, false);
+  // A form to fill in is drawn disabled for a browser without the script, and armed again in every panel the stream replaces.
+  const filled = w.document.getElementById("p-wsu-viewer");
+  w.streams[0].emit("panel", { id: "p-wsu-viewer", html: filled.innerHTML.replace("<fieldset data-config-controls>", "<fieldset data-config-controls disabled>") });
+  const fields = w.document.getElementById("p-wsu-viewer").querySelectorAll("[data-config-controls]");
+  assert.ok(fields.length > 0);
+  for (const set of fields) assert.equal(set.disabled, false);
+  await setupPreview(w, "setup-worker-install");
   slotOf(w).querySelector("[data-confirm]").click();
-  assert.equal(calls(w, "/api/act/setup-worker-start/confirm").length, 1);
+  assert.equal(calls(w, "/api/act/setup-worker-install/confirm").length, 1);
 });
 
 stateTest("provider key input clears before preview and neither Preview again nor cancellation replays it", async () => {

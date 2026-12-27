@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
+import { isFixDraftJobId } from "./fix-draft-ref.mjs";
 import { GROUP_ID_RE, QUESTION_RUN_RE, QUESTION_SCOPE_RE } from "./question-groups.mjs";
 import { REASONS } from "./reason-catalog.mjs";
+// `draftRun` (issue #1314): the run that drafted an instruction fix, whose sentence a person then confirmed. Only where one did.
 export const FIX_KINDS = Object.freeze(["instructions", "config"]);
 const DAY = 86400000;
 const idOf = value => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
@@ -12,7 +14,7 @@ export const fixIdOf = (value, identity = null) => idOf(identity ?? value);
 /** How long a fix's record lives: the history's retention, 365 days when it is kept forever, and never longer. */
 export const fixHistoryRetentionMs = retentionDays => Math.min(Number(retentionDays) > 0 ? Number(retentionDays) : 365, 365) * DAY;
 export function validFix(value) {
-	return value && Object.keys(value).every(key => ["id", "kind", "at", "runId", "scopeId", "project", "groupId", "reason", "triggerIndex", "undoneAt", "state"].includes(key)) && /^[a-f0-9]{32}$/.test(value.id) && FIX_KINDS.includes(value.kind) && (value.state === undefined || ["pending", "applied", "refused"].includes(value.state)) && Number.isSafeInteger(value.at) && value.at >= 0 && QUESTION_RUN_RE.test(value.runId) && QUESTION_SCOPE_RE.test(value.scopeId) && (value.project === null || typeof value.project === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(value.project)) && ((GROUP_ID_RE.test(value.groupId ?? "") && value.reason === null) || (value.groupId === null && Object.hasOwn(REASONS, value.reason))) && (value.triggerIndex === null || Number.isSafeInteger(value.triggerIndex) && value.triggerIndex >= 0) && (value.undoneAt === undefined || Number.isSafeInteger(value.undoneAt) && value.undoneAt >= value.at);
+	return value && Object.keys(value).every(key => ["id", "kind", "at", "runId", "scopeId", "project", "groupId", "reason", "triggerIndex", "draftRun", "undoneAt", "state"].includes(key)) && /^[a-f0-9]{32}$/.test(value.id) && FIX_KINDS.includes(value.kind) && (value.state === undefined || ["pending", "applied", "refused"].includes(value.state)) && Number.isSafeInteger(value.at) && value.at >= 0 && QUESTION_RUN_RE.test(value.runId) && QUESTION_SCOPE_RE.test(value.scopeId) && (value.project === null || typeof value.project === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(value.project)) && ((GROUP_ID_RE.test(value.groupId ?? "") && value.reason === null) || (value.groupId === null && Object.hasOwn(REASONS, value.reason))) && (value.draftRun === undefined || value.kind === "instructions" && value.groupId !== null && isFixDraftJobId(value.draftRun)) && (value.triggerIndex === null || Number.isSafeInteger(value.triggerIndex) && value.triggerIndex >= 0) && (value.undoneAt === undefined || Number.isSafeInteger(value.undoneAt) && value.undoneAt >= value.at);
 }
 /**
  * How far apart the clocks of the hosts that stage and read the fix history may be (issue #1072). A reader reads an
@@ -49,7 +51,7 @@ export function makeZeroTouchFixStore({ redis, now = Date.now, retentionDays = 3
 	}
 	return {
 		async add(value, { privateUndo = null, identity = null, pending = false } = {}) {
-			const fix = { id: fixIdOf(value, identity), kind: value.kind, at: value.at ?? now(), runId: value.runId, scopeId: value.scopeId, project: value.project ?? null, groupId: value.groupId ?? null, reason: value.reason ?? null, triggerIndex: value.triggerIndex ?? null, state: pending ? "pending" : "applied" };
+			const fix = { id: fixIdOf(value, identity), kind: value.kind, at: value.at ?? now(), runId: value.runId, scopeId: value.scopeId, project: value.project ?? null, groupId: value.groupId ?? null, reason: value.reason ?? null, triggerIndex: value.triggerIndex ?? null, ...(value.draftRun !== undefined && { draftRun: value.draftRun }), state: pending ? "pending" : "applied" };
 			if (!validFix(fix)) return { invalid: "the fix has no validated source cause" };
 			const tx = redis.multi();
 			tx.set(`${prefix}meta:${fix.id}`, JSON.stringify(fix), "PX", ttl, "NX");
@@ -153,20 +155,25 @@ export function makeZeroTouchFixStore({ redis, now = Date.now, retentionDays = 3
 	};
 }
 
-/** Occurrences, not touch attribution: an unanswered question or untouched refusal still demonstrates recurrence. */
-export function compareZeroTouchFixes({ fixes = [], records = [], assignments = [], coverageFromMs, nowMs, windowDays = 30 } = {}) {
-	const at = row => Date.parse(row.endedAt ?? "");
-	return fixes.filter(validFix).map(fix => {
-		const spanMs = Math.max(0, Math.min(windowDays * DAY, nowMs - fix.at, fix.undoneAt === undefined ? Infinity : fix.undoneAt - fix.at));
-		const beforeFrom = fix.at - spanMs, afterTo = fix.at + spanMs;
-		const sameScope = row => (row.touchScopeId ?? row.scopeId) === fix.scopeId;
-		const inSpan = (value, from, to) => value >= from && value < to;
-		const matches = fix.groupId ? assignments.filter(row => row.groupId === fix.groupId && (row.scopeId === fix.scopeId)) : records.filter(row => sameScope(row) && row.reason === fix.reason);
-		const time = row => Number.isSafeInteger(row.at) ? row.at : at(row);
-		const beforeCount = matches.filter(row => inSpan(time(row), beforeFrom, fix.at)).length;
-		const afterCount = matches.filter(row => inSpan(time(row), fix.at, afterTo)).length;
-		const subsequentRuns = records.filter(row => sameScope(row) && row.purpose !== "zero-touch-grouping" && row.purpose !== "model-pool-check" && row.purpose !== "dispatcher-decision" && row.purpose !== "merge-review" && row.purpose !== "council" && row.purpose !== "task-draft" && inSpan(at(row), fix.at, afterTo)).length;
-		const partial = !Number.isFinite(coverageFromMs) || beforeFrom < coverageFromMs || spanMs <= 0;
-		return { ...fix, spanMs, beforeCount, afterCount, subsequentRuns, partial, status: partial || subsequentRuns === 0 || fix.undoneAt !== undefined ? "observing" : afterCount < beforeCount ? "improved" : afterCount > beforeCount ? "worse" : "unchanged" };
-	});
+/** With fewer exposed runs than this after a fix nothing is said of it yet (issue #1314). */
+export const FIX_VERDICT_RUNS = 10;
+export const FIX_VERDICTS = Object.freeze(["observing", "helping", "no-change", "worse", "unknown"]);
+/**
+ * One word for a fix (issue #1314, `REQ-ZERO-TOUCH-RATE`): how often a run of its automation still ran into what the fix is for,
+ * over the same span before it and after it. A rate and not a count, since an automation that runs twice as often asks twice as
+ * often with nothing changed. Fixed code: no setting, and no job, reaches these thresholds, and nothing is undone by a word.
+ *
+ *   observing  too few runs after it, or it was not asked in either span, so there is nothing to compare; also an undone fix
+ *   unknown    a part of one of the spans is not covered, or no run of the automation is known from before it
+ *   worse      it is asked more often than before
+ *   helping    it is asked at most half as often
+ *   no-change  neither
+ */
+export function fixVerdictOf({ before, beforeRuns, after, afterRuns, partial = false, undone = false }) {
+	if (undone || afterRuns < FIX_VERDICT_RUNS) return "observing";
+	if (partial || beforeRuns === 0) return "unknown";
+	if (before === 0 && after === 0) return "observing";
+	// Compared across, not divided: 1 of 3 and 2 of 6 are one rate, whatever a float makes of them.
+	const [was, is] = [before * afterRuns, after * beforeRuns];
+	return is > was ? "worse" : is * 2 <= was ? "helping" : "no-change";
 }

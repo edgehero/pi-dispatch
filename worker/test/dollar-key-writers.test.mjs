@@ -21,6 +21,7 @@ const KNOWN = {
 	"worker/src/run-budget-ledger.mjs": ["incrby"], // reserveHold; its settle and release run settle_key
 	"worker/src/budget.mjs": ["incr", "decr", "incrby"], // job counts, and the day's tokens
 	"worker/src/dispatch-run.mjs": ["incr"], // runs asked for in an hour
+	"worker/src/draft-store.mjs": ["incr"], // a day's drafts, of tasks and of fixes
 	"worker/src/knowledge-looks.mjs": ["incrby"], // what a day may read of the knowledge files
 	"worker/src/protected-change-store.mjs": ["incr"], // tries at one protected change
 	"worker/src/resident-lease.mjs": ["incr"], // a lease's generation
@@ -28,7 +29,6 @@ const KNOWN = {
 	"worker/src/roadmap-drive-start.mjs": ["incr"], // a drive's number
 	"worker/src/roadmap-edit.mjs": ["incr", "incr"], // edits in an hour
 	"worker/src/scheduler-stall-guard.mjs": ["incr"], // stalls of one job
-	"worker/src/task-draft.mjs": ["incr"], // a day's drafts
 	"worker/src/updates.mjs": ["incr"], // the desired versions' generation
 	"worker/src/watch-store.mjs": ["incr", "incr", "incrby"], // one source's findings, and lines cut from a trace
 	"worker/src/work-record.mjs": ["incrby"], // looks at a forge in a minute

@@ -30,9 +30,6 @@ PAIR = lambda r: {"with": r["exchange"]["partner"], "out": r["exchange"]["out"],
 ENTRY_TRIAGE = res_entry(TR, models=[m for m, _ in TR["models"]], secrets=TR["keys"], dayHoldUsd=TR["day_hold"], reads={"repos": TR["reads"]["repos"]}, forgeRead=True,
                          pages={"maxFiles": 20, "maxFileMb": 5, "questions": True}, messages={"people": True, "to": ["labeler", "ops-desk"], "from": ["labeler"]}, exchange=PAIR(TR))
 ENTRY_LABELER = res_entry(LB, forge={k: LB["forge"][k] for k in ("profile", "host")}, pages={}, messages={"to": ["triage"], "from": ["triage"]}, exchange=PAIR(LB))
-# ops-desk, which triage may message too: what the loader needs of it, since each of the two must name the other.
-ENTRY_OPS = dict(purpose="Watch the machines' own alerts.", image=TR["image"], command="/alert-watch", folder="/srv/pi/state/ops-desk", worker="mini1", venue="local", project="ops",
-                 models=["openrouter/deepseek/deepseek-v3.2"], dayHoldUsd="2.00", egress=["openrouter.ai"], pages={}, messages={"from": ["triage"]})
 # What the Edit card changes on triage, and the one it adds: the body the planner is given.
 EDIT_TRIAGE = {"dayHoldUsd": "4.00", "egress": [*TR["egress"], "api.github.com"]}
 ADD_BODY = {"name": "release-notes", "purpose": "Keep the release notes up to date", "command": "/release-notes", "models": ["openrouter/deepseek/deepseek-v3.2"], "dayHoldUsd": "2.00", "pages": {"questions": True}}
@@ -381,8 +378,6 @@ B13R = ("**Built (#1359)**, at `/automation/residents/<name>` with its Messages,
 B13E = ("**Built (#1359)**, at `/automation/residents/<name>/edit`, `/automation/residents/new` and `/automation/residents`, light and dark. "
         "A change's Confirm and an add's are paid, as drawn: its worker starts it in a new segment that may spend from its day hold, and one whose entry "
         "names no model says it spends nothing. The section's tab and the list's title say Always on, as this card does (#1359).")
-P13 = ("**Planned (#1359).** Not built. Decided by the owner on 9 Dec: one layout, so this page replaces the old one where it stands. "
-       "Drawn whole on 15 Dec, so the page can be built from this card alone.")
 
 README13 = {
     "WorkResident": rd("An always-on automation's own page. Its first screen says how it stands, what it asks you and what its page says; beside them what it did, what it spent, the pages it keeps and what it gets. Its Messages and its History are tabs.",

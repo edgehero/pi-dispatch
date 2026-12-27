@@ -69,12 +69,6 @@ export function hostnameOf(value) {
   return name;
 }
 
-/** True for a container gateway name, after the same normalization the Host check uses. */
-export function isGatewayHost(value) {
-  const name = hostnameOf(value);
-  return name !== null && GATEWAY_HOSTS.includes(name);
-}
-
 /**
  * Refuse a request whose Host hostname is not loopback or an allowed extra (any port). Returns a sentence or null.
  * The sentence names the hostname so the operator who added a tunnel name can see what to allow; it is scrubbed and

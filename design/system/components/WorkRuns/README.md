@@ -1,6 +1,6 @@
 System > Runs: every attempt with one status mark, what was delivered, and the questions runs keep asking.
 
-**Built by #1360, part of #1352.** Delivered and the Outcomes tab by #1308. The drafted sentence waits for #1314: a tile names it, and no number stands in for it.
+**Built by #1360, part of #1352.** Delivered and the Outcomes tab by #1308. A group whose fix pi drafted says so and leads to it on Zero touch (#1314).
 
 **How a person uses it.**
 - **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (WorkKeptPages), Sandboxes for an operator.
@@ -13,7 +13,7 @@ System > Runs: every attempt with one status mark, what was delivered, and the q
 
 **Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
 
-**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups, the outcome records (#1308). Later: a drafted sentence (#1314).
+**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups, the outcome records (#1308), and where a drafted fix stands (#1314).
 
 **Why it works this way.** Runs is the log for when you want it. Each task's own story is where its attempts usually get read.
 

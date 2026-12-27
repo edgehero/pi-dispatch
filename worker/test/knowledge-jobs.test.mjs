@@ -113,6 +113,7 @@ test("the live trigger decides, never the queue, and no derived job or special r
 		"a dispatcher's decision": { dispatcherDecision: { dispatcherId: "d" } },
 		"a workflow's step": { workflowStep: { wfId: "w" } },
 		"a drafted task": { taskDraft: { id: "t" } },
+		"a drafted fix": { fixDraft: { id: "f" } },
 		"a question grouping": { questionGrouping: { id: "q" } },
 		"a model pool check": { modelPoolCheck: { id: "m" } },
 		"no trigger": { trigger: undefined },

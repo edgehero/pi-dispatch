@@ -678,6 +678,7 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["project task kinds as they are", plans.planProjectTaskKinds({ params: { id: "ruled", kind: "product", by: { label: "l0" } }, paths: ruled, env }).unchanged, "This label says that already for ruled; nothing was changed"],
       ["project task kinds full", plans.planProjectTaskKinds({ params: { id: "ruled", kind: "product", by: { label: "x" } }, paths: ruled, env }).refusal, "ruled has 50 rules, the most it may; nothing was changed"],
       ["project follow-ups unchanged", plans.planProjectFollowUps({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Follow-ups are on for shop already; nothing was changed"],
+      ["project drafted fixes unchanged", plans.planProjectFixDrafts({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Drafted fixes are on for shop already; nothing was changed"],
       ["project add refused", plans.planProjectAdd({ params: { id: "BAD", members: ["github:acme/web"] }, paths, env }).refusal, { prefix: "rejected: " }],
       ["project id timeline", plans.planProjectAdd({ params: { id: "timeline", members: ["github:acme/web"] }, paths, env }).refusal, "timeline is the address of the Projects section's Timeline tab (/projects/timeline); give the project another id"],
       ["project id lists", plans.planProjectAdd({ params: { id: "lists", members: ["github:acme/web"] }, paths, env }).refusal, "lists is the address of the Projects section's Lists tab (/projects/lists); give the project another id"],
@@ -986,6 +987,7 @@ test("no confirm a planner builds says a change or a mapping with an arrow, on t
       planProjectCustomViews: () => [false].map((on) => plans.planProjectCustomViews({ params: { id: "shop", on }, paths, env })),
       planProjectTaskKinds: () => [plans.planProjectTaskKinds({ params: { id: "shop", kind: "upkeep", by: { label: "deps" } }, paths, env })],
       planProjectFollowUps: () => [plans.planProjectFollowUps({ params: { id: "shop", on: false }, paths, env })],
+      planProjectFixDrafts: () => [plans.planProjectFixDrafts({ params: { id: "shop", on: false }, paths, env })],
       planEnvelope: () => [plans.planEnvelope({ params: { minIntervalHours: 0, totalUsd: "120" }, paths, env })],
       // A priorities plan has no confirm: the worker applies it with no keypress (REQ-DELEGATED-ALLOCATION).
       planPriorities: () => [plans.planPriorities({ projects: [{ id: "shop", weight: 2 }], validDays: 1, now: new Date(Date.UTC(2026, 9, 15)) })],

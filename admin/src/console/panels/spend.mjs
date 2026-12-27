@@ -14,13 +14,13 @@ import { html, trustedRenderer as raw } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import * as capacity from "./capacity-pulse.mjs";
 import { canAct, plural, shownPath } from "./common.mjs";
-import { WHATIF_FLOW_RE, insightsFullPaths } from "./insights.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
 import { creditRan, creditRunsWord, creditStat, creditText, loginRuns, spendCredit, spendOrder } from "./spend-credit.mjs";
 import * as split from "./spend-split.mjs";
 import {
+  WHATIF_FLOW_RE, insightsFullPaths,
   NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, creditOf, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, deliveredNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
   rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime,
 } from "./spend-parts.mjs";

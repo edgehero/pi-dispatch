@@ -33,13 +33,11 @@ export const CONNECTIONS_CSS = `
 .cn-cell>small{color:var(--ink-muted);font-size:11px;line-height:16px}
 .cn-hosts{display:flex;flex-wrap:wrap;gap:6px}
 .cn-hosts .code{background:var(--surface-2);padding:3px 6px;border-radius:5px}
-.cn-providers{margin-top:12px}
-.cn-providers .rowpill,.cn-mcp .rowpill{min-height:36px;padding-top:5px;padding-bottom:5px;border-radius:var(--radius-md);line-height:17px;flex-wrap:wrap}
-.cn-providers .rowpill>span,.cn-mcp .rowpill>span{min-width:0;overflow-wrap:anywhere}
-.cn-providers .rowpill>span:not([class]),.cn-mcp .rowpill>span:not([class]){white-space:normal;flex:0 1 auto}
-.cn-providers .rowpill>b,.cn-mcp .rowpill>b{min-width:0;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
-.cn-providers .code,.cn-mcp .code{white-space:normal;overflow-wrap:anywhere}
-.cn-providers .end{font-size:11px}
+.cn-mcp .rowpill{min-height:36px;padding-top:5px;padding-bottom:5px;border-radius:var(--radius-md);line-height:17px;flex-wrap:wrap}
+.cn-mcp .rowpill>span{min-width:0;overflow-wrap:anywhere}
+.cn-mcp .rowpill>span:not([class]){white-space:normal;flex:0 1 auto}
+.cn-mcp .rowpill>b{min-width:0;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
+.cn-mcp .code{white-space:normal;overflow-wrap:anywhere}
 .cn-mcp .end{max-width:100%;flex-wrap:wrap}
 .msis{list-style:none;padding:0;margin:0 0 12px}
 .msi{padding:16px 0;min-width:0}
@@ -57,10 +55,6 @@ export const CONNECTIONS_CSS = `
 :is(.msi,.lgn) [data-host-login-live] p{margin:0}
 :is(.msi,.lgn) .lgn-in__ask{display:grid;gap:8px;justify-items:start;width:100%}
 :is(.msi,.lgn) .lgn-in__ask .input{width:100%}
-.cn-icon-list{display:grid;gap:12px}
-.cn-icon-list>li{display:flex;gap:8px;align-items:flex-start}
-.cn-icon-list>li>span{min-width:0;overflow-wrap:anywhere}
-.cn-icon-list .code{white-space:normal;overflow-wrap:anywhere}
 .cn-endpoint-port{white-space:nowrap}
 .cn-endpoint-scroll{max-width:100%;overflow-x:auto;outline-offset:3px}
 .cn-endpoint-scroll:focus-visible{outline:2px solid var(--running)}

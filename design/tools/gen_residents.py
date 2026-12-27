@@ -6,10 +6,6 @@ generator with them. Writes no card. Pulse kit. It reads fixture.RESIDENTS and n
 from pulse import *
 from fixture import RESIDENTS
 
-def utc(day, hm):
-    """A time as the console writes one (`timeHtml`): the date, the minute and the zone."""
-    return f'<time datetime="{day}T{hm}Z">{day} {hm} UTC</time>'
-
 TODAY = "2026-10-08"
 TRIAGE, LABELER = RESIDENTS["triage"], RESIDENTS["labeler"]
 

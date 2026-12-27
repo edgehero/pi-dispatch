@@ -15,7 +15,6 @@ import { budgetShortText } from "../src/console/wait-words.mjs";
 import { projectSizing } from "../src/console/panels/project-size.mjs";
 import { projectViewForAgent } from "../src/project-view.mjs";
 import { projectSizing as readSizing } from "../src/insights-assembly.mjs";
-import { normSizing, sizingSectionHtml } from "../src/insights-html.mjs";
 import { jobSizeShown } from "../src/trigger-list.mjs";
 
 const NOW = Date.UTC(2026, 11, 24, 12, 0, 0);
@@ -139,7 +138,7 @@ test("a project's suggestions come per flow: a trigger's size leaves the project
   const broken = readSizeSuggestions({ ...deployed("{", records), projectIds: ["shop"], limits: LIMITS, nowMs: NOW, projects: PROJECTS });
   assert.deepEqual([broken.projects.shop.flows, broken.projects.shop.flowsUnread], [[], true]);
 
-  // The pages that draw it.
+  // The page that draws it.
   const draw = (sizing, role = "operator") => String(projectSizing({ role, readOnly: false, writable: true, data: { projectView: { state: "ready", id: "shop", now: NOW, size: { memMiB: 10240, cpuCenti: 400 }, sizing } } }));
   const card = draw(shop);
   assert.match(card, /<b>Flow review:<\/b> 10 GiB and 4 CPUs a job, set on its automation\. Its runs suggest [\d.]+ GiB of memory/);
@@ -147,12 +146,6 @@ test("a project's suggestions come per flow: a trigger's size leaves the project
   assert.doesNotMatch(draw(shop, "viewer"), /Change its automation/);
   assert.match(draw({ ...shop, flows: [two] }), /Trigger #2 and trigger #3 run it, so set memory/);
   assert.match(draw(broken.projects.shop), /No flow is judged by itself/);
-  const section = sizingSectionHtml(normSizing({ projects: { shop }, hosts: { rows: [] }, windowDays: 30 }), [], NOW);
-  assert.match(section, /flow <span class="pid">review<\/span>/);
-  assert.ok(section.includes("<code>dispatch_trigger_edit {&quot;index&quot;:1"), "the call, escaped");
-  // A payload is judged field by field: a call that is no suggestion's is dropped with the flow kept.
-  const odd = normSizing({ projects: { shop: { ...shop, flows: [{ ...review, call: "dispatch_run_now {}" }, { flow: 7 }, null] } }, hosts: {} }).projects[0].flows;
-  assert.deepEqual([odd.length, odd[0].call], [1, null]);
   // An agent reads the same flows as numbers, words and the call.
   const agent = projectViewForAgent({ state: "ready", id: "shop", spend: { window: "month" }, size: null, sizing: { ...shop, action: null }, bundle: null });
   assert.deepEqual(agent.suggestion.flows.map((f) => [f.flow, f.triggers, f.call]), [["review", [1], review.call]]);
