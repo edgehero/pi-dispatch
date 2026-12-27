@@ -63,6 +63,16 @@ export function recordedRelay(value, usage = null) {
 	};
 }
 
+const METERED = Object.freeze(["meterCalls", "meterMicros", "unmetered"]);
+
+/** A record's own `relay`, read back by the same lists: null for anything that is not one, so a page never shows what no worker wrote. */
+export function relayOfRecord(relay) {
+	const head = recordedRelay({ mode: relay?.mode, providers: relay?.providers, stays: relay?.stays });
+	if (head === null || relay.lost === true) return head;
+	const own = recordedRelay({ mode: relay.mode, providers: relay.providers, stays: relay.stays, counts: { ...Object.fromEntries(SELDOM.map((key) => [key, 0])), ...relay } });
+	return own.lost ? own : { ...own, ...Object.fromEntries(METERED.filter((key) => whole(relay[key])).map((key) => [key, relay[key]])) };
+}
+
 /** How far the two costs of one run may be apart, and how many runs in a row have to agree before a machine moves on to `enforce`. */
 export const RELAY_AGREES_WITHIN = 0.01;
 export const RELAY_AGREEING_RUNS = 50;

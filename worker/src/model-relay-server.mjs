@@ -81,7 +81,7 @@ export function makeFromThisHost({ interfaces = networkInterfaces } = {}) {
  * job's file before the call leaves, so a relay that stops in between has not forgotten it. A call that fits but for others under way
  * waits for them, as the run's meter does: both see a call end, and not always in the same order.
  */
-export function createModelRelay({ folders, now = () => Date.now(), log = () => {}, fromThisHost = makeFromThisHost(), send = undiciRequest, dispatcher = null, origins = {}, limits = RELAY_LIMITS, env = process.env }) {
+export function createModelRelay({ folders, now = () => Date.now(), log = () => {}, fromThisHost = makeFromThisHost(), send = undiciRequest, dispatcher = null, origins = {}, limits = RELAY_LIMITS, env = process.env, release = null }) {
 	const options = { connect: { timeout: CONNECT_MS }, headersTimeout: ANSWER_SILENCE_MS, bodyTimeout: ANSWER_SILENCE_MS };
 	// env-internal HTTPS_PROXY: the host's own convention for outgoing requests, not a setting of pi-dispatch's.
 	// env-internal NO_PROXY: the same convention's exceptions.
@@ -155,7 +155,7 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 	const serve = async (req, res) => {
 		if (!fromThisHost(req.socket.remoteAddress)) return void req.socket.destroy();
 		if (req.method === "GET" && req.url === "/health") {
-			return say(res, { relay: "pi-dispatch", version: MODEL_RELAY_VERSION });
+			return say(res, { relay: "pi-dispatch", version: MODEL_RELAY_VERSION, ...(release === null ? {} : { release }) });
 		}
 		const token = tokenOf(req.headers);
 		const grant = token === null ? null : readRelayGrant(folders, token);

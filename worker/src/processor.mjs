@@ -705,7 +705,7 @@ async function runJobInner(job, deps) {
 	// Issue #1008: the providers whose calls this attempt's container ran as notional, for the record (`notionalProviders`).
 	const notionalFacts = { value: null };
 	// Issue #998: where this attempt's container got its main model's credential, for the record (`mainCredential`).
-	const credentialFacts = { value: null };
+	const credentialFacts = { value: null, handed: null };
 	// Issue #1355: the steps the attempt's skill declares and what it reported of them, for the record (`skillSteps`).
 	const stepFacts = { value: null };
 	// Issue #1311: the forge tokens this attempt was handed, which end with it, and how they ended, for the record (`forgeTokenEnd`).
@@ -785,16 +785,18 @@ async function uncappedByCouncil(job, deps) {
  * container was spawned (`ranNoting`). Added to a result, or tagged on a throw, only when there is one, so a job refused
  * before its container records none and every other record is unchanged. One attempt's, since each attempt (a retry, a
  * failover attempt, a random draw) is a runJob of its own with its own facts. The record rebuilds it from a closed list.
+ * With it goes what the container was handed besides (`credentials`, issue #1311, job-credentials.mjs), on the same terms.
  */
 function withMainCredential(result, c) {
 	if (result === null || typeof result !== "object" || c.value === null) return result;
-	return { ...result, mainCredential: c.value };
+	return { ...result, mainCredential: c.value, ...(c.handed ? { credentials: c.handed } : {}) };
 }
 
 function tagMainCredential(e, c) {
 	if (e === null || typeof e !== "object" || c.value === null) return;
 	try {
 		if (e.mainCredential === undefined) e.mainCredential = c.value;
+		if (e.credentials === undefined && c.handed) e.credentials = c.handed;
 	} catch {
 		// a frozen error keeps its own fields
 	}
@@ -846,9 +848,11 @@ async function ranNoting(run, credentialFacts) {
 	try {
 		const ran = await run();
 		if (ran?.mainCredentialSource) credentialFacts.value = ran.mainCredentialSource;
+		if (ran?.credentials) credentialFacts.handed = ran.credentials;
 		return ran;
 	} catch (error) {
 		if (error !== null && typeof error === "object" && error.mainCredentialSource) credentialFacts.value = error.mainCredentialSource;
+		if (error !== null && typeof error === "object" && error.credentials) credentialFacts.handed = error.credentials;
 		throw error;
 	}
 }
@@ -3856,7 +3860,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				throw new InfraRetry("this follow-up's start could not be written down", { reason: "container-never-started", provider: job.provider ?? null, model: job.model ?? null, budgetReserved: true });
 			}
 		}
-		const containerArgs = () => ({ job: containerJob, token, prepared, ...(modelRelay.relay === true ? { modelRelay: { mode: modelRelay.mode } } : {}), checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
+		// Issue #1311: whose forge token this job holds, for its record. Never a reason to fail: the token itself was minted already.
+		const forgeTokenSource = typeof token === "string" && typeof deps.forgeTokenSource === "function" ? await Promise.resolve().then(() => deps.forgeTokenSource(job)).catch(() => null) : null;
+		const containerArgs = () => ({ job: containerJob, token, prepared, ...(forgeTokenSource !== null ? { forgeTokenSource } : {}), ...(modelRelay.relay === true ? { modelRelay: { mode: modelRelay.mode } } : {}), checkSecretFilesPlacement: () => checkSecretFilesPlacement(job, { prepared }), secrets, ...(mainDeclared !== null ? { mainCredential: mainDeclared } : {}), ...(roleDeclared !== null ? { secondaryCredential: roleDeclared } : {}), ...(Object.keys(secretFiles).length > 0 ? { secretFiles } : {}), ...(subscriptionAuth.length ? { subscriptionAuth } : {}), ...(mcpHeld.length > 0 ? { mcpGrants: mcpHeld } : {}), ...(bundleKeys !== null ? { bundleKeys } : {}), ...(stepFacts.value !== null ? { skillSteps: stepFacts.value } : {}), user: jobUser?.user ?? null, home: jobUser?.home ?? null, relabel: jobUser?.relabel === true, ...(modelEndpoints?.endpoints?.length > 0 ? { modelEndpoints } : {}), ...(privateGrant.length > 0 ? { privateEndpoints: privateGrant } : {}), ...(exitAuth ? { exitAuth: true } : {}), ...(transcriptStderr ? { transcriptStderr: true } : {}), ...(steerStdin ? { steerStdin: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(Number.isSafeInteger(jobUser?.hostCpus) ? { hostCpus: jobUser.hostCpus } : {}), ...(Number.isSafeInteger(cpuBudgetCenti) ? { cpuBudgetCenti } : {}), ...(Array.isArray(jobUser?.unenforced) && jobUser.unenforced.length > 0 ? { unenforced: jobUser.unenforced } : {}), ...(checkpointArgs !== null ? { recover: true, recovering: isRecovery, checkpoint: checkpointArgs } : {}), ...(activityWatch !== null ? { activityWatch, onActivityArmed: deps.onActivityArmed ?? null, requestStop: deps.requestStop ?? null, noteActivity: deps.noteActivity ?? null, ...(credentialRefresh !== null ? { credentialRefresh } : {}) } : {}), ...(timeLimit !== null ? { timeLimit } : {}) });
 		// Issue #1567 (DES-QUESTION-PAUSE): whether a question of this run may wait paused in its sandbox (`run.pauseHours`, read live at
 		// pickup by index.mjs), and where it may not, why, for the page. A To do and an approval never wait: they are a person's for days.
 		const pausePlan = job.awaitInput === true && deps.questionRuntime && sourceRunId !== null ? deps.questionPause ?? null : null;
@@ -4254,6 +4260,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (neverStartedExit) {
 				// Issue #998's rule: a container that never started spent nothing on any key, so its record names no credential.
 				credentialFacts.value = null;
+				credentialFacts.handed = null;
 				throw new InfraRetry("the container never started before its time limit stopped it, and the runtime did not answer the stop", { reason: "container-never-started", exitCode: code, turns, tokens, usage, provider: job.provider ?? null, model: job.model ?? null, session: mergeSession(prepared, session), resources });
 			}
 			const reason = Object.hasOwn(ABORT_RECORD_REASONS, abortReason ?? "") ? ABORT_RECORD_REASONS[abortReason] : "worker-abort";

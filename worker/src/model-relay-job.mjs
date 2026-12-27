@@ -11,6 +11,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { get as httpGet, Agent } from "node:http";
 import { buildContainerEnv, providerKeyCandidates, roleModelOf } from "./env-allowlist.mjs";
+import { jobProviders } from "./job-credentials.mjs";
 import { isOAuthTokenValue } from "./provider-key.mjs";
 import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
 import { composedCost } from "./model-endpoints.mjs";
@@ -65,10 +66,9 @@ function overlayCosts(models, provider) {
 export function relayPlan({ env, job, subscriptionAuth = [], overlayModels = null }) {
 	const others = [...refOf(roleModelOf(job)), ...(job.auxiliaryModels ?? [])];
 	const refs = [`${job.provider}/${job.model}`, ...others];
-	const names = [...new Set([...refs, ...(Array.isArray(job.models) ? job.models : [])].map((ref) => ref.slice(0, ref.indexOf("/"))))];
 	const providers = {};
 	const stays = {};
-	for (const name of names) {
+	for (const name of jobProviders(job)) {
 		if (subscriptionAuth.some((row) => row.provider === name)) {
 			stays[name] = "subscription";
 			continue;

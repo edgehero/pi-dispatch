@@ -553,5 +553,24 @@
       "route-not-served": 2
     }
   },
+  "credentials": {
+    "model": [
+      {
+        "provider": "anthropic",
+        "held": "relay"
+      }
+    ],
+    "forge": "app",
+    "mcp": [
+      "sentry"
+    ],
+    "secrets": [
+      "PORTAL_TOKEN",
+      "PORTAL_URL"
+    ],
+    "forwarded": [
+      "NPM_CONFIG_REGISTRY"
+    ]
+  },
   "v": 1
 }

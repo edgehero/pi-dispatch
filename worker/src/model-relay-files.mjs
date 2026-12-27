@@ -102,6 +102,15 @@ export function removeRelayCounts(folders, id, { fs = nodeFs } = {}) {
 	if (RELAY_ID_RE.test(id)) fs.rmSync(join(folders.counts, `${id}.json`), { force: true });
 }
 
+/** How many jobs hold a token for the relay now. Their files' names are enough: no grant is opened. */
+export function openRelayGrants(cwd, { fs = nodeFs } = {}) {
+	try {
+		return fs.readdirSync(relayFolders(cwd).grants).filter((name) => name.endsWith(".json") && RELAY_GRANT_NAME_RE.test(name.slice(0, -5))).length;
+	} catch {
+		return 0;
+	}
+}
+
 /** Counts hold no secret. One this old belongs to no attempt: a sandbox waits a day at most. */
 const RELAY_COUNTS_KEPT_MS = 48 * 60 * 60_000;
 

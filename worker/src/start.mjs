@@ -334,6 +334,7 @@ import { isOAuthTokenValue } from "./provider-key.mjs";
 import { parseAllowlist } from "./egress-allowlist.mjs";
 import { mcpGrantsFor } from "./mcp-grants.mjs";
 import { noteRelayAgreement, relayAgreement } from "./model-relay-files.mjs";
+import { makeRelayTelemetry } from "./model-relay-host.mjs";
 import { clearRelayFiles, makeModelRelayGate } from "./model-relay-job.mjs";
 import { RELAY_AGREEING_RUNS, relayAgrees } from "./model-relay-record.mjs";
 import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
@@ -3772,6 +3773,8 @@ export async function startWorker(
 	// cannot decide just then (a transient read, a fault) keeps the last answer whole; before one there is none (""), never
 	// a guess.
 	let credProviders = null;
+	// Of those, the ones a subscription answers for (issue #1311: their login never goes to the model relay).
+	let managedProviders = [];
 	let credProvidersAt = null;
 	let credProvidersRun = null;
 	const refreshCredProviders = () => {
@@ -3781,8 +3784,13 @@ export async function startWorker(
 			const models = readOverlayModels(config.globalPiDir);
 			const snapshot = { endpoints: modelEndpoints.current ?? [], models };
 			const providers = [...new Set([...piProviders(), ...Object.keys(models?.providers !== null && typeof models?.providers === "object" ? models.providers : {})])];
-			const held = await heldProviders(providers, (provider) => checkProviderCredential({ provider }, { modelEndpoints: snapshot }));
-			if (held !== null) credProviders = held;
+			const managed = [];
+			const held = await heldProviders(providers, async (provider) => {
+				const answer = await checkProviderCredential({ provider }, { modelEndpoints: snapshot });
+				if (answer?.managed === true) managed.push(provider);
+				return answer;
+			});
+			if (held !== null) [credProviders, managedProviders] = [held, managed];
 		})()
 			.catch(() => {})
 			.finally(() => {
@@ -3790,6 +3798,10 @@ export async function startWorker(
 			});
 	};
 	refreshCredProviders();
+	const relayNow = makeRelayTelemetry({
+		...modelRelayHost, setting: config.modelRelay.setting, serves: config.egress && (localBlessed || podmanBlessed), env, provider: config.provider, model: config.model,
+		logins: () => ({ held: credProviders, managed: managedProviders }), overlayModels: () => readOverlayModels(config.globalPiDir),
+	});
 	// NOT awaited, and that is load-bearing rather than an optimisation. `makeRedisClient` sets
 	// `maxRetriesPerRequest: null` -- required for BullMQ's blocking connections -- which means a command
 	// issued against an unreachable server QUEUES FOREVER instead of rejecting. Awaiting the first beat
@@ -3938,6 +3950,9 @@ export async function startWorker(
 			if (typeof snap?.seeded !== "boolean") return "";
 			return snap.seeded ? "listed" : `unlisted:${(snap.unseeded ?? []).join(",")}`;
 		},
+		// Issue #1311: this machine's model relay (`model-relay-field.mjs`), and whose GitHub login its jobs get.
+		modelRelay: () => relayNow(),
+		githubLogin: () => forges.github?.auth?.source ?? "",
 		// Issue #1416: whether each runtime's proxy holds the egress lists and records what it refuses, in fixed words.
 		egressLists: () => egressLists.field(),
 		// Issue #712: the venues this host blesses (the first is its default), its floor and its OpenShell engine and
@@ -5797,6 +5812,8 @@ export async function startWorker(
 					return assumed;
 				}
 			},
+			// Issue #1311: whose token that is, for the record: the App's own, one the operator made, or the host's `gh` login.
+			forgeTokenSource: async (job) => (await ensureAuth(job?.kind === "local" ? "github" : job?.kind))?.source ?? null,
 			// Issue #888, part 3: a new token for a running job, `{ token, expiresAt }`, from the App source only. Throws on any
 			// failure; the refresher tries again a minute later and stops the job only when its token is about to run out.
 			refreshForgeToken: async (job) => {

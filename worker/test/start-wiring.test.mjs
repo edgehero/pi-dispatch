@@ -1812,7 +1812,7 @@ test("the row publishes the default image's capability tokens and the providers 
 	for (let i = 0; i < 50 && !JSON.parse(fields.credProviders()).includes("anthropic"); i++) await new Promise((r) => setTimeout(r, 5));
 	assert.ok(JSON.parse(fields.credProviders()).includes("anthropic"), "a minute on, a key added to the environment shows");
 	// A gate that cannot decide keeps the last answer whole (`heldProviders` answers null, issue #1155's rule).
-	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const held = await heldProviders\(providers, \(provider\) => checkProviderCredential\(\{ provider \}, \{ modelEndpoints: snapshot \}\)\);\n\t+if \(held !== null\) credProviders = held;/);
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const answer = await checkProviderCredential\(\{ provider \}, \{ modelEndpoints: snapshot \}\);[\s\S]{0,160}?if \(held !== null\) \[credProviders, managedProviders\] = \[held, managed\];/);
 });
 
 test("the free credential gate resolves against the SAME inputs buildContainerEnv will use", { skip }, async () => {

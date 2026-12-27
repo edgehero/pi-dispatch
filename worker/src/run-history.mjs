@@ -2,6 +2,7 @@ import { HOST_FAULT_CAUSES } from "./host-lost.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
 import { FORGE_TOKEN_ENDS } from "./forge-token-end.mjs";
 import { recordedRelay } from "./model-relay-record.mjs";
+import { recordedCredentials } from "./job-credentials-record.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { validLocalEvent } from "./local-event-identity.mjs";
 import { CANARY_LOADS, recordedPackageCanary } from "./package-canary-record.mjs";
@@ -1561,6 +1562,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
 	if (bundle !== null && !Object.hasOwn(OPENSHELL_VENUE_MODES, backend)) delete bundle.placeholderNames;
+	// Issue #1311: what the container was handed besides. A name the bundle brought is said by `bundle`, and one its automation shadowed by both.
+	const credentials = recordedCredentials(source.credentials, { bundled: bundle === null ? [] : bundle.variables.filter((name) => !bundle.shadowed.includes(name)), layered: Object.hasOwn(OPENSHELL_VENUE_MODES, backend) });
 	const bundleSkipped = bundle === null && BUNDLE_SKIPPED_REASONS.includes(source.bundleSkipped) ? source.bundleSkipped : null;
 	const loaded = recordedLoaded(source.loaded);
 	const knowledge = recordedKnowledge(source.knowledge);
@@ -1969,6 +1972,10 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// `forgeTokenEnd`: present only for an attempt whose keys went through the relay, so every other record is
 		// byte-identical. Additive, so `v` stays.
 		...(recordedRelay(source.modelRelay, source.usage) !== null ? { relay: recordedRelay(source.modelRelay, source.usage) } : {}),
+		// What the attempt's container was handed (issue #1311, INT-RUN-HISTORY-FILE-CONTRACT), REBUILT (`recordedCredentials`): per provider
+		// a closed word, whose forge token, and the NAMES of its automation's secrets and of the forwarded variables. CONDITIONAL, after
+		// `relay`: present only for an attempt whose container started, so every refusal is byte-identical. Additive, so `v` stays.
+		...(credentials !== null ? { credentials } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.

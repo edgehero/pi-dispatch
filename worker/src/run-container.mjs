@@ -13,6 +13,7 @@ import { DEFAULT_EGRESS_PROXY, boundedSpawn, createJobNetwork, detachProxy, egre
 import { NO_LISTS, hasLists, sameLists, withoutRelayed } from "./egress-lists.mjs";
 import { REATTACH_STEP_MS, changeGrant, detachStayed, grantOnAttach, grantsHoldAt, reattachProxy, removeGrantsOf, runWithInput, wantedGrant } from "./endpoint-grants.mjs";
 import { buildContainerEnvAndSource, roleModelOf } from "./env-allowlist.mjs";
+import { jobCredentials } from "./job-credentials.mjs";
 import { requestForgeOf } from "./request-fields.mjs";
 import { spentLine, spentOf } from "./run-spent.mjs";
 import { answeredWait, authenticExitLines, providerMessageOf, waitingLine } from "./run-history.mjs";
@@ -310,7 +311,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, forgeTokenSource = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -622,6 +623,8 @@ export function makeRunContainer({
 		// Issue #1238: the forge a request's fields are judged against, the same one the processor judges the handed-over
 		// files by (`prepared.requestForge`, below), so the runner and the worker hold the agent to one forge.
 		const requestForge = requestForgeOf(job, forgeHosts);
+		// The names the operator forwards into this job: none for the closed kinds, which run no tool that could want one.
+		const forwardedNames = job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft ? [] : forwardEnv;
 		// Issue #998: `mainCredentialSource` is where the main model's credential came from, as the builder wrote it, for the
 		// run record: it rides on every answer of a container that was spawned (below), never on one stopped before.
 		const { env, mainCredentialSource } = beforeSpawn(() => buildContainerEnvAndSource({
@@ -650,7 +653,7 @@ export function makeRunContainer({
 			// the closure (like allowGlobalExtensions) -- so a trigger can withhold what the operator staged.
 			packagePaths: jobPackagePaths,
 			packageCanaryPath: canaryPathOf(),
-			forwardEnv: job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft ? [] : forwardEnv,
+			forwardEnv: forwardedNames,
 			// REQ-RESUMABLE-SESSION: the fixed container path, emitted only when this job HAS a transcript file, which
 			// since issue #643 is every prepared job (the live file), resume or not. The constant is imported rather than
 			// re-typed so the mount below and this variable name one path -- two literals is how they drift with both
@@ -772,6 +775,8 @@ export function makeRunContainer({
 				throw new InfraRetry("the model relay does not know the grant this worker wrote", { reason: "container-never-started" });
 			});
 		}
+		// Issue #1311: what this container was handed, in closed words and names, for the record. It rides with the credential's source above.
+		const credentials = jobCredentials({ env, job, relayed: relayGrant?.providers ?? [], subscriptionAuth, secrets, forge: token ? forgeTokenSource : null, forwardEnv: forwardedNames, mcpGrants });
 		// Completed fork snapshots are taken by the processor after this function returns, even without
 		// a live checkpointer. Keep the same collection available privately through that final boundary.
 		beforeSpawn(() => Object.defineProperty(prepared, "credentialSecretValues", { value: retainedSecrets, configurable: true }));
@@ -1845,7 +1850,7 @@ export function makeRunContainer({
 			// Issue #998: where the main credential came from rides on the answer of a container that started, and on no
 			// other: one that never started spent nothing on any key, so its record names none (the detached one below
 			// did start, and keeps it).
-			const credential = neverStarted ? {} : { mainCredentialSource };
+			const credential = neverStarted ? {} : { mainCredentialSource, credentials };
 			// Issue #1311: the token ends with the container, and what the relay counted for it goes on the record.
 			const relayed = relayGrant === null ? null : { mode: relayGrant.mode, providers: relayGrant.providers, stays: relayGrant.stays, counts: await relayGrant.close() };
 			relayGrant = null;
@@ -1868,7 +1873,7 @@ export function makeRunContainer({
 			// One that wrote anything did start, whatever is left of it: a daemon back within the check has removed it already.
 			let cutShort = false;
 			if (neverStarted && ((await stopDetached({ spawnFn, cidFile, fs, bin, onCut: () => { cutShort = true; }, ...detachedCheck })) || wrote)) {
-				return { ...result, mainCredentialSource, detached: true, ...(cutShort ? { cutShort } : {}) };
+				return { ...result, mainCredentialSource, credentials, detached: true, ...(cutShort ? { cutShort } : {}) };
 			}
 			// Issue #683: a copying venue brings its outputs back before the processor reads them. Its own throw stands, with the
 			// credential's source on it (issue #998) when that container ran.
@@ -1879,6 +1884,7 @@ export function makeRunContainer({
 					if (!neverStarted && error !== null && typeof error === "object" && error.mainCredentialSource === undefined) {
 						try {
 							error.mainCredentialSource = mainCredentialSource;
+							error.credentials = credentials;
 						} catch {
 							// a frozen error keeps its own fields
 						}

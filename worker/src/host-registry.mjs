@@ -66,8 +66,10 @@
 
 import { createHash } from "node:crypto";
 import { parseHostDescription } from "./host-labels.mjs";
+import { FORGE_TOKEN_SOURCES } from "./job-credentials-record.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
 import { parseMcpSignIns } from "./mcp-sign-in-view.mjs";
+import { parseRelayField } from "./model-relay-field.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /**
@@ -542,6 +544,10 @@ export async function readLiveHosts(redis, { now = () => Date.now(), timeoutMs =
 				// Issue #1416: whether each runtime's egress proxy holds the lists and records what it refuses, `[]` for a host
 				// with no policy, null where it does not say (a worker from before the field, or one that has not asked yet).
 				egressLists: parseHeldField(row.egressLists),
+				// Issue #1311: its model relay, null from a worker of before the field.
+				modelRelay: parseRelayField(row.modelRelay),
+				// Whose GitHub login its jobs get: the App's own tokens, a personal one or the machine's `gh`; null where it does not say.
+				githubLogin: FORGE_TOKEN_SOURCES.includes(row.githubLogin) ? row.githubLogin : null,
 				// Issue #1193: what a resident's entry can pin this host's job image by, [] for none or a worker before it.
 				imageRepoDigests: parseRepoDigests(row.imageRepoDigests),
 				// Issue #1293: the host-request version its worker answers (null for none), and the names of the `.env` keys

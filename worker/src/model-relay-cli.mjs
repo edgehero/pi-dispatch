@@ -61,7 +61,7 @@ export async function runModelRelay(argv = [], { env = process.env, cwd = proces
 		return 1;
 	}
 	const log = (event, fields = {}) => out(`${JSON.stringify({ at: now().toISOString(), event, ...fields })}\n`);
-	const relay = create({ folders, log, env });
+	const relay = create({ folders, log, env, release: version() });
 	const address = relayListenAddress(platform);
 	const failed = await new Promise((resolve) => {
 		relay.server.once("error", resolve);
