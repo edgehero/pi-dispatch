@@ -7,11 +7,11 @@ WEEKS = ["5 Oct", "12 Oct", "19 Oct", "26 Oct", "2 Nov", "9 Nov", "16 Nov", "23 
 PST = {"0": ("", "", "Not started"), "1": ("clock", "idle", "Planned"), "2": ("running", "running", "Being built"), "3": ("done", "ok", "Works"),
        "4": ("done", "ok", "Proven"), "x": ("failed", "failed", "Broke")}
 PARTS = {
-    "web": [("Sign in", "2334444444"), ("Orders", "1223344444"), ("Search", "0012334444"), ("Checkout", "012233x334"), ("Exports", "0001122222"), ("Invoices", "0000011122")],
-    "api": [("Keys", "4444444444"), ("Orders", "3344444444"), ("Webhooks", "1223344444"), ("Rate limits", "0000112233"), ("Exports", "0012222222")],
+    "web": [("Sign in", "2344444444"), ("Orders", "1223444444"), ("Search", "0012344444"), ("Checkout", "012234xx34"), ("Exports", "0001122222"), ("Invoices", "0000011122")],
+    "api": [("Keys", "4444444444"), ("Orders", "3444444444"), ("Webhooks", "1223444444"), ("Rate limits", "0000112223"), ("Exports", "0012222222")],
     "billing": [("Plans", "4444444444"), ("Payments", "3444444444"), ("Invoices", "0011222222"), ("Exports", "0000000111")],
 }
-MOVED = {"web": "Checkout is proven since Monday", "api": "Rate limits works since 30 Nov", "billing": "Invoices is being built"}
+MOVED = {"web": "Checkout is proven since Monday", "api": "Rate limits works since 7 Dec", "billing": "Invoices is being built"}
 
 
 def works(p, week=-1):

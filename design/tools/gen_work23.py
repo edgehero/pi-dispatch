@@ -50,7 +50,7 @@ def progress_page():
                   band("It asked you", "times", [asked_col(i) for i in range(10)], "Once", "this week so far"), id_="p-wpg-weeks", sub="since 5 Oct, when its parts were named", end=seg)
     week = wcard("The week of 16 Nov", f'<div class="pgw"><div>{screen(6, "The last picture of that week")}</div><div><p class="pg-say">Checkout broke. 8 of 14 tasks were repair.</p><ul class="wq-lines">' +
                  pline("failed", "Broke", "Checkout, on 17 Nov", "The test of main failed: paying with a saved card. web#498 was merged before it.", btn("Open", "ghost", "chev-r")) +
-                 pline("ok", "Fixed", "Works again since 23 Nov", "With web#503, in the second round.") +
+                 pline("ok", "Fixed", "Works again since 30 Nov", "With web#503, in the second round.") +
                  pline("running", "Went on", "Exports", "2 tasks finished.") +
                  pline("idle", "Decided", "Guests can&#39;t save a card", "By sam, on 19 Nov.") + "</ul></div></div>", id_="p-wpg-week",
                  end=btn("Earlier", "ghost", "chev-l") + btn("Later", "ghost", "chev-r"))
@@ -64,7 +64,7 @@ def progress_page():
                 note("A photo is for hardware, or for anything without a screen."), id_="p-wpg-pic")
     when = wcard("When a part moves", wt([("It becomes", False), ("When", False)], [
         ["<b>Planned</b>", "a task of it is on the roadmap or the board"], ["<b>Being built</b>", "a run works on it, or a pull request of it is open"],
-        ["<b>Works</b>", "the test of main passed for it, or you marked it"], ["<b>Proven</b>", "it worked for 14 days and nothing of it broke"],
+        ["<b>Works</b>", "the test of main passed for it, or you marked it"], ["<b>Proven</b>", "it worked for 7 days and nothing of it broke"],
         ["<b>Broke</b>", "the test of main failed for it, or a merge of it was taken back"]]) + note("A merge alone moves nothing to Works, and pi never calls its own work proven."), id_="p-wpg-when")
     states = wcard("In every state", tile_row(
         state_tile(None, "No parts yet", "Name 5 to 10 parts of this project, and see them move week by week.", btn("Name the parts", "", "plus") + btn("Let pi propose them", "ghost")),
