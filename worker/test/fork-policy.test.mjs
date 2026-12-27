@@ -41,6 +41,16 @@ test("two forks are one request when the run, the point, the message, the model 
 	assert.equal(forkAskOf({ ...asked, fork: { ...asked.fork, message: "" } }), forkAskOf({ ...asked, fork: { ...asked.fork, message: undefined } }), "no message is no message");
 });
 
+test("issue #1683: a fork of a run that drew from a shared pool is not held to this worker's own list, one from a pool of its own is", () => {
+	const at = (modelSelection) => {
+		const fs = { readFileSync: () => JSON.stringify({ version: 27, triggers: [{ ...entry, run: { kind: "github", flow: "fix", modelSelection } }] }) };
+		const queued = { ...job, provider: "openai", model: "a", models: ["openai/a"], forkPolicy: forkPolicyDigest({ triggersPath: "/t.json", job, fs }).digest };
+		return makeCheckForkPolicy({ triggersPath: "/t.json", allowedModels: ["openai/other"], fs })(queued);
+	};
+	assert.deepEqual(at({ strategy: "random", pool: "strong" }), { ok: true });
+	assert.deepEqual(at({ strategy: "random", candidates: ["openai/a"] }), { refused: "model-not-allowed" });
+});
+
 test("issue #1619: the worker hands both checks of a pool its own allowed list", () => {
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	for (const check of ["makeCheckForkPolicy", "makeCheckModelSelectionPolicy"]) assert.ok(start.includes(`${check}({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels })`), check);

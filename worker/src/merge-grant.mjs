@@ -20,6 +20,7 @@
 import { createHash } from "node:crypto";
 import { pathAllowed, protectedWord } from "./protected-paths.mjs";
 import { SKILL_NAME_RE } from "./flow-gate.mjs";
+import { MODEL_POOL_NAME_RE } from "./model-ref.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 
@@ -183,14 +184,15 @@ export function classOfChange(changes, grant, floor = []) {
 
 /**
  * A review by a second agent (issue #834), or undefined when it names none: `flow`, a skill of the repository's default
- * branch (the skill charset), and an optional `maxCostUsd`, the review run's cap, a dollar amount above 0. `label` is the
+ * branch (the skill charset), an optional `maxCostUsd`, the review run's cap, a dollar amount above 0, and an optional `pool` (issue
+ * #1683), the shared pool the review draws its model from in place of the automation's own models. `label` is the
  * field as the file spells it: the grant's `run.mergeGrant.review`, or an automation's own `run.review` (issue #1310), one
  * shape and one rule for both, since under a grant the two are the same review.
  */
 export function reviewFieldOf(review, label = "run.mergeGrant.review") {
 	if (review === undefined) return undefined;
 	if (review === null || typeof review !== "object" || Array.isArray(review)) throw new Error(`${label} must be an object`);
-	for (const key of Object.keys(review)) if (!["flow", "maxCostUsd"].includes(key)) throw new Error(`${label}.${key} is not a field (known: flow, maxCostUsd)`);
+	for (const key of Object.keys(review)) if (!["flow", "maxCostUsd", "pool"].includes(key)) throw new Error(`${label}.${key} is not a field (known: flow, maxCostUsd, pool)`);
 	if (typeof review.flow !== "string" || !SKILL_NAME_RE.test(review.flow)) throw new Error(`${label}.flow must name a skill (lowercase letters, digits, dash and underscore, 1 to 64 characters)`);
 	const lifted = noLimitRefusal(review.maxCostUsd, `${label}.maxCostUsd`, "a review starts with nobody asking, so it keeps a dollar cap");
 	if (lifted !== null) throw new Error(lifted);
@@ -199,7 +201,8 @@ export function reviewFieldOf(review, label = "run.mergeGrant.review") {
 		try { micros = parseUsdMicros(review.maxCostUsd, `${label}.maxCostUsd`); } catch (error) { throw new Error(error.message); }
 		if (!(micros > 0)) throw new Error(`${label}.maxCostUsd must be above 0`);
 	}
-	return { flow: review.flow, ...(review.maxCostUsd !== undefined && { maxCostUsd: String(review.maxCostUsd) }) };
+	if (review.pool !== undefined && (typeof review.pool !== "string" || !MODEL_POOL_NAME_RE.test(review.pool))) throw new Error(`${label}.pool must be the name of a shared pool in modelPools: a lowercase letter, then letters, digits, dash and underscore, at most 32 characters`);
+	return { flow: review.flow, ...(review.maxCostUsd !== undefined && { maxCostUsd: String(review.maxCostUsd) }), ...(review.pool !== undefined && { pool: review.pool }) };
 }
 
 /** Why `glob` is not a grant path, or null. */

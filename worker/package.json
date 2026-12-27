@@ -117,6 +117,7 @@
     "./model-catalog": "./src/model-catalog.mjs",
     "./output-cap": "./src/output-cap.mjs",
     "./model-roles": "./src/model-roles.mjs",
+    "./model-pools": "./src/model-pools.mjs",
     "./role-suggestions": "./src/role-suggestions.mjs",
     "./subscription-catalog": "./src/subscription-catalog.mjs",
     "./starter-format": "./src/starter-format.mjs",

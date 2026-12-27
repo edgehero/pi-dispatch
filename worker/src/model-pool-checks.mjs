@@ -15,7 +15,8 @@
  */
 import { createHash } from "node:crypto";
 import { formatMicros } from "./money.mjs";
-import { splitModelEntry } from "./model-ref.mjs";
+import { modelSelectionProblem, namedPoolOf, splitModelEntry } from "./model-ref.mjs";
+import { poolsNamedBy } from "./model-pools.mjs";
 
 /**
  * A trigger row as the paid check binds to it (INT-MODEL-POOL-CHECK-JOB): SHA-256 of the row's own JSON as the triggers
@@ -25,6 +26,17 @@ import { splitModelEntry } from "./model-ref.mjs";
  */
 export function poolRowDigest(row) {
 	return createHash("sha256").update(JSON.stringify(row ?? null)).digest("hex");
+}
+
+/**
+ * The models a check may ask of an automation: its work's and its review's (`{ work, review }`), an own pool's as written and a shared
+ * one's (issue #1683) in every version the file holds, since only a job says which project it is in.
+ */
+export function poolCandidatesOf(run, modelPools = {}) {
+	const shared = (name) => Object.values(modelPools).flatMap((row) => (Object.hasOwn(row, name) ? row[name].candidates : []));
+	const own = namedPoolOf(run?.modelSelection) === null && modelSelectionProblem(run?.modelSelection) === null ? run.modelSelection.candidates : [];
+	const of = (part) => [...new Set(poolsNamedBy(run).filter((row) => row.part === part).flatMap(({ name }) => shared(name)))];
+	return { work: own.length > 0 ? [...own] : of("work"), review: of("review") };
 }
 
 /** The reference's one shape (`enqueueModelPoolCheckJob`): its four keys and nothing else. */

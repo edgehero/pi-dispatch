@@ -1,17 +1,25 @@
 import * as nodeFs from "node:fs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
-import { modelSelectionProblem, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
+import { authoredSelectionProblem, modelSelectionProblem, modelListProblem, modelOnList, namedPoolOf, splitModelEntry } from "./model-ref.mjs";
 import { DISARMED_TYPE, entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 
 const changed = () => ({ refused: "model-selection-policy-changed" });
 const samePool = (a, b) => a.length === b.length && a.every((ref) => b.includes(ref));
 
-/** Re-read reviewed random policy at pickup. A changed pool refuses; it never grants a different draw. */
+/**
+ * Re-read reviewed random policy at pickup. A changed pool refuses; it never grants a different draw.
+ *
+ * A shared pool (issue #1683) is judged by its name alone: the automation still draws from the pool the job was queued with. Which
+ * models that is now is the pool's to say, so a change of the pool refuses nothing here, and no list has to permit its models. A
+ * broken save keeps the last file that was valid for such a job, as the pools themselves are kept (model-pools-file.mjs).
+ */
 export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = null, fs = nodeFs } = {}) {
+	let lastGood = null;
 	return function checkModelSelectionPolicy(job, { queueJobId } = {}) {
 		if (job?.modelSelection === undefined) return { ok: true };
-		if (modelSelectionProblem(job.modelSelection) !== null) return changed();
+		if (authoredSelectionProblem(job.modelSelection) !== null) return changed();
+		const shared = namedPoolOf(job.modelSelection);
 		const matched = job.trigger?.matched;
 		const hasMatched = matched !== undefined;
 		const cronId = cronJobId(job);
@@ -28,8 +36,15 @@ export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = nu
 		}
 		// As the file has them, on or off (issue #1359): the job was queued before its automation was switched off, and goes on.
 		let entries;
-		try { entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers); }
-		catch (error) { return error?.newer === true ? { newer: true } : changed(); }
+		try {
+			entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers);
+			lastGood = text;
+		} catch (error) {
+			if (error?.newer === true) return { newer: true };
+			if (shared === null || lastGood === null) return changed();
+			text = lastGood;
+			entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers);
+		}
 		if (hasMatched && entries[matched.index]?.on?.type === DISARMED_TYPE && typeof queueJobId === "string") {
 			// A one-shot's own retry keeps the same authority. A foreign disarm revokes it.
 			const raw = JSON.parse(text);
@@ -48,6 +63,7 @@ export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = nu
 		} else {
 			entry = entries.find((candidate) => isCronTriggerOf(candidate, job));
 		}
+		if (shared !== null) return namedPoolOf(entry?.run?.modelSelection) === shared ? { ok: true } : changed();
 		if (modelSelectionProblem(entry?.run?.modelSelection) !== null || !samePool(entry.run.modelSelection.candidates, job.modelSelection.candidates)) return changed();
 		const ceiling = entry.run.models ?? allowedModels;
 		if (modelListProblem(ceiling) !== null) return changed();

@@ -12,6 +12,7 @@ import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
 import { makeReadModelRoles } from "./model-roles-file.mjs";
+import { makeReadModelPools } from "./model-pools-file.mjs";
 import { makeWatchStore } from "./watch-store.mjs";
 import { makeTouchStore } from "./touch-state.mjs";
 import { makeTouchOutbox } from "./touch-outbox.mjs";
@@ -4619,7 +4620,8 @@ export async function startWorker(
 	// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
 	const loginDeps = makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log });
 	const readModelRoles = makeReadModelRoles({ triggersPath: onceTriggersFile, log });
-	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, projects: () => projects.current });
+	const readModelPools = makeReadModelPools({ triggersPath: onceTriggersFile, log });
+	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, readModelPools, projects: () => projects.current });
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
@@ -5440,6 +5442,7 @@ export async function startWorker(
 		concurrency: bootConcurrency,
 		getSettings,
 		readModelRoles,
+		readModelPools,
 		redis,
 		recordRun,
 		settledRecord,

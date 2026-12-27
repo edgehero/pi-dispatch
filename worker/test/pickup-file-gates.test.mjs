@@ -498,6 +498,7 @@ const FILE_READERS = {
 	makeDriveTriggers: { not: "a roadmap's drive trigger (issue #1254), read for its shadow's journal and comparisons only: nothing it reads starts, holds or changes a job in line" },
 	makeCheckForkPolicy: { after: "checkForkPolicy(job)" },
 	makeFindSecretBundle: { after: ".then(() => findSecretBundle(job" },
+	makeReadModelPools: { not: "the file's modelPools block, never a trigger entry: a job that names a pool draws from it as it stands (issue #1683)" },
 	makeReadModelRoles: { not: "the file's modelRoles block, never a trigger entry: no trigger edit moves what it answers" },
 	makeCheckCouncilOff: { not: "whether a trigger leaves its project's council out of a request its run already made (issue #1242), after the run: it holds and refuses no job" },
 	makeLoginDeps: { not: "which login a job runs on (issue #1605): a job in line takes an edit of it. One whose automation is gone or no longer its own is refused by it as `login-automation-changed` where a login was named, and by the skew check in every other case, so the preview counts the same jobs and says the skew check's word" },

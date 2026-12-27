@@ -1,4 +1,5 @@
 import { randomInt as cryptoRandomInt } from "node:crypto";
+import { samePoolDraw } from "./model-pools.mjs";
 import { drawnModels, modelSelectionProblem, modelSelectionWeight, modelListProblem, modelOnList, splitModelEntry } from "./model-ref.mjs";
 import { modelWindowHasRoom, payerCooled } from "./model-failover.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
@@ -95,6 +96,8 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 	if (modelSelectionProblem(job?.modelSelection) !== null || modelListProblem(job.models) !== null) return { refused: "model-selection-no-candidate" };
 	if (typeof id !== "string" || !id) return { refused: "model-selection-state-unavailable" };
 	const candidates = job.modelSelection.candidates;
+	// Issue #1683: the shared pool these models are, by its name; null for a pool of the automation's own.
+	const shared = job.modelPool?.name ?? null;
 	const locked = lockedModel ?? recoveryModel;
 	const continuity = job.modelSelectionContinuation ?? job.modelSelectionRecovery ?? null;
 	// The complete ceiling is checked before any random draw, including candidates that happen to be unavailable.
@@ -144,12 +147,26 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 	}
 	for (let pass = 0; pass < 4; pass++) {
 		let state = await readModelSelection(redis, id);
+		// Issue #1683: a choice of a shared pool that changed since, on which no run could have started. It is drawn again (`replaced`).
+		let replaced = null;
 		if (state?.newer) return { newer: true };
 		if (state?.invalid || !state && retry && !retryNeverStarted && !locked) return { refused: "model-selection-state-unavailable" };
-		if (state && (state.policyDigest !== modelSelectionPolicyDigest(candidates) || !candidates.includes(state.ref) || locked && state.ref !== locked)) return { refused: "model-selection-policy-changed" };
+		if (state && locked && state.ref !== locked) return { refused: "model-selection-policy-changed" };
+		if (state && shared === null && (state.policyDigest !== modelSelectionPolicyDigest(candidates) || !candidates.includes(state.ref))) return { refused: "model-selection-policy-changed" };
+		// A shared pool may change under a job. One that ran keeps its model while the pool still has it. One whose choice nothing ran on draws
+		// from the pool as it is now, and so does one whose plan ran out before it did anything, which is drawing again as it is.
+		if (state && shared !== null) {
+			const phase = state.phase === "finished" ? state.phaseBeforeFinish : state.phase;
+			if (!locked && !continuity && phase === "selected" && (state.pool !== shared || !samePoolDraw(state, job.modelSelection))) {
+				const claimed = await reuseModelSelection(redis, id, state, { attempt });
+				if (!claimed.ok) continue;
+				replaced = claimed.state;
+				state = null;
+			} else if (!candidates.includes(state.ref) && !(phase === "quota-reselectable" && !locked)) return { refused: "model-selection-policy-changed" };
+		}
 		// The committed ref's CURRENT class against the one it was drawn under: a class change of a candidate the run never
 		// drew is nothing to this run, and does not refuse it.
-		if (state && (state.billing !== null && (classes[state.ref] ?? null) !== classOf(state.billing) || state.binding && Object.hasOwn(bindings, state.ref) && bindings[state.ref] !== state.binding)) return { refused: "auth-binding-changed" };
+		if (state && candidates.includes(state.ref) && (state.billing !== null && (classes[state.ref] ?? null) !== classOf(state.billing) || state.binding && Object.hasOwn(bindings, state.ref) && bindings[state.ref] !== state.binding)) return { refused: "auth-binding-changed" };
 		if (state && continuity && (classOf(state.billing) !== classOf(continuity.billing) || state.binding !== continuity.binding)) return { refused: "model-selection-continuation-unavailable" };
 		if (state) {
 			const reused = await reuseModelSelection(redis, id, state, { attempt, locked: !!locked });
@@ -242,7 +259,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 				acquired = await acquireEndpoints(candidate);
 				if (!acquired) { await releaseEndpoints(candidate); blockers.push({ wait: "endpoint", resetAt: null }); held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
 				if (!state || reselect) {
-					const committed = await commitModelSelection(redis, id, { expected: state, ref, candidates, modelWhy: reselect ? "random-subscription-limit" : "random", previous: reselect ? state.ref : null, attempt, billing: candidate.modelSelectionBilling, binding: candidate.modelSelectionBinding, now });
+					const committed = await commitModelSelection(redis, id, { expected: replaced ?? state, fresh: replaced !== null, ref, candidates, pool: shared, weights: job.modelSelection.weights, modelWhy: reselect ? "random-subscription-limit" : "random", previous: reselect ? state.ref : null, attempt, billing: candidate.modelSelectionBilling, binding: candidate.modelSelectionBinding, now });
 					if (!committed.ok) { await releaseEndpoints(candidate); acquired = false; conflicted = true; break; }
 					state = committed.state;
 				} else if (ref !== state.ref) {
@@ -253,7 +270,7 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 					state = committed.state;
 					log("model_redrawn", { from, to: ref, why: states.find((s) => s.ref === from)?.blocker ?? null });
 				}
-				const info = { strategy: "random", candidates: [...state.candidates], ...(state.previous ? { previous: state.previous } : {}) };
+				const info = { strategy: "random", candidates: [...state.candidates], ...(state.previous ? { previous: state.previous } : {}), ...(state.pool === undefined ? {} : { pool: state.pool, ...(state.weights === undefined ? {} : { weights: { ...state.weights } }) }) };
 				return { job: { ...candidate, modelWhy: state.modelWhy, modelSelectionInfo: info }, ref, selection: state };
 			} catch (error) {
 				// Acquisition can fail after a partial hold; the owner seam releases everything it accumulated.

@@ -2243,7 +2243,7 @@ export async function collectChecks(shellVars, seams) {
 	// runTable, blockTable }, jobData: { table } }`, each part the store module's own when absent. This seam is how a test
 	// drives a need above 1 through the real collection, for a store whose table has no row of its own and at a version no row holds yet.
 	const versionTables = seams.versionTables ?? {};
-	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, reviewed, mergeFloor, mainAutomations, mainEntries, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
+	const { watchSources: triggerWatchSources, watchRules: triggerWatchRules, healthRules: triggerHealthRules, dispatchers: triggerDispatchers, modelRoles: triggerModelRoles, modelPools: triggerModelPools, secretBundles: triggerBundles, requiring, waiting, labelled, listing, waitProfiles, waitAfters, optingOut, resuming, recovering, replicating, instructing, commands, localEvents, secreting, keyHolders, onceArmed, onceSpent, switchedOff, offEvents, quotaReserves, secretProfiles, localSecretFolders, secretNames, envSecretNames, fileSecretRuns, folders, images, imageRoutes, namedBackends, machineAsks, sizeRows, skillsDirs, forges, repositories, flows, excludedNames, costCaps, councilUncapped, limitedRuns, modelRuns, privateRuns, lockedTriggers, changeGates, mergeGrants, reviewed, mergeFloor, mainAutomations, mainEntries, residents: triggerResidents, triggersVersionNeed, jobDataVersionNeed, parseError, parseNewer: triggersFileIsNewer, path: triggersFilePath } = readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables);
 	// This host's `git --version`, asked once and only where something needs it; null where git did not answer. The hardening
 	// flags lead even here, where no repository is read, because the bolt that pins every host-side git argv to them
 	// (`prepare-local.test.mjs`) is worth more unbroken than one `--version` is without them.
@@ -4230,7 +4230,7 @@ export async function collectChecks(shellVars, seams) {
 				// A model a capped job may use is named by the cost-cap line below (`costCapFitChecks`), which runs on the
 				// same catalog seam, so this line names only the rest: one line per model.
 				const capEndpoints = (seams.declaredEndpoints ?? ((a) => declaredEndpointsIn({ ...a, fs: keylessIo })))({ env, cwd: seams.cwd, platform: seams.platform ?? process.platform, valkeyUrl: keylessValkey });
-				const capped = usageCatalog ? cappedModelNames(env, { runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), modelRoles: triggerModelRoles, projects: modelRoleProjects }) : new Set();
+				const capped = usageCatalog ? cappedModelNames(env, { runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), modelRoles: triggerModelRoles, modelPools: triggerModelPools, projects: modelRoleProjects }) : new Set();
 				const uncapped = ignoredOutputCapModels({ models: overlayModels, endpoints: capEndpoints, builtinModel: usageCatalog?.builtinModel, builtinChatModels: usageCatalog?.builtinChatModels }).filter((m) => !capped.has(`${m.provider}/${m.modelId}`));
 				if (uncapped.length > 0) {
 					const SHOWN = 5;
@@ -4583,16 +4583,16 @@ export async function collectChecks(shellVars, seams) {
 		let roleEnvList = null;
 		try { roleEnvList = allowedModelsFrom(env); } catch {}
 		// Role refusals are determinate without pi; a missing catalog must not hide invalid reviewed policy.
-		checks.push(...resolveDoctorModelRuns({ runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: triggerModelRoles, projects: modelRoleProjects }).checks);
+		checks.push(...resolveDoctorModelRuns({ runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: triggerModelRoles, modelPools: triggerModelPools, projects: modelRoleProjects }).checks);
 		// The subjects and each provider's subscription verdict need no pi (issue #968): a random pool's billing classes are
 		// a fact about this host's connections, and the worker refuses a mixed pool with no cap of its own whatever pi-ai
 		// does, so those lines are said before the catalog loads and also when it does not. A malformed PI_ALLOWED_MODELS is
 		// its own line above (the worker refuses to boot on it), so `roleEnvList` is null then.
-		const subjects = modelSubjects({ runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: triggerModelRoles, projects: modelRoleProjects });
+		const subjects = modelSubjects({ runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: triggerModelRoles, modelPools: triggerModelPools, projects: modelRoleProjects });
 		// Issue #1252: every model named for a provider this host binds to a ChatGPT sign-in that its Codex catalog does not
 		// offer, wherever the file names it, before a job or a resident fails at its first call.
 		try {
-			checks.push(...subscriptionCatalogChecks({ connections: await subscriptionCredentials.status?.(), runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: parseError ? {} : triggerModelRoles, residents: parseError ? {} : triggerResidents }));
+			checks.push(...subscriptionCatalogChecks({ connections: await subscriptionCredentials.status?.(), runs: parseError ? [] : modelRuns, deployment: deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), envList: roleEnvList, modelRoles: parseError ? {} : triggerModelRoles, modelPools: parseError ? {} : triggerModelPools, residents: parseError ? {} : triggerResidents }));
 		} catch {
 			// The connection status read failing is the subscription lines' own to say.
 		}
@@ -4647,7 +4647,7 @@ export async function collectChecks(shellVars, seams) {
 	{
 		let envList = null;
 		try { envList = allowedModelsFrom(env); } catch {}
-		const refs = cooldownModelRefs(parseError ? [] : modelRuns, deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), { modelRoles: triggerModelRoles, projects: modelRoleProjects, envList });
+		const refs = cooldownModelRefs(parseError ? [] : modelRuns, deploymentSettingsOf(env, settingsFilePath(env, home), fileExists), { modelRoles: triggerModelRoles, modelPools: triggerModelPools, projects: modelRoleProjects, envList });
 		if (refs.length > 0) {
 			const state = valkeyUsable ? await (seams.readModelCooldowns ?? defaultReadModelCooldowns)(valkeyTalkUrl, refs, { now: seams.wallClock ?? Date.now }) : null;
 			checks.push(...modelCooldownChecks(state));
@@ -4778,7 +4778,7 @@ export async function collectChecks(shellVars, seams) {
 				const main = h.model === null ? { provider: secretDeployment.provider, id: secretDeployment.model } : splitModelEntry(h.model);
 				return main ? [{ label: h.label, main: { provider: main.provider, id: main.id ?? main.model }, decisionModel: h.roleModel, role: h.role, where: h.where, keyOnly: true, secretNames: h.secretNames, secretFileNames: [] }] : [];
 			});
-			const secretSubjects = [...modelSubjects({ runs: parseError ? [] : modelRuns, deployment: secretDeployment, envList: secretEnvList, modelRoles: triggerModelRoles, projects: modelRoleProjects, fallbacks: true }), ...keySubjects];
+			const secretSubjects = [...modelSubjects({ runs: parseError ? [] : modelRuns, deployment: secretDeployment, envList: secretEnvList, modelRoles: triggerModelRoles, modelPools: triggerModelPools, projects: modelRoleProjects, fallbacks: true }), ...keySubjects];
 			const managed = new Map();
 			for (const subject of secretSubjects) {
 				if (subject.deployment === true || subject.secretNames.length + subject.secretFileNames.length === 0) continue;
@@ -4857,7 +4857,7 @@ export async function collectChecks(shellVars, seams) {
 					const { parseSecretBundleProfilesSafe } = await import("./doctor-bundles.mjs");
 					const { providerKeyCandidates } = await import("./env-allowlist.mjs");
 					const resolver = makeBundleResolver({ envBundles: parseSecretBundleProfilesSafe(env.PI_SECRET_BUNDLES).bundles, roots: delimitedList(env.PI_SECRET_RESOLVER_ROOTS), forwardEnv: (env.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter((n) => n !== ""), hostEnv: spawnEnv, timeoutMs: Math.max(BUNDLE_DOCTOR_TIMEOUT_MS, Number(env.PI_SECRET_RESOLVE_TIMEOUT_MS) || 0), ...(seams.bundleSpawn ? { spawnFn: seams.bundleSpawn } : {}) });
-					const pools = modelRuns.map((run) => ({ label: run.label, providers: poolProvidersOf(run) })).filter((pool) => pool.providers.length > 0);
+					const pools = modelRuns.map((run) => ({ label: run.label, providers: poolProvidersOf(run, triggerModelPools) })).filter((pool) => pool.providers.length > 0);
 					resolveBundle = async (binding) => {
 						const read = await resolver.resolve({ provider }, binding, { overlayBundles });
 						return read.ok === true ? { ...read, pools: poolsReserving(pools, Object.keys(read.vars), providerKeyCandidates) } : read;
@@ -7250,7 +7250,7 @@ export { resolveConfiguredModelRuns as resolveDoctorModelRuns } from "./model-ob
  * subject also carries `allowance`, the trigger's `run.maxSubscriptionUsd` in micro-dollars or null, for the mixed-pool
  * line, which names it.
  */
-export function modelSubjects({ runs = [], deployment, envList = null, modelRoles = {}, projects = [], fallbacks = false }) {
+export function modelSubjects({ runs = [], deployment, envList = null, modelRoles = {}, modelPools = {}, projects = [], fallbacks = false }) {
 	const listOf = (list) => (Array.isArray(list) ? list.map(splitModelEntry).filter((ref) => ref !== null).map((ref) => ({ provider: ref.provider, id: ref.model })) : []);
 	const capOf = (triggerValue) => {
 		try {
@@ -7264,7 +7264,7 @@ export function modelSubjects({ runs = [], deployment, envList = null, modelRole
 	// Issue #1008: the trigger's list-price allowance for subscription calls, the worker's own reading (`effectiveJobOf`).
 	const allowanceOf = (value) => effectiveAllowanceMicros(value);
 	const subjects = [{ label: "the deployment default", main: { provider: deployment.provider, id: deployment.model }, list: listOf(envList), cap: capOf(undefined), secretNames: [], secretFileNames: [], decisionJob: false, decisionModel: null, named: false, deployment: true }];
-	for (const run of resolveDoctorModelRuns({ runs, deployment, envList, modelRoles, projects }).runs) {
+	for (const run of resolveDoctorModelRuns({ runs, deployment, envList, modelRoles, modelPools, projects }).runs) {
 		if (run.modelSelection) {
 			// Authorization was checked separately by resolveDoctorModelRuns. Each possible execution is a
 			// singleton: unrelated allowed providers need no forwarded credential and cannot widen its cost bound.
@@ -7305,7 +7305,7 @@ export function modelSubjects({ runs = [], deployment, envList = null, modelRole
  * `modelSubjects` resolves them), for the overlay's output-cap line to leave to `costCapFitChecks` (issue #507). Empty
  * when the settings cannot be read.
  */
-export function cappedModelNames(env, { runs, deployment, modelRoles = {}, projects = [] }) {
+export function cappedModelNames(env, { runs, deployment, modelRoles = {}, modelPools = {}, projects = [] }) {
 	let envList = null;
 	try {
 		envList = allowedModelsFrom(env);
@@ -7313,7 +7313,7 @@ export function cappedModelNames(env, { runs, deployment, modelRoles = {}, proje
 		// A malformed PI_ALLOWED_MODELS is its own line.
 	}
 	const names = new Set();
-	for (const s of modelSubjects({ runs, deployment, envList, modelRoles, projects })) {
+	for (const s of modelSubjects({ runs, deployment, envList, modelRoles, modelPools, projects })) {
 		if (s.cap === null || s.cap === undefined) continue;
 		for (const ref of [s.main, ...s.list]) names.add(`${ref.provider}/${ref.id}`);
 	}
@@ -8189,7 +8189,7 @@ async function boundedLookup(host) {
 }
 
 function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTables = {}) {
-	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], reviewed: [], mergeFloor: [], mainAutomations: [], mainEntries: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
+	const none = { sizeRows: { entries: [], rows: [] }, privateRuns: [], lockedTriggers: [], councilUncapped: [], mergeGrants: [], reviewed: [], mergeFloor: [], mainAutomations: [], mainEntries: [], changeGates: [], watchSources: {}, watchRules: 0, healthRules: [], dispatchers: {}, modelRoles: {}, modelPools: {}, secretBundles: {}, requiring: 0, waiting: 0, labelled: 0, listing: 0, waitProfiles: [], waitAfters: [], optingOut: 0, resuming: 0, recovering: 0, replicating: 0, instructing: 0, commands: 0, localEvents: [], secreting: 0, keyHolders: [], onceArmed: 0, onceSpent: 0, switchedOff: [], offEvents: [], quotaReserves: 0, secretProfiles: [], localSecretFolders: [], secretNames: [], envSecretNames: [], fileSecretRuns: [], folders: [], images: [], imageRoutes: [], namedBackends: [], machineAsks: [], skillsDirs: [], forges: [], repositories: [], flows: [], excludedNames: [], costCaps: [], limitedRuns: [], modelRuns: [], residents: {}, triggersVersionNeed: 1, jobDataVersionNeed: 1, parseError: null, parseNewer: false, path: null };
 	try {
 		// Unset falls back to ./triggers.json in cwd, MIRRORING the receiver's own default
 		// (receiver/src/config.mjs) -- the two must read the same file, or doctor preflights a deployment
@@ -8201,7 +8201,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 		if (!statSync(path).isFile()) return { ...none, parseError: `triggers file is not a regular file: ${path}`, path };
 		const text = readFileSync(path, "utf8");
 		// The document parser, so the file's `secretBundles` (issue #704) is judged by the loaders' one rule too.
-		const { triggers, secretBundles, modelRoles, watchSources, answerRules, zeroTouch, residents, dispatchers, mergeFloor = [] } = parseTriggersDocument(text, path, versionTables.triggers);
+		const { triggers, secretBundles, modelRoles, modelPools, watchSources, answerRules, zeroTouch, residents, dispatchers, mergeFloor = [] } = parseTriggersDocument(text, path, versionTables.triggers);
 		// Issue #1013: each answer rule and the zeroTouch block that declares its models' provider keys, for the secret lines:
 		// its label, its main and role model (the zeroTouch block's main model is the deployment default, the grouping job's,
 		// so null here), the names, and the profile the worker resolves them through.
@@ -8250,6 +8250,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			dispatchers: dispatchers ?? {},
 			secretBundles,
 			modelRoles,
+			modelPools,
 			// One that is off (issue #1359) is armed and waits for no close: it is counted on the line for what is off.
 			onceArmed: rawEntries.filter((t) => t?.on?.once === true && t.on.disarmed === undefined && t.off !== true).length,
 			onceSpent: rawEntries.filter((t) => t?.on?.disarmed !== undefined).length,
@@ -8296,7 +8297,7 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 			// Issue #1114: the same without run.secretFiles' names, whose variable holds a path and never the secret: the names
 			// a job's env takes a credential under, for the argv line (`argvCredentialChecks`).
 			envSecretNames: [...new Set([...triggers.flatMap((t) => Object.keys(t.run.secrets ?? {})), ...keyHolders.flatMap((h) => h.secretNames)])].sort(),
-			fileSecretRuns: triggers.map((t, index) => ({ label: automationLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles, pool: poolProvidersOf(t.run) })).filter((run) => run.secretFiles !== undefined),
+			fileSecretRuns: triggers.map((t, index) => ({ label: automationLabel(t, index), provider: t.run.provider, secretsProfile: t.run.secretsProfile, secretFiles: t.run.secretFiles, pool: poolProvidersOf(t.run, modelPools) })).filter((run) => run.secretFiles !== undefined),
 			// Issue #242: every local run.folder, CANONICALIZED the way the scoped-limits matcher
 			// canonicalizes a job's folder (one derivation -- canonicalScope, never re-spelled here), so
 			// the unreferenced-scope advisory compares like with like across spelling variants.
@@ -8400,6 +8401,8 @@ function readTriggerFacts(env, fileExists, cwd, declaredWorkerName, versionTable
 				models: Array.isArray(t.run.models) ? t.run.models : undefined,
 				fallbackModels: Array.isArray(t.run.fallbackModels) ? t.run.fallbackModels : undefined,
 				...(t.run.modelSelection ? { modelSelection: t.run.modelSelection } : {}),
+				// Issue #1683: a review with a shared pool of its own is a run more (`runsOnPools`).
+				...(reviewOfEntry(t)?.pool !== undefined ? { review: reviewOfEntry(t) } : {}),
 				// Issue #999: an auxiliary model's provider keeps its variables other than its API key reserved in run.secrets.
 				...(Array.isArray(t.run.auxiliaryModels) ? { auxiliaryModels: t.run.auxiliaryModels } : {}),
 				maxCostUsd: t.run.maxCostUsd ?? undefined,

@@ -82,7 +82,7 @@ export function validateModelRef(run, at, path) {
 	const configError = (message) => Object.assign(new Error(message), { piDispatchConfig: true });
 	const out = {};
 	if (run?.modelSelection !== undefined) {
-		const problem = modelSelectionProblem(run.modelSelection);
+		const problem = authoredSelectionProblem(run.modelSelection);
 		if (problem !== null) throw configError(`${at}: run.modelSelection ${problem}: ${path}`);
 		for (const key of ["provider", "model", "fallbackModels"]) {
 			if (Object.hasOwn(run, key) && run[key] !== undefined) throw configError(`${at}: run.modelSelection cannot be combined with run.${key}: ${path}`);
@@ -143,7 +143,8 @@ export function validateModelRef(run, at, path) {
 		}
 		out.fallbackModels = [...run.fallbackModels];
 	}
-	if (out.modelSelection && out.models !== undefined) {
+	// A shared pool (issue #1683) allows its own models, so a list beside its name holds nothing back.
+	if (out.modelSelection?.candidates !== undefined && out.models !== undefined) {
 		for (const entry of out.modelSelection.candidates) {
 			const ref = splitModelEntry(entry);
 			if (!modelOnList(out.models, ref.provider, ref.model)) throw configError(`${at}: run.models does not list a run.modelSelection candidate: ${path}`);
@@ -288,12 +289,35 @@ export function modelSelectionProblem(value) {
 	return null;
 }
 
+/** What a shared pool may be called (issue #1683): the rule of a role's name (model-roles.mjs `MODEL_ROLE_RE`). */
+export const MODEL_POOL_NAME_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+
+/** The shared pool a `modelSelection` names (issue #1683), or null for one that holds its models itself, and for none. */
+export function namedPoolOf(selection) {
+	return selection !== null && typeof selection === "object" && !Array.isArray(selection) && Object.hasOwn(selection, "pool") && typeof selection.pool === "string" ? selection.pool : null;
+}
+
 /**
- * A fresh copy of a pool `modelSelectionProblem` accepts, `weights` kept when present (issue #996). Every place that
+ * `modelSelectionProblem` for what a person writes and a queue carries (issue #1683): a pool with its models, or the name of a shared
+ * one, `{ strategy, pool }`, never both. Only the file says whether a pool of that name exists, and the start of a job asks it
+ * (model-pools.mjs), so a name nobody has does not break the file, as a role nobody declared does not.
+ */
+export function authoredSelectionProblem(value) {
+	if (value === null || typeof value !== "object" || Array.isArray(value) || !Object.hasOwn(value, "pool")) return modelSelectionProblem(value);
+	if (Object.hasOwn(value, "candidates") || Object.hasOwn(value, "weights")) return "names a pool beside candidates or weights: a shared pool brings its own, so leave them out, or leave pool out";
+	if (Object.keys(value).some((key) => key !== "strategy" && key !== "pool")) return "has an unknown field (beside pool only strategy is supported)";
+	if (value.strategy !== "random") return 'strategy must be "random"';
+	if (typeof value.pool !== "string" || !MODEL_POOL_NAME_RE.test(value.pool)) return "pool must be the name of a shared pool in modelPools: a lowercase letter, then letters, digits, dash and underscore, at most 32 characters";
+	return null;
+}
+
+/**
+ * A fresh copy of a pool `authoredSelectionProblem` accepts, `weights` kept when present (issue #996), or of a shared one's name. Every place that
  * rebuilds a pool copies it through here: one that spelled out strategy and candidates alone would drop the weights
  * silently, and the job would draw at equal shares while the file says otherwise.
  */
 export function copyModelSelection(value) {
+	if (namedPoolOf(value) !== null) return { strategy: "random", pool: value.pool };
 	return { strategy: "random", candidates: [...value.candidates], ...(value.weights !== undefined ? { weights: { ...value.weights } } : {}) };
 }
 
