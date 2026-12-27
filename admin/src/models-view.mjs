@@ -19,6 +19,7 @@ import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { modelProposalOf } from "@edgehero/pi-dispatch/model-proposal-protocol";
 import { CANNOT_RUN_STATES, keyReadOf, paidResultOf, poolCheckLine, poolRowDigest, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
+import { limitRefusal } from "@edgehero/pi-dispatch/canary-instructions";
 import { apiKeyVariable, declaredKeyName } from "@edgehero/pi-dispatch/provider-key";
 import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
@@ -94,7 +95,8 @@ function canariesOf(records, roles, deployment, now, sourceRecords = []) {
   const groups = new Map();
   for (const record of records) {
     const canary = record.canary;
-    if (!canary || !runId(record.jobId) || !runId(canary.sourceJobId) || !roleValid(canary.role) || !splitModelEntry(canary.candidate) || typeof record.flow !== "string" || !SKILL_NAME_RE.test(record.flow) || atOf(record) < now - MODELS_LIMITS.days * DAY || atOf(record) > now) continue;
+    // A replay a full limit refused was never tried (issue #1650): counted, it would read as a run the candidate did not complete.
+    if (!canary || limitRefusal(record) || !runId(record.jobId) || !runId(canary.sourceJobId) || !roleValid(canary.role) || !splitModelEntry(canary.candidate) || typeof record.flow !== "string" || !SKILL_NAME_RE.test(record.flow) || atOf(record) < now - MODELS_LIMITS.days * DAY || atOf(record) > now) continue;
     const tuple = [canary.role, canary.candidate, record.flow];
     const key = JSON.stringify(tuple);
     if (!groups.has(key)) groups.set(key, { id: sha(tuple).slice(0, 16), role: canary.role, candidate: canary.candidate, flow: record.flow, rows: [] });

@@ -109,7 +109,7 @@ export function hostReasonWords(reason, { host = "the machine", version = null, 
     "canary-busy": `Another canary holds the deployment's lease now, so a second would wait for nothing. Run this one once it has finished. Nothing was asked.`,
     "canary-window": `A pause window is on for a run ${host} would replay. A canary holds every start of the fleet, so it does not wait for the window to end: run it again after that. Settings, Pause windows says when. Nothing was asked.`,
     "canary-room": `${host} has no room for a replay: it runs at the size the run's own job would have, beside always-on automations and paused questions. Lower that size, or free the machine first. Nothing was asked.`,
-    "canary-scope": `The queue no longer holds the job of a run ${host} would replay, so its repository, and the limits it falls under, are not known. Run the flow again first. Nothing was asked.`,
+    "canary-scope": `The queue no longer holds the job of any run ${host} kept of this flow, so which repository and which limits they fall under is not known. Run the flow again, then try this within a day. Nothing was asked.`,
     "setup-busy": `${host}'s deployment is busy with an upgrade or a setup step, so nothing was started beside it. Try again when it has finished.`,
     // The PR 11 lab: the lock's holder is gone, which no request removes (a backup's own run aside: its worker does).
     // PR 10's own safety refusals, as a restore's check meets them.
@@ -438,7 +438,7 @@ function canaryLines(host, plan, now) {
   const last = plan.last;
   return [
     `Run a canary of ${plan.model} for ${plan.role} on ${host}`,
-    `${host}'s worker replays the ${plural(runs, "newest completed run")} of flow ${plan.flow} under role ${plan.role} it kept${plan.sources < plan.count ? ` (it kept ${plan.sources}, fewer than the ${plan.count} asked)` : ""}, each in a fresh workspace with ${plan.model} in that role, one at a time. The role map is not changed.`,
+    `${host}'s worker replays the ${plural(runs, "newest completed run")} of flow ${plan.flow} under role ${plan.role} it kept${plan.sources < plan.count ? ` (it can replay ${plan.sources}, fewer than the ${plan.count} asked)` : ""}, each in a fresh workspace with ${plan.model} in that role, one at a time. The role map is not changed.`,
     `Each replay holds 1 job slot and at most ${usd(plan.shareMicros)}; together at most ${usd(plan.capMicros)}, the cap. It counts in the limits of the run's own repository, project and models, and a full one ends the canary.`,
     `While it runs it holds every start on the whole fleet (the deployment's canary lease), and it refuses to start while any job runs. It stops at ${plural(plan.boundMin, "minute")} if it has not finished, as each replay stops at 30.`,
     "If its worker stops or restarts, the canary stops its replay's container and gives the lease back before the worker goes.",

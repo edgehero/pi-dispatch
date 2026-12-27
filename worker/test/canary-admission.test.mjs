@@ -6,6 +6,7 @@ import { CanaryRefusal, canaryDaemonFacts, limitWords, makeCanaryAdmission } fro
 import { ALLOC_PLAN_KEY } from "../src/allocation.mjs";
 import { hostBudgetSettings } from "../src/host-budget.mjs";
 import { jobSizeDefaults } from "../src/job-size.mjs";
+import { parseLiveJobs } from "../src/live-jobs.mjs";
 import { scopeDollarKeyPrefix, scopeKeyPrefix } from "../src/scoped-limits.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -15,6 +16,8 @@ const REPO = { kind: "github", repo: "acme/web", flow: "deep-dive", trigger: { m
 const SHOP = { id: "shop", name: "Shop", members: ["github:acme/web"] };
 const run = { jobId: "one" };
 
+/** A row's jobs as `readLiveHosts` hands them over: written with `w: 1`, read back as `w: true`. A row the reader drops would prove nothing. */
+const listedJobs = (jobs) => { const got = parseLiveJobs(JSON.stringify(jobs)); assert.deepEqual([got.jobs?.length, got.dropped], [jobs.length, 0]); return got.jobs; };
 /** One machine and its files. `row` is the worker's own registry row, null where it does not run. */
 function world({ limits = null, projects = null, windows = null, triggers = [], env = {}, job = REPO, row = null, rows = null, plan = 0, residents = null, facts = null, resting = 0, now = NOON, envelope = null } = {}) {
 	const dir = tempDir("canary-admission-");
@@ -30,7 +33,7 @@ function world({ limits = null, projects = null, windows = null, triggers = [], 
 		config, env, residents, now: () => state.now, resting: async () => resting, readFacts: async () => facts,
 		redis: { async exists(key) { assert.equal(key, ALLOC_PLAN_KEY); return plan; } },
 		jobOf: async (id) => { assert.equal(id, "one"); return job; },
-		readHosts: async (_redis, { prune }) => { assert.equal(prune, false); const own = listed[Math.min(state.reads, listed.length - 1)]; state.reads += 1; return own?.unreachable || own?.unreadHosts ? { hosts: [], ...own } : { hosts: [{ name: "other", budgetMemMiB: "1", budgetCpuCenti: "1" }, ...(own ? [{ name: "here", ...own }] : [])] }; },
+		readHosts: async (_redis, { prune }) => { assert.equal(prune, false); const own = listed[Math.min(state.reads, listed.length - 1)]; state.reads += 1; return own?.unreachable || own?.unreadHosts ? { hosts: [], ...own } : { hosts: [{ name: "other", budgetMemMiB: "1", budgetCpuCenti: "1" }, ...(own ? [{ name: "here", ...own, ...(own.jobs ? { jobs: listedJobs(own.jobs) } : {}) }] : [])] }; },
 		sleep: async (ms) => { state.slept += ms; },
 	});
 	return { admissionOf, state, dir, config, file };
@@ -70,6 +73,12 @@ test("a run whose job is gone is refused where a limit or a window may be its ow
 		const got = await world({ job, limits: [{ scope: "model:openai/a", dayUsd: "1" }] }).admissionOf(run);
 		assert.deepEqual([got.project, got.ledgers(["openai/a"]).modelDollars.length], [null, 1]);
 	}
+	// Its record still says which project it was, where that project still stands, and the size its trigger gave it.
+	const size = { memMiB: 1024, cpuCenti: 50, source: "trigger" };
+	const recorded = (over, how) => world({ job: null, projects: [SHOP] }).admissionOf({ ...run, project: "shop", size, ...over }, how);
+	const plain = { memMiB: 4096, cpuCenti: 200, source: "default" };
+	assert.deepEqual([(await recorded()).project, (await recorded()).size], ["shop", size]);
+	assert.deepEqual([(await recorded({ project: "gone" })).project, (await recorded({ size: { ...size, source: "project" } })).size, (await recorded({ size: { ...size, memMiB: "x" } })).size, (await recorded({}, { grouping: true })).size], [null, plain, plain, plain]);
 });
 
 test("a pause window refuses from its first minute to its last, and says until when", async () => {
@@ -110,7 +119,7 @@ test("the machine's room: exactly enough runs, one MiB or one hundredth of a CPU
 
 test("paused sandboxes hold their memory, a job that just ended is waited out for a beat, and a preview counts only what stays", async () => {
 	const row = (over) => ({ budgetMemMiB: "8192", budgetCpuCenti: "400", ...over });
-	const paused = (m) => ({ id: "p", m, c: 0, at: 1, w: 1 });
+	const paused = (m) => ({ id: "p", m, at: 1, w: 1 });
 	await world({ row: row({ jobs: [paused(4096)], usedMemMiB: "4096", usedCpuCenti: "0" }) }).admissionOf(run);
 	const full = world({ row: row({ jobs: [paused(4097)], usedMemMiB: "4097" }) });
 	await refused(full.admissionOf(run), "room", /paused sandboxes/);
@@ -125,7 +134,7 @@ test("paused sandboxes hold their memory, a job that just ended is waited out fo
 	const preview = world({ row: row({ jobs: [running, paused(4097)] }) });
 	await refused(preview.admissionOf(run, { alone: false }), "room");
 	assert.equal(preview.state.slept, 0);
-	await refused(world({ row: row({ jobs: [{ id: "o", m: 4097, c: 0, at: 1, o: 1 }] }) }).admissionOf(run, { alone: false }), "room");
+	await refused(world({ row: row({ jobs: [{ id: "o", m: 4097, at: 1, o: 1 }] }) }).admissionOf(run, { alone: false }), "room");
 });
 
 test("without its worker a machine is judged by what Docker says, less its always-on automations; a registry that does not answer refuses", async () => {
@@ -160,7 +169,7 @@ test("every way a canary refuses at its limits is one a Models page has words fo
 	const { CANARY_ENDING_REASONS } = await import("../src/setup-contract.mjs");
 	const messageOf = async (options) => { try { await world(options).admissionOf(run); } catch (e) { return e.message; } return assert.fail("not refused"); };
 	const windows = [{ scope: "*", from: "10:00", to: "23:00", tz: "UTC" }];
-	const cases = [["window", { windows }], ["scope", { job: null, windows }], ["envelope", { plan: 1 }], ["limits", { limits: "{" }], ["room", { row: { budgetMemMiB: "1", budgetCpuCenti: "off" } }], ["room", { row: { budgetMemMiB: "4096", budgetCpuCenti: "off", jobs: [{ id: "p", m: 1, c: 0, at: 1, w: 1 }] } }], ["room", { row: { unreachable: "x" } }], ["room", { resting: 1 }]];
+	const cases = [["window", { windows }], ["scope", { job: null, windows }], ["envelope", { plan: 1 }], ["limits", { limits: "{" }], ["room", { row: { budgetMemMiB: "1", budgetCpuCenti: "off" } }], ["room", { row: { budgetMemMiB: "4096", budgetCpuCenti: "off", jobs: [{ id: "p", m: 1, at: 1, w: 1 }] } }], ["room", { row: { unreachable: "x" } }], ["room", { resting: 1 }]];
 	for (const [reason, options] of cases) {
 		const said = canaryEnding({ code: 1, stderr: `error: ${await messageOf(options)}; no run was tried\n` });
 		assert.deepEqual(said, { state: "refused", reason: { envelope: "venue", scope: "source" }[reason] ?? reason });

@@ -8,6 +8,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { canaryOptions, selectCanarySources, executeCanary, canaryText } from "../src/canary.mjs";
 import { CANARY_ENV_KEYS, runCanary } from "../src/canary-cli.mjs";
 import { createCanaryRuntime, canaryProxyPolicy, copyCanaryObjects, CANARY_PROXY_IMAGE } from "../src/canary-runtime.mjs";
+import { CanaryRefusal } from "../src/canary-admission.mjs";
 import { builtinChatModels } from "../src/model-catalog.mjs";
 import { recordedCanary, buildRecord } from "../src/run-history.mjs";
 import { acquireCanaryLease, canaryQueueNames, readBusy, CANARY_LOCK_KEY } from "../src/canary-lock.mjs";
@@ -77,7 +78,7 @@ test("a source sandbox a newer pi-dispatch kept refuses before any of its fields
 		assert.deepEqual(runtime.records.map((r) => r.jobId), ["one"], "the newer record is not read");
 		const before = dockerCalls.length;
 		await assert.rejects(executeCanary({ ...options, model: candidate }, { ...runtime, now, id: () => "canary-one" }), /kept by a newer pi-dispatch; run the canary with that release/);
-		assert.equal(dockerCalls.length, before, "refused before Docker");
+		assert.deepEqual(dockerCalls.slice(before).filter((args) => args[0] !== "info"), [], "refused before Docker, but for a read of what the machine has");
 	} finally { await runtime.close(); }
 });
 
@@ -329,6 +330,9 @@ async function signalledRuntime({ onContainer = null, onInspect = null, alter = 
 test("issue #1567: a canary starts beside jobs that only wait in a paused sandbox, and beside none that works or that began to go on as it took its lease", async () => {
 	const { runtime } = await signalledRuntime({ active: () => ["paused", "asleep"] });
 	await runtime.close();
+	// Issue #1650: with no worker here to say what those hold, a machine with a budget has no room it can be sure of.
+	const unsure = await signalledRuntime({ active: () => ["paused"], env: { PI_HOST_MEMORY_BUDGET: "64g" } });
+	try { await assert.rejects(unsure.runtime.inspectSource(original("one")), /cannot tell what the paused sandboxes hold/); } finally { await unsure.runtime.close(); }
 	for (const active of [() => ["paused", "waking"], (look) => (look === 1 ? ["paused"] : ["waking"])]) await assert.rejects(signalledRuntime({ active }), /canary refused while jobs are active/);
 });
 
@@ -399,4 +403,15 @@ test("what a canary says of its base's instructions is which of the two it is: m
 	// Nothing altered comes this far any more, so the words are held where they are said.
 	const source = readFileSync(new URL("../src/canary-runtime.mjs", import.meta.url), "utf8");
 	assert.match(source, /materialized\.reason === REPOSITORY_ALTERED \? "canary base repository does not hold what its commit says" : "canary base instructions exceed the materializer limits"/);
+});
+
+test("issue #1650: a run whose job is gone makes room for the next, one that cannot be replayed for another reason refuses them all, and with none left the refusal is said", async () => {
+	const records = ["a", "b", "c", "d"].map((id, i) => original(id, { endedAt: new Date(instant - 1000 * (i + 1)).toISOString() }));
+	const tried = [];
+	const go = (why) => executeCanary({ ...options, count: 2 }, { records, now, inspectSource: async (r) => { if (why[r.jobId]) throw new CanaryRefusal(why[r.jobId], `no ${r.jobId}`); return { of: r.jobId }; }, execute: async ({ source, original: o }) => { assert.equal(source.of, o.jobId, "each replay its own source"); tried.push(o.jobId); return { outcome: "completed", tokens: { cost: 0 } }; } });
+	const report = await go({ a: "scope", c: "scope" });
+	assert.deepEqual([report.rows.map((r) => r.sourceJobId), report.allocatedMicros], [["b", "d"], 1_000_000]);
+	await assert.rejects(go({ a: "scope", b: "window" }), /no b/);
+	await assert.rejects(go({ a: "scope", b: "scope", c: "scope", d: "scope" }), /no d/);
+	assert.deepEqual(tried, ["b", "d"]);
 });

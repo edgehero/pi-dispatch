@@ -10,6 +10,7 @@ import { readManifest, sandboxExpiry, sandboxManifestNewer } from "./sandbox-sto
 import { builtinChatModels, builtinModel, isBuiltinModel } from "./model-catalog.mjs";
 import { resolveProviderCredentialAndSource } from "./env-allowlist.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { optionalUsdMicros } from "./money.mjs";
 import { makeImagePreflight } from "./image-preflight.mjs";
 import { makeRunContainer } from "./run-container.mjs";
 import { makeLogSink, makeRecordWriter, buildRecord, recordReadable } from "./run-history.mjs";
@@ -183,8 +184,12 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		catch { fail("canary cannot validate the subscription connection policy; fix the reviewed file before retrying"); }
 		if (!trying && signedIn.has(splitModelEntry(options.model)?.provider)) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
 	}
-	const settings = resolveSettings(config, readOverlay(config.settingsFile));
-	if (settings.invalid) fail("canary settings overlay is invalid; run doctor");
+	const settingsNow = () => {
+		const got = resolveSettings(config, readOverlay(config.settingsFile));
+		if (got.invalid) throw new CanaryRefusal("limits", "canary cannot read this deployment's settings; run doctor");
+		return got;
+	};
+	const settings = settingsNow();
 	if (config.backends.length !== 1 || config.defaultBackend !== "local") fail("canary currently requires the local Docker venue");
 	if (!process.getuid?.() || !process.getgid?.()) fail("canary requires a non-root local account");
 	if (config.envelopeFile) fail("canary cannot run where a budget is split over projects; use a deployment without an envelope");
@@ -316,7 +321,9 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 			await resting();
 		}
 		// Issue #1650: what the original's own job would meet at its pickup, asked before the first replay is paid and again before each.
-		const admissionOf = makeCanaryAdmission({ config, env, redis, jobOf: retainedJob, residents: document.residents ?? null, now, resting, readFacts: () => canaryDaemonFacts(execCommand), sleep: async (ms) => { await new Promise((resolve) => setTimeout(resolve, ms)); stoppedHere(); }, ...admissionOptions });
+		const admitted = makeCanaryAdmission({ config, env, redis, jobOf: retainedJob, residents: document.residents ?? null, now, resting, readFacts: () => canaryDaemonFacts(execCommand), sleep: async (ms) => { await new Promise((resolve) => setTimeout(resolve, ms)); stoppedHere(); }, ...admissionOptions });
+		/** The same with the deployment's own limits, which a person may change on Settings while an experiment runs. */
+		const admissionOf = async (record, how) => ({ ...await admitted(record, how), settings: settingsNow() });
 		const unpaused = async () => {
 			if (interrupted) fail("canary experiment was stopped; no further replay was started");
 			if (leaseLost || !await lease.renew()) { loseLease(); fail("canary lost its admission lease; the experiment was stopped"); }
@@ -373,7 +380,7 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		/** What `runJob` is given for one container of the experiment: the deployment's limits, and a run that a signal, the clock or a pause ends. */
 		const admission = ({ route, proxy, jobId, prepared, terms, models, log, onEnd = () => {} }) => {
 			const runContainer = containerFactory({ image: config.jobImage, hostEnv: route.providerEnv, allowGlobalExtensions: false, packagePaths: [], egress: true, egressProxy: proxy, onOutput: () => {}, openJobLog: sink });
-			return { redis, caps: { day: settings.dailyCap, week: settings.weeklyCap, month: settings.monthlyCap }, softHoldPct: settings.softHoldPct, tokenCap: settings.dailyTokenCap, dollarCaps: dollarWindowCaps(settings), ...terms.ledgers(models), jobSize: terms.size, ...(terms.cpuBudgetCenti === undefined ? {} : { cpuBudgetCenti: terms.cpuBudgetCenti }), ...(log ? { log } : {}), now: new Date(now()), imagePreflight: async () => checked, checkProviderCredential: () => ({ ok: true }), prepareWorkspace: async () => prepared, runContainer: async (args) => {
+			return { redis, caps: { day: terms.settings.dailyCap, week: terms.settings.weeklyCap, month: terms.settings.monthlyCap }, softHoldPct: terms.settings.softHoldPct, tokenCap: terms.settings.dailyTokenCap, dollarCaps: dollarWindowCaps(terms.settings), ...terms.ledgers(models), jobSize: terms.size, ...(terms.cpuBudgetCenti === undefined ? {} : { cpuBudgetCenti: terms.cpuBudgetCenti }), ...(log ? { log } : {}), now: new Date(now()), imagePreflight: async () => checked, checkProviderCredential: () => ({ ok: true }), prepareWorkspace: async () => prepared, runContainer: async (args) => {
 				const controller = new AbortController();
 				const stop = () => { interrupted = true; if (!controller.signal.aborted) { controller.abort(); void run(["stop", "-t", "5", jobId]).catch(() => {}); } };
 				// A signal that came before this replay's container starts stops it before it runs (`onStopSignal`).
@@ -428,19 +435,19 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 			records, trial, deploymentCapUsd: settings.maxCostUsd, close,
 			inspectSource: async (record) => {
 				stoppedHere();
+				// First, since a run whose job is gone is passed over, whatever else is gone of it.
+				await admissionOf(record);
 				const source = sourceFor(record, config, now, trial);
 				const terms = termsOf(record);
 				for (const entry of [...Object.values({ ...source.roles, ...(terms.role === null ? {} : { [terms.role]: terms.ref }) }), terms.ref]) {
 					const ref = splitModelEntry(entry);
 					if (ref.provider !== route.provider || !isBuiltinModel(ref.provider, ref.model, { chatOnly: true }) || new URL(builtinModel(ref.provider, ref.model).baseUrl).hostname !== PROVIDER_HOSTS[route.provider]) fail("canary source roles need endpoints outside the isolated provider policy; use a single first-party provider");
 				}
-				const ready = await prepareSource(source, terms);
-				await admissionOf(record);
-				return ready;
+				return prepareSource(source, terms);
 			},
 			execute: async ({ source, original, jobId, maxCostMicros }) => {
-				let admitted;
-				try { admitted = await admissionOf(original); } catch (e) { if (e instanceof CanaryRefusal) return { stopped: e.message }; throw e; }
+				let room;
+				try { room = await admissionOf(original); } catch (e) { if (e instanceof CanaryRefusal) return { stopped: e.message }; throw e; }
 				await unpaused();
 				const proxy = await createProxy(route);
 				const { jobDir, workspace } = source.prepared;
@@ -450,13 +457,13 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 				const lineage = trying ? { sourceJobId: original.jobId, instructions: trial.digest, triggerIndex: options.index, ...(options.group === null ? {} : { group: options.group }) } : { sourceJobId: original.jobId, role: options.role, candidate: options.model };
 				// A trial's replay may ask, as its source could. It is a local job whose question nothing publishes and no pause is offered to,
 				// so asking ends it (issue #1567), and its question file is read here alone.
-				const job = { kind: "local", folder: workspace, flow: terms.flow, provider, model, ...(terms.role === null ? {} : { modelRole: terms.role }), ...(Object.keys(modelRoles).length === 0 ? {} : { modelRoles }), models: [...new Set([terms.ref, ...Object.values(modelRoles)])], maxCostMicros, maxTurns: settings.maxTurns, maxTokens: settings.maxTokens, packages: false, ...(asks ? { awaitInput: true } : {}), canary: lineage };
+				const job = { kind: "local", folder: workspace, flow: terms.flow, provider, model, ...(terms.role === null ? {} : { modelRole: terms.role }), ...(Object.keys(modelRoles).length === 0 ? {} : { modelRoles }), models: [...new Set([terms.ref, ...Object.values(modelRoles)])], maxCostMicros: Math.min(maxCostMicros, optionalUsdMicros(room.settings.maxCostUsd, "maxCostUsd") ?? maxCostMicros), maxTurns: room.settings.maxTurns, maxTokens: room.settings.maxTokens, packages: false, ...(asks ? { awaitInput: true } : {}), canary: lineage };
 				const startedAt = new Date(now()).toISOString();
-				const write = () => writer(buildRecord({ job: { id: jobId, data: job }, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: "local", project: admitted.project, size: admitted.size }));
+				const write = () => writer(buildRecord({ job: { id: jobId, data: job }, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: "local", project: room.project, size: room.size }));
 				const limit = limitWords();
 				let result, error, ended = null, endedAt = null;
 				try {
-					result = await runJobFn(job, admission({ route, proxy, jobId, prepared: { jobDir, workspace, sha: source.baseSha }, terms: admitted, models: job.models, log: limit.log, onEnd: (it) => { ended = it; } }));
+					result = await runJobFn(job, admission({ route, proxy, jobId, prepared: { jobDir, workspace, sha: source.baseSha }, terms: room, models: job.models, log: limit.log, onEnd: (it) => { ended = it; } }));
 					if (result) result = { ...result, ...(terms.role === null ? {} : { modelRole: terms.role }), ...(result.mainCredential ? { mainCredential: { source: route.credentialSource } } : {}) };
 					// A full limit refuses every replay after this one too, so it ends the experiment (issue #1650).
 					if (limitRefusal(result)) return { ...result, stopped: `canary stopped at a limit: ${limit.words() ?? `a limit of this deployment (${result.reason}) has no room`}` };

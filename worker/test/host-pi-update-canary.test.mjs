@@ -177,7 +177,7 @@ test("makeCanaryRuns: the survey refuses what the canary would refuse first, say
 	const state = { records: [source("a", 1000), source("b", 2000)], busy: false, cap: null };
 	const spawner = spawnerFake();
 	const logs = [];
-	const runs = makeCanaryRuns({ spawner, cliPath: "/opt/pd/worker/src/cli.mjs", config, env: {}, uid: 501, records: () => state.records, busy: async () => state.busy, deploymentCapUsd: () => state.cap, now: () => instant, log: (e, d) => logs.push([e, d]) });
+	const runs = makeCanaryRuns({ spawner, cliPath: "/opt/pd/worker/src/cli.mjs", config, env: {}, uid: 501, records: () => state.records, busy: async () => state.busy, admissionOf: async () => {}, deploymentCapUsd: () => state.cap, now: () => instant, log: (e, d) => logs.push([e, d]) });
 	assert.deepEqual(await runs.survey(input), { capMicros: 1_500_000, sources: 2, shareMicros: 750_000 }, "two kept runs of three asked: the cap split in two");
 	state.cap = "0.5";
 	assert.equal((await runs.survey(input)).shareMicros, 500_000, "never past the deployment's per-job cap");
@@ -193,11 +193,21 @@ test("makeCanaryRuns: the survey refuses what the canary would refuse first, say
 	const beside = (answer) => makeCanaryRuns({ spawner, cliPath: "/x", config, env: {}, uid: 501, now: () => instant, records: () => [source("a", 1000), source("b", 2000)], admissionOf: async (record, how) => { judged.push([record.jobId, how]); if (record.jobId === "b") return answer(); } });
 	assert.equal((await beside(() => {}).survey(input)).sources, 2);
 	assert.deepEqual(judged, [["a", { alone: false }], ["b", { alone: false }]]);
-	for (const [reason, refusal] of [["window", "canary-window"], ["room", "canary-room"], ["scope", "canary-scope"], ["envelope", "canary-venue"]]) assert.deepEqual(await beside(() => { throw new CanaryRefusal(reason, "x"); }).survey(input), { refusal });
+	for (const [reason, refusal] of [["window", "canary-window"], ["room", "canary-room"], ["envelope", "canary-venue"]]) assert.deepEqual(await beside(() => { throw new CanaryRefusal(reason, "x"); }).survey(input), { refusal });
 	for (const error of [new CanaryRefusal("limits", "x"), new Error("valkey down")]) await assert.rejects(beside(() => { throw error; }).survey(input), "what could not be judged is not fine");
-	const elsewhere = makeCanaryRuns({ spawner, cliPath: "/x", config: { ...config, backends: ["podman"], defaultBackend: "podman" }, uid: 501, records: () => state.records });
+	// A run whose job is gone makes room for the next one, a bounded number of times, and is named only where none is left.
+	const asked = [];
+	const many = (gone, n = 300) => makeCanaryRuns({ spawner, cliPath: "/x", config, env: {}, uid: 501, now: () => instant, records: () => Array.from({ length: n }, (_, i) => source(`r${i}`, 1000 + i)), admissionOf: async ({ jobId }) => { asked.push(jobId); if (gone(Number(jobId.slice(1)))) throw new CanaryRefusal("scope", "x"); } });
+	assert.deepEqual(await many((i) => i === 1 || i === 2).survey(input), { capMicros: 1_500_000, sources: 3, shareMicros: 500_000 });
+	assert.deepEqual(asked.splice(0), ["r0", "r1", "r2", "r3", "r4"]);
+	assert.deepEqual(await many((i) => i > 0, 9).survey(input), { capMicros: 1_500_000, sources: 1, shareMicros: 1_500_000 }, "a flow on a folder, whose older runs are gone");
+	asked.length = 0;
+	assert.deepEqual(await many(() => true).survey(input), { refusal: "canary-scope" });
+	assert.equal(asked.length, 103);
+	assert.throws(() => makeCanaryRuns({ spawner, cliPath: "/x", config }), /needs admissionOf/);
+	const elsewhere = makeCanaryRuns({ spawner, cliPath: "/x", config: { ...config, backends: ["podman"], defaultBackend: "podman" }, uid: 501, admissionOf: async () => {}, records: () => state.records });
 	assert.deepEqual(await elsewhere.survey(input), { refusal: "canary-venue" });
-	await assert.rejects(makeCanaryRuns({ spawner, cliPath: "/x", config, uid: 501, now: () => instant, records: () => [source("a", 1000)], busy: async () => { throw new Error("valkey down"); } }).survey(input), "a lease that cannot be read is not free: the plan says unavailable");
+	await assert.rejects(makeCanaryRuns({ spawner, cliPath: "/x", config, uid: 501, admissionOf: async () => {}, now: () => instant, records: () => [source("a", 1000)], busy: async () => { throw new Error("valkey down"); } }).survey(input), "a lease that cannot be read is not free: the plan says unavailable");
 	assert.equal(runs.start(input), true);
 	const run = spawner.runs[0];
 	assert.deepEqual(run.argv, ["/opt/pd/worker/src/cli.mjs", "canary", "--role", "editor", "--model", input.model, "--flow", "edit", "--count", "3", "--cap-usd", "1.5", "--json"]);

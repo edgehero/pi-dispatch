@@ -118,7 +118,7 @@ const CLASSIFIER = builtinClassifierRefs().map((r) => (typeof r === "string" ? r
 const chat = (provider, host) => builtinChatModels(provider).find((m) => new URL(m.baseUrl).hostname === host).id;
 
 /** One deployment with a trigger, its retained runs and a kept group, and a stand-in Docker: `ends(jobId, args)` says how each container ended. */
-async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null, jobOf = (_id, job) => job, files = {}, brought = {}, inRepo = true }) {
+async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null, jobOf = (_id, job) => job, files = {}, brought = {}, inRepo = true, dockerInfo = null, residents = null }) {
 	const root = tempDir("canary-instructions-"), logs = join(root, "logs"), jobs = join(root, "jobs");
 	mkdirSync(logs);
 	// Operator files by their setting, and a kept run's copy of the skills its automation brought, by the run's id.
@@ -138,7 +138,7 @@ async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, mo
 		brought[id]?.(join(retained, "trigger-skills"));
 		writeFileSync(join(logs, `${id}.json`), JSON.stringify({ jobId: id, kind: "github", flow: "edit", triggerIndex: 0, provider: "anthropic", model, outcome: "completed", ...(reason ? { reason } : {}), endedAt: new Date(NOW - 1000 * (i + 1)).toISOString(), tokens: { cost: 0.5 }, ...record }));
 	}
-	const triggers = { version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "edit", resume: true, awaitInput: true, instructions: "Now.", ...over } }], ...(zeroTouch === null ? {} : { zeroTouch }) };
+	const triggers = { version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "edit", resume: true, awaitInput: true, instructions: "Now.", ...over } }], ...(zeroTouch === null ? {} : { zeroTouch }), ...(residents === null ? {} : { residents }) };
 	writeFileSync(join(root, "triggers.json"), JSON.stringify(triggers));
 	const counters = new Map(), docker = [], containers = [];
 	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (script === SETTLE_SCRIPT) { return counters.has(key) ? [0, await this.incrby(key, token)] : [1, 0]; } if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
@@ -150,7 +150,7 @@ async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, mo
 		env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_DAILY_COST_USD: "50", PI_MAX_COST_USD: "5", GITHUB_TOKEN: "never-pass", PI_AUTH_FROM_PI: "0", ANTHROPIC_API_KEY: "key-a", OPENAI_API_KEY: "key-o", ...paths, ...env },
 		options, now, redisFactory: () => redis, queueFactory: () => ({ async getJob(id) { const data = jobOf(id, { kind: "github", flow: "edit", repo: "acme/web", trigger: { matched: { index: 0, type: "label", label: "pi" } } }); return data === null ? undefined : { data }; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), groupStoreFactory: () => store,
 		imagePreflightFactory: () => async (job) => { asked.push(job); return { ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid", "awaitInput", "questions", "questionGrouping", ...capabilities] }; },
-		execCommand: async (file, args, opts) => { if (file !== "docker") return realExec(file, args, opts); docker.push(args); return { stdout: "", stderr: "" }; },
+		execCommand: async (file, args, opts) => { if (file !== "docker") return realExec(file, args, opts); docker.push(args); return { stdout: args[0] === "info" && dockerInfo ? JSON.stringify(dockerInfo) : "", stderr: "" }; },
 		containerFactory: (made) => async (args) => {
 			const box = { made, job: args.job, prepared: args.prepared, args, prompt: readFileSync(join(args.prepared.jobDir, "prompt.md"), "utf8") };
 			containers.push(box);
@@ -392,5 +392,44 @@ test("a replay has the skills its automation brought, as its run had them; a flo
 		const bad = await trialWorld({ inRepo: false, runs: [{ id: "one" }], brought: { one: brought }, ends: () => assert.fail("nothing runs") });
 		await assert.rejects(bad.go(), words);
 		assert.equal(bad.containers.length, 0);
+	}
+});
+
+test("what the runtime hands the admission and the container: a repository's dollars, a model's limit on the comparison, Docker's facts and always-on automations", async () => {
+	// $1 a replay, as above, and the first costs $0.10.
+	for (const [dayUsd, tried] of [["1.1", 2], ["1.099999", 1]]) {
+		const w = await trialWorld({ files: { PI_SCOPED_LIMITS_FILE: limitsOf({ scope: "acme/web", dayUsd }) }, ends: () => null });
+		assert.deepEqual([(await w.go()).rows.length, w.containers.length], [tried, tried], dayUsd);
+	}
+	// The comparison holds $1 of its own model, which no replay uses: with less it does not run, and the replay stands.
+	for (const [dayUsd, asked, containers] of [["1", "same", 2], ["0.999999", "unknown", 1]]) {
+		const w = await trialWorld({ runs: [{ id: "two", reason: "awaiting-input" }], files: { PI_SCOPED_LIMITS_FILE: limitsOf({ scope: `model:${CLASSIFIER}`, dayUsd }) }, ends: (_id, what) => (what === "group" ? slot("g0") : "Which command runs the export tests?") });
+		assert.deepEqual([(await w.go()).rows.map((r) => r.candidate.asked), w.containers.length], [[asked], containers], dayUsd);
+	}
+	// 4 GiB for a replay, 1 kept for the machine and 1 for the automation that is always on here; the one on another machine takes nothing.
+	const resident = (worker, command) => ({ purpose: "p", image: `x@sha256:${"a".repeat(64)}`, command, folder: `/srv/${worker}`, worker, venue: "local", memory: "1g", cpus: "0.5" });
+	const machine = (memMiB) => trialWorld({ runs: [{ id: "one" }], env: { PI_WORKER_NAME: "here", PI_HOST_RESERVE_MEMORY: "1g" }, residents: { chat: resident("here", "/chat"), other: resident("there", "/other") }, dockerInfo: { ServerVersion: "28.0.4", OperatingSystem: "Linux", MemTotal: memMiB * 1024 ** 2, NCPU: 8 }, ends: () => null });
+	const enough = await machine(6144);
+	assert.equal((await enough.go()).rows.length, 1);
+	assert.equal(enough.containers[0].args.cpuBudgetCenti, 650, "8 CPUs, less 1 for the machine and half of one for the automation");
+	const short = await machine(6143);
+	await assert.rejects(short.go(), /no room on this machine: a replay takes .*always-on automations leave/);
+	assert.equal(short.containers.length, 0);
+});
+
+test("the deployment's own limits are read again before each replay, and a settings file that stopped reading ends the trial", async () => {
+	for (const [text, words] of [[JSON.stringify({ version: 1, dailyCap: 1 }), /the deployment's day limit of 1 run is full/], ["{", /cannot read this deployment's settings/]]) {
+		let w = null;
+		w = await trialWorld({ ends: () => { writeFileSync(join(w.root, "settings.json"), text); return null; } });
+		const report = await w.go();
+		assert.match(report.stopped, words);
+		assert.deepEqual([report.rows.length, report.notTried, w.containers.length], [1, ["two"], 1]);
+	}
+	// A cap per job that was lowered meanwhile holds for the next replay, and one that was raised gives it no more than its share.
+	for (const [maxCostUsd, second] of [["0.25", 250_000], ["5", 1_000_000]]) {
+		let w = null;
+		w = await trialWorld({ ends: () => { writeFileSync(join(w.root, "settings.json"), JSON.stringify({ version: 1, maxCostUsd })); return null; } });
+		await w.go();
+		assert.deepEqual(w.containers.map((c) => c.job.maxCostMicros), [1_000_000, second]);
 	}
 });

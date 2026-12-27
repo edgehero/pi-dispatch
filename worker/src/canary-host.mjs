@@ -7,8 +7,8 @@
  * declared endpoints: `canary-venue`), the candidate (a pinned first-party chat model: `canary-model`),
  * the retained runs this host kept that it would replay (`canary-no-sources`), whether another canary holds the
  * deployment lease now (`canary-busy`), and for each of those runs what `canary-admission.mjs` judges (issue #1650): a
- * pause window that is on (`canary-window`), a replay this machine has no room for (`canary-room`) and a run whose
- * repository is not known any more (`canary-scope`). What is left (the job image's capabilities, the provider key, a full
+ * pause window that is on (`canary-window`), a replay this machine has no room for (`canary-room`) and no run
+ * left whose repository is still known (`canary-scope`; one that is not known makes room for the next). What is left (the job image's capabilities, the provider key, a full
  * limit, a queue that is paused or running jobs) the canary judges itself, and its ending says which.
  *
  * THE CHILD is the worker's own CLI (`process.execPath cli.mjs canary ... --json`), started by the spawner every child of
@@ -19,7 +19,7 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { canaryModelOk, canaryOptions, selectCanarySources } from "./canary.mjs";
+import { admittedSources, canaryModelOk, canaryOptions, selectCanarySources } from "./canary.mjs";
 import { canaryVenueOk } from "./canary-instructions.mjs";
 import { CanaryRefusal } from "./canary-admission.mjs";
 import { canaryArgs, canaryBoundMs, canaryEnding } from "./host-operations.mjs";
@@ -74,7 +74,9 @@ function within(promise, ms) {
  * `busy()` reads the deployment lease (`readBusy`), `deploymentCapUsd()` the per-job cap the settings give now, and
  * `admissionOf(record, { alone: false })` is `makeCanaryAdmission`'s, throwing a `CanaryRefusal`.
  */
-export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, busy = async () => false, deploymentCapUsd = () => null, admissionOf = async () => {}, records = null, now = Date.now, log = () => {}, uid = process.getuid?.() } = {}) {
+export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, busy = async () => false, deploymentCapUsd = () => null, admissionOf, records = null, now = Date.now, log = () => {}, uid = process.getuid?.() } = {}) {
+	// No default: one that lets everything pass would promise a canary the command then refuses.
+	if (typeof admissionOf !== "function") throw new TypeError("a canary's plan needs admissionOf");
 	let last = null;
 	const read = records ?? (() => recentRecords(config.logsDir, { now: Number(now()) }));
 	return {
@@ -89,12 +91,12 @@ export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, bu
 			}
 			if (!canaryVenueOk({ config, env, uid })) return { refusal: "canary-venue" };
 			if (!canaryModelOk(options.model)) return { refusal: "canary-model" };
-			const sources = selectCanarySources(read(), options, { now: Number(now()) });
-			const found = sources.length;
-			if (found === 0) return { refusal: "canary-no-sources" };
+			const records = read(), at = Number(now());
+			if (selectCanarySources(records, options, { now: at }).length === 0) return { refusal: "canary-no-sources" };
 			if (await within(busy(), BUSY_TIMEOUT_MS)) return { refusal: "canary-busy" };
+			let found;
 			try {
-				await within((async () => { for (const source of sources) await admissionOf(source, { alone: false }); })(), ADMISSION_TIMEOUT_MS);
+				found = (await within(admittedSources(records, options, { now: at, judge: (source) => admissionOf(source, { alone: false }) }), ADMISSION_TIMEOUT_MS)).length;
 			} catch (error) {
 				if (error instanceof CanaryRefusal && Object.hasOwn(REFUSAL_OF, error.reason)) return { refusal: REFUSAL_OF[error.reason] };
 				throw error;

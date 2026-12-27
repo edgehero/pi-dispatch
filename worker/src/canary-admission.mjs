@@ -34,6 +34,8 @@ export class CanaryRefusal extends Error {
 }
 const refuse = (reason, message) => { throw new CanaryRefusal(reason, message); };
 
+/** The size a record says its trigger set: the one part of a size that is lost with the job. */
+const ownSize = (size) => size?.source === "trigger" && [size.memMiB, size.cpuCenti].every((n) => Number.isSafeInteger(n) && n > 0);
 const minuteOf = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 const sizeText = ({ memMiB, cpuCenti }) => `${formatMemory(memMiB)} of memory and ${formatCpus(cpuCenti)} CPUs`;
 
@@ -58,7 +60,7 @@ export function makeCanaryAdmission({ config, env, redis, jobOf, residents = nul
 		if (got.unreachable !== undefined || got.unreadHosts?.includes(config.workerName)) refuse("room", "canary cannot read what this machine has room for; check Valkey and run it again");
 		const row = got.hosts.find((h) => h.name === config.workerName);
 		if (row) {
-			const entries = (row.jobs ?? []).map((job) => ({ id: job.id, project: job.p ?? null, memMiB: job.m ?? 0, cpuCenti: job.c ?? 0, paused: job.w === 1, orphan: job.o === 1 }));
+			const entries = (row.jobs ?? []).map((job) => ({ id: job.id, project: job.p ?? null, memMiB: job.m ?? 0, cpuCenti: job.c ?? 0, paused: job.w === true, orphan: job.o === true }));
 			// Beside running jobs, a preview counts what stays: the canary itself asks once nothing runs.
 			if (!alone) return { budget: publishedBudget(row), ledger: entries.filter((e) => e.paused || e.orphan), live: false };
 			// What the row counts and does not list is counted too, as nobody's.
@@ -102,13 +104,14 @@ export function makeCanaryAdmission({ config, env, redis, jobOf, residents = nul
 		const scope = source === null ? null : memberScopeOf(source);
 		const known = typeof scope === "string" && scope !== "";
 		if (!known && (windows.length > 0 || limits.some((row) => !isModelScope(row.scope)))) refuse("scope", "canary cannot tell which repository or folder a kept run belongs to, so not which limits it falls under; let the automation run again first");
-		const project = known ? projectOf(source, projects) : null;
+		// With the job gone and nothing that could be its own set, its record still says where it belonged, and what size its trigger gave it.
+		const project = known ? projectOf(source, projects) : projects.some((p) => p.id === record.project) ? record.project : null;
 		const at = now();
 		const held = known ? pauseHoldOf(windows, source, at) : null;
 		const everywhere = grouping ? pauseHoldOfEverything(windows, at) : held;
 		if (pauseHolds(everywhere, at)) refuse("window", `canary refused while a pause window is on, until ${minuteOf(everywhere.until)}; a canary holds every start of the fleet, so it does not wait`);
 		const trigger = grouping || data === null ? {} : await triggerSizeOf(data);
-		const size = resolveJobSize({ project, limits, env, trigger });
+		const size = data === null && !grouping && ownSize(record.size) ? record.size : resolveJobSize({ project, limits, env, trigger });
 		const budget = await roomFor({ size, project, limits, alone });
 		const judged = grouping || !known ? { kind: "local" } : source;
 		return {
