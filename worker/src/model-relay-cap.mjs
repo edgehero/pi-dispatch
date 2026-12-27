@@ -10,6 +10,7 @@
  */
 
 import { imageAllowance } from "./picture-tokens.mjs";
+import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 import { longContextApplies, longContextCost, relayModel } from "./model-relay-usage.mjs";
 
 /** What a provider adds around a request, in tokens: more than any number Anthropic documents, and no more than the meter counts. */
@@ -27,6 +28,16 @@ const KNOWN = Object.freeze({
 });
 /** The tools a job runs itself. Any other is the provider's: it calls its model again, or another one, as often as it likes. */
 const OWN_TOOL = /^(?:function|custom|bash_\d+|text_editor_\d+|computer_\d+|memory_\d+)$/;
+/**
+ * The parts of a conversation, and of its settings, that hold what they say. Any other kind may be read as far more than its bytes: an answer kept
+ * at the provider, a file of a few KB with a hundred pages, a film. So it counts as the most the model can read.
+ */
+const HOLDS = new Set([
+	"text", "thinking", "redacted_thinking", "tool_result", "document", "content", "tool_addition", "tool_removal", "tool_definition", "tool_reference",
+	"message", "input_text", "output_text", "refusal", "reasoning", "summary_text", "reasoning_text", "reasoning.text", "reasoning.summary", "reasoning.encrypted", "function_call", "function_call_output",
+	"custom_tool_call", "custom_tool_call_output", "additional_tools", "configuration_update", "tool_search_call", "tool_search_output", "function", "custom", "grammar",
+	"ephemeral", "adaptive", "enabled", "disabled", "create", "continue", "json_schema", "json_object", "auto", "any", "none", "tool",
+]);
 /** What the providers charge no more for than the list price. A dearer one has its own rule below, and any other word has no bound. */
 const PLAIN_TIERS = Object.freeze(["auto", "default", "standard", "standard_only", "flex"]);
 const DEAR_TIERS = Object.freeze(["priority", "fast"]);
@@ -46,6 +57,8 @@ function looksIn(body, usage) {
 	if (!absent(body.service_tier) && !PLAIN_TIERS.includes(body.service_tier) && !DEAR_TIERS.includes(body.service_tier)) found.known = false;
 	// A fallback may be given settings of its own, a faster answer among them.
 	if (Array.isArray(body.fallbacks) && body.fallbacks.some((row) => Object.keys(row ?? {}).some((key) => key !== "model"))) found.known = false;
+	// An item of a Responses request that names no kind and nobody who said it is one the provider keeps, by its id.
+	if (usage === "responses" && Array.isArray(body.input) && body.input.some((item) => absent(item?.type) && absent(item?.role))) found.elsewhere = true;
 	const left = [body];
 	while (left.length > 0) {
 		const value = left.pop();
@@ -56,10 +69,11 @@ function looksIn(body, usage) {
 		if (value.cache_control?.ttl === "1h") found.hour = true;
 		// A picture by its address counts by the most a picture can be (`imageAllowance`), and what a tool was called with is only its words.
 		if (["image", "image_url", "input_image", "tool_use"].includes(value.type)) continue;
-		if (typeof value.file_id === "string" || typeof value.file_url === "string" || (value.source !== null && typeof value.source === "object" && ["url", "file"].includes(value.source.type))) found.elsewhere = true;
+		if (["file_id", "file_url"].some((key) => !absent(value[key]))) found.elsewhere = true;
+		if (typeof value.type === "string" && !HOLDS.has(value.type) && !OWN_TOOL.test(value.type)) found.elsewhere = true;
 		// Tools stand at the top, and in what a conversation adds later.
 		if (Array.isArray(value.tools) && value.tools.some((tool) => tool === null || typeof tool !== "object" || !(tool.type === undefined || OWN_TOOL.test(String(tool.type))) || tool.model !== undefined)) found.known = false;
-		for (const [key, item] of Object.entries(value)) if (item !== null && typeof item === "object" && key !== "input_schema" && key !== "parameters") left.push(item);
+		for (const [key, item] of Object.entries(value)) if (item !== null && typeof item === "object" && !["input_schema", "parameters", "schema"].includes(key)) left.push(item);
 	}
 	return found;
 }
@@ -84,6 +98,16 @@ export function modelsAsked(body) {
 /** A name that is not a model but picks one, at whatever that one costs. The catalog lists it at nothing, as it does a free model. */
 const picks = (provider, id, table) => provider === "openrouter" && !String(id).endsWith(":free") && id !== "openrouter/free" && [table, ...(table.tiers ?? [])].every((row) => RATES.every((key) => row[key] === 0));
 
+/** The dearest of each price among a provider's models: no model of its catalog costs more. */
+const DEAREST = new Map();
+function dearestAt(provider) {
+	if (!DEAREST.has(provider)) {
+		const rows = (getBuiltinModels(provider) ?? []).flatMap((model) => [model.cost, ...(model.cost?.tiers ?? [])]);
+		DEAREST.set(provider, Object.fromEntries(RATES.map((key) => [key, rows.reduce((most, row) => (rate(row?.[key]) ? Math.max(most, row[key]) : most), 0)])));
+	}
+	return DEAREST.get(provider);
+}
+
 /** Whether a request asks for thinking at all. */
 const thinks = (body) => (body.reasoning !== null && typeof body.reasoning === "object" && body.reasoning.enabled !== false && body.reasoning.effort !== "none") || (body.reasoning_effort !== undefined && body.reasoning_effort !== null && body.reasoning_effort !== "none");
 
@@ -103,17 +127,26 @@ function outputTokens({ provider, usage, body, most }) {
 /**
  * `{ micros, output }`: the most this call can cost in whole micro-dollars, and the tokens it can answer with. `micros` is Infinity where
  * nothing bounds it, as for pictures a model makes, and 0 for a model that costs nothing. `alone` is a call whose price only its answer
- * tells, since OpenRouter picks the model: it takes all the room that is left, so no other is under way beside it. `cost` is the grant's price for the model.
- * `largest` is what the job's largest answered call read and wrote: a request that goes on where another ended holds only what is new.
+ * tells, since OpenRouter picks the model: it takes all the room that is left, so no other is under way beside it, and `as(id)` is the most it
+ * can have cost once its answer named the model, or on any model for null. `cost` is the grant's price for the model.
+ * `replyTokens(id)` is what an answer of this job read and wrote: a request that goes on from one holds only what is new. One the relay never saw
+ * may be another job's, as long as the model can read.
  */
-export function relayCallBound({ provider, usage, model, body, bytes, cost = null, largest = 0 }) {
+export function relayCallBound({ provider, usage, model, body, bytes, cost = null, replyTokens = () => undefined }) {
 	const listed = relayModel(provider, model, usage);
 	const others = [...(Array.isArray(body.models) ? body.models : []), ...(Array.isArray(body.fallbacks) ? body.fallbacks.map((row) => row?.model) : [])].filter((id) => id !== model);
 	const tables = [cost ?? listed?.cost, ...others.map((id) => relayModel(provider, id, usage)?.cost)];
 	if (tables.some((table) => !table || ![table, ...(table.tiers ?? [])].every((row) => RATES.every((key) => rate(row[key]))) || (table.imageOutput !== undefined && !rate(table.imageOutput)))) return NONE;
 	const { known, elsewhere, hour } = looksIn(body, usage);
 	if (!known) return NONE;
-	if ([...(cost === null ? [model] : []), ...others].some((id) => picks(provider, id, relayModel(provider, id, usage).cost))) return { micros: 0, output: 0, alone: true };
+	if ([...(cost === null ? [model] : []), ...others].some((id) => picks(provider, id, relayModel(provider, id, usage).cost))) {
+		const as = (id) => {
+			const known = id !== null && relayModel(provider, id, usage) !== null && !picks(provider, id, relayModel(provider, id, usage).cost);
+			const { provider: _where, models: _others, ...asked } = body;
+			return relayCallBound({ provider, usage, model: known ? id : model, body: asked, bytes, replyTokens, ...(known ? {} : { cost: dearestAt(provider) }) }).micros;
+		};
+		return { micros: 0, output: 0, alone: true, as };
+	}
 	const every = tables.flatMap((table) => [table, ...(table.tiers ?? [])].flatMap((row) => RATES.map((key) => row[key])).concat(table.imageOutput ?? 0));
 	if (every.every((value) => value === 0)) return { micros: 0, output: 0 };
 	if (usage === "images") return NONE;
@@ -121,7 +154,7 @@ export function relayCallBound({ provider, usage, model, body, bytes, cost = nul
 	const api = listed?.api ?? API_OF[usage];
 	const window = positive(cost?.contextWindow) ? cost.contextWindow : (listed?.contextWindow ?? Infinity);
 	let input = bytes + imageAllowance({ ...(listed ?? {}), id: model, api }, body) + RELAY_OVERHEAD_TOKENS;
-	if (body.thread?.type === "continue" || typeof body.previous_response_id === "string") input += largest > 0 ? largest : window;
+	for (const id of [body.thread?.type === "continue" ? (body.thread.previous_message_id ?? "") : null, body.previous_response_id ?? null]) if (id !== null) input += replyTokens(id) ?? window;
 	if (elsewhere) input = Math.max(input, window);
 	if (!Number.isFinite(input)) return NONE;
 
@@ -147,11 +180,13 @@ export function relayCallBound({ provider, usage, model, body, bytes, cost = nul
  * What a call that ended counts against the cap, in micro-dollars. `price(found)` is what the counts cost (`relayCostMicros`). A call
  * that nobody answered costs nothing. One whose answer did not say what it used, or has no price, keeps its bound. One cut off costs
  * what it had read by then and all it could still write, since a provider bills what it goes on to write. A model that OpenRouter
- * picked has no price but the one its answer names.
+ * picked costs what its answer says it billed. Where it broke off before that, it costs the most it can have on the model that answered
+ * (`named`), and never more than the room it took.
  */
-export function relayCharge({ bound, found, answered, cut, price }) {
-	if (found === null) return answered ? bound.micros : 0;
-	if (bound.alone && !(found.reported?.cost >= 0)) return bound.micros;
+export function relayCharge({ bound, found, answered, cut, price, named = null }) {
+	const whole = () => (bound.alone ? Math.min(bound.micros, bound.as(named)) : bound.micros);
+	if (found === null) return answered ? whole() : 0;
+	if (bound.alone && !(found.reported?.cost >= 0)) return whole();
 	const cost = price(found);
 	if (cost === null || !cut) return cost ?? bound.micros;
 	return Math.max(cost, price({ ...found, iterations: null, usage: { ...found.usage, output: Math.max(found.usage.output, bound.output) } }) ?? bound.micros);

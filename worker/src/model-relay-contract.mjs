@@ -140,11 +140,14 @@ export function parseRelayGrant(text) {
 	return grant;
 }
 
-/** One job's counts before its first call. `failed`: calls the provider refused or never answered, which bill nothing. `unread`: calls whose answer did not say what they used. `unpriced`: calls on a model with no known price. `cut`: calls that ended before their answer did, whose use is what was said by then. `outside`: calls that pi did not make (`RELAY_CALL_HEADER`), with what they cost. `chargedMicros`: what counts against the cap, a call under way at the most it can cost (enforce mode). `largest`: the tokens the largest answered call read and wrote. */
+/** One job's counts before its first call. `failed`: calls the provider refused or never answered, which bill nothing. `unread`: calls whose answer did not say what they used. `unpriced`: calls on a model with no known price. `cut`: calls that ended before their answer did, whose use is what was said by then. `outside`: calls that pi did not make (`RELAY_CALL_HEADER`), with what they cost. `chargedMicros`: what counts against the cap, a call under way at the most it can cost (enforce mode). `replies`: the tokens each of its newest answers read and wrote, by the hash of its id (`RELAY_REPLIES_KEPT`). */
 export function emptyRelayCounts(id) {
-	return { version: MODEL_RELAY_VERSION, id, calls: 0, failed: 0, open: 0, unread: 0, unpriced: 0, cut: 0, outside: 0, outsideMicros: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicros: 0, chargedMicros: 0, largest: 0, refused: {} };
+	return { version: MODEL_RELAY_VERSION, id, calls: 0, failed: 0, open: 0, unread: 0, unpriced: 0, cut: 0, outside: 0, outsideMicros: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costMicros: 0, chargedMicros: 0, replies: {}, refused: {} };
 }
-const COUNT_KEYS = Object.freeze(["calls", "failed", "open", "unread", "unpriced", "cut", "outside", "outsideMicros", "input", "output", "cacheRead", "cacheWrite", "costMicros", "chargedMicros", "largest"]);
+const COUNT_KEYS = Object.freeze(["calls", "failed", "open", "unread", "unpriced", "cut", "outside", "outsideMicros", "input", "output", "cacheRead", "cacheWrite", "costMicros", "chargedMicros"]);
+/** How many of its newest answers a job can go on from at the size the relay saw; one before those counts as the most its model reads. */
+export const RELAY_REPLIES_KEPT = 128;
+const REPLY_KEY_RE = /^[0-9a-f]{24}$/;
 
 /** A counts file's contents rebuilt from its known keys, or null. The worker reads what another process wrote, so nothing else passes. */
 export function parseRelayCounts(text) {
@@ -154,9 +157,12 @@ export function parseRelayCounts(text) {
 	} catch {
 		return null;
 	}
-	if (!plain(value) || value.version !== MODEL_RELAY_VERSION || typeof value.id !== "string" || !RELAY_ID_RE.test(value.id) || !COUNT_KEYS.every((key) => count(value[key])) || !plain(value.refused)) return null;
+	if (!plain(value) || value.version !== MODEL_RELAY_VERSION || typeof value.id !== "string" || !RELAY_ID_RE.test(value.id) || !COUNT_KEYS.every((key) => count(value[key])) || !plain(value.refused) || !plain(value.replies)) return null;
+	const replies = Object.entries(value.replies);
+	if (replies.length > RELAY_REPLIES_KEPT || !replies.every(([key, size]) => REPLY_KEY_RE.test(key) && count(size))) return null;
 	const out = emptyRelayCounts(value.id);
 	for (const key of COUNT_KEYS) out[key] = value[key];
+	out.replies = Object.fromEntries(replies);
 	for (const word of Object.keys(RELAY_REFUSALS)) if (count(value.refused[word]) && value.refused[word] > 0) out.refused[word] = value.refused[word];
 	return out;
 }

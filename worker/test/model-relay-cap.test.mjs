@@ -45,12 +45,21 @@ test("no call pi makes on a model of the pinned catalog is bounded above the met
 	const short = { systemPrompt: "Work.", messages: [user("hi")], tools };
 	const long = { systemPrompt: "Work.", messages: [user("word ".repeat(60_000))], tools };
 	const photo = { systemPrompt: "Look.", messages: [user([{ type: "text", text: "what" }, { type: "image", mimeType: "image/png", data: png(1600, 1200, 600_000) }])], tools };
+	// A conversation that is under way: thoughts, a tool's call and answer with a picture, and tools that came later.
+	const under = (model) => ({ systemPrompt: "Work.", tools, messages: [
+		user("look"),
+		{ role: "assistant", api: model.api, provider: model.provider, model: model.id, stopReason: "toolUse", timestamp: 0, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			content: [{ type: "thinking", thinking: "hm", thinkingSignature: model.api === "openai-responses" ? JSON.stringify({ type: "reasoning", id: "rs_1", summary: [{ type: "summary_text", text: "hm" }], encrypted_content: "abc" }) : "sig" }, { type: "text", text: "I read it" }, { type: "toolCall", id: "call_1|fc_1", name: "read", arguments: { path: "a", type: "item_reference" } }] },
+		{ role: "toolResult", toolCallId: "call_1|fc_1", toolName: "read", isError: false, timestamp: 0, content: [{ type: "text", text: "word" }, ...(model.input?.includes("image") ? [{ type: "image", mimeType: "image/png", data: png(40, 30, 200) }] : [])] },
+		user([{ type: "text", text: "and now" }]),
+	] });
 	let seen = 0;
 	const near = [];
 	for (const provider of Object.keys(RELAY_PROVIDERS)) {
 		for (const model of getBuiltinModels(provider)) {
 			const cases = [[short, {}], [short, { maxTokens: 500 }], [short, { reasoning: "high" }], [short, { reasoning: "low", maxTokens: 900 }], [long, { maxTokens: 500, cacheRetention: "long", sessionId: "s1" }]];
 			if (model.input?.includes("image")) cases.push([photo, { maxTokens: 500 }]);
+			cases.push([under(model), { maxTokens: 500, reasoning: "low", sessionId: `s-${model.id}` }]);
 			for (const [context, options] of cases) {
 				const sent = await piSends(model, context, options);
 				const meter = callCostBound("streamSimple", model, context, options, {}, sent.final);
@@ -111,9 +120,21 @@ test("what a request reads that is not in it counts as the most the model can re
 		{ thread: { type: "continue", previous_message_id: "msg_1" } },
 	]) assert.ok(at(body) >= full, JSON.stringify(body));
 	assert.ok(at({ tools: [{ name: "read", input_schema: {} }, { type: "bash_20250124", name: "bash" }] }) < full / 10, "a tool the job runs itself is only its words");
-	// pi goes on in a thread the provider holds: the relay saw how large the last answer's was.
-	const went = at({ thread: { type: "continue", previous_message_id: "msg_1" } }, { largest: 50_000 });
-	assert.equal(went, Math.ceil((100 + 1_024 + 50_000) * listed.cost.cacheWrite + listed.cost.output));
+	// pi goes on in a thread the provider holds: the relay saw how large that answer's was. Of any other it knows nothing.
+	const replyTokens = (id) => (id === "msg_1" ? 50_000 : undefined);
+	assert.equal(at({ thread: { type: "continue", previous_message_id: "msg_1" } }, { replyTokens }), Math.ceil((100 + 1_024 + 50_000) * listed.cost.cacheWrite + listed.cost.output));
+	for (const thread of [{ type: "continue", previous_message_id: "msg_2" }, { type: "continue" }]) assert.ok(at({ thread }, { replyTokens }) >= full, JSON.stringify(thread));
+	const content = (part) => ({ messages: [{ role: "user", content: [part] }] });
+	assert.ok(at(content({ type: "document", source: { type: "base64", media_type: "application/pdf", data: "JVBERg==" } })) >= full, "a few KB of PDF can be a hundred pages");
+	assert.ok(at(content({ type: "a_kind_of_next_year", ref: "r" })) >= full);
+	assert.ok(at(content({ type: "document", source: { type: "text", media_type: "text/plain", data: "words" } })) < full / 10, "a document of plain words is its words");
+	const gpt = getBuiltinModel("openai", "gpt-5.5");
+	const responses = (body) => relayCallBound({ provider: "openai", usage: "responses", model: "gpt-5.5", body: { model: "gpt-5.5", max_output_tokens: 16, ...body }, bytes: 100, replyTokens: (id) => (id === "resp_1" ? 40 : undefined) }).micros;
+	const most = Math.floor(gpt.contextWindow * gpt.cost.input);
+	for (const body of [{ input: [{ type: "item_reference", id: "msg_1" }] }, { input: [{ id: "msg_1" }] }, { input: [{ role: "user", content: [{ type: "input_file", filename: "a.pdf", file_data: "data:application/pdf;base64,JVBERg==" }] }] }, { previous_response_id: "resp_2", input: "go on" }]) assert.ok(responses(body) >= most, JSON.stringify(body));
+	assert.ok(responses({ previous_response_id: "resp_1", input: [{ role: "user", content: "go on" }] }) < most / 10);
+	const chat = relayCallBound({ provider: "openrouter", usage: "completions", model: "openai/gpt-5.5", body: { model: "openai/gpt-5.5", max_tokens: 1, messages: [{ role: "user", content: [{ type: "video_url", video_url: { url: "https://example.com/a.mp4" } }] }] }, bytes: 100 }).micros;
+	assert.ok(chat >= Math.floor(getBuiltinModel("openrouter", "openai/gpt-5.5").contextWindow * getBuiltinModel("openrouter", "openai/gpt-5.5").cost.input), "a film by its address");
 });
 
 test("pictures a model makes have no bound, and a classifier only where its words are free", () => {
@@ -172,7 +193,17 @@ test("at OpenRouter a free model costs nothing, and a name that picks a model ha
 	assert.equal(at("openai/gpt-5.5", { body: { models: ["openrouter/auto"] } }).alone, true);
 	const priced = at("openrouter/auto", { cost: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } });
 	assert.ok(priced.alone === undefined && priced.micros > 0, "with a price of the operator's own it is a model like another");
-	const bound = { micros: 700, output: 0, alone: true };
-	const charge = (reported) => relayCharge({ bound, found: { usage: { output: 1 }, reported }, answered: true, cut: false, price: () => 0 });
-	assert.deepEqual([charge(null), charge({ cost: 0 })], [700, 0], "an answer without its cost keeps the room it took");
+	const bound = { micros: 5_000_000, output: 0, alone: true, as: at("openrouter/auto").as };
+	const charge = (reported, more = {}) => relayCharge({ bound, found: { usage: { output: 1 }, reported }, answered: true, cut: false, price: () => 0, ...more });
+	assert.equal(charge({ cost: 0 }), 0);
+	// One that broke off before its cost: the most it can have been on the model that answered, never all that is left of the cap.
+	const small = getBuiltinModel("openrouter", "openai/gpt-5.5");
+	const as = charge(null, { found: null, named: "openai/gpt-5.5", cut: true });
+	assert.equal(as, at("openai/gpt-5.5").micros);
+	assert.ok(as > 10 * small.cost.output && as < 50_000, String(as));
+	const dearest = charge(null, { found: null, cut: true });
+	for (const model of getBuiltinModels("openrouter")) assert.ok(!(at(model.id).micros > dearest), `${model.id} costs more than the dearest`);
+	assert.ok(dearest < 5_000_000);
+	for (const named of ["openrouter/auto", "nobody/knows"]) assert.equal(charge(null, { named }), dearest, named);
+	assert.equal(relayCharge({ bound: { ...bound, micros: 7 }, found: null, answered: true, cut: true, price: () => 0 }), 7, "and never more than the room it took");
 });

@@ -54,7 +54,7 @@ function decisionsUsage(usage) {
 
 /**
  * `createRelayReader(kind, { stream })` -> `{ push(chunk), end() }` over an answer's bytes. `end()` gives
- * `{ usage, reported, tier, model, whole }` or null where the answer did not say: cut off, not in a form this route has, or past the
+ * `{ usage, reported, tier, model, whole, id }` or null where the answer did not say: cut off, not in a form this route has, or past the
  * bound. `whole` says that the answer reached its own end.
  */
 export function createRelayReader(kind, { stream }) {
@@ -63,9 +63,15 @@ export function createRelayReader(kind, { stream }) {
 	let lost = false;
 	let found = null;
 	let whole = false;
+	let named = null;
+	let id = null;
+	let looked = 0;
 	const take = (body) => {
 		const event = object(body);
 		if (event === null) return;
+		const about = object(event.message) ?? object(event.response) ?? event;
+		if (typeof about.model === "string") named ??= about.model;
+		if (typeof about.id === "string" && (about !== event || !stream)) id ??= about.id;
 		if (!stream || event.type === "message_stop" || event.type === "response.completed" || event.type === "response.incomplete") whole = true;
 		const holder = kind === "anthropic" ? (event.type === "message_start" ? object(event.message) : event) : kind === "responses" ? (object(event.response) ?? event) : event;
 		const usage = object(holder?.usage);
@@ -93,11 +99,21 @@ export function createRelayReader(kind, { stream }) {
 			held = held.slice(at + 1);
 			// A line without the word cannot say what was used, and is most of an answer.
 			if (!line.startsWith("data:")) continue;
+			if (line.slice(5).trim() === "[DONE]") {
+				whole = true;
+				continue;
+			}
 			if (line.includes('"usage"') || line.includes('"message_stop"')) parse(line.slice(5));
-			else if (line.slice(5).trim() === "[DONE]") whole = true;
+			// The first lines say which model answers, and under which id: what a call that breaks off later was, and what a next one goes on from.
+			else if ((named === null || id === null) && looked < 4) {
+				looked += 1;
+				parse(line.slice(5));
+			}
 		}
 	};
 	return {
+		/** The model that answers, by its own word, also where the answer never came to its usage. */
+		named: () => named,
 		push(chunk) {
 			if (lost) return;
 			held += decoder.decode(chunk, { stream: true });
@@ -116,7 +132,7 @@ export function createRelayReader(kind, { stream }) {
 				} else parse(held);
 			}
 			held = "";
-			return found === null ? null : { ...found, whole };
+			return found === null ? null : { ...found, whole, id };
 		},
 	};
 }

@@ -15900,17 +15900,21 @@ LM Studio) a job may reach through the egress proxy, each by one host and one po
 - **The grant**, `<state root>/model-relay/grants/<sha256 of the token>`, folder 0700 and file 0600, written whole by the worker and read by the relay: `{ version: 1, id, job, attempt, expiresAt, capMicros, providers, owner }`. `providers` holds per provider
   `{ key, models, costs? }`, `models` null for every one. A file that is not exactly that serves nothing. `expiresAt` is a day ahead, renewed while the job lives, and for a job with a time limit 5 minutes past that limit. The file
   is removed at the attempt's end and at a pause; a worker's start removes those of a process that is gone.
-- **The counts**, `<state root>/model-relay/counts/<id>.json`, written by the relay alone: `{ version: 1, id, calls, failed, open, unread, unpriced, cut, outside, outsideMicros, input, output, cacheRead, cacheWrite, costMicros, chargedMicros, largest, refused }`, whole
-  numbers, `refused` by the words below. The worker reads it once the container is gone and removes it. A run that slept while it waited has two containers, and its record holds the sum.
+- **The counts**, `<state root>/model-relay/counts/<id>.json`, written by the relay alone: `{ version: 1, id, calls, failed, open, unread, unpriced, cut, outside, outsideMicros, input, output, cacheRead, cacheWrite, costMicros, chargedMicros, replies, refused }`, whole
+  numbers, `refused` by the words below, `replies` the tokens each of the newest 128 answers read and wrote, by 24 hex digits of the sha256 of its id. The worker reads it once the container is gone and removes it. A run that slept while it waited has two containers, and its record holds the sum.
 - **The job's side**: `PI_JOB_MODEL_RELAY` names the relay's address and the providers. A call is `<relay>/<provider><the provider's own path>` with the token where the key would be. pi's calls carry `x-pi-dispatch-model-call`; one without it counts as `outside`.
 - **What is served**: `RELAY_PROVIDERS`, a closed list of routes per provider. The relay replaces the credential header, passes no cookie and no hop header on, follows no redirect and streams the answer back.
 - **A refusal** is `{ error }` in our own words with `x-pi-dispatch-relay: <word>`: 401 `token-unknown`, `token-expired`; 403 `provider-not-granted`, `model-not-granted` (only with a list of models), `route-not-served`, `over-cap` (in `enforce` alone); 400 `request-unreadable`; 413 `request-too-large`;
   429 `relay-busy`; 502 `provider-unreachable`.
-- **Bounds**: a request 64 MiB, all of one job's held at once 128 MiB and everybody's 512 MiB; 64 requests at once for a job and 512 for everybody.
+- **Bounds**: a request 64 MiB, all of one job's held at once 128 MiB and everybody's 512 MiB; 64 requests at once for a job and 512 for everybody. A body of more than 500,000 parts (its objects, lists, texts and
+  separators, counted in the bytes) or 512 levels deep is `request-too-large` before it is parsed, since all jobs share the one process; broken UTF-8 is `request-unreadable`.
 - **What is judged is what is sent.** The body is parsed once, judged and written out again from what was parsed, so a field said twice cannot mean one thing here and another at the provider. The grant is read again just before the call goes out: one that ended
   while its call waited for room sends nothing. Where the counts cannot be written, the call is refused as `relay-busy`.
 - **What `over-cap` takes in** (`enforce` with a cap, `worker/src/model-relay-cap.mjs`): a call whose bound passes what is left, and one whose cost cannot be told: a setting outside the closed list per route, a tool the provider runs itself, a tier
   with no known factor. A router model the price list has at 0 goes alone, one call at a time, and may pass the cap by that call.
+  One that broke off before it said its cost counts as the most it can have cost on the model that answered, or on any model of the list where it named none.
+- **What a request reads that it does not hold** counts as all its model can read: a part of a kind outside the closed list (`HOLDS`), so an answer kept at the provider, a file, a PDF or a film. A request that goes on from an answer
+  (`previous_response_id`, `thread`) counts what `replies` says of that one, and all its model can read where it says nothing.
 - **`GET /health`** says the release, `place`, a random id of its folder (`counts/place.json`), and nothing of a job. A worker takes a relay of another folder for one that is not there: it would know none of this worker's grants. The port is `PI_MODEL_RELAY_PORT` (7791).
 - **Versions**: `MODEL_RELAY_VERSION` 1 is in both files. A relay reads no other, so an upgrade restarts it: it leaves when it finds a newer release on the disk, once no call is open or after 15 minutes, and its service manager starts it again.
 

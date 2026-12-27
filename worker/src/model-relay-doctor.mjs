@@ -71,17 +71,18 @@ export async function modelRelayChecks({ env, cwd, armed, bins, proxy, provider,
 		else out.push({ ok: false, warn: !due, label: `${prefix}Model relay: jobs do not reach it: ${WHY[answer.why]}. ${due ? "Jobs wait for it" : "Until it answers once, jobs hold their model key themselves"}`, fix: FIXES[answer.why] });
 	}
 	if (!up) return out;
-	// A job that would go through the relay is refused on an image from before it.
-	for (const { bin, prefix = "" } of bins) {
-		const image = imageKnows === null ? null : await imageKnows(bin);
-		if (image?.knows === false) out.push({ ok: false, label: `${prefix}Model relay: the job image ${image.image} is from before it, so each job whose key would go to the relay is refused`, fix: `use the job image of this release (${"`pi-dispatch up`"} brings it, or build your own on it). Until then PI_MODEL_RELAY=off in .env gives jobs the key itself` });
-	}
 	const others = RELAY_PROVIDER_NAMES.filter((name) => name !== provider && providerKeyCandidates(name).some((variable) => keys[variable]));
 	const { providers, stays } = relayPlan({ env: keys, job: { provider, model, models: others.map((name) => `${name}/any`) }, subscriptionAuth: subscriptions.map((name) => ({ provider: name })), overlayModels });
 	const kept = Object.keys(providers);
 	if (kept.length > 0) out.push({ ok: true, label: `Model relay: the key stays out of the job for ${kept.join(", ")}` });
 	const inside = Object.entries(stays).map(([name, why]) => `${name} (${RELAY_STAYS[why]})`);
 	if (inside.length > 0) out.push({ ok: true, label: `Model relay: these keep their login in the job: ${inside.join(", ")}` });
-	if (kept.length > 0) out.push(...countLines(setting, relayAgreement(cwd)));
+	if (kept.length === 0) return out;
+	// A job whose key would go to the relay is refused on an image from before it.
+	for (const { bin, prefix = "" } of bins) {
+		const image = imageKnows === null ? null : await imageKnows(bin);
+		if (image?.knows === false) out.push({ ok: false, label: `${prefix}Model relay: the job image ${image.image} is from before it, so each job whose key would go to the relay is refused`, fix: "use the job image of this release (`pi-dispatch up` brings it, or build your own on it). Until then PI_MODEL_RELAY=off in .env gives jobs the key itself" });
+	}
+	out.push(...countLines(setting, relayAgreement(cwd)));
 	return out;
 }

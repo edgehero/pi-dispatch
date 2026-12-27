@@ -56,6 +56,9 @@ which calls came from another program: a `curl` with the job's token is counted,
 tier, and any setting the relay does not know. A model that picks another one per call, such as `openrouter/auto`, has no price beforehand. Its calls
 go one at a time, so the last one can take a job past its cap.
 
+A request can also bring in more than it holds: a PDF, a file or an answer kept at the provider. The relay counts that as the most the model can
+read, so near its cap such a call can be refused although it would have fitted.
+
 **In `enforce`, a tool that needs the provider's own address** with a key of its own needs that host on the project's or the
 automation's list ([allow a host](egress.md#allow-and-block-a-host)).
 

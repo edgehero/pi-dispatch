@@ -7,7 +7,7 @@ import { getBuiltinModel } from "@earendil-works/pi-ai/providers/all";
 import { relayCallBound } from "../src/model-relay-cap.mjs";
 import { RELAY_CALL_HEADER, RELAY_TOKEN_RE, emptyRelayCounts, newRelayId, newRelayToken, relayTokenDigest } from "../src/model-relay-contract.mjs";
 import { makeRelayFolders, readRelayCounts, readRelayGrant, relayPlace, removeRelayGrant, sweepRelayFiles, writeRelayCounts, writeRelayGrant } from "../src/model-relay-files.mjs";
-import { createModelRelay, makeFromThisHost } from "../src/model-relay-server.mjs";
+import { createModelRelay, makeFromThisHost, readableShape } from "../src/model-relay-server.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const KEY = "sk-ant-real-key-that-stays-here";
@@ -31,7 +31,7 @@ const call = (port, { path = "/anthropic/v1/messages", method = "POST", token, h
 		res.on("error", reject);
 	});
 	req.on("error", reject);
-	req.end(method === "GET" ? undefined : typeof body === "string" ? body : JSON.stringify(body));
+	req.end(method === "GET" ? undefined : typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 });
 
 async function rig(t, { provider = (req, res) => { res.writeHead(200, { "content-type": "application/json", "set-cookie": "a=b" }); res.end(answer()); }, ...options } = {}) {
@@ -78,7 +78,7 @@ test("a job's call goes on with the real key, its answer comes back, and what it
 	assert.equal(r.seen[0].headers["anthropic-version"], "2023-06-01");
 	assert.equal(r.seen[0].headers["accept-encoding"], "identity");
 	for (const gone of ["authorization", "cookie", "x-forwarded-for"]) assert.equal(r.seen[0].headers[gone], undefined, gone);
-	assert.deepEqual(r.counts(), { version: 1, id: r.id, calls: 1, failed: 0, open: 0, unread: 0, unpriced: 0, cut: 0, outside: 1, outsideMicros: 150, input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, costMicros: 150, chargedMicros: 0, largest: 1100, refused: {} });
+	assert.deepEqual(r.counts(), { version: 1, id: r.id, calls: 1, failed: 0, open: 0, unread: 0, unpriced: 0, cut: 0, outside: 1, outsideMicros: 150, input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, costMicros: 150, chargedMicros: 0, replies: {}, refused: {} });
 	const written = readdirSync(r.folders.counts).map((name) => readFileSync(join(r.folders.counts, name), "utf8")).join("") + r.logs.join("") + JSON.stringify(got);
 	assert.ok(!written.includes(KEY) && !written.includes(token) && !readdirSync(r.folders.grants).join().includes(token));
 	assert.equal(statSync(join(r.folders.grants, `${relayTokenDigest(token)}.json`)).mode & 0o777, 0o600);
@@ -469,6 +469,122 @@ test("a call whose count cannot be written is not sent", async (t) => {
 	assert.equal(r.seen.length, 1);
 	assert.equal((await call(r.port, { token, body: asked })).status, 200);
 	assert.deepEqual([r.counts().calls, r.counts().open], [2, 0]);
+});
+
+test("a call whose count cannot be written gives back the room it took under the cap", async (t) => {
+	const r = await rig(t);
+	const token = r.grant({ capMicros: ASKED_BOUND });
+	chmodSync(r.folders.counts, 0o500);
+	assert.equal((await call(r.port, { token, body: asked })).word, "relay-busy");
+	chmodSync(r.folders.counts, 0o700);
+	assert.equal((await call(r.port, { token, body: asked })).status, 200);
+	assert.equal(r.counts().chargedMicros, ASKED_COST);
+});
+
+test("a body made of a great many parts is refused before it is read, and one with long texts is not", async (t) => {
+	const r = await rig(t);
+	const token = r.grant();
+	const body = (messages) => `{"model":"claude-haiku-5-5","max_tokens":5,"messages":${messages}}`;
+	for (const flood of [`[${"{},".repeat(2_000_000)}{}]`, `[${"0,".repeat(2_000_000)}0]`, "[".repeat(100_000) + "]".repeat(100_000)]) {
+		const began = performance.now();
+		assert.equal((await call(r.port, { token, body: body(flood) })).word, "request-too-large", flood.slice(0, 10));
+		assert.ok(performance.now() - began < 5_000);
+	}
+	assert.equal(r.seen.length, 0);
+	const broken = Buffer.concat([Buffer.from('{"model":"claude-haiku-5-5","max_tokens":5,"messages":"'), Buffer.from([0xff, 0xfe]), Buffer.from('"}')]);
+	assert.equal((await call(r.port, { token, body: broken })).word, "request-unreadable");
+	const text = `${'{"a":[1,2]},\\ '.repeat(200_000)}"`;
+	assert.equal((await call(r.port, { token, body: body(JSON.stringify([{ role: "user", content: text }])) })).status, 200, "what a text holds is not a part");
+	assert.equal(JSON.parse(r.seen[0].body).messages[0].content, text);
+});
+
+test("how a body is looked at: only what stands outside its texts counts", () => {
+	const shape = (text) => readableShape(Buffer.from(text));
+	const many = "{},".repeat(600_000);
+	assert.equal(shape(`[${many}{}]`), false);
+	for (const text of [JSON.stringify([many]), JSON.stringify(["\\", many]), JSON.stringify([`\"${many}`, `${many}\\`])]) assert.equal(shape(text), true, text.slice(0, 12));
+	assert.equal(shape(`["\\\\",${many}{}]`), false, "a text that ends in a backslash has ended");
+	assert.equal(shape(`{"a":"${many}`), true, "one that never ends is for the parser to refuse");
+	assert.equal(shape("[".repeat(513)), false);
+	assert.equal(shape("[]".repeat(1_000)), true);
+});
+
+test("a call that goes on from an answer counts what the relay saw of that one, and one it never saw as all the model can read", async (t) => {
+	let n = 0;
+	const r = await rig(t, { provider: (req, res) => {
+		n += 1;
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		res.write(`event: message_start\ndata: ${JSON.stringify({ type: "message_start", message: { id: `msg_${n}`, type: "message", model: "claude-haiku-5-5", usage: { input_tokens: 1000, output_tokens: 1 } } })}\n\n`);
+		res.write(`event: message_delta\ndata: ${JSON.stringify({ type: "message_delta", delta: {}, usage: { output_tokens: 100 } })}\n\n`);
+		if (n === 0) return void setTimeout(() => res.destroy(), 20);
+		res.end(`event: message_stop\ndata: ${JSON.stringify({ type: "message_stop" })}\n\n`);
+	} });
+	const token = r.grant({ capMicros: 100_000 });
+	const from = (id) => ({ ...asked, thread: { type: "continue", previous_message_id: id } });
+	assert.equal((await call(r.port, { token, body: from("msg_1") })).word, "over-cap", "not seen yet");
+	assert.equal((await call(r.port, { token, body: asked })).status, 200);
+	assert.deepEqual(Object.values(r.counts().replies), [1100]);
+	assert.ok(!JSON.stringify(r.counts()).includes("msg_1"), "only a hash of the id is kept");
+	assert.equal((await call(r.port, { token, body: from("msg_1") })).status, 200);
+	assert.equal((await call(r.port, { token, body: from("msg_of_another_job") })).word, "over-cap");
+	// A relay that starts again still knows, and no job keeps more than its newest.
+	const again = await r.start();
+	assert.equal((await call(again.port, { token, body: from("msg_2") })).status, 200);
+	const full = { ...r.counts(), replies: Object.fromEntries(Array.from({ length: 128 }, (_, i) => [String(i).padStart(24, "a"), 5])) };
+	writeRelayCounts(r.folders, full);
+	// One that broke off is not known whole.
+	n = -1;
+	await call(r.port, { token, body: asked }).catch(() => null);
+	await until(() => r.counts().open === 0 && r.counts().cut === 1);
+	assert.equal((await call(r.port, { token, body: from("msg_0") })).word, "over-cap");
+	n = 5;
+	writeRelayCounts(r.folders, full);
+	const third = await r.start();
+	assert.equal((await call(third.port, { token, body: asked })).status, 200);
+	const kept = Object.entries(r.counts().replies);
+	assert.deepEqual([kept.length, kept.at(-1)[1], kept.some(([key]) => key === "0".padStart(24, "a"))], [128, 1100, false]);
+});
+
+test("a call to a model OpenRouter picks waits for a call of a known price that is under way", async (t) => {
+	const waiting = [];
+	const r = await rig(t, { provider: (req, res) => waiting.push(res) });
+	const token = r.grant({ capMicros: 5_000_000, providers: { openrouter: { key: "sk-or-real-key", models: null } } });
+	const go = (model) => call(r.port, { token, path: "/openrouter/api/v1/chat/completions", body: { model, max_tokens: 10, messages: [] } });
+	const end = () => {
+		const res = waiting.shift();
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ model: "openai/gpt-5.5", usage: { prompt_tokens: 10, completion_tokens: 10, cost: 0.001, is_byok: false } }));
+	};
+	const first = go("openai/gpt-5.5");
+	await until(() => waiting.length === 1);
+	const second = go("openrouter/auto");
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.equal(waiting.length, 1);
+	end();
+	await until(() => waiting.length === 1);
+	end();
+	assert.deepEqual([(await first).status, (await second).status, r.counts().chargedMicros], [200, 200, 2_000]);
+});
+
+test("a call to a model OpenRouter picks that breaks off costs what it can have on the model that answered, and the job goes on", async (t) => {
+	let n = 0;
+	const r = await rig(t, { provider: (req, res) => {
+		n += 1;
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		res.write(`data: ${JSON.stringify({ id: "gen-1", model: "openai/gpt-5.5", choices: [{ delta: { content: "a" } }] })}\n\n`);
+		if (n === 2) return void setTimeout(() => res.destroy(), 20);
+		res.end(`data: ${JSON.stringify({ id: "gen-1", model: "openai/gpt-5.5", choices: [], usage: { prompt_tokens: 10, completion_tokens: 10, cost: 0.004, is_byok: false } })}\n\ndata: [DONE]\n\n`);
+	} });
+	const token = r.grant({ capMicros: 5_000_000, providers: { openrouter: { key: "sk-or-real-key", models: null } } });
+	const body = { model: "openrouter/auto", stream: true, max_tokens: 1000, messages: [] };
+	const go = () => call(r.port, { token, path: "/openrouter/api/v1/chat/completions", body });
+	assert.equal((await go()).status, 200);
+	assert.equal(r.counts().chargedMicros, 4_000);
+	await go().catch(() => null);
+	await until(() => r.counts().open === 0 && r.counts().calls === 2);
+	const most = relayCallBound({ provider: "openrouter", usage: "completions", model: "openai/gpt-5.5", body: { ...body, model: "openai/gpt-5.5" }, bytes: JSON.stringify(body).length }).micros;
+	assert.equal(r.counts().chargedMicros, 4_000 + most);
+	assert.equal((await go()).status, 200, "it does not end the job");
 });
 
 test("where OpenRouter picks the model a job's calls go one by one, each counts what its answer says it cost, and one past the cap is the last", async (t) => {

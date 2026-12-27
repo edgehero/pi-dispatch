@@ -240,6 +240,7 @@ test("doctor says whether jobs reach it, what a relay that is away means here, a
 	assert.deepEqual([(await away("down", { PI_MODEL_RELAY: "count" })).warn, /Jobs wait for it/.test((await away("down", { PI_MODEL_RELAY: "count" })).label)], [false, true]);
 	const image = async (knows) => words(await check({ imageKnows: async () => (knows === null ? null : { image: "my-job:1", knows }) })).filter(([, , label]) => /job image/.test(label));
 	assert.deepEqual([await image(null), await image(true)], [[], []]);
+	assert.deepEqual(words(await check({ provider: "google", model: "gemini-3-pro", keys: {}, imageKnows: async () => ({ image: "my-job:1", knows: false }) })).filter(([ok]) => !ok), [], "where no key would go there, no job is refused");
 	assert.deepEqual(await image(false), [[false, false, "Model relay: the job image my-job:1 is from before it, so each job whose key would go to the relay is refused"]]);
 	setRelayProven(cwd, true);
 	for (const why of ["rules", "down", "other", "unread"]) {

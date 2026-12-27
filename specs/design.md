@@ -12835,6 +12835,8 @@ A job's model calls go through a small process on its machine, which holds the p
 - **What it does not do.** It limits no use inside the cap: an injected agent may spend what the job may. A retried job's grant counts from zero, as its meter does, and the attempts before it stand in the worker's own window. A sandbox started again after a question gets what is left of the cap. A program that
   calls the provider's own address with the token gets a 401.
 - **What cannot be priced is refused, where there is a cap.** The bound reads a closed list of fields and takes any other for endless. The other way round, one new field of a provider would open the cap without anybody noticing.
+- **What the relay did not see is not small.** A few bytes can name another job's long answer, or hold a hundred pages. So a kind of content it does not know, and an answer it did not count itself, is priced as all the model can read.
+- **One process for every job reads bodies an agent wrote.** So it counts a body's parts in the bytes and parses none that would take its memory or hold the other jobs up.
 - **One folder, one relay.** Both sides name the folder's own id, so two deployments on one machine cannot take each other's relay for theirs and wait, or be answered, by the wrong one.
 - **The folder stays out of every job.** A task whose folder is, holds or lies in the relay's own is refused before anything is spent (`local-folder-holds-model-keys`).
 - REJECTED: **a relay in the worker.** Every restart of the worker would cut the model calls of jobs that go on over it.
