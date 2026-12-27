@@ -463,7 +463,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, `taskKinds`, and `custom-views`, `model-relay` or `fix-drafts` in `optOut`, `logins` on a project, an automation or an always-on automation, a second login, a login's name or plan, a list of [next logins](subscription-auth.md#going-on-with-the-next-login) or an included credit ([several logins](#several-logins-of-one-provider-1605)), and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, a dispatcher's `starts`, `proposes` and `wake.sameFields`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5, 6 or 7, and holds a job with data version 28 or 29. It refuses a connections file of version 2 whole: a running worker then refuses every job, and one that starts does not start |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, `taskKinds`, `progress`, and `custom-views`, `model-relay` or `fix-drafts` in `optOut`, `logins` on a project, an automation or an always-on automation, a second login, a login's name or plan, a list of [next logins](subscription-auth.md#going-on-with-the-next-login) or an included credit ([several logins](#several-logins-of-one-provider-1605)), and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, a dispatcher's `starts`, `proposes` and `wake.sameFields`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5, 6 or 7, and holds a job with data version 28 or 29. It refuses a connections file of version 2 whole: a running worker then refuses every job, and one that starts does not start |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -996,6 +996,14 @@ needs doing.
 worker's and the receiver's service, and the service file in the preview. `/setup` and `/` keep their address, and a link to
 one of the old cards by its anchor lands on what took its part. Only the console is needed: nothing is stored differently, and nothing needs doing. Uninstall and the service file need the worker
 package of the same release in the deployment's folder, as every setup action does.
+
+### What works in a project, week by week (#1668)
+
+- **A project can have parts**, such as Sign in or Checkout, and a new tab, **Progress**, says which of them work ([the guide](progress.md)). Nothing changes until you name the first one.
+- **Upgrade every worker before you name parts.** One worker closes a week for all. An earlier one closes it without the parts, and that week then stays *not known*. An earlier worker,
+  receiver or console refuses a `projects.json` with parts in it (version 8), as with every field it would otherwise lose.
+- **The test of main answers for each part only on the new job image** ([`mainParts`](job-image.md)). On an older one it runs as before, and the page says that the image needs an update.
+- **A proxy in front of the console** has to let `POST /api/week-photo` through with a body of 3 MB, as it does for a To do's photo.
 
 ### Home stays Home after a month without work, and two answers on other pages (#1651, #1647, #1655)
 
@@ -2285,6 +2293,20 @@ Release numbers come from the git tags.
 | Job image | NEW capabilities `mainVerdict` and `mergeVerdictPerson`. A test of main on an image without the first is refused before it spends; without the second a review approves or rejects as before. |
 | Audit log | NEW rows `main-test`, `main-let-go`, `main-set` and `merge-floor-add`. A project's switch is a `project-edit` row. |
 | Rolling back | Take the new fields out first ([how](#how-to-go-back-to-581)). A task that pi opened to fix main stays on the forge. In Valkey nothing is to be undone: an earlier worker reads none of the new keys. **Going back also ends the bar**: an earlier worker merges for every grant that says `merge`. Put a grant back in shadow first where you do not want that. |
+
+#### What works in a project, week by week (#1668)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json` | Version 8, only for a file where a project has the new `progress`. Every other file keeps the version it has. |
+| Valkey | NEW keys `progress:*` ([backup](backup.md)). An earlier release reads none of them. |
+| `week:p:*` | A week's record gains `progress` where the project has parts. An earlier console ignores it. A week that an earlier worker closed has none, and its parts are not known. |
+| Files store | NEW `.weeks/<project>.<Monday>/`, one picture of at most 1 MB for each project and week, kept a year. An earlier worker never sweeps it. |
+| Job image | NEW capability `mainParts`, not a gate. |
+| Job input | NEW `PI_MAIN_PARTS`, only for a test of main on such an image. |
+| Triggers file, job data, settings | No version moves. |
+| Audit log | NEW kinds of row `part-mark` and `week-photo`. A part that is added, changed or removed is a `project-edit` row. |
+| Rolling back | Take `progress` out of `projects.json` first, and its `version` with it if nothing else needs it. The keys go by themselves, and the pictures can be deleted. |
 
 #### The week, a push for a person, pages of your own, and what a dispatcher starts (#1572, #1326, #1329, #1626, #1268)
 

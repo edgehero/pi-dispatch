@@ -66,6 +66,21 @@ and the worker logs `projects_reload_invalid`.
   `{ "kind": "upkeep", "automation": "Update dependencies" }`. `kind` is `product`, `upkeep` or `self` (the pipeline itself). The first that fits
   decides, and [the week](outcomes.md#what-a-week-came-to) counts by it. An automation is named by its name, or by its id. The file then needs
   version 7. It is **What tasks were for** in the project's Settings, a person's to change.
+- `progress`: optional, [what the project does, in parts](progress.md), and which labels say that a task is repair:
+
+  ```json
+  "progress": {
+    "parts": [
+      { "id": "sign-in", "name": "Sign in", "test": "sign in with an existing account", "label": "area:login" },
+      { "id": "checkout", "name": "Checkout", "label": "area:shop", "files": ["src/checkout/**"], "repo": "github:acme/web" }
+    ],
+    "repair": ["bug"]
+  }
+  ```
+
+  At most 10 parts and 5 repair labels. Each part needs its own `id` (lowercase letters, digits and `-`, 1 to 32 characters) and `name`, and a `label`, `files` or both. `test`,
+  `repo` (one of the project's `members`) and `check` are optional. **Never change an `id`**: the part's history is kept under it, and a new name keeps the history. The file then needs
+  version 8. Change it on the project's Progress tab, a person's to change.
 - `egress`: optional, `{ "allow": [...], "block": [...] }`, the hosts this project's jobs may reach beside everyone's and the ones they
   may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
   file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members
@@ -129,7 +144,7 @@ project.
 The console's [Projects](console.md#the-projects-list) lists every project with its goal, its open tasks, what it merged, its
 health and this week's money. A project's own page, its [Overview](console.md#a-projects-overview), has its goal and board,
 what starts work in it, what it delivered, its [views](project-views.md), what waits for a person, its health, what it knows,
-its council and its recent runs. **New project** on the list writes the entry into the projects file for you, after a preview.
+its council and its recent runs. Its [Progress](progress.md) says which parts of it work, week by week. **New project** on the list writes the entry into the projects file for you, after a preview.
 
 ## See the spend
 

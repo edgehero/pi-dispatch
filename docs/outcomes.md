@@ -96,6 +96,8 @@ one sentence. Nothing is asked of a model, and no title is read: you say once wh
 | upkeep | dependencies, security updates, tidying |
 | the pipeline itself | tasks that exist because something the agents made had to be repaired |
 
+**New work and repair** stand apart on a project's [Progress](progress.md#the-weeks) page. That changes no count here.
+
 The first rule that fits decides. A task without one is **not sorted**, and never counted as product.
 
 **What counts as a task** is an issue or pull request that a job of the project worked on (an issue and its pull request are one task), or a task

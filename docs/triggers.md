@@ -350,7 +350,7 @@ added the automation is not tested. One test runs at a time: when more is merged
 **What the run gets.** The repository at that commit, `run.task`, and a token that only reads (a Forgejo token cannot be narrowed, so there it is the job's usual one). It
 gives its answer once, with the tool `main_verdict`: `passed`, or `failed` with 1 to 10 lines of what does not work. It opens no pull request. It takes the
 [limits, secrets and venue](#optional-run-fields) that a [schedule on a repository](#a-cron-trigger-on-a-repository) takes, and refuses the same fields. The job
-image must declare [`mainVerdict`](job-image.md).
+image must declare [`mainVerdict`](job-image.md). Where the project names its [parts](progress.md), the test is asked about each part too, and each gets its own state.
 
 **No answer is not "it works".** A test that stops, or ends without an answer, leaves main as *not tested*, and holds nothing by itself. It is tried 3 times, half an hour
 apart, and then waits for the next merge. While a [fault](reasons.md) holds jobs back, a test waits in line with them, and that uses no try. With `"proof": "checks"` a pass counts once two looks in a row see it, and a commit whose checks say nothing for 2 hours is not tested.

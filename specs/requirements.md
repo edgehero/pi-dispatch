@@ -3291,6 +3291,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
   - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
 
+- **AMENDED 2026-12-27 (#1668), a project's Progress**: `/projects/<id>/progress`, the tab after Overview, drawn as the WorkProgress card draws it, viewer-readable: where the parts stand (`p-wpg-now`), each part's state over 10 weeks or a year (`p-wpg-weeks`, `?range=year`), one week in full
+  (`p-wpg-week`, `?week=<Monday>`), and for an operator the parts and their forms (`p-wpg-parts`, `?open=`), the picture of a week (`p-wpg-pic`), and when a part moves (`p-wpg-when`). A week opens by its address, without a script. In short it stands on the project's Overview (`p-wp-progress`),
+  on each card of Projects and on Home (`p-wh-progress`), all with one count. What each role reads is `REQ-PROJECT-PROGRESS`'. Acceptance: `admin/test/console-project-progress.test.mjs`, the goldens `project-progress*`, `overview-progress*` and `home-parts*`.
 - **AMENDED 2026-12-26 (#1362, #1293), Settings, signing in and the error pages from their cards.** Settings shall be one page of
   nine sections with their list beside the one that is open (in a row above it on a phone): General (`/settings`), Notifications
   (`/settings/notifications`), Integrations (`/settings/integrations`), Connections (`/settings/connections`), Secrets
@@ -7187,6 +7190,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   sets that one field of the grant as the file has it. Its preview names what the parts then do, and taking it off is a widening line. What an edit of a grant opens is said
   for what changed: what it covers, paths that are `low` from now on, paths no longer always a person's, and parts that no longer wait. A mode for each class is
   compared as a value, so a grant that has one is edited like any other.
+- **AMENDED 2026-12-27 (#1668), a project's parts.** Four actions, each a person's alone, free and previewed: `part-save` (`project`, and the whole part) adds, changes or puts back one, `part-remove` (`project`, `part`) takes one out, `project-repair` (`project`, `label`, `on`) sets a label that says a
+  task is repair, each with an Undo; and `part-mark` (`project`, `part`, `on`) says that a part works or takes that back. `POST /api/week-photo` takes one photo as this week's picture, judged and cleaned as a To do's (`DES-TODO-PHOTO`), for an operator with a writable console alone.
 - **AMENDED 2026-12-26 (#1581), main after a merge.** Three actions, each a person's alone and none askable from a kept page. `main-test` (`id`) asks for one test of the
   newest commit, paid with what it may cost, free where the proof is the repository's checks; it is refused beside one in line, where the automation is off or gone, and
   where no commit is known. Its Confirm is refused where the automation was changed since the preview, or where the deployment's limit is higher by then. `main-let-go` (`id`, `on`) lets the merges that wait go on, or holds them again; each is the other's Undo, judged on the state as it is at the
@@ -12333,6 +12338,7 @@ The default branch is tested after a merge, and while it fails nothing the test 
   pass**: the branch keeps the word it had, a commit is tried 3 times, 30 minutes apart, and checks that say nothing for 2 hours are none. A pass by checks needs two looks in a row, and one
   check that succeeded: checks that were all skipped or neutral say nothing, and nor do ones that were cancelled or wait for a person. While they fail they are read again, so a check that is run again and passes counts.
   A test that a person takes out of line or stops is not started again by itself; the next merge asks for the next one.
+- **Each part of its project** (AMENDED 2026-12-27, #1668): where a person named parts in the repository, the test is told each by its name and line and says of each works, broke or not tested, and one that passes can not hold a broken part (`REQ-PROJECT-PROGRESS`).
 - **The run** holds a token that reads contents and nothing else where the forge can narrow one, works on no branch, opens nothing, and is covered by no merge grant.
 - **The hold** (`REQ-DELEGATED-MERGE`): in merge mode alone, the last question before the merge and asked again inside it. It names its reason, waits 15 minutes a look and 7 days in all, then is left as
   `main-fails`. It holds a change to a file the automation names, or one whose files could not all be read. It never holds the task's own fix, nor the pull request that takes a merge out. While it fails, a change it does not hold waits for none of those before it: the task's own fix would else wait for what waits for it. Once the branch works, those that waited go on one at a time, the one that waited longest first. A
@@ -15478,6 +15484,29 @@ instead of drifting.
 - **Acceptance**: three weeks against a count by hand, one without a product task, one with runs gone, both changes of the clock, and two workers at once
   (`worker/test/week-record.test.mjs`, `worker/test/week-store.integration.test.mjs`, `admin/test/console-week.test.mjs`, `admin/test/week-view.valkey.test.mjs`).
 
+## REQ-PROJECT-PROGRESS
+
+- **Statement** (NEW 2026-12-27, #1668): A person shall be able to name up to 10 parts of a project and read, for now and for each week, which of them work, which are being built and which broke, with one picture, one
+  sentence, where the week's work went and how often it asked a person (`INT-PROJECT-PROGRESS`, `INT-WEEK-RECORD`).
+- **Six states**: not started, planned, being built, works, proven, broke. They come from facts alone: the roadmap, the board, runs and open pull requests say planned and being built; a test of main or a person says works; a test of
+  main or a merge taken back says broke. **A merge alone, and an agent's own words of its work, never move a part to works or proven.**
+- **Proven** is 7 days after the first passed test and one passed test in those days or later, with nothing that broke. A part that a person marked goes no further than works.
+- **Each repository answers for itself**: what broke in one is put right by a passed test of that one, of a commit seen after a merge was taken back. A mark that is taken back leaves the part as it was without it.
+- **A state can go back**, and says since when, by which test, and after which merges. A week in which a part broke shows it, repaired in that week or not.
+- **A task belongs to a part** by its label or by a file its pull request changes; where a part has both, either is enough.
+- **The test of main answers for each part** of its repository (`REQ-MAIN-AFTER-MERGE`): works, broke with one line, or not tested. A part it leaves out is not tested, and that changes no state. With a repository's own checks a part listens to
+  the one check a person named on it, and one that still runs or was skipped is no pass, also where another failed. A job image from before parts is not refused: main is tested as before, and the page says why no part moves.
+- **A week's parts are in its record**, under their names of then. A new name keeps the history, a part that is taken out keeps its past weeks.
+- **Not known is said.** A week from before the parts were named, one an older worker closed and one that could not be read are each said to be so, never drawn as not started, as empty or as a zero.
+- **The week's sentence is made of counts.** No model writes it.
+- **Repair** is a task with a label a person chose for it, or one that a failed test of main opened. It stands beside what the task was for, and changes no count of `REQ-WEEK-RESULT`.
+- **One count**: how many parts work is the same on Progress, the project's Overview, Projects and Home. Home leaves out a project without parts.
+- **A person's alone**: the parts, the mark, the repair labels and a photo, each previewed or confirmed, with an Undo where it is a write of the file. No agent, tool, chat or kept page reaches one.
+- **Who reads what**: an operator everything. A viewer and an agent get the counts of the states for each week and the week's numbers; no name, line, label, path, sentence, person or picture is in their page or in the data it is drawn from.
+- **Not here**: a test of main on GitLab and Azure DevOps (a person marks a part there); history from before the parts were named.
+- **Acceptance**: `worker/test/part-state.test.mjs`, `worker/test/progress-*.test.mjs`, `worker/test/project-parts.test.mjs`, `worker/test/week-store.integration.test.mjs`, `admin/test/console-project-progress.test.mjs`, `admin/test/console-week-photo.test.mjs`,
+  `admin/test/console-actions.test.mjs`.
+
 ## REQ-LEARNED-PATTERN
 
 - **Statement** (NEW 2026-12-26, epic #1327): Where two or more merged pull requests of one automation that changed the same folder were reverted, or
@@ -18136,3 +18165,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED** on GitLab in merge mode, with the merge identity `GITLAB_MERGE_TOKEN`. **`REQ-FOLLOW-UPS` AMENDED**: sent on GitLab, and PARTIAL for Azure DevOps alone (#1660). **`REQ-RUN-OUTCOMES` UNCHANGED, checked**: a GitLab run is still not followed after its merge (#1661). |
 | 2026-12-27 (#1665, a merge whose answer got lost) | **`REQ-DELEGATED-MERGE` AMENDED**, its merge mode: an answer that never came is not a no; the pull request and the reviews are read, and neither the merge nor the approval is asked for twice. |
 | 2026-12-27 (#1645, the open plan on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** in the bullet "Home": Coming up names the open plan with the nearest date, and the line under the heading what the first request of the open tab blocks, for an operator alone. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a plan's words, date and references reach an operator's load alone; a viewer's, the fleet chat's and an agent's hold a project and counts. |
+| 2026-12-27 (#1668, what works in a project) | **NEW `REQ-PROJECT-PROGRESS`**. **`REQ-MAIN-AFTER-MERGE` AMENDED**: a test of main says a word of each part of its project. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Progress tab, and its parts in short on its Overview, Projects and Home. **`REQ-WEEK-RESULT` UNCHANGED, checked**: repair stands beside its counts and moves none. |
