@@ -56,7 +56,7 @@ export function makeCanaryAdmission({ config, env, redis, jobOf, residents = nul
 	const machine = async ({ alone }) => {
 		const got = await readHosts(redis, { now, prune: false });
 		if (got.unreachable !== undefined || got.unreadHosts?.includes(config.workerName)) refuse("room", "canary cannot read what this machine has room for; check Valkey and run it again");
-		const row = got.hosts.find((host) => host.name === config.workerName);
+		const row = got.hosts.find((h) => h.name === config.workerName);
 		if (row) {
 			const entries = (row.jobs ?? []).map((job) => ({ id: job.id, project: job.p ?? null, memMiB: job.m ?? 0, cpuCenti: job.c ?? 0, paused: job.w === 1, orphan: job.o === 1 }));
 			// Beside running jobs, a preview counts what stays: the canary itself asks once nothing runs.
