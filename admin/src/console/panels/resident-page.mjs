@@ -935,7 +935,8 @@ export function residentLog(view) {
   const shown = logs.shown;
   // Issue #1359: "now" and "as they come" only for the segment that runs now, where its log is the one shown: a stopped
   // automation's newest log is its last segment's, which no longer grows.
-  const running = r.segment && RESIDENT_KEEPING_STATES.includes(r.state) && !residentLastSaid(r, { now: view.now, unknown: unsureOf(view, r) }) ? r.segment.number : null;
+  // Each machine counts its own segments, so a status of another one says nothing of the logs here (just after it moved back, #1647).
+  const running = r.segment && r.reportedBy === localOf(view)?.selfHost && RESIDENT_KEEPING_STATES.includes(r.state) && !residentLastSaid(r, { now: view.now, unknown: unsureOf(view, r) }) ? r.segment.number : null;
   const live = shown !== null && running !== null && shown.segment === running;
   const count = shown === null ? "" : plural(shown.lines.length, "line");
   const sub = shown === null ? null : asked === null ? (hold ? `the last ${count}, newest first, held still` : live ? `the last ${count}, newest first, as they come` : `segment ${shown.segment}'s last ${count}, newest first`) : `segment ${asked}'s last ${count}, newest first`;

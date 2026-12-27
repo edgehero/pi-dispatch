@@ -13,7 +13,7 @@ import { stateOf } from "../src/console/live.mjs";
 import { capacityTop } from "../src/console/panels/capacity-pulse.mjs";
 import { OVERVIEW_RESIDENTS_MAX, OVERVIEW_RESIDENTS_UNASKED_TEXT, OVERVIEW_RESIDENTS_UNKNOWN_TEXT, RESIDENT_REFUSAL_FIX, overviewResidentOrder, overviewResidentsView, residentNeeds } from "../src/console/panels/residents.mjs";
 import { residentsLook, residentsStats, residentsTable } from "../src/console/panels/resident-edit.mjs";
-import { SEGMENTS_HELP_TEXT, modelsLine, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentMoreCard, residentNeedsYou, residentSegmentsCard, residentSpend, residentStatusLine } from "../src/console/panels/resident-page.mjs";
+import { SEGMENTS_HELP_TEXT, modelsLine, residentGetsCard, residentHeadEnd, residentItsPage, residentKeptPages, residentLog, residentMoreCard, residentNeedsYou, residentSegmentsCard, residentSpend, residentStatusLine } from "../src/console/panels/resident-page.mjs";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
 import { RESIDENT_RUN_CHECKS_MAX, loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { executeToolAction } from "../src/tool-actions.mjs";
@@ -375,6 +375,9 @@ test("a resident's own files are judged by its entry, its lease and its status h
   assert.deepEqual(residentFilesHost({ lease: { host: "build3" }, reportedBy: "build3" }, local()), { here: true });
   assert.deepEqual(residentFilesHost({ lease: { host: "mini1" }, reportedBy: "mini1" }, local()), { here: false, host: "mini1", why: "lease" });
   assert.deepEqual(residentFilesHost({ lease: null, reportedBy: "mini1" }, local()), { here: false, host: "mini1", why: "status" });
+  // Issue #1647: moved back, and the last holder's status not written over yet: the lease says who runs it.
+  assert.deepEqual(residentFilesHost({ lease: { host: "build3" }, reportedBy: "mini1" }, local()), { here: true });
+  assert.deepEqual(residentFilesHost({ lease: { host: "build3" }, reportedBy: "mini2" }, local({ here: false, selfHost: "mini1" })), { here: false, host: "build3", why: "entry" });
   assert.deepEqual(residentFilesHost({ lease: { host: "build3" }, reportedBy: "build3" }, local({ here: false, selfHost: "mini1" })), { here: false, host: "build3", why: "entry" });
   const moved = { state: "read", unreadable: null, rows: [{ name: "triage", entry: { worker: "build3", side: "model" }, status: { state: "running", host: "mini1", at: new Date(NOW).toISOString(), restarts: 0 }, lease: { host: "mini1", generation: 8 }, paused: null, segments: [] }] };
   const feed = textOf(residentMoreCard(viewOf(moved, { local: local({ feed: { lines: [], days: 0 } }) })));
@@ -384,6 +387,13 @@ test("a resident's own files are judged by its entry, its lease and its status h
   assert.match(textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0, absent: true }, audit: { rows: [] } }) }))), /Its feed copy was not found on this machine/);
   assert.match(textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0 }, audit: { rows: [] } }) }))), /Its copy holds no line yet/);
   assert.match(textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0 }, audit: { rows: [], absent: true } }) }))), /The resident audit folder was not found on this machine/);
+  // Issue #1647: moved back to build3 while mini1's last status still stands: the number in it is of mini1's own segments, so the
+  // log build3 kept under the same number is an old one, not the one that grows.
+  const segment = { number: 7, startedAt: new Date(NOW).toISOString() }, logs = { segments: [{ segment: 7, size: 20 }], more: 0, shown: { segment: 7, lines: ["an old line"], cut: false } };
+  const log = (host) => textOf(residentLog(viewOf({ ...moved, rows: [{ ...moved.rows[0], status: { ...moved.rows[0].status, host, segment }, lease: { host: "build3", generation: 9 } }] }, { local: local({ logs }) })));
+  assert.match(log("build3"), /as they come[^]*7, now/);
+  assert.doesNotMatch(log("mini1"), /as they come|7, now/);
+  assert.match(log("mini1"), /an old line/);
   const audit = textOf(residentMoreCard(viewOf(here, { local: local({ feed: { lines: [], days: 0 }, audit: { rows: [] } }) })));
   assert.match(audit, /A pause or restart asked in a console is in that console's audit log\. All in the audit log\./);
   assert.doesNotMatch(audit, /console's audit log too/);

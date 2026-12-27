@@ -1146,7 +1146,8 @@ and **Delete**:
   part. A console on another machine names the machine that holds the log, and offers **Read its log on** it: that
   machine's worker reads the end of the segment's log through the same reader, after a preview and a Confirm audited as
   `resident-log-read`, and its last lines show here, newest first, for ten minutes, with each segment's log there and
-  **Open** (another read). Its answer holds at most 192 KiB of lines, filled from the newest back; a line longer than that
+  **Open** (another read). The machine is the one that runs the automation now or, where none does, the one its last status is
+  from, so a log stays in reach after the automation moved or stopped. Its answer holds at most 192 KiB of lines, filled from the newest back; a line longer than that
   alone, older lines past it and a first line the read's window cut are each said, never shown as an empty log. The request
   is said where it is: Sent, Read, Refused with that machine's reason, Not sent, No answer in two minutes. Its lines leave
   Valkey with the request. A worker from before this says it reads none for another machine. A page the Assistant reads

@@ -28,7 +28,7 @@ import { triggersFileFacts } from "@edgehero/pi-dispatch/triggers-file";
 import { authoredCron } from "@edgehero/pi-dispatch/schedules";
 import { cronFingerprint } from "@edgehero/pi-dispatch/fingerprint";
 import { ALLOWANCE_USED, planTriggerFireElsewhere } from "../trigger-fire.mjs";
-import { readResidentLocal } from "../residents-view.mjs";
+import { readResidentLocal, residentFilesHost } from "../residents-view.mjs";
 import { elsewhereReasonWords as wordsOf } from "./elsewhere-words.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { plural } from "./confirm-view.mjs";
@@ -277,6 +277,14 @@ export function logReadLines(host, plan, { name, segment }) {
   ];
 }
 
+/** An always-on automation's row as the snapshot reads it now, and whether a read of it did not answer. */
+async function residentNow(ctx, name) {
+  let view = null;
+  try { view = (await ctx.a.fleet?.snapshot?.())?.residents ?? null; } catch { view = null; }
+  const row = Array.isArray(view?.rows) ? view.rows.find((r) => r?.name === name) ?? null : null;
+  return { row, unread: row === null || Boolean(view.unreadable) };
+}
+
 function residentLogAction() {
   return {
     name: "resident-log-read", kind: "resident-log-read", paid: false, bulk: false, needs: ["hostRequests"],
@@ -288,14 +296,18 @@ function residentLogAction() {
       if (typeof name !== "string" || !RESIDENT_NAME_RE.test(name)) return { refusal: "name must be an always-on automation's name. Nothing was done.", status: 400 };
       const segment = raw === undefined || raw === null || raw === "" ? null : typeof raw === "number" ? raw : /^\d{1,9}$/.test(String(raw)) ? Number(raw) : NaN;
       if (segment !== null && (!Number.isSafeInteger(segment) || segment < 1)) return { refusal: "segment must be a segment's number. Nothing was done.", status: 400 };
-      // Only an always-on automation this console's file names, on the machine that runs it: its entry's worker, or the one
-      // that holds its lease now (the machine its page names, `residentFilesHost`).
+      // Only an always-on automation this console's file names, on its entry's machine or the one its page names
+      // (`residentFilesHost`, issue #1647): the holder of its lease, or with none the machine that wrote its last status.
       const local = typeof ctx.a.paths?.triggersPath === "string" ? readResidentLocal({ name, triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }) : null;
       if (local?.block !== "read" || local.known !== true) return { refusal: `${name} is not an always-on automation in this console's triggers file. Nothing was done.`, status: 409 };
-      let leaseHost = null;
       if (local.host !== host) {
-        try { leaseHost = (await ctx.a.fleet?.snapshot?.())?.residents?.residents?.find((r) => r?.name === name)?.lease?.host ?? null; } catch { leaseHost = null; }
-        if (leaseHost !== host) return { refusal: `${name} runs on ${local.host}, not ${host}: its log is read there. Nothing was done.`, status: 409 };
+        const { row, unread } = await residentNow(ctx, name);
+        const where = residentFilesHost({ lease: row?.lease ?? null, reportedBy: row?.status?.host ?? null }, local);
+        if (where.host !== host) {
+          // The entry's machine is only where it was put: with a read that failed, where it runs now is not known.
+          if (where.why === "entry" && unread) return { refusal: `Where ${name} runs now could not be read, and its entry names ${local.host}, not ${host}. Try again once Valkey answers. Nothing was done.`, status: 409 };
+          return { refusal: `${name} ${where.why === "status" ? "last ran" : "runs"} on ${where.host}, not ${host}: its log is read there. Nothing was done.`, status: 409 };
+        }
       }
       const input = { name, segment };
       const got = await ctx.a.hostRequests.askHost({ host, op: "resident-log", phase: "plan", input, by: byOf(ctx) });
