@@ -4794,7 +4794,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
       **The first run** (`firstRunState`, `admin/src/doctor-view.mjs`) applies only when the snapshot was read, no
       run is on record (the newest runs and the last 24 hours') and there is no host row (in a registry that was read)
       or no trigger, so a Valkey that did not answer, or every worker down on a deployment that has run, never turns the
-      overview into the checklist. Its eight steps (`FIRST_RUN_STEPS`, in doctor's order, each a state of
+      overview into the checklist. AMENDED 2026-12-27 (#1651): nor does a deployment whose run records have all expired. The
+      snapshot carries `everRan` (`INT-RUNS-EVER`), and the first run applies only where it is false (or absent, a snapshot of
+      before it): a run that ever ended here rules it out, and so does a fact that could not be read, since a page that does not know
+      does not call the deployment new. Its eight steps (`FIRST_RUN_STEPS`, in doctor's order, each a state of
       `FIRST_RUN_STATES`, each `{ id, state, title, sentence, commands }` and no more, but for the worker, egress and
       provider steps' `host` since issue #849, the host whose result judged the step where one did: who reads a command is each
       surface's rule) are judged from the snapshot, the session's role alone and the deployment folder's last part
@@ -5119,7 +5122,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     draws its own box, (d): all post the one action with the
     same named fields, `jobId` and `text`, so the script and the planner read either alike); a finished run shows
     `pi-dispatch chat <id>` to copy, or why the record names no session the fork can find (no `run.resume`, or a pull
-    request); live and reply show the command too. Given a
+    request; since #1655 a run no automation started, `onAutomation`, is never told of a trigger or of `run.resume`, there or
+    beside Session and Workspace); live and reply show the command too. Given a
     refused mode, its fixed sentence for both roles; given a viewer, the state only; given a read-only console, no
     form; given an unreadable queue, a warning; given a fleet with no job-state reader, nothing. Since review round 1
     of #647: a parked run gets the reply form only where `planParkedAnswer` would plan the answer (the planner's own
@@ -6612,7 +6616,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - `resident-log-read` (fields `host`, `name`, `segment`): an always-on automation's log read on the machine that runs it, from
     its History, operators only (a viewer, an agent, a read-only console and the fleet chat never read one). Its preview lists its
     segment logs there; the Confirm reads the end of one, as the page's own reader does (`readResidentLogTail`), and the page
-    shows those lines, newest first, for ten minutes.
+    shows those lines, newest first, for ten minutes. AMENDED 2026-12-27 (#1647): that machine is the one the page names
+    (`residentFilesHost`: whose lease it is, else whose last status it is), so an automation that moved, or that nobody runs now, has
+    its log read where it is. A machine that is neither is refused with the right one named, and where Valkey could not be read and the
+    automation's file entry names another machine, the refusal says that it is not known.
   A worker of a release before these answers the plan `unsupported`, said in words with how to do it on that machine. A copy or
   a log's read its machine has not taken in 30 seconds is taken back off its queue and said not sent; any other apply not
   answered in 30 seconds is "Sent, and not answered yet", read again on each load: its answer, "No answer" where it still waits
@@ -17183,6 +17190,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-26 (#1326, a push when something waits for a person) | **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: a second command, `PI_ON_NEEDS_PERSON`, once for each request. |
 | 2026-12-26 (#1631) | **`REQ-DEPLOYMENT-BOOTSTRAP` AMENDED**, clause (5): a command in a terminal sends the `.env`'s password to the Valkey that same `.env` names, on another machine too, where only this account and root can change the file. Every other refusal stands. |
 | 2026-12-27 (#1605, the width check's browsers) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |
+| 2026-12-27 (#1647, #1655, #1651, three answers of the console that were not true) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `resident-log-read` asks the machine its page names. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the first run applies only where no run ever ended here (`everRan`); and a run no automation started names no trigger where it says why it keeps no session. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
 | 2026-12-26 (#1605, #1606, a change stays on its machine) | **`REQ-WORK-LOGINS` AMENDED**: a run on a folder task's change is taken by the machine that keeps the change alone. |
 | 2026-12-26 (#1605, #1606, a run that ran and then waited its time out) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: a run of which an earlier try ran did begin, so it uses its round, whatever ended it but a fault. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: such a review uses its round too. |

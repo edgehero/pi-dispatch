@@ -20,7 +20,7 @@ import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
-import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { localShort, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { mainRunOf } from "@edgehero/pi-dispatch/trigger-identity";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
@@ -368,7 +368,7 @@ function sessionPairs(r) {
   const s = r.session ?? null;
   const p = r.plan ?? null;
   return [
-    ["Session", s ? (s.resumed ? "resumed" : `fresh${typeof s.reason === "string" ? `: ${nestedText("session.reason", s.reason)}` : ""}`) : "this trigger keeps no session"],
+    ["Session", s && !unasked(r) ? (s.resumed ? "resumed" : `fresh${typeof s.reason === "string" ? `: ${nestedText("session.reason", s.reason)}` : ""}`) : onAutomation(r) ? "this trigger keeps no session" : parseLocalItem(r.target) !== null ? "none: a task on a folder keeps no session" : "none: this run keeps no session"],
     ["Kept", sessionSavedOf(r) ? `for the next run on ${r.target ?? "this target"}` : null],
     ["Transcript", s && Number.isFinite(s.bytes) ? `${count(s.bytes / 1024)} KB in the session store` : null],
     ["Plan", p ? `${cell(p.outcome)}${p.clamped ? ", clamped" : ""}${typeof p.reason === "string" && p.reason !== "" ? `: ${nestedText("plan.reason", p.reason)}` : ""}` : "none"],
@@ -511,8 +511,19 @@ export function sandboxPairs(r, view) {
   const serves = servesOf(venue), custody = venueCustody(venue);
   const check = view.data?.sandboxCheck;
   const o = recordOpenshell(r);
-  const workspace = refusedBeforeStart(r) ? "No workspace was made: the run was refused before it started." : sandboxShellRefusal(venue) ? `Its workspace is ${sandboxShellRefusal(venue)}.` : check?.retained === true && Number.isFinite(check.until) ? html`Kept on ${r.host} until ${exactTimeHtml(check.until)}. PI_SANDBOX_RETENTION_HOURS controls this window (24 hours by default; 0 keeps none).` : check?.retained === false ? check.why === "past-window" ? "Past its retention window: the sandbox command needs --pin." : SANDBOX_KEPT_TEXT[check.why] ?? check.reason ?? "Its workspace cannot be reopened." : "Its host keeps a run's workspace for PI_SANDBOX_RETENTION_HOURS after the run (24 hours by default), unless retention is off there or the run's trigger keeps no sandbox. This console cannot read another host's workspaces; the CLI on that host decides.";
+  const workspace = refusedBeforeStart(r) ? "No workspace was made: the run was refused before it started." : sandboxShellRefusal(venue) ? `Its workspace is ${sandboxShellRefusal(venue)}.` : check?.retained === true && Number.isFinite(check.until) ? html`Kept on ${r.host} until ${exactTimeHtml(check.until)}. PI_SANDBOX_RETENTION_HOURS controls this window (24 hours by default; 0 keeps none).` : check?.retained === false ? check.why === "past-window" ? "Past its retention window: the sandbox command needs --pin." : SANDBOX_KEPT_TEXT[check.why] ?? check.reason ?? "Its workspace cannot be reopened." : `Its host keeps a run's workspace for PI_SANDBOX_RETENTION_HOURS after the run (24 hours by default), unless retention is off there${onAutomation(r) ? " or the run's trigger keeps no sandbox" : ""}. This console cannot read another host's workspaces; the CLI on that host decides.`;
   return [...(serves ? SERVES.map((key) => [key === "liveTranscript" ? "Live transcript" : key === "sandboxShell" ? "Sandbox shell" : capitalised(key), SERVES_TEXT[key]?.[serves[key]]]) : [[VENUE_LABEL, "This console does not know this venue yet."]]), [VENUE_LABEL, BACKENDS[venue]?.describe ?? "This console does not know this venue yet."], ["Who holds the credentials", custody ? CUSTODY_TEXT[custody] : "unknown"], ["Sandbox policy", o ? openshellCountsText(o) : null], ["Rule hosts", o ? o.ruleHostCount === 0 ? openshellHostsText(o) : html`${o.ruleHostCount} rule hosts: ${o.ruleHosts.map((name) => ui.chip(name))}${o.ruleHostCount > o.ruleHosts.length ? ` and ${o.ruleHostCount - o.ruleHosts.length} more` : ""}` : null], ["Private endpoints", (() => { const p = recordPrivateEndpoints(r); return p ? privateEndpointsText(p) : null; })()], ["Workspace", workspace], ["Replica", Number.isInteger(r.replica) ? `replica ${r.replica} of ${r.replicas}: each replica is its own sandbox, racing the others on the same event` : null]];
+}
+
+/** A run no automation started whose record says that its trigger sets no `run.resume` (`disabled`, which the worker writes of a run that asked for no session). */
+const unasked = (r) => r?.session?.reason === "disabled" && !onAutomation(r);
+
+/** Why a run that kept no session has none (issue #1655): `run.resume` is said only of a run that has an automation to set it on. */
+function noSessionText(r) {
+  if (onAutomation(r)) return "This run's trigger keeps no session (no run.resume), so there is no transcript to fork.";
+  return parseLocalItem(r?.target) !== null
+    ? "A task on a folder keeps no session, so there is no transcript to fork. Run it again, or answer it, and it goes on from its change."
+    : "This run keeps no session, so there is no transcript to fork.";
 }
 
 /**
@@ -521,7 +532,7 @@ export function sandboxPairs(r, view) {
  */
 export function terminalChat(view, chat, record, jobId) {
   const kept = sessionSavedOf(record);
-  const why = !kept ? record?.session?.reason ? `${nestedText("session.reason", record.session.reason)} There is no saved transcript to fork.` : "This run's trigger keeps no session (no run.resume), so there is no transcript to fork." : sessionKeyOfRecord(record) === null ? "This run's session cannot be found from its record (a pull or merge request's session is keyed by its head branch, which the record does not carry), so a fork would refuse." : null;
+  const why = !kept ? record?.session?.reason && !unasked(record) ? `${nestedText("session.reason", record.session.reason)} There is no saved transcript to fork.` : noSessionText(record) : sessionKeyOfRecord(record) === null ? "This run's session cannot be found from its record (a pull or merge request's session is keyed by its head branch, which the record does not carry), so a fork would refuse." : null;
   if (why !== null) return { why, body: null };
   return { why: null, body: html`<p class="note">Continue it in your own pi, as a fork of its session, on a host that holds the session store (PI_SESSIONS_DIR): its command is below. The session's transcript is not redacted and goes to your pi's provider; the run's own transcript is never written.</p>${chat?.newer?.jobId ? html`<p class="warn">The session holds a later run's turns too: ${runLink(chat.newer.jobId)} continued it on ${record.target} after this run.</p>` : null}${command(jobId, record?.host)}` };
 }
@@ -735,6 +746,7 @@ const PURPOSE_STARTERS = Object.freeze({
 const ID_STARTERS = Object.freeze([
   [/^dispatcher-step-[0-9a-f]{32}-[0-9]+-[0-9]+$/, "pi-dispatch: a step of a dispatcher's workflow"],
   [/^watch-(?:dispatch|action)-[0-9a-f]{64}$/, "a watch rule, for something it found"],
+  [/^watch-start-[0-9a-f]{32}$/, "a learning automation, to look into what it found"],
   [/^canary-[0-9a-f-]{36}$/, "a model canary, which runs an ended run's work again on another model"],
 ]);
 /** What pi-dispatch itself started this run for, or null for a run of anything else. */
@@ -742,6 +754,18 @@ function ownStarter(r) {
   const purpose = typeof r.purpose === "string" ? r.purpose : r.kind;
   if (Object.hasOwn(PURPOSE_STARTERS, purpose ?? "")) return PURPOSE_STARTERS[purpose];
   return ID_STARTERS.find(([id]) => id.test(r.jobId ?? ""))?.[1] ?? null;
+}
+
+/**
+ * Whether a run ran under an automation's settings (issue #1655), so a line may send a person to them. By its row or its type, or by
+ * what else names one: a schedule's or a test of main's id, a local event. Never a run pi-dispatch started for itself, nor another
+ * local one: a task on a folder, `pi-dispatch run`, a child of a run. A forge's run without a row is an event's or its answer's, whose
+ * automation the record does not name.
+ */
+export function onAutomation(r) {
+  if (!r || ownStarter(r) !== null) return false;
+  if (Number.isSafeInteger(r.triggerIndex) || typeof r.triggerType === "string" || typeof r.localEvent?.id === "string") return true;
+  return cronRunOf(r.jobId) !== null || mainRunOf(r.jobId) !== null || r.kind !== "local";
 }
 
 /** The deliveries the worker and the console name themselves: an answer's run, an approval's deadline, a press in the console. */
@@ -781,7 +805,7 @@ export function starterText(r, view) {
   if (EXPIRY_ID.test(r.jobId ?? "")) return under(answered);
   if (names(r.recoveryOf)) return under(html`a recovery of a run that was lost${run(r.recoveryOf)}`);
   if (answered === null && names(r.fork?.fromJob)) return under(html`a fork of another run${run(r.fork.fromJob)}`);
-  if (r.startedBy === "dispatcher" && names(r.dispatcherStart?.dispatcher)) return under(html`the learning automation <a class="link" href="${hrefOf("dispatchers", { id: r.dispatcherStart.dispatcher })}">${r.dispatcherStart.dispatcher}</a>, step ${String(r.dispatcherStart.step ?? "?")}`);
+  if (r.startedBy === "dispatcher" && names(r.dispatcherStart?.dispatcher)) return under(html`the learning automation <a class="link" href="${hrefOf("dispatchers", { id: r.dispatcherStart.dispatcher })}">${r.dispatcherStart.dispatcher}</a>${Number.isSafeInteger(r.dispatcherStart.step) ? `, step ${r.dispatcherStart.step}` : ""}`);
   const own = ownStarter(r);
   if (own !== null) return own;
   if (answered !== null) return under(answered);

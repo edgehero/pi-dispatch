@@ -1124,13 +1124,14 @@ export function residentPagesView(pages, { role, name, pagesOn = true, selfHost 
  * Where a resident's own files are, judged by all three hosts that name it (issue #1136): the entry's `worker`, the
  * lease holder and the worker that wrote its status. `{ here: true }` only where the files were read on this host and
  * neither the lease nor the status points elsewhere; else `{ here: false, host, why }`, `host` the one they point to
- * (the lease's first, then the status's, then the entry's) and `why` which one: `lease` or `status` where it disagrees
+ * (the lease's first, then the status's, then the entry's: a status counts only where nobody holds the lease, since the last
+ * holder's stays for a moment after an automation moved back, issue #1647) and `why` which one: `lease` or `status` where it disagrees
  * with the entry, `entry` where the entry alone names another host. `r` is the page's row (`residentsForRole`'s or an
  * agent's), `local` `readResidentLocal`'s answer.
  */
 export function residentFilesHost(r, local) {
   const lease = r?.lease?.host ?? null;
-  const status = r?.reportedBy ?? null;
+  const status = lease === null ? r?.reportedBy ?? null : null;
   const self = local?.selfHost ?? null;
   if (local?.here === true && (lease === null || lease === self) && (status === null || status === self)) return { here: true };
   // The worker's rule (issue #1153), judged against the host whose triggers file this page read.

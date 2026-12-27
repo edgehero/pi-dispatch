@@ -106,6 +106,7 @@ import { TASK_DRAFTS_IN_HAND, makeTaskDrafts, taskDraftJobId } from "@edgehero/p
 import { makeNewTaskService, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
 import { draftCapFor, draftShortSaid, makeDraftNeeds, makeTaskDraftService } from "../src/task-draft-view.mjs";
 import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, changeStep, endedStep, folderTaskJobId, makeFolderTasks, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { readResidentsView } from "../src/residents-view.mjs";
 import { makeFolderApply, serveFolderChanges } from "@edgehero/pi-dispatch/folder-changes";
 import { heldOpen, makeFolderTaskService, misfitWay } from "../src/folder-task-view.mjs";
 import { lookAtFolder, makeFolderLook } from "../../worker/src/folder-look.mjs";
@@ -10327,6 +10328,40 @@ test("work on other machines: an older worker said in words, a host that did not
   const d = await start({ paths, a: { hostRequests: dirty, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "2" } } });
   const refused = await d.both("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: entry });
   assert.match(refused.confirm.json().error, /Its folder on mini2 has uncommitted changes/);
+});
+
+test("the log of an automation that moved: read on the machine its page names, from the snapshot as the reader makes it; any other machine refused before it is asked (#1647)", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.triggersPath, elsewhereFile());
+  const statusBy = (host) => ({ state: "running", at: new Date(T0).toISOString(), host });
+  // The snapshot's own reader over the file the console reads, so a field that is renamed there fails here.
+  const ask = async (body, { lease = null, status = null, unreadable = null, snapshot = null } = {}) => {
+    const hostRequests = elsewhereFake({ "resident-log:plan": { state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { name: "triage", segments: [{ segment: 7, size: 2048 }], more: 0, current: 7, shown: null } } });
+    const read = async (_redis, names) => ({ residents: names.map((name) => ({ name, paused: null, status, lease, segments: [] })), unreadable });
+    const fleet = { snapshot: snapshot ?? (async () => ({ residents: await readResidentsView({ triggersPath: paths.triggersPath, redis: {}, now: T0, read }) })) };
+    const c = await start({ paths, a: { hostRequests, fleet, env: { PI_WORKER_NAME: "mini1" } } });
+    const got = await c.act("resident-log-read", { name: "triage", ...body });
+    return { status: got.status, body: got.json(), asked: hostRequests.asked.map((r) => r.host) };
+  };
+  const held = { lease: { generation: 3, host: "mini2" }, status: statusBy("mini2") };
+  // Its entry names build3 and mini2 holds its lease: mini2 is asked.
+  const moved = await ask({ host: "mini2" }, held);
+  assert.deepEqual([moved.status, moved.asked, moved.body.summary?.[0]], [200, ["mini2"], "Read the end of triage's current log on mini2"], JSON.stringify(moved.body));
+  // Nobody holds it now, and mini2 said the last of it: its page names mini2, and so does the action.
+  assert.deepEqual((await ask({ host: "mini2" }, { status: statusBy("mini2") })).asked, ["mini2"]);
+  // The entry's machine keeps what it wrote before the move.
+  assert.deepEqual((await ask({ host: "build3" }, held)).asked, ["build3"]);
+  // A machine none of the three names is never asked, and the refusal names the right one.
+  const refused = async (body, over) => { const got = await ask(body, over); assert.deepEqual([got.status, got.asked], [409, []]); return got.body.error; };
+  assert.equal(await refused({ host: "mini9" }, held), "triage runs on mini2, not mini9: its log is read there. Nothing was done.");
+  assert.equal(await refused({ host: "mini9" }, { status: statusBy("mini2") }), "triage last ran on mini2, not mini9: its log is read there. Nothing was done.");
+  assert.equal(await refused({ host: "mini9" }), "triage runs on build3, not mini9: its log is read there. Nothing was done.");
+  // The lease is who runs it: an old status names no machine beside it.
+  assert.equal(await refused({ host: "mini4" }, { lease: held.lease, status: statusBy("mini4") }), "triage runs on mini2, not mini4: its log is read there. Nothing was done.");
+  // Not read is not known: the entry's machine is not named as where it runs.
+  const unknown = "Where triage runs now could not be read, and its entry names build3, not mini2. Try again once Valkey answers. Nothing was done.";
+  assert.equal(await refused({ host: "mini2" }, { unreadable: "ETIMEDOUT" }), unknown);
+  assert.equal(await refused({ host: "mini2" }, { snapshot: async () => { throw new Error("down"); } }), unknown);
 });
 
 /** A fleet whose machines say what their proxies hold (`egressLists`, issue #1416). */

@@ -4467,6 +4467,7 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 - **Two pages, one judgement (AMENDED 2026-12-26, #1365)**: `panels/setup.mjs` draws Setup (`p-wsu-*`) and `panels/first-run.mjs` Home before the
   first task (`p-wfr-*`), both from `firstRunState` and `setupState`, so a step cannot read done on one and open on the other. Home keeps every
   panel of both states in the page and leaves those of the other state empty, so the live stream turns a first run into Home without a reload.
+  Since 2026-12-27 (#1651) a first run ends for good with the first run that ends (`everRan`), not only while its record is kept.
   Several starters are one plan of the starters' planner, not one after another: a second preview would be judged against files the first one changed.
   A step carries the host whose doctor judged it, and a button of this console's own host is drawn only for that host.
   AMENDED 2026-12-27 (#1365): the forge step says the checks of the forges the automations are on, with the receiver's own for each of them, and the
@@ -22416,7 +22417,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `pageDeps.deployment`, kept as `data.deployment` by `loadPageData`; a page carries no host path). `applies` is a
     snapshot that was read, no run on record (the newest runs and the day's, the day read whole) and no host row in a
     readable registry or no trigger, so a Valkey blink (no snapshot) or an outage of every worker on a deployment that
-    has run never turns the overview into setup. The token step reads the role only: a live panel is drawn once per
+    has run never turns the overview into setup. AMENDED 2026-12-27 (#1651): a record is no proof of a first run once it can
+    expire, and every one does (the files and the index after the retention, a week after a year). So a worker keeps one fact with
+    no expiry, that a run ever ended (`INT-RUNS-EVER`), rather than the console guessing from what else is left. Every worker writes
+    it, since the run mirror stands only where a worker has a name. A console's own mark was refused: a read-only console writes
+    nothing. The token step reads the role only: a live panel is drawn once per
     role, so a name would be one session's on every operator's page. The queue step says "Valkey answers", never the
     URL: a viewer's page carries no address. The egress and provider steps take the worst published level of
     `egress.proxy` (with its repeats, one per venue that runs a proxy) and of `provider.key` across hosts; the forge
@@ -29932,6 +29937,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-26 (#1356, a pin whose file is gone) | **`DES-OPERATOR-CONSOLE` AMENDED**, pins: the look at each pinned file beside the page. |
 | 2026-12-26 (#1366, the old layout's last code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the panels, helpers and style rules only the old layout drew are deleted, and every recorded page is checked to stand in the one shell with none of them. **`DES-FLEET-CHAT` AMENDED**, "Two columns beside the open dock": one width and one named layout, since the wide side column and the other layouts are gone. |
 | 2026-12-27 (#1366, CI time) | A test-harness change with no product behaviour change. The width check's own deadline goes from 36 to 44 minutes and its step from 37 to 45: two runs of one commit took 34 minutes and more than 36, the second cut off with no page failed. The job's 60 minutes stay, and the warning above 70 % still says when the next page brings it close. |
+| 2026-12-27 (#1651, a first run that came back) | **`DES-OPERATOR-CONSOLE` and `DES-BROWSER-FIRST-RUN-SETUP` AMENDED**: the first run is judged by a fact the workers keep, not by the records that are left. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **NEW `DES-FORGE-TOKEN-END`**. **`DES-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps its keys and no forge token. The secret bundles' gate order names the revocation where it said that nothing revokes a token. **`DES-RESIDENT-SUPERVISOR` UNCHANGED, checked**: a resident's withdrawal is as it was, and a job uses its call. |
 | 2026-12-26 (#1311, the model relay) | **NEW `DES-MODEL-RELAY`**. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the meter wraps the call before its address is changed and counts as it did. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: its files and rules are its own. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: one row, `model-relay-refused`. |
 | 2026-12-26 (#1626, the maintenance starter measures) | **`DES-PICKUP-ORDER-AS-DATA` AMENDED**: the row `health-target`. |

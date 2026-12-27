@@ -773,6 +773,7 @@ produce different digests legitimately. It means "check", not "broken".
 | `runs:rec:<jobId>` | one run's record, a copy of the sidecar on its host's disk |
 | `runs:horizon` | the fleet's history horizon: the newest instant before which any host's trim removed runs from `runs:index` (each host trims by its own `PI_LOG_RETENTION_DAYS` and to its own `PI_RUN_MIRROR_MAX_RUNS`), read by `pi-dispatch capacity` so that time reads as missing, not idle |
 | `runs:since` | when the merged run history started (`at`), and a run of `runs:index` that vouches for it (`member`): set by the write that creates the index, or on an index without a start it can trust to the index's oldest run, expiring with it, and trusted only while that run is in the index; read by `pi-dispatch capacity` so that time before it reads as missing, not idle |
+| `runs:ever` | that a run ever ended on this deployment, with the time of the first one known. No expiry. Every worker writes it, one without a name too; read by the console, whose Home shows [the first steps](console.md#first-run) only without it |
 
 Deleting the whole `host:*` keyspace while the fleet is running is safe: every host falls back to
 behaving as a single host, which is the behaviour before any of this existed. The one decision that reads it, a

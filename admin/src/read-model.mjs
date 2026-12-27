@@ -38,6 +38,7 @@ import { makeMainCheckService } from "./main-check-view.mjs";
 import { makeWorkSetService } from "./work-set-view.mjs";
 import { makeOutcomeService } from "./outcome-view.mjs";
 import { makeWeekService } from "./week-view.mjs";
+import { readRunsEver } from "@edgehero/pi-dispatch/runs-ever";
 import { declaredPlans } from "@edgehero/pi-dispatch/declared-plans";
 import { automationRows } from "@edgehero/pi-dispatch/run-automation";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
@@ -7703,6 +7704,8 @@ export function createFleetReader(
       const stoppedRead = withTimeout(dispatchersService.stopped(), FLEET_READ_TIMEOUT_MS, { rows: [], unreadable: "timeout" }).catch(() => ({ rows: [], unreadable: "error" }));
       // Issue #1580: the faults behind several stopped runs, open and over (`faultRows`), one read of one value, and this console's settings.
       const faultsRead = faultsNow();
+      // Issue #1651: whether a run ever ended here, past every record's expiry; null where that was not read.
+      const ranRead = Promise.resolve().then(() => readRunsEver(redis, { timeoutMs: FLEET_READ_TIMEOUT_MS })).catch(() => null);
       const preview = opts?.switchQueues === true ? await switchPreviewQueues(opts?.queue, { lookupBound: opts?.switchLookupBound === true, stopUnanswered: opts?.stopUnanswered === true }) : null;
       // The registry as THIS snapshot's own read saw it (`fleetRead`'s view, issue #1036), beside the queues that read
       // named. Every mark below that speaks of the registry is this value's, never the reader's variables, which
@@ -8142,6 +8145,8 @@ export function createFleetReader(
         // the mirror adds nothing, which is why there is no second code path.
         runs: merged.runs,
         runHosts: merged.hosts,
+        // Issue #1651: true, false or null (not read), which Home judges a first run by beside the records.
+        everRan: await ranRead,
         runMirror: merged.mirror,
         // Issue #988: the wide window itself, for what counts runs: `/automation/triggers`, a trigger's page and Models. `runs`
         // above is the newest 50, and a count over it was said bare while the mirror held more. `recordDetails` is the

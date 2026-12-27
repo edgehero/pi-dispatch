@@ -295,8 +295,8 @@ function inUse(s) {
  * panel is drawn once per role, so a name here would be one session's name on every operator's page) and the console's
  * deployment folder (`{ folder }`, its last folder alone).
  *
- * `applies` is true only when the snapshot was read and no run is on record (neither the newest runs nor the last 24
- * hours'), so it lasts until the first task ran (issue #1365), unless a deployment with a machine and an automation shows that it is in use
+ * `applies` is true only when the snapshot was read, no run ever ended here (`everRan`, issue #1651) and none is on record
+ * (neither the newest runs nor the last 24 hours'), so it lasts until the first task ran (issue #1365), unless a deployment with a machine and an automation shows that it is in use
  * without a run to tell of (`inUse`): a Valkey blink (no snapshot) or every worker down on a deployment
  * that has run jobs never turns the overview into this checklist. `ready` counts the steps that are ready, `total` is
  * 8, `lead` is the headline (how many steps are not yet ready: those stand before the first job), `sub` the sentence
@@ -337,7 +337,9 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   const runsDay = s?.runsDay ?? null;
   const noRun = s !== null && Array.isArray(s.runs) && s.runs.length === 0 && runsDay !== null && Array.isArray(runsDay.runs) && runsDay.runs.length === 0 && runsDay.partial !== true;
   const noHost = hosts.length === 0 && !s?.queue?.fleetDegraded;
-  const applies = s !== null && noRun && (noHost || triggerList.length === 0 || !inUse(s));
+  // Issue #1651: records expire, so none left is not none ever. Where the worker's own fact was not read (null), a new deployment is not claimed.
+  const neverRan = s?.everRan === undefined || s.everRan === false;
+  const applies = s !== null && noRun && neverRan && (noHost || triggerList.length === 0 || !inUse(s));
   const doctorRows = doctorHostsOf(s).filter((r) => !r.unreadable);
   const doctorRead = s !== null && s.doctor && !s.doctor.unreachable;
   // The doctor results were asked for and not read: no snapshot, or a read of them that failed. A snapshot that holds
