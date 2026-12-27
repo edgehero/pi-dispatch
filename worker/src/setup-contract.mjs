@@ -100,8 +100,8 @@ export const HOST_OPERATIONS = Object.freeze(["doctor", "worker-restart", "recei
  * (`CHILD_STOP_GRACE_MS`). `canary-venue` (not the local Docker venue alone), `canary-model` (not a pinned first-party
  * chat model), `canary-no-sources` (no completed run of the flow under the role kept here in seven days),
  * `canary-busy` (another canary holds the deployment lease now), and since issue #1650 `canary-window` (a pause window is
- * on for a run it would replay), `canary-room` (a replay does not fit on the machine) and `canary-scope` (a kept run's job
- * is gone, so its limits are not known). Effects: `start-pi-update` and `start-canary`.
+ * on for a run it would replay), `canary-room` (a replay does not fit on the machine) and `canary-scope` (the job of
+ * every kept run is gone, so their limits are not known). Effects: `start-pi-update` and `start-canary`.
  */
 export const PI_UPDATE_ENDINGS = Object.freeze(["updated", "unchanged", "failed", "timed-out", "stopped"]);
 export const CANARY_ENDINGS = Object.freeze(["completed", "partial", "refused", "failed", "timed-out", "stopped"]);

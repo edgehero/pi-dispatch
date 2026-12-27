@@ -15352,18 +15352,19 @@ instead of drifting.
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
 - **AMENDED 2026-12-27 (#1650): a canary goes through the deployment's limits.** Every replay, of a model or of an instruction, and every comparison of a question shall
-  be admitted as the original run's own job would be, right before its container and by the limits as they then stand:
+  be admitted as the original run's own job would be, right before its container and by the limits and the settings as they then stand:
   - It reserves in the job-count and dollar windows of the original's repository or folder, its project and its models, beside the deployment's. The scope is the original
-    job's, never the replay's temporary folder. A run whose job is gone is refused where a limit or a window may be its own. A comparison counts on the project, its models and the deployment.
+    job's, never the replay's temporary folder. A run whose job is gone, where a limit or a window may be its own, makes room for the next newest run (at
+    most 100 are passed over), and the canary refuses where none is left; where nothing may be its own, its record says the project and a size its trigger set. A comparison counts on the project, its models and the deployment.
   - It runs at the size the original's job would have, and is refused where that never fits the machine's job budget or the project's share of it, or does not fit beside
     paused sandboxes and leftover containers.
   - A pause window that is on refuses and says until when; it is never waited for, since a canary holds every start of the fleet.
   - A full limit ends the experiment: the report names the limit and the runs not tried, and keeps what was done. Nothing tried at all is a refusal.
-  - The record names the project and the size. A replay a limit refused is no trial of a sentence.
+  - The record names the project and the size. A replay a limit refused is no trial of a sentence and no run in a comparison of models.
   - A flow may be the repository's or one the automation brought: the replay has the kept run's own copy of those skills. One only in the overlay stays refused.
   - Still refused whole: a budget split over projects (an envelope here, or an applied split in the fleet), declared model endpoints, another venue than local Docker, root.
   - Acceptance: `worker/test/canary-admission.test.mjs`, the tests of `worker/test/canary-instructions.test.mjs` under "issue #1650", `worker/test/canary.test.mjs`,
-    `worker/test/host-pi-update-canary.test.mjs`.
+    `worker/test/host-pi-update-canary.test.mjs`, `admin/test/models-view.test.mjs`.
 - **AMENDED 2026-12-26 (#1314): a canary of an instruction.** `pi-dispatch canary --instructions --trigger <n> [--group <id>] --candidate <base64url> --cap-usd <amount>
   [--count <1..5>]` shall replay retained runs of one trigger with one more sentence of `run.instructions`, under every refusal, bound, lease and boundary of the
   model canary, and shall change no file.

@@ -19680,8 +19680,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `canary-no-sources`, `canary-busy` (the deployment lease `dispatch:canary:exclusive` held now; a lease read that
     fails is `unavailable`, never free), and since issue #1650, of any run it would replay, `canary-window` (a pause window
     is on), `canary-room` (its size does not fit the machine or the project's share, or not beside paused sandboxes and
-    leftovers; running jobs are not counted, since the canary itself starts only once none runs) and `canary-scope` (the queue no longer
-    holds its job). `last.reason` gained `window`, `room`, `limit` (a limit had no room for the first replay) and `limits`
+    leftovers; running jobs are not counted, since the canary itself starts only once none runs) and `canary-scope` (the queue holds
+    the job of none of them any more; a run whose job is gone makes room for the next). `last.reason` gained `window`, `room`, `limit` (a limit had no room for the first replay) and `limits`
     (they could not be read); one that ends later is `partial`. A console older than the worker refuses a plan with a word it
     does not know, so the two are upgraded together. Its digest binds `canaryArgs(input)` and the bound. The apply plans again and
     starts `pi-dispatch canary ... --json` as the worker's child with the worker's environment and folder, its bound a

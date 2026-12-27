@@ -74,7 +74,7 @@ Upgrade every queue consumer before running a canary ([the order](upgrading.md#t
 
 ## Limits, pause windows and room
 
-Every replay is judged as the job of its original run would be, right before it starts: the files are read again each time.
+Every replay is judged as the job of its original run would be, right before it starts: the files and your settings are read again each time.
 
 | What you set | What a replay does |
 |---|---|
@@ -83,10 +83,12 @@ Every replay is judged as the job of its original run would be, right before it 
 | [Pause windows](pause-windows.md) | A window that is on refuses, and says until when. A canary holds every start of the fleet, so it does not wait. |
 | The machine's job budget and a project's share of it ([sizing](sizing.md)) | It runs at the size the original's job would have now. It is refused where that does not fit beside always-on automations and questions that wait in their sandbox. |
 
-- **Whose limits.** The repository and the project come from the original run's job. Once the queue no longer holds that job, a replay is refused
-  wherever a limit or a pause window might be its own: 31 days for a forge's job, and from a day for a run on a folder.
+- **Whose limits.** The repository and the project come from the original run's job. The queue holds a forge's job
+  for 31 days, and one on a folder for a day at least. Once it is gone, nobody can say which limits are its own. Where you set a limit (one on a model aside) or
+  a pause window, the canary passes over such a run and takes the next one, so it may replay fewer runs than you asked. It refuses where none is left.
 - **A full limit ends the experiment.** The report says which limit it was and which runs were not tried; the replays that finished keep their
-  results, and the command ends with exit code 2. Where not even the first replay may start, nothing is paid and the exit code is 1.
+  results, and the command ends with exit code 2. A replay the limit refused is in the run history, and counts in no comparison. Where not even
+  the first replay may start, nothing is paid and the exit code is 1.
 - **The run record names the project,** so Spend shows a replay where its money went. The small job that compares two questions counts on the
   project and the deployment.
 
@@ -136,7 +138,7 @@ paid it refuses what the canary would refuse first: a deployment that is not the
 non-root account (or has a budget split over projects or declared endpoints), a candidate
 that is not a pinned first-party chat model, a host that kept no completed run of that flow under that role in the last
 seven days, another canary holding the deployment lease, and for the runs it would replay a pause window that is on, a
-machine without room or a job the queue no longer holds. It then names the runs it replays, each replay's share of
+machine without room, or that the queue holds the job of none of them any more. It then names the runs it replays, each replay's share of
 the cap (never past the per-job cap), the bound (30 minutes a replay and ten more), and that it holds every start on
 the fleet while it runs. The confirm is a paid one, "Run the canary for up to $X", and is audited as `host-canary`.
 Only a person can run it: no tool, agent token or kept page can.
