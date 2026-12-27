@@ -25,7 +25,8 @@ export const CREDENTIALS_WORDS = Object.freeze({
   relay: "A job with an API key holds a token of its own for the relay on its machine, good while the job runs. The key stays on the machine.",
   lease: "the job holds a short-lived access token that the machine renews. The sign-in stays on the machine",
   stays: "the key is in the job, and its run says so",
-  forge: "A GitHub App's token is for one repository and an hour at most, and ends with the job. A personal token, a gh login, and a GitLab, Forgejo or Azure DevOps token cannot be ended by pi-dispatch: it goes on.",
+  forge: "A GitHub App's token is for one repository and an hour at most, and ends with the job.",
+  goesOn: "pi-dispatch cannot end a personal token, a gh login, or a GitLab, Forgejo or Azure DevOps token: it goes on.",
   autos: "What a job would hold if it started now. What a job did hold is on its run's page.",
   noRuns: "None of the runs kept here held a forge token, or an earlier release wrote their records.",
   noAutomations: "No automation yet.",
@@ -82,7 +83,7 @@ export function credentialsForge(view) {
   const rows = [...live, ...ended].slice(0, FORGE_ROWS);
   return wfCard({
     title: "Forge tokens",
-    body: html`${rows.length === 0 ? note(records === null ? CREDENTIALS_WORDS.runsUnread : CREDENTIALS_WORDS.noRuns) : tableOf("Forge tokens of the newest runs", ["Attempt", "For", "Whose", "Ends"], rows, { stack: true })}${note(CREDENTIALS_WORDS.forge)}`,
+    body: html`${rows.length === 0 ? note(records === null ? CREDENTIALS_WORDS.runsUnread : CREDENTIALS_WORDS.noRuns) : tableOf("Forge tokens of the newest runs", ["Attempt", "For", "Whose", "Ends"], rows, { stack: true })}${note(CREDENTIALS_WORDS.forge)}${note(CREDENTIALS_WORDS.goesOn)}`,
   });
 }
 

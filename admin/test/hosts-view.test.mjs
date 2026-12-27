@@ -602,7 +602,7 @@ test("the tick's snapshot carries each row's live fields through the worker's al
     // Issue #1325: what it reads of each versioned store and the providers it holds a key for, null where it says neither.
     triggersVersion: null, jobDataVersion: null, settingsVersion: null, pauseWindowsVersion: null, credProviders: null,
     // Issue #1264: null for a worker that says nothing of its sign-ins to MCP servers, [] for one with none.
-    mcpSignIns: null,
+    mcpSignIns: null, modelRelay: null, githubLogin: null, // issue #1311
     sandboxes: null, sandboxesMore: null, sandboxRetentionHours: null, budgetFrom: null, cpuReserve: null,
     heldMemMiB: undefined, heldCpuCenti: undefined,
     budgetMemMiB: "8192",

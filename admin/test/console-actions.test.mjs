@@ -7584,7 +7584,8 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
   // Issue #1363: and a project's goal.
   // Issue #1315: and what a project keeps from agents.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 32);
+  // Issue #1311: and whether a project's jobs hold the model key.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 33);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -8317,6 +8318,24 @@ test("issue #1346: list-edit writes back every field of the stored declaration t
   assert.deepEqual(back, { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web"], goals: "", nowLimit: "", projectEdits: false } });
   assert.equal((await c.both("list-edit", back.body)).confirm.status, 200);
   assert.deepEqual(state.lists.launch.owner, { team: "ops" });
+});
+
+test("issue #1311: a person puts the model key in a project's jobs and takes it out again; the first is drawn as destructive, and no viewer, agent or read-only console may", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 6, projects: [{ id: "web", members: ["github:acme/web"], optOut: ["merge-shadow"] }] }, null, 2)}\n`);
+  const held = () => JSON.parse(read(paths.projectsFile)).projects[0].optOut;
+  const c = await start({ paths });
+  const off = { project: "web", on: false };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-model-relay", off, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await (await start({ paths, readOnly: true })).act("project-model-relay", off)).status, 403);
+  const { preview, confirm } = await c.both("project-model-relay", off);
+  assert.deepEqual([preview.danger, preview.paid, preview.confirmLabel], [true, false, "Put the key in its jobs"]);
+  assert.match(preview.summary.join(" "), /holds the model key itself, and anything that runs in the job can read it/);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.deepEqual(held(), ["merge-shadow", "model-relay"], "the other opt-out stays");
+  assert.match((await c.act("project-model-relay", off)).text, /already hold the model key themselves; nothing was changed/);
+  const back = await c.both("project-model-relay", confirm.json().change.inverse.body);
+  assert.deepEqual([back.preview.danger, back.confirm.status, held()], [false, 200, ["merge-shadow"]], "its Undo, which takes nothing away");
 });
 
 test("issue #1363: a person sets, changes and clears a project's goal through the real pipeline, with its Undo; no viewer, agent, page or read-only console does", async () => {
