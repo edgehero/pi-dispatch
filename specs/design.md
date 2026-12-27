@@ -12219,8 +12219,11 @@ What a part of a project is comes from a short list of facts, folded by one func
 - **Why an older image is not refused.** The test still protects main there. Refusing it would take a working guard away for a page.
 - **Why pictures are on disk.** A year is up to 53 MB a project, and Valkey's memory is every queue's. The price is that a machine that is off takes its pictures with it, which the page says.
 - **Why the counts are made before the page is drawn.** A field that is hidden in a panel is still in the data of the page. A viewer's read holds numbers, so there is nothing to hide.
+- **Why a proposal is a draft of a task about another subject** (AMENDED 2026-12-27, `INT-PARTS-DRAFTS`). It needs every rule that job has: no session, no tool, no token, no retry, no comment, its own money and its own row in history. A kind of its own would repeat each of
+  them in some thirty places, and the one that is forgotten is a hole. One field says which subject it is, at a job data version an older worker leaves alone.
+- **Why the worker drops what is not there** and does not ask the model again. A label nobody uses makes a part that never moves, which looks like a project that stands still. Whether a name is there is a lookup, so no money goes to it.
 - **REJECTED**: a model that judges whether a part works, or writes the week's sentence; a part that works because its pull request merged; working out weeks from before the parts were named; a picture in Valkey.
-- **Traces to**: `REQ-PROJECT-PROGRESS`, `INT-PROJECT-PROGRESS`, `INT-WEEK-RECORD`, `INT-ARTIFACTS-STORE-CONTRACT`, `DES-MAIN-AFTER-MERGE`
+- **Traces to**: `REQ-PROJECT-PROGRESS`, `INT-PROJECT-PROGRESS`, `INT-PARTS-DRAFTS`, `INT-WEEK-RECORD`, `INT-ARTIFACTS-STORE-CONTRACT`, `DES-MAIN-AFTER-MERGE`
 
 ## DES-WORK-SETS
 
@@ -30032,4 +30035,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-27 (#1634, a frozen job and what it left running) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**: background CPU and network traffic are judged over one idle limit, and a run without a step for an hour is said, not stopped. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`DES-DELEGATED-MERGE` AMENDED**, its GitLab bullet: what GitLab CE 19.6.2 was measured to answer, the branch's own word on its protection, the merge identity `GITLAB_MERGE_TOKEN`, how the merging file approves anew, asks again and takes back, and why no rebase. **`DES-FOLLOW-UPS` AMENDED**, NEW bullets: a check on GitLab is a job by its stage and name, and a GitLab project's number is asked for where a record holds its path. |
 | 2026-12-27 (#1665, a merge whose answer got lost) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "An answer that never came": GitHub's and Forgejo's merging files read the forge after anything but a clear no, by one rule in `worker/src/merge-gate-answers.mjs`; a merge that happened counts, and only the merge identity's own approval is taken back. Measured on Forgejo 14.0.5. Azure DevOps has the same gap and no grant in merge mode (#1253). |
+| 2026-12-27 (#1668, pi proposes a project's parts) | **`DES-PROJECT-PROGRESS` AMENDED**: why a proposal is a draft's job, and why what is not there is dropped. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `DES-PROJECT-PROGRESS`**: facts and one fold, the week's own record, pictures on disk, and counts made before the page. |

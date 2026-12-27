@@ -10,6 +10,11 @@ export const isTaskDraftId = (id) => typeof id === "string" && ID_RE.test(id);
 export const taskDraftJobId = (id) => `task-draft-${id}`;
 /** Whether queue data is a draft of a task, its reference or the local job it resolved to (a deferral may persist either). */
 export const isTaskDraft = (data) => data?.kind === TASK_DRAFT_KIND || (data?.kind === "local" && data?.purpose === TASK_DRAFT_KIND);
+/** The id of the one job of a proposal of a project's parts (issue #1668), which is a draft of a task about another subject (parts-draft-runtime.mjs). */
+export const partsDraftJobId = (id) => `parts-draft-${id}`;
+export const isPartsDraftJobId = (jobId) => typeof jobId === "string" && jobId.startsWith("parts-draft-") && isTaskDraftId(jobId.slice(12));
+/** Whether a draft's queue data asks for parts. */
+export const isPartsDraft = (data) => isTaskDraft(data) && data.taskDraft?.parts === true;
 /**
  * What a draft's resolved job is about, a drafted fix (issue #1314) as a draft of a task, as a job on it names its own: `{ kind, repo }` of a repository, `{ kind: "local", folder }` of a folder, or
  * null for any other job. The draft runs in no folder and on no item, so this is what its pause windows and the limits of its repository or

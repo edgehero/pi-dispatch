@@ -20,6 +20,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
+import { partsAsk, partsDraftTile, proposedForm, proposedOpen } from "./parts-draft.mjs";
 import { countsText, dayIn, mondayText, partLines, partsKey, PART_LOOKS, toneOf, weekLink, weekPicture, weeksHead, workText } from "./progress-parts.mjs";
 import { card, line, projectTag } from "./project-list-parts.mjs";
 import { WEEK_WHY } from "./week.mjs";
@@ -107,7 +108,10 @@ export function progressNow(view) {
   if (view?.data?.snapshot?.projects?.unreadable) return card({ title: W.now, body: line(W.fileUnread) });
   if (got.state === "none") {
     const act = changesOffered(view);
-    return card({ title: W.now, body: html`<p class="wf-say"><span>${act ? W.none : W.noneReader}</span></p>${act && view.query.open !== "add" ? html`<div class="tk__acts">${ui.btn({ href: formHref(idOf(view), "add"), kind: ["sm", "primary"], icon: "plus", label: W.start })}</div>` : null}` });
+    const said = act && p !== null ? partsDraftTile(view, p) : null;
+    // Where a proposal is on its way or done, its own tile has the button.
+    const ask = act && p !== null && (view.data?.partsDraft?.draft ?? null) === null ? partsAsk(view, p) : null;
+    return card({ title: W.now, body: html`<p class="wf-say"><span>${act ? W.none : W.noneReader}</span></p>${act && view.query.open !== "add" ? html`<div class="tk__acts">${ui.btn({ href: formHref(idOf(view), "add"), kind: ["sm", "primary"], icon: "plus", label: W.start })}${ask}</div>` : null}${said}` });
   }
   const last = got.state === "ready" ? got.weeks.at(-1) : null;
   if (last === null || last.state !== "ready" || p === null) return card({ title: W.now, body: line(W.unread) });
@@ -271,7 +275,7 @@ export function progressParts(view) {
   const parts = partsOf(p);
   const act = changesOffered(view);
   const { open, of } = view.query;
-  if (parts.length === 0 && !(act && open === "add")) return null;
+  if (parts.length === 0 && !(act && (open === "add" || open === "proposed"))) return null;
   const repair = p.progress?.repair ?? [];
   const rows = parts.map((part) => html`<tr><td><span class="wt__t"><b>${part.name}</b><small>${part.test ?? "nothing yet"}</small></span></td><td>${byText(part)}</td>${act ? html`<td class="wt__go">${ui.btn({ href: formHref(id, "part", part.id), kind: ["sm", "ghost"], label: W.change })}</td>` : null}</tr>`);
   const table = parts.length === 0 ? null : html`<div class="wt-wrap wt-wrap--st" role="region" aria-label="${W.parts}" tabindex="0"><table class="wt wt--wrap"><thead><tr><th scope="col">Part</th><th scope="col">A task belongs to it by</th>${act ? html`<th scope="col"><span class="sr">What you can do</span></th>` : null}</tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -280,9 +284,12 @@ export function progressParts(view) {
   const form = !act || open === undefined ? null
     : open === "add" ? (parts.length >= PARTS_MAX ? line(`A project has at most ${PARTS_MAX} parts. Take one out first.`) : html`<h3 class="wf-h3">${W.add}</h3>${partForm(view, null)}`)
       : open === "repair" ? repairForm(view, repair)
+        : open === "proposed" ? proposedForm(view, p)
         : part === null ? line(W.gone) : html`<h3 class="wf-h3">${W.change} ${part.name}</h3>${partForm(view, part)}${partActs(view, part)}`;
-  const acts = !act ? null : html`<div class="tk__acts">${parts.length >= PARTS_MAX || open === "add" ? null : ui.btn({ href: formHref(id, "add"), kind: ["sm"], icon: "plus", label: W.add })}</div>`;
-  return card({ title: `${W.parts} of ${id}`, sub: act ? "yours to name" : null, body: html`${table}${form}${acts}${line(W.partsFoot)}${line(W.partsKept)}${repairLine}${act && open !== "repair" && parts.length > 0 ? html`<div class="tk__acts">${ui.btn({ href: formHref(id, "repair"), kind: ["sm", "ghost"], label: W.repair })}</div>` : null}` });
+  // Under a form that adds parts a second button that adds one reads as its last step.
+  const filling = proposedOpen(view);
+  const acts = !act ? null : html`<div class="tk__acts">${parts.length >= PARTS_MAX || open === "add" || filling ? null : ui.btn({ href: formHref(id, "add"), kind: ["sm"], icon: "plus", label: W.add })}${parts.length === 0 || (view.data?.partsDraft?.draft ?? null) !== null ? null : partsAsk(view, p)}</div>`;
+  return card({ title: `${W.parts} of ${id}`, sub: act ? "yours to name" : null, body: html`${table}${parts.length === 0 || !act ? null : partsDraftTile(view, p)}${form}${acts}${line(W.partsFoot)}${line(W.partsKept)}${repairLine}${act && open !== "repair" && parts.length > 0 ? html`<div class="tk__acts">${ui.btn({ href: formHref(id, "repair"), kind: ["sm", "ghost"], label: W.repair })}</div>` : null}` });
 }
 
 // ---- the picture, and when a part moves ---------------------------------------------------------------------------------------

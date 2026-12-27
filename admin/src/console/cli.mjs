@@ -58,6 +58,7 @@ import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
 import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
+import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
 import { draftTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePinsService } from "../pins-view.mjs";
 import { makePinChecks } from "./pin-checks.mjs";
@@ -1311,6 +1312,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       weeks: fleet.weeks,
       // Issue #1668: what works in a project, week by week (progress-view.mjs).
       projectProgress: fleet.projectProgress,
+      // And pi's proposal of its parts, with what one is made with here (parts-draft-view.mjs).
+      partsDrafts: { latest: (project) => fleet.partsDrafts.latest(project), terms: (project) => { const terms = draftTerms(); return { ...terms, needsMicros: partsDraftNot(project) === "forge" ? null : draftNeeds(terms, partsDraftWeighed(project)) }; } },
       learned: async ({ project = null } = {}) => {
         let doc = null;
         try { doc = JSON.parse(fs.readFileSync(side.paths.triggersPath, "utf8")); } catch { /* each pattern then says its automation is not there */ }
@@ -1465,6 +1468,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,
+    partsDrafts: fleet.partsDrafts,
     folderTasks: fleet.folderTasks,
     zeroTouch,
     sandboxes,

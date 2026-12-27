@@ -229,6 +229,10 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1668: what a project is measured by, and that a part of it works: nothing that does the work says either.
   "part-save": rule("person", "A project's parts are a person's to name, on its Progress."),
   "part-remove": rule("person", "Whether a project still has a part is a person's to say, on its Progress."),
+  "parts-add": rule("person", "A project's parts are a person's to name, on its Progress."),
+  "parts-remove": rule("person", "Whether a project still has a part is a person's to say, on its Progress."),
+  "parts-draft": rule("person", "A proposal of parts sends a project's folders, labels and README to a model and costs money; only a person asks for one."),
+  "parts-draft-stop": rule("person", "A person stops the proposal they asked for, on the project's Progress."),
   "part-mark": rule("person", "Only a test of main or a person says that a part works; no tool can."),
   "project-repair": rule("person", "Which label says that a task is repair is a person's to say, on the project's Progress."),
   "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),

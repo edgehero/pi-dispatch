@@ -102,8 +102,11 @@ import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/counc
 import { COUNCIL_KINDS, councilDrawn } from "../src/council-words.mjs";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { NEW_TASKS_IN_HAND_MAX, makeNewTasks } from "@edgehero/pi-dispatch/new-task";
+import { makePartsDrafts, partsDraftJobId } from "@edgehero/pi-dispatch/parts-draft";
 import { TASK_DRAFTS_IN_HAND, makeTaskDrafts, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
 import { makeNewTaskService, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
+import { makePartsDraftService } from "../src/parts-draft-view.mjs";
+import { partsDraftRequestBytes } from "@edgehero/pi-dispatch/task-draft-cost";
 import { draftCapFor, draftShortSaid, makeDraftNeeds, makeTaskDraftService } from "../src/task-draft-view.mjs";
 import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, changeStep, endedStep, folderTaskJobId, makeFolderTasks, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
 import { readResidentsView } from "../src/residents-view.mjs";
@@ -472,7 +475,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "part-save": "project-edit", "part-remove": "project-edit", "part-mark": "part-mark", "project-repair": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "part-save": "project-edit", "parts-add": "project-edit", "parts-remove": "project-edit", "parts-draft": "parts-draft", "parts-draft-stop": "parts-draft-stop", "part-remove": "project-edit", "part-mark": "part-mark", "project-repair": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -570,7 +573,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -626,7 +629,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "parts-add": ["project", ...Array.from({ length: 10 }, (_, i) => ["add", "name", "test", "label", "files", "repo"].map((key) => `${key}${i + 1}`)).flat()], "parts-remove": ["project", "parts"], "parts-draft": ["project", "again"], "parts-draft-stop": ["draft"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -683,7 +686,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
   // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
   // Issue #1640: paid extra usage, set and off. Issue #1642: a login of another machine, named and taken out.
-  assert.equal(ACTIONS.length, 297 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 301 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -819,6 +822,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["part-save", { plan: { project: "web", part: "checkout", name: "Checkout", was: null } }, twice("Take the part out again"), { action: "part-remove", body: { project: "web", part: "checkout" } }, "Add the part", "Added Checkout to web"],
     ["part-save", { plan: { project: "web", part: "checkout", name: "Paying", was: { name: "Checkout", label: "checkout" } } }, twice("Put the part back as it was"), { action: "part-save", body: { project: "web", part: "checkout", name: "Checkout", label: "checkout" } }, "Save the part", "Saved Paying of web"],
     ["part-remove", { plan: { project: "web", part: "checkout", at: 2, name: "Checkout", was: { name: "Checkout", label: "checkout" } } }, twice("Put the part back, with its history"), { action: "part-save", body: { project: "web", part: "checkout", at: 2, name: "Checkout", label: "checkout" } }, "Take the part out", "Took Checkout out of web"],
+    ["parts-add", { plan: { project: "web", parts: ["checkout", "orders"], names: ["Checkout", "Orders"] } }, twice("Take the 2 parts out again"), { action: "parts-remove", body: { project: "web", parts: ["checkout", "orders"] } }, "Add the 2 parts", "Added 2 parts to web"],
+    ["parts-add", { plan: { project: "web", parts: ["checkout"], names: ["Checkout"] } }, twice("Take the part out again"), { action: "parts-remove", body: { project: "web", parts: ["checkout"] } }, "Add the part", "Added Checkout to web"],
+    ["parts-remove", { plan: { project: "web", parts: ["checkout", "orders"], names: ["Checkout", "Orders"] } }, twice("Add them again, by hand or from what pi proposed: they start anew"), null, "Take them out", "Took 2 parts out of web"],
+    ["parts-draft", { target: "web", reserve: r(50_000) }, twice("What it spent is spent. It names no part, and it goes from here after a day."), null, "Ask pi for up to $0.05", "Asked pi to propose the parts of web"],
+    ["parts-draft-stop", { target: "parts-draft-0123456789abcdef" }, twice("Ask again on the project's Progress."), null, "Stop it", "Stopped pi's proposal"],
     ["part-mark", { payload: { project: "web", part: "checkout", name: "Checkout", on: true } }, twice("Take the mark back"), { action: "part-mark", body: { project: "web", part: "checkout", on: false } }, "Mark as working", "Checkout is marked as working"],
     ["part-mark", { payload: { project: "web", part: "checkout", name: "Checkout", on: false } }, twice("Mark it as working again"), { action: "part-mark", body: { project: "web", part: "checkout", on: true } }, "Take it back", "Checkout is not marked as working any more"],
     ["project-repair", { plan: { project: "web", label: "bug", on: true } }, twice("Take the label off again"), { action: "project-repair", body: { project: "web", label: "bug", on: false } }, "Count it as repair", "Tasks with bug count as repair in web"],
@@ -7851,7 +7859,7 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Issue #1311: and whether a project's jobs hold the model key.
   // Issue #1329: and whether it shows custom views.
   // Issue #1668: and a project's parts, without the word of a person that one works, which Valkey keeps.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 39);
+  assert.equal(CONFIG_FIX_ACTIONS.length, 41);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -9233,6 +9241,39 @@ test("issue #1668: a person names a project's parts, changes one, takes one out 
   assert.equal(read(paths.projectsFile), held);
   for (const p of web().progress.parts) await c.both("part-remove", { project: "web", part: p.id });
   assert.deepEqual(web(), before, "the last one out leaves the project as it was");
+});
+
+test("issue #1668: the parts pi proposed are added in one write, as a person left them, and one Undo takes them out", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths });
+  const web = () => JSON.parse(read(paths.projectsFile)).projects.find((x) => x.id === "web");
+  const before = web();
+  const row = (n, name, rest = {}) => ({ [`add${n}`]: true, [`name${n}`]: name, ...Object.fromEntries(Object.entries(rest).map(([k, v]) => [`${k}${n}`, v])) });
+  const sent = { project: "web", ...row(1, " Paying ", { label: "checkout", test: "a card", files: "src/pay/**\nsrc/cards/**" }), name2: "Not ticked", label2: "x", ...row(4, "Orders", { files: "src/orders/**" }) };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) for (const [name, body] of [["parts-add", sent], ["parts-remove", { project: "web", parts: ["a"] }]]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, name);
+  const done = await c.both("parts-add", sent);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.match(done.preview.summary.join("\n"), /Add 2 parts to web[^]*Paying: A task belongs to it by the label checkout, or by files in src\/pay\/\*\*, src\/cards\/\*\*[^]*Orders: [^]*With files alone|files alone/);
+  const parts = web().progress.parts;
+  assert.deepEqual(parts.map(({ id, ...p }) => p), [{ name: "Paying", test: "a card", label: "checkout", files: ["src/pay/**", "src/cards/**"] }, { name: "Orders", files: ["src/orders/**"] }]);
+  assert.ok(/^paying-[0-9a-f]{6}$/.test(parts[0].id) && /^orders-[0-9a-f]{6}$/.test(parts[1].id));
+  assert.equal(lastWrite(c).kind, "project-edit");
+  const held = read(paths.projectsFile);
+  const many = Object.assign({}, ...Array.from({ length: 9 }, (_, i) => row(i + 1, `P${i}`, { label: "a" })));
+  for (const [bad, words] of [[{}, /No part is ticked/], [row(1, "Orders", { label: "a" }), /has a part named Orders already/], [{ ...row(1, "New", { label: "a" }), ...row(2, "new", { label: "b" }) }, /Two of them are named new/], [{ ...row(1, "New", { label: "a" }), ...row(3, "Other") }, /^part 3: name a label, files or both/], [row(2, "", { label: "a" }), /^part 2: name/], [row(1, "New", { files: "../x" }), /^part 1: files/], [{ ...row(1, "New", { label: "a" }), add1: "yes" }, /add1/], [many, /at most 8 can be added/], [row(1, "New", { label: "a", repo: "github:acme/other" }), /repo/]]) {
+    const res = await c.act("parts-add", { project: "web", ...bad });
+    assert.ok(res.status >= 400 && res.status < 500, `${JSON.stringify(bad)}: ${res.status} ${res.text.slice(0, 200)}`);
+    assert.match(res.json().error, words, JSON.stringify(bad));
+  }
+  for (const list of [undefined, [], "a", ["../x"], Array(11).fill("a")]) assert.equal((await c.act("parts-remove", { project: "web", parts: list })).status, 400, JSON.stringify(list));
+  assert.equal((await c.act("parts-remove", { project: "web", parts: ["nobody"] })).json().unchanged, true);
+  assert.equal(read(paths.projectsFile), held);
+  const { inverse } = done.confirm.json().change;
+  await c.both("part-save", { project: "web", name: "Mine", label: "mine" });
+  await c.both(inverse.action, inverse.body);
+  assert.deepEqual(web().progress.parts.map((p) => p.name), ["Mine"], "and nothing a person named since");
+  await c.both("part-remove", { project: "web", part: web().progress.parts[0].id });
+  assert.deepEqual(web(), before);
 });
 
 test("issue #1668: Mark as working is a person's word, kept with who said it, and says so where Valkey did not answer", async () => {
@@ -15379,6 +15420,96 @@ test("issue #1358: where Valkey does not answer nothing is said to be made: unre
   assert.equal((await tasks.rows()).length, NEW_TASKS_IN_HAND_MAX);
 });
 
+// ---- pi proposes a project's parts (issue #1668, INT-PARTS-DRAFTS): what a press buys, once, and who may never press ------------------
+
+/** A console whose proposals are kept under the test's own keys, its queue a list. */
+async function partsConsole(t, { a = {}, env = {}, queue = null, members = ["github:acme/web", "/srv/web", "gitlab:acme/sub/api"] } = {}) {
+  const { paths } = deployment();
+  const doc = JSON.parse(read(paths.projectsFile));
+  doc.projects.find((p) => p.id === "web").members = members;
+  writeFileSync(paths.projectsFile, JSON.stringify(doc));
+  const redis = makeRedisClient(BASE);
+  const key = `test-console-parts-${randomUUID()}`;
+  t.after(async () => {
+    const mine = await redis.keys(`${key}*`);
+    if (mine.length > 0) await redis.del(...mine);
+    redis.disconnect();
+  });
+  const drafts = makePartsDrafts({ redis, now: () => T0, key });
+  const service = makePartsDraftService({ drafts });
+  const [queued, cancelled] = [[], []];
+  const rm = { ...RM, enqueuePartsDraft: async (id) => { queued.push(id); return queue === null ? { ok: true, jobId: partsDraftJobId(id) } : queue(id); } };
+  const c = await start({ paths, a: { rm, partsDrafts: service, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5", ...env }, fleet: { cancelActive: async (args) => { cancelled.push(args.jobId); return { ack: {} }; } }, ...a } });
+  return { c, paths, drafts, service, queued, cancelled, kept: async () => Object.values(await redis.hgetall(key)).map((raw) => JSON.parse(raw)) };
+}
+
+test("issue #1668: the preview of Let pi propose parts says the model, the cap and what is read, and buys nothing; its confirm keeps the project as it is and queues one job", live, async (t) => {
+  const { c, kept, queued, service } = await partsConsole(t);
+  const p = (await c.act("parts-draft", { project: "web" })).json();
+  assert.deepEqual([p.kind, p.paid, p.confirmLabel], ["parts-draft", true, "Ask pi for up to $0.05"], JSON.stringify(p));
+  const said = p.summary.join("\n");
+  for (const re of [/Model: anthropic\/claude-haiku-4-5/, /the names of the folders, the labels and the start of the README of acme\/web and acme\/sub\/api, and no other file\. One member of the project is left out/, /at most 10 parts, which fill a form\. Nothing is added until you confirm/, /stops at \$0\.05 at most, held before it starts/, /within 10 minutes, or nothing is spent/]) assert.match(said, re);
+  assert.ok(!said.includes("/srv/web"), "no folder's path");
+  assert.deepEqual([await kept(), queued], [[], []]);
+  // Two tabs and one ticket sent twice: one proposal, and one job.
+  const other = (await c.act("parts-draft", { project: "web" })).json();
+  const got = await Promise.all([c.confirm("parts-draft", p.ticket), c.confirm("parts-draft", p.ticket), c.confirm("parts-draft", other.ticket)]);
+  assert.ok(got.some((r) => r.status === 200), got.map((r) => r.text).join("\n"));
+  const [draft, ...more] = await kept();
+  assert.deepEqual([more.length, queued, draft.project, draft.members, draft.parts, draft.provider, draft.model, draft.capMicros, draft.state], [0, [draft.id], "web", ["github:acme/web", "gitlab:acme/sub/api"], [], "anthropic", "claude-haiku-4-5", 50_000, "pending"]);
+  const rows = c.audit.rows.filter((r) => r.kind === "parts-draft" && r.action.startsWith("write"));
+  assert.ok(rows.some((r) => r.target === "web" && r.outcome === "ok"), JSON.stringify(rows));
+  assert.match((await c.act("parts-draft", { project: "web" })).json().error, /asked this for web already: reload/);
+  assert.deepEqual((await service.latest({ id: "web", members: ["github:acme/web"] })).draft.id, draft.id);
+  assert.equal((await service.latest({ id: "api", members: ["github:acme/web"] })).draft, null);
+});
+
+test("issue #1668: only a person at the console asks pi for parts or stops it, and nothing is asked where nothing could come of it", live, async (t) => {
+  const { c, kept, queued, cancelled, drafts } = await partsConsole(t);
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body] of [["parts-draft", { project: "web" }], ["parts-draft-stop", { draft: "a".repeat(16) }]]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, name);
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: nor a page a job wrote`);
+  }
+  const press = async (over, body = {}) => { const res = await (await partsConsole(t, over)).c.act("parts-draft", { project: "web", ...body }); return res.json().error ?? res.text; };
+  assert.match(await press({ env: { PI_TASK_DRAFT_COST_USD: "0" } }), /turned off here/);
+  assert.match(await press({ env: { PI_TASK_DRAFT_COST_USD: "lots" } }), /does not read/);
+  assert.match(await press({ members: ["/srv/web"] }), /no repository on a forge/);
+  assert.match(await press({ env: { PI_MODEL: "nobody-knows-this" }, a: { builtinModel: () => null } }), /no price is known here/);
+  assert.match(await press({ a: { draftNeeds: () => 62_000 } }), /can cost up to \$0\.07, and a draft may spend \$0\.05 here/);
+  const weighed = [];
+  await press({ a: { draftNeeds: (_terms, input) => { weighed.push(input); return 1; } } });
+  assert.deepEqual(weighed, [{ request: partsDraftRequestBytes({ project: "web", repositories: ["acme/web", "acme/sub/api"] }) }], "the request of its own runner is weighed, and not that of a task's draft");
+  assert.match(await press({}, { project: "nobody" }), /nobody/);
+  assert.match(await press({}, { again: "x" }), /again must be/);
+  assert.equal((await (await partsConsole(t, { a: { partsDrafts: { sameAs: () => ({ unreadable: "ETIMEDOUT" }) } } })).c.act("parts-draft", { project: "web" })).status, 503);
+  const full = await partsConsole(t);
+  await full.c.both("parts-add", { project: "web", ...Object.assign({}, ...Array.from({ length: 10 }, (_, i) => ({ [`add${i + 1}`]: true, [`name${i + 1}`]: `P${i}`, [`label${i + 1}`]: "a" }))) });
+  assert.match((await full.c.act("parts-draft", { project: "web" })).json().error, /has 10 parts, the most it may/);
+  assert.deepEqual([await kept(), queued], [[], []]);
+  // Stopped before it begins and while it runs, and asked again by who saw it end.
+  await c.both("parts-draft", { project: "web" });
+  const [{ id }] = await kept();
+  assert.equal((await c.both("parts-draft-stop", { draft: id })).confirm.status, 200);
+  assert.deepEqual([(await drafts.read(id)).state, cancelled], ["stopped", []]);
+  assert.match((await c.act("parts-draft-stop", { draft: id })).json().error, /over already/);
+  await c.both("parts-draft", { project: "web", again: id });
+  const next = queued.at(-1);
+  assert.notEqual(next, id);
+  await drafts.begin(next, "mini1");
+  assert.equal((await c.both("parts-draft-stop", { draft: next })).confirm.status, 200);
+  assert.deepEqual(cancelled, [partsDraftJobId(next)]);
+});
+
+test("issue #1668: a queue that cannot be reached leaves no proposal that waits, and one that may have the job is followed", live, async (t) => {
+  const lost = await partsConsole(t, { queue: async () => ({ unreachable: true }) });
+  assert.notEqual((await lost.c.both("parts-draft", { project: "web" })).confirm.status, 200);
+  assert.deepEqual((await lost.kept()).map((d) => [d.state, d.costMicros]), [["failed", 0]]);
+  const maybe = await partsConsole(t, { queue: async () => ({ unknown: true }) });
+  assert.equal((await maybe.c.both("parts-draft", { project: "web" })).confirm.status, 200);
+  assert.deepEqual((await maybe.kept()).map((d) => d.state), ["pending"]);
+});
+
 // ---- pi's draft of a task (issue #1358 part 2, REQ-TASK-DRAFT): what a press buys, once, and who may never press --------------------
 
 const DRAFT_WORDS = "The export button can be clicked twice. Show <b>that</b> it is busy.";
@@ -16623,7 +16754,7 @@ test("every paid preview that holds dollars asked what the limits have left for 
     "run-enqueue": ["example"],
     "run-fork": ["org/repo"],
     "task-create": ["acme/web"],
-    "task-draft": ["acme/web", "site"],
+    "task-draft": ["acme/web", "site"], "parts-draft": ["acme/web"],
     "todo-report": ["acme/web"],
     "trigger-fire": ["example"],
     "trigger-fire-elsewhere": ["site"],

@@ -48,6 +48,15 @@ export function draftRequestBytes({ repo = "", words = "", automations = [] } = 
 	return TASK_DRAFT_FIXED_BYTES + TASK_DRAFT_VIEW_BYTES + bytes(repo) + bytes(JSON.stringify(words)) + 2 * fence + automations.reduce((n, a) => n + bytes(a.flow) + 20, 0);
 }
 
+/** The same of the job that proposes a project's parts (issue #1668): its rules, the shape and the least view of one repository, and what each other repository adds. */
+export const PARTS_DRAFT_FIXED_BYTES = 3430;
+export const PARTS_DRAFT_REPOSITORY_BYTES = 310;
+/** The bytes of the request that asks for a project's parts, at the least view of its repositories: `repositories` their names, `taken` the names of the parts it has. */
+export function partsDraftRequestBytes({ project = "", repositories, taken = [] }) {
+	const said = (text) => bytes(JSON.stringify(text)) - 2;
+	return PARTS_DRAFT_FIXED_BYTES + (repositories.length - 1) * PARTS_DRAFT_REPOSITORY_BYTES + [project, ...repositories].reduce((n, text) => n + said(text), 0) + (taken.length === 0 ? 0 : taken.reduce((n, name) => n + said(name) + 2, 70));
+}
+
 /**
  * The most the call that writes a draft can cost on `model`, a request of `request` bytes, in micro-dollars: `taskDraftCostBound`'s rule for a
  * call that names its cap and thinks the least the model can. 0 for a model that costs nothing, Infinity where the runner can bound no

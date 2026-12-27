@@ -319,6 +319,14 @@ else
 				[ "$fd_code" = 0 ] && echo "$fd_out" | grep -q '^fix draft capability holds$' \
 					|| fail "the image declares 'fixDraft' but its offline draft proof failed (exit $fd_code): $fd_out"
 				;;
+			partsDraft)
+				# Issue #1668. And once more: the baked runner reads the folders and labels of a project's repositories, asks one model once and
+				# writes the parts it proposes with their digest signed. A README that tells it what to write stands in a fence.
+				pd_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/parts-draft-smoke.mjs 2>&1) && pd_code=0 || pd_code=$?
+				[ "$pd_code" = 0 ] && echo "$pd_out" | grep -q '^parts draft capability holds$' \
+					|| fail "the image declares 'partsDraft' but its offline proof failed (exit $pd_code): $pd_out"
+				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string
 				# only the command classification emits. A runner without it would run a PI_COMMAND job to

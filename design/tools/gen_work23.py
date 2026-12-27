@@ -8,7 +8,7 @@ from gen_work22 import *
 from progress import *
 
 PPRG = ("**Built by #1668**, part of #1352: the tab at `/projects/<id>/progress`. A viewer and an agent's token read how many parts are in each state, week by week. "
-        "Let pi propose parts, and its state here, is a small run of its own and comes after the page.")
+        "Let pi propose parts is a small paid run a person asks for: what it hands back fills a form, and nothing is a part before a person confirmed it.")
 #        new, repair, upkeep, the pipeline itself
 WENT = [(5, 1, 1, 3), (6, 1, 1, 4), (5, 2, 1, 5), (6, 2, 1, 3), (7, 2, 1, 3), (6, 1, 1, 3), (2, 8, 1, 3), (4, 5, 1, 2), (7, 1, 1, 1), (3, 0, 0, 1)]
 ASKED = [9, 8, 11, 6, 5, 4, 8, 5, 3, 1]

@@ -317,6 +317,8 @@ import { makeRedactor } from "./redact-secrets.mjs";
 import { makeTaskDrafts } from "./task-draft.mjs";
 import { makeTaskDraftRuntime } from "./task-draft-runtime.mjs";
 import { makeFixDrafts } from "./fix-draft.mjs";
+import { makePartsDrafts } from "./parts-draft.mjs";
+import { draftsBySubject, makePartsDraftRuntime } from "./parts-draft-runtime.mjs";
 import { makeFixDraftRuntime } from "./fix-draft-runtime.mjs";
 import { isDraftJob } from "./fix-draft-ref.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
@@ -2937,7 +2939,7 @@ export async function startWorker(
 	});
 	// Issue #1358: pi's draft of a task, from a person's kept words and their repository's newest commit. The fetch's token reads
 	// that one repository, on this host; the job's container gets none.
-	taskDrafts = makeTaskDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
+	const draftedTasks = makeTaskDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
 		drafts: makeTaskDrafts({ redis }), host: config.workerName ?? "worker", capMicros: config.taskDraftCapMicros, log,
 		projects: () => projects.current,
 		mint: (repo, kind) => readTokenFor(repo, kind, "a task's draft"),
@@ -2947,6 +2949,19 @@ export async function startWorker(
 		scratchRoot: join(config.artifactsDir, FOLDER_CHANGES_STORE),
 		redact: publishRedactor(secretValuesIn(env)),
 	});
+	// Issue #1668: and what pi proposes as a project's parts, the same job about another subject. The two requests to a forge read alone.
+	const draftedParts = makePartsDraftRuntime({
+		drafts: makePartsDrafts({ redis }), host: config.workerName ?? "worker", capMicros: config.taskDraftCapMicros, log,
+		projects: () => projects.current,
+		mint: (repo, kind) => readTokenFor(repo, kind, "a project's parts"),
+		remoteUrlFor: cloneUrlFor,
+		requestFor: async (kind, repo) => {
+			if (!Object.hasOwn(gateForges, kind)) throw new Error("no credential for this forge");
+			return (await gateForges[kind].reads(repo)).request;
+		},
+		redact: publishRedactor(secretValuesIn(env)),
+	});
+	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts });
 	// Issue #1314: a drafted fix, from a question group's kept questions. No token is made for it, on this host or in its container.
 	fixDrafts = makeFixDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
 		drafts: makeFixDrafts({ redis }), groups: questionGroupStore, host: config.workerName ?? "worker", log,

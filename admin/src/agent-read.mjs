@@ -508,6 +508,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1668: how many parts of a project are in each state, week by week and now: no name of one, no sentence, no picture.
   if (key === "partsNow") return partsNowCounts(value);
   if (key === "partWeeks") return progressCounts(value);
+  // What pi proposed of them is a model's words for a person alone; an agent's page never loads it.
+  if (key === "partsDraft") return null;
   if (key === "councilTallies") return councilFacts(value);
   if (key === "projectStarts") return value === null || typeof value !== "object" ? null : { here: (Array.isArray(value.here) ? value.here : []).filter(Number.isSafeInteger), anywhere: (Array.isArray(value.anywhere) ? value.anywhere : []).filter(Number.isSafeInteger), roadmap: Number.isSafeInteger(value.roadmap) ? value.roadmap : null };
   // Issue #1242: what the council made of each request a roadmap waits with, in their order, each as an agent reads a council.

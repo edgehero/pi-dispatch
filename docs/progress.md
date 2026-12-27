@@ -4,7 +4,7 @@ pi-dispatch counts tasks, cost and goals. **Progress** answers another question:
 working. You name the parts of the project once. From then on each part has a state, and every week keeps the states, one picture, one
 sentence, where the work went and how often it asked you.
 
-Nothing here asks a model, and no part ever works because an agent said so.
+No model says how a project does, and no part ever works because an agent said so.
 
 ## Name the parts
 
@@ -27,6 +27,20 @@ Every change has a preview and an Undo, and is a person's alone: no agent and no
 that you remove keeps its past weeks.
 
 The parts are in [`projects.json`](projects.md#the-file) as `progress`.
+
+### Let pi propose them
+
+Press **Let pi propose them**, or **Let pi propose parts** beside a list you have. The preview says which model, the most it can cost ($0.05 unless you
+[change it](work.md#a-draft-by-pi)) and what is read. Confirm queues one small paid job.
+
+pi reads the names of the folders, the labels and the start of the README of the project's repositories, five at most. It reads no other file, and no folder on a machine.
+A label or a folder that is not there is left out of what it hands back.
+
+The proposal fills a form, usually within a minute. Change what you like, take the tick off what you do not want, look at the preview and confirm.
+**Nothing is a part before that**, and one Undo takes them out again. The proposal is kept for a day, and what you did not add
+stays in it. **Propose others** asks again, as another paid job, and the new proposal takes the place of the old one.
+
+It needs the new job image ([`partsDraft`](job-image.md)) and at least one repository on a forge. Drafts turned off (`PI_TASK_DRAFT_COST_USD=0`) turn this off too.
 
 ## When a part moves
 

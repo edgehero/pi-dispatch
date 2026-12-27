@@ -5854,19 +5854,29 @@ ${FIT_JS}
   }
   // Issue #1363: a roadmap item's page draws what was asked of the host that keeps the roadmap (an add it reads, a make it
   // opens) and has no board of its own to draw again, so while one waits ([data-roadmap-asks-pending]) it reads itself again
-  // every few seconds, as the tab's board does: never while a person has written in one of its boxes (what the page drew
+  // every few seconds, as the tab's board does, and so does a project's Progress while pi proposes its parts (issue #1668,
+  // [data-parts-draft-pending]): never while a person has written in one of its boxes (what the page drew
   // there, the item's own reference, is no one's writing) or has a preview open, whose words a reload would take.
+  // Whether a person moved a box from what the page drew: a list's choice and a tick too, and a photo that is on its way.
+  function asksBoxMoved(box) {
+    if (box.type === "hidden") return false;
+    if (box.type === "checkbox" || box.type === "radio") return box.checked !== box.defaultChecked;
+    if (String(box.tagName).toLowerCase() !== "select") return String(box.value || "") !== String(box.defaultValue || "");
+    var drawn = box.options[0];
+    for (var i = 0; i < box.options.length; i++) if (box.options[i].defaultSelected) drawn = box.options[i];
+    return drawn !== undefined && box.value !== drawn.value;
+  }
   function itemAsksWatch() {
-    if (typeof document.querySelector !== "function" || !document.querySelector("[data-roadmap-asks-pending]")) return;
+    if (typeof document.querySelector !== "function" || !document.querySelector("[data-roadmap-asks-pending],[data-parts-draft-pending]")) return;
     later(function () {
-      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea") : [];
+      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpg-parts input, #p-wpg-parts textarea, #p-wpg-parts select, #p-wpg-pic input") : [];
       var written = false;
-      for (var i = 0; i < boxes.length; i++) if (boxes[i].type !== "hidden" && String(boxes[i].value || "") !== String(boxes[i].defaultValue || "")) written = true;
+      for (var i = 0; i < boxes.length; i++) if (asksBoxMoved(boxes[i])) written = true;
       if (written || slotForm !== null || slotTicket !== null) { itemAsksWatch(); return; }
       location.reload();
     }, ASKS_AGAIN_MS);
   }
-  if (page === "project-roadmap-item" && slot) itemAsksWatch();
+  if ((page === "project-roadmap-item" || page === "project-progress") && slot) itemAsksWatch();
   // A central list's board (Projects > Lists): the line and live region where an operator's board or Move menu is drawn,
   // and the drag above a phone's width, as on a project's board.
   if (page === "projects-lists" && slot && typeof document.querySelector === "function" && (document.querySelector("[data-list-board]") || document.querySelector("[data-board-menu]"))) {

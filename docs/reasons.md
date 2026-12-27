@@ -848,7 +848,7 @@ What to do: nothing. Zero touch shows what became of the draft, and you can ask 
 
 ### task-draft-invalid
 
-The queued [draft of a task](work.md#a-draft-by-pi) was malformed, or this worker or its job image cannot read it. No call was
+The queued [draft of a task](work.md#a-draft-by-pi), or [proposal of a project's parts](progress.md#let-pi-propose-them), was malformed, or this worker or its job image cannot read it. No call was
 made and nothing was spent.
 
 What to do: upgrade the worker and the job image together, then ask for the draft again. If it repeats on one release, check
@@ -856,20 +856,20 @@ what writes to the job queue.
 
 ### task-draft-not-needed
 
-This [draft of a task](work.md#a-draft-by-pi) was not bought, and nothing was spent. Someone stopped it, it waited longer than
-10 minutes, another worker had begun it already, its repository left the project, drafts were turned off, or its words hold a
+This [draft of a task](work.md#a-draft-by-pi), or [proposal of a project's parts](progress.md#let-pi-propose-them), was not bought, and nothing was spent. Someone stopped it, it waited longer than
+10 minutes, another worker had begun it already, its repository left the project, the parts or repositories it was asked for changed, drafts were turned off, or its words hold a
 key of this worker's.
 
-What to do: nothing. New task shows what became of the draft, and you can ask for another there.
+What to do: nothing. New task, or the project's Progress, shows what became of it, and you can ask for another there.
 
 ### task-draft-repository-unread
 
-The worker could not read the repository, or the last commit of the folder, for a [draft of a task](work.md#a-draft-by-pi), so no
-model was asked and nothing was spent.
+The worker could not read the repository, or the last commit of the folder, for a [draft of a task](work.md#a-draft-by-pi), or
+none of a project's repositories for a [proposal of its parts](progress.md#let-pi-propose-them), so no model was asked and nothing was spent.
 
 What to do: for a repository, check that this worker's account can read it (Settings, Connections). For a folder, check that it
-has a commit and is under `PI_DISPATCH_RUN_ROOTS` on its machine. Then ask for the draft again. Writing the task yourself needs
-none.
+has a commit and is under `PI_DISPATCH_RUN_ROOTS` on its machine. Then ask again. Writing the task or naming the
+parts yourself needs none.
 
 ### folder-task-moved-on
 
@@ -1068,6 +1068,13 @@ The image does not declare [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (
 Nothing was spent, and Zero touch says so.
 
 What to do: rebuild or replace the image with one declaring `fixDraft` and `exitAuth`. See [job images](job-image.md).
+
+### job-image-parts-draft-unsupported
+
+The image does not declare [proposed parts](progress.md#let-pi-propose-them) (issue #1668), so its runner would run an ordinary agent on an empty prompt.
+Nothing was spent, and the project's Progress says so.
+
+What to do: rebuild or replace the image with one declaring `partsDraft` and `exitAuth`. See [job images](job-image.md).
 
 ### job-image-main-check-unsupported
 

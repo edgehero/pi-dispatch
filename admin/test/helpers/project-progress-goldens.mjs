@@ -2,6 +2,7 @@
  * A project's Progress tab (issue #1668, the WorkProgress card), each state as the whole page. The parts, their states, the weeks and the sentences are
  * what the console's own service makes of facts as a worker keeps them (`progress-world.mjs`); whether main is tested is its own state too.
  */
+import { partsDraftAsk, partsDraftDigest } from "@edgehero/pi-dispatch/parts-draft";
 import { drawHomeWith } from "./home-health-goldens.mjs";
 import { mainCheckOver } from "./main-check-goldens.mjs";
 import { makeStates } from "./main-check-states.mjs";
@@ -16,10 +17,25 @@ const TEST = Object.freeze({ index: 10, type: "after_merge", id: "web-works", na
 /** A test of main whose job image said nothing of the parts it was asked about. */
 const PARTLESS = () => { const s = main.works(); return { ...s, tested: { ...s.tested, partless: true } }; };
 
+/** What a proposal is made with here. */
+export const TERMS = Object.freeze({ capMicros: 50_000, provider: "anthropic", model: "claude-sonnet-5-5", needsMicros: 31_000 });
+export const PROPOSED = Object.freeze([
+  { name: "Orders", test: "an order a person placed is in their list", label: "orders", files: ["src/orders/**"] }, { name: "Search", test: "a word of a product's name finds it", files: ["src/search/**", "src/index/**"] },
+  { name: "Sign in", label: "sign-in" }, { name: "Checkout", test: "paying with a new and a saved card", label: "checkout", files: ["src/checkout/**"] },
+]);
+/** A proposal for `project` as the store holds it (parts-draft.mjs). `other` one asked while the project was another. */
+export function draftOf(project, { other = false, ...over } = {}) {
+  const ask = partsDraftAsk(project);
+  return { v: 1, id: "0f1e2d3c4b5a6978", at: new Date(PAGES_NOW - 60_000).toISOString(), by: "ops", state: "pending", ...ask, same: partsDraftDigest(other ? { ...ask, members: [...ask.members, "github:acme/gone"] } : ask), provider: TERMS.provider, model: TERMS.model, capMicros: TERMS.capMicros, ...over };
+}
+const proposalOver = ({ terms = TERMS, unread = false, draft = null }, project) => ({ terms: () => terms, latest: async () => (unread ? { unreadable: "error" } : { draft: draft === null ? null : draftOf(project, draft) }) });
+export const DONE = Object.freeze({ state: "drafted", proposed: PROPOSED, read: ["github:acme/web"], host: "mini1", costMicros: 8_400, startedAt: new Date(PAGES_NOW - 50_000).toISOString(), endedAt: new Date(PAGES_NOW - 20_000).toISOString() });
+const NEW = Object.freeze({ web: null });
+
 /** The page of web, its main tested. `web` other parts, `test: null` no automation that tests main, `parts` what `progressWorld` takes. */
-export async function drawProgress({ query = "", id = "web", web = PROGRESS_OF.web, test = main.works(), parts = {}, role, readOnly, live, ...rest } = {}) {
-  const projects = PROJECTS.map((p) => (p.id === "web" ? { ...p, progress: web } : p));
-  const deps = { ...(await projectDeps({ projects, parts, triggers: test === null ? [] : [TEST], ...rest })), mainCheck: mainCheckOver({ "web-works": test ?? undefined }) };
+export async function drawProgress({ query = "", id = "web", web = PROGRESS_OF.web, members, test = main.works(), parts = {}, role, readOnly, live, proposal, ...rest } = {}) {
+  const projects = PROJECTS.map((p) => (p.id === "web" ? { ...p, progress: web } : p)).map((p) => (p.id === id && members !== undefined ? { ...p, members } : p));
+  const deps = { ...(await projectDeps({ projects, parts, triggers: test === null ? [] : [TEST], ...rest })), mainCheck: mainCheckOver({ "web-works": test ?? undefined }), ...(proposal === undefined ? {} : { partsDrafts: proposalOver(proposal, projects.find((p) => p.id === id)) }) };
   return drawProjectPage("project-progress", { query: `id=${id}${query}`, role, readOnly, live, deps });
 }
 const draw = (opts) => async () => { const got = await drawProgress(opts); if (got.status !== 200) throw new Error(`HTTP ${got.status}`); return got.html; };
@@ -68,6 +84,24 @@ export const PROJECT_PROGRESS_DRAW = Object.freeze({
   "project-progress-decided.operator": draw({ query: "&week=2026-09-28", parts: { decided: [{ question: "How do exports leave the shop?", answer: "Exports go out as a file.", by: "ops", at: Date.UTC(2026, 9, 1, 9) }] } }),
   "project-progress-long.operator": draw({ web: LONG, query: "&open=part&of=checkout" }),
   "project-progress-many.operator": draw({ web: TEN, parts: { lines: { web: { ...LINES, returns: "4444444444", gifts: "0000000000", mail: "11111x1112", reports: "2222233333" } } } }),
+  // Let pi propose parts: the button with none named and beside a list, each place a proposal can stand, its form, and what it left to add later.
+  "project-progress-propose.operator": draw({ ...NEW, proposal: {} }),
+  "project-progress-propose-more.operator": draw({ proposal: {} }),
+  "project-progress-propose-short.operator": draw({ ...NEW, proposal: { terms: { ...TERMS, needsMicros: 62_535 } } }),
+  "project-progress-proposal-pending.operator": draw({ ...NEW, proposal: { draft: {} } }),
+  "project-progress-proposal-running.operator": draw({ proposal: { draft: { state: "running", host: "mini1", startedAt: new Date(PAGES_NOW - 50_000).toISOString() } } }),
+  ...both("project-progress-proposal-done", { ...NEW, proposal: { draft: DONE } }),
+  "project-progress-proposal-form.operator": draw({ ...NEW, query: "&open=proposed", proposal: { draft: DONE } }),
+  "project-progress-proposal-form-repos.operator": draw({ ...NEW, members: ["github:acme/web", "forgejo:acme/pay"], query: "&open=proposed", proposal: { draft: { ...DONE, proposed: [...PROPOSED.slice(0, 3), { name: "Paying", files: ["pay/**"], repo: "forgejo:acme/pay" }] } } }),
+  "project-progress-proposal-left.operator": draw({ proposal: { draft: { ...DONE, other: true, proposed: [...PROPOSED, { name: "Gift cards", label: "gifts" }] } } }),
+  "project-progress-proposal-known.operator": draw({ proposal: { draft: { ...DONE, proposed: PROPOSED.slice(0, 2) } } }),
+  "project-progress-proposal-ended.operator": draw({ ...NEW, proposal: { draft: { state: "failed", why: "stopped", reason: "max-minutes", host: "mini1", costMicros: 8_400 } } }),
+  "project-progress-proposal-gone.operator": draw({ query: "&open=proposed", proposal: {} }),
+  "project-progress-proposal-failed.operator": draw({ ...NEW, proposal: { draft: { state: "failed", why: "no-draft", host: "mini1", costMicros: 8_400 } } }),
+  "project-progress-proposal-expired.operator": draw({ ...NEW, proposal: { draft: { state: "expired" } } }),
+  "project-progress-proposal-lost.operator": draw({ proposal: { draft: { state: "lost", host: "mini1" } } }),
+  "project-progress-proposal-unread.operator": draw({ ...NEW, proposal: { unread: true } }),
+  "project-progress-proposal-read-only.operator": draw({ ...NEW, readOnly: true, proposal: { draft: DONE } }),
   // On Home: a line for each project with parts, the one that has a broken part first; a viewer's counts; and a store that did not answer.
   "overview-progress.operator": home({ parts: { lines: { api: { keys: "4444444444", orders: "3444444444", webhooks: "1223444444", "rate-limits": "0000112223", exports: "0012222222" }, billing: { plans: "4444444444", payments: "3444444444", invoices: "0011222222", exports: "0000000111" }, ...BROKEN } } }),
   "overview-progress.viewer": home({ role: "viewer" }),

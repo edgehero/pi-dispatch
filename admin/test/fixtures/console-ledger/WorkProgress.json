@@ -1,7 +1,7 @@
 {
   "card": "WorkProgress",
   "pr": 1668,
-  "words": "6c61c274780de7597fe5b32c36425653e5ff5c92b4bb8b1a8329c0c7760a5c33",
+  "words": "23e66bda14a3f197ec09353bef93e9126dbe8bcb700906ef8e5a6bbb583a183a",
   "elements": [
     {
       "el": "p-wpg-now",
@@ -192,8 +192,16 @@
     {
       "el": "pi may propose them, and a person confirms: Let pi propose parts",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "#1668: a small paid run of its own, which comes after the page; no button is drawn before it works"
+      "status": "new",
+      "panel": "p-wpg-parts",
+      "source": "admin/src/console/panels/parts-draft.mjs#partsAsk",
+      "golden": [
+        "panels/project-progress-propose-more.operator"
+      ],
+      "shows": [
+        "Let pi propose parts"
+      ],
+      "reason": "the button also says the most it can cost; what pi hands back fills a form under the parts (`proposedForm`), which the card leaves to its words"
     },
     {
       "el": "What counts as repair: a label, and the task a failed test of main opened",
@@ -255,8 +263,17 @@
     {
       "el": "pi proposes parts",
       "kind": "state",
-      "status": "illustrative",
-      "reason": "#1668: a small paid run of its own, which comes after the page"
+      "status": "new",
+      "panel": "p-wpg-now",
+      "source": "admin/src/console/panels/parts-draft.mjs#partsDraftTile",
+      "golden": [
+        "panels/project-progress-proposal-done.operator"
+      ],
+      "shows": [
+        "pi proposes parts",
+        "from the folders and labels of acme/web. Change them, then confirm.",
+        "Look at them"
+      ]
     },
     {
       "el": "Weeks before the parts were named, and one nobody kept",

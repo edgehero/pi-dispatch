@@ -113,6 +113,9 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// Issue #1358: and a draft of a task, at 24.
 	// Issue #1308: and a look at what became of a run's work, at 28, for the gate's own reason.
 	kind: (kind) => kind === "merge-gate" || kind === "merge-review" ? 17 : kind === "task-draft" ? 24 : kind === "outcome" ? 28 : kind === "protected-change" || kind === "fix-draft" ? 28 : 1,
+	// Issue #1668: a draft's job that proposes a project's parts, at 29. An older worker looks for its id among the drafts of tasks, finds none and
+	// ends the job, so the proposal would never be made; stamped, it waits for a worker that makes one.
+	taskDraft: (draft) => draft !== null && typeof draft === "object" && draft.parts === true ? 29 : 1,
 	// Issue #1571: and a person's step on a proposed change to protected files, at 28 (the kind above). A job of a trigger that lets its runs propose
 	// one needs the same: an older worker would ask for an approval in words, and nothing would ever be applied.
 	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 28 : 1,

@@ -1003,6 +1003,8 @@ package of the same release in the deployment's folder, as every setup action do
 - **Upgrade every worker before you name parts.** One worker closes a week for all. An earlier one closes it without the parts, and that week then stays *not known*. An earlier worker,
   receiver or console refuses a `projects.json` with parts in it (version 8), as with every field it would otherwise lose.
 - **The test of main answers for each part only on the new job image** ([`mainParts`](job-image.md)). On an older one it runs as before, and the page says that the image needs an update.
+- **pi can propose the parts** ([Let pi propose them](progress.md#let-pi-propose-them)): one paid job, at most $0.05 unless you change the cap of a draft, after a person's Confirm. It needs the new job image and the workers
+  before the consoles. An older image is refused before it spends anything (`job-image-parts-draft-unsupported`), and an older worker does not take the job.
 - **A proxy in front of the console** has to let `POST /api/week-photo` through with a body of 3 MB, as it does for a To do's photo.
 
 ### Home stays Home after a month without work, and two answers on other pages (#1651, #1647, #1655)
@@ -2302,10 +2304,12 @@ Release numbers come from the git tags.
 | Valkey | NEW keys `progress:*` ([backup](backup.md)). An earlier release reads none of them. |
 | `week:p:*` | A week's record gains `progress` where the project has parts. An earlier console ignores it. A week that an earlier worker closed has none, and its parts are not known. |
 | Files store | NEW `.weeks/<project>.<Monday>/`, one picture of at most 1 MB for each project and week, kept a year. An earlier worker never sweeps it. |
-| Job image | NEW capability `mainParts`, not a gate. |
+| Job image | NEW capability `mainParts`, not a gate, and `partsDraft`, a gate for proposed parts alone. |
 | Job input | NEW `PI_MAIN_PARTS`, only for a test of main on such an image. |
-| Triggers file, job data, settings | No version moves. |
-| Audit log | NEW kinds of row `part-mark` and `week-photo`. A part that is added, changed or removed is a `project-edit` row. |
+| Valkey | NEW `projects:part-drafts*`, what pi proposed, for a day. An earlier release reads none of it. |
+| Job data | Version 29 for a job that proposes parts, which an earlier worker leaves in the queue. Every other job keeps its version. |
+| Triggers file, settings | No version moves. |
+| Audit log | NEW kinds of row `part-mark`, `week-photo`, `parts-draft` and `parts-draft-stop`. A part that is added, changed or removed is a `project-edit` row. |
 | Rolling back | Take `progress` out of `projects.json` first, and its `version` with it if nothing else needs it. The keys go by themselves, and the pictures can be deleted. |
 
 #### The week, a push for a person, pages of your own, and what a dispatcher starts (#1572, #1326, #1329, #1626, #1268)

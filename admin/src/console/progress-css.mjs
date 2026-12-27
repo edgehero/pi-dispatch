@@ -78,9 +78,12 @@ export const PROGRESS_PAGE_CSS = `
 .pgk--none { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .pg-lb { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
 .pg-lb li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pg-new { min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
+.pg-new__f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 16px; margin-top: 10px; }
+.pg-new__f > * { min-width: 0; }
 #p-wpg-parts td { white-space: normal; }
 #p-wpg-parts td small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
 .pgw { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .pgw .pg-say { margin: 0 0 12px; }
-@media (max-width: 760px) { .pgp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pgp .pg-f:nth-child(1) { display: none; } .pgw { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .pgp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pgp .pg-f:nth-child(1) { display: none; } .pgw { grid-template-columns: minmax(0, 1fr); } .pg-new__f { grid-template-columns: minmax(0, 1fr); } }
 `;

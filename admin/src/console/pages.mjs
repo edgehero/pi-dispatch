@@ -1308,7 +1308,7 @@ export function parsePageQuery(name, searchParams) {
       const range = one("range");
       if (range !== null && range !== "year") return { refusal: "range must be year or left out" };
       const open = one("open");
-      if (open !== null && !["add", "part", "repair"].includes(open)) return { refusal: "open must be add, part or repair" };
+      if (open !== null && !["add", "part", "proposed", "repair"].includes(open)) return { refusal: "open must be add, part, proposed or repair" };
       const of = one("of");
       if ((of === null) !== (open !== "part") || (of !== null && !PART_ID_RE.test(of))) return { refusal: "of must be the id of the part that open names, and goes with it" };
       return { query: Object.freeze({ id, ...(week === null ? {} : { week }), ...(range === null ? {} : { range }), ...(open === null ? {} : { open }), ...(of === null ? {} : { of }) }) };
