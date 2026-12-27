@@ -14,6 +14,7 @@ import { loadForgejoMergeIdentity, loadMergeIdentity } from "./config.mjs";
 import { forgejoBranchWord } from "./merge-gate-forges.mjs";
 import * as forgejoReads from "./merge-gate-forgejo-reads.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
+import { SAME_CHANGE_GIT_MIN, gitOlderThan, parseGitVersion } from "./git-version.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { branchWord } from "./merge-gate.mjs";
 import * as gateReads from "./merge-gate-reads.mjs";
@@ -38,6 +39,19 @@ const BRANCH_LINE = Object.freeze({
 export function mergeGrantsOf(triggers, labelOf) {
 	return triggers.map((t, index) => ({ t, index })).filter(({ t }) => t.run?.mergeGrant !== undefined)
 		.map(({ t, index }) => ({ label: labelOf(t, index), kind: t.run.kind, ...modeSaid(t.run.mergeGrant), paths: t.run.mergeGrant.paths, classes: t.run.mergeGrant.classes ?? null, ...(t.run.mergeGrant.together === true && { together: true }), from: t.run.mergeGrant.from ?? ["cron"], repo: t.run.repository ?? t.on?.repo ?? null }));
+}
+
+/**
+ * Issue #1654: a git too old to say that a new commit is still the change a review judged (merge-review.mjs `sameChange`), or one that did
+ * not say its version. `labels` are the automations whose changes get a review. Nothing where git is new enough, and never a failure:
+ * every review still runs, and what it costs is a review paid for again.
+ */
+export function sameChangeGitChecks({ labels, gitVersion }) {
+	const version = parseGitVersion(gitVersion);
+	const min = SAME_CHANGE_GIT_MIN.join(".");
+	if (labels.length === 0 || (version !== null && !gitOlderThan(version, SAME_CHANGE_GIT_MIN))) return [];
+	const costs = `when a new commit only brings the default branch in, each review of ${labels.join(", ")} runs again and is paid for again`;
+	return [{ ok: false, warn: true, label: version === null ? `reviews: \`git --version\` did not answer, so whether git is ${min} or newer is not known. Below it, ${costs}` : `reviews: git ${version.join(".")} is older than ${min}: ${costs}`, fix: `install git ${min} or newer on the worker's PATH` }];
 }
 
 /** Which classes, where not all of them are. */

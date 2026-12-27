@@ -297,7 +297,8 @@ its last whole review left. A run someone asks for after that is reviewed as eve
 A round that only brought the default branch in, by a merge or a rebase with no conflict, leaves a new commit with the same change. It
 gets no new review: the worker lets git merge the reviewed commit with the new base by itself, and where that is the new commit to the
 byte, the verdict it has stands for it ([`merge-review-same-change`](reasons.md#merge-review-same-change)), with what it found. That
-needs git 2.40 on the worker's host. A conflict someone resolved, one file more, another model or skill of the review, lines that changed since,
+needs git 2.38 on the worker's host. With an older one, such as the 2.34 of Ubuntu 22.04, every new commit is reviewed and paid for:
+`pi-dispatch doctor` warns of it, and the worker's log says it once (`merge_review_git_old`). A conflict someone resolved, one file more, another model or skill of the review, lines that changed since,
 or a verdict from before this release is reviewed as ever.
 
 ## Seeing it

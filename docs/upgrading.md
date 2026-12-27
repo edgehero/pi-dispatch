@@ -495,6 +495,8 @@ You set nothing for these, and each can be switched off or needs no switch:
 - **Roadmap drive is stricter**: ordering Now no longer says who put an item there, an item is paid for once for one move into Now, and
   work waiting on any machine counts ([below](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)). There is no switch.
 - **A standing answer with a character nobody sees is told to no one** until you write its words clean.
+- **A job on a subscription starts on a busy machine too** (#1639). Reading how much of the plan is used gave itself one second, and a wait for the sign-in's
+  lock longer than that failed the start as `auth-snapshot-too-short`, while the sign-in was valid.
 
 ### How to go back to 5.8.1
 
@@ -2705,8 +2707,8 @@ Three things change without a setting:
   pull request new ones. Only the label put on again, or the roadmap's start, does ([what counts](follow-ups.md#what-counts-as-a-round)).
 - **A task whose follow-ups stopped asks how it should end**, in place of Try once more ([how a task ends](follow-ups.md#how-a-task-ends)). One that stopped before the
   upgrade asks at once: its record already says why it stopped.
-- **A new commit that only brought the default branch in gets no new review** ([the same change](follow-ups.md#the-same-change-is-reviewed-once)). It needs git 2.40 on
-  the worker's host, and a verdict from this release or later.
+- **A new commit that only brought the default branch in gets no new review** ([the same change](follow-ups.md#the-same-change-is-reviewed-once)). It needs git 2.38 on
+  the worker's host, and a verdict from this release or later. Where git is older, `pi-dispatch doctor` warns and the worker's log says it once.
 
 A task's page also starts with **Where it is**: Build, Test, Review, You and Merge, and why it came back ([where a task is](console.md#where-a-task-is)). It takes the place of the card about
 its lane, and of the line Following up. It reads the work records there are, so it needs no upgrade of a worker and it is right for tasks from before the upgrade.

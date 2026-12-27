@@ -19,6 +19,8 @@ export const AUTH_SNAPSHOT_MARGIN_MS = 5 * 60_000 + 60_000;
 // margin ended it before OpenAI permits renewal; the runner capability proves this shorter floor.
 export const AUTH_RENEWABLE_MARGIN_MS = 60_000;
 export const AUTH_RENEWABLE_MIN_RUNWAY_MS = 4 * 60_000;
+/** How long a usage read needs its access token: what the read itself may take. */
+export const AUTH_USAGE_LEASE_MS = 15_000;
 /** What makes a login the login it is: its row, in its written order, without the fields that only people read (`UNSIGNED_CONNECTION_FIELDS`). */
 export const authBindingSignature = (connection) => createHash("sha256").update(JSON.stringify(Object.fromEntries(Object.entries(connection).filter(([field]) => !UNSIGNED_CONNECTION_FIELDS.includes(field))))).digest("hex");
 function authFailure(error, fallback) {
@@ -170,8 +172,12 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			return safe(row, next, (await read()).bindings[row.provider] === id);
 		}, { signal });
 	}
-	async function prepareSnapshotWithPolicy(provider, { login, deadlineAt, signal, renewable = false, extending = false, refresh = true } = {}) {
-		if (!Number.isSafeInteger(deadlineAt) || deadlineAt <= now()) return { ok: false, reason: "auth-deadline-invalid" };
+	/**
+	 * An access token until `deadlineAt`, or for `leaseMs` from when this login is this call's alone (issue #1639): a usage read has no
+	 * deadline of its own, and one counted from before the wait for the lock ended a valid sign-in as too short on a busy host.
+	 */
+	async function prepareSnapshotWithPolicy(provider, { login, deadlineAt: until, leaseMs = null, signal, renewable = false, extending = false, refresh = true } = {}) {
+		if (leaseMs === null && (!Number.isSafeInteger(until) || until <= now())) return { ok: false, reason: "auth-deadline-invalid" };
 		const checked = await check(provider, { login });
 		if (!checked.ok || !checked.managed) return { ...checked, ...(!checked.managed ? { snapshot: null } : {}) };
 		const row = await connection(checked.connectionId);
@@ -180,6 +186,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			if (!(await rowStillStands(row))) return { ok: false, reason: "auth-binding-changed" };
 			if (!matching(row, saved) || saved.state !== "connected" || !saved.credential) return { ok: false, reason: saved?.state === "refresh-uncertain" ? "auth-refresh-uncertain" : "auth-reauth-required" };
 			const margin = renewable ? AUTH_RENEWABLE_MARGIN_MS : marginMs;
+			const deadlineAt = leaseMs === null ? until : now() + leaseMs;
 			const leaseEnd = (credential) => renewable ? Math.min(deadlineAt, credential.expires - margin - 1) : deadlineAt;
 			const minimum = renewable && !extending ? AUTH_RENEWABLE_MIN_RUNWAY_MS : 0;
 			const neededUntil = deadlineAt + margin;
@@ -208,7 +215,8 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			signal?.throwIfAborted();
 			if (!(await rowStillStands(row))) return { ok: false, reason: "auth-binding-changed" };
 			const leaseDeadline = leaseEnd(current.credential);
-			if (current.credential.expires <= leaseDeadline + margin || leaseDeadline <= now() + minimum) return { ok: false, reason: "auth-snapshot-too-short" };
+			// A usage read has no moment to be late for: time that a renewal took says nothing of the sign-in, unless its token ended meanwhile.
+			if (current.credential.expires <= leaseDeadline + margin || (leaseMs === null ? leaseDeadline <= now() + minimum : current.credential.expires <= now())) return { ok: false, reason: "auth-snapshot-too-short" };
 			// The private store accepts larger provider bearers than the version-1 drop. Starting one
 			// on a renewable lease would make its first unchanged-token extension impossible to deliver.
 			// Keep a rotated grant above durable even when this transport cannot carry its access value.
@@ -245,7 +253,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	async function usage(id, { signal } = {}) {
 		const row = await connection(id);
 		// Any login this host owns, the default or not: a job may run on it, and its plan is read before that.
-		const prepared = await prepareSnapshot(row.provider, { login: id, deadlineAt: now() + 1_000, signal });
+		const prepared = await prepareSnapshot(row.provider, { login: id, leaseMs: AUTH_USAGE_LEASE_MS, signal });
 		if (!prepared.ok || prepared.snapshot?.connectionId !== id) return { kind: "unavailable", reason: prepared.reason ?? "auth-connection-inactive" };
 		const adapter = await validate(row);
 		if (!adapter.usage) return { kind: "unavailable", reason: "auth-usage-unsupported" };
