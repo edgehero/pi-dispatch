@@ -33,6 +33,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkPools: "Planned by #1683, in the one layout of #1352: Spend > Models once a pool has a name; it gets a ledger when it is built.",
   WorkPool: "Planned by #1683, in the one layout of #1352: the page of one shared pool; it gets a ledger when it is built.",
   WorkPoolPick: "Planned by #1683, in the one layout of #1352: a shared pool on an automation, a part of its Edit; it gets a ledger when it is built.",
+  WorkHostCalm: "Planned by #1675, in the one layout of #1352: the page of a machine drawn calm; it takes WorkHost's ledger over when it is built.",
   WorkPoolMix: "Planned by #1675, in the one layout of #1352: the mix of a model pool as a part of its own; it gets a ledger when it is built.",
   WorkModelsCalm: "Planned by #1675, in the one layout of #1352: Spend > Models drawn calm; it takes WorkModels's ledger over when it is built.",
   WorkProjectsCalm: "Planned by #1675, in the one layout of #1352: Projects drawn calm; it takes WorkProjects's ledger over when it is built.",

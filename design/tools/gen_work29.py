@@ -1,0 +1,101 @@
+"""Work first (#1352): the page of a machine, calm (#1675), 27 Dec.
+
+It answers one question: can this machine work, and what is on it? What is wrong leads, each with its button. Then its slots, drawn: a
+person sees what runs, what is held and what is free without reading a table. Room, disk and the week are a bar or a picture each. The
+rest is a line that opens in place, and opens the same part that WorkHost draws today, so nothing is written twice."""
+import re
+from gen_work28 import *
+from gen_work21 import host_page, week_chart
+from gen_work16 import disk_bar, disk_key, TOTAL, OTHER, OURS, MAY, FREE
+
+OLD_HOST = host_page()
+
+
+def old_(id_, new, title, drop=()):
+    """A part as WorkHost draws it (gen_work21.py), under the name its line has here."""
+    s = re.search(r'<section class="wf-card[^"]*" id="' + id_ + r'" data-panel>.*?</section>', OLD_HOST, re.S)[0]
+    for d in drop:
+        assert d in s, (id_, d[:60])
+        s = s.replace(d, "")
+    return re.sub(r"<h2>.*?</h2>", f"<h2>{title}</h2>", s.replace(f'id="{id_}"', f'id="{new}"'), count=1)
+
+
+def slot_tiles(rows):
+    """Its slots as they are now. kind: run, held or free. A slot is a place for one job."""
+    return '<ul class="mslot">' + "".join(f'<li class="mslot__s mslot__s--{k}"><a href="#"><small>{top}</small><b>{t}</b>{f"<span>{s}</span>" if s else ""}</a></li>' if k != "free" else
+                                      f'<li class="mslot__s mslot__s--free"><span class="mslot__f"><small>{top}</small><b>{t}</b></span></li>' for k, top, t, s in rows) + "</ul>"
+
+
+def worked_on(rows):
+    """The hours its jobs ran, by project. One colour, since the project has its name."""
+    top = max(r[1] for r in rows)
+    return '<ul class="hp" aria-label="Hours its jobs ran, by project">' + "".join(f'<li>{ptag(p)}<svg class="mb" height="8" aria-hidden="true"><rect class="mb__t" width="100%" height="8" rx="4"/><rect class="mb__f--run" width="{h / top * 100:.0f}%" height="8" rx="4"/></svg><b>{t}</b></li>' for p, h, t in rows) + "</ul>"
+
+
+def machine_calm():
+    look = wcard("Needs a look", lines_act([
+        (mark("fix"), "Its network proxy is down since 14:02<small>Jobs that need the network are refused before they spend, as billing#260 was.</small>", btn("Start the proxy", "", "play")),
+        (mark("fix"), "It runs with older settings<small>Its memory budget was changed after its worker started.</small>", btn("Restart", "", "rerun")),
+        (mark("fix"), "1 slot is held by a job that ended<small>Its container was not seen to stop, 9 minutes ago.</small>", btn("Free the slot"))]), id_="p-whc-look")
+    jobs = wcard("Jobs on build3", slot_tiles([("run", f'{ptag("billing")} working, 41m', "Usage metering for exports", "Running the tests"), ("held", "held, 9m", "A job that ended", ""), ("free", "free", "Room for one job", "")]) +
+                 lines([(mark("ask"), f'{ptag("api")} Which date format', "waits for your answer, 2h", ""), (sm("queue"), f'{ptag("api")} Retry exports on HTTP 429', "in line, 4m", "")]), id_="p-whc-jobs", help_="Slot", end='<a class="link" href="#">Open the list</a>')
+    room = wcard("Room", meterrow("Memory", "promised to jobs", 16 / 24, "16", "24 GiB", hold=None) + meterrow("CPU", "promised to jobs", 8 / 12, "8", "12 cores", hold=None), id_="p-whc-room", cls="whc-room", end='<a class="link" href="#">How it is set</a>')
+    keeps = OURS - MAY
+    disk = wcard("Disk", f'<div class="dk"><p class="wdk-n"><b>{FREE} GB free</b> of {TOTAL} GB</p>' + disk_bar([("other", OTHER), ("keep", keeps), ("may", MAY), ("free", FREE)], f"{OTHER} GB of other files, {keeps} GB that pi-dispatch keeps, {MAY} GB it may remove, {FREE} GB free") +
+                 disk_key([("other", OTHER, "other files"), ("keep", keeps, "stays"), ("may", MAY, "can go")]) + "</div>", id_="p-whc-disk", end=btn("Free space now", "", "clock"))
+    chart = week_chart(3).split('<p class="wf-sys__l hw-key">')[0]
+    week = wcard("Last 7 days", '<p class="hs"><span><b>1.3 of 3</b> slots in use</span><span><b>6m</b> wait for one</span></p>' + chart + '<p class="hx"><span>7 days ago</span><span>now</span></p>' + worked_on([("billing", 19.7, "19h 40m"), ("api", 6.1, "6h 05m"), ("web", 2.2, "2h 10m")]), id_="p-whc-week", end='<a class="link" href="#">Every machine</a>')
+    rest = wcard("The rest of it", says([(mark("fix"), "Doctor", "1 check fails, 1 warns", "2m ago"), (sm("box"), "Where jobs run here", "podman", "checked"), (sm("queue"), "Who takes its jobs", "its own line and the shared one", "both served"),
+                                          (sm("terminal"), "Kept sandboxes", "for 24 hours each", "2"), (sm("tag"), "Labels and versions", "arch:amd64, big-disk", "5.9.0 is out"), (sm("beat"), "Health probes", "error-rate", "1")]), id_="p-whc-rest")
+    # under the line: the same parts, opened
+    full = old_("p-who-jobs", "p-whc-list", "The list, and who takes its jobs, opened")
+    fix = wcard("The proxy, opened", props([("Since", "14:02"), ("Refused so far", "billing#260. It is not tried again by itself"), ("What the doctor saw", f'no answer on {code("127.0.0.1:3128")}'), ("On build3 itself", code("npx pi-dispatch egress-proxy"))]) +
+                acts(btn("Start the proxy", "primary", "play")) + note("A restart of the proxy cuts the connections of running jobs."), id_="p-whc-proxy")
+    restart = old_("p-who-restart", "p-whc-restart", "Restart opens this")
+    pause = old_("p-who-pause", "p-whc-pause", "Pause its own queue opens this")
+    rund = old_("p-who-run", "p-whc-run", "Run doctor opens this")
+    more = wcard("Under More", says([(sm("doctor"), "Run doctor", "reads everything, and changes nothing", ""), (sm("rerun"), "Upgrade to 5.9.0", "opens Upgrade the fleet", ""), (sm("rerun"), "Restart its worker", "says first what it closes", ""), (sm("edit"), "Rename or retire", "with what is still bound to it", "")]), id_="p-whc-more")
+    opened = cols2_(old_("p-who-room", "p-whc-room-open", "Room, opened") + old_("p-who-labels", "p-whc-labels", "Labels and versions, opened") + old_("p-who-doctor", "p-whc-doctor", "Doctor, opened"),
+                    old_("p-who-week", "p-whc-week-open", "Last 7 days, opened") + old_("p-who-probes", "p-whc-probes", "Health probes, opened") + old_("p-who-kept", "p-whc-kept", "Kept sandboxes, opened"))
+    help_ = wcard("Behind the ?", says([(sm("box"), "What a slot is", "Room for one job at a time. How many there are is set in Settings.", ""), (sm("parked"), "Why a question holds no slot", "Its sandbox sleeps. It keeps its memory, until you answer or the disk is nearly full.", ""),
+                                         (sm("info"), "What promised means", "What jobs may use at most, not what they use now.", "")]), id_="p-whc-help")
+    was = "Its worker beats, its queues are served and doctor found nothing that fails."
+    states = old_("p-who-states", "p-whc-states", "In every state")
+    assert was in states
+    states = states.replace(was, "The first panel is gone, and its slots lead. " + was)
+    return calm("System", "build3", "Linux build box in the office", look + jobs + cols2_(room, disk) + cols2_(week, rest), crumbs=("System", "Fleet"), tabs=views(["Overview", "Settings"], "Overview", "Machine views"),
+                end=btn("Pause its own queue", "", "pause", sm=False) + btn("More", "", "chev", sm=False),
+                below=full + cols2_(fix + more, restart + help_) + opened + '<div class="dk">' + old_("p-wdk-now", "p-whc-disk-open", "Disk, opened") + "</div>" + old_("p-who-venues", "p-whc-venues", "Where jobs run here, opened") + cols2_(pause, rund) + states)
+
+
+CSS29 = """
+.mslot { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 8px; padding: 0; list-style: none; } .mslot a, .mslot__f { display: grid; gap: 3px; align-content: start; min-height: 92px; padding: 14px 16px; border-radius: 16px; color: var(--ink); text-decoration: none; font-size: 14.5px; line-height: 20px; } .mslot small { color: var(--ink-muted); font-size: 12.5px; line-height: 18px; } .mslot span:not(.wf-ptag) { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.mslot__s--run a { background: var(--running-tint); } .mslot__s--held a { background: var(--attention-tint); } .mslot__s--free .mslot__f { border: 1.5px dashed var(--line-strong); } .mslot__s--free b { color: var(--ink-muted); font-weight: 500; }
+.dk .wdk-keep { fill: var(--ink); } .dk .wdk-may { fill: var(--ink-muted); opacity: .55; } .dk .wdk-other { fill: var(--surface-3); } .dk .wdk-dot--keep { background: var(--ink); } .dk .wdk-dot--may { background: var(--ink-muted); opacity: .55; box-shadow: none; } .dk .wdk-dot--other { background: var(--surface-3); } .dk .wdk-key { margin-bottom: 0; }
+.hs { display: flex; flex-wrap: wrap; gap: 4px 26px; margin: 0; color: var(--ink-muted); font-size: 13.5px; line-height: 24px; } .hs b { color: var(--ink); font-size: 19px; } .hx { display: flex; justify-content: space-between; margin: 6px 0 0; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; } .calm .hw { margin-top: 18px; } .dk .wdk-n { margin-bottom: 10px; }
+.hp { display: grid; gap: 9px; margin: 18px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); list-style: none; } .hp li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 62px; gap: 14px; align-items: center; font-size: 13px; line-height: 18px; } .hp b { text-align: right; } .hp .wf-ptag { justify-self: start; } .hp .mb { display: block; width: 100%; } .hp .mb__t { fill: var(--surface-3); } .hp .mb__f--run { fill: var(--running); }
+@media (max-width: 760px) { .mslot { grid-template-columns: minmax(0, 1fr); gap: 8px; } .mslot a, .mslot__f { min-height: 0; padding: 11px 14px; } }
+"""
+README29 = {
+    "WorkHostCalm": rd("System > Fleet > a machine, calm: can it work, and what is on it?",
+                       "- **Needs a look** leads: each thing that keeps it from work or will soon, with what it stops and one button. Its worker carries the button out (#1293). A line opens what doctor saw and the command for the machine itself.\n"
+                       "- **Jobs on it** draws its slots: what works there and for how long, what is held by a job that ended, and what is free. A question that waits for you holds no slot, so it stands under them with what is in line. Open the list has every attempt, with Cancel and Remove.\n"
+                       "- **Room**: memory and CPU promised to jobs, a bar each. How it is set opens the split over jobs, paused, leftover and free.\n"
+                       "- **Disk** (#1422): how much is free, and one bar for other files, what stays, what can go and what is free. Free space now opens its preview.\n"
+                       "- **Last 7 days**: slots in use by six hours, with the most at once, time without history, and the hours its jobs ran by project.\n"
+                       "- **The rest of it** is a line for each part that is fine or seldom needed: Doctor, Where jobs run here, Who takes its jobs, Kept sandboxes, Labels and versions, Health probes. A line opens in place, and shows the part as WorkHost draws it today.\n"
+                       "- **Under More**: Run doctor, the upgrade, a restart, and Rename or retire (WorkHostRetire). **Settings** is WorkHostSettings.\n"
+                       "- **On a phone** the slots stand under each other, and the order stays.\n"
+                       "- **Its other parts and states** stand under the page on this card, never on it.",
+                       ["p-whc-look", "p-whc-jobs", "p-whc-room", "p-whc-disk", "p-whc-week", "p-whc-rest", "p-whc-list", "p-whc-proxy", "p-whc-more", "p-whc-restart", "p-whc-help", "p-whc-room-open", "p-whc-week-open", "p-whc-labels", "p-whc-probes", "p-whc-doctor", "p-whc-kept", "p-whc-disk-open", "p-whc-venues", "p-whc-pause", "p-whc-run", "p-whc-states"],
+                       "What the page of a machine has today (WorkHost). Nothing new is read.",
+                       "A person opens a machine because work stopped, or to see how full it is. The page had 10 panels and 940 words, and the slots, the room and the disk were read out of tables.\n\n" + BOUND, PCD("WorkHost")),
+}
+CARDS29 = [("WorkHostCalm", 5200, 1440, "System > Fleet > a machine, calm: what is wrong, what runs in its slots, its room, its disk and its week", "A machine, calm", machine_calm)]
+
+if __name__ == "__main__":
+    for name, h, w, subtitle, title, page in CARDS29:
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + CSS29)
+        if name in README29:
+            readme(name, README29[name])
+    print("work first, a machine, calm, written")
