@@ -24515,7 +24515,7 @@ separate connections is inferred. Physical model cooldown keys and their six-hou
 - Observations have version 1, a closed source (`claude-community`, `openai`, `provider-error`), injected epoch-ms
   observation time, a completeness flag, normalized windows and typed extra usage. Each window has an opaque
   id, five-hour/seven-day/monthly/other kind (`monthly` since #1397: the Google AI Ultra plan's allowance, written
-  only by that route's refusal, so only a release that knows the plan reads one), account/scoped scope, nullable measured percent and reset instant, and
+  only by that route's refusal, so only a release that knows the plan reads one; since #1646 also a ChatGPT limit of 28 to 31 days), account/scoped scope, nullable measured percent and reset instant, and
   unknown/available/exhausted state. Community model display names are not silently mapped to physical models.
   Exhausted unmapped scoped limits conservatively block their application bucket. Null is unknown, never zero.
   The reviewed Fable weekly tuple in `DES-HOST-OWNED-SUBSCRIPTION-AUTH` is inapplicable only to exact
@@ -24531,6 +24531,13 @@ separate connections is inferred. Physical model cooldown keys and their six-hou
   other route takes every other code and records the window the refusal names, else `other`. Both rows of no named
   window keep the `provider-error` id. Percent and reset values are
   validated; resets beyond the 32-day evidence bound become unknown rather than an invented shorter reset.
+- **The limits a plan has (AMENDED 2026-12-27, #1646).** A usage reading is complete when it has a limit of the account and none of its
+  rows is unknown; it was complete only with both the five-hour and the seven-day row. A row is left out, as a limit the plan does not
+  have, only beside a measured account limit: for Claude where the field is null and `limits` does not name it, for ChatGPT where both
+  places are said, each measured or null, and none has that length. A missing or damaged field stays an unknown row. A provider's refusal
+  is never complete. A complete reading also drops a stored five-hour, seven-day or monthly row it does not have, never one that is
+  exhausted and has not passed its reset. No provider documents a null field: Claude may also send it with no session running, and
+  either way that limit holds no job. An earlier release reads the shorter list as it reads any.
 - A payload/state is bounded to 65536 bytes, a community limits array to 32 and retained normalized windows to
   64. Reads use named keys, never keyspace scans. Observation freshness is five minutes; stale availability is
   unknown. Exhaustion remains authoritative through its full known reset, including a week. Without a reset it
@@ -26003,6 +26010,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1605, what its second review found) | **`INT-JOB-LOGINS-KEY` AMENDED**: `loginsRow`, `loginSignInHeldMs`, `loginSignInLastMs`; what `moved` says of a job that was put back. **`INT-DEFER-REASON-KEY` AMENDED**: `connection` on `size-never-fits`; additive, an older console says what it did. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `login-sign-in-expired`. |
 | 2026-12-24 (#1605, what its review found) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `login-signed-out`, with `connection`; additive, an older console shows its general words. **`INT-JOB-LOGINS-KEY` AMENDED**: `moved`, unreleased; a child's `loginsAsked`; `loginMissingLastMs`. **`INT-HOST-REQUESTS` AMENDED**: the use `run`, the unread word `runs`, `only`, and the lock of the file's own folder. |
 | 2026-12-24 (#1605, a person changes the logins) | **`INT-HOST-REQUESTS` AMENDED**: the operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`, their inputs, plans, refusals and effect. `INT-AUTH-CONNECTIONS-FILE-CONTRACT` UNCHANGED, checked: they write what it already takes, at the lowest version that holds it. The record of why a job waits gains the `newer` word `logins` (`DEFER_NEWER_KINDS`): the login pin was written by a newer release. An older console says the wait without it. |
+| 2026-12-27 (#1646, the limits a plan has) | **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: when a usage reading is complete, which limit is left out of it, and what a complete one drops from the store. |
 | 2026-12-24 (#1605, going on with the next login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `next` and its refusal `auth-policy-next-terms`, which `INT-RUN-HISTORY-FILE-CONTRACT`'s reasons gain. **`INT-JOB-LOGINS-KEY` AMENDED**: when a pin that says `next` is written. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |

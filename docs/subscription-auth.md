@@ -854,6 +854,12 @@ spending against any observed exhausted applicable window. The connection, its p
 share evidence across jobs and physical models. Independently linked connections are not automatically
 deduplicated as the same vendor account.
 
+**A plan without a 5-hour limit.** Some plans have only a weekly or a monthly limit. The worker goes by the limits the plan has:
+the console shows no 5-hour bar, and the reserve and the next login look at the others. A limit counts as one the plan does not
+have only where the provider's reading names it with nothing in it, beside another limit that was read. Where it is missing or
+damaged it says "not known", and such a reading opens nothing that was closed. A limit that was met stays closed until its reset,
+whatever a later reading leaves out.
+
 Available observations become stale after five minutes. Initial or stale unknown quota can pass ordinary
 admission, subject to authentication, paid-overage policy and every other gate. Unknown does not mean remaining
 capacity. A known exhausted window blocks through its full observed reset, including a whole week; the separate

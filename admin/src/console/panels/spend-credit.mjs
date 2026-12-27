@@ -13,7 +13,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { clockHtml } from "../when.mjs";
 import { plural } from "./common.mjs";
-import { loginsOf, planOf } from "./logins.mjs";
+import { fullestOf, loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { creditLine, creditMeter, creditUntilOf, leftText, spentText } from "./plan-credit-parts.mjs";
 import { NOT_KNOWN, card, facts, fold, listText, note, numbersOf, rangeShort, runsWord, say, table, usd } from "./spend-parts.mjs";
@@ -99,11 +99,10 @@ const chain = (steps, label, small) => html`<ol class="tc${small ? " tc--sm" : "
   return html`<li class="tc__s tc__s--${cls} tone-${tone}"${state === "now" || state === "wait" ? html` aria-current="step"` : null}><span class="tc__m">${glyph === null ? null : ui.icon(glyph, { size: "sm" })}</span><b>${STEPS[i]}</b><span class="sr">${word}:</span><small>${text}</small></li>`;
 })}</ol>`;
 
-const SPANS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week", monthly: "month" });
-/** The fullest of its own windows, "38% of its 5 hours", or null where nobody read any: a plan that is then not known to be full, never one with room. */
+/** The fullest of its own limits, or null where nobody read any: a plan that is then not known to be full, never one with room. */
 function usedOf(login) {
-  const [top] = login.quota.windows.filter((w) => w.scope === "account" && Object.hasOwn(SPANS, w.window) && w.usedPercent !== null).sort((a, b) => b.usedPercent - a.usedPercent);
-  return top === undefined ? null : `${Math.round(top.usedPercent)}% of its ${SPANS[top.window]}${login.quota.fresh ? "" : " when last read"}`;
+  const said = fullestOf(login);
+  return said === null ? null : `${said}${login.quota.fresh ? "" : " when last read"}`;
 }
 const STOPS = Object.freeze({
   "plan-reauth": ["needs signing in again", "until a person signs in again"], "plan-disconnected": ["signed out", "until a person signs in again"],

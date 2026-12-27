@@ -81,6 +81,54 @@ test("OpenAI normalizes typed primary/secondary durations and seconds while reta
 	assert.doesNotMatch(JSON.stringify(result), /private|credits|balance/);
 });
 
+const said = (value) => [value.complete, ...value.windows.map((row) => `${row.window} ${row.usedPercent}`)];
+test("a plan without a 5-hour limit is read by the limits it has, and only a field sent as null says that one is not there (#1646)", () => {
+	const week = { utilization: 40, resets_at: new Date(NOW + 3 * DAY).toISOString() };
+	assert.deepEqual(said(claude({ five_hour: null, seven_day: week })), [true, "seven-day 40"]);
+	assert.deepEqual(said(claude({ five_hour: { utilization: 5 }, seven_day: null })), [true, "five-hour 5"]);
+	// Missing, damaged, or named elsewhere without a use: not known, so never whole.
+	for (const raw of [{ seven_day: week }, { five_hour: {}, seven_day: week }, { five_hour: "none", seven_day: week }, { five_hour: null, seven_day: week, limits: [{ kind: "session", percent: null }] }]) assert.deepEqual(said(claude(raw)), [false, "five-hour null", "seven-day 40"], JSON.stringify(raw));
+	for (const raw of [{ five_hour: null, seven_day: null }, { five_hour: null, seven_day: { utilization: "40" } }, { five_hour: null, seven_day: null, seven_day_opus: { utilization: 9 } }]) assert.deepEqual(said(claude(raw)).slice(0, 3), [false, "five-hour null", "seven-day null"], JSON.stringify(raw));
+	assert.equal(claude({ five_hour: null, seven_day: week, seven_day_opus: {} }).complete, false, "a limit of some models that could not be read");
+	const openai = (rateLimits) => said(normalizeOpenAIQuota({ rateLimits }, { observedAt: NOW }));
+	const place = (usedPercent, windowDurationMins) => ({ usedPercent, windowDurationMins, resetsAt: NOW / 1000 + 600 });
+	assert.deepEqual(openai({ primary: place(30, 10_080), secondary: null }), [true, "seven-day 30"]);
+	assert.deepEqual(openai({ primary: place(30, 43_200), secondary: null }), [true, "monthly 30"]);
+	assert.deepEqual(openai({ primary: place(30, 10_080), secondary: place(10, 44_640) }), [true, "seven-day 30", "monthly 10"]);
+	assert.deepEqual(openai({ primary: place(30, 10_080) }), [false, "five-hour null", "seven-day 30"], "the second place is not said");
+	assert.deepEqual(openai({ primary: place(30, 10_080), secondary: {} }), [false, "five-hour null", "seven-day 30", "other null"]);
+	assert.deepEqual(openai({ primary: null, secondary: null }), [false, "five-hour null", "seven-day null"]);
+});
+
+test("a whole reading of a weekly plan clears a refusal with no reset, and never a limit that was met (#1646)", async () => {
+	const weekly = (used, at, more = {}) => claude({ five_hour: null, seven_day: { utilization: used }, ...more }, at);
+	const refused = async () => { const f = fixture(NOW + 100); await f.store.record(identity(), failure({}, NOW)); return f.store; };
+	const states = (status) => [status.state, ...status.windows.map((row) => `${row.id} ${row.state}`).sort()];
+	const store = await refused();
+	assert.equal((await store.read(identity())).state, "exhausted");
+	await store.record(identity(), weekly(40, NOW + 1));
+	assert.deepEqual(states(await store.read(identity())), ["available", "seven-day available"]);
+	assert.equal((await store.admit(identity(), { attemptId: "one" })).ok, true);
+	const damaged = await refused();
+	await damaged.record(identity(), claude({ seven_day: { utilization: 40 } }, NOW + 1));
+	assert.equal((await damaged.read(identity())).state, "exhausted", "one that does not say the 5-hour limit clears nothing");
+	const full = await refused();
+	await full.record(identity(), weekly(100, NOW + 1));
+	assert.deepEqual(states(await full.read(identity())), ["exhausted", "seven-day exhausted"]);
+	// A plan that had both, as an earlier release kept it: what the plan no longer has goes, unless it was met and has not passed.
+	const { store: both, setTime } = fixture(NOW + 100);
+	await both.record(identity(), claude(known(10), NOW));
+	await both.record(identity(), weekly(40, NOW + 1));
+	assert.deepEqual(states(await both.read(identity())), ["available", "seven-day available"]);
+	const met = { five_hour: { utilization: 100, resets_at: new Date(NOW + 3_600_000).toISOString() } };
+	await both.record(identity(), claude(known(10, met), NOW + 2));
+	await both.record(identity(), weekly(40, NOW + 3));
+	assert.deepEqual(states(await both.read(identity())), ["exhausted", "five-hour exhausted", "seven-day available"]);
+	setTime(NOW + 3_600_001);
+	await both.record(identity(), weekly(41, NOW + 3_600_001));
+	assert.deepEqual(states(await both.read(identity())), ["available", "seven-day available"]);
+});
+
 test("typed quota errors reject arbitrary diagnostic prose, auth, overload and unknown codes", () => {
 	for (const raw of [{ code: "You have hit your ChatGPT usage limit" }, { code: "insufficient_quota" }, { provider: "attacker" }, { status: 401 }, { status: 403 }, { status: 400 }, { status: 500 }]) assert.equal(failure(raw), null);
 	const result = failure({ provider: "openai-codex", code: "usage_not_included", resetAt: NOW + 7 * DAY, errorMessage: "private" });
