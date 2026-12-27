@@ -65,6 +65,8 @@ import { faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { faultNeedItem } from "./fault.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
+import { blockedItemOf } from "../../open-plans.mjs";
+import { goalDays } from "../goal-part.mjs";
 import { cardItems, cardOf, cardOfQuestion, openTasksOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
@@ -722,6 +724,30 @@ export function runMark(r, marks) {
 /** A row's mark as its slot, in the words of who reads the page. */
 export const slotOf = (view, kind) => ui.mark(kind, { you: view?.role === "operator" });
 
+/** The most references the greeting names of what the first request blocks. */
+const BLOCKED_NAMED_MAX = 3;
+/**
+ * What the first request blocks (issue #1645, the WorkHome card's greeting), a sentence after what needs you: its references, and where
+ * one of them is a task of an open plan (`openPlans`), that plan by its project and its date. For an operator alone, whose load holds a
+ * request's words; "" where it blocks nothing, or where its words were not read.
+ */
+function firstBlocks(view, s, need) {
+  if (view.role !== "operator") return "";
+  // Of the tab Needs you has open, whose words alone this page's load read: a To do on another tab says nothing here of what it holds up.
+  const first = needTabsOf(view, "overview", need, needsItemsOf(need, view, projectsByJob(s))).listed.find((it) => it.request !== undefined && it.waitsTurn !== true && it.onHold !== true) ?? null;
+  const said = Array.isArray(first?.blocked) ? first.blocked : [];
+  if (said.length === 0) return "";
+  const refs = said.map((ref) => { const item = blockedItemOf(ref, first.blockedOn); return { item, name: item === null ? ref : shortRef(item) }; });
+  const named = refs.length > BLOCKED_NAMED_MAX ? [...refs.slice(0, BLOCKED_NAMED_MAX).map((r) => r.name), `${count(refs.length - BLOCKED_NAMED_MAX)} more`] : refs.map((r) => r.name);
+  const plans = Array.isArray(view.data?.openPlans?.plans) ? view.data.openPlans.plans : [];
+  const holds = (plan, r) => r.item !== null && Array.isArray(plan.refs) && plan.refs.some((ref) => ref.toLowerCase() === r.item.toLowerCase());
+  const plan = plans.find((p) => refs.some((r) => holds(p, r))) ?? null;
+  const planName = plan === null ? null : `${plan.project}'s plan${plan.by === null ? "" : `, by ${goalDays({ dates: [plan.by] }, view.now)}`}`;
+  if (plan !== null && refs.length === 1) return `The first request blocks ${named[0]}, a task of ${planName}. `;
+  const inPlan = plan === null ? [] : refs.filter((r) => holds(plan, r)).map((r) => r.name);
+  return `The first request blocks ${andList(named)}. ${plan === null ? "" : `${andList(inPlan)} ${inPlan.length === 1 ? "is a task" : "are tasks"} of ${planName}. `}`;
+}
+
 /**
  * The headline (`#p-headline`): on a first run the checklist's lead; else, by `needsOf`'s one rule, "All clear. 4 jobs
  * running, nothing needs you." only where Needs you says All clear; what needs the person as it was read ("Needs you:
@@ -755,7 +781,7 @@ export function overviewHeadline(view) {
   const parts = [...(asked > 0 ? [plural(asked, "question")] : []), ...(todos > 0 ? [plural(todos, "To do")] : []), ...(need.roadmaps.length > 0 ? [`${plural(need.roadmaps.length, "roadmap")} to decide`] : []), ...(need.workflows.length > 0 ? [`${plural(need.workflows.length, "workflow")} to decide`] : []), ...(need.merges > 0 ? [`${plural(need.merges, "merge")} to decide`] : []), ...(need.fix > 0 ? [`${count(need.fix)} to fix`] : [])];
   // With no worker online the line leads with it: nothing in line runs until one starts, which needs the person first.
   const own = `${need.noWorker ? `${NO_WORKER_TEXT} ` : ""}${parts.length > 0 ? `${waits === null ? "Needs" : "Also needs"} you: ${andList(parts)}. ` : ""}`;
-  const lead = `${need.noWorker ? own.replace(NO_WORKER_TEXT, `${NO_WORKER_TEXT} ${first}`.trimEnd()) : `${first}${own}`}${goalsUnread}`;
+  const lead = `${need.noWorker ? own.replace(NO_WORKER_TEXT, `${NO_WORKER_TEXT} ${first}`.trimEnd()) : `${first}${own}`}${asked + todos > 0 ? firstBlocks(view, s, need) : ""}${goalsUnread}`;
   if (!need.read) {
     // A registry read in part (issue #1062) is said so, never among the reads that could not be read.
     const part = registryReadInPart(s) && need.unread.includes("registry");
@@ -934,6 +960,7 @@ export function needsItemsOf(need, view, projects) {
     const suggestShort = rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}` : null;
     const blocksShort = Array.isArray(request?.blocks) && request.blocks.length > 0 ? request.blocks.map((b) => b.ref).join(", ") : null;
     const blocks = Array.isArray(request?.blocks) && request.blocks.length > 0 ? html`${request.blocks.map((b, k) => html`${k > 0 ? "; " : null}<span class="code">${b.ref}</span>: ${b.why}`)}` : null;
+    const blocked = Array.isArray(request?.blocks) ? request.blocks.map((b) => b?.ref).filter((ref) => typeof ref === "string") : [];
     const effects = !full || moved ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
     // Issue #1405: its details with their images, each from the files the run that asked kept, as this load read them.
     const details = requestDetailsOf(request, { run: p.jobId, kept: own(view.data?.requestImages, p.jobId) });
@@ -1038,7 +1065,7 @@ export function needsItemsOf(need, view, projects) {
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`${askerWord(p)} asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? (guarded ? CHANGE_WORDS.why : null) ?? NEED_WHY[todo ? "question-todo" : p.request?.questions > 0 ? "question-set" : fresh ? "question-fresh" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(typeof request?.changed === "string" ? { changed: request.changed } : {}), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), ...(guarded && full && !moved ? { todo: CHANGE_WORDS.todo } : {}), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && !guarded && (gate || (decision && choices.length > 0)) && request !== null && !rec && !advised, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, residentAnswer, acts: residentAnswer !== null ? null : acts, after, answerHref,
+      blocked, blockedOn: workItemOfRun(p) ?? task ?? null, moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? (guarded ? CHANGE_WORDS.why : null) ?? NEED_WHY[todo ? "question-todo" : p.request?.questions > 0 ? "question-set" : fresh ? "question-fresh" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(typeof request?.changed === "string" ? { changed: request.changed } : {}), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), ...(guarded && full && !moved ? { todo: CHANGE_WORDS.todo } : {}), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && !guarded && (gate || (decision && choices.length > 0)) && request !== null && !rec && !advised, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, residentAnswer, acts: residentAnswer !== null ? null : acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       // Issue #1495: who asked, by name, for a place whose subject is the task already (its page, the board's open task),
       // which names the automation as the reference again (`onItsTask`).

@@ -3988,7 +3988,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the always-on automations, then Always on and an operator's agent writes today), Last 7 days
   (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
   UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
-  each project's Now with each item's lane). AMENDED 2026-12-26 (#1365): on a first run Home is its three steps and these
+  each project's Now with each item's lane; AMENDED 2026-12-27, #1645: and the open plan (`INT-ROADMAP-STATE`, `roadmap:<p>:plans`) with the nearest date over every project, its
+  words, date, counts, slack and first task that is not done for an operator, its project and counts for every other reader; no such plan is no line, and plans that did not read
+  are said, never taken for none). AMENDED 2026-12-26 (#1365): on a first run Home is its three steps and these
   panels are empty, but for where the work is, once some is under way. Needs you
   keeps the overview's reads, items, notes and All clear rule, without its two numbers (the line under the heading
   counts both; AMENDED 2026-12-15, #1462: and reads the words of the always-on automations' questions among its rows); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
@@ -18133,3 +18135,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1634, a frozen job and what it left running) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: a few signs of life are not activity, and a run that takes no step for an hour is said. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED** on GitLab in merge mode, with the merge identity `GITLAB_MERGE_TOKEN`. **`REQ-FOLLOW-UPS` AMENDED**: sent on GitLab, and PARTIAL for Azure DevOps alone (#1660). **`REQ-RUN-OUTCOMES` UNCHANGED, checked**: a GitLab run is still not followed after its merge (#1661). |
 | 2026-12-27 (#1665, a merge whose answer got lost) | **`REQ-DELEGATED-MERGE` AMENDED**, its merge mode: an answer that never came is not a no; the pull request and the reviews are read, and neither the merge nor the approval is asked for twice. |
+| 2026-12-27 (#1645, the open plan on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** in the bullet "Home": Coming up names the open plan with the nearest date, and the line under the heading what the first request of the open tab blocks, for an operator alone. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a plan's words, date and references reach an operator's load alone; a viewer's, the fleet chat's and an agent's hold a project and counts. |

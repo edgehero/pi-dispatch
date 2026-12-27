@@ -1406,7 +1406,11 @@ card). Its heading greets you by the console's clock, which is UTC on every page
   0, on a day whose runs nobody followed. Today (`/?week=today`) shows the deployment's spend against
   its cap and each UTC hour's settled spend as a bar.
 - **Coming up**: the jobs in line with what holds each, what is next on each roadmap, and each project's Now with each
-  item's lane and a link to its roadmap.
+  item's lane and a link to its roadmap. Under it stands the open [plan](#a-goal-as-several-tasks) with the nearest date over all
+  projects: its words, its date, how many of its tasks are done, how much slack it has by the roadmap's forecasts, and
+  its first task that is not done. No open plan with a date, no line. A plan closed before its date is not named, and one
+  that is past its date stands first until it is done or closed. A project whose roadmap is switched off has no plan here. Where the
+  plans of a project could not be read, it says so. A viewer reads the project and how many tasks are done.
 
 A viewer sees references, counts and states: no composer, no suggestions and no writes, a running job without the tool
 it runs, and a request's kind without its words. On a read-only console an operator sees no button. The machinery the
@@ -1430,6 +1434,8 @@ lines:
   counted);
   A goal's decisions are said first and apart: "billing's goal waits for 6 decisions. Also needs you: 1 question." While
   one is open, or that could not be read, the line is never All clear;
+  An operator reads after that what the first request of the open tab holds up, where that says so: "The first request blocks api#140, a
+  task of api's plan, by 15 Jan.";
 - "Nothing needs you. 4 jobs running.", when nothing is to answer or fix but the last 24 hours had a failed or refused
   run, or could not be read back a whole day (the card's last line says which).
 

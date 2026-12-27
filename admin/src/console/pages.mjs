@@ -1746,7 +1746,7 @@ export const PAGE_READS = Object.freeze({
   // Issue #1308: the snapshot for the projects' colours and the machines the setting's form may name.
   outcomes: ["snapshot", "outcomes", "week"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts", "questionGroups"],
+  overview: ["snapshot", "waiting", "workCards", "workTitles", "activeHolds", "weekSpend", "pins", "roadmapNow", "openPlans", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts", "questionGroups"],
   system: ["snapshot", "waiting"],
   timeline: ["snapshot", "waiting"],
   runs: ["runsPage", "subscriptions", "runsWindow", "projectColours", "questionGroups", "outcomes", "parkedCount"],
@@ -2807,6 +2807,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (reads.includes("roadmapNow")) {
       const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);
       if (ids.length > 0) data.roadmapNow = await askedOr(() => deps.roadmap.nowOf(ids), { unreadable: "timeout" });
+    }
+    if (reads.includes("openPlans") && data.snapshot?.projects) {
+      // Issue #1645: the open plans, for Coming up and the greeting. A plan's words, its date and its tasks are an operator's to read, or a
+      // live load's an operator's tab may draw; everyone else's load holds the counts alone. A projects file that did not read is said.
+      const words = (who?.role === "operator" || (who?.live === true && who?.role === undefined)) && who?.chat !== true;
+      const ids = (Array.isArray(data.snapshot.projects.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);
+      if (data.snapshot.projects.unreadable !== undefined) data.openPlans = { unreadable: "projects" };
+      else if (ids.length > 0 && typeof deps.roadmap?.nearestPlans === "function") data.openPlans = await askedOr(() => deps.roadmap.nearestPlans(ids, { words }), { unreadable: "timeout" });
     }
     if (reads.includes("roadmaps")) {
       const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);

@@ -798,12 +798,21 @@ async function renderInChild() {
     // Issue #1361: and what the pages that change the fleet read.
     const CHANGE_SHOT = { ...MACHINE_SHOT, consoleVersion: "5.9.0", fleetChanges: fleetChanges({ leaving: bound(), upgrade: upgradeRead(upgradeRecord()), valkey: valkeyAt({ listen: "10.0.0.5" }) }) };
     const ITEM_SHOT = { ...deps, work: reader.work };
+    // Issue #1645: Home's open plan with a date, on billing, whose first task that is not done is the first on its Now. Read by the worker's own words of a plan over billing's roadmap as seeded, with a forecast for each task.
+    const HOME_SHOT = await (async () => {
+      const { openPlanOf } = await import("../../src/open-plans.mjs");
+      const task = (n, number, more = {}) => ({ n, member: "github:acme/billing", needs: n === 1 ? [] : [n - 1], state: "made", ref: `github:acme/billing#${number}`, ...more });
+      const plan = { v: 1, id: "16450000000000aa", project: "billing", goal: "A customer in the EU gets an invoice with the right tax on it.", by: "2026-11-20", who: { by: "alice", via: "new-task" }, at: new Date(NOW - 5 * 86_400_000).toISOString(), until: new Date(NOW + 25 * 86_400_000).toISOString(), state: "open", tasks: [task(1, 36, { closedAt: new Date(NOW - 2 * 86_400_000).toISOString() }), task(2, 41), task(3, 38)], moved: [] };
+      const forecast = { "github:acme/billing#41": { start: "2026-10-12", days: 7 }, "github:acme/billing#38": { start: "2026-10-19", days: 14 } };
+      const plans = [openPlanOf(plan, { forecast }, NOW)];
+      return { ...deps, roadmap: { ...deps.roadmap, nearestPlans: async () => ({ plans, unread: [] }) } };
+    })();
     // Issue #1416: no proxy refuses anything here, so Network's shot reads the card's own rows, for who asks.
     const NETWORK_SHOT = { ...deps, fleet: { ...deps.fleet, refusedHosts: (await import("./network-goldens.mjs")).networkReads().refusedHosts } };
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : name === "models-edit" ? { role: "operator" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "overview" ? HOME_SHOT : name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : name === "models-edit" ? { role: "operator" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.
