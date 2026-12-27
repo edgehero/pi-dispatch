@@ -8,12 +8,14 @@ Goals: every goal, its subgoals, and which subgoal helps more than one goal.
 - **A line has the state's colour**: what waits for you is the thickest, what has not started is dashed.
 - **On a phone** it is a list. A shared subgoal stands under each goal it helps and says which other one.
 - **What holds them up**: the requests and tasks that hold up a goal, the one that holds up the most goals first.
-- **Work without a goal**: how many tasks in each project have none, and Sort them. They are never guessed.
+- **pi suggests**: how the goals could be organised better, the first one to look at here: tasks without a goal, a new subgoal, a link, another day. **Organise with pi** asks for a look at all of it.
+- **What pi proposes** is one set of changes, each to keep or leave out, with what it does to the goals' slack. One Confirm, one Undo. The same set comes from the Assistant.
+- **What pi may do** is a person's to set, a kind of change at a time, as a roadmap's is. Giving a task a goal is on, since it starts nothing and has an Undo. pi never says that a goal is reached, and only a person ends one.
 - **New goal** asks for a name, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow.
 - **Three levels** at most: a goal, its subgoals and theirs. A subgoal with subgoals of its own opens them on its page. 8 subgoals under one goal at most.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wgl-map`, `p-wgl-holds`, `p-wgl-none`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
+**Panels.** `p-wgl-map`, `p-wgl-holds`, `p-wgl-tips`, `p-wgl-proposal`, `p-wgl-may`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
 
 **The server provides.** Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal.
 
