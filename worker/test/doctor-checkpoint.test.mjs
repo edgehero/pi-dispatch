@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CHECKPOINT_GIT_MIN, checkpointStoreChecks, parseGitVersion } from "../src/doctor.mjs";
+import { checkpointStoreChecks } from "../src/doctor.mjs";
+import { CHECKPOINT_GIT_MIN, parseGitVersion } from "../src/git-version.mjs";
 import { collectChecks } from "./helpers/doctor.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -227,4 +228,41 @@ test("a trigger arming run.recover on a fleet worker with no PI_WORKER_NAME is w
 	assert.match(unnamed[0].fix, /set PI_WORKER_NAME/);
 	assert.deepEqual(warned(await collectChecks({ ...base, PI_WORKER_NAME: "mini1" }, seams([{ name: "mini1" }, { name: "peer-1" }]))), [], "a named worker routes recoveries to its own queue");
 	assert.deepEqual(warned(await collectChecks(base, seams([]))), [], "a single host drains the shared queue alone");
+});
+
+test("issue #1654: a git too old to know a change it saw is warned where a review is set, and nowhere else", async () => {
+	const cwd = tempDir("pd-same-change-doctor-");
+	const triggersFile = join(cwd, "triggers.json");
+	const label = (any, run) => ({ on: { type: "label", any: [any] }, run: { kind: "github", flow: "fix", ...run } });
+	const own = label("pi:own", { review: { flow: "check", maxCostUsd: "1.00" } });
+	const plain = label("pi:plain", {});
+	const read = async (triggers, git, { exit = 0, env = {} } = {}) => {
+		let asked = 0;
+		const spawn = (cmd, args) => {
+			const handlers = {};
+			const stream = () => ({ handlers: {}, on(ev, cb) { this.handlers[ev] = cb; return this; } });
+			const child = { stdout: stream(), stderr: stream(), stdin: { on() {}, end() {}, write() {} }, kill() {}, on(ev, cb) { handlers[ev] = cb; return this; } };
+			queueMicrotask(() => {
+				if (cmd === "git" && args.at(-1) === "--version") { asked += 1; child.stdout.handlers.data?.(git); handlers.close?.(exit); } else handlers.close?.(1);
+			});
+			return child;
+		};
+		writeFileSync(triggersFile, `${JSON.stringify({ triggers })}\n`);
+		const checks = await collectChecks({ PI_LOGS_DIR: join(cwd, "logs"), PI_TRIGGERS_FILE: triggersFile, ...env }, { cwd, spawn, probeValkey: async () => false, fileExists: (path) => path === triggersFile, nodeVersion: "22.19.0", checkpointUid: uid, mergeNetwork: async () => [], forgejoMergeNetwork: async () => [], changeGate: async () => [] });
+		assert.equal(checks.some((c) => /triggers file is refused/.test(c.label)), false, labels(checks).join("\n"));
+		return { asked, lines: checks.filter((c) => c.label.startsWith("reviews: ")) };
+	};
+	const old = await read([plain, own], "git version 2.34.1\n");
+	assert.equal(old.lines.length, 1);
+	assert.deepEqual([old.lines[0].ok, old.lines[0].warn, old.lines[0].fix], [false, true, "install git 2.38 or newer on the worker's PATH"]);
+	assert.match(old.lines[0].label, /^reviews: git 2\.34 is older than 2\.38: when a new commit only brings the default branch in, each review of .+ runs again and is paid for again$/);
+	assert.match(old.lines[0].label, /each review of label trigger #2 runs/, "the one with a review, and not the plain one before it");
+	for (const git of ["git version 2.38.0\n", "git version 2.39.5 (Apple Git-154)\n", "git version 2.47.1\n", "git version 3.0.0\n"]) assert.deepEqual((await read([own], git)).lines, [], git);
+	assert.deepEqual(await read([plain], "git version 2.34.1\n"), { asked: 0, lines: [] }, "nothing is reviewed, so git is not asked");
+	const silent = await read([own], "git version 2.47.1\n", { exit: 1 });
+	assert.match(silent.lines[0].label, /`git --version` did not answer, so whether git is 2\.38 or newer is not known/);
+	// A merge grant's review is one too, and beside a checkpoint store git is still asked once.
+	const both = await read([own, label("pi:grant", { mergeGrant: { mode: "shadow", from: ["label"], paths: ["docs/**"], maxFiles: 9, maxLines: 90, review: { flow: "check" } }, maxCostUsd: "2.00" })], "git version 2.34.1\n", { env: { PI_SESSIONS_DIR: join(cwd, "sessions") } });
+	assert.match(both.lines[0]?.label ?? "", /each review of label trigger #1, label trigger #2 runs/);
+	assert.equal(both.asked, 1);
 });

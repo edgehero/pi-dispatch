@@ -29,7 +29,8 @@
  * THE SAME CHANGE IS REVIEWED ONCE (issue #1568, `sameChange`). A round that only brought the default branch in leaves a head no review
  * saw and a change one did. Where git's own merge of the reviewed head and the new base is this head's tree to the byte, by the same
  * review and the same lists, that verdict stands for this head: it is stored as this review's, and no container starts. A conflict
- * someone resolved, a file more or a verdict from before this release is reviewed as ever. A review refused, failed or ended with no verdict stores
+ * someone resolved, a file more or a verdict from before this release is reviewed as ever. It needs git 2.38 on this host: with an older
+ * one every head is reviewed, which the log says once (issue #1654). A review refused, failed or ended with no verdict stores
  * none, and the gate leaves the pull request `review-missing`. A review that never settles (its worker lost mid-container,
  * a store write that failed) is ended by the gate's deadline look, `MERGE_REVIEW_DEADLINE_MS` after it was asked, which
  * stores no verdict first; a review picked up after that is not run.
@@ -39,6 +40,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
 import { materializePiDir } from "./materialize.mjs";
+import { SAME_CHANGE_GIT_MIN, gitOlderThan, parseGitVersion } from "./git-version.mjs";
 import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_PERSON_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewFindingsOf, reviewJudgedOf, reviewIdentityOf, reviewMissOf, reviewPersonNoteOf, reviewRan, reviewTestedOf, stageReviewKey } from "./review-stage.mjs";
@@ -363,6 +365,32 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		return { verdict: settled, ...(findings !== undefined && { findings: findings.length }) };
 	}
 
+	/** Whether this host's git can say that a change is the same. An older one is said once, and one that does not tell its version is tried. */
+	let oldGitSaid = false;
+	async function canMergeAlone(run) {
+		const version = parseGitVersion(await run(["--version"]).catch(() => null));
+		if (version === null || !gitOlderThan(version, SAME_CHANGE_GIT_MIN)) return true;
+		if (!oldGitSaid) log("merge_review_git_old", { git: version.join("."), needs: SAME_CHANGE_GIT_MIN.join(".") });
+		oldGitSaid = true;
+		return false;
+	}
+
+	/**
+	 * What git makes of the reviewed head and the new base, over the base the review had: the tree, or null where they conflict.
+	 * Both go in as a commit of their files on that base, so git finds it as their merge base by itself: naming it (`--merge-base`)
+	 * needs git 2.40, and this only 2.38 (issue #1654). The two commits are in the job's own repository, under no name.
+	 */
+	async function mergedTree(run, { base, ours, theirs }) {
+		const on = async (sha) => (await run(["-c", "user.name=pi-dispatch", "-c", "user.email=pi-dispatch@localhost", "commit-tree", "-p", base, "-m", "same change", `${sha}^{tree}`])).trim();
+		const [a, b] = [await on(ours), await on(theirs)];
+		try {
+			return (await run(["merge-tree", "--write-tree", "--no-messages", a, b])).trim();
+		} catch (error) {
+			if (error?.code === 1) return null;
+			throw error;
+		}
+	}
+
 	/**
 	 * The newest review of this item whose change this head still is, `{ verdict, findings?, holds?, missing?, yours? }`, or null. `before` is what the item's
 	 * work record says was reviewed, newest first; what each judged, and by what, is the gate store's, under the same review's key for its
@@ -378,12 +406,18 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			// One that wanted a person to see it names none: its reason is with the verdict, and goes on with it.
 			const person = review.person === true && typeof review.note === "string";
 			if (was.verdict === "reject" && !person && !(Array.isArray(was.findings) && was.findings.length + (was.yours?.length ?? 0) > 0)) continue;
+			if (!(await canMergeAlone(run))) return null;
+			let step = "fetch";
 			try {
 				await run(["fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", review.base, was.head], true);
+				step = "merge";
 				const tree = (await run(["rev-parse", "--verify", `${ref.head}^{tree}`])).trim();
-				const merged = (await run(["merge-tree", "--write-tree", "--no-messages", `--merge-base=${review.base}`, was.head, ref.base])).trim();
+				const merged = await mergedTree(run, { base: review.base, ours: was.head, theirs: ref.base });
 				if (SHA.test(tree) && merged === tree) return { ...was, ...(person && { note: review.note }) };
-			} catch {}
+			} catch {
+				// Never git's own words, which can hold a path or an address. This head is reviewed, as it is where nothing matched.
+				log("merge_review_same_change_unread", { runId: ref.subject.runId, step });
+			}
 		}
 		return null;
 	}
