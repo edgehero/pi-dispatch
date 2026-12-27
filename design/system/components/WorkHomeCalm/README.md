@@ -9,7 +9,7 @@ Home, calm: what needs you, whether the goals are on time, and today.
 - **Goals**: each with its day, the projects that work toward it, its slack and a mark for each subgoal. Under them the two subgoals whose day comes first, with their project.
 - **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.
 - **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list.
-- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it and how long it stays is on hover. One that is gone says so.
+- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it, how long it stays and Unpin are on hover, and on All kept pages. One that is gone says so.
 - **pi suggests**: the first one with its reason, to try here, and the others as lines. On a phone those are a number.
 - **Last 7 days**: what was merged each day, and what was paid.
 - **All that is fine says nothing.** The problems stand beside System in the sidebar.

@@ -4,13 +4,13 @@ Spend > Models, calm: what needs a look, what pi suggests, and for each kind of 
 
 **How a person uses it.**
 - **Needs a look** and **pi suggests** lead, side by side: each says why, and has one button. A suggestion says the numbers of both models. It opens the change filled in, and writes nothing itself.
-- **A pool** is a panel named by its automation. A line for each model: the plan or key it runs on, what it draws now, what it merged with the count behind it, and what each merged pull request paid. The line on the bar is the share a person gave it. A model that can't run is left out and says why.
+- **A pool** is a panel, called Pool of and its automation, with what a run may cost on OpenRouter and on a plan, and Change its weights. It may mix plans and OpenRouter. A line for each model: the plan or key it runs on, what it draws now and how often it was drawn in 7 days, what it merged with the count behind it, and what each merged pull request paid. The line on the bar is the share a person gave it. A model that can't run is left out and says why.
 - **Paid and list price** stand apart and are never one sum. On a plan paid is $0.00, with the list price under it.
 - **A pool without pull requests** has its draws alone.
 - **Who does what**: each role with its model, what follows when that can't run, and who uses it.
 - **Used of each plan and key**: a bar for each, in its own unit. They are never added up.
 - **A model opened** has all that is known of it in one place: what it runs on, where it is used, what it delivered on each kind of work, and its own limit.
-- **Under More**: every model, the comparison in full, trying a model first, and models that retire. The forms are on Change models (WorkModelsEdit).
+- **Under More**: a new pool, every model, the comparison in full, trying a model first, and models that retire. The forms are on Change models (WorkModelsEdit).
 - **On a phone** a model is its name and its price, with the two bars under it.
 - **Its other states** stand under the page on this card, never on it.
 

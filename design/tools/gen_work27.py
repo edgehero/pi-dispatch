@@ -5,10 +5,10 @@ work: each pool and role with its models, what each draws now, what it delivered
 stands together once it is opened, where today it stands in six tables."""
 from gen_work26 import *
 
-POOL1 = [  # state, model, plan or key, share set, share now, merged %, of, paid each, under it
-    ("fix", "claude-sonnet-5-5", "Claude Max", 43, 0, 81, "58 of 72", "$0.00", "$1.10 at list price"), ("", "gpt-6.2-sol", "ChatGPT Pro", 29, 50, 76, "29 of 38", "$0.00", "$0.96 at list price"),
-    ("", "gemini-4-neon", "Google AI Ultra", 14, 25, 70, "14 of 20", "$0.00", "$0.84 at list price"), ("", "qwen3-coder", "OpenRouter", 14, 25, 58, "15 of 26", "$0.94", "")]
-POOL2 = [("fix", "claude-haiku-5-5", "Claude Max", 33, 0), ("cool", "gpt-6-luna", "ChatGPT Pro", 17, 0), ("", "gemini-3.5-flash-lite", "Google AI Ultra", 17, 33), ("", "deepseek-v3.2", "OpenRouter", 33, 67)]
+POOL1 = [  # state, model, plan or key, share set, share now, runs in 7 days, merged %, of, paid each, under it
+    ("fix", "claude-sonnet-5-5", "Claude Max", 43, 0, 48, 81, "58 of 72", "$0.00", "$1.10 list price"), ("", "gpt-6.2-sol", "ChatGPT Pro", 29, 50, 31, 76, "29 of 38", "$0.00", "$0.96 list price"),
+    ("", "gemini-4-neon", "Google AI Ultra", 14, 25, 15, 70, "14 of 20", "$0.00", "$0.84 list price"), ("", "qwen3-coder", "OpenRouter", 14, 25, 14, 58, "15 of 26", "$0.94", "")]
+POOL2 = [("fix", "claude-haiku-5-5", "Claude Max", 33, 0, 61), ("cool", "gpt-6-luna", "ChatGPT Pro", 17, 0, 22), ("", "gemini-3.5-flash-lite", "Google AI Ultra", 17, 33, 25), ("", "deepseek-v3.2", "OpenRouter", 33, 67, 60)]
 WHY = {"fix": "sign in again", "cool": "back at 15:40", "": ""}
 
 
@@ -21,20 +21,20 @@ def state_(k):
     return mark("fix") if k == "fix" else (sm("clock") if k == "cool" else sm("done"))
 
 
-def draws(now, set_, k):
-    says_ = f"draws {now}% now, set to {set_}%" if now else f"left out now, set to {set_}%"
-    return f'<span class="mr__c{"" if now else " mr__c--out"}" data-l="Draws now">{bar_(now, says_, "run", set_)}<b>{f"{now}%" if now else WHY[k]}</b></span>'
+def draws(now, set_, k, runs):
+    says_ = (f"draws {now}% now, set to {set_}%" if now else f"left out now, set to {set_}%") + f", {runs} runs in 7 days"
+    return f'<span class="mr__c{"" if now else " mr__c--out"}" data-l="Draws now">{bar_(now, says_, "run", set_)}<b>{f"{now}%" if now else WHY[k]}<small class="mr__r">{runs} runs</small></b></span>'
 
 
 def pool_rows(rows):
     """The models of a pool on the same work: what each draws now beside the share it was given, what it merged, and what each cost."""
-    out = "".join(f'<li><a href="#">{state_(k)}<span class="mr__n"><b>{m}</b><small>{p}</small></span>{draws(now, set_, k)}<span class="mr__c" data-l="Merged">{bar_(mg, f"merged {of}", "ok")}<b>{mg}%<small>{of}</small></b></span>'
-                  f'<span class="mr__p"><b>{paid}</b>{f"<small>{lst}</small>" if lst else ""}</span></a></li>' for k, m, p, set_, now, mg, of, paid, lst in rows)
+    out = "".join(f'<li><a href="#">{state_(k)}<span class="mr__n"><b>{m}</b><small>{p}</small></span>{draws(now, set_, k, runs)}<span class="mr__c" data-l="Merged">{bar_(mg, f"merged {of}", "ok")}<b>{mg}%<small>{of}</small></b></span>'
+                  f'<span class="mr__p"><b>{paid}</b>{f"<small>{lst}</small>" if lst else ""}</span></a></li>' for k, m, p, set_, now, runs, mg, of, paid, lst in rows)
     return f'<div class="mr mr--5"><p class="mr__h" aria-hidden="true"><span></span><span></span><span>Draws now</span><span>Merged</span><span>Paid for each</span></p><ul>{out}</ul></div>'
 
 
 def pool_short(rows):
-    return '<div class="mr mr--3"><ul>' + "".join(f'<li><a href="#">{state_(k)}<span class="mr__n"><b>{m}</b><small>{p}</small></span>{draws(now, set_, k)}</a></li>' for k, m, p, set_, now in rows) + "</ul></div>"
+    return '<div class="mr mr--3"><ul>' + "".join(f'<li><a href="#">{state_(k)}<span class="mr__n"><b>{m}</b><small>{p}</small></span>{draws(now, set_, k, runs)}</a></li>' for k, m, p, set_, now, runs in rows) + "</ul></div>"
 
 
 def models_calm():
@@ -44,8 +44,8 @@ def models_calm():
     tips = wcard("pi suggests", lines_act([
         (sm("spend"), "Draw claude-sonnet-5-5 more in Fix api issues<small>It merged 58 of 72, and its plan paid. qwen3-coder merged 15 of 26, at $0.94 each.</small>", btn("Open the weights")),
         (sm("edit"), "Use claude-sonnet-5-5 as editor<small>It merged 33 of 42 at $0.38 each. claude-opus-5-5 merged 35 of 44 at $0.71.</small>", btn("Adopt it"))]), id_="p-wmdc-tips")
-    one = wcard("Fix api issues", pool_rows(POOL1), id_="p-wmdc-pool", sub="30 days", help_="Fix api issues", end='<a class="link" href="#">Weights</a>')
-    two = wcard("Answer @pi in comments", pool_short(POOL2), id_="p-wmdc-talk", end='<a class="link" href="#">Weights</a>')
+    one = wcard("Pool of Fix api issues", '<p class="mr__l">OpenRouter up to $2.00 a run, plans up to $20.00.</p>' + pool_rows(POOL1), id_="p-wmdc-pool", help_="Pool", end=btn("Change its weights", "", "edit"))
+    two = wcard("Pool of Answer @pi", '<p class="mr__l">OpenRouter up to $1.00 a run, plans up to $10.00.</p>' + pool_short(POOL2), id_="p-wmdc-talk", end=btn("Change its weights", "", "edit"))
     roles = wcard("Who does what", says([(sm("edit"), "Editor", "claude-opus-5-5, then claude-sonnet-5-5", "Fix frontend issues"), (sm("edit"), "Editor in docs", "claude-sonnet-5-5", "Docs nightly"), (sm("eye"), "Review", "claude-opus-5-5", "3 automations")]),
                   id_="p-wmdc-roles", end='<a class="link" href="#">Change</a>')
     plans = wcard("Used of each plan and key", '<div class="m2">' + meterrow("Claude Max, 7 days", "resets Mon", .61, "61%", "100%") + meterrow("Claude Max, 5 hours", "resets 17:10", .38, "38%", "100%") + meterrow("Google AI Ultra", "resets 1 Jan", .44, "44%", "100%") +
@@ -60,10 +60,10 @@ def models_calm():
         say("<b>In part.</b> One machine&#39;s runs are here since 2 Dec. What is missing is in no row.", "attention", "fix"), id_="p-wmdc-full", sub="Fix api issues, 30 days", end='<div class="seg" role="group" aria-label="Range"><a href="#" aria-current="page">30 days</a><a href="#">90 days</a></div>')
     w = lambda m, v, was, sh: f'<li class="setr"><span><b>{m}</b><small>{sh}</small></span><input class="wf-box wf-box--sm ae-n" type="text" aria-label="Weight of {m}" value="{v}"></li>'
     weights = wcard("The weights, opened from pi&#39;s suggestion", '<ul class="setl">' + w("claude-sonnet-5-5", 6, 3, "43% now, 60% after") + w("gpt-6.2-sol", 2, 2, "29% now, 20% after") + w("gemini-4-neon", 1, 1, "14% now, 10% after") + w("qwen3-coder", 1, 1, "14% now, 10% after") + "</ul>" +
-                    acts(btn("Preview the weights", "primary", "eye"), btn("Cancel", "ghost")) + note("Only a person changes a weight or a role. Runs that started keep their model."), id_="p-wmdc-weights")
-    help_ = wcard("Behind the ?", says([(sm("rerun"), "How a run gets its model", "It draws one by chance when it starts, by these shares, among those that can run then.", ""), (sm("spend"), "What the line on a bar is", "The share you gave it. While another model is left out, the rest draw more.", ""),
+                    acts(btn("Preview the weights", "primary", "eye"), btn("Add or take out a model", "", "plus"), btn("Copy as text", "ghost")) + note("Only a person changes a weight or a role. Runs that started keep their model. The models of a pool and its limits are set on its automation, and this opens that."), id_="p-wmdc-weights")
+    help_ = wcard("Behind the ?", says([(sm("rerun"), "How a run gets its model", "It draws one by chance when it starts, by these shares, among those that can run then.", ""), (sm("runs"), "What the runs are", "How often the pool drew it in 7 days. What it merged is of 30 days.", ""), (sm("spend"), "What the line on a bar is", "The share you gave it. While another model is left out, the rest draw more.", ""),
                                          (sm("pr"), "Whose pull request it is", "The model that opened it, with every later run on it in the cost.", ""), (sm("info"), "When pi suggests something", "Both models have at least 20 pull requests on the same work, and one is clearly better or cheaper.", "")]), id_="p-wmdc-help")
-    more = wcard("Under More", says([(sm("layers"), "Every model", "where it is used, its limit, and whether it can run", "10"), (sm("pie"), "Compare in full", "first pass, sent back, what stood, turns and time", ""), (sm("play"), "Try a model first", "it replays runs you kept, without a forge", ""), (sm("clock"), "Models that retire", "asks the providers, and warns 90 days before", "on")]), id_="p-wmdc-more")
+    more = wcard("Under More", says([(sm("plus"), "New pool", "on an automation: 2 models or more, on plans, on OpenRouter or both", ""), (sm("layers"), "Every model", "where it is used, its limit, and whether it can run", "10"), (sm("pie"), "Compare in full", "first pass, sent back, what stood, turns and time", ""), (sm("play"), "Try a model first", "it replays runs you kept, without a forge", ""), (sm("clock"), "Models that retire", "asks the providers, and warns 90 days before", "on")]), id_="p-wmdc-more")
     states = wcard("In every state", tile_row(
         state_tile("ready", "Nothing needs a look", "The first panel is gone, and pi suggests takes the row.", ""),
         state_tile(None, "Too few to compare", "Under 10 pull requests a model has its count and no bar.", ""),
@@ -74,30 +74,31 @@ def models_calm():
         state_tile("fix", "It could not be read", "The page says what is not known. A bar is never drawn from an old number.", btn("Reload", "")),
         state_tile(None, "No pool and no role yet", "Each automation names its own model. One line offers to make a pool.", btn("Make a pool", "", "plus")),
         state_tile(None, "As a viewer", "Every number and model. No button, and no suggestion to open.", "")), id_="p-wmdc-states")
-    return calm("System", "Models", "Which model does what, and which delivers", cols2_(look, tips) + one + cols2_(two, roles) + plans, crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
+    return calm("System", "Models", "Which model does what", cols2_(look, tips) + one + cols2_(two, roles) + plans, crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
                 end=btn("More", "", "chev", sm=False), below=cols2_(model + weights, more + help_) + comp + states)
 
 
 CSS27 = """
 .m2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 44px; }
+.mr__l { margin: -4px 0 10px; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 .mr ul { display: grid; margin: 0; padding: 0; list-style: none; } .mr a, .mr__h { display: grid; align-items: center; gap: 18px; color: var(--ink); text-decoration: none; } .mr--5 a, .mr--5 .mr__h { grid-template-columns: 20px minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 120px; } .mr--3 a { grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); }
 .mr li + li { border-top: 1px solid var(--line); } .mr a { padding: 12px 0; font-size: 14.5px; line-height: 20px; } .mr__h { margin: 0 0 2px; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; } .mr small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; font-weight: 400; } .mr__n { min-width: 0; overflow-wrap: anywhere; }
-.mr__c { display: grid; grid-template-columns: minmax(0, 1fr) 74px; gap: 12px; align-items: center; } .mr--3 .mr__c { grid-template-columns: minmax(0, 1fr) 88px; } .mr__c b { font-size: 14px; } .mr__p { text-align: right; } .mr__h span:last-child { text-align: right; } .mr a > .ic { color: var(--ok-ink); }
+.mr__c { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 12px; align-items: center; } .mr--3 .mr__c { grid-template-columns: minmax(0, 1fr) 88px; } .mr__c b { font-size: 14px; } .mr__p { text-align: right; } .mr__h span:last-child { text-align: right; } .mr a > .ic { color: var(--ok-ink); }
 .mb { display: block; width: 100%; overflow: visible; } .mb__t { fill: var(--surface-3); } .mb__f--run { fill: var(--running); } .mb__f--ok { fill: var(--ok); } .mb__s { stroke: var(--ink); stroke-width: 2; }
-@media (max-width: 760px) { .mr__h { display: none; } .m2 { grid-template-columns: minmax(0, 1fr); } .mr a { padding: 10px 0; } .mr--5 a { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 4px 10px; } .mr--3 a { grid-template-columns: 20px minmax(0, 1fr) 128px; gap: 10px; } .mr--3 .mr__c { grid-template-columns: minmax(0, 1fr) 40px; gap: 8px; } .mr--3 .mr__c--out.mr__c--out { grid-template-columns: auto; justify-content: end; } .mr--3 .mr__c--out .mb { display: none; }
-  .mr--5 .mr__c { grid-column: 2 / -1; grid-template-columns: 68px minmax(0, 1fr) 98px; gap: 8px; } .mr--5 .mr__c::before { content: attr(data-l); color: var(--ink-muted); font-size: 12.5px; } .mr__p { grid-row: 1; grid-column: 3; } .mr__c b small { display: inline; margin-left: 5px; } }
+@media (max-width: 760px) { .mr__h { display: none; } .m2 { grid-template-columns: minmax(0, 1fr); } .mr a { padding: 10px 0; } .mr--5 a { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 4px 10px; } .mr--3 a { grid-template-columns: 20px minmax(0, 1fr) 128px; gap: 10px; } .mr--3 .mr__c { grid-template-columns: minmax(0, 1fr) 50px; gap: 8px; } .mr--3 .mr__c b small.mr__r { display: block; margin: 0; } .mr--3 .mr__c--out { text-align: right; } .mr__l { margin: -6px 0 2px; } #p-wmdc-pool .btn, #p-wmdc-talk .btn { padding: 0 11px; font-size: 12px; } #p-wmdc-pool .btn .ic, #p-wmdc-talk .btn .ic { display: none; } .mr--3 .mr__c--out.mr__c--out { grid-template-columns: auto; justify-content: end; } .mr--3 .mr__c--out .mb { display: none; }
+  .mr--5 .mr__c { grid-column: 2 / -1; grid-template-columns: 68px minmax(0, 1fr) 98px; gap: 8px; } .mr--5 .mr__c--out { grid-template-columns: 68px minmax(0, 1fr) 134px; } .mr--5 .mr__c::before { content: attr(data-l); color: var(--ink-muted); font-size: 12.5px; } .mr__p { grid-row: 1; grid-column: 3; } .mr__c b small { display: inline; margin-left: 5px; } }
 """
 
 README27 = {
     "WorkModelsCalm": rd("Spend > Models, calm: what needs a look, what pi suggests, and for each kind of work which models do it, what they deliver and whether they can run.",
                          "- **Needs a look** and **pi suggests** lead, side by side: each says why, and has one button. A suggestion says the numbers of both models. It opens the change filled in, and writes nothing itself.\n"
-                         "- **A pool** is a panel named by its automation. A line for each model: the plan or key it runs on, what it draws now, what it merged with the count behind it, and what each merged pull request paid. The line on the bar is the share a person gave it. A model that can't run is left out and says why.\n"
+                         "- **A pool** is a panel, called Pool of and its automation, with what a run may cost on OpenRouter and on a plan, and Change its weights. It may mix plans and OpenRouter. A line for each model: the plan or key it runs on, what it draws now and how often it was drawn in 7 days, what it merged with the count behind it, and what each merged pull request paid. The line on the bar is the share a person gave it. A model that can't run is left out and says why.\n"
                          "- **Paid and list price** stand apart and are never one sum. On a plan paid is $0.00, with the list price under it.\n"
                          "- **A pool without pull requests** has its draws alone.\n"
                          "- **Who does what**: each role with its model, what follows when that can't run, and who uses it.\n"
                          "- **Used of each plan and key**: a bar for each, in its own unit. They are never added up.\n"
                          "- **A model opened** has all that is known of it in one place: what it runs on, where it is used, what it delivered on each kind of work, and its own limit.\n"
-                         "- **Under More**: every model, the comparison in full, trying a model first, and models that retire. The forms are on Change models (WorkModelsEdit).\n"
+                         "- **Under More**: a new pool, every model, the comparison in full, trying a model first, and models that retire. The forms are on Change models (WorkModelsEdit).\n"
                          "- **On a phone** a model is its name and its price, with the two bars under it.\n"
                          "- **Its other states** stand under the page on this card, never on it.",
                          ["p-wmdc-look", "p-wmdc-tips", "p-wmdc-pool", "p-wmdc-talk", "p-wmdc-roles", "p-wmdc-plans", "p-wmdc-one", "p-wmdc-weights", "p-wmdc-more", "p-wmdc-help", "p-wmdc-full", "p-wmdc-states"], "What Models has today, and the models that retire (`model-proposals.json`), which stand on Change models today.",

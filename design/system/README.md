@@ -72,7 +72,7 @@ Planned by #1675, for every page a person opens to see how things are. WorkHomeC
 5. **What is fine says nothing.** What is wrong is one line, on top.
 6. **Text has a purpose.** It helps a person decide, says what a goal or an automation is for, or says what came out of a run. How pi-dispatch works is not on the page: it stands behind the ? or in the docs.
 7. **A request can be decided where it stands.** It says what it is about, what pi suggests and why, what it holds up, and has its answers, your own words among them. As a line it says what it is about. The board has them in its lane Needs you, first and widest. Its details stand on its task, folded.
-8. **Nothing is lost.** What leaves a page has one place, one click away, and the issue names it.
+8. **Nothing is lost, and it keeps its name.** What leaves a page has one place, one click away, and the issue names it: each button and setting, not only each panel. A part that people know by a name, such as a pool, has that name on the page.
 9. **A card draws the page first**, and its other states under a dashed line, so a note is never taken for a part of the screen.
 
 ## Sandbox gateway

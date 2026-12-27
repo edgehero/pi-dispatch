@@ -5,7 +5,7 @@ Tasks, calm: the lane Needs you with what each request is about, and the board b
 **How a person uses it.**
 - **The lane Needs you** comes first and is the widest, in purple. Each request says who asks and how long ago, the question, what it is about in one or two sentences, what pi suggests and why, what it holds up, and has its answers. A question always takes your own words too. The four most urgent stand here, the rest is a number.
 - **The tab Needs you** has all of them, each with what it is about, under Decide, Do and Approve a change.
-- **The other lanes** stand beside it: In line, Working, In review and Ready to merge. A card is its project, what it waits for, its title, its goal and how far it is. One in Working says what pi is doing now, in a few words. Its number is on hover. A task that is ready to merge has its Merge. **Done** lies flat under them.
+- **The other lanes** stand beside it: In line, Working, In review and Ready to merge. A card is its project, what it waits for, its title, its goal and how far it is. One in Working says what pi is doing now, in a few words. Its number is on hover. A task that is ready to merge has its Merge, and one that waits for a time has Start now. **Done** lies flat under them.
 - **On a phone** Needs you comes first and whole. Each other lane folds to its name and its number, and Working is open.
 - **Search** is the one on top. On this page it narrows the board and Needs you as you type, by number or title. Enter looks everywhere, as on any page.
 - **Filters**: one project or all, and one goal with what helps it, all goals or no goal. They narrow the board and Needs you alike. Who works on it, Everyone, pi or People, is on the tab List.
