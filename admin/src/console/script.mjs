@@ -4590,7 +4590,7 @@ ${FIT_JS}
   // moves lost to both (measured in Chromium). Now every such page is put away, with no box of its own to scroll to, for as long as the
   // slot is open, whoever opened it. An adoption's preview has to show its page: there the first Confirm only puts that page away.
   // And a press on Confirm counts only from someone who went there after the page was gone (pageHeld): a mouse this document saw
-  // travel, a finger's second tap, a key.
+  // travel, the second press of anything else (a finger, a pen, a tool that presses for someone), a key.
   function pageFrames(root) { return root && typeof root.querySelectorAll === "function" ? root.querySelectorAll("iframe[data-artifact-frame]") : []; }
   function pageAway(frame, words) {
     if (frame.awaySaid) return;
@@ -4632,13 +4632,24 @@ ${FIT_JS}
   var pageTapped = false;
   var pageKind = "";
   var pageTurn = 0;
-  function pageReset(careful) { pageCareful = careful; pageFrom = null; pageWent = false; pageTapped = false; pageTurn += 1; }
+  var pageFocus = 0;
+  function pageReset(careful) { pageCareful = careful; pageFrom = null; pageWent = false; pageTapped = false; pageKind = ""; pageTurn += 1; }
   function pageOpenBar(mine) { return mine === slotGen && slotTicket !== null && !slotConfirming; }
   function pageWait() {
     var turn = pageTurn += 1;
     var mine = slotGen;
+    var confirm = inSlot("[data-confirm]");
+    // A button that is shut loses the keyboard: Confirm gets it back as it is ready again, where nobody took it elsewhere.
+    if (confirm && document.activeElement === confirm) pageFocus = turn;
+    else if (pageFocus === turn - 1) pageFocus = turn;
     slotDisable("[data-confirm]", true);
-    setTimeout(function () { if (turn === pageTurn && pageOpenBar(mine)) { slotDisable("[data-confirm]", false); pageWaiting = false; } }, 1000);
+    setTimeout(function () {
+      if (turn !== pageTurn || !pageOpenBar(mine)) return;
+      slotDisable("[data-confirm]", false);
+      pageWaiting = false;
+      if (pageFocus === turn && confirm && (!document.activeElement || document.activeElement === document.body || document.activeElement === confirm)) confirm.focus({ preventScroll: true });
+      pageFocus = 0;
+    }, 1000);
     pageWaiting = true;
   }
   var pageWaiting = false;
@@ -4654,6 +4665,8 @@ ${FIT_JS}
       act.before(line);
     }
     if (line) line.textContent = text;
+    // A line more is no reason for Confirm to leave the window.
+    slotInView();
   }
   /** Whether this press on Confirm is not to be sent. */
   function pageHeld(e) {
@@ -4669,15 +4682,16 @@ ${FIT_JS}
     }
     // A key's press has no count. It went to Confirm by Tab, which passes a Confirm that is shut, and typing on keeps it shut (below).
     if (!pageCareful || !(e && e.detail > 0)) return false;
-    if (pageKind === "touch") {
+    // A finger, a pen, or a tool that presses for someone: none of them is seen to travel.
+    if (pageKind !== "mouse") {
       if (pageTapped) return false;
       pageTapped = true;
       pageWait();
-      pageNote("Tap Confirm once more to go on. The first tap is not taken where an agent's page stood.");
+      pageNote("Press Confirm once more to go on. The first press is not taken where an agent's page stood.");
       return true;
     }
     if (pageWent) return false;
-    pageNote("Move the pointer, then press Confirm. An agent's page stood here, so a press without a move is not taken.");
+    pageNote("Move the pointer, then press Confirm, or use Tab and Enter. An agent's page stood here, so a press without a move is not taken.");
     return true;
   }
   if (slot && typeof document.addEventListener === "function") {
@@ -4692,8 +4706,10 @@ ${FIT_JS}
       pageAgain();
     }, true);
     document.addEventListener("keydown", function (e) {
-      // Typing goes on in the bar as it did in the page. Once Confirm is ready only a key that is no way to a button shuts it again.
-      pageAgain(!/^(?:Tab|Shift|Enter| |Escape|Control|Alt|Meta|Arrow.*|Page.*|Home|End)$/.test(String(e.key)));
+      // Typing goes on in the bar as it did in the page. Once Confirm is ready only a key that types something shuts it again: a space
+      // presses a button, and Caps Lock or Insert may be a screen reader's own.
+      var key = String(e.key);
+      pageAgain((key.length === 1 && key !== " " && !e.ctrlKey && !e.altKey && !e.metaKey) || key === "Backspace" || key === "Delete");
     }, true);
   }
   function askAction(frame, action, body, again) {

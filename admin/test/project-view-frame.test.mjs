@@ -147,7 +147,7 @@ test("an adoption's preview shows its page, and the first Confirm only puts it a
   const inBar = slot.querySelector("iframe"), confirm = slot.querySelector("[data-confirm]");
   const sent = () => w.fetch.calls.filter((c) => /confirm$/.test(c.url)).length;
   const on = (el, type, more) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), more));
-  const press = (detail = 1) => { if (!confirm.disabled) on(confirm, "click", { detail }); };
+  const press = (detail = 1) => { on(w.document, "pointerdown", { pointerType: "mouse" }); if (!confirm.disabled) on(confirm, "click", { detail }); };
   assert.equal(inBar.getAttribute("src"), "/api/artifact/frame?new");
   assert.notEqual(inBar.style.display, "none", "a person looks at it");
   w.tick(1000);
@@ -192,7 +192,7 @@ test("a preview the person opened beside a page is as careful: a press where the
   await w.fetch.open("/api/act/project-view-dismiss/preview").answer(200, { ticket: "tk-1", action: "project-view-dismiss", html: String(previewBarHtml({ title: "Dismiss", expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Dismiss" })) });
   const confirm = slot.querySelector("[data-confirm]");
   const sent = () => w.fetch.calls.filter((c) => /confirm$/.test(c.url)).length;
-  const press = () => { if (!confirm.disabled) confirm.dispatchEvent(Object.assign(new Event("click", { bubbles: true }), { detail: 1 })); };
+  const press = () => { w.document.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerType: "mouse" })); if (!confirm.disabled) confirm.dispatchEvent(Object.assign(new Event("click", { bubbles: true }), { detail: 1 })); };
   assert.equal(confirm.disabled, true);
   w.tick(1000);
   press();

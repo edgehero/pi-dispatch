@@ -289,6 +289,9 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 		await press({ x: inPage.x, y: inPage.top + 60 });
 		await until(async () => (await confirmState()) !== "none", 5000, "the press asked");
 		assert.equal(await shown(), false, "the page is put away while the preview is open");
+		// The bar's bold font arrives with the first bar and makes the button narrower: that is no scroll.
+		await wait(500);
+		await evaluate("document.fonts.ready.then(() => true)");
 		const place = await spot("#confirm-slot [data-confirm]");
 		await wait(500);
 		assert.deepEqual(await spot("#confirm-slot [data-confirm]"), place, "and scrolls nothing");

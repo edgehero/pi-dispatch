@@ -180,19 +180,36 @@ test("someone who types on after the page put itself aside never comes to a Conf
   assert.equal(confirm.disabled, false);
   key("Tab"); key("Enter");
   assert.equal(confirm.disabled, false);
+  for (const k of ["CapsLock", "Insert", " ", "ArrowDown", "F5"]) key(k);
+  assert.equal(confirm.disabled, false, "none of them types anything");
+  confirm.focus();
   key("s");
   assert.equal(confirm.disabled, true, "typing on, slowly");
+  // A browser takes the focus from a button that is shut.
+  w.document.activeElement?.blur?.();
+  w.tick(1000);
+  assert.equal(confirm.disabled, false);
+  assert.ok(w.document.activeElement === confirm, "and Confirm has it again when it is ready");
 });
 
-test("a finger, which nobody sees travel, taps Confirm twice; a key's press needs neither (#1329)", async () => {
+test("a finger, a pen or a tool that presses for someone, which nobody sees travel, presses Confirm twice; a key's press needs neither (#1329)", async () => {
   const finger = await asked();
   finger.w.tick(1000);
   finger.down("touch"); finger.press();
   assert.deepEqual([finger.sent(), finger.confirm.disabled], [0, true]);
-  assert.match(text(finger.slot), /Tap Confirm once more/);
+  assert.match(text(finger.slot), /Press Confirm once more/);
   finger.w.tick(1000);
   finger.down("touch"); finger.press();
   assert.equal(finger.sent(), 1);
+  for (const kind of ["pen", null]) {
+    const other = await asked();
+    other.w.tick(1000);
+    if (kind !== null) other.down(kind);
+    other.press();
+    other.w.tick(1000);
+    other.press();
+    assert.equal(other.sent(), 1, String(kind));
+  }
   const key = await asked();
   key.w.tick(1000);
   key.press(0);
