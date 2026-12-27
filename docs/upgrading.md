@@ -72,11 +72,11 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    dropped, and the worker, the receiver and the poller do not start on such a file. Then decide whether a review's findings
    may go back to their job: where an automation's follow-ups are on, each is a paid job
    ([what to do first](#580-the-automations-section-and-the-roadmap-pages-in-the-one-layout-a-goal-as-several-tasks-a-review-after-the-checks-and-starters-that-upgrade)).
-18. **Before the next release**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
-   starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
+18. **Before 5.9.0**, look at each machine's free disk: with less than 5% or 10 GB free, whichever is less, its worker
+   starts no job. Run `pi-dispatch triggers check` with 5.9.0 on your triggers file, which refuses a near miss of
    `run.requires`, `run.egress`, `run.memory`, `run.cpus`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`. And plan to pause once, since each egress proxy is recreated
-   ([what to do first](#next-release-fleet-spend-network-and-projects-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
-19. **Before the next release**, look for six names that are pi-dispatch's own from then on, and rename yours:
+   ([what to do first](#590-goals-and-parts-of-a-project-merging-you-can-grade-also-on-gitlab-several-logins-and-every-page-in-the-one-layout)).
+19. **Before 5.9.0**, look for six names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
      it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
    - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
@@ -87,7 +87,7 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    - a secret called `PI_PROPOSE_NOTES` or `PI_PROPOSE_VIEWS`, the same as `PI_WAKE`;
    - a tool of an extension of yours called `note_propose` or `view_propose`, in `run.excludeExtensionTools`: the worker and the receiver do not start on
      that trigger ([the notes](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)).
-20. **Before the next release, if you use GitLab, decide about paid jobs.** Its label triggers with `"resume": true` start follow-ups by
+20. **Before 5.9.0, if you use GitLab, decide about paid jobs.** Its label triggers with `"resume": true` start follow-ups by
    themselves from then on, up to 3 for each merge request, also for ones that are red already ([how to turn them off
    first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
 
@@ -247,16 +247,18 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, a follow-up, a council, a run that New task started or a draft of a task | Their jobs are queued at job data version 21 to 24, which an older worker holds (`newer-release`) until one of 5.7.0 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.0](#570-tasks-and-a-page-per-task-follow-ups-that-start-paid-jobs-new-task-and-a-projects-council)) |
 | An older worker, a task on a folder | Its job is queued at job data version 25, which an older worker holds (`newer-release`) until one of 5.7.1 takes it, spending nothing | Finish the window; nothing is lost meanwhile ([5.7.1](#571-a-task-on-a-folder-a-worker-that-stops-cleanly-and-needs-you-counting-what-waits)) |
 | An older worker or console, a project with `"followUps": false` or a `council` | The fields need projects file version 3 and 4, so an older worker or console refuses the file: a running worker keeps its last good copy, and one that restarts does not start | Upgrade every worker and console before a project says either, then give every host that keeps a copy of the file the same one |
-| An older worker or console, a project with a `goal`, or with `into-now`, `out-of-now` or `drop` in its roadmap's `alone` | The file needs projects file version 5, so an older worker or console refuses it: a running worker keeps its last good copy, and one that restarts does not start. An older worker never makes such a move alone | Upgrade every worker and console before a person sets a goal or turns either switch on, then give every host that keeps a copy of the file the same one ([the next release](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)) |
+| An older worker or console, a project with a `goal`, or with `into-now`, `out-of-now` or `drop` in its roadmap's `alone` | The file needs projects file version 5, so an older worker or console refuses it: a running worker keeps its last good copy, and one that restarts does not start. An older worker never makes such a move alone | Upgrade every worker and console before a person sets a goal or turns either switch on, then give every host that keeps a copy of the file the same one ([5.9.0](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)) |
 | An older worker, console, receiver or poller, a council that decides | `"mode": "decide"` needs projects file version 5, so an older worker or console refuses the file. A run a council let go on is queued at job data version 28, which an older worker holds. An older receiver or poller does not say that a bot sent an event | Upgrade every host before anyone presses **Let the council decide**. While an older worker is live nothing is settled, and every request is yours ([unreleased](#a-council-that-decides-1241)) |
 | An older worker, receiver, poller or console, a trigger with `run.repositoryLock` | `triggers.json` needs version 23 for it, so an older worker holds every job while it reads the file and does not start on it, and an older receiver or poller keeps the triggers it had | Upgrade every host before a trigger chooses its lock by repository ([5.8.0](#one-lock-chosen-by-repository-1394)) |
 | An older worker or console, an automation's own review or a review's follow-up | Their jobs are queued at job data version 27, which an older worker holds (`newer-release`) until one of 5.8.0 takes it, spending nothing. An older console draws neither the verdicts nor the findings | Upgrade the workers and the consoles together ([5.8.0](#a-review-after-the-checks-1310)) |
-| An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([the next release](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
-| An older worker, receiver, poller or console, an answer with files, a review date or a folder, a trigger with `run.knowledge` or `run.proposeNotes`, or a resident with `proposeNotes` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. Nothing rides the queue | Upgrade every host before anyone adds an answer in the console or turns a switch on, and the job image, a resident's too, before `proposeNotes` ([the next release](#what-a-project-knows-1317)) |
+| An older worker, receiver, poller or console, an automation with 4 or 5 rounds a task | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, and an older receiver or poller keeps the triggers it had. A follow-up of more than three rounds, and a task's last round, are job data version 28, which an older worker holds (`newer-release`) | Upgrade every host before an automation allows more than three ([5.9.0](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)) |
+| An older worker, receiver, poller or console, an answer with files, a review date or a folder, a trigger with `run.knowledge` or `run.proposeNotes`, or a resident with `proposeNotes` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. Nothing rides the queue | Upgrade every host before anyone adds an answer in the console or turns a switch on, and the job image, a resident's too, before `proposeNotes` ([5.9.0](#what-a-project-knows-1317)) |
 | An older worker, receiver, poller or console, a health source, `run.healthRepair` or `run.proposeViews` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A job of a trigger with `run.proposeViews` is queued at job data version 28, which an older worker holds (`newer-release`), and a newer worker refuses an older image before it spends | Upgrade every host, and the job image before `run.proposeViews`, before anyone writes one ([health targets](#health-targets-1316), [views](#a-projects-own-views-1328)) |
 | An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
 | An older worker, receiver or console, a login that a person chose, or a second login | A project's `logins` needs `projects.json` version 5, an automation's `logins` needs `triggers.json` version 24, and a login's `name`, `plan` or `credit`, or a list of `next` logins, needs version 2 of that machine's connections file. An older release refuses each file. A running worker with such a connections file refuses every job it takes (`auth-policy-invalid`), and it holds every job while it reads such a triggers file. With such a projects file it keeps the projects it last read, so **that project's jobs run on the default login** | Upgrade every host before a second login is added or a login is chosen ([several logins](#several-logins-of-one-provider-1605)) |
-| An older worker, receiver, poller or console, a grant with `classes`, `together` or a mode for each class, `mergeFloor`, an After a merge automation, or `run.followUp` without `run.resume` | `triggers.json` needs version 25 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A test of main and a follow-up without a session are job data version 29, which an older worker holds (`newer-release`) | Upgrade every host, and the job image before an After a merge automation with a skill, before anyone writes one ([the next release](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569)) |
+| An older worker, receiver, poller or console, a grant with `classes`, `together` or a mode for each class, `mergeFloor`, an After a merge automation, or `run.followUp` without `run.resume` | `triggers.json` needs version 25 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A test of main and a follow-up without a session are job data version 29, which an older worker holds (`newer-release`) | Upgrade every host, and the job image before an After a merge automation with a skill, before anyone writes one ([5.9.0](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569)) |
+| An older worker or console, a project with [parts](progress.md) | `projects.json` needs version 8 for them, so an older worker keeps the projects it last read, or does not start on the file, and an older console refuses it. A week that an older worker closes has no parts and stays "not known" | Upgrade every worker and console before a part is named. The [test of main](progress.md) needs the new job image to say which part broke, and so does [Let pi propose them](progress.md#let-pi-propose-them) |
+| An older worker, receiver, poller or console, a schedule with `run.onlyWhenOff`, or a dispatcher with `starts`, `proposes` or `wake.sameFields` | `triggers.json` needs version 26 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it | Upgrade every host before anyone writes one |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
 | A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
 | An older worker, a newer egress proxy | The proxy enforces everyone's allowlist and blocklist. The older worker writes no job's lists and reads no refusals | Upgrade the worker |
@@ -440,10 +442,13 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
-## Next release: Fleet, Spend, Network and Projects in the one layout, hosts per automation, and a run's questions in one set
+## 5.9.0: goals and parts of a project, merging you can grade, also on GitLab, several logins, and every page in the one layout
 
-This part is one story: what to do and in which order, what each step gives, what changes by itself, and how to go back. Each new
-thing has a part of its own under it.
+5.9.0 ships everything since 5.8.1. This part is one story: what to do and in which order, what each step gives, what changes by itself, and how
+to go back. Each new thing has a part of its own under it.
+
+**Two things start paid work without a new setting**, so decide about them first: follow-ups on GitLab, and runs that one fault stopped and that start
+again once it is over. Both are under [What changes by itself](#what-changes-by-itself), with their switch.
 
 ### What to do, in this order
 
@@ -494,11 +499,16 @@ Fleet > Upgrade cannot do this upgrade: it comes with it.
 You set nothing for these, and each can be switched off or needs no switch:
 
 - **On GitLab a red merge request goes back to its job**, up to 3 more paid jobs each ([below](#follow-ups-on-gitlab-start-paid-jobs-1443)).
+- **Runs that one broken machine, key or forge stopped wait together, and start again by themselves** once it is over. Each is a new paid run, inside its own cap and
+  every limit ([below](#several-runs-stopped-by-one-fault-wait-and-go-on-by-themselves)). `PI_FAULT_RUNS=0` switches it off.
 - **A machine cleans up its own disk** and takes no new job when it is nearly full ([below](#a-machine-keeps-its-own-disk-free)). `PI_DISK_LOW_PERCENT=0` and
   `PI_DISK_CRITICAL_PERCENT=0` switch it off.
 - **Each GitHub and Forgejo run is followed** to its pull request, its checks and its merge, by reading alone. `PI_OUTCOMES=0` switches it off.
 - **Runs ask everything at once** where they may ask at all.
 - **A trigger with `run.backend` goes to a machine that has that venue.**
+- **A pause window for everything holds all paid work**, dispatchers, councils and merge reviews too ([below](#pause-windows-hold-all-paid-work-and-end-on-time-when-the-clock-changes)).
+- **A GitHub App token ends with its job**, and no longer up to an hour later ([below](#a-jobs-github-app-token-ends-with-the-job-1311)).
+- **A job that waits is refused once its automation is deleted**, before it spends ([below](#a-lost-connection-no-longer-ends-your-running-jobs-1595-and-three-smaller-fixes)).
 - **Spend opens on 7 days**, not 30.
 - **Projects and a project's Overview are live**, and what a project paid is one number on every page.
 - **Roadmap drive is stricter**: ordering Now no longer says who put an item there, an item is paid for once for one move into Now, and
@@ -519,15 +529,15 @@ Do the first two while this release still runs.
    dispatcher's `starts`, `proposes` and `wake.sameFields`, a
    resident's `proposeNotes`, `zeroTouch.fixDraft`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, `"mode": "merge"` of each grant on GitLab (back to `"shadow"`), each `after_merge` automation, `run.followUp` where
    there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
-   from `projects.json` each `egress`, each `optOut`, each `taskKinds`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
-   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5, 6 or 7 ([the
+   from `projects.json` each `egress`, each `optOut`, each `taskKinds`, each `progress`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
+   `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5, 6, 7 or 8 ([the
    versions](triggers.md#the-files-version)). The hosts, labels and sizes you take out are gone, so keep a copy.
 3. **Pause, wait until no job runs, and stop every worker with this release.** That closes the sandboxes that wait for an answer; their questions stay open.
 4. **Install 5.8.1's packages and image**, and start the workers, the receivers and the consoles.
 5. **Leave the network proxy as it is.** The earlier worker runs beside it, and it goes on refusing what `egress-blocklist.conf` names. Nothing reads what it
    refused any more.
 
-What was written meanwhile and an earlier release does not know, it leaves alone, and it goes by itself. The rows of [Next release](#next-release) say
+What was written meanwhile and an earlier release does not know, it leaves alone, and it goes by itself. The rows of [5.9.0](#590) say
 it for each. For a file you cannot bring back by hand, the backup from before the upgrade is the way.
 
 ### pi 1.12.0, and the models its catalog drops
@@ -620,7 +630,7 @@ This is on after the upgrade ([how](reasons.md#what-happens-when-several-runs-st
 - **Workers on the shared queue: upgrade them together.** An earlier one holds nothing. It takes a job that waits for a fault once its wait
   is over, and may start it for nothing.
 
-What it stores is [below](#next-release).
+What it stores is [below](#590).
 
 ### A few signs of life no longer keep a frozen job
 
@@ -670,7 +680,7 @@ This is on after the upgrade ([how](sizing.md#a-machine-keeps-its-own-disk-free)
 - **`PI_ON_FAILURE`** is also called when a machine stops taking jobs, at most once a day for a disk, with `host-disk-` and the disk (`host-disk-docker`) where a job's id stands. A script that looks up the job should expect that.
 - **Only the worker needs this release** to clean up. The console needs it to say which machine holds its jobs, and to cancel a job that waits for its machine.
 
-What it stores is [below](#next-release).
+What it stores is [below](#590).
 
 ### Projects: a goal, health targets, what a project knows, its views, and their pages (#1363, #1316, #1317, #1328)
 
@@ -793,7 +803,7 @@ This (#1567) is off until a person sets `run.pauseHours` on an automation
 - The console shows the line under a question from this release on. An earlier console shows the question without it, and its answer
   reaches the waiting run all the same.
 
-What it stores is [below](#next-release).
+What it stores is [below](#590).
 
 ### A job's GitHub App token ends with the job (#1311)
 
@@ -1017,6 +1027,21 @@ package of the same release in the deployment's folder, as every setup action do
   Only the console is needed.
 - **A run no automation started**, such as a task on a folder, no longer says that its trigger keeps no session. Only the console is needed.
 
+### Several logins of one provider, and more you can do with one (#1605, #1606, #1640, #1641, #1642, #1646)
+
+Nothing changes until you add a second login or change one. Where a worker is older, the page names its machine and the upgrade it needs. No stored file changes shape.
+
+- **Two or more logins of one provider**, such as a private and a company Claude plan ([how](subscription-auth.md#several-logins-of-one-provider)). A project, an automation or a task can
+  [say which one it uses](subscription-auth.md#which-work-uses-which-login), and work can [go on with the next login](subscription-auth.md#going-on-with-the-next-login) when one is full.
+  Add one only when every machine runs this release: with an earlier worker, **that project's jobs run on the default login**.
+- **The API credit that comes with a plan** can be [counted for a login](subscription-auth.md#the-credit-that-comes-with-a-plan).
+- **Paid extra usage** can be set and turned off on the card of a Claude or ChatGPT login, or with `pi-dispatch auth extra` and `auth extra-stop`.
+- **One login on a second machine**: *Use it on another machine too* on its card, and `auth link` and `auth unlink` for a list of next logins. No credential is
+  copied, so you sign in on both.
+- **An answer about main that needs no run is done at once.** It no longer waits for the login, a budget, a slot or a pause window.
+- **A plan without a 5-hour limit** is shown and judged by the limits it has. It was built from what Claude is expected to send and not tried with such an account:
+  if its card says *not known*, jobs still start.
+
 ### Follow-ups on GitLab start paid jobs (#1443)
 
 **After this upgrade up to 3 more paid jobs may start by themselves for each merge request your GitLab jobs open.** Until now they were
@@ -1044,6 +1069,15 @@ Grants in shadow mode need nothing.
 - **Shadow records can change once**: a branch whose protection GitLab itself does not confirm no longer reads as ready, and neither does
   any branch while the jobs' account is an administrator of GitLab, who may merge and push whatever a rule says.
 - **`"method": "rebase"` on a GitLab grant** still loads in shadow mode. In merge mode it is refused, so take it out before you switch.
+
+### A merge grant looks once more (#1665, #1250)
+
+Both need only the worker, and there is nothing to do.
+
+- **A merge grant on GitHub or Forgejo reads again after an answer that got lost** (#1665). A pull request that was merged after all is recorded as merged, and an
+  approval that stands after all is taken back. Records from before the upgrade stay as they were written.
+- **Right before it merges, a grant also checks that the pull request still targets the default branch.** One that was pointed at another branch after it was
+  judged is not merged (`not-job-pull-request`).
 
 ### Home names the open plan with the nearest date (#1645)
 
@@ -1079,8 +1113,6 @@ has the file says **No longer kept** ([Home](console.md#home)). Only the console
 - **A replay has the skills its automation brought,** as the kept run had them, so an automation made by a starter can be tried.
 - **A run without a sandbox no longer stops a model canary** (#1662). It is passed over, so a daily automation can be tried on the runs whose sandbox is still
   kept, and the preview on Models names that number.
-- **A merge grant on GitHub or Forgejo reads again after an answer that got lost** (#1665). A pull request that was merged after all is recorded as merged, and an
-  approval that stands after all is taken back. Records from before the upgrade stay as they were written.
 - **Worker and console together.** An older console does not know the new reasons a worker can refuse a canary with, and an older worker still refuses beside limits.
 
 ### Runs and a kept page in the one layout, and a list of every kept page
@@ -1243,7 +1275,7 @@ Both (#1474, #1475) need the job image, every worker and every console of this r
 - **A To do may ask for a photo.** Photos are kept in Valkey, at most 100 MB of them, so check its `maxmemory` if you set one, and know that they are in its backups.
 - **A proxy in front of the console** has to let `POST /api/todo-photo` through with a body of 3 MB. Many hold a body to 1 MB unless told otherwise, and then the page says that the photo could not be sent and that 3 MB has to get through.
 
-What it stores is [below](#next-release).
+What it stores is [below](#590).
 
 ### A file an Apply left open to everyone
 
@@ -2253,7 +2285,7 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 
 Release numbers come from the git tags.
 
-### Next release
+### 5.9.0
 
 #### Questions of a task on a folder, and photos (#1474, #1475)
 
@@ -5527,18 +5559,22 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
    - a triggers file of version 23 (a trigger with `run.repositoryLock`) is refused before 5.8.0: drain its jobs, put back
      the file from before the field and check it on every host before the readers go back
      ([5.8.0](#one-lock-chosen-by-repository-1394));
-   - a triggers file of version 24 is refused before the next release: take each of these out. 4 or 5 rounds a task
+   - a triggers file of version 24 is refused before 5.9.0: take each of these out. 4 or 5 rounds a task
      ([rounds](#a-task-gets-rounds-and-then-asks-once-how-it-should-end-1568)), a lock with `whilePaused` ([locks](#a-sandbox-that-waits-for-its-answer-1567)),
      the gate `protected-change` ([the gate](#a-change-to-a-protected-file-approved-in-the-console-1571)), `run.requires`
      ([labels](#machine-labels-and-a-job-placed-by-its-venue-1321)), `run.memory` and `run.cpus` ([its size](#a-triggers-own-job-size-1610)), `run.egress`
      ([lists](#allow-and-block-lists-and-refused-hosts-1416)), a source with `health` and `run.healthRepair` ([health targets](#health-targets-1316)),
      `run.knowledge`, `run.proposeNotes`, a resident's `proposeNotes` and an answer's `sources`, `adopted`, `reviewAfterDays` and `folder`
      ([what a project knows](#what-a-project-knows-1317)), and `run.proposeViews` ([views](#a-projects-own-views-1328));
-   - a triggers file of version 25 is refused before the next release too: take out `mergeFloor`, `classes`, `together` and a mode for each class from every merge
+   - a triggers file of version 25 is refused before 5.9.0 too: take out `mergeFloor`, `classes`, `together` and a mode for each class from every merge
      grant, each `after_merge` automation, and `run.followUp` where `run.resume` is not set
      ([merging and main](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569));
-   - projects.json of version 6 or 7 is refused before the next release: take `optOut` and `taskKinds` out of each project and set it back to version 5, or lower;
-   - projects.json of version 5 is refused before the next release: press **Back to shadow** where a council decides
+   - a triggers file of version 26 is refused before 5.9.0 as well: take out each `run.onlyWhenOff`, whose schedule then runs every day, and a dispatcher's `starts`,
+     `proposes` and `wake.sameFields` ([the week and what a dispatcher starts](#the-week-a-push-for-a-person-pages-of-your-own-and-what-a-dispatcher-starts-1572-1326-1329-1626-1268));
+   - projects.json of version 8 (a project with parts) is refused before 5.9.0: take each `progress` out. The parts' history stays in Valkey and goes by itself
+     ([its rows](#what-works-in-a-project-week-by-week-1668));
+   - projects.json of version 6 or 7 is refused before 5.9.0: take `optOut` and `taskKinds` out of each project and set it back to version 5, or lower;
+   - projects.json of version 5 is refused before 5.9.0: press **Back to shadow** where a council decides
      ([the council's notes](#a-council-that-decides-1241)), clear every goal and switch `into-now`, `out-of-now` and `drop` off
      ([a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)), and take out each project's `egress`
      ([lists](#allow-and-block-lists-and-refused-hosts-1416)). Then set it back to version 4;
