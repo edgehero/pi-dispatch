@@ -20,6 +20,7 @@ import { asWritten, entriesAsWritten, isCronForgeEntry, isOff, parseTriggers, tr
 import { withJobDataVersion } from "./job-data-version.mjs";
 import { LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, finishedJobKept } from "./retention.mjs";
 import { localRunData } from "./local-job.mjs";
+import { askedLogins } from "./login-choice.mjs";
 
 /**
  * Parse, validate, and select the cron schedules from the triggers file named by `config.triggersFile`.
@@ -290,6 +291,8 @@ export function cronForgeRunData(run) {
 		...(run.proposeViews === true && { proposeViews: true }),
 		...(run.steer === true && { steer: true }),
 		...(run.worker !== undefined && { worker: run.worker }),
+		// Issue #1605: the logins it names, which place the job and never choose.
+		...askedLogins(run),
 	};
 }
 

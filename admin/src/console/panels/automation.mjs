@@ -37,6 +37,7 @@ import { docsHref, outcomeWord, recordReason } from "../../words.mjs";
 import { changesOffered, plural, shownPath, snapshotMissingText, unreadAfter, unreadCauseOf, unreadLead } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { needsItemsOf, needsOf, pageMarks, projectSlot, projectsByJob } from "./overview.mjs";
+import { startedWords } from "./dispatcher-starts.mjs";
 import { listedResidentsOf, RESIDENT_STATE_WORDS, residentAction } from "./residents.mjs";
 
 /** The list's filters, in the card's order: Needs you first, then every kind. */
@@ -191,7 +192,9 @@ export function startsHtml(t, zone) {
     // An agent token's copy keeps no pattern: a schedule, and no "unknown" where its time is held back.
     if (typeof t.pattern !== "string") return "On a schedule";
     const said = cronWords(t.pattern, zone);
-    return said === null ? html`On the schedule ${code(t.pattern ?? "unknown")}` : html`<b>${said}</b>`;
+    // Issue #1626: its health target, while which is met it ends free.
+    const only = typeof t.onlyWhenOff === "string" ? html`, only while <b>${t.onlyWhenOff}</b> is off` : null;
+    return said === null ? html`On the schedule ${code(t.pattern ?? "unknown")}${only}` : html`<b>${said}</b>${only}`;
   }
   // Issue #1359 row 6: a watch rule starts on a finding its source delivers; it fell to a pull request's words before.
   if (t.type === "watch") return html`When <b>${t.id ?? "its rule"}</b> admits a finding from ${t.source ?? "its source"}`;
@@ -493,7 +496,7 @@ function learningRows(view, waiting) {
       project: null, needs: items.length, mark: items.length > 0 ? markOfItem(items[0]) : null, off: false, spent: false, canStart: workflow && !row.paused && !row.unavailable,
       sentence: workflow ? "When a watch finds something, pi follows it in short steps until it settles." : "When a watch finds something, a decision model says what it would start.",
       last: "not known", state,
-      props: [["Mode", workflow ? "workflow: fresh step jobs, waiting between them" : "shadow: it decides and starts nothing"]],
+      props: [["Mode", workflow ? "workflow: fresh step jobs, waiting between them" : "shadow: it decides and starts nothing"], ...(workflow ? [["Jobs it starts", row.startsUnavailable ? "not known: Valkey did not answer" : startedWords(row.starts ?? null)]] : [])],
       adds: [], note: [],
       acts: () => ui.btn({ href: hrefOf("dispatchers", { id: row.id }), kind: ["sm"], label: workflow ? "Open its workflows" : "Open its journal" }),
     });

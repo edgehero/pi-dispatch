@@ -8,6 +8,9 @@ import { plural } from "../words.mjs";
  * beside the form that leads to that preview (issue #1360), so the two never name different figures.
  */
 
+/** What a start on a plan's included credit sets aside of it (issue #1606): its whole limit at most. */
+export const creditHeld = (r) => (Number.isSafeInteger(r.capMicros) ? `up to $${formatMicros(r.capMicros)} of the included credit` : "its limit of the included credit");
+
 /** What a paid action will hold, in words (CONST-BUDGET-BEFORE-TOKENS: the worker reserves at pickup; this says what). */
 export function reserveText(r) {
   if (!r) return null;
@@ -17,10 +20,12 @@ export function reserveText(r) {
     const known = r.slots - r.unknown;
     const dollars = r.dollarsMicros > 0 ? ` and $${formatMicros(r.dollarsMicros)}${r.unknown > 0 ? ` for the ${plural(known, "job whose reserve is", "jobs whose reserve is")} known` : ""} in each dollar window that applies` : "";
     // A list of one is "It holds", as a single act's sentence reads; "Together they" is for two or more.
-    return `${r.slots === 1 ? "It holds" : "Together they hold"} ${plural(r.slots, "job slot")}${dollars}${r.unknown > 0 ? `; the reserve of ${plural(r.unknown, "job")} is unknown (${r.unknown === 1 ? "its" : "their"} data could not be read), so the total is at least this` : ""}.`;
+    const credit = r.creditMicros > 0 ? ` and up to $${formatMicros(r.creditMicros)} of included credit` : "";
+    return `${r.slots === 1 ? "It holds" : "Together they hold"} ${plural(r.slots, "job slot")}${dollars}${credit}${r.unknown > 0 ? `; the reserve of ${plural(r.unknown, "job")} is unknown (${r.unknown === 1 ? "its" : "their"} data could not be read), so the total is at least this` : ""}.`;
   }
   if (r.unknown) return "Reserve unknown: the job's data could not be read, so what the worker will hold for it cannot be said.";
   if (r.invalid) return `The deployment's dollar setting does not parse (${r.invalid}), so the worker refuses every job until it is fixed.`;
+  if (r.onCredit) return `It holds 1 job slot and ${creditHeld(r)} of ${r.onCredit}, the credit it started on, and $0.00 in the dollar windows.`;
   if (r.pool) return poolReserveText(r);
   if (r.drawn) return drawnReserveText(r);
   if (r.zeroRated) return "It holds 1 job slot and $0.00: every model it may call is zero-rated.";

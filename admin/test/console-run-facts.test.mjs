@@ -26,6 +26,8 @@ test("a run at work says what it has spent so far: against its cap, at least whe
 	assert.match(await factsOf({ ...SPENT, billedMicros: 0, planMicros: 1_840_000, atLeast: true }), /Spent \$1\.84 at list price on a plan so far, and what was billed is not known/);
 	assert.match(await factsOf({ ...SPENT, planAtLeast: true }), /Spent \$0\.42 of at most \$5\.00 so far, and calls on a plan at no known price/);
 	assert.doesNotMatch(await factsOf({ ...SPENT, atLeast: true, planAtLeast: true }), /on a plan/, "what came before is not known, and may have been on none");
+	assert.match(await factsOf({ ...SPENT, credit: true }), /Spent \$0\.42 of at most \$5\.00 so far, of the credit that comes with its login's plan, nothing billed/, "issue #1606: never money billed");
+	assert.match(await factsOf({ ...SPENT, credit: true, atLeast: true, capMicros: null }), /Spent at least \$0\.42 so far, of the credit/);
 	assert.match(await factsOf({ absent: true }), /Spent not said so far its record has the amount when it ends/, "an older job image says none");
 	assert.match(await factsOf({ unreadable: true }), /Spent could not be read now/);
 	assert.match(cardText((await livePanels(atWork({ fleet: { runSpent: undefined } })))["p-wrl-facts"]), /Spent said when it ends/, "a console that has no reader of it");

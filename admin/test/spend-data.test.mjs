@@ -43,7 +43,7 @@ test("every table's paid column adds up to the window, run by run and by hand, a
   assert.deepEqual([whole.paidMicros, whole.planListMicros, whole.paidUnpriced, whole.paidFloor, whole.planRuns], [usd(1.25) + usd(0.4) + 433_334, usd(5), 1, true, 2]);
   assert.equal(RUNS.map((r) => recordPaidOf(r, opts).paidMicros ?? 0).reduce((a, b) => a + b, 0), whole.paidMicros);
   const tables = paidTables(RUNS, { ...opts, join: join_ });
-  for (const name of PAID_DIMENSIONS.filter((d) => d !== "plan")) {
+  for (const name of PAID_DIMENSIONS.filter((d) => !["plan", "login", "credit"].includes(d))) {
     assert.equal(tables[name].reduce((n, r) => n + (r.paidMicros ?? 0), 0), whole.paidMicros, `${name}: paid`);
     assert.equal(tables[name].reduce((n, r) => n + r.planListMicros, 0), whole.planListMicros, `${name}: on plans`);
   }

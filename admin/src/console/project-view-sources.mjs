@@ -48,7 +48,7 @@ import { HOME_LANES } from "./panels/home.mjs";
 import { hrefTo, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./panels/overview.mjs";
 import { LEFT_OUT_TEXT } from "./panels/machine-parts.mjs";
 import { NO_REPOSITORY, OUTCOME_STATES } from "./panels/outcome-parts.mjs";
-import { listText, paidText } from "./panels/spend-parts.mjs";
+import { creditOf, listText, paidText } from "./panels/spend-parts.mjs";
 import { ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./panels/roadmap.mjs";
 import { statusWordOf } from "./roadmap-status.mjs";
 import { allCards } from "./search.mjs";
@@ -126,7 +126,7 @@ function spendAt(record, dim) {
 /** What some runs paid, as Spend's own tables count it: all of each run, or the calls of `models` alone, a run once however many of them it asked. */
 function paidOfParts(parts, models) {
   if (models === null) return paidSum(parts.map((p) => p.paid));
-  return paidSum(parts.map((p) => p.models.filter((m) => models.includes(m.model)).map((m) => m.paid)).filter((own) => own.length > 0).map((own) => ({ ...paidSum(own), runs: 1, paidUnpriced: own.some((p) => p.paidMicros === null) ? 1 : 0, planRuns: own.some((p) => p.planRuns > 0) ? 1 : 0 })));
+  return paidSum(parts.map((p) => p.models.filter((m) => models.includes(m.model)).map((m) => m.paid)).filter((own) => own.length > 0).map((own) => ({ ...paidSum(own), runs: 1, paidUnpriced: own.some((p) => p.paidMicros === null) ? 1 : 0, planRuns: own.some((p) => p.planRuns > 0) ? 1 : 0, ...(own.some((p) => p.creditRuns > 0) ? { creditRuns: 1 } : {}) })));
 }
 
 /**
@@ -428,7 +428,7 @@ const runs = {
     host: (r) => (typeof r.host === "string" && r.host !== "" ? said(r.host, r.host) : NOT_KNOWN),
     backend: (r) => said(runVenueOf(r), runVenueOf(r)),
     model: (r) => (typeof r.model === "string" && r.model !== "" ? said(r.model, r.model) : NOT_KNOWN),
-    spent: (r, _view, _s, c) => { const cost = runCost(r, c.subscriptions); return cost === null ? { ...NOT_KNOWN, words: "not metered", num: true } : said(String(cost.usd), costText(cost), { num: true, sort: cost.usd }); },
+    spent: (r, _view, _s, c) => { const cost = runCost(r, c.subscriptions); return cost === null ? { ...NOT_KNOWN, words: "not metered", num: true } : said(String(cost.usd), costText(cost), { num: true, sort: cost.usd, atLeast: cost.floor === true, estimated: cost.class === "estimated" }); },
     started: (r, view) => when(Date.parse(r.startedAt ?? ""), view),
     ended: (r, view) => when(Date.parse(r.endedAt ?? ""), view),
     day: (r) => (Number.isFinite(atOf(r)) ? said(new Date(atOf(r)).toISOString().slice(0, 10), `${new Date(atOf(r)).toISOString().slice(0, 10)} UTC`) : NOT_KNOWN),
@@ -520,7 +520,9 @@ const outcomes = {
 export function spentText(sum) {
   const row = moneyOf(sum, false);
   const list = listText(row);
-  return list === "" ? paidText(row) : `${paidText(row)}, ${row.planListMicros > 0 ? `${list} at list price on plans` : "plan use not known"}`;
+  const said = list === "" ? paidText(row) : `${paidText(row)}, ${row.planListMicros > 0 ? `${list} at list price on plans` : "plan use not known"}`;
+  // Issue #1606: what plans' included credits paid, a third amount beside the two.
+  return !(sum.creditRuns > 0) ? said : `${said}, ${Number.isSafeInteger(sum.creditMicros) ? creditOf(sum.creditMicros) : "included credit not known"}`;
 }
 /** A value of one dimension of spend, in the words the other sources use for the same field. */
 function spendValue(dim, [key, index = null], view) {
@@ -550,7 +552,7 @@ const spend = {
   fields: {
     group: (r, view) => spendValue(r.dims[0], r.at[0], view),
     runs: (r) => said(String(r.runs), count(r.runs), { num: true, sort: r.runs }),
-    spent: (r) => said(String(r.paidMicros), spentText(r), { num: true, sort: r.paidMicros ?? -1 }),
+    spent: (r) => said(String(r.paidMicros), spentText(r), { num: true, sort: r.paidMicros ?? -1, atLeast: moneyOf(r, false).atLeast, estimated: r.paidEstimated === true }),
     ...Object.fromEntries(["day", "repository", "trigger", "flow", "model"].map((dim) => [dim, (r, view) => spendValue(dim, r.at[r.dims.indexOf(dim)] ?? [null], view)])),
   },
 };
@@ -635,7 +637,7 @@ export function projectViewModel(spec, view) {
   const by = spec.layout === "matrix" ? spec.rows : spec.groupBy;
   const groups = by === undefined ? [] : groupsOf(rows, by, spec);
   // A board and a table under heads give their rows out group by group, so what is past the limit is the last groups' and is said there.
-  const inOrder = by === undefined || spec.layout === "matrix" || spec.layout === "counts" ? rows : groups.flatMap((g) => g.rows);
+  const inOrder = by === undefined || ["matrix", "counts", "custom"].includes(spec.layout) ? rows : groups.flatMap((g) => g.rows);
   const shown = inOrder.slice(0, limit);
   const [words, href] = src.more(view, spec);
   return { ...base, total: rows.length, shown, groups, more: rows.length - shown.length, moreLink: href === null ? null : { words, href }, unknown: [...unknown].map(([field, n]) => ({ field, words: PROJECT_VIEW_SOURCES[spec.source].columns[field] ?? field, n })), done: src.doneRows?.(got) ?? [] };

@@ -461,7 +461,9 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 	}),
 	// Issue #789: a workflow dispatcher's step needs the dispatcher_wait tool and the wait file's digest on the signed line,
 	// with `watch` (its read-only investigation path) and `exitAuth` (the signed line that proves its wait), #1226's read.
-	Object.freeze({ token: "dispatcherWorkflow", also: Object.freeze(["watch", "exitAuth"]), needed: (job) => Boolean(job?.workflowStep), result: "dispatcherWorkflowUnsupported", reason: "job-image-dispatcher-workflow-unsupported", event: "refused_image_dispatcher_workflow_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare workflow dispatcher steps (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner cannot say when the workflow waits. Rebuild the image from a version that has this feature. Not run.` }),
+	// Issue #1268: `dispatcherStarts` for a workflow that may start or propose something, since an earlier runner refuses the file that
+	// says so (`/job/workflow.json` version 2) after its container started.
+	Object.freeze({ token: "dispatcherWorkflow", also: Object.freeze(["watch", "exitAuth"]), alsoFor: (job) => (job.workflowStep.workflowFile?.version === 2 ? ["dispatcherStarts"] : []), needed: (job) => Boolean(job?.workflowStep), result: "dispatcherWorkflowUnsupported", reason: "job-image-dispatcher-workflow-unsupported", event: "refused_image_dispatcher_workflow_unsupported", comment: (image, declared) => `Refused: the job image "${image}" does not declare workflow dispatcher steps (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner cannot say when the workflow waits. Rebuild the image from a version that has this feature. Not run.` }),
 	// Issue #1409: a trigger's `run.thinkingLevel`, which reaches the runner as PI_RUN_THINKING_LEVEL. A runner from before it
 	// reads no such variable and runs the job at pi's default, `medium`, on a record that reads as the trigger's. Refused
 	// here, before spend, so the image is rebuilt rather than the level silently lost. REJECTED: sending a trigger's level
@@ -626,6 +628,13 @@ export const IDLE_WATCH_CAPABILITY = "idleWatch";
  * gate: a job holding an expiring credential on an image without it keeps the 30-minute wall clock (`limits.why`).
  */
 export const CREDENTIAL_REFRESH_CAPABILITY = "credentialRefresh";
+/**
+ * Issue #1311: the runner sends a job's model calls to its host's relay, with the job's own token (image/runner/src/model-relay.mjs). A
+ * gate, by the processor beside the relay's own question: only a job whose key the relay keeps needs it.
+ */
+export const MODEL_RELAY_CAPABILITY = "modelRelay";
+/** What the refusal posts where the image has no `modelRelay`. */
+export const modelRelayImageComment = (image, declared) => `Refused: the job image "${image}" does not declare the model relay (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would send this job's token to the provider, which knows nothing of it. Rebuild the image from a version that has this feature. Not run.`;
 /** Issue #1264: the runner sends an MCP server's access token per request, and takes a renewed one from the drop. A gate, by its row. */
 export const MCP_SIGN_IN_CAPABILITY = "mcpSignIn";
 /**

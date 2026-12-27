@@ -105,9 +105,9 @@ const withheldText = ({ offered, limit }) => [
  * things are left (`n`) and tests only a person can do (`yours`), whether its checks fail (`red`) or it conflicts, what it cost and its `forge`; `finish` is `{ lines, digest }` for an operator who may set them. `lead` says what
  * stopped, `fold` what the review found, and `acts` whether this console takes the answer.
  */
-export function taskEndBody({ item, f, rounds, holds = {}, n, yours = null, red, conflict, spentMicros, limitText, forge, lead, detail, fold, finish, acts, viewer }) {
+export function taskEndBody({ item, f, rounds, holds = {}, n, yours = null, red, conflict, spentMicros, creditMicros, limitText, forge, lead, detail, fold, finish, acts, viewer }) {
   const left = followUpProblemText({ cause: f.cause, checks: n, findings: n });
-  const spent = followUpSpentText(f, spentMicros);
+  const spent = followUpSpentText(f, spentMicros, creditMicros);
   const top = html`<p class="ny__lead">${lead}</p>${detail ? html`<p class="ny__s">${detail}</p>` : null}${roundsHtml({ rounds, left, f })}${spent === null ? null : html`<p class="wf-sys__l">It cost ${spent}.</p>`}${fold}`;
   if (!acts) return html`<div class="ny ny--full">${top}${viewer ? html`<p class="ny__s">${END_WORDS.viewer}</p>` : null}</div>`;
   const { offered, suggested } = taskEndsOffered({ why: f.why, full: f.full === true, conflict });

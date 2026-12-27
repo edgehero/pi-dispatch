@@ -30,6 +30,8 @@ import { residentAsks, residentLastSaid, residentPauseWords } from "../../reside
 import { canAct, changesOffered, clockHtml, NEXT_REFRESH_TEXT, unreadText } from "./common.mjs";
 import { RESIDENTS_ONLY_CHAT_TEXT, listedResidentsOf, residentAction, residentNeeds, residentReservations, stateBadge } from "./residents.mjs";
 import { RESIDENT_ENTRY_NOT_FOR_CHAT_TEXT } from "./resident-page.mjs";
+import { planProviderName } from "../../logins-view.mjs";
+import { residentLoginRows } from "./automation-login.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const list = (x) => (Array.isArray(x) ? x : []);
@@ -116,7 +118,7 @@ function part({ key, icon, title, says, shield = false, body }) {
 }
 
 /** The groups of `name`'s entry `e` (the file's fields, `residentEntryFormOf`), in the card's order; a writer's second is its forge. */
-function parts(name, e) {
+function parts(name, e, view) {
   const writer = e.forge !== undefined && e.models === undefined;
   const models = list(e.models);
   const holdUsd = typeof e.dayHoldUsd === "string" || Number.isFinite(e.dayHoldUsd) ? String(e.dayHoldUsd) : null;
@@ -146,12 +148,14 @@ function parts(name, e) {
       ])}${note(RESIDENT_EDIT_WORDS.writer)}`,
     }));
   } else {
+    // Issue #1605: whose plan pays, on the one form as every other field of the entry: drawn only where there is a choice, or one was made.
+    const login = models.length === 0 ? null : residentLoginRows(view, e, (provider, c) => html`<select class="select" aria-label="${planProviderName(provider)} login" data-entry="logins.${provider}" data-entry-type="text"${wordOf("whose plan pays")}>${c.options.map((o) => html`<option value="${o.value}"${o.value === c.id ? html` selected` : null}>${o.label}</option>`)}</select>`);
     out.push(part({
-      key: "models", icon: "spend", title: "Models, money", says: `${plural(models.length, "model")}${holdUsd === null ? "" : `, $${holdUsd} a day`}`,
+      key: "models", icon: "spend", title: "Models, money", says: `${plural(models.length, "model")}${holdUsd === null ? "" : `, $${holdUsd} a day`}${login?.says ? `, ${login.says}` : ""}`,
       body: html`<div class="field"><span class="field__l">Models, each with its provider</span>${box({ field: "models", type: "list", value: words(models), label: "Models, each with its provider", word: "its models", wide: true })}${errSlot("models")}</div>${props([
         ["A day at most, in dollars", html`${box({ field: "dayHoldUsd", value: holdUsd, label: "Day hold", word: "a day at most", short: true })}${errSlot("dayHoldUsd")}`],
         ["Once it is spent", RESIDENT_EDIT_WORDS.spentDay],
-      ])}`,
+      ])}${login === null ? null : html`${login.rows.length === 0 ? null : html`<h4 class="wf-h4">Its login</h4>${props(login.rows)}`}${errSlot("logins")}${note(login.note)}`}`,
     }));
   }
   out.push(part({
@@ -233,7 +237,7 @@ export function residentEditForm(view) {
   if (local === null || local.block !== "read") return cardHtml({ title: `Change ${name}`, help, body: say("Its entry could not be read from the triggers file, so it cannot be changed here now. The next refresh tries again.", "attention") });
   if (entry === null || typeof local.entryDigest !== "string") return cardHtml({ title: `Change ${name}`, help, body: say(`The triggers file holds no entry named ${name}.`, "attention") });
   if (entry.console === true) return cardHtml({ title: `Change ${name}`, help, body: say(RESIDENT_EDIT_WORDS.assistant) });
-  const groups = parts(name, entry);
+  const groups = parts(name, entry, view);
   if (!changesOffered(view)) return cardHtml({ title: `Change ${name}`, help, sub: "as the file holds it", body: html`<div class="ae-parts">${groups}</div>${say(canAct(view) ? "This console takes no change now: the deployment's files could not be read." : "This console is read-only.", "attention")}` });
   const bar = html`<div class="ae-bar" role="status" data-entry-bar hidden>${ui.icon("edit")}<span><b data-entry-count data-one="${RESIDENT_EDIT_WORDS.barOne}" data-many="${RESIDENT_EDIT_WORDS.barMany}"></b> <span data-entry-words></span></span>${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview the change" })}<button class="btn btn--sm btn--ghost" type="reset">Discard</button></div>`;
   const form = html`<form class="act" data-action="resident-edit" data-structured="resident-entry" data-slot-to="${RESIDENT_CHANGE_AT}" autocomplete="off"><fieldset data-config-controls disabled><input type="hidden" name="name" value="${name}"><input type="hidden" name="expectedDigest" value="${local.entryDigest}"><div class="ae-parts">${groups}</div>${bar}</fieldset><noscript>${note(RESIDENT_EDIT_WORDS.noScript)}</noscript></form>`;

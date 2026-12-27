@@ -597,6 +597,8 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
     const settingsFile = join(dir, "settings.json");
     writeFileSync(settingsFile, JSON.stringify({ maxCostUsd: "2" }));
     const alloc = { ...paths, projectsFile, envelopeFile, settingsFile, scopedLimitsPath: join(dir, "none.json") };
+    const ruled = { ...alloc, projectsFile: join(dir, "ruled-projects.json") };
+    writeFileSync(ruled.projectsFile, JSON.stringify({ version: 7, projects: [{ id: "ruled", members: ["github:acme/ruled"], taskKinds: Array.from({ length: 50 }, (_, i) => ({ kind: "product", label: `l${i}` })) }] }));
     const badProjects = join(dir, "bad-projects.json");
     const watchTriggers = join(dir, "watch-triggers.json");
     writeFileSync(watchTriggers, JSON.stringify({ watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [{ on: { type: "watch", id: "errors", source: "prod", fingerprint: ["service"], minCount: 1, window: "1s", cooldown: "1m", maxPerDay: 1 }, run: { kind: "local", folder: "/srv/w", flow: "triage", task: "look" } }] }));
@@ -625,7 +627,11 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ...["review", "Reviews", "reviewer"].map((key) => [`a review as ${key}`, plans.wideningFieldRefusal({ run: { [key]: null } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.review: a second agent's review of each head is paid with nobody asking, so whether an automation has one and what it may cost is set by a person, on its Edit tab or in the reviewed triggers file, never by a tool"]),
       ["private endpoint grant", plans.wideningFieldRefusal({ run: { privateEndpoints: ["dev-board"] } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.privateEndpoints (sent as run.privateEndpoints): which private endpoints a trigger's jobs may reach is set by hand in the reviewed triggers file, never by a tool"],
       ["egress lists", plans.wideningFieldRefusal({ run: { egress: { allow: ["a.example"] } } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set egress (sent as run.egress): which hosts jobs may reach is a person's to say, on the console or in the reviewed files, never a tool's"],
+      // Issue #1605: who pays, in any spelling of it and at any depth.
+      ...["logins", "login", "Logins"].map((key) => [`the logins as ${key}`, plans.wideningFieldRefusal({ run: { [key]: { openai: "work" } } }, "dispatch_trigger_edit"), `dispatch_trigger_edit cannot set logins (sent as run.${key}): which login pays for work is a person's to say, on the console or in the reviewed files, never a tool's`]),
       ["residents block", plans.wideningFieldRefusal({ run: { residents: { triage: {} } } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set residents (sent as run.residents): a resident is created or widened by hand in the reviewed triggers file, never by a tool"],
+      ["plan credit mark", plans.wideningFieldRefusal({ run: { planCredit: true } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.planCredit (sent as run.planCredit): whether an automation's jobs may spend a plan's included credit is a person's to say, in the reviewed triggers file, never a tool's"],
+      ["a spelling of it", plans.wideningFieldRefusal({ deep: [{ use_plan_credit: false }] }, "dispatch_trigger_add"), "dispatch_trigger_add cannot set run.planCredit (sent as deep.0.use_plan_credit): whether an automation's jobs may spend a plan's included credit is a person's to say, in the reviewed triggers file, never a tool's"],
       ["quota reserve flag", plans.wideningFieldRefusal({ run: { quotaReserve: true } }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set run.quotaReserve (sent as run.quotaReserve): whether a trigger's jobs may use the subscription quota reserve is set by hand in the reviewed triggers file, never by a tool"],
       ["reviewed role map", plans.wideningFieldRefusal({ modelRoles: {} }, "dispatch_trigger_edit"), "dispatch_trigger_edit cannot set modelRoles: the role map is a reviewed operator file edit, never a tool write"],
       ["unknown trigger kind", plans.planTriggerAdd({ params: { kind: "telepathy", flow: "fix" }, paths, env }).refusal, "unknown trigger kind: kind must be one of cron, label, comment, pull_request, issue"],
@@ -663,6 +669,14 @@ test("every refusal sentence in write-plans.mjs is asserted word for word, and a
       ["no such project", plans.projectAt(alloc, "nope").refusal, "no project with id \"nope\" (dispatch_projects lists them)"],
       ["no such project, thrown", thrown(() => plans.currentProject(alloc, "nope")), "no project with id \"nope\" (dispatch_projects lists them)"],
       ["project merge shadow unchanged", plans.planProjectMergeShadow({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "An agent may already put merging back in shadow for shop; nothing was changed"],
+      ["project model relay unchanged", plans.planProjectModelRelay({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "The jobs of shop use the model relay already; nothing was changed"],
+      ["project custom views unchanged", plans.planProjectCustomViews({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Custom views are on for shop already; nothing was changed"],
+      ["project task kinds unchanged", plans.planProjectTaskKinds({ params: { id: "shop", kind: "none", by: { label: "x" } }, paths: alloc, env }).unchanged, "shop has no rule for this label; nothing was changed"],
+      ["project task kinds by two", plans.planProjectTaskKinds({ params: { id: "shop", kind: "product", by: { label: "x", automation: "y" } }, paths: alloc, env }).refusal, "name a label or an automation, one of the two; nothing was changed"],
+      ["project task kinds of another word", plans.planProjectTaskKinds({ params: { id: "shop", kind: "feature", by: { label: "x" } }, paths: alloc, env }).refusal, "kind must be product, upkeep, self, or none to take the rule out; nothing was changed"],
+      ["project task kinds by no label", plans.planProjectTaskKinds({ params: { id: "shop", kind: "product", by: { label: " " } }, paths: alloc, env }).refusal, "the label must be a label of 1 to 255 characters; nothing was changed"],
+      ["project task kinds as they are", plans.planProjectTaskKinds({ params: { id: "ruled", kind: "product", by: { label: "l0" } }, paths: ruled, env }).unchanged, "This label says that already for ruled; nothing was changed"],
+      ["project task kinds full", plans.planProjectTaskKinds({ params: { id: "ruled", kind: "product", by: { label: "x" } }, paths: ruled, env }).refusal, "ruled has 50 rules, the most it may; nothing was changed"],
       ["project follow-ups unchanged", plans.planProjectFollowUps({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Follow-ups are on for shop already; nothing was changed"],
       ["project drafted fixes unchanged", plans.planProjectFixDrafts({ params: { id: "shop", on: true }, paths: alloc, env }).unchanged, "Drafted fixes are on for shop already; nothing was changed"],
       ["project add refused", plans.planProjectAdd({ params: { id: "BAD", members: ["github:acme/web"] }, paths, env }).refusal, { prefix: "rejected: " }],
@@ -796,6 +810,16 @@ test("every write of the projects file keeps a project's council whole, its note
     for (const [step, version, optOut] of [
       [() => plans.planProjectMergeShadow({ params: { id: "shop", on: false }, paths, env: {} }), 6, ["merge-shadow"]],
       [() => plans.planProjectEdit({ params: { id: "shop", name: "The shop" }, paths, env: {} }), 6, ["merge-shadow"]],
+      // Issue #1311: the second word, and each switch leaves the other's alone.
+      [() => plans.planProjectModelRelay({ params: { id: "shop", on: false }, paths, env: {} }), 7, ["merge-shadow", "model-relay"]],
+      [() => plans.planProjectMergeShadow({ params: { id: "shop", on: true }, paths, env: {} }), 7, ["model-relay"]],
+      [() => plans.planProjectModelRelay({ params: { id: "shop", on: true }, paths, env: {} }), 4, undefined],
+      [() => plans.planProjectMergeShadow({ params: { id: "shop", on: false }, paths, env: {} }), 6, ["merge-shadow"]],
+      [() => plans.planProjectCustomViews({ params: { id: "shop", on: false }, paths, env: {} }), 7, ["merge-shadow", "custom-views"]],
+      [() => plans.planProjectCustomViews({ params: { id: "shop", on: true }, paths, env: {} }), 6, ["merge-shadow"]],
+      [() => plans.planProjectTaskKinds({ params: { id: "shop", kind: "product", by: { label: "customer" } }, paths, env: {} }), 7, ["merge-shadow"]],
+      [() => plans.planProjectEdit({ params: { id: "shop", name: "Our shop" }, paths, env: {} }), 7, ["merge-shadow"]],
+      [() => plans.planProjectTaskKinds({ params: { id: "shop", kind: "none", by: { label: "customer" } }, paths, env: {} }), 6, ["merge-shadow"]],
       [() => plans.planProjectMergeShadow({ params: { id: "shop", on: true }, paths, env: {} }), 4, undefined],
     ]) {
       const made = step();
@@ -958,7 +982,10 @@ test("no confirm a planner builds says a change or a mapping with an arrow, on t
       planProjectEdit: () => [plans.planProjectEdit({ params: { id: "shop", name: "Shop" }, paths, env })],
       planProjectDelete: () => [plans.planProjectDelete({ id: "spare", paths, env })],
       planRoadmapSettings: () => [plans.planRoadmapSettings({ params: { id: "shop", mode: "keep", goals: "Ship the checkout", alone: ["reorder"] }, paths, env })],
+      planProjectModelRelay: () => [false].map((on) => plans.planProjectModelRelay({ params: { id: "shop", on }, paths, env })),
       planProjectMergeShadow: () => [false].map((on) => plans.planProjectMergeShadow({ params: { id: "shop", on }, paths, env })),
+      planProjectCustomViews: () => [false].map((on) => plans.planProjectCustomViews({ params: { id: "shop", on }, paths, env })),
+      planProjectTaskKinds: () => [plans.planProjectTaskKinds({ params: { id: "shop", kind: "upkeep", by: { label: "deps" } }, paths, env })],
       planProjectFollowUps: () => [plans.planProjectFollowUps({ params: { id: "shop", on: false }, paths, env })],
       planProjectFixDrafts: () => [plans.planProjectFixDrafts({ params: { id: "shop", on: false }, paths, env })],
       planEnvelope: () => [plans.planEnvelope({ params: { minIntervalHours: 0, totalUsd: "120" }, paths, env })],

@@ -8,6 +8,7 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { homedir, hostname, tmpdir } from "node:os";
 import { delimiter, isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { modelRelayPort, modelRelaySetting } from "./model-relay-contract.mjs";
 import { SESSION_KEY_PATTERN } from "./session-key.mjs";
 import { DEFAULT_BACKEND, OPENSHELL_BACKENDS, OPENSHELL_BIND_BACKEND, backendRefusals, parseBackendFloor, parseBackendList } from "./backends.mjs";
 import { egressArmed, egressProxyName } from "./egress.mjs";
@@ -72,10 +73,13 @@ export function scriptRootsOf(raw) {
 // `isAbsolute` is the PLATFORM's: on Windows it accepts `C:\...` where the posix one would refuse it,
 // and that half is only testable on Windows itself -- the same only-runnable-there caveat this file
 // already records for the drive-letter split below.
-export function parseOnFailure(raw) {
+export const parseOnFailure = (raw) => hookPath("PI_ON_FAILURE", raw);
+/** Issue #1326: the script that hears when a person is needed, by the failure hook's rule. */
+export const parseOnNeedsPerson = (raw) => hookPath("PI_ON_NEEDS_PERSON", raw);
+function hookPath(name, raw) {
 	if (raw === undefined || raw === "") return null;
 	if (typeof raw !== "string" || !isAbsolute(raw)) {
-		throw configError(`invalid PI_ON_FAILURE: ${JSON.stringify(raw)} (want an absolute path to one executable)`);
+		throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want an absolute path to one executable)`);
 	}
 	return raw;
 }
@@ -308,6 +312,15 @@ export function mergeGateSwitch(raw) {
 	if (raw === undefined || raw === "" || raw === "on") return true;
 	if (raw === "off") return false;
 	throw configError("PI_MERGE_GATE must be on or off (absent is on)");
+}
+
+/** `PI_MODEL_RELAY` and `PI_MODEL_RELAY_PORT` (issue #1311): their one parse is the relay contract's; here a bad value prints as a config error. */
+export function modelRelayFrom(env) {
+	try {
+		return { setting: modelRelaySetting(env.PI_MODEL_RELAY), port: modelRelayPort(env.PI_MODEL_RELAY_PORT) };
+	} catch (error) {
+		throw configError(error.message);
+	}
 }
 
 /**
@@ -639,6 +652,8 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// Issue #834: the deployment's switch for the merge gate, on unless PI_MERGE_GATE=off. Off, no gate is queued and a
 		// queued one records `stop-switch`. Any other value refuses the start: a typo must not leave the gate on unseen.
 		mergeGate: mergeGateSwitch(env.PI_MERGE_GATE),
+		// Issue #1311: whether this machine's jobs get a relay token instead of the model key, and where the relay listens.
+		modelRelay: modelRelayFrom(env),
 		// Issue #1358: what one draft of a task may spend, in micros; 0 turns drafts off (task-draft-cap.mjs).
 		taskDraftCapMicros: taskDraftCap(env),
 		jobsDir: jobsDirPath(env),
@@ -842,6 +857,9 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		// Bounds a LEAKED CHILD after the job, not a pre-spend wait -- which is why this differs from its
 		// two 10s twins in what it protects: nothing here holds a slot or delays a container.
 		onFailureTimeoutMs: positiveInt(env, "PI_ON_FAILURE_TIMEOUT_MS", 10000),
+		// Issue #1326: the script for what waits for a person, `PI_ON_FAILURE`'s twin with its own deadline.
+		onNeedsPerson: parseOnNeedsPerson(env.PI_ON_NEEDS_PERSON),
+		onNeedsPersonTimeoutMs: positiveInt(env, "PI_ON_NEEDS_PERSON_TIMEOUT_MS", 10000),
 		github: { ...loadGitHubAuth(env, fileExists), allowGhResume: env.PI_SESSIONS_ALLOW_GH_SOURCE === "1" },
 		// Issue #834: the merge identity, a second App only the worker holds; null when not set up.
 		mergeIdentity: loadMergeIdentity(env, fileExists),

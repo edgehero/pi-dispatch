@@ -40,14 +40,270 @@ For OpenAI:
 }
 ```
 
-`ownerHost` is the worker's configured name. There is one active binding per provider. This implementation
+`ownerHost` is the worker's configured name. This implementation
 supports the direct OpenAI Responses route at `https://api.openai.com/v1`, using the pinned pi 1.4.0
 authentication flow. It does not silently substitute legacy `openai-codex`, classifiers or a custom proxy.
 
 One attempt's ordinary model routes, including its root, fallback and internal decision roles, cannot mix
 subscription-bound and unbound API providers (`auth-mixed-billing`). Reviewed fallback between OpenAI and Claude
-subscription connections is supported when both providers are explicitly bound and ordinary admission passes. Each
-provider keeps one active connection; an unavailable subscription never falls back to an API key.
+subscription connections is supported when both providers are explicitly bound and ordinary admission passes. A job
+uses one connection a provider for its whole attempt, and an unavailable subscription never falls back to an API key.
+
+### Several logins of one provider
+
+A connection is a login, and a host may hold more than one of a provider, each with its own `id`, its own sign-in and
+its own usage. `bindings` names the default, which work uses that chose no other
+([which work uses which login](#which-work-uses-which-login)). `pi-dispatch auth login`, `auth logout`, `auth usage` and
+`auth trial` take the id of any of them.
+
+A job is decided for one login a provider before it starts, and keeps it:
+
+- When you change `bindings` while a job works, the job goes on, and is renewed and measured, on the login it started
+  with. Its next attempts do too. The next job takes the new default.
+- When you remove the login's row, change what signs it in, or sign it out, the job's access is not renewed any more.
+- A login that belongs to another host leaves the job waiting for that host's worker. One that cannot be used for another
+  cause stops the job with [its own reason](reasons.md#auth-connection-missing). No other login and
+  no API key takes its place.
+
+A row may also say what you call the login and which plan it is. Both need `"version": 2`:
+
+```json
+{
+  "version": 2,
+  "connections": [
+    { "id": "chatgpt-main", "name": "Work", "plan": "ChatGPT Pro", "provider": "openai", "adapter": "openai-chatgpt", "ownerHost": "worker-one" },
+    { "id": "chatgpt-two", "name": "Personal", "provider": "openai", "adapter": "openai-chatgpt", "ownerHost": "worker-one" }
+  ],
+  "bindings": { "openai": "chatgpt-main" }
+}
+```
+
+`name` is 1 to 60 characters and no two logins share one; `plan` is 1 to 40. Each is one line. They are for people: they choose
+nothing, and changing one does not touch a running job. Leave the file at version 1 while any worker or console that reads
+it is older than this release ([upgrading](upgrading.md#several-logins-of-one-provider-1605)).
+
+With two logins of one provider on a host, `pi-dispatch auth status` there adds `sameAccount` to each. `same-as:<id>` means
+that both are signed in to the same ChatGPT account, so they very likely share its limits. `unknown` means that it cannot
+be told, and is what every Claude and Google login says. It never says that two accounts are different, because the
+provider does not promise that it can be seen.
+
+### Which work uses which login
+
+Name a login by its id on a project, on an automation or on a resident:
+
+```json
+"logins": { "openai": "chatgpt-two" }
+```
+
+It stands on the project in [projects.json](projects.md), under `run` of an automation in [triggers.json](triggers.md), or on the
+resident's entry beside `models`. In the console a person chooses it on the project's Settings, or on the Edit tab of an automation
+or an always-on automation: the preview names what changes, the jobs in line and the machine they go to. The automation's wins over its project's, and that over the default in `bindings`, for each
+provider on its own. A council, a draft, a merge review and other work that is no automation's uses its project's. Only a person
+sets it: the tools, the Assistant, starters and a repository's own files cannot.
+
+- **When.** The worker reads the choice when the job starts, so a job in line takes a change.
+- **It stays.** The logins are written down before the job's first container. Its later attempts, a recovery and the run that goes on
+  after an answer or an approval use them, whatever you changed since. A follow-up and a re-run are new work and choose again.
+- **Work that starts by itself** follows the same rules. A [test of main](triggers.md#after-a-merge) uses its own automation's login. The task that fixes main,
+  each next round of it and your answer to its question use the login of the automation that fixes it, not of the test. A change in several
+  repositories starts no job of its own. Where a repository's own checks test main nothing runs, so there is no login to choose.
+- **It cannot be known.** Where the automation is gone or changed and may have named a login, the job is refused
+  ([`login-automation-changed`](reasons.md#login-automation-changed)). It never takes the default instead, nor the login of another automation like it. An edit of
+  the logins alone reaches the jobs in line; an edit of the logins and something else at once has them refused.
+- **Where.** The job runs on a machine that has the login. Another machine hands it back, at no cost, and the job says which machine it
+  waits for. When no machine has the login for ten minutes, the job is refused
+  ([`auth-connection-missing`](reasons.md#auth-connection-missing)). Give a login the same id on two machines, each signed in there, and
+  either may run the job.
+- **On the console.** An automation's Edit tab has a field for each provider under Its login and included credit: Same as everyone, or one
+  login. Its preview names the jobs in line that take it and the machine they go to. Connections lists every choice, and says where one
+  names a login no machine has. An always-on automation has the same choice in its one form, and its preview says whether its machine has that login.
+- **Where you read it.** A run's page and Runs say "on Claude, own" beside the model, where there is more than one login to tell apart. Tasks, Needs you, Jobs
+  and a waiting run's page name the login a job waits for and until when. Models judges each pool by the logins its automation runs on. An operator reads
+  the name you gave a login; a viewer and an agent token read its id. The Assistant and the tools say which login a job waits for, by its id, and change nothing.
+- **An API key** pays for a job only where nothing was chosen and there is no default.
+- **Signed out.** A job whose login is signed out waits, at no cost and with no attempt used, and the console names the login. It goes on by
+  itself within a minute of the sign-in. That is so for the default login too, and for a renewal that was cut short. After
+  seven days of waiting for a sign-in the job ends ([`login-sign-in-expired`](reasons.md#login-sign-in-expired)); sign in and run it again. Time the job waited for something
+  else does not count, nor does the time a worker was off. A login whose machine is away is waited for without an end. A sign-in that ends while the job runs ends the job, as before.
+
+### Changing the logins of a machine
+
+On the console's Connections page each login has its own card: **Add a login** in the head of Subscriptions, and on a card **Make it the
+default**, **Edit** for its name and plan, **Sign in**, **Sign out** and **Remove**. The machine that keeps the login makes each change, after
+a preview. A machine of an earlier release is not offered, and the page says so with its upgrade. A viewer and an agent token read a login's id, never
+the name or the plan you gave it.
+
+Or on the machine that keeps them, in its deployment folder:
+
+```sh
+pi-dispatch auth add chatgpt-two openai --name "Personal" --plan "ChatGPT Plus"
+pi-dispatch auth login chatgpt-two
+pi-dispatch auth edit chatgpt-two --name "Home" --no-plan
+pi-dispatch auth default chatgpt-two
+pi-dispatch auth next openai chatgpt-main chatgpt-two --accept-terms
+pi-dispatch auth next openai --off
+pi-dispatch auth remove chatgpt-two
+```
+
+Each says what it would change and asks; `--yes` answers for you. The worker reads the file at each use, so nothing restarts.
+
+- A new login is nobody's default, and no work uses it until you choose it.
+- A Claude login (`anthropic`) takes the reviewed package this machine's other Claude login uses, or the only one [staged](#claude-community-compatibility) here.
+- A Google login (`google-ai-ultra`) needs `--client pi`, or the id of a login here whose client it takes, and `--accept-terms`
+  ([its terms](#googles-unpaid-services-terms)).
+- A login that is a default, on a list, chosen by a project, an automation or a resident, or used by a job in line or at work is not
+  removed, and the command names what uses it. So is one that a run waiting for your answer or approval was on. Sign it out first too
+  (`pi-dispatch auth logout`).
+- No command takes a default away. To do it, remove the provider from `bindings` in the connections file by hand. Work that chose no
+  login then uses the provider's API key, which is billed by use. Another machine's file you change on that machine.
+
+### Going on with the next login
+
+When a login is at its plan's limit, its jobs wait. You can let new jobs go on with another login instead, in an order you give:
+
+```json
+"next": { "openai": { "logins": ["chatgpt-main", "chatgpt-two"], "acceptsNextLoginTerms": true } }
+```
+
+> **Read your plans' terms first.** A provider may forbid using several accounts to get past a limit, and may close them for it.
+> `acceptsNextLoginTerms` says that you read the terms of the plans on this list and that they allow it. Without it the file is
+> refused, and no subscription on this host works ([`auth-policy-next-terms`](reasons.md#auth-policy-next-terms)).
+
+`next` stands beside `bindings` and needs `"version": 2`. It is off when you leave it out. No tool, chat or agent can set it.
+On Connections, **Go on with the next login** has the list of each machine: tick the logins, put them in order with Move up, and tick that you read
+the terms. **Take the list away** ends it.
+
+- **Which jobs.** New work, when it is picked up. A later attempt, a recovery and a run that goes on after an answer stay on their login.
+  So does a job that resumes any conversation, with `run.resume` too: it waits for its own login.
+- **Until it starts.** The list is asked again at each look until the job's container starts. Take the list or a login off it and the job is
+  back on its own login. It also goes back when its own login has room again; else it takes the first of the list that has room.
+- **When.** The job's own login is on the list, and its plan's limit is reached for every model the job could start on. A login that is
+  signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be read keeps its jobs waiting as before.
+- **Which login.** The first of the list with room. Each login's own reserve counts. Where none has room, the job waits for the one that
+  comes free first, and says which.
+- **No paid extra usage.** The job runs inside the next login's plan. A used-up plan counts as full there, also where
+  `extraUsageCreditMicros` lets that login's own work spend past it. A plan that fills up during the run can still bill extra, up to
+  the job's own cost cap.
+- **On another machine.** Put the login's row in this file too, with its own `ownerHost`. The job then goes to that machine. Where the login
+  is full or signed out by then, the job is put back on its own. No page and no command writes that row: do it by hand.
+- The run's record says the login, and that it was the next one.
+
+### The credit that comes with a plan
+
+Some Claude and ChatGPT plans come with API credit for each billing cycle: what it is and which plans have it is on
+[Anthropic's page](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers) and
+[OpenAI's page](https://help.openai.com/en/articles/20001626). It is spent with an API key, apart from the plan. You can let work go on
+with it when the plan is full. pi-dispatch spends it up to the amount you write down, and never past that.
+
+> **Have no paid credits behind that key.** The provider spends what you bought as soon as the included credit is gone, and it tells
+> nobody how much is left. Take a key of the organization the credit arrives in, with no bought credits, auto-reload off and nothing else
+> that uses it. `confirmsNoPaidCredits` says that you checked this.
+
+On Connections, **Add a credit** asks for the login, the dollars, when they renew, the next billing day and who may use it. Then store the key
+under the login there: it is sealed to the login's machine, and no page shows it again. Each credit has its line, with what is left by our own count,
+**Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under Its login and included credit. That part names
+each credit its jobs can spend: of the login it chose, else its project's, else the default, and of the logins on a list of next logins. A credit for
+every automation is used with the switch off too, and it says so. Where the models a job may call are of two providers, no credit pays for it,
+and the tab says that its jobs wait for the plan. For a machine that is away it says that the credit is not known.
+
+Or on the machine that keeps the login:
+
+```sh
+pi-dispatch auth credit claude-main --usd <amount> --renews monthly --next-billing <YYYY-MM-DD> --no-paid-credits
+```
+
+This shows what it will write and asks. Then put the key in this machine's `.env`, in the variable the command names
+(`PI_PLAN_CREDIT_KEY_...`), and in no other variable. The setting is `credit` on the login's row of the connections file, and needs
+`"version": 2`:
+
+```json
+"credit": { "usd": 25, "renews": "monthly", "nextBilling": "2027-01-15", "key": "PI_PLAN_CREDIT_KEY_CLAUDE_MAIN", "usedBy": "marked", "confirmsNoPaidCredits": true }
+```
+
+- **`usd`** is what your plan gives for one cycle. There is no default: read it on the provider's page. The amount above is an example.
+- **`renews`** is `monthly` or `yearly`. Anthropic gives a plan that is paid by the year its credit every month: choose `monthly`. OpenAI
+  gives a Business workspace that is billed by the year all of it at once: choose `yearly`.
+- **`nextBilling`** is a billing day. Write the day the provider's page shows. Only where your own clock is ahead of UTC, as in Europe and
+  Asia, write the day before it: such a page may show a day that has not begun in UTC. A cycle that starts later here than at the provider spends
+  the new credit on the old cycle's count. The cycle starts at 00:00 UTC on that day of every month, or of that month every year.
+  - **The first two days.** The provider's own renewal comes at an hour we do not know. For 48 hours what was spent of the old cycle counts as
+    well, so that no credit is spent twice. If the old one was used up, its jobs wait for that moment, and nothing of the new amount is lost.
+  - **A 29th, 30th or 31st.** Take the date from a month that has that day. A shorter month has it on its last day, and the cycle may then start a
+    day before that.
+  - **The last day of a month**, as 28 February, may be the day before a 1st. In a longer month the old cycle then counts until two days after the
+    last of that month. For a plan that renews on the 28th or the 30th, a date from another month is shorter.
+- **`key`** is a variable of this login alone. The command names one after the login's id. Where another login has that one already, as two long
+  ids that begin alike do, choose your own with `--key-slot PI_PLAN_CREDIT_KEY_<NAME>`.
+- **`usedBy`** is `marked` (the default: only automations with `"planCredit": true` in their `run`) or `every`.
+
+**Which jobs.** A job goes on with the credit when all of this is true:
+
+1. Its login's plan is at its limit. A login that is signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be
+   read does not open its credit.
+2. The credit is for it: its automation is marked, or the credit is for `every`.
+3. It has a dollar limit of its own, `run.maxCostUsd`. The machine's `PI_MAX_COST_USD` alone is not enough.
+4. That whole limit still fits in what is left.
+5. Every model it may call is of that one provider, and has a price on this machine.
+
+Otherwise it waits for the plan, as before, and the reason of its wait says which of these failed, on Tasks, Jobs and the run's page. Always-on automations, the chat,
+canaries, pool checks, drafts of a task and the decisions of a dispatcher never use the credit. A council, an answer draft, a merge review and a grouping use it only under `every`, and
+with a limit of their own.
+
+**What goes first.**
+
+1. The plan.
+2. Paid extra usage, where the login has `extraUsageCreditMicros`. That is money on your bill, spent with the plan's own sign-in. A full
+   plan that may go on that way does so, and does not touch the credit.
+3. [The next login](#going-on-with-the-next-login) that has room in its plan.
+4. The credit: that of the job's own login, then that of the others in the order of the list.
+
+Spend, Models and an automation's Edit tab say it in this order, with the login's own paid extra usage and up to what a job may spend of it. A login
+that takes a job as the next one never uses its extra usage, and takes no job whose own limit is above what it allows.
+
+**A run keeps what pays for it.** A run that started on the credit goes on with it alone, also in a later attempt or after an approval, and
+one that started on the plan never moves to the credit. A run on the credit that fails after it may have used its tools is not started again, whatever it failed of
+([`plan-credit-after-tools`](reasons.md#plan-credit-after-tools)): with `run.recover` it goes on from its last checkpoint, else it ends.
+
+**How it is counted.** The job's whole limit is set aside before its container starts. After the run, what it did not use comes back. Where
+the cost of a run cannot be read, its whole limit counts as spent, so the count can be too high and is meant to be. The count is kept in
+Valkey and in this machine's private store. If both are lost, the credit is closed until you say what was spent:
+
+```sh
+pi-dispatch auth credit-count claude-main --spent <amount from the provider's page>
+```
+
+The amount is that of the new cycle. **In a cycle's first two days the provider's page may still show the old one: enter 0 as long as the credit has not
+renewed there**, and what the page shows once it has. The old amount would use up the new cycle too. What was counted until then, in the cycle
+before and in the new one, stays counted beside your amount until the 48th hour, so 0 gives nothing away.
+
+Do the same after you used that key for something else, and after the login moved to a machine of another name. Do it too after this machine's clock was
+ahead for a while: a job that ran then leaves the credit in the cycle of that later day until you set the count.
+
+After a restore of Valkey and this machine's files from one backup it is asked of you: what was spent since that day is not in the backup, so
+`pi-dispatch restore` closes the credit until you set the count, and its preview names the logins ([backup](backup.md)). **If you put both copies back by
+hand, without that command, nothing closes it**: the credit is open again with the count of the day of the backup, and jobs can spend what was spent since
+once more. Set the count with the command above before you start the worker.
+
+**When it closes by itself.** The provider can refuse a job on the credit. What happens then depends on what it said:
+
+| What the provider said | The credit is closed | What the job does |
+|---|---|---|
+| For certain, that the credit is used up, sooner than was counted | until the next cycle | waits for it |
+| The key is wrong | until another key is in the variable, or you change the credit | ends and says so |
+| Something that may pass: "used up" without the provider's own code for that, or no access (403) | for 15 minutes, then 30, and so on up to 6 hours; 15 again after a run that the provider took | waits, and goes on by itself |
+| Too many requests, with a time to come back | not at all | as with any API key |
+
+A job whose every call was refused before the provider began an answer has spent nothing. It waits, and uses neither an attempt nor a place in the day's number of jobs. One that spent
+something fails as any other job does. When a pause is over, one job tries first. The others wait until the provider took it or refused it, or until it is
+gone, and look again every five minutes.
+
+In the first two days of a cycle "used up" closes the credit for a while only, whatever the words. The provider's new credit may not be there
+yet. A provider that goes on refusing keeps such a job waiting,
+with one try in six hours. Stop it, or take the credit away (`auth credit-stop`). Setting the count opens a credit that the provider closed.
+
+**Where you see it.** The run's record says how much of the credit it took. It is in no dollar window, and Spend counts it neither as paid nor
+as a plan's use ([costs](costs.md#the-credit-that-comes-with-a-plan)). `pi-dispatch auth credit-stop claude-main` takes the credit away
+again. Its count stays, so setting it up again in the same cycle gives nothing twice.
 
 A random pool's candidates may hold both classes. Each draw is one attempt in its own candidate's class: a bound
 provider's model, also one whose connection cannot sign in now, is a subscription candidate, and any other model an
@@ -136,7 +392,7 @@ deferral handles quota or owner state that changed during selected preparation.
 
 ## Signing in from the browser
 
-Each connection on Connections' Subscription authentication card has its own buttons, run by the worker of the host that
+Each login on Connections has its own card under **Subscriptions**, with its own buttons, run by the worker of the host that
 owns it (its `ownerHost`, where its credentials are kept), whichever host the console runs on (#1293). Each is a preview
 and a Confirm, a person's alone (never an agent token, a viewer, the Assistant or a page a job wrote), audited under its
 own name with the host and the connection:
@@ -152,7 +408,7 @@ own name with the host and the connection:
 - **Authorize one quota trial** (where the quota is exhausted with an unknown reset and no trial waits) is
   `pi-dispatch auth trial` on the owner host.
 
-The commands stay folded below the buttons ("Or on the host"), for a host the console cannot ask. A host whose worker
+The commands stay folded under **Sign-in and its details** ("Or on the host"), which stands open for a host the console cannot ask. A host whose worker
 takes no requests from the console (from before them, or `PI_HOST_REQUESTS=0` in its own `.env`) gets the commands with
 its version named. A host whose worker publishes no seal key gets no Sign in: what the provider asks travels to the host
 sealed, and only its key opens it.
@@ -400,8 +656,9 @@ attempt and spends nothing. The console says that the plan's usage could not be 
 - A job that goes on from a [checkpoint](durable-runs.md) does not end this way. It keeps waiting, with its checkpoint,
   until the deadline every such job has.
 - A job that waits can be cancelled as any other.
-- A sign-in that was refused or has expired, and a connection that changed, do not pass by themselves. For those the job
-  is tried again as for any other start that failed, and then ends.
+- A login that is signed out by then keeps the job waiting for a person's sign-in, for up to seven days.
+- A connection that changed, and a refusal of the provider's while the sign-in still stands, do not pass by themselves. For those
+  the job is tried again as for any other start that failed, and then ends.
 
 When upgrading an existing connection, upgrade both the worker and job image before selecting 0.3.11,
 then stage it and update the connection’s adapter, active root and digest together. The credential store
@@ -529,13 +786,13 @@ the plan's scope (`auth-permission-missing` otherwise). It keeps no account name
 
 ### The weekly sign-in
 
-Under **Settings > Connections > Subscription authentication**, the Google AI Ultra card shows which client the owner
+Under **Settings > Connections > Subscriptions**, the login's card shows which client the owner
 host uses (pi's or your own, never its id or secret), whether the connection accepts Google's terms, and the same notice
-and link as sign-in. **Weekly sign-in** gives the expected end in your time zone: 7 days after the person signed in,
+and link as sign-in. **Sign-in ends** gives the expected end in your time zone: 7 days after the person signed in,
 not after the last token refresh. Sign in again then. An older worker or a missing owner report leaves these facts
 unpublished. The console never guesses the date from **Access token expiry**.
 
-The date is a reminder, not a check with Google. Once it has passed, **Weekly sign-in** is marked for attention and
+The date is a reminder, not a check with Google. Once it has passed, **Sign-in ends** is marked for attention and
 reads "Expected end reached", while the card stays **Connected**: only Google's refusal of a renewal ends the grant on
 this page. Within the week the owner host renews the access token whenever a
 job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The

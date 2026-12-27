@@ -107,7 +107,7 @@ def project_page():
     board_ = wcard("Board", f'<div class="minis">{cols}</div>', sub="5 in flight", id_="p-wp-board", end='<a class="link" href="#">Open the board</a>')
     delivered = wcard("Delivered, last 30 days", "<div>" + stats([("Merged", "23", "of 27 pull requests"), ("First pass", "78%", "merged as pi first pushed it"),
                                                          ("To merge", "5h", "median"), ("Per merged change", "$1.40", "all its runs"), ("Reverted", "0", "")]) + "</div>" +
-                      f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "One sentence on what each finished task was for, and what it cost. Not built yet: #1572.")}</div>',
+                      f'<p class="wf-sys__l">Of 27 pull requests, 3 are still open and 1 was closed unmerged. The cost of 2 merged ones is not known.</p><div class="stts stts--2">{state_tile(None, "What last week was for", "8 tasks finished: 3 product, 1 upkeep, 3 the pipeline itself, 1 not sorted. Each product task: $3.70 paid, $4.80 on plans at list price. <a class=&#34;link&#34; href=&#34;#&#34;>The week</a>".replace("&#34;", chr(34)))}</div>',
                       id_="p-wp-delivered")
     health = wcard("Health", f"""<ul class="htl">
   <li class="tone-attention"><span class="dot"></span><span><b>CI on main is red for 6h</b><small>target: at most 4h · since 09:10 · filed as api#171, open since 09:30</small></span></li>
@@ -135,8 +135,7 @@ def project_page():
   <li>{sm("layers")}<span><b>Board</b><small>the default: tasks by lane</small></span></li>
   <li>{sm("runs")}<span><b>Exports migration</b><small>a table of tasks, by repository; made by sam</small></span>{btn("Open with it", "ghost")}</li>
   <li>{mark("decide")}<span><b>Which part lags</b><small>a matrix of tasks, proposed by the Assistant 2h ago</small></span>{btn("Look at it", "")}</li>
-</ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>
-<div class="stts stts--2">{state_tile(None, "A view pi draws itself", "In a sealed frame, from api&#39;s numbers; it cannot fetch or act. Not built yet: #1329.")}</div>""", id_="p-wp-views")
+</ul><div class="tk__acts">{btn("New view", "", "plus")}<span class="tk__note">or ask pi to propose one</span></div>""", id_="p-wp-views")
     runs_ = wcard("Recent runs", f"""<ul class="htl">
   <li>{mark("ask")}<span><b><span class="code">gh-7b21</span> triage, api#131</b><small>awaiting input, 1h ago</small></span></li>
   <li>{mark()}<span><b><span class="code">gh-c41e</span> council, gh-7b21&#39;s request</b><small>completed, 1h ago</small></span></li>
@@ -347,10 +346,12 @@ def run_page():
                  fold("Transcript", "<p>46 entries: 19 tool calls, 4 files read, 3 changed.</p>", sub="46 entries, kept 24 hours after the end") +
                  fold("When a skill declares no steps", none, sub="as in a run of answer"), id_="p-wr-did")
     could = wcard("What the agent could read", f"""<ul class="wf-next">
-  <li>{sm("key")}<span><b>Its model key</b><small>a subscription connection. On this venue the agent can read its credentials, and the forge is on the egress allowlist</small></span></li>
+  <li>{sm("key")}<span><b>Its model key</b><small>From its host&#39;s environment. anthropic: a token of its own for this machine&#39;s model relay, which ended with the run. The key stayed on the machine</small></span></li>
+  <li>{sm("spend")}<span><b>What the model relay counted</b><small>31 calls, $0.71. pi&#39;s own meter saw 31, $0.71</small></span></li>
   <li>{sm("shield")}<span><b>2 variables of web&#39;s secret bundle</b><small>{code("EXPORT_API_KEY")} its value, {code("SENTRY_DSN")} its value. {code("NPM_TOKEN")}: the automation&#39;s own won, the bundle&#39;s was not passed</small></span></li>
-  <li>{sm("plug")}<span><b>Its MCP servers</b><small>{code("playwright")}. Whether the job held an access token for one is not recorded</small></span></li>
-  <li>{sm("git")}<span><b>Its forge token</b><small>what it could reach and until when is not recorded yet: waits for #1311</small></span></li>
+  <li>{sm("plug")}<span><b>Its MCP servers</b><small>{code("playwright")}. It held an access token for none of them</small></span></li>
+  <li>{sm("shield")}<span><b>Its automation&#39;s secrets</b><small>{code("PORTAL_TOKEN")}</small></span></li>
+  <li>{sm("git")}<span><b>Its forge token</b><small>the GitHub App&#39;s, for this one repository and an hour at most, with a new one while the run went on. Revoked when the run ended</small></span></li>
 </ul>""" + fold("Its sandbox", props([("Venue", "local, on mini1"), ("Policy", "none: an OpenShell run names its mode, providers and placeholders here"), ("Rule hosts", "none: an OpenShell run names each here"),
                                        ("Private endpoints", "none asked for"), ("Live transcript", "streams from this venue"), ("Bundle, live and steer", "each says why it was skipped, where it was")]), sub="local, no private endpoint") +
                   note("Names only: no secret value reaches a log, a record or this page. Operators only."), id_="p-wr-could")
@@ -451,6 +452,9 @@ def fleet_page():
          state_tile(None, "Its own queue is paused", "By ops. It starts no job queued for it, and still takes shared jobs.", btn("Resume mini2", "", "play")),
          state_tile(None, "Takes shared jobs only", "Its worker was started without its own queue, so no job is sent to it by name or by label.", ""),
          state_tile("fix", "It has no name", "It goes by its hostname, so no job is sent to it by name, and a recovery can land on a machine without its files.", btn("Set its name", "", "edit")),
+         state_tile("fix", "Its model relay does not answer", "A job whose model key goes to the relay waits until it does. It never gets the key instead.", btn("Its settings", "")),
+         state_tile(None, "Its jobs hold the model key", "The model relay is not set up here. With it, a job gets a token of its own that ends with the job.", btn("Set it up", "")),
+         state_tile(None, "Its GitHub jobs hold a person&#39;s own login", "They get the token of the gh login on this machine, for everything that person can reach, and it goes on after the job. A GitHub App&#39;s token is for one repository and ends with the job.", btn("Use a GitHub App", "")),
          state_tile(None, "Row not read", "mini2&#39;s row did not answer at 15:41. It is drawn as last seen, and its slots are not known.", ""),
          state_tile(None, "Read in part", "At least 2 machines beat: 1 row did not answer. The numbers are at least what is drawn.", ""),
          state_tile("fix", "No machine is registered", "Jobs queue but nothing runs them. A worker registers when it starts.", '<a class="link" href="#">Set up</a>'),
@@ -557,7 +561,7 @@ ISSUES = [
     (1265, "Create the GitHub App from the browser", "WorkFirstRun, WorkSettings (Connections)"),
     (1266, "Talk to a resident from the console", "WorkResident (Messages), WorkAutomations (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
-    (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it would change, and Wake only its own workflow: tiles until then; How it runs, whose steps start no job yet), WorkAutomations (release-watch, opened)"),
+    (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it may start, What it started, pi suggests, Wakes only for), WorkAutomationEdit (its list), WorkHome (pi suggests)"),
     (1271, "Runs: a Kept pages tab", "WorkKeptPages"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
@@ -583,7 +587,7 @@ ISSUES = [
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
     (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProject"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
-    (1329, "A custom view an agent draws, sealed", "WorkProject (Retry storm map)"),
+    (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProject (the view it opens with), WorkProjectSettings (Custom views)"),
     (1336, "Start now for a dated or held job", "WorkBoard (Tidy the site folder), WorkFleet"),
     (1337, "Clear a model's cooldown", "WorkModels (Cooling down)"),
     (1338, "size-never-fits: the size and the limit", "WorkFleet (In line)"),
@@ -738,7 +742,7 @@ README2 = {
 """,
 "WorkProject": f"""One project's Overview: the goal and its path, the board in short, what was delivered, what waits for you, health, what the project knows, its council, its views, its runs and its settings in short.
 
-**Built by #1363, part of #1352.** What last week was for waits for #1572 and a view pi draws itself for #1329: the page draws a tile for each. The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
+**Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViews). The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
 
 **How a person uses it.**
 - **Tabs**: Overview, Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
@@ -787,7 +791,7 @@ README2 = {
 """,
 "WorkRun": f"""One attempt on a task: its outcome, what pi did, what the agent could read, and the machinery folded.
 
-**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change, the first pass and what followed the merge by #1308. The forge token's reach and an automation's own secrets for #1311, and the page says so.
+**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change, the first pass and what followed the merge by #1308. What it was handed, and what the model relay counted, by #1311.
 
 **How a person uses it.**
 - **Outcome** (#1308): the change with its head commit, the pull request, checks at the head with a word where the run changed CI or review files, review, delivery, first pass and what followed the merge, each with "not read yet" or "could not be read" where that is the truth. A run that ended well and changed nothing is *Completed, no change*. Merge is a person's.
@@ -796,7 +800,7 @@ README2 = {
 - **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive, the project's council. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
 - **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with the skill it calls, which everyone reads, and with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
 - **Failed tool calls and the terminal's chat** (#1201, #647), folded under the steps: the last failed calls with what each asked and its error, kept after the transcript is gone; and `pi-dispatch chat <job id>`, or why this run has no session to go on with.
-- **What the agent could read** (#1311), for operators: the model key's source and who held it; the variables of a secret bundle by name, each its value or a placeholder, and a name the automation's own secret shadowed; the MCP servers its record holds, by name, and that whether the job held an access token for one is not recorded; what waits for #1311 says so. **Its sandbox** is folded there: the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private endpoints, and why a bundle, the live transcript or steering was skipped.
+- **What the agent could read** (#1311), for operators: the model key's source, and for each provider whether the job held the key or a token for the model relay, with the relay's count beside pi's own; the variables of a secret bundle by name, each its value or a placeholder, and a name the automation's own secret shadowed; the automation's own secrets and what the machine gives every job, by name; the MCP servers its record holds, and which it held an access token for; whose forge token it was and how that ended. A record of an earlier release says what it does not hold. **Its sandbox** is folded there: the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private endpoints, and why a bundle, the live transcript or steering was skipped.
 - **Kept files** (`p-artifacts`, #920): an image small and opened whole, text opened in the console with the note that it was cleaned of the job's secrets, anything else a download; what was not kept and why; until when; on another machine, that machine and why it cannot be asked now. A viewer opens them too, but for a request's own.
 - **The side**: the task, the attempt, what started it (the person who made the task, a drive, a follow-up and for what, an answer, a recovery, a schedule, pi-dispatch itself, and beside it the automation whose settings it ran with), time, turns taken of its limit, cost, and follow-ups (#1309). Under them, folded: **Tokens and dollars** (calls, tokens and cache for each model with the credential's source, the token split, the job cap's bar, a floor written with ≥ and what it settled on), **Limits it ran under** (turns, dollars and time, what each stood on, the last step and activity, and whether its warning at 70% went out), **Memory and size** (the peak against the size given, pressure, swap and what the machine offered), **Related runs** (parent, children, depth, refused children, replicas, recoveries and forks), **Under the hood** and **What it loaded** (what loaded, what was left out and what went wrong, with versions, sources and the prompt additions' hashes). What it loaded says what it was told of the project: how many standing answers, how many were left out until a person agrees to them again, how many did not fit, or why it was told none; and what it proposed, with what was kept (#1317, #1328).
 - **Let go on by** (#1241), for a run that went on by what its project's council settled: whose council, the vote, that no person answered, and a person's no to it. While the run waits or works the top of the page says it too, with how a person says no: steer or stop it, close the issue, or reply there with the comment phrase and /decline or another /choose.
@@ -824,7 +828,7 @@ README2 = {
 **How a person uses it.**
 - **Which machines**: four filters, by label, venue, state and version, kept in the address, so a filtered list can be sent to someone. They filter the machines, never what waits.
 - **Machines**: health in words, what it is and where it runs jobs, slots, memory and CPU, the labels an automation can ask for (#1321), its version, doctor's counts, and how many jobs wait for it.
-- **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, a stale result, a warning. The rest is on its page.
+- **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, its model relay (#1311), a person's own GitHub login, a stale result, a warning. The rest is on its page.
 - **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the machine's slot (#1338), the newer release that queued it (#1339), a job no machine can run, and each model a pool tried with when it frees. Cancel takes one out of the line.
 - **Pause everything** stops new work on every machine, with its preview.
 - **Changes to the fleet** (`p-wf-changes`): an upgrade that is open, a machine that is being renamed or retired, and how a retirement of the last day ended, each with its page. The page draws it first, and only while there is one.
@@ -857,7 +861,7 @@ README2 = {
 """,
 "WorkSettings": f"""System > Settings: every setting as a control, with notifications, integrations, connections and backup.
 
-**Built by #1362**, part of #1352: `/settings`, its sections each at an address of its own. As built, Notifications runs a machine's script for a failed job alone, until #1326 adds when a person is needed, and Backup is a page of its own. What jobs hold joins with #1311.
+**Built by #1362**, part of #1352: `/settings`, its sections each at an address of its own. As built, Notifications runs a machine's script for a failed job alone, until #1326 adds when a person is needed, and Backup is a page of its own. What jobs hold is a section of its own (#1311).
 
 **How a person uses it.**
 - **Sections** on the left: General, Notifications, Integrations, Connections, Access, Secrets, Updates, Backup, Audit log.

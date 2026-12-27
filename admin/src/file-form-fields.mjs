@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 
 /**
  * The keys of a trigger's `run` a person sets on its page with `trigger-run-set`: every key the trigger page listed under
@@ -13,7 +14,7 @@ import * as nodeFs from "node:fs";
  * trigger of another kind is a new trigger. The keys of What its jobs get (`CARD_FIELDS`) and of the Edit form keep their
  * own forms.
  */
-export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "pauseHours", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "healthRepair", "proposeViews", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "requires", "thinkingLevel", "auxiliaryModels", "retainSandbox", "council", "review", "knowledge", "proposeNotes"]);
+export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "pauseHours", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "healthRepair", "proposeViews", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "requires", "thinkingLevel", "auxiliaryModels", "retainSandbox", "council", "review", "knowledge", "proposeNotes", "onlyWhenOff"]);
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -46,7 +47,7 @@ export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
   try {
     doc = JSON.parse(fs.readFileSync(triggersPath, "utf8"));
   } catch (error) {
-    if (error?.code === "ENOENT") return { watchRules: [], watchSources: [], answerRules: [], dispatchers: [], mainTests: [] };
+    if (error?.code === "ENOENT") return { watchRules: [], watchSources: [], answerRules: [], dispatchers: [], mainTests: [], mayLook: [], labelAutomations: [] };
     return { unread: typeof error?.code === "string" ? error.code : "does not parse" };
   }
   if (!plain(doc)) return { unread: "does not hold an object" };
@@ -59,5 +60,10 @@ export function readFileFormEntries({ triggersPath, fs = nodeFs } = {}) {
     mainTests: triggers.flatMap((entry, index) => (entry?.on?.type === "after_merge" && typeof entry.on.id === "string" && Array.isArray(entry.on.paths) && plain(entry.run) ? [{ id: entry.on.id, index, entry, digest: fileFormValueDigest(entry) }] : [])),
     // Issue #1359: the learning automations, which New automation's learning form changes by the same digest.
     dispatchers: plain(doc.dispatchers) ? Object.entries(doc.dispatchers).map(([id, dispatcher]) => ({ id, dispatcher, digest: fileFormValueDigest(dispatcher) })) : [],
+    // Issue #1268: what one of them may start, by name, as the file's own rules have it (`readStarts`, dispatcher-contract.mjs): the watch
+    // rules that start an investigation, and the label automations whose name is theirs alone, that run one paid job with a cap on a forge
+    // where a watch rule keeps an issue. `perWorkflow` is what one run of a rule may cost, which its workflow's own limit must hold.
+    mayLook: triggers.flatMap((t) => (t?.on?.type === "watch" && typeof t.on.id === "string" && plain(t.run) && (t.run.mode ?? "investigate") === "investigate" ? [{ id: t.on.id, perRun: typeof t.run.maxCostUsd === "string" ? t.run.maxCostUsd : null }] : [])),
+    labelAutomations: triggers.filter((t) => t?.on?.type === "label" && typeof t.name === "string" && triggers.filter((x) => x?.name === t.name).length === 1 && t.run?.command === undefined && (t.run?.replicas ?? 1) === 1 && t.run?.maxCostUsd !== undefined && !isNoLimit(t.run.maxCostUsd) && triggers.some((w) => w?.on?.type === "watch" && w.run?.issue?.kind === t.run.kind)).map((t) => t.name),
   };
 }

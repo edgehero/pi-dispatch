@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { EXIT_WORKER_RESTART } from "../src/exit-code.mjs";
 import { egressOps, makeHostOperations, managerOf, receiverOps } from "../src/host-operations.mjs";
 import { detachableJobs } from "../src/bullmq-internals.mjs";
 import { makeWorkerRestart } from "../src/worker-restart.mjs";
-import { changedKeys, makeRestartNeededWatch, readFileKeys } from "../src/restart-needed.mjs";
+import { PLAIN_SETTINGS } from "../src/plain-settings.mjs";
+import { bootRestartNeeded, changedKeys, makeRestartNeededWatch, readFileKeys } from "../src/restart-needed.mjs";
 import { validHostResult } from "../src/setup-contract.mjs";
 
 // Issue #1293 (INT-HOST-REQUESTS): what a host's worker does for each request, with every dependency a fake.
@@ -247,6 +251,19 @@ test("restartNeeded: file to file, names only, unknown where either read failed"
 	watch.tick();
 	assert.equal(watch.names(), null, "a file that could not be read is unknown, never none");
 	assert.equal(changedKeys(null, {}), null);
+});
+
+test("issue #1632: a plain setting a machine's row says is one whose changed line the row names", async () => {
+	const dir = tempDir("restart-plain-");
+	const path = join(dir, ".env");
+	for (const [key, [was, is]] of Object.entries({ PI_SANDBOX_IDLE_MINUTES: ["30", "45"], PI_LOG_RETENTION_DAYS: ["30", "60"], PI_EGRESS: ["0", "1"], PI_GLOBAL_ALLOW_EXTENSIONS: ["0", "1"] })) {
+		writeFileSync(path, `${key}=${was}\n`, { mode: 0o600 });
+		const watch = await bootRestartNeeded({ dir });
+		writeFileSync(path, `${key}=${is}\n`, { mode: 0o600 });
+		watch.tick();
+		assert.deepEqual(watch.names(), [key]);
+	}
+	assert.deepEqual(Object.keys(PLAIN_SETTINGS).sort(), ["PI_EGRESS", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_LOG_RETENTION_DAYS", "PI_SANDBOX_IDLE_MINUTES"], "a fifth joins the list above too");
 });
 
 // ---- security review of #1293 ------------------------------------------------------------------------------------------------

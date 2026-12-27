@@ -340,7 +340,7 @@ export const RESIDENT_TODO_ID = residentQuestionId("triage", TODO_BLOCK.key);
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, machineAudit = null, log = null, message = null, params = null, todoDo = null, asks = null } = {}) {
+async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, machineAudit = null, log = null, message = null, params = null, todoDo = null, asks = null, loginText = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   // Issue #1359: its open questions are the very rows Home and the board read (`readParkedRuns`' resident rows), with their
@@ -368,11 +368,13 @@ async function depsFor(page, { question = null, name = "triage", read = RESIDENT
     ...(fleetChat === null ? {} : { fleetChat }),
     // Issue #1359 (row 11): the requests of work on other machines this console sent, as the host request client keeps them.
     ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
+    // Issue #1605: what a person called each login, which an operator's form shows.
+    ...(loginText === null ? {} : { loginText }),
   };
   return { deps, query: parsed.query };
 }
 
-async function draw(page, { role = "operator", readOnly = false, dock = null, ...opts } = {}) {
+export async function draw(page, { role = "operator", readOnly = false, dock = null, ...opts } = {}) {
   const { deps, query } = await depsFor(page, opts);
   const data = await loadPageData(page, query, deps, { role });
   // Issue #1495: `dock` draws the page with the fleet chat declared and its dock in that mode, as a person who keeps it open sees it.

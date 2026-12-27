@@ -191,6 +191,8 @@ export function caseInput(name) {
 					modelRoles: { refusals: [{ agentHash: hex(64, "d"), reason: "unknown-role" }] },
 					// Issue #1233: which candidate each role took on this host.
 					roleChoice: { main: "openai/gpt-5.6-luna", cls: "subscription", chosen: { fast: "openai/gpt-5.6-luna", cheap: "ollama/qwen3:8b" }, omitted: ["explorer"] },
+					// Issue #1605: the login each provider's calls ran on, and who chose it.
+					logins: [{ provider: "anthropic", id: "claude-two", why: "project" }],
 					budgetReserved: true,
 					chainRefused: 1,
 					session: { resumed: true, reason: "resumed", bytes: 48_213 },
@@ -229,8 +231,16 @@ export function caseInput(name) {
 					// Issue #1147: what the running job's egress check did, a count and a closed word with its instant.
 					egressProxy: { reattached: 1, lost: { at: ms("2026-09-14T14:05:00.000Z"), why: "connect" } },
 					// Issue #1355: the steps the run's skill declares, the commit they were read at and which of them it reported.
+					// Issue #1311: how the forge tokens the attempt was handed ended.
+					forgeTokenEnd: "revoked",
+					// Issue #1311: what its container was handed, in closed words and names.
+					credentials: { model: [{ provider: "anthropic", held: "relay" }], forge: "app", mcp: ["sentry"], secrets: ["PORTAL_TOKEN", "PORTAL_URL"], forwarded: ["NPM_CONFIG_REGISTRY"] },
+					// Issue #1311: what the model relay counted for the attempt, whose own meter saw fewer calls.
+					modelRelay: { mode: "count", providers: ["anthropic"], stays: { google: "not-served" }, counts: { calls: 9, failed: 1, unread: 1, unpriced: 0, cut: 1, outside: 2, outsideMicros: 900, costMicros: 41_250, refused: { "route-not-served": 2 } } },
 					skillSteps: { skill: "fix", source: "repository", commit: hex(40, "c"), file: "frontend/SKILL.md", steps: [{ id: "read", name: "Read the issue and the code" }, { id: "fix", name: "Change the code" }, { id: "check", name: "Run the browser tests", uses: "playwright-check" }], reported: true, reached: [0, 1], last: 1 },
 					openshell: { mode: "copy", ruleHosts: ["github.com", "api.anthropic.com"], ruleHostCount: 2, providers: 1, placeholders: 1 },
+					// Issue #1606: what the credit that comes with a plan paid for (never beside `dollars` in a run; here only so the record holds the key).
+					planCredit: { login: "claude-a", start: ms("2026-09-10T00:00:00.000Z"), end: ms("2026-10-10T00:00:00.000Z"), reservedMicros: 3_000_000, settledMicros: 1_250_000, basis: "metered" },
 					touches: [{ runId: "gh-9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d-r2", at: ms("2026-09-14T14:10:00.000Z"), cause: "steer" }],
 					touchLineageSkipped: "source-unavailable",
 					// Issue #1317: what the job was told of its project, and what it proposed, as counts.

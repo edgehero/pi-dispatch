@@ -59,6 +59,11 @@ export const AWAITING_APPROVAL = "awaiting-approval";
  * worker's closed RUNNER_POLICY_REASONS reads this source for it.
  */
 export const PROVIDER_STOP_REFUSAL = "provider-stop-refusal";
+/**
+ * The host's model relay refused a call for something other than the cap (issue #1311): a token it does not know any more, a model or a
+ * route it does not pass on. No provider was asked, so it is no refused credential, and a new container would be given the same grant.
+ */
+export const MODEL_RELAY_REFUSED = "model-relay-refused";
 
 /**
  * Which rule of the cost guard refused the call that stopped a `cost-cap` job (issue #507), as the exit line's `why`:
@@ -380,6 +385,22 @@ function googleRpcAuthRefused(errorMessage) {
 		&& details.some((detail) => isRecord(detail) && own(detail, "@type") === GOOGLE_ERROR_INFO && GOOGLE_AUTH_REASONS.has(own(detail, "reason")));
 }
 
+/**
+ * The relay's own word in a terminal message (`RELAY_REFUSALS` in the worker's model-relay-contract.mjs), or null. pi puts the relay's
+ * answer behind the status in one of these fixed forms, on all three apis a relayed provider has: model-relay.test.mjs sends each word
+ * through each. Anchored for the reason the shapes below are. `relay-busy` and `provider-unreachable` are read as null: those pass, and
+ * pi and the queue try them again as they would the provider's own 429 and 502.
+ */
+const RELAY_REFUSED = /^(?:OpenAI API error \(4\d\d\): |4\d\d:? )\{(?:"type":"error","error":\{)?"type":"model-relay-([a-z-]{1,40})"/;
+const RELAY_PASSING = new Set(["relay-busy", "provider-unreachable"]);
+const relayWord = (terminal) => (typeof terminal?.errorMessage === "string" ? (RELAY_REFUSED.exec(terminal.errorMessage)?.[1] ?? null) : null);
+export function relayRefusal(terminal) {
+	const word = relayWord(terminal);
+	return RELAY_PASSING.has(word) ? null : word;
+}
+/** Whether the relay turned this call away itself, before any provider was asked, so that nobody can bill it. `provider-unreachable`, its one 5xx, is none: the call may have arrived. */
+export const relayKeptIt = (message) => relayWord(message) !== null;
+
 const PROVIDER_AUTH_REFUSED = [
 	/^(?:401|403)(?=[ :])/,
 	/^OpenAI API error \((?:401|403)\): /,
@@ -633,6 +654,11 @@ export function classifyStopReason(terminal, isRetryable = null, measured = null
 			if (providerStopRefused(terminal)) {
 				return { code: EXIT_POLICY, reason: PROVIDER_STOP_REFUSAL };
 			}
+			// The host's model relay said no before any provider was asked (issue #1311). Over the cap is the cap's own stop: calls the
+			// meter does not see count there too, so the relay can be the first to have no room left.
+			const refusedByRelay = relayRefusal(terminal);
+			if (refusedByRelay === OVER_CAP_CAUSE) return { code: EXIT_POLICY, reason: COST_CAP, why: OVER_CAP_CAUSE };
+			if (refusedByRelay !== null) return { code: EXIT_POLICY, reason: MODEL_RELAY_REFUSED, message: terminal.errorMessage };
 			// A provider that refused the credential refuses it again on every retry: the
 			// worker hands the container the same key each attempt, so retrying pays for a container to
 			// rediscover a determinate refusal (issue #437, CONST-RETRY-INFRA-ONLY). It rides the EXISTING

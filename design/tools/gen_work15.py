@@ -3,7 +3,7 @@ here, stand in WorkHome, WorkRequests, WorkNeedsYou and WorkRoadmap since #1573 
 
 Cards:
 - WorkApproveChange (#1571): a change to a protected file: what it is for, what it can reach, its lines, and Approve and apply.
-- WorkWeek (#1572, #1327): the week's result and what it learned, two panels of Runs > Outcomes that wait for their issues. The page
+- WorkWeek (#1572, #1327): the week's result and what it learned, two panels of Runs > Outcomes. The page
   itself is WorkOutcomes (gen_work_outcomes.py)."""
 from gen_work14 import *
 
@@ -107,14 +107,14 @@ def week_panel():
     legend = "".join(f'<span><svg width="12" height="12" aria-hidden="true"><rect class="wkr-{k}" x="1" y="1" width="10" height="10" rx="3"/></svg>{w}</span>' for k, w in KINDS15)
     bars = "".join(f'<li><b>{r[0]}</b>{week_bar(r)}<span>{r[5]}<small>paid</small></span><span>{r[6]}<small>on plans</small></span></li>' for r in reversed(WEEKS))
     nums = stats([("Product tasks finished", "3", "4 the week before"), ("Paid for each one", "$3.70", "$2.20 the week before"), ("Plan use for each one", "$4.80", "at list price; $3.10 the week before"),
-                  ("The pipeline&#39;s own tasks", "3", "2 were tests that failed after a merge"), ("Toward the launch", "13 of 22", "12 the week before")])
+                  ("The pipeline&#39;s own tasks", "3", "2 came from Fix api issues"), ("Toward The billing launch", "13 of 22", "12 the week before")])
     change = f"""<h3 class="wf-h3">What to change</h3><ul class="wkr-do">
-<li><b>Run the export tests before the merge</b><small>2 of the pipeline&#39;s 3 tasks came from testing after it, in Fix api issues.</small>{btn("Open Fix api issues", "", "chev-r")}</li>
-<li><b>Decide the price of exports</b><small>D1 holds billing#270, on the launch&#39;s path.</small>{btn("Decide", "", "flag")}</li></ul>"""
+<li><b>Look at Fix api issues</b><small>2 of the pipeline&#39;s 3 own tasks came from it.</small>{btn("Open Fix api issues", "", "chev-r")}</li>
+<li><b>Decide the price of exports</b><small>D1 holds 1 task, on the goal&#39;s path.</small>{btn("Decide", "", "flag")}</li></ul>"""
     return wcard("The week", f"""<p class="wq-q">The billing launch moved 1 task.</p>{nums}
 <div class="wkr"><div><h3 class="wf-h3">Finished tasks, by what they were for</h3><p class="wkr-key">{legend}</p><ol class="wkr-rows">{bars}</ol></div><div>{change}</div></div>
-<p class="wf-sys__l">The two costs are every job of api that week, the pipeline&#39;s own too, divided by the product tasks. Paid dollars and plan use are never one sum. 1 task fits no rule of <a class="link" href="#">api&#39;s settings</a>, so it is not sorted.</p>""",
-                 id_="p-wo-week", sub="api, Mon 30 Nov to Sun 6 Dec", end='<div class="seg" role="group" aria-label="Week"><button type="button" aria-pressed="false">Earlier</button><button type="button" aria-pressed="true">Last week</button></div>')
+<p class="wf-sys__l">1 task fits no rule, so it is not sorted and never product. Say what a label means in <a class="link" href="#">api&#39;s settings</a>.</p>""",
+                 id_="p-wo-week", sub="api, Mon 30 Nov to Sun 6 Dec", end='<div class="seg" role="group" aria-label="Week"><button type="button" aria-pressed="false">Earlier</button><button type="button" aria-pressed="true">Last week</button><button type="button" aria-pressed="false">This week</button></div>')
 
 
 def week_states():
@@ -128,23 +128,35 @@ def week_states():
 
 
 def learn_panel():
-    return wcard("What it learned", f"""{say("Pull requests from Fix api issues that touched <code class='wf-mono'>db/migrations</code> were reverted twice this month.")}
-  <p class="wf-sys__l">pi proposes: changes under db/migrations need a person&#39;s review before the merge gate. It applies to Fix api issues only.</p>
+    return wcard("What it learned", f"""{say("Pull requests from Fix api issues that touched <code class='wf-mono'>db/migrations</code> were reverted twice in 30 days.")}
+  <p class="wf-sys__l">pi proposes: changes under <code class="wf-mono">db/migrations</code> need a person&#39;s review before the merge gate. It applies to Fix api issues only.</p>
+  <p class="wf-sys__l">acme/api: #212 reverted, #198 reverted. It merged 3 pull requests there.</p>
   <div class="tk__acts">{btn("Preview the change", "primary")}{btn("Not now", "ghost")}</div>""", id_="p-wo-learn")
 
 
+def learn_states():
+    return wcard("What it learned, in every state", tile_row(
+        state_tile(None, "No pattern", "Nothing went wrong twice in one folder in 30 days. It says what would show here.", ""),
+        state_tile(None, "No merge grant", "The pattern stands there without a button: a person merges its work already.", ""),
+        state_tile(None, "A person reviews it already", "By its merge grant or this deployment&#39;s own floor. The pattern stays readable.", ""),
+        state_tile(None, "Not now", "The pattern is hidden for 30 days, with an Undo.", ""),
+        state_tile("fix", "It could not be read", "It says so, and never that there is no pattern.", ""),
+        state_tile(None, "As a viewer", "That an operator reads it here, since it names folders of the repositories.", "")), id_="p-wo-learn-states")
+
+
 def week_page():
-    """Two panels of Outcomes, each in the place its tile keeps there."""
-    return wshell("Runs", ["System", "Runs", "Outcomes"], head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + week_panel() + learn_panel() + week_states())
+    """Two panels of Outcomes, under the runs behind its numbers."""
+    return wshell("Runs", ["System", "Runs", "Outcomes"], head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + week_panel() + learn_panel() + week_states() + learn_states())
 
 
-README_WEEK = rd("Two panels of System > Runs > Outcomes that are not built yet: the week's result, and what the runs taught.",
-                 "- **The week** (#1572), for one project and one week, Monday to Sunday: one sentence, the product tasks finished, what each one cost in paid dollars and in plan use, never as one sum, the pipeline's own tasks, and how far the goal moved. Then the last four weeks as bars by what the tasks were for, and at most two things to change, each with a button. Worker code picks those from the counts. A task no rule covers is not sorted, and is never counted as product.\n"
-                 "- **What it learned** (#1327): a pattern and the change pi proposes, previewed first.",
-                 ["p-wo-week", "p-wo-learn", "p-wo-week-states"],
+README_WEEK = rd("Two panels of System > Runs > Outcomes: the week's result, and what the runs taught.",
+                 "- **The week** (#1572), for one project and one week, Monday to Sunday: one sentence, the product tasks finished, what each one cost in paid dollars and in plan use, never as one sum, the pipeline's own tasks, and how far the goal moved. Then the last four weeks as bars by what the tasks were for, and at most two things to change, each with a button. Fixed rules pick those from the counts: the automation most of the pipeline's own tasks came from, and the open decision that holds up the most of the goal. A task no rule covers is not sorted, and is never counted as product.\n"
+                 "- **What it learned** (#1327): two or more pull requests of one automation that went wrong in one folder within 30 days, and the change that leaves that folder to a person, previewed first. Not now hides it for 30 days.",
+                 ["p-wo-week", "p-wo-learn", "p-wo-week-states", "p-wo-learn-states"],
                  "The week's record with each finished task's kind (#1572), the learning loop over the outcome records (#1327).",
                  "The loop closes when a lesson becomes a previewed change. The week is the one number a person can act on.\n\n"
-                 "**Moved out of WorkOutcomes on 24 Dec, unchanged**, when #1308 built that page: there each is a tile that names its issue.", "**Planned (#1572, #1327).** Not built. Drawn in the one layout #1352 decided on 9 Dec.")
+                 "**Moved out of WorkOutcomes on 24 Dec, unchanged**, when #1308 built that page: until #1572 each was a tile there that named its issue.\n\n**Changed for #1572.** What to change names the automation or the decision, and never says what to do about it: counts cannot know that. This week is a third choice.",
+                 "**Built (#1572, #1327).** In the console at System > Runs > Outcomes, light and dark. A worker counts each week once and keeps it for a year.")
 
 CSS15 = """
 .wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }

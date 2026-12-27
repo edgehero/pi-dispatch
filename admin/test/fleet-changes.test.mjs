@@ -86,6 +86,10 @@ test("changes: who is renamed or retired and how a retirement ended, a day long;
   now += 60_000;
   await reads.changes([]);
   assert.equal(redis.asked.filter((x) => x === "scan").length, 4);
+  // What is kept of every machine that ever retired takes no place from the ones of today, however many there are.
+  const years = Object.fromEntries(Array.from({ length: 700 }, (_, i) => [hostRetiredKey(`a${i}`), JSON.stringify(retired({ host: `a${i}`, at: AT - 400 * ENDED_SHOWN_MS }))]));
+  const many = makeFleetChangeReads({ redis: mapRedis({ ...years, [hostRetiredKey("z1")]: JSON.stringify(retired({ host: "z1", at: AT - 1000 })) }), now: () => AT });
+  assert.deepEqual((await many.changes([])).ended.map((r) => r.host), ["z1"]);
   redis.mget = async () => { throw new Error("down"); };
   assert.deepEqual(await reads.changes([]), { unread: true });
   assert.deepEqual(await makeFleetChangeReads({}).changes([]), { unread: true });
@@ -322,9 +326,9 @@ test("Add: the step names the address, the release and the name, and no password
   const step = await say("host-add-step.operator");
   for (const words of ["@edgehero/pi-dispatch@5.9.0", "PI_WORKER_NAME=build4", "VALKEY_URL=redis://10.0.0.5:6379"]) assert.ok(step.includes(words), words);
   assert.match(await drawn("host-add-step.operator"), /VALKEY_PASSWORD=&#39;&#39;<\/pre>/);
-  // A terminal's command never sends the .env's password to another machine's Valkey: without this, doctor there says that none is set.
-  for (const command of ["up", "doctor"]) assert.ok(step.includes(`node --env-file=.env node_modules/.bin/pi-dispatch ${command}`), command);
-  assert.doesNotMatch(step, /npx pi-dispatch (?:up|doctor)/);
+  // Issue #1631: in that folder a terminal's command takes the address and the password from its .env.
+  for (const command of ["up", "doctor"]) assert.ok(step.includes(`npx pi-dispatch ${command}`), command);
+  assert.doesNotMatch(step, /--env-file/);
   for (const state of ["no-setup", "unread", "read-only"]) assert.doesNotMatch(await say(`host-add-${state}.operator`), /PI_WORKER_NAME=/, state);
   // Valkey's address is a button only in a console that may set its machine up.
   assert.ok(actions(await drawn("host-add-closed.operator")).includes("valkey-listen"));

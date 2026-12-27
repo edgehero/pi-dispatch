@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { councilRequestOf } from "../src/council-request.mjs";
 import { makeMainAsk, makeMainFixes } from "../src/main-check-fix.mjs";
+import { openedNeedOf } from "../src/needs-person-events.mjs";
 import { runJob } from "../src/processor.mjs";
 import { makeQuestionStore, publicQuestion, QUESTION_CHECK_INTERVAL_MS } from "../src/question-record.mjs";
 import { makeCheckQuestionPolicy, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
@@ -31,9 +32,9 @@ test("the question stands on the task, its words are said there, and its answer 
 	const file = JSON.stringify({ version: TRIGGERS_FILE_VERSION, triggers: [FIXER, MAIN] });
 	let at = Date.parse("2026-12-23T10:00:00Z");
 	const store = makeQuestionStore({ redis, now: () => at, prefix: PREFIX });
-	const [comments, queued] = [[], []];
+	const [comments, queued, told] = [[], [], []];
 	const runtime = makeQuestionRuntime({
-		store, now: () => at, host: "host-1", readItem: async () => ({ state: "open" }), comment: async (job, text) => void comments.push([job.target.number, text]),
+		store, onOpened: (opened) => void told.push(openedNeedOf(opened)), now: () => at, host: "host-1", readItem: async () => ({ state: "open" }), comment: async (job, text) => void comments.push([job.target.number, text]),
 		checkPolicy: makeCheckQuestionPolicy({ triggersPath: "/triggers.json", parseTriggers, fs: { readFileSync: () => file } }),
 		enqueueContinuation: async (record, fields) => { queued.push({ fields, jobId: questionContinuationJobId(record) }); return { jobId: questionContinuationJobId(record) }; },
 	});
@@ -44,6 +45,7 @@ test("the question stands on the task, its words are said there, and its answer 
 	const [record] = (await store.openOnItem({ kind: "github", repo, target: { type: "issue", number: 77 } })).records;
 	assert.equal(questionTextValid(record.text), true, "ten of the longest lines still make a question");
 	assert.deepEqual([record.options, record.mode, record.asker.main, record.choices.map((c) => c.key)], ["choice", "fresh", "works", ["take-4", "test-again", "one-more", "let-go"]]);
+	assert.deepEqual(told, [{ event: "main", cue: "question", priority: null, jobId: "works", id: record.id, generation: record.generation }], "a phone hears it as main's, once (issue #1326)");
 	// What the look at main reads of it later, for as long as it stands.
 	const stands = (live = false) => fixes.asked(state, entries[1], async () => (live ? "live" : "ended"));
 	assert.equal(await stands(), "stands");

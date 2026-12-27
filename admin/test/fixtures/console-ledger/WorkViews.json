@@ -1,7 +1,7 @@
 {
   "card": "WorkViews",
   "pr": 1363,
-  "words": "f33e98ecdf335851b9b3a23deb91527018e781fb2941dc36705be87093f25adc",
+  "words": "4b5920f30b0b1affe15eabee519219f7af7a4e0ab7fff1fef9438975906ba10f",
   "elements": [
     {
       "el": "p-wv-view",
@@ -19,6 +19,43 @@
         "panels/project-views-unread.operator"
       ],
       "shows": "wf-card"
+    },
+    {
+      "el": "p-wv-custom",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/project-view-custom-draw.mjs#customViewHtml",
+      "golden": [
+        "panels/project-views-custom.operator",
+        "panels/project-views-custom.viewer",
+        "panels/project-views-custom-run.operator",
+        "panels/project-views-custom-file.operator",
+        "panels/project-views-custom-read-only.operator"
+      ],
+      "shows": [
+        "Custom view: drawn by ",
+        "Sealed: it reads these numbers",
+        "sandbox=\"allow-scripts\"",
+        "It gets ids, numbers, fixed words and times, never a title."
+      ],
+      "reason": "the page in the frame is somebody else's, so the golden holds its address and not its drawing; its numbers stand in a hidden panel of their own (p-wv-numbers), so new ones never load it again"
+    },
+    {
+      "el": "p-wv-adopt",
+      "kind": "panel",
+      "as": "p-wv-view",
+      "status": "new",
+      "source": "admin/src/console/project-view-actions.mjs#PROJECT_VIEW_ACTIONS",
+      "golden": [
+        "panels/project-view-adopt-custom-preview.operator"
+      ],
+      "shows": [
+        "as the console's own buttons do.",
+        "Its buttons can only ask.",
+        "This is the page as it would show, with the numbers of now. Its buttons do nothing here.",
+        "data-view-fixed"
+      ],
+      "reason": "the preview of Adopt: the page with the project's real numbers, before a person says yes"
     },
     {
       "el": "p-wv-matrix",
@@ -218,7 +255,7 @@
       ]
     },
     {
-      "el": "All its views: the built-in board, the project's own and the repository's; one this release cannot draw stands in its place with Delete; a view pi draws itself waits for #1329",
+      "el": "All its views: the built-in board, the project's own and the repository's; one this release cannot draw stands in its place with Delete, and how often a custom one was opened",
       "kind": "readme",
       "status": "new",
       "panel": "p-wv-all",
@@ -228,8 +265,74 @@
       ],
       "shows": [
         "it can be neither changed nor deleted",
-        "This release cannot draw this view",
-        "Not built yet: #1329"
+        "This release cannot draw this view"
+      ]
+    },
+    {
+      "el": "A custom view: a page an always-on automation keeps, a run's file a person adopted, or the repository's own, under the console's own line; a switch that is off says which, and how to turn it on",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wv-custom",
+      "source": "admin/src/console/project-view-custom-draw.mjs#CUSTOM_VIEW_WORDS",
+      "holds": "starts the console again",
+      "golden": [
+        "panels/project-views-custom-scripts-off.operator"
+      ],
+      "shows": [
+        "This console runs no page&#39;s scripts",
+        "starts the console again"
+      ]
+    },
+    {
+      "el": "How often a custom view was opened, an operator's to read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wv-all",
+      "source": "admin/src/console/panels/project-views.mjs#viewsAll",
+      "golden": [
+        "panels/project-views-custom.operator"
+      ],
+      "shows": [
+        "Opened 12 times."
+      ]
+    },
+    {
+      "el": "A custom view whose project turned them off",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wv-custom",
+      "source": "admin/src/console/project-view-custom.mjs#CUSTOM_VIEW_OFF",
+      "golden": [
+        "panels/project-views-custom-project-off.operator"
+      ],
+      "shows": [
+        "Custom views are off for this project"
+      ]
+    },
+    {
+      "el": "A custom view whose numbers could not be read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wv-numbers",
+      "source": "admin/src/console/project-view-custom-draw.mjs#customViewNumbers",
+      "golden": [
+        "panels/project-views-custom-numbers-unread.operator"
+      ],
+      "shows": [
+        "Its numbers could not be read"
+      ]
+    },
+    {
+      "el": "A custom view of an automation that is gone",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wv-custom",
+      "source": "admin/src/console/project-view-custom-draw.mjs#customViewHtml",
+      "golden": [
+        "panels/project-views-custom-gone.operator"
+      ],
+      "shows": [
+        "is no always-on automation of this project now"
       ]
     },
     {

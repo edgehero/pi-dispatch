@@ -54,7 +54,7 @@ additional explicitly forwarded settings: Cloudflare, for example, needs its acc
 needs its gateway ID. Saving the API key alone does not supply them. The generic browser editor deliberately
 withholds special authentication routes even where a host-configured credential is supported by the worker.
 Managed connections have their own policy and host login requirements. For the [Google AI Ultra plan](subscription-auth.md#google-ai-ultra-plan),
-bind `google-ai-ultra` to a connection and sign in under **Subscription authentication**. A Gemini API key works with
+bind `google-ai-ultra` to a connection and sign in under **Subscriptions**. A Gemini API key works with
 provider `google`, not `google-ai-ultra`.
 
 The worker currently has no main-provider credential route for Amazon Bedrock or legacy `openai-codex`.

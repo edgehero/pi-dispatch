@@ -22,6 +22,9 @@ const SERVED = L({ ...on(KEY), secretsProfile: "vault", secrets: { TOKEN: "op://
 // A job that runs and a larger one that waits for the room it leaves, both of no project.
 const FULL_HOUSE = [1, 2].map((n) => ({ id: `gh-8${n}`, project: null, memMiB: 8192, cpuCenti: 200 }));
 const NIGHTLY = { on: { type: "cron", id: "sweep", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "sweep", task: "Sweep", worker: "mini1", maxCostUsd: "2.00", ...on(KEY) } };
+// Issue #1626: the same schedule, on days its health target is met, off or not known.
+const WATCHED = { ...NIGHTLY, run: { ...NIGHTLY.run, onlyWhenOff: { source: "web-health", target: "main-green" } } };
+const TARGETS = { "web-health": { project: "web", health: { intervalMinutes: 60, targets: [{ id: "main-green", measure: "ci-red-hours", repo: "github:acme/web", max: 24 }] } } };
 const BUSY = { id: "gh-91", project: null, memMiB: 8192, cpuCenti: 200 }, WAITS = { id: "gh-92", project: null, memMiB: 12_288, cpuCenti: 200 };
 const ROLES = (worker) => ({ default: { worker } });
 
@@ -40,8 +43,8 @@ const CASES = {
   "a plan model, everyone's dollars spent": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: {}, spent: FULL }, "runs"],
   "a plan model with no list of models": [{ triggers: L(on(PLAN)), plan: {} }, "refuses", "auth-route-unbounded"],
   "a plan model whose plan is used up": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { used: 100 } }, "holds", "subscription-quota"],
-  "a plan model whose plan must be signed in to": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { state: "reauth-required" } }, "refuses", "auth-reauth-required"],
-  "a plan model whose sign-in's renewal is uncertain": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { state: "refresh-uncertain" } }, "refuses", "auth-refresh-uncertain"],
+  "a plan model whose plan must be signed in to": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { state: "reauth-required" } }, "holds", "login-signed-out"],
+  "a plan model whose sign-in's renewal is uncertain": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { state: "refresh-uncertain" } }, "holds", "login-signed-out"],
   "a plan model over what the deployment keeps back": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { used: 90, reserve: 80 } }, "holds", "subscription-reserve"],
   "the same, on a rule that may use it": [{ triggers: L({ ...on(PLAN), models: [PLAN], quotaReserve: true }), plan: { used: 90, reserve: 80 } }, "runs"],
   "a plan with a credit below what a run may cost": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { creditMicros: 1_000_000 } }, "refuses", "auth-credit-cap-required"],
@@ -87,10 +90,14 @@ const CASES = {
   "two machines by their own queues, one full and one without the key, and everyone's dollars spent": [{ triggers: SERVED, named: true, caps: ["s:vault"], budgetEnv: SMALL, running: FULL_HOUSE, others: [{ name: "mini2", named: true, caps: ["s:vault"], budgetEnv: SMALL, keys: [] }, { name: "mini3", named: true }], spent: FULL }, { holds: ["host-budget"], refuses: ["provider-unconfigured"] }, ["machine"]],
   // Only the older machine could draw the plan, which holds no dollars: what the other would hold says nothing of it.
   "a pool whose plan is an older machine's, dollars spent, its size too large for the other": [{ triggers: pool([PLAN, KEY], { maxTurns: "none" }), plan: {}, older: 20, limits: [{ scope: "project:web", memory: "8g", cpus: "2" }], budgetEnv: SMALL, others: [{ name: "mini2", budgetEnv: { PI_HOST_MEMORY_BUDGET: "6g", PI_HOST_CPU_BUDGET: "8" } }], spent: FULL }, { holds: ["newer-release"], refuses: ["job-size-exceeds-host"] }, ["machine", "model"]],
-  "a plan to sign in to, on a full machine": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { state: "reauth-required" }, budgetEnv: SMALL, running: FULL_HOUSE }, "holds", "host-budget"],
+  "a plan to sign in to, on a full machine": [{ triggers: L({ ...on(PLAN), models: [PLAN] }), plan: { state: "reauth-required" }, budgetEnv: SMALL, running: FULL_HOUSE }, "holds", "login-signed-out"],
   // #1359: a schedule runs by the file of the machine it runs on, and the machines' files may differ.
   "a schedule off in one of two machines' files": [{ triggers: NIGHTLY, named: true, others: [{ name: "mini2", named: true, fileOff: true }], truths: [{}, { fileOff: true, others: [{ name: "mini2", named: true }] }] }, { runs: true, refuses: ["automation-off"] }, ["machine"]],
   "a schedule on in both": [{ triggers: NIGHTLY, named: true, others: [{ name: "mini2", named: true }] }, "runs"],
+  "a schedule whose health target is met": [{ triggers: WATCHED, named: true, watchSources: TARGETS, health: { "main-green": { red: false } }, spent: FULL }, "refuses", "health-target-met"],
+  "a schedule whose health target is off": [{ triggers: WATCHED, named: true, watchSources: TARGETS, health: { "main-green": { red: true, since: NOW - 30 * HOUR } } }, "runs"],
+  "a schedule whose health target nobody could read": [{ triggers: WATCHED, named: true, watchSources: TARGETS, health: { "main-green": { unknown: "forge-unreadable" } } }, "runs"],
+  "a schedule whose health target was never measured": [{ triggers: WATCHED, named: true, watchSources: TARGETS }, "runs"],
   // #1359: one that is off starts nothing, and takes no event from the rule under it.
   "an automation that is off": [{ triggers: { ...L(on(KEY)), name: "Fix api issues", off: true }, oldReceiver: true }, "refuses", "automation-off"],
   "an automation that is off, with no key and no dollars left either": [{ triggers: { ...L(on(KEY)), off: true }, keys: [], spent: FULL, oldReceiver: true }, "refuses", "automation-off"],

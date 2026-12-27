@@ -8,7 +8,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NO_CHANGE_WORD } from "../outcome-words.mjs";
 import { durText, plural } from "./common.mjs";
-import { NOT_KNOWN, facts, note, say, usd, wholeTime } from "./spend-parts.mjs";
+import { NOT_KNOWN, creditOf, facts, note, say, usd, wholeTime } from "./spend-parts.mjs";
 
 /** What an agent's token reads in place of numbers by repository. */
 export const NO_REPOSITORY = "An agent's token reads no repository";
@@ -57,7 +57,7 @@ export function outcomeNumbers(n, { short, onPulls = null }) {
     { key: null, title: "Merge share", value: decided === 0 ? (short ? NOT_KNOWN : "none decided") : pct(n.merged, decided), under: decided === 0 ? null : `${n.merged} of ${decided} decided${seen}` },
     { key: "first-pass", title: "First pass", n: n.firstPass, value: n.merged === 0 ? noneMerged(short) : passes === 0 ? NOT_KNOWN : pct(n.firstPass, passes), under: passes === 0 ? null : beside([`${n.firstPass} of ${passes} merged${seen}`, n.firstPassUnknown > 0 ? `${n.firstPassUnknown} not known` : null]) },
     { key: null, title: "Time to merge", value: timed === 0 ? (n.merged === 0 ? noneMerged(short) : NOT_KNOWN) : durText(n.timeToMergeMs), under: timed === 0 ? null : timed === 1 ? "of one" : `the middle one of ${timed}` },
-    { key: null, title: "Paid, each merged", value: paid === null ? noneMerged(short) : paid.text, under: paid === null ? null : paid.under ?? "every run on it", noCost: n.costUnknown > 0 },
+    { key: null, title: "Paid, each merged", value: paid === null ? noneMerged(short) : paid.text, under: paid === null ? null : beside([n.creditPerMergedMicros > 0 ? `and ${creditOf(n.creditPerMergedMicros)}` : null, paid.under]) ?? "every run on it", noCost: n.costUnknown > 0 },
     { key: null, title: "On plans, each merged", value: plans === null ? noneMerged(short) : plans.text, under: plans === null ? null : "at list price, not paid" },
     { key: "no-touch", title: "Merged with no touch", n: n.mergedNoTouch, value: n.merged === 0 ? noneMerged(short) : countText(n.mergedNoTouch, f.touch), under: n.merged === 0 ? null : beside([`${ofMerged}: no person in any of its runs`, n.touchUnknown > 0 ? `${n.touchUnknown} not known` : null]) },
     { key: "no-change", title: NO_CHANGE_WORD, n: n.noChange, value: countText(n.noChange, f.count), under: `of ${plural(n.completed, "completed run")}${seen}` },

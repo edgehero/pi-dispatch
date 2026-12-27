@@ -70,6 +70,7 @@ export function spendWords(spend) {
     used: known ? used : null, share: micros(spend?.shareMicros), paid: known ? `${spend.floor === true ? "at least " : ""}${usd2(used)}` : "not known", heldKnown: held !== null, taken: micros(spend?.usedMicros),
     held: used !== null && settled === null ? (part > 0 ? `At least ${usd2(part)} of it is only held for its runs that are going.` : "What of it is only held for its runs is not known.") : held === null ? (part > 0 ? `At least ${usd2(part)} more is held for its runs that are going.` : null) : held === 0 ? null : `${usd2(held)} more is held for its runs that are going.`,
     plans: micros(spend?.planListMicros) > 0 ? `Its runs on a plan are ${usd2(spend.planListMicros)} at list price, not paid.` : null,
+    credit: micros(spend?.creditMicros) > 0 ? `The credit a plan includes paid ${usd2(spend.creditMicros)} more, which is on no bill.` : null,
     why: held !== null ? null : spend?.heldUnread !== true ? "Not every machine said what its runs hold." : spend.heldReadInPart === true ? "The machines were read in part." : "The machines could not be read.",
   };
 }

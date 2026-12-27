@@ -278,6 +278,20 @@ test("issue #998: /api/run names a declared key's variable to an operator alone;
   for (const cookie of [c.op, c.viewer, c.agent]) assert.deepEqual(await seen(cookie), { source: "pi-login" });
 });
 
+test("issue #1311: /api/run names what a job was handed to an operator alone; a viewer and an agent read how many", async () => {
+  const held = { model: [{ provider: "anthropic", held: "relay" }], forge: "app", mcp: ["sentry"], secrets: ["PORTAL_TOKEN", "PORTAL_URL"], forwarded: ["NPM_CONFIG_REGISTRY"] };
+  const r = record("gh-held", { credentials: held, forgeTokenEnd: "revoked", relay: { mode: "count", providers: ["anthropic"], calls: 2, failed: 0, unread: 0, unpriced: 0, costMicros: 900, key: "sk-private" } });
+  const c = await runConsole(fakeFleet({ records: { [r.jobId]: r } }));
+  const seen = async (cookie) => { const res = await c.get(`/api/run?id=${r.jobId}`, cookie); assert.equal(res.status, 200, res.text); return res; };
+  assert.deepEqual((await seen(c.op)).json().run.credentials, held);
+  for (const cookie of [c.viewer, c.agent]) {
+    const res = await seen(cookie);
+    assert.deepEqual(res.json().run.credentials, { model: held.model, forge: "app", mcp: 1, secrets: 2, forwarded: 1 });
+    assert.equal(res.json().run.forgeTokenEnd, "revoked");
+    assert.doesNotMatch(res.text, /PORTAL|NPM_CONFIG|sentry|sk-private/);
+  }
+});
+
 test("/api/run gives agents only closed reasons and safe numeric transcript/progress metadata", async () => {
   const r = record("gh-agent-private", { reason: "private_decision", note: CANARY });
   const fleet = fakeFleet({ records: { [r.jobId]: r } });

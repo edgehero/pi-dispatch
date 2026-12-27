@@ -221,3 +221,15 @@ test("#1312 an automation's kind is what the triggers file says of its row, read
   const { names } = await readDeliveredByName({ triggersPath, url: "redis://127.0.0.1:1", env: {}, now: () => NOW, redisFn: () => { throw new Error("no store here"); } });
   assert.deepEqual(names.map(({ key, index, type }) => [key, index, type]), [["rule:0", 0, "label"], ["cron:docs-weekly", 1, "cron"]]);
 });
+
+test("#1606 what a merged one took of a plan's credit stands beside what was paid, on the page and in the body, and nowhere where none did", () => {
+  const report = outcomeReport(outcomeWorld(), { days: 7 }), of = () => outcomesView(report, { query: {}, role: "operator", names: OUTCOME_NAMES });
+  const body = () => outcomesApi(outcomesView(report, { query: {}, role: "viewer", names: KINDS, dashboard: true }), { nowMs: NOW });
+  const was = of(), paid = numbers(was)["Paid, each merged"];
+  assert.equal(JSON.stringify(body()).includes("redit"), false);
+  report.totals.creditPerMergedMicros = 420_000;
+  const now = of(), said = numbers(now)["Paid, each merged"];
+  assert.equal(said.value, paid.value, "it is in no paid number");
+  assert.match(said.under, /^and \$0\.42 of included credit/);
+  assert.equal(body().totals.costPerMerged.includedCreditMicros, 420_000);
+});

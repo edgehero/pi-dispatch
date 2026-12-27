@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 import { REVIEW_FINDINGS_MAX, REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, reviewCapOf, reviewOfEntry } from "./review-stage.mjs";
+import { neverBegan } from "./setup-reasons.mjs";
 
 export const FOLLOW_UP_MODES = Object.freeze(["off", "shadow", "on"]);
 /** What a follow-up may be about, in the order they are looked for: checks seldom run on a branch that does not merge. */
@@ -232,17 +233,18 @@ export function followUpsOf(record) {
  * One that a limit or a gate refused did no work, so it hands nothing back, and neither does an approval's deadline (`expiry`), which
  * is nobody's word.
  */
-const ASKED = new Set(["start", "answer", "comment", "drive"]);
+const ASKED = new Set(["start", "answer", "comment", "drive", "dispatcher"]);
+const worked = (r) => r.outcome !== "policy" && !neverBegan(r);
 function lastAskedAt(record, { reviews }) {
-	return Math.max(0, ...(record.runs ?? []).filter((r) => ASKED.has(r.cause) && r.outcome !== "policy" && (reviews || !Number.isSafeInteger(r.reviewOf))).map((r) => r.endedAt ?? 0));
+	return Math.max(0, ...(record.runs ?? []).filter((r) => ASKED.has(r.cause) && worked(r) && (reviews || !Number.isSafeInteger(r.reviewOf))).map((r) => r.endedAt ?? 0));
 }
 
 /**
  * When someone last started the task anew and that run ended: its label put on, or the roadmap's start. Not an answer, a comment or a
  * review: those go on with the work there is, so they give it no new rounds (issue #1568).
  */
-const STARTED = new Set(["start", "drive"]);
-const lastStartedAt = (record) => Math.max(0, ...(record.runs ?? []).filter((r) => STARTED.has(r.cause) && r.outcome !== "policy").map((r) => r.endedAt ?? 0));
+const STARTED = new Set(["start", "drive", "dispatcher"]);
+const lastStartedAt = (record) => Math.max(0, ...(record.runs ?? []).filter((r) => STARTED.has(r.cause) && worked(r)).map((r) => r.endedAt ?? 0));
 
 /**
  * Whether a follow-up sent counts as a round and as its failure's one job. One whose pickup found nothing left to do ended
@@ -264,7 +266,7 @@ export const taskRounds = (record, { except = null, shadow = false } = {}) => {
 	return (shadow ? [...f.sent, ...f.shadow] : f.sent).filter((s) => counts(s) && (except === null || s.jobId !== except) && (s.pr === record.pr?.number || s.at >= started));
 };
 export function followUpTries(record, over = {}) {
-	const reviews = (record.runs ?? []).filter((r) => Number.isSafeInteger(r.reviewOf) && r.reviewOf === record.pr?.number && r.outcome !== "policy").length;
+	const reviews = (record.runs ?? []).filter((r) => Number.isSafeInteger(r.reviewOf) && r.reviewOf === record.pr?.number && worked(r)).length;
 	return taskRounds(record, over).length + reviews;
 }
 

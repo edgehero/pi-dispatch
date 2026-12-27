@@ -188,7 +188,7 @@ function fold(records, { subscriptions = [], nowMs = NOW, piAiPin = "1.2.3", sin
 // ---- classification ----
 
 test("COST_CLASSES is the closed class set, and 'free' is not in it", () => {
-  assert.deepEqual(COST_CLASSES, ["metered", "plan", "zero-rated", "estimated", "seeded", "unknown", "subscription"]);
+  assert.deepEqual(COST_CLASSES, ["metered", "plan", "zero-rated", "estimated", "seeded", "unknown", "subscription", "plan-credit"]);
   assert.ok(!COST_CLASSES.includes("free"), "'free' is a claim the fold cannot make");
 });
 

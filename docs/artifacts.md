@@ -75,7 +75,8 @@ chart can be hovered, a table sorted and a tab switched. They are sealed twice: 
 connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`, so even its address opened by itself
 runs that way. Such a page reads no cookie or storage of the console's, calls nothing of the console's in your name, and
 loads, fetches, posts, opens or navigates to nothing by address. Browsers leave a few channels outside every policy
-(WebRTC, DNS prefetch), so a page could tell a server it was opened; it holds nothing of the console's to send.
+(WebRTC, DNS prefetch), so a page could tell a server it was opened; it holds nothing of the console's to send. A page that a person adopted
+as [a project's custom view](project-views.md#a-page-of-your-own) does hold that project's numbers, the ones an agent may read, so those could go the same way.
 Scripts and styles must be inline, and images `data:` URLs: a page that loads anything by address shows without it.
 `PI_ARTIFACTS_SCRIPTS=1` alone stops the console at start, since a page shown as text has no scripts to run.
 
@@ -94,9 +95,17 @@ these shapes:
 
 Anything else is dropped, never acted on, and the strip counts it for as long as the page is open. A preview a page
 asked for names the page as its first line, in the attention colour; it is the action's own preview, with its own
-checks, its five-minute ticket and its role rules, and a person confirms it (Confirm is ready a second after it opens,
-and only once the pointer is off the bar, since the bar pushes the page down under a pointer that was clicking in it;
-one ask is open at a time). A page cannot load another kept file into its own frame: the console refuses a frame load
+checks, its five-minute ticket and its role rules, and a person confirms it; one ask is open at a time.
+
+**A page and a Confirm are never on the screen together.** A browser lets a page scroll the console around it and tells
+the console nothing of the pointer above it, so a page could try to bring Confirm under a press it asked for. While any
+preview is open, every page an agent drew is put away; it comes back, as it was, when the preview closes. Confirm is ready
+a second after the preview arrives, and each press or key before that begins the second again. A press counts once the
+pointer moved; a finger, a pen or a tool that presses for you presses Confirm twice, and Tab and Enter always work. This holds for every preview on a screen where such a page stood. What a
+page says while it is put away is dropped, and a custom view's `open` and `action` count only after a press in that page. The preview of Adopt has to show you the page: there the
+first Confirm puts the page away, and the next one adopts it.
+
+ A page cannot load another kept file into its own frame: the console refuses a frame load
 the page started itself. The audit row of a confirmed change says which page asked (`asked`). A viewer, or an
 operator on a read-only console, sees what the page asked for and that nothing was sent. The page never hears back.
 

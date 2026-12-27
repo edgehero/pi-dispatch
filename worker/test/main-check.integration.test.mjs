@@ -6,6 +6,7 @@ import { MAIN_ASKS, MAIN_ROUNDS_MAX, mergesGo, suspectsOf } from "../src/main-ch
 import { tallyChecks } from "../src/merge-gate-reads.mjs";
 import { QUESTION_CHOICES_MAX, QUESTION_CHOICES_MIN } from "../src/question-contract.mjs";
 import { mainHeldKey, mainLockKey, mainStateKey, makeMainStore } from "../src/main-check-store.mjs";
+import { DIED, runOfTries } from "./helpers/run-tries.mjs";
 import { parseTriggersDocument } from "../src/triggers.mjs";
 
 // Issue #1581: the worker's look at main against a real Valkey, with a forge, a queue and New task of the test's own.
@@ -21,7 +22,7 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 	const redis = makeRedisClient(url, {});
 	const id = `t-${Math.random().toString(36).slice(2, 12)}`;
 	t.after(async () => { await redis.del(mainStateKey(id), mainHeldKey(id), mainLockKey(id)); redis.disconnect(); });
-	const w = { at: 1_000_000, tip: sha(1), files: ["src/a.js"], merged: [], open: [], jobs: new Map(), added: [], woken: [], comments: [], tasks: new Map(), asks: [], opened: [], again: [], statuses: [], pr: null, take: null, end: null, checks: { state: "none", names: [], failing: [] }, unread: false, logs: [], refuseStatus: false };
+	const w = { at: 1_000_000, tip: sha(1), files: ["src/a.js"], merged: [], open: [], jobs: new Map(), added: [], woken: [], comments: [], tasks: new Map(), asks: [], told: [], opened: [], again: [], statuses: [], pr: null, take: null, end: null, checks: { state: "none", names: [], failing: [] }, unread: false, logs: [], refuseStatus: false };
 	w.file = { triggers: [entryOf(id, main), FIXER] };
 	const entriesNow = () => parseTriggersDocument(JSON.stringify({ version: 25, ...w.file }), "t").triggers;
 	const store = makeMainStore({ redis });
@@ -44,6 +45,7 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 		fixes: { open: async (state, entry) => (w.not ? { not: w.not } : (w.opened.push([state.tested.failed, entry.run.main.fix]), { ask: `ask-${w.opened.length}` })), read: async () => (w.opening ? null : w.refusedAsk ?? { number: 77, jobId: "job-77" }), closedAt: async () => w.closedAt ?? null, again: async (_s, _e, more) => { w.again.push(more.round); if (more.fault > 0) (w.faults ??= []).push(more.fault); if (w.later) return { later: true }; w.jobs.set(`again-${more.round}`, "live"); return { jobId: `again-${more.round}` }; }, lastEnd: async () => (typeof w.end === "string" ? { word: w.end, reason: w.reason ?? null } : w.end ?? { word: "none" }), atWork: async () => w.atWork === true, asked: async () => w.asked ?? "stands" },
 		askPerson: async (state, _entry, why) => { if (w.refuseAsk) return false; w.asks.push({ why, ...mainAsk(state, why) }); return true; },
 		takeOut: async ({ merge }) => w.takeOut ?? { branch: `pi/take-out-${merge.number}`, pullRequest: 90 },
+		onTakenOut: (...said) => { w.told.push(said); throw new Error("a script"); },
 	});
 	w.jobs.set("job-77", "live");
 	w.checks0 = make();
@@ -214,6 +216,7 @@ test("three rounds and then one question; each round opens the task again and qu
 	w.takeOut = { refused: "changed-since" };
 	assert.equal(await w.answered({ id: w.id, choice: "take-2" }), true);
 	assert.match(w.comments.at(-1)[1], /could not take #2 out by itself/);
+	assert.deepEqual(w.told, [[w.id, 90]], "a phone hears of the pull request that waits, not of one that never came (issue #1326)");
 	assert.equal(await w.answered({ id: "gone", choice: "let-go" }), true, "nothing to let go, and nothing to run");
 	assert.equal(await w.answered({ id: "gone", choice: "one-more" }), false);
 });
@@ -649,9 +652,12 @@ test("a run that ends long after it started has the same time for its record", {
 	assert.deepEqual([whys(w), w.again], [[], [2]]);
 });
 
-test("a fault is no try: the same round goes in line an hour later, and the third time a person is asked", { skip }, async (t) => {
+for (const reason of ["job-image-missing", "login-sign-in-expired", "plan-credit-closed"]) test(`a fault is no try: the same round goes in line an hour later, and the third time a person is asked (${reason})`, { skip }, async (t) => {
 	const w = await broken(t);
-	Object.assign(w, { end: "fault", reason: "job-image-missing" });
+	// The word is the one the task's own record gives for a run that never began.
+	const run = { runId: "r", endedAt: 20, outcome: reason === "job-image-missing" ? "policy" : "failed", reason, ran: false, final: true };
+	const { word } = await makeMainFixes({ entriesNow: () => [], projects: () => [], runsOf: async () => [run] }).lastEnd({ id: "m", kind: "github", repo: "acme/web", fix: { number: 77 } }, 10);
+	Object.assign(w, { end: word, reason });
 	w.jobs.set("job-77", "ended");
 	await w.tick(30);
 	assert.deepEqual([whys(w), w.again], [[], []]);
@@ -854,6 +860,11 @@ test("how the fix's last run ended, from the task's own record", async () => {
 	assert.equal(await at(run({ outcome: "failed", reason: "max-minutes", ran: false })), "ended", "it ran, and used its round");
 	assert.equal(await at(run({ outcome: "policy", reason: "over-budget", ran: false })), "fault");
 	assert.equal(await at(run({ outcome: "policy", reason: "job-image-missing", ran: false })), "fault");
+	for (const reason of ["login-sign-in-expired", "plan-credit-closed"]) {
+		assert.equal(await at(runOfTries([{ outcome: "failed", reason, budgetReserved: false }], { at: 20 })), "fault", `${reason}: it waited for its login until the time was up, and never began`);
+		assert.equal(await at(runOfTries([DIED, { outcome: "failed", reason, budgetReserved: false }], { at: 20 })), "ended", `${reason}, after a try of it ran`);
+	}
+	assert.equal(await at(runOfTries([DIED, { outcome: "policy", reason: "over-budget", budgetReserved: true }], { at: 20 })), "ended", "a limit refused its second try");
 	assert.equal(await at(run({ outcome: "policy", reason: "item-closed", ran: false })), "closed");
 	assert.equal(await at(run({ outcome: "policy", reason: "operator-cancel" })), "cancelled");
 	assert.equal(await at(run({ outcome: "failed", final: false })), "open");

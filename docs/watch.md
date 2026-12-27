@@ -213,6 +213,9 @@ let a rule cover some targets only, name them: `"match": {"labels": {"target": [
 updates its issue once a cooldown, and one that goes off again soon after its issue closed waits for the cooldown before the
 issue opens again. `"mode": "investigate"` works too, and starts a paid job as any watch rule does.
 
+A schedule can wait for a target too: with `run.onlyWhenOff` it runs only while the target is off
+([how](triggers.md#only-while-a-health-target-is-off)).
+
 ### When a target cannot be measured
 
 A target is met, off or **unknown**. Unknown is never counted as met, and it keeps the issue open: `closeAfter` closes an issue

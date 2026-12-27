@@ -55,7 +55,7 @@ export const WORK_RUNS_KEPT = 50;
 export const WORK_ATTEMPTS_KEPT = 20;
 export const WORK_RECORD_MAX_BYTES = 32 * 1024;
 /** Why a run on the item started. `follow-up` is a job the worker sent back to its own red pull request (follow-up-start.mjs). */
-export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back"]);
+export const WORK_CAUSES = Object.freeze(["start", "answer", "expiry", "comment", "follow-up", "review", "drive", "council", "sent-back", "dispatcher"]);
 /**
  * The internal purposes that run on no one's work: a run of one is never listed on an item. A council (issue #1240) among
  * them: it votes on a request of the item's and changes nothing there, and as the item's newest run it would read as the one
@@ -69,6 +69,21 @@ export const WORK_UNFOLLOWED_PURPOSES = Object.freeze(["zero-touch-grouping", "m
  * so one item must not split into two records. The repository is cut nowhere: a path that does not fit is no item.
  */
 export const WORK_FORGE_ITEM_RE = /^(github|gitlab|forgejo|azure):[^#!\s\p{Cc}\p{Cf}]{1,250}[#!][1-9][0-9]{0,9}$/u;
+
+/**
+ * The item a run record ran on, as the work record and the roadmap spell it (`github:acme/web#12`, lower case), or null:
+ * a forge job's `target` (`acme/web#12`) under its `kind`, or a target that is already an item (a council's). A cron
+ * run on a repository, a watch's, a folder's and a merge review's (whose record names no forge) are on no item here.
+ */
+export function runItemOf(record) {
+	if (typeof record?.target !== "string") return null;
+	const whole = record.target.toLowerCase();
+	if (WORK_FORGE_ITEM_RE.test(whole)) return whole;
+	if (!isForgeKind(record.kind)) return null;
+	const item = `${record.kind}:${record.target}`.toLowerCase();
+	return WORK_FORGE_ITEM_RE.test(item) ? item : null;
+}
+
 /**
  * Any task's reference: a forge's item, or one pi-dispatch keeps itself, `local:<project>#<number>` (issue #1358, local-item.mjs). What asks
  * a forge, a look, a due set, a follow-up, a pull request, takes `WORK_FORGE_ITEM_RE`: nothing on a forge is behind the other.
@@ -95,6 +110,12 @@ export const workAliasKey = (pullRequest, prefix = WORK_PREFIX) => `${prefix}pr:
  * that does, an operator's page, asks for it by name. Who opened the item stands in it too (`workLoginOf`).
  */
 export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`;
+/**
+ * The labels an item has on its forge as the last look read them (issue #1572), a JSON list as `workLabelsOf` spells them, kept as long as
+ * its title. A repository's own words, so like a title they are in neither the record nor the lane facts: the week's record
+ * (`week-record.mjs`) judges them by the project's rules and keeps the kind alone, and no page draws them.
+ */
+export const workLabelsKey = (item, prefix = WORK_PREFIX) => `${prefix}lb:${item}`;
 /**
  * What the reviews of an item found (issue #1310): `{ v: 1, reviews: [{ runId, head, pr, at, findings }] }`, the newest
  * `WORK_FINDINGS_REVIEWS_KEPT`, each finding a key and one line as review-stage.mjs keeps them. The agent's own words, so like a
@@ -170,6 +191,16 @@ export function workTitleOf(raw, redact = makeRedactor()) {
  * a line break no title holds. A name of any other shape, as Azure DevOps' mail addresses, is kept nowhere.
  */
 const WORK_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?:\[bot\])?$/;
+/** The most labels kept of one item, and the longest: GitLab allows 255 characters, and no rule can name a longer one. */
+export const WORK_LABELS_MAX = 50;
+export const WORK_LABEL_MAX = 255;
+/** A label as two spellings of it compare: every forge here takes `Bug` and `bug` for one label. */
+export const workLabelOf = (raw) => (typeof raw === "string" && raw.length <= WORK_LABEL_MAX ? raw.normalize("NFC").trim().toLowerCase() : "");
+/** A forge's labels (`[{ name }]` or `["name"]`) as they are kept, or null for no list. */
+export function workLabelsOf(raw) {
+	if (!Array.isArray(raw)) return null;
+	return [...new Set(raw.map((l) => workLabelOf(typeof l === "string" ? l : l?.name)).filter((l) => l !== ""))].slice(0, WORK_LABELS_MAX);
+}
 export const workLoginOf = (raw) => (typeof raw === "string" && WORK_LOGIN_RE.test(raw) ? raw : null);
 
 /** A title key's value as its two parts, each judged again: anything with the Valkey's URL can write these keys. */
@@ -217,6 +248,7 @@ export function causeOf(data) {
 	// A merge review refused before it resolves is recorded from its raw reference, `kind: "merge-review"`, with no purpose.
 	if (data.purpose === "merge-review" || data.kind === "merge-review") return "review";
 	if (data.startedBy === "roadmap-drive") return "drive";
+	if (data.startedBy === "dispatcher") return "dispatcher";
 	if (data.followUp !== undefined) return "follow-up";
 	if (data.trigger?.matched?.type === "comment") return "comment";
 	return "start";
@@ -242,15 +274,28 @@ export const WORK_REVIEW_ACTION = "review_submitted";
 
 /**
  * What one run record cost, in micro-dollars: what it settled against the dollar windows, else what its meter counted (a
- * deployment that sets no dollar window settles nothing), else null. The one rule for a run's spend on an item: the work
+ * deployment that sets no dollar window settles nothing), else null. A run the credit of a plan paid for (issue #1606) was billed nothing. The one rule for a run's spend on an item: the work
  * record's (`workRunOf`) and the portfolio snapshot's measured item cost (issue #1318) read it here, so the two agree.
  */
 export function runBilledMicros(record) {
+	if (record?.planCredit) return 0;
 	return record?.dollars?.settledMicros ?? meteredMicros(record?.tokens?.cost);
 }
 
+/** What the credit that comes with a plan paid for a run (issue #1606), in micro-dollars, 0 for any other: beside what was billed, never in it. */
+export function runCreditMicros(record) {
+	const micros = record?.planCredit?.settledMicros;
+	return Number.isSafeInteger(micros) && micros > 0 ? micros : 0;
+}
+
 /**
- * What a run record adds to its item, or null when it is on no item: `{ item, pullRequest, run, attempt, micros, final }`.
+ * Whether a container of the attempt `record` tells of ran (issue #1357): some reasons are said before a start and by the runner alike. It left an
+ * exit, or it failed and kept its place in the budget, which one that never started gives back: a time limit or a lost machine leaves no exit.
+ */
+const containerRan = (record) => record.reason !== "container-never-started" && (Number.isSafeInteger(record.exitCode) || (record.outcome === "failed" && record.budgetReserved === true));
+
+/**
+ * What a run record adds to its item, or null when it is on no item: `{ item, pullRequest, run, attempt, micros, creditMicros?, final }`.
  * `runId` is the run's, `runIdOf(job)`, so a recovery's `.rN` record lands on the run it continues.
  * `final` is the caller's (`isFinalOutcome`): an attempt the queue retries or a recovery continues is not, and adds its
  * spend without ending the run. A merge review is a local job; its item is the reviewed run's own, so its cost counts
@@ -287,6 +332,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 		pullRequest: data.target?.type === "pull_request" && data.purpose !== "merge-review" ? item : null,
 		attempt: attemptKeyOf(record, runId),
 		micros: Number.isSafeInteger(micros) && micros >= 0 ? micros : 0,
+		...(runCreditMicros(record) > 0 ? { creditMicros: runCreditMicros(record) } : {}),
 		final: final === true,
 		run: {
 			runId,
@@ -294,8 +340,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			triggerIndex: Number.isSafeInteger(record.triggerIndex) && record.triggerIndex >= 0 ? record.triggerIndex : null,
 			outcome: OUTCOMES.has(record.outcome) ? record.outcome : null,
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
-			// Whether its container ran to an exit (issue #1357): some reasons are said before a start and by the runner alike.
-			ran: Number.isSafeInteger(record.exitCode),
+			ran: containerRan(record),
 			cause: record.startedBy === "council" ? "council" : causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
@@ -328,7 +373,7 @@ export function emptyWorkRecord(item, at) {
  * `current` with one run record's facts merged in, or `current` itself when they add nothing (the same attempt of a run
  * already counted and already final). Pure, so the compare-and-set loop can run it again on a newer read.
  */
-export function mergeWorkRun(current, { run, attempt, micros, final }, at) {
+export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, final }, at) {
 	const runs = current.runs.map((r) => ({ ...r, attempts: [...r.attempts] }));
 	let entry = runs.find((r) => r.runId === run.runId);
 	if (entry === undefined) {
@@ -337,20 +382,30 @@ export function mergeWorkRun(current, { run, attempt, micros, final }, at) {
 	}
 	const counted = entry.attempts.includes(attempt);
 	if (counted && (entry.final || !final)) return current;
-	if (!counted && entry.attempts.length < WORK_ATTEMPTS_KEPT) {
+	const adds = !counted && entry.attempts.length < WORK_ATTEMPTS_KEPT;
+	if (adds) {
 		entry.attempts.push(attempt);
 		entry.settledMicros += micros;
+		if (creditMicros > 0) entry.creditMicros = (entry.creditMicros ?? 0) + creditMicros;
 	}
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
 	// run is never reopened by an attempt's record written after it (a lost lock's late copy), but a later attempt that is final too
 	// is how it stands now: the job went again after a fault (issue #1580), or a person retried it.
-	if (!entry.final || (final && !counted && run.endedAt > entry.endedAt)) Object.assign(entry, { outcome: run.outcome, reason: run.reason, ran: run.ran, endedAt: run.endedAt, final });
+	if (!entry.final || (final && !counted && run.endedAt > entry.endedAt)) {
+		// Issue #1605: `ran` is the run's, so it stays once an attempt ran: one that then waited for its login or its credit until its time was up did
+		// work and cost money. That the attempt it ended with started none is said beside it, for what is told by that attempt alone.
+		delete entry.endedUnstarted;
+		Object.assign(entry, { outcome: run.outcome, reason: run.reason, endedAt: run.endedAt, final, ran: entry.ran === true || run.ran, ...(entry.ran === true && !run.ran ? { endedUnstarted: true } : {}) });
+	} else if (run.ran) entry.ran = true;
 	runs.sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = current.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
 	const spentMicros = runs.reduce((sum, r) => sum + r.settledMicros, spentEarlierMicros);
-	return { ...current, runs, spentEarlierMicros, spentMicros, updatedAt: at };
+	return { ...current, runs, spentEarlierMicros, spentMicros, ...creditSum(current, adds ? creditMicros : 0), updatedAt: at };
 }
+
+/** The item's `creditMicros` with `more` added: every run it ever had, the ones past the newest 50 too, and no field where no credit paid. */
+const creditSum = (record, more) => (more > 0 ? { creditMicros: (record.creditMicros ?? 0) + more } : {});
 
 /**
  * A stored record, checked: null when it is not one this release can read. A newer version reads as `{ newer: true }`
@@ -622,7 +677,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
 				if (answer === "ok" || answer === "unchanged") {
-					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix));
+					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix), workLabelsKey(pullRequest, prefix));
 					await redis.zrem(workDueKey(kind, prefix), workDueMember(pullRequest, got.project));
 					await redis.zrem(workOpenKey(isProjectId(got.project) ? got.project : null, prefix), pullRequest);
 				}
@@ -701,6 +756,33 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
 			try {
 				return Number(await redis.pexpire(workTitleKey(item, prefix), WORK_KEPT_MS)) === 1 ? "ok" : "none";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/**
+		 * The labels a look read on `item` (issue #1572): "ok", or `{ error }`. `null`, for a look that read none (a 304 carries no
+		 * label, and a forge may say none), keeps the ones it has as long as the record: "ok", or "none" where there are none kept.
+		 */
+		async noteLabels(item, labels) {
+			if (typeof item !== "string" || !WORK_ITEM_RE.test(item)) return { error: "item-invalid" };
+			const key = workLabelsKey(item, prefix);
+			try {
+				if (labels === null) return Number(await redis.pexpire(key, WORK_KEPT_MS)) === 1 ? "ok" : "none";
+				await redis.set(key, JSON.stringify(workLabelsOf(labels) ?? []), "PX", WORK_KEPT_MS);
+				return "ok";
+			} catch (error) {
+				return { error: error?.code ?? "valkey" };
+			}
+		},
+		/** The labels of `items`, `{ labels: { [item]: [..] } }` with an item nobody read them of left out, or `{ error }`. */
+		async labelsOf(items) {
+			const asked = [...new Set(Array.isArray(items) ? items : [])].filter((item) => typeof item === "string" && WORK_ITEM_RE.test(item)).slice(0, WORK_TITLES_READ);
+			if (asked.length === 0) return { labels: {} };
+			try {
+				const got = await redis.mget(...asked.map((item) => workLabelsKey(item, prefix)));
+				const read = (raw) => { try { return workLabelsOf(JSON.parse(raw)); } catch { return null; } };
+				return { labels: Object.fromEntries(asked.map((item, i) => [item, typeof got?.[i] === "string" ? read(got[i]) : null]).filter(([, labels]) => labels !== null)) };
 			} catch (error) {
 				return { error: error?.code ?? "valkey" };
 			}
@@ -930,10 +1012,15 @@ export function workFactsOf(record) {
 		gate: record.gate ? { outcome: record.gate.outcome ?? null, reason: record.gate.reason ?? null, mode: record.gate.mode ?? null, at: record.gate.at ?? null } : null,
 		itemState: record.itemState ?? null,
 		closedAt: record.closedAt ?? null,
+		// Issue #1572: how an issue closed, where its forge says: `completed`, `not-planned`, or `closed` for one that keeps no reason.
+		...(["completed", "not-planned", "closed"].includes(record.closedAs) && record.itemState === "closed" ? { closedAs: record.closedAs } : {}),
+		...(Number.isSafeInteger(record.firstMergedAt) ? { firstMergedAt: record.firstMergedAt } : {}),
+		...(record.unreadable === true ? { unreadable: true } : {}),
+		...(record.itemUnread === true ? { itemUnread: true } : {}),
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: last?.endedAt || null,
-		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
+		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: last.endedUnstarted === true ? false : typeof last.ran === "boolean" ? last.ran : null },
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
 		// since issue #1357 for what and which round of how many, which the board says; how many went, what one task may cost, and
 		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
@@ -941,6 +1028,8 @@ export function workFactsOf(record) {
 		verdict: Array.isArray(record.verdicts) && record.verdicts.length > 0 ? verdictFacts(record.verdicts.at(-1)) : null,
 		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...(typeof record.followUps.state.machine === "string" && { machine: record.followUps.state.machine }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }), ...endFacts(record) } : null,
 		spentMicros: record.spentMicros ?? 0,
+		// Issue #1606: what the credit that comes with a plan paid beside it.
+		...(Number.isSafeInteger(record.creditMicros) && record.creditMicros > 0 && { creditMicros: record.creditMicros }),
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,
 	};
@@ -975,7 +1064,7 @@ export function foldWorkRuns(target, source, at) {
 	const runs = [...target.runs, ...added].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = target.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
-	return { ...target, runs, spentEarlierMicros, spentMicros: runs.reduce((sum, r) => sum + r.settledMicros, spentEarlierMicros), updatedAt: at };
+	return { ...target, runs, spentEarlierMicros, spentMicros: runs.reduce((sum, r) => sum + r.settledMicros, spentEarlierMicros), ...creditSum(target, added.reduce((sum, r) => sum + (r.creditMicros ?? 0), 0)), updatedAt: at };
 }
 
 /** The `gen` of a stored value this release cannot read as a record, so the compare-and-set can still replace it. */

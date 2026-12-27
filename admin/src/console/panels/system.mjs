@@ -442,7 +442,7 @@ function waitMore(row, view, operator, s) {
   const lever = act ? rowLever(row, view) : null;
   const leverLink = (l) => (lever?.action === "start-now" && l.page === "run" && row.bucket !== "run") || (lever?.action === "cooldown-clear" && l.page === "models" && l.anchor === "p-wm2-cool");
   const drop = (l) => act && ((l.page === "run" && row.bucket === "run") || ((l.page === "trigger" || l.page === "trigger-edit") && ((row.bucket === "check" && lever === null) || row.schedulerNext === true)) || (l.page === "host" && heldSlot(row, orphansByHost(s))) || leverLink(l));
-  return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer", view.now), href: (name, query) => hrefTo(view, name, query), operator, drop });
+  return waitMoreHtml(row, { ctx: waitContextOf(s, operator ? "operator" : "viewer", view.now, view.data?.loginText), href: (name, query) => hrefTo(view, name, query), operator, drop });
 }
 
 /**
@@ -635,7 +635,7 @@ export const systemLine = systemPanel(SYSTEM_WORDS.line, (s, view) => {
   const orphans = orphansByHost(s);
   const floor = floorText(w);
   const cut = floor !== null;
-  const ctx = waitContextOf(s, operator ? "operator" : "viewer", view.now);
+  const ctx = waitContextOf(s, operator ? "operator" : "viewer", view.now, view.data?.loginText);
   let unknownProject = false;
   const groups = WAIT_BUCKETS.map((b) => [b, w.rows.filter((r) => waitBucketOf(r) === b)]).filter(([, rows]) => rows.length > 0).map(([b, rows]) => {
     let freeSlot = false;

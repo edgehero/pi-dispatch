@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { readTriggers, readTriggersWithInstructions, readTriggersWithStalls, triggerDetailOf, readTriggerEditor, readTriggerSkew, configLocationsOf } from "../src/read-model.mjs";
+import { readTriggers, readTriggersWithInstructions, readTriggersWithStalls, triggerDetailOf, readModelsEnv, readTriggerEditor, readTriggerSkew, configLocationsOf } from "../src/read-model.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { githubTriggerTransports } from "@edgehero/pi-dispatch/config";
@@ -351,6 +351,9 @@ test("the trigger field inventory is the loader's normalized run contract, inclu
   const flags = source.slice(source.indexOf("function validateKnowledgeFlags(")).match(/for \(const key of \[([^\]]+)\]\)/);
   assert.ok(flags, "the knowledge switches must be found");
   for (const match of flags[1].matchAll(/"([A-Za-z]\w*)"/g)) keys.add(match[1]);
+  // Issue #1626: the condition a schedule runs on, set beside the literal because only a schedule has it.
+  assert.match(source, /const onlyWhenOff = validateOnlyWhenOff\(/, "the condition's validator must be found");
+  keys.add("onlyWhenOff");
   // Issue #1610: the loader checks a trigger's own size and hands it on to nobody, since only the live file says it.
   for (const key of ["memory", "cpus"]) assert.ok(!keys.has(key), `${key} is never carried`);
   for (const key of ["memory", "cpus"]) keys.add(key);
@@ -368,4 +371,18 @@ test("issue #1008: a run on a subscription alone counts as billed $0 on the trig
   assert.equal(got.count24h, 2);
   assert.equal(got.cost24hMicros, 250_000, "the billed run alone");
   assert.equal(got.costIncomplete, false);
+});
+
+test("what the .env says of the models is null where it could not be read whole, and never the worker's default (issue #1606)", () => {
+  const dir = tempDir("pd-models-env-"), file = join(dir, ".env"), models = (env = {}) => readModelsEnv({ env, deploymentDir: dir, platform: "linux" });
+  assert.deepEqual(models({ PI_MODEL: "gpt-5" }), { PI_MODEL: "gpt-5" }, "no file at all is a deployment that says it in its environment");
+  writeFileSync(file, "PI_PROVIDER=openai\nPI_MODEL=gpt-5\nWEBHOOK_SECRET=PRIVATE\n", { mode: 0o600 });
+  assert.deepEqual(models(), { PI_PROVIDER: "openai", PI_MODEL: "gpt-5" }, "and no other key of it is taken");
+  // A line the service's loader reads in another way, a file others may write, and one that is no file.
+  writeFileSync(file, "PI_PROVIDER=openai\nPI_MODEL=$(cat model)\n");
+  assert.equal(models(), null);
+  writeFileSync(file, "PI_PROVIDER=openai\nPI_MODEL=gpt-5\n");
+  chmodSync(file, 0o666);
+  assert.equal(models(), null);
+  assert.equal(readModelsEnv({ env: {}, deploymentDir: dir, platform: "linux", fs: { realpathSync: () => { throw Object.assign(new Error("no"), { code: "EACCES" }); } } }), null);
 });

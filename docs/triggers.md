@@ -113,7 +113,7 @@ A trigger's page has three editors, and no key has two:
   `secretBundle`, `resume`, `awaitInput`, `pauseHours`, `waitFor`, `replicas`, `instructions`, `task`, `folder`, `repository`, `command`,
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `proposeViews`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
-  `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge` and `proposeNotes` in one more, its value as JSON (empty removes the key). Its
+  `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge`, `proposeNotes` and `onlyWhenOff` in one more, its value as JSON (empty removes the key). Its
   own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
@@ -298,6 +298,30 @@ repository like any forge job, does the task, and opens one pull or merge reques
   `{ "event": "schedule", "repository": { "full_name": "acme/web" }, "schedule": { "id": "docs", "pattern": "0 3 * * *" } }`.
 - **Version.** A file holding one needs version 17, which the writers stamp for you.
 
+## Only while a health target is off
+
+A schedule can look for trouble every morning, and most mornings there is none. `run.onlyWhenOff` names one of the file's own
+[health targets](watch.md#health-targets), and the schedule then only runs while that target is off:
+
+```json
+{
+  "on": {"type": "cron", "id": "ci-triage", "pattern": "0 7 * * *"},
+  "run": {"kind": "github", "repository": "acme/web", "flow": "ci-triage", "task": "Sort the failures.",
+          "onlyWhenOff": {"source": "web-health", "target": "main-green"}}
+}
+```
+
+- **Met: the run ends before it starts.** No container, no model call, nothing spent. Its record says `health-target-met`.
+- **Off: it runs**, as every schedule does.
+- **Not known: it runs too.** A forge that did not answer, a target nothing measured yet or not lately, or a Valkey that cannot
+  be read never hides a problem.
+
+The worker looks when the run is picked up, at the target's state and the triggers file as they are then. A run a person starts
+with **Run now** always runs. So does one a roadmap asks for.
+
+It is for cron triggers only, in a folder or on a repository. The source and the target have to be in the same file, and a
+health target that a schedule names cannot be deleted before the schedule lets go of it.
+
 ## After a merge
 
 An `after_merge` automation tests the default branch (here called main) after each merge that changes a file you name (issue #1581). While
@@ -337,7 +361,7 @@ Checks that were skipped, cancelled or wait for you say nothing. While they fail
 1. pi-dispatch opens one task that says what does not work and what was merged since it last worked. It goes first in line. This is that automation's normal
    run, with its own cost cap and its own grant, so the repository must be in a [project](projects.md), as for any [new task](work.md).
 2. If main still fails with the fix in it, or the run ended without a pull request, the same task gets another round. A new failure meanwhile is added to the same task: there is never a second one.
-   A round that a [fault](reasons.md) stopped, such as a lost network, is not used up: it goes in line again after an hour, and the third time you are asked.
+   A round that a [fault](reasons.md) stopped, such as a lost network, or that never began because its login was not signed in to in time or the credit of its plan stayed closed, is not used up: it goes in line again after an hour, and the third time you are asked.
 3. After 3 rounds you get one question on that task: take one of the merges out, test main again, try once more, or let merges go on. *Test it again* is there where at most one merge can be taken out. You also get it when somebody stopped the run or closed its pull request, when no run could start, and when the fix is merged but its test gave no answer. **Nothing is taken out by itself.** If you choose a
    merge, the worker opens a pull request that puts its files back, and you merge it. If those files changed again since, or it cannot be sure that one commit holds the whole change (as after a rebase of several commits), it says that you have to undo it by hand, and asks again without that choice.
    If you close the task yourself, or take the question back, pi-dispatch opens and asks nothing more until main works again. A merge or a pushed commit that closes the task is no answer from you: if main still fails with it, you are asked. Merges still wait until then; set `run.main.hold` to `false` to let them go on.
@@ -749,13 +773,14 @@ version 21. `"off": true` on an entry
 starting the trigger holds its jobs instead; `"off": false` and `name` need none. A trigger's own `"starter"` tag, which a starter's Confirm
 writes, needs no version: every loader ignores a trigger's keys other than `on` and `run`, so the tag changes nothing it runs.
 `run.repositoryLock` needs version 23, and `run.followUp.maxTries` at 4 or 5 ([rounds](follow-ups.md#what-counts-as-a-round)) or `run.requires` ([which machine runs it](#which-machine-runs-it)) version 24, as do `run.memory` and `run.cpus`
-([its own job size](#its-own-job-size)), `run.proposeViews`, `run.egress`, `run.healthRepair` and a watch source with `health`
+([its own job size](#its-own-job-size)), `run.proposeViews`, `run.egress`, `run.healthRepair` and a watch source with `health` `run.logins`,
 ([health targets](watch.md#health-targets)),
 a lock written as an object ([while a question waits](locks.md#while-a-question-waits)) and the gate `protected-change`
 ([changes to protected files](merge-grant.md#changes-to-protected-files)).
 `knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
 `run.followUp` without `run.resume` ([a new run](follow-ups.md#without-a-session)), an [`after_merge`](#after-a-merge) automation, `mergeFloor`, and `classes`, `together` or a mode for each class on a
 [merge grant](merge-grant.md) need version 25.
+`run.onlyWhenOff` ([only while a health target is off](#only-while-a-health-target-is-off)) needs version 26.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -878,6 +903,10 @@ how much room each job gets.
   1 to 32 names ([allow and block a host](egress.md#allow-and-block-a-host)). It makes the file `"version": 24`. A trigger cannot
   block: a project does. A change reaches the jobs that are queued and, within 30 seconds, the ones that run. The admin's
   tools cannot set it, and an agent reads only how many hosts it names.
+
+- `"logins": { "openai": "chatgpt-two" }` has this trigger's jobs run on that login of the provider, before their project's and the
+  default ([which work uses which login](subscription-auth.md#which-work-uses-which-login)). It makes the file `"version": 24`. A watch
+  rule takes its project's. The worker reads it when a job starts, and the admin's tools cannot set it.
 
 - `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
   for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys
@@ -1602,7 +1631,7 @@ Remove `provider`, `model` and `fallbackModels` when using the pool. Use 1 to 16
 
 A fresh run draws among the candidates that pass the current free gates, each with an equal chance, or by the pool's [weights](#weighting-the-pool). Its in-process children use that selected model too. A queued outbox child is a new run and draws from the inherited reviewed pool. Retry retains the choice; fresh Re-run draws again. The Models page shows the configured pool and observed blockers without guessing what will be selected. Run history shows the actual model, **Chosen at random**, or **Changed after subscription limit**, with the previous model when it changed.
 
-An exhausted subscription excludes all candidates sharing that account/application allowance. If every candidate is temporarily blocked, the job waits without starting a container. A displayed recheck time is not a promise that the provider has reset the allowance; an unknown reset stays unknown. One model name never creates another account allowance. A pool never switches accounts or enables paid extra usage on its own.
+An exhausted subscription excludes all candidates sharing that account/application allowance. If every candidate is temporarily blocked, the job waits without starting a container. A displayed recheck time is not a promise that the provider has reset the allowance; an unknown reset stays unknown. One model name never creates another account allowance. A pool never switches accounts or enables paid extra usage on its own; only your own [list of next logins](subscription-auth.md#going-on-with-the-next-login) lets a job start on another account.
 
 A pool may hold subscription models and API-key models together. Which class a candidate is in depends on the worker's host: a model whose provider is bound to a [subscription connection](subscription-auth.md) there is a subscription candidate, also while that connection cannot sign in, and every other model spends an API key. Each draw bills its own candidate's class: a job that draws the subscription model runs on the subscription, and one that draws the API-key model runs on the key. The first draw passes over a subscription model that cannot take the job now (its allowance exhausted or at or above the [quota reserve](#using-the-subscription-quota-reserve), its connection signed out, or its paid extra usage below the cap) and may land on an API-key model. After that the class never changes: a retry, a parked answer, an approval or a recovery stays on it, and a replacement after a subscription limit picks only another subscription model, or waits when all of them are blocked.
 
@@ -2009,6 +2038,24 @@ dollar limit at all: only the account's quota and the job's turn and time limits
 
 The allowance is not a quota share: the account's five-hour and seven-day windows are shared by every job on it and read
 only when a job starts, so no per-job share of them can be measured. See [subscription authentication](subscription-auth.md).
+
+## Letting an automation use its plan's credit
+
+Some plans come with API credit for each cycle. A person can let work go on with it when the plan is full
+([the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan)). A credit that is set to `marked` is only
+for automations that say so, with a dollar limit of their own:
+
+```json
+{ "on": { "type": "label", "any": ["pi:deploy"] },
+  "run": { "kind": "github", "flow": "deploy", "planCredit": true, "maxCostUsd": 3 } }
+```
+
+- It is `true` or `false`. Without `maxCostUsd` in the same `run` the file is refused.
+- Every trigger type takes it but a watch rule.
+- It is for the automation's own runs. A chained run and a fork of a run use the credit only where it is set to `every`.
+- The worker reads it when the job starts, from its own triggers file, as it reads `quotaReserve`. Where the automation changed or is gone,
+  the job waits for the plan.
+- A person sets it here, or with the switch on the automation's Edit tab. No tool, chat or agent can set it.
 
 ## Using the subscription quota reserve
 

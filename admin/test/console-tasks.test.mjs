@@ -89,6 +89,13 @@ test("the snapshot hands the cards to the board's call alone, off one read kept 
     clock += 15_000;
     await fleet.snapshot({ work: true });
     assert.equal(lanesRead, 2);
+    // Issue #1329: a page that draws a custom view asks for lanes of at most a second old, and only that page.
+    clock += 1_000;
+    await fleet.snapshot({ waiting: true, work: "cards" });
+    assert.equal(lanesRead, 2);
+    await fleet.snapshot({ waiting: true, work: "cards", workQuick: true });
+    await fleet.snapshot({ waiting: true, work: "cards", workQuick: true });
+    assert.equal(lanesRead, 3);
     assert.deepEqual(await fleet.workTitles([item, "github:acme/web#2"]), { titles: { [item]: "Kept title" }, openedBy: {} });
     // Issue #1309: an automation's follow-ups, summed over the items of the runs its page lists; a history cut short is a floor.
     const detail = { index: 0, history: [{ jobId: "gh-1", kind: "github", target: "acme/web#1", endedAt: new Date(clock).toISOString() }], historyIncomplete: false };
@@ -511,7 +518,7 @@ test("a wait only a person can clear is marked on its card, with the page where 
   const line = lane(await drawTasks({ snapshot: s }), "line");
   assert.match(line, /mk--fix/);
   assert.match(line, /On a sign-in a person must renew/);
-  assert.match(line, /href="\/settings\/connections#p-subscription-auth"/);
+  assert.match(line, /href="\/settings\/connections#p-wce-subs"/);
   assert.ok(!lane(await drawTasks({ snapshot: s, role: "viewer" }), "line").includes("btn"), "a viewer is offered nothing");
 });
 

@@ -20,6 +20,7 @@ import { TASK_END_ROUNDS, followUpsOf, taskEndOf } from "./follow-up.mjs";
 import { FINISH_LINE_CHARS } from "./finish-line.mjs";
 import { parseWorkItem } from "./pr-look.mjs";
 import { makeRefused } from "./roadmap-asks.mjs";
+import { neverBegan } from "./setup-reasons.mjs";
 import { workItemOf } from "./work-record.mjs";
 
 /** How long a close the forge did not answer is asked for again before it is the person's. */
@@ -34,7 +35,7 @@ const foundAt = (record, reviews, head) => {
 };
 
 /** The runs that someone asked for anew: what they left is not the last round's. */
-const ASKED_ANEW = new Set(["start", "comment", "drive"]);
+const ASKED_ANEW = new Set(["start", "comment", "drive", "dispatcher"]);
 /**
  * What the review of a last round judges by, or null for any other review: a line for each finding that round was sent for. Only where
  * the head is what that round left, an answer to its own question among it, so a change someone asked for after it is reviewed as
@@ -44,7 +45,7 @@ export function lastRoundLines(record, reviews, head) {
 	const end = record === null ? null : taskEndOf(record);
 	const f = followUpsOf(record);
 	if (end?.choice !== "last" || typeof end.jobId !== "string" || f.pushed?.head !== head) return null;
-	if ((record.runs ?? []).some((r) => ASKED_ANEW.has(r.cause) && r.outcome !== "policy" && (r.endedAt ?? 0) > end.at)) return null;
+	if ((record.runs ?? []).some((r) => ASKED_ANEW.has(r.cause) && r.outcome !== "policy" && !neverBegan(r) && (r.endedAt ?? 0) > end.at)) return null;
 	const round = f.sent.find((s) => s.jobId === end.jobId);
 	// Until that round pushed, what stands there is what it was sent for.
 	const found = round?.cause === "review" && round.head !== head ? foundAt(record, reviews, round.head) : null;

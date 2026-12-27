@@ -25,11 +25,12 @@
  * asked once and only when a candidate needs it; `lookup` the builtin catalog. The answer for each ref is kept, so one
  * pickup asks each candidate once.
  */
+import { creditPayer, heldLogin } from "./job-logins.mjs";
 import { readModelCooldown } from "./model-cooldowns.mjs";
 import { checkFailoverCandidate, modelWindowHasRoom } from "./model-failover.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
-import { candidateWindowReservation } from "./reserve-estimate.mjs";
+import { candidateWindowReservation, paidByCredit } from "./reserve-estimate.mjs";
 import { modelDollarRows } from "./scoped-limits.mjs";
 import { SUBSCRIPTION_MODEL_NOT_OFFERED } from "./subscription-catalog.mjs";
 
@@ -68,6 +69,8 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
 			if (managedOf(checked) && checked.reason === SUBSCRIPTION_MODEL_NOT_OFFERED) return { held: false, why: SUBSCRIPTION_MODEL_NOT_OFFERED, cls: "subscription" };
 			// Issue #1298: still held (the 5 Dec rule), but a subscription whose window is confirmed used up is `limited`, so a
 			// role may move to another SUBSCRIPTION candidate of its own; never to a paid one (`resolveRoleCandidates`).
+			// Issue #1606: and one whose used-up plan has a credit that pays for this job is not limited at all: the same model goes before the next.
+			if (paidByCredit(checked)) return { held: true, cls: "subscription", credit: true };
 			if (managedOf(checked)) return { held: true, cls: "subscription", ...(checked.ok !== true && checked.wait === "subscription-quota" && checked.status?.state === "exhausted" && checked.status?.bindingValid !== false ? { limited: { why: "subscription-quota", freeAt: Number.isSafeInteger(checked.status?.until) ? checked.status.until : null } } : {}) };
 		}
 		const read = overlayNow();
@@ -86,13 +89,17 @@ export function makeRoleHolds({ job, models = null, endpoints = [], credential =
  * Issue #1298: a role candidate's own limit, a cooldown or a full dollar window (`{ why, freeAt }`, null for none), so the
  * role takes the next one of its class (`resolveRoleCandidates`); a used-up subscription is the holds' own mark. A read that
  * fails says nothing is limited, so the role takes the candidate it always took. `overlay` reads the overlay models.json.
+ * `logins` are the job's own (issue #1605), as the pickup resolved them: never the ones its data names, which `base` may hold.
+ * `hold` is the candidate's own from above: one the credit pays for (issue #1606) is cooled by its credit alone, and has no window.
  */
-export function makeRoleLimited({ redis, limits, now, endpoints = [], overlay = () => null, builtinModel = undefined }) {
-	return async (ref, base) => {
+export function makeRoleLimited({ redis, limits, now, logins = null, endpoints = [], overlay = () => null, builtinModel = undefined }) {
+	return async (ref, base, hold = null) => {
 		try {
-			const cooldown = await readModelCooldown(redis, ref, { now });
+			const login = heldLogin({ logins }, splitModelEntry(ref)?.provider);
+			const onCredit = hold?.credit === true && login !== null;
+			const cooldown = await readModelCooldown(redis, ref, { now, login: onCredit ? creditPayer(login) : login });
 			if (cooldown) return { why: "cooldown", freeAt: cooldown.until };
-			if (modelDollarRows(limits, [ref]).length === 0) return null;
+			if (onCredit || modelDollarRows(limits, [ref]).length === 0) return null;
 			const split = splitModelEntry(ref);
 			if (!split) return null;
 			// The effective job (pickupModelRoles hands it): its `maxCostMicros` is what the window is judged against.

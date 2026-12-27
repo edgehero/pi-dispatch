@@ -39,6 +39,8 @@ const REMOVAL_EXEMPTIONS = [
 	["worker/src/canary-runtime.mjs", "signals.removeListener?.(sig, onStopSignal)", "the canary's handler, taken away at the end of its close(), once its containers are gone"],
 	["worker/src/chat-fork.mjs", "proc.removeListener(signal, handler);", "the terminal chat's handlers while it asks and while pi runs, taken away once that is over: a command a person runs, with nothing to drain"],
 	["worker/src/chat-view.mjs", "proc.removeListener(event, handler)", "the terminal chat's screen guard, taken away once the screen is given back"],
+	["worker/src/model-relay-cli.mjs", 'signals.off("SIGTERM", stop);', "the relay's, taken away once it is told to stop or a newer release is on the disk; what is left is its bounded drain, which a second signal may cut"],
+	["worker/src/model-relay-cli.mjs", 'signals.off("SIGINT", stop);', "the same, for SIGINT"],
 	["admin/src/dispatch-chat.mjs", "removeListener: (s, h) => proc.removeListener(s, h),", "the seam the terminal chat's fork takes its handlers away through, at the same moment as chat-fork.mjs"],
 	["admin/src/dispatch-chat.mjs", 'proc.removeListener("SIGINT", holdSigint);', "the chat's handlers, taken away once pi has exited and its copy is removed"],
 	["admin/src/dispatch-chat.mjs", 'proc.removeListener("SIGTERM", cleanup);', "the same, for SIGTERM"],

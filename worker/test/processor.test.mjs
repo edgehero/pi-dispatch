@@ -120,8 +120,8 @@ test("the pickup's own wiring: a Google AI Ultra job bound on this host, on a re
 		subscriptionProviders: async (job) => boundSubscriptionProviders(job, check),
 	};
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.ok(start.includes("subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider))).length > 0 : false),"), "start.mjs builds the first from the helper");
-	assert.ok(start.includes("subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider)) : []),"), "and the second");
+	assert.ok(start.includes("subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),"), "start.mjs builds the first from the helper");
+	assert.ok(start.includes("subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, subscriptions.auth.check) : []),"), "and the second");
 	// A real preflight over a fake daemon: the image's label without the plan's capability, then with it.
 	const image = (caps) => makeImagePreflight({ image: "pi-job:v", spawnFn: (_cmd, _args, opts) => {
 		const child = new EventEmitter();
@@ -3962,5 +3962,43 @@ test("cleanup only gets a numbered sandbox for an infrastructure throw with retr
 		if (code === 1) await assert.rejects(() => runJob(ghJob, d), InfraRetry);
 		else await runJob(ghJob, d);
 		assert.deepEqual(seen, [expected]);
+	}
+});
+
+// --- Issue #1311: a job's forge tokens end with it ---
+
+test("issue #1311: every way out of an attempt that was handed a token revokes it, after its last use and before the result", async () => {
+	const job = { ...ghJob };
+	const run = async (over = {}, jobOver = {}) => {
+		const { deps: d, calls } = deps({ revokeForgeToken: async (of, token) => (calls.push(`revoke:${of.repo}:${token}`), { ok: true, status: 204 }), ...over });
+		const out = await runJob({ ...job, ...jobOver }, d).then((result) => result, (error) => error);
+		return { out, calls };
+	};
+	const done = await run();
+	assert.deepEqual([done.out.outcome, done.out.forgeTokenEnd], ["completed", "revoked"]);
+	assert.deepEqual(done.calls.filter((c) => c.startsWith("revoke:")), ["revoke:org/repo:tok"], "once");
+	assert.ok(done.calls.indexOf("revoke:org/repo:tok") > done.calls.indexOf("cleanup"), "after the teardown, the last thing that could use it");
+	// Refused after the mint, before anything was spent.
+	const refused = await run({ isDefaultBranchProtected: async () => false });
+	assert.deepEqual([refused.out.outcome, refused.out.budgetReserved, refused.out.forgeTokenEnd], ["policy", false, "revoked"]);
+	assert.equal(refused.calls.includes("run-container"), false);
+	// Thrown, so the queue tries again with a token of its own.
+	const thrown = await run({ prepareWorkspace: async () => { throw new InfraRetry("the clone failed", { reason: "container-never-started" }); } });
+	assert.ok(thrown.out instanceof InfraRetry);
+	assert.equal(thrown.out.forgeTokenEnd, "revoked");
+	// No token, so no word: refused before the mint, or a local job that asked for none.
+	const before = await run({}, { provider: "nobody", models: ["anthropic/m"] });
+	assert.equal(before.calls.some((c) => c.startsWith("mint:")), before.calls.some((c) => c.startsWith("revoke:")));
+	const local = await run({}, { kind: "local", repo: undefined, folder: "/w" });
+	assert.equal(local.calls.some((c) => c.startsWith("revoke:")), false);
+	assert.equal(Object.hasOwn(local.out, "forgeTokenEnd"), false);
+});
+
+test("issue #1311: a revocation that fails, never comes back or is not pi-dispatch's to make changes nothing of the run but its word", async () => {
+	for (const [revokeForgeToken, word] of [[async () => ({ ok: false, status: 500 }), "revoke-failed"], [async () => { throw new Error("down"); }, "revoke-failed"], [async () => ({ ok: true, status: 401 }), "rejected"], [async () => null, "not-revocable"]]) {
+		const { deps: d } = deps({ revokeForgeToken });
+		const { forgeTokenEnd, ...out } = await runJob({ ...ghJob }, d);
+		assert.equal(forgeTokenEnd, word);
+		assert.deepEqual(out, await runJob({ ...ghJob }, deps().deps), "the same result as without it");
 	}
 });

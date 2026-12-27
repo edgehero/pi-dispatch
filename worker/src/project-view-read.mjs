@@ -3,11 +3,11 @@
  * judged again, and the one list of what stands. Pure, and apart from the reader (project-view-files.mjs): that one clones through the
  * forge hosts, whose imports reach pi's model code, and the console's bundle holds none of it (`console-bundle.test.mjs`).
  */
-import { PROJECT_VIEWS_MAX, isProjectViewId, judgeProjectView } from "./project-view.mjs";
+import { PAGE_SHA_RE, PROJECT_VIEWS_MAX, isProjectViewId, judgeProjectView } from "./project-view.mjs";
 import { projectViewDigest } from "./project-view-store.mjs";
 
 /** Why a file under the folder is no view, for the words the console gives each. */
-export const PROJECT_VIEW_FILE_WHYS = Object.freeze(["name", "not-a-file", "too-large", "not-utf8", "invalid"]);
+export const PROJECT_VIEW_FILE_WHYS = Object.freeze(["name", "not-a-file", "too-large", "not-utf8", "invalid", "page-missing", "page-not-a-file", "page-too-large", "page-not-utf8", "page-not-html"]);
 /** A file's name as it may be repeated, or null. */
 export const projectViewFileNameShown = (name) => (/^[A-Za-z0-9._-]{1,64}$/.test(name) ? name : null);
 
@@ -18,8 +18,8 @@ export function projectViewFilesOf(doc, repository) {
 	// Of another repository than the one chosen now: nothing is known of this one yet.
 	if (doc.repository !== repository) return null;
 	const kept = Array.isArray(doc.views) ? doc.views : [];
-	const judged = kept.slice(0, PROJECT_VIEWS_MAX).map((v) => ({ v, got: isProjectViewId(v?.id) ? judgeProjectView(v?.spec, { id: v.id }) : { ok: false, field: "id", rule: "is no view's name in this release" } }));
-	const views = judged.filter((j) => j.got.ok).map(({ got }) => ({ id: got.view.id, spec: got.view, digest: projectViewDigest(got.view) }));
+	const judged = kept.slice(0, PROJECT_VIEWS_MAX).map((v) => ({ v, got: isProjectViewId(v?.id) ? judgeProjectView(v?.spec, { id: v.id, repository: true }) : { ok: false, field: "id", rule: "is no view's name in this release" } }));
+	const views = judged.filter((j) => j.got.ok).map(({ v, got }) => ({ id: got.view.id, spec: got.view, digest: projectViewDigest(got.view), ...(PAGE_SHA_RE.test(v.page ?? "") ? { page: v.page } : {}) }));
 	// A file another release took for a view and this one does not is said beside the others that are none, never left out.
 	const not = judged.filter((j) => !j.got.ok).map(({ v, got }) => ({ file: isProjectViewId(v?.id) ? `${v.id}.json` : null, why: "invalid", field: got.field, rule: got.rule }));
 	const word = (v, re) => (typeof v === "string" && re.test(v) ? v : null);

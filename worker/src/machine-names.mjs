@@ -15,7 +15,7 @@ import { diskHeldKey, diskKey } from "./disk-guard.mjs";
 import { backupsKey } from "./backup-record.mjs";
 import { QUEUE_KEY, STALLED_FAILED_REASON, isSchedulerJobId, jobLockKeyOf, queueKeyOf, scheduledForMillis } from "./bullmq-internals.mjs";
 import { DOCTOR_HOSTS, doctorKey } from "./doctor-results.mjs";
-import { HOOK_HOSTS, hookRunsKey } from "./hook-runs.mjs";
+import { HOOK_HOSTS, HOOK_KINDS, hookRunsKey } from "./hook-runs.mjs";
 import { hostLoadsKey } from "./host-loads.mjs";
 import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
@@ -78,6 +78,7 @@ export const NAME_KEYS = Object.freeze([
 	place("dispatch:subscription-status", "removed", { of: subscriptionStatusKey }),
 	place("sandbox:inventory:h", "removed", { of: sandboxInventoryKey, set: SANDBOX_INVENTORY_HOSTS }),
 	place("hook:h", "removed", { of: hookRunsKey, set: HOOK_HOSTS }),
+	place("hook:n:h", "removed", { of: HOOK_KINDS.needs.key, set: HOOK_KINDS.needs.index }),
 	place("host:retried", "expires"), place("host:ran", "expires"), place("host:retry-slot", "expires"),
 	// Issue #1567: `run:<queue>:<job>` and `<question>`, whose value names the machine. A sandbox waits only while its worker lives.
 	place("run:question:pause", "expires"),
@@ -97,6 +98,11 @@ export const NAME_QUEUES = Object.freeze([
 ]);
 /** Values that hold a machine's name inside them, in no key of its own: what a rename or a retirement does about each. */
 export const NAME_VALUES = Object.freeze({
+	// Issue #1605: which machine kept the logins a run was started on. A login holds a rename and a retirement back, and so does a run that needs
+	// one, so only a note of a login that was taken out by hand has an old name: `nameNowOf` (machine-journal.mjs) says what it is called now.
+	"dispatch:job-logins, the machine that kept the logins then": "kept",
+	// Issue #1606: whose count of a login's credit it is, as in the journal below. The key has the login's id and no machine's name.
+	"dispatch:plan-credit, the machine that counts": "kept",
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
 	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept",
 	// Issue #1317: a rename moves the rows (`moveLooks`). A retired machine's stay: a file it found changed is not told again because the
@@ -109,9 +115,13 @@ export const NAME_VALUES = Object.freeze({
 });
 /** The files that hold it. `holds`: the machine's owner changes them first. */
 export const NAME_FILES = Object.freeze({
-	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds", "mcp.json mcpServers.*.signIn.host": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
+	".env PI_WORKER_NAME": "moved", "triggers.json residents.*.worker": "holds", "triggers.json run.worker": "kept", "auth-connections.json ownerHost": "holds",
+	// Another machine's file keeps the old name: a job that waits for that login follows the rename, and `login-next.mjs` passes over it.
+	"auth-connections.json ownerHost, of a login another machine keeps": "kept", "mcp.json mcpServers.*.signIn.host": "holds", "sandbox manifests": "holds", "run history and audit": "kept",
 	// The first is another machine's to a restore that asks (its seal key and image list stay out), the second is made at the first look under a new name.
 	"backup manifests": "kept", "console-seal-pins.json": "kept",
+	// Issue #1606: whose count of a login's credit it is. A login holds a rename back, and a machine that takes one over by another name starts with no count, so a person sets it.
+	"plan-credit/*.json host": "kept",
 	// What each try took from the dollar caps: under its old name it is another machine's to the sum, which then refuses and names it.
 	"dollars/*.json host": "kept",
 });

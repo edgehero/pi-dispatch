@@ -363,6 +363,19 @@ test("a runs view is loaded at most every pageMinMs (5 s), not every tick; other
   assert.equal(count("runs"), 3, "5 s after its last load, zz1 is read again (zz2 is not yet)");
 });
 
+test("a page whose data says so is read at every check, whatever its pace is, and at its pace again once it does not (#1329)", async () => {
+  const now = clock();
+  let shown = true, reads = 0;
+  const h = hubOn({ now, pageMinMs: { "project-views": 5000 }, load: async () => { reads++; return shown ? { eachCheck: true } : {}; } });
+  h.hub.subscribe({ res: fakeRes(), sessionId: "s1", session: OP, page: "project-views", query: { id: "web" } });
+  await h.hub.tick();
+  const over = async (checks) => { const before = reads; for (let i = 0; i < checks; i++) { now.advance(1000); await h.hub.tick(); } return reads - before; };
+  assert.equal(await over(3), 3);
+  shown = false;
+  assert.equal(await over(4), 1, "the read that says it no longer does, and then its own 5 s");
+  h.hub.close();
+});
+
 // Issue #1175: an answer this console wrote drops every kept load, so Parked (5 s), a run's page and a resident's page
 // (2 s) read again at the next tick instead of redrawing, over the page the browser reloads, what they held before it;
 // and a load in flight across the drop is drawn by its tick but never kept.

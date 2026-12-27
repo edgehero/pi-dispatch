@@ -1,6 +1,6 @@
 /**
  * The folders this machine's own scripts may live in (`PI_SCRIPT_ROOTS`, issue #1362, `DES-SCRIPT-ROOTS`): the failure script
- * (`PI_ON_FAILURE`), the wait checks (`PI_WAIT_PROFILES`) and the health probes (`PI_HEALTH_PROBES`, issue #1316), which the worker
+ * (`PI_ON_FAILURE`), the one for what waits for a person (`PI_ON_NEEDS_PERSON`, issue #1326), the wait checks (`PI_WAIT_PROFILES`) and the health probes (`PI_HEALTH_PROBES`, issue #1316), which the worker
  * runs outside every sandbox, as its own account.
  *
  * Unset is as it always was: each is written in this machine's `.env` alone, and nothing here judges them. Set, a person may choose
@@ -106,10 +106,10 @@ const DOCTOR_WORDS = Object.freeze({
  * is a failure, since the failure script stays silent, a job that waits on a check is refused and a target goes unmeasured. A line that
  * failed is published, so it names a script by its setting and its name, never by its path. doctor.mjs names the fact by its mark.
  */
-export function scriptDoctorChecks({ roots, onFailure = null, waitProfiles = {}, healthProbes = {}, jobPaths, jobFolders = [], ...io }) {
+export function scriptDoctorChecks({ roots, onFailure = null, onNeedsPerson = null, waitProfiles = {}, healthProbes = {}, jobPaths, jobFolders = [], ...io }) {
 	if (roots.length === 0) return [];
-	const out = [{ ok: true, about: "folders", label: `PI_SCRIPT_ROOTS: a person may choose the failure script, the wait checks and the health probes from any console, in ${roots.join(", ")}` }];
-	const used = [...(onFailure === null ? [] : [["The failure script (PI_ON_FAILURE)", onFailure, "it is not run, so nobody hears of a failure"]]), ...Object.keys(waitProfiles).sort().map((name) => [`Wait check ${name}`, waitProfiles[name], "every job that waits on it is refused before it spends"]), ...Object.keys(healthProbes).sort().map((name) => [`Health probe ${name}`, healthProbes[name], "a target that names it is not known here"])];
+	const out = [{ ok: true, about: "folders", label: `PI_SCRIPT_ROOTS: a person may choose the two notification scripts, the wait checks and the health probes from any console, in ${roots.join(", ")}` }];
+	const used = [...(onFailure === null ? [] : [["The failure script (PI_ON_FAILURE)", onFailure, "it is not run, so nobody hears of a failure"]]), ...(onNeedsPerson === null ? [] : [["The script for what waits for a person (PI_ON_NEEDS_PERSON)", onNeedsPerson, "it is not run, so nobody hears that something waits"]]), ...Object.keys(waitProfiles).sort().map((name) => [`Wait check ${name}`, waitProfiles[name], "every job that waits on it is refused before it spends"]), ...Object.keys(healthProbes).sort().map((name) => [`Health probe ${name}`, healthProbes[name], "a target that names it is not known here"])];
 	for (const [what, script, costs] of used) {
 		const { problem } = judgeScript(script, { roots, jobPaths, ...io });
 		if (problem) out.push({ ok: false, label: `${what} ${DOCTOR_WORDS[problem][0]}, so ${costs}`, fix: DOCTOR_WORDS[problem][1] });

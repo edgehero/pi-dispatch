@@ -1723,7 +1723,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       // Issue #1568: and its rounds, the same way: paid runs nobody asks for, how many a task gets, and that a person then ends it.
       ...(run.resume === true && !pasted ? [`A pull request of its own that goes red, stops merging${run.review === undefined ? "" : " or is rejected by its review"} goes back to pi in the same session, at most ${followUpTriesText(run.followUp?.maxTries ?? FOLLOW_UP_TRIES)}, up to ${run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) ? dollars(run.maxCostUsd) : limits.capUsd ? `the deployment's $${limits.capUsd}` : "any amount"} each. After that you say how the task ends.`, "This widens what it may spend: rounds that start with nobody asking."] : []),
       // Issue #1567: how long the keys of a job that asks stay in its container, and a lock another job may take meanwhile.
-      ...(run.pauseHours !== undefined && !pasted ? [`A job that asks keeps its container paused for up to ${run.pauseHours} ${run.pauseHours === 1 ? "hour" : "hours"}, with its forge token and its keys in it. Nothing runs in it meanwhile.`] : []),
+      ...(run.pauseHours !== undefined && !pasted ? [`A job that asks keeps its container paused for up to ${run.pauseHours} ${run.pauseHours === 1 ? "hour" : "hours"}, with the keys and secrets it was given in it. A GitHub App's token and a model relay's end as it pauses; any other goes on. Nothing runs in it meanwhile.`] : []),
       ...(locksGivenBack(run.locks).length > 0 && !pasted ? [`While it waits, another job may take ${listed(locksGivenBack(run.locks))}.`] : []),
       ...noLimitConfirmLines({ turns: lifts.turns, dollars: lifts.dollars, facts: limits, own: run }),
       ...(lifts.turns || lifts.dollars ? [NO_LIMIT_AGENT_LINE] : []),
@@ -1777,11 +1777,11 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
 
 /**
  * The `run` keys only a person sets that pasted lines may carry, each said as a widening on a line of its own: what a tool may never
- * set (`TRIGGER_RUN_PERSON_KEYS`), what the Edit tab changes (`CARD_FIELDS`) and the three the file keeps beside them. Not the skill,
+ * set (`TRIGGER_RUN_PERSON_KEYS`), what the Edit tab changes (`CARD_FIELDS`) and the four the file keeps beside them. Not the skill,
  * the provider and the model, which a tool proposes too; not the dollar limits, each said on the cost line and as its own widening;
  * not `secretBundle`, which has a line of its own (`BUNDLE_WIDENS`).
  */
-export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve", "egress"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
+export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve", "planCredit", "egress", "logins"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
 
 /** The form's control for a field a refusal names in the file's words, where the two differ. */
 const ADD_FIELD_OF = Object.freeze({ any: "labels", kind: "forge" });

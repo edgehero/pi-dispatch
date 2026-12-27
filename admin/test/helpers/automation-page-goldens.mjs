@@ -8,6 +8,7 @@
  * The file is written on first use, and the temp folder helper is loaded then: a module that imports it at its top starts the
  * test runner in a process that only draws.
  */
+import { loginsFixture } from "./logins-fixture.mjs";
 import { missedRun, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -244,12 +245,16 @@ export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d
 const spentOn = (over = {}) => ({ paid: { trigger: [{ key: "rule:1", index: 1, type: "label", label: "Fix frontend issues", runs: 41, paidMicros: 24_800_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 9, planListMicros: 9_400_000, planListUnknown: 0, ...over }] }, records: { fromMs: NOW - 60 * 24 * HOUR, partial: false, others: true, short: false } });
 const SPENT = Object.freeze(spentOn());
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [], beside = {} } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, editorSays = {}, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [], beside = {} } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const snapshot = await snapshotOf(path, state);
+  // Issue #1605: the logins of loginsFixture, with a change of them: the Edit tab's choice of one and its included credit.
+  const held = logins === null ? null : loginsFixture(NOW, typeof logins === "function" ? logins : undefined);
+  if (held !== null) snapshot.subscriptionAuth = held.status;
   const deps = {
+    ...(held === null ? {} : { loginText: async () => held.text }),
     // Issue #1416: the lists as this file holds them, and what the proxies refused.
     fleet: { ...tasksFleet(snapshot), ...networkReads({ entries: JSON.parse(readFileSync(path, "utf8")).triggers ?? null, ...network }), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain, outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) } },
     // Issue #1308: what its runs delivered, and what all of them cost, as Spend's read answers it.
@@ -268,7 +273,8 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     triggerFireCheck: async () => fire ?? { refusal: "Fire now could not be checked here." },
     // Issue #1359 (row 11): the requests of work on other machines this console sent, as the host request client keeps them.
     ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
-    triggerEditor: () => EDITOR,
+    // A page with logins says what each job may call, so its deployment's own model is there, as the real reader always gives one it read.
+    triggerEditor: () => (logins === null ? EDITOR : { ...EDITOR, defaults: { ...EDITOR.defaults, provider: "anthropic", model: "claude-sonnet-5-5" }, ...editorSays }),
     ...beside,
   };
   const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
@@ -336,6 +342,21 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit-reach.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { egress: { allow: ["storybook.js.org", ".chromatic.com"] } } } }),
   "automation-edit-reach-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true, file: { run: { egress: { allow: ["storybook.js.org"] } } } }),
   "automation-edit-reach-unread.operator": () => drawAutomation({ page: "trigger-edit", network: { entries: null } }),
+  "automation-edit-login.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
+  "automation-edit-login-default.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00" } } }),
+  "automation-edit-login-gone.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "none", logins: { anthropic: "claude-gone" } } } }),
+  "automation-edit-login-every.operator": () => drawAutomation({ page: "trigger-edit", logins: (s) => { for (const row of s.connections) if (row.credit) row.credit.usedBy = "every"; }, file: { run: { maxCostUsd: "2.00" } } }),
+  // The two Claude logins it can go on with: one credit is open to every automation and one is not, with the switch off.
+  "automation-edit-login-mix.operator": () => drawAutomation({ page: "trigger-edit", logins: (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; }, file: { run: { maxCostUsd: "2.00" } } }),
+  // It may call models of two providers, so no login's credit pays for its jobs.
+  "automation-edit-login-two.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", models: ["anthropic/claude-sonnet-5", "openai/gpt-5"] } } }),
+  "automation-edit-login-away.operator": () => drawAutomation({ page: "trigger-edit", logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2; }, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
+  // The .env could not be read, so nobody knows which models a job of it runs on: that is said, never the default's credit alone.
+  "automation-edit-login-models-unread.operator": () => drawAutomation({ page: "trigger-edit", logins: true, editorSays: { forgeProblem: "The deployment metadata could not be read completely; configured webhook endpoints may be missing." }, file: { run: { maxCostUsd: "2.00" } } }),
+  "automation-edit-credit-no-limit.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "none" } } }),
+  "automation-edit-login-one.operator": () => drawAutomation({ page: "trigger-edit", logins: (s) => { s.connections = s.connections.filter((row) => row.id !== "claude-own").map((row) => ({ ...row, credit: null })); }, file: { run: { maxCostUsd: "2.00" } } }),
+  "automation-edit-login.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
+  "automation-edit-login-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   // Issue #1610: its jobs' own size, on the line and in the two boxes.
   "automation-edit-size.operator": async () => {

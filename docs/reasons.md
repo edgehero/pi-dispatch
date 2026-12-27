@@ -49,7 +49,7 @@ request as too long (`container-infra-exit` with `context-overflow`) is not one 
 | `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable` |
 | `secrets` | the source of a secret, on a machine, or what one automation asks of it | `secret-unresolved`, `secret-resolver-unreachable` |
 | `forge` | a forge | none of its own, only where the worker knows it |
-| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
+| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `model-relay-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-model-relay-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
 | `unknown` | something the worker has no word for | `worker-error` |
 
 Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
@@ -59,11 +59,11 @@ Where the worker knows more, the cause is a more exact one: a `worker-error` of 
 When a network, a provider, a job image or a machine breaks, every job that needs it would stop, one after another. After three in a row
 the worker treats that as **one fault**:
 
-1. **Jobs that would hit it wait.** Only those that use everything the stopped runs had in common, such as one machine or one key: a job
+1. **Jobs that would hit it wait.** Only those that use everything the stopped runs had in common, such as one machine, one key or one login of a plan: a job
    without secrets never waits for a secret. They
    cost nothing while they wait, and take no slot. Another machine can take them where the fault is one machine's own, and a
    [model pool](model-failover.md) draws a model that the fault does not touch.
-2. **You are asked once.** `PI_ON_FAILURE` runs once, and the console shows one request.
+2. **You are asked once.** `PI_ON_FAILURE` runs once, `PI_ON_NEEDS_PERSON` once with `fault`, and the console shows one request.
 3. **One job tries**, after half an hour and then every hour. First `pi-dispatch doctor` looks on that machine. If it finds what is broken, no
    job is started for nothing in the first day. A try is one run, also where the job has attempts left.
 4. **Everything goes on by itself** when a run gets through, the oldest first. The runs that were stopped go again too, and need no new
@@ -173,6 +173,16 @@ The same stop from another provider, a gateway included, is not read as this one
 
 What to do: review the provider decision and any work already performed before deciding whether to proceed. See
 [notifications.md](notifications.md).
+
+### model-relay-refused
+
+The [model relay](model-relay.md) on the worker's machine would not pass on one of the run's AI calls: it no longer knew the job's token, or
+the call was for a model or an address it does not serve. No provider was asked, so the provider's key is not the cause. The run's page and
+its record (`relay.refused`) say which refusals there were, and the job log's exit line has the relay's own sentence. A call refused because
+of the run's cost limit is a [cost-cap](#cost-cap) stop.
+
+What to do: run `pi-dispatch doctor` on the worker. If a job needs a call that the relay does not serve, opt its project out in its Settings
+or set the machine's relay to off, and run the job again.
 
 ### cost-cap
 
@@ -521,6 +531,15 @@ was spent.
 
 What to do: switch the automation on to start runs of it. Where a label or another event still queues its jobs, upgrade and
 restart the receiver or poller that does. Where a schedule or another machine does, switch it off in each machine's file.
+
+### health-target-met
+
+The schedule only runs [while a health target is off](triggers.md#only-while-a-health-target-is-off), and the target was met
+when its hour came. No container was started, no model was called and nothing was spent. A target whose state is not known
+never ends a run: it counts as off.
+
+What to do: nothing. To run it all the same, press **Run now** on the automation. To run it every time, take the condition
+out of the automation.
 
 ### automation-gone
 
@@ -1120,6 +1139,13 @@ The image does not declare MCP support, so its runner would not connect the serv
 The image's runner cannot use the short-lived token of an MCP server the host is signed in to, so the job was refused
 before anything was spent. See [mcp.md](mcp.md#sign-in-to-a-server).
 
+### job-image-model-relay-unsupported
+
+This host's model relay keeps the provider key, and the image's runner does not know the relay, so its model calls would
+all fail. The job was refused before anything was spent. See [the model relay](model-relay.md).
+
+What to do: rebuild the job image from this release.
+
 ### job-image-forge-mcp-unsupported
 
 The image does not carry the forge's own MCP server, which `run.mcp` names as `forge`. See [mcp.md](mcp.md).
@@ -1337,6 +1363,21 @@ What to do: look at what the job left (its branch, its pull request, its comment
 reset; the Models page shows the reset when the provider gave one. Set `run.recover` on the trigger, and such a job goes
 on from its last checkpoint by itself once the plan has room ([durable-runs.md](durable-runs.md)). See
 [subscription-auth.md](subscription-auth.md#a-limit-while-a-job-runs).
+
+### plan-credit-after-tools
+
+The job ran on [the API credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) and did not finish, and
+nothing shows that it had not used its tools yet. The credit is a fixed amount that is counted, and what the job did, a push or a
+comment, would be done twice. So it is not started again from the beginning, whatever it failed of: a busy provider, a lost network, a
+container that stopped or a worker that went away. It is started again only when the job image says that no tool ran. The issue is told:
+
+> Failed: this job ran on the included API credit of a subscription and did not finish, after it may have begun to work. It is
+> not started again from the beginning, which could do the same work twice and spend the credit twice. Partial work may exist.
+> Look at what it left, then run the job again.
+
+What to do: look at what the job left (its branch, its pull request, its comments) and at the job log for why it failed, then run it
+again. Set `run.recover` on the trigger, and such a job goes on from its last checkpoint by itself, still on the credit
+([durable-runs.md](durable-runs.md)).
 
 ### container-exit-unknown
 
@@ -1599,6 +1640,14 @@ See [subscription-auth.md](subscription-auth.md).
 The local folder contains this host's private sign-ins to MCP servers. Mounting it would hand them to the job.
 
 What to do: keep the folder that holds them outside every local job's folder. See [backup.md](backup.md).
+
+### local-folder-holds-model-keys
+
+The local folder contains the deployment folder's `model-relay`, where [the model relay](model-relay.md) finds the model keys of the
+jobs that run. Mounting it would hand them to the job.
+
+What to do: keep the deployment folder outside every local job's folder, or take the relay away on this machine
+(`pi-dispatch service uninstall --relay`, or `PI_MODEL_RELAY=off`): its jobs then hold their key themselves.
 
 ### local-folder-holds-scripts
 
@@ -2527,6 +2576,12 @@ A run the roadmap's drive queued was not started: by the time it was picked up, 
 
 What to do: Switch real starts on again on the project's Roadmap tab, or resume drive, if the run is still wanted; drive starts the item again at its next update.
 
+### dispatcher-start-off
+
+A run a learning automation asked for was not started: by the time it was picked up, a person had put that automation back in shadow or taken it off the list, every start was stopped, or what a person had let it start had changed. Nothing was spent.
+
+What to do: Open the learning automation: What it may start says where each one stands. It starts again once a person lets it, at the next event it follows.
+
 ### watch-config-invalid
 
 The job image refused its watch isolation marker or incompatible integrations.
@@ -2974,6 +3029,18 @@ Stopped before starting: the subscription connection policy has a Google AI Ultr
 
 What to do: Set the row's `client` to "pi" (pi's own Google client) or to your own Google Desktop client `{ "id", "secret" }`, as docs/subscription-auth.md says, then run `pi-dispatch auth status` on the connection owner host.
 
+### auth-policy-next-terms
+
+Stopped before starting: the subscription connection policy lets work go on with the next login without saying that a person read the plans' terms (auth-policy-next-terms), so it cannot authorize any job on this host. No container was started and nothing was spent.
+
+What to do: Read the terms of the plans on that list. Where they allow it, set `acceptsNextLoginTerms: true` beside its `logins`; else take the list out of `next`.
+
+### auth-policy-credit
+
+Stopped before starting: the subscription connection policy has a login whose included credit is not one (auth-policy-credit), so it cannot authorize any job on this host. No container was started and nothing was spent.
+
+What to do: Give that login's `credit` its `usd`, `renews`, `nextBilling`, a `key` no other login names and `confirmsNoPaidCredits: true`. Only a Claude or a ChatGPT login has one. Else take `credit` out.
+
 ### auth-policy-unpaid-terms
 
 Stopped before starting: the subscription connection policy has a Google AI Ultra row that does not accept Google's Unpaid Services terms (auth-policy-unpaid-terms), so it cannot authorize any job on this host. No container was started and nothing was spent.
@@ -3024,15 +3091,39 @@ What to do: Name a model the connection offers (`pi-dispatch doctor` lists them 
 
 ### auth-reauth-required
 
-Stopped before starting: the configured subscription connection cannot authorize this job (auth-reauth-required). No container was started and nothing was spent.
+Stopped: the login this run uses was no longer accepted by its provider, or needs a person's sign-in again (auth-reauth-required). No other login and no API key took its place. A job whose login is signed out before it starts waits, at no cost, for a person to sign in, for up to seven days ([login-sign-in-expired](#login-sign-in-expired)).
 
-What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
+What to do: Sign in on the machine that has the login (the console's sign-in, or `pi-dispatch auth login <connection>`; `pi-dispatch auth status` lists them), then start the work again.
+
+### auth-connection-missing
+
+Stopped before starting: the login this job uses is not one this host has for that provider (auth-connection-missing). No other login and no API key took its place. No container was started and nothing was spent.
+
+What to do: Run `pi-dispatch auth status` on the host: its logins are the rows of its subscription connections file. Add the login there and sign it in, or let the job use one that is there.
+
+### login-automation-changed
+
+Stopped before starting: the automation that asked for this run is gone or was changed since, and it may have chosen the login that pays for it. No other login and no API key took its place. No container was started and nothing was spent.
+
+What to do: Look at the automation as it is now. When it should still do this work, start it again: a new run takes the login the automation names today.
+
+### login-project-unknown
+
+Stopped before starting: this machine does not know the project whose council this is, so it cannot tell which login pays for it. No container was started and nothing was spent.
+
+What to do: Put the project back in projects.json on this machine, or copy the file from the machine that has it, and ask the council again.
+
+### login-pin-missing
+
+Stopped before starting: this run was started on a login before, and the note of which one is gone or damaged. It does not go on with another one. No container was started and nothing was spent.
+
+What to do: Start the work again as a new run, which chooses its login anew. After a restore of Valkey, check that the `dispatch:job-logins:*` keys came back with the queue.
 
 ### auth-refresh-uncertain
 
-Stopped before starting: the configured subscription connection cannot authorize this job (auth-refresh-uncertain). No container was started and nothing was spent.
+Stopped: the renewal of the login this run uses was cut short, and repeating it could end the sign-in, so a person must sign in again (auth-refresh-uncertain). No other login and no API key took its place. A job whose login is in this state before it starts does not end: it waits, at no cost, until a person signs in.
 
-What to do: Run `pi-dispatch auth status` on the connection owner host, check its adapter, quota and finite model policy, then reconnect or authorize one ordinary trial when appropriate.
+What to do: Sign in on the machine that has the login (the console's sign-in, or `pi-dispatch auth login <connection>`; `pi-dispatch auth status` lists them), then start the work again.
 
 ### auth-store-unavailable
 
@@ -3089,6 +3180,24 @@ What to do: Use a supported pinned model on the connection's direct provider end
 Stopped before starting: the subscription usage and paid-overage state could not be established. No container was started and nothing was spent.
 
 What to do: Run `pi-dispatch auth usage` for this connection on its owner host; check authentication and the bounded usage endpoint before retrying.
+
+### login-sign-in-expired
+
+The login this job's AI model runs on was signed out, and nobody signed in to it for seven days. The job was not started. No other login and no API
+key took its place, and the wait itself cost nothing. An earlier try of the same job may have run before it: its log and its cost are in the run's
+record, which also names the login.
+
+What to do: sign in to that login on the machine that keeps it, in the console or with `pi-dispatch auth login <connection>`. Then run the job again: Retry
+on its run, or the work anew. It has seven days again. See [which work uses which login](subscription-auth.md#which-work-uses-which-login).
+
+### plan-credit-closed
+
+This run started on the [API credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan), and a run never changes what pays for
+it. Since then the credit was closed in a way only a person can end: it is no longer set up or no longer for this work, its key is gone or was refused, or
+what was spent of it is not known. Nobody opened it for seven days, so the run was not started again. The wait itself cost nothing.
+
+What to do: look at what the earlier try left. Then look at the credit of the login in the run's record, on the machine that keeps it
+(`pi-dispatch auth credit`). Retry goes on with the credit alone; the work anew asks the plan first.
 
 ### subscription-usage-unread
 
@@ -3282,6 +3391,7 @@ then longer, at most a minute apart.
 | `egress-grant-too-long` | The resident's hosts, its private endpoints and the model endpoints its models dial come to more than the 14 lines its egress grant holds. | List fewer hosts or endpoints in the entry. |
 | `starter-missing` | The desk's starter has no `desk/` folder in the deployment's `starters/` folder on its worker's host: it was never applied there, or it was undone. | Apply the starter in the console on that host ([starters](starters.md)), or delete the desk's entry. |
 | `auth-reauth-required` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |
+| `auth-connection-missing` | The login the resident uses is not in its host's connections file. | Add the login there and sign it in, or let the entry use one that is there. |
 | `auth-refresh-uncertain` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |
 | `auth-snapshot-too-short` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |
 | `auth-binding-changed` | The resident's ChatGPT or Claude sign-in needs signing in again, or its binding changed since the lease. | Sign in on its owner host (the console's sign-in, or `pi-dispatch auth login <connection>`); the worker starts it again. |
@@ -3297,6 +3407,8 @@ then longer, at most a minute apart.
 | `subscription-observation-required` | The subscription's store or its usage could not be read just then. | Nothing: the worker tries again. |
 | `auth-policy-invalid` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid `client`, which stops every subscription on its host, this resident's included. | Set the row's `client` to "pi" or your own Google client ([subscription authentication](subscription-auth.md#which-client-signs-in)). |
+| `auth-policy-next-terms` | The connections file has a list of next logins without the word that a person read the plans' terms, which stops every subscription on its host, this resident's included. | Set `acceptsNextLoginTerms: true` beside the list's `logins`, or take the list out ([going on with the next login](subscription-auth.md#going-on-with-the-next-login)). |
+| `auth-policy-credit` | The connections file has a login whose included credit is not one, which stops every subscription on its host, this resident's included. | Correct the login's `credit`, or take it out ([the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan)). |
 | `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its host, this resident's included. | Set `acceptsGoogleUnpaidServicesTerms: true` on the row, or take the row out ([subscription authentication](subscription-auth.md#googles-unpaid-services-terms)). |
 | `auth-model-unverified` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |
 | `auth-capability-unsupported` | The resident's models and its subscription connection do not fit together (a model the connection cannot serve, a venue it cannot run on, or a subscription beside a key). | Check `auth-connections.json` and the entry's models. |

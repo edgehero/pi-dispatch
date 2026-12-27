@@ -32,12 +32,27 @@ function refusedOutput(path, maxBytes, fs) {
 }
 
 /** Producer references are resolved again at pickup; queue bytes never select execution settings. */
-export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, publishIssue, getSettings = () => ({}), pauseUntil = () => null, now = Date.now, fs = nodeFs, log = () => {}, dispatchers = null, switchedOff = { after: () => false } }) {
+export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFileSync, enqueue, publishIssue, getSettings = () => ({}), pauseUntil = () => null, now = Date.now, fs = nodeFs, log = () => {}, dispatchers = null, switchedOff = { after: () => false }, checkStart = async () => false }) {
 	const document = () => parseTriggersDocument(readFile(triggersPath, "utf8"), triggersPath);
 	// As the file has it, on or off (issue #1359): the receiver admits no finding for a rule that is off, and one it admitted
 	// before goes on.
 	const currentRule = (doc, id) => entriesAsWritten(doc.triggers).find(t => t.on.type === "watch" && t.on.id === id);
 	let draining = false;
+	/**
+	 * Issue #1268: the investigation of `rule` on an event another rule admitted. The event is read and never taken, so nothing of its
+	 * own rule moves: no finding is claimed, no learning automation hears of it, no issue is made and no decision is asked for. What the
+	 * run is, its folder, model, tools and cap are the rule's own, as when an event of its own starts it.
+	 */
+	async function startedInvestigation({ doc, rule, ref, runId }) {
+		if (rule.run.mode !== "investigate") return { result: refusal("watch-config-changed") };
+		const finding = await store.readFinding(ref.findingId, { private: true });
+		if (!finding) return { result: refusal("watch-evidence-expired") };
+		const board = await store.readBoard(ref.ruleId);
+		const { mode: _mode, issue: _issue, queryLogs: _queries, ...execution } = rule.run;
+		const watch = { findingId: ref.findingId, ruleId: ref.ruleId, phase: ref.phase, start: ref.start, configDigest: watchRuleDigest(rule) };
+		Object.defineProperties(watch, { stage: { value: "investigate" }, project: { value: doc.watchSources[rule.on.source].project ?? null }, runId: { value: runId }, finding: { value: finding }, board: { value: { version: 1, blocks: board.blocks } }, queries: { value: rule.run.queryLogs ?? {} } });
+		return { data: { ...execution, kind: "local", github: false, packages: false, watch } };
+	}
 	return {
 		async started(job) {
 			if (job.watch?.stage !== "decision") return;
@@ -60,7 +75,9 @@ export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFi
 		async resolve(data, runId) {
 			if (data?.kind !== "watch" && !data?.watch) return { data };
 			const ref = data.watch;
-			if (!ref || !/^[a-f0-9]{64}$/.test(ref.findingId) || !["dispatch", "action"].includes(ref.phase)) return { result: refusal("watch-reference-invalid") };
+			if (!ref || !/^[a-f0-9]{64}$/.test(ref.findingId) || !["dispatch", "action", "start"].includes(ref.phase)) return { result: refusal("watch-reference-invalid") };
+			// Issue #1268: an investigation a learning automation started, asked again before anything is read for it.
+			if (ref.phase === "start" && (await Promise.resolve(checkStart({ watch: ref })).catch(() => false)) !== true) return { result: refusal("dispatcher-start-off") };
 			// Issue #761: a read of a file a newer pi-dispatch wrote is `{ newer: <the store> }`, never `watch-config-changed`,
 			// and is answered BEFORE the finding is taken (a take cannot be undone): the processor defers the job
 			// (`newer-release`) and this build neither misreads the rule nor spends the finding.
@@ -71,6 +88,7 @@ export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFi
 			const target = rule.run.mode === "issue" ? { kind: rule.run.issue.kind, repo: rule.run.issue.repo } : { kind: "local", folder: rule.run.folder };
 			const until = pauseUntil(target, now());
 			if (Number.isFinite(until) && until > now()) return { deferUntil: until };
+			if (ref.phase === "start") return await startedInvestigation({ doc, rule, ref, runId });
 			// The settings a decision reads, read ONCE and before the take (issue #761), so a newer overlay defers the job
 			// with the finding still in place. Only a deciding rule's dispatch can become a decision, so only it reads them.
 			const settings = rule.decide && ref.phase === "dispatch" ? getSettings() : null;
@@ -122,7 +140,8 @@ export function makeWatchRuntime({ store, triggersPath, readFile = nodeFs.readFi
 		},
 		/** A completed paid attempt is never retried because collecting its output failed. */
 		async collect({ job, prepared, completed, policyRefused = false, usage }) {
-			if (!job.watch || !prepared?.outboxDir) return;
+			// Issue #1268: a started investigation leaves its run and nothing on the event, whose own rule keeps its findings and its board.
+			if (!job.watch || job.watch.start !== undefined || !prepared?.outboxDir) return;
 			const watch = job.watch;
 			const redact = prepared.watchRedact ?? makeRedactor();
 			const privateEntry = entry => JSON.parse(redact(JSON.stringify(entry)));

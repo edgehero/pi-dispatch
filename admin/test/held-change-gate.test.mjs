@@ -97,3 +97,17 @@ test("a change that is made leaves the job held by the worker's gate, on what it
     assert.deepEqual(await taken(made.data), HELD, name);
   }
 });
+
+// Issue #1605: which login the job's automation chose, and which row queued it, stand in the job's own data. A change of its start keeps them.
+test("a change of when a job starts leaves the login it was queued for as it was", () => {
+  const login = { loginsAsked: { anthropic: "claude-own" }, loginsRow: "a".repeat(64) };
+  for (const [what, data, ask] of [
+    ["a later date", jobOf({ ...login, deferredStart: { at: NOW + HOUR, source: "comment" } }), { after: iso(4) }],
+    ["a later time of its own wait", jobOf({ ...login, waitFor: [{ after: iso(1) }] }), { after: iso(4) }],
+    ["another check", jobOf({ ...login, waitFor: [{ profile: "ci-green" }] }), { check: "nightly-ok" }],
+  ]) {
+    const { data: next, refusal } = heldChangeOf(data, ask, LIMITS);
+    assert.equal(refusal, undefined, what);
+    assert.deepEqual([next.loginsAsked, next.loginsRow], [login.loginsAsked, login.loginsRow], what);
+  }
+});

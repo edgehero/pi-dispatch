@@ -22,7 +22,7 @@ import { makeSandboxReaper as realSandboxReaper } from "../src/sandbox-store.mjs
 import { makeFollowUps as realFollowUps } from "../src/follow-up-start.mjs";
 import { makeSweepFollowUps as realSweepFollowUps } from "../src/retention-sweep.mjs";
 import { sandboxInventoryKey, SANDBOX_INVENTORY_HOSTS } from "../src/sandbox-inventory.mjs";
-import { hookRunsKey, HOOK_HOSTS } from "../src/hook-runs.mjs";
+import { hookRunsKey, HOOK_HOSTS, HOOK_KINDS } from "../src/hook-runs.mjs";
 import { makeTouchStore } from "../src/touch-state.mjs";
 import { stageSecretFiles, sweepSecretFiles } from "../src/secret-files.mjs";
 import { makeAnswerDraftRuntime } from "../src/answerer-runtime.mjs";
@@ -528,6 +528,8 @@ async function runStart({ env = {}, makeResidentAuditCopy, whileRunning, makeUpd
 					await sweeper.srem(SANDBOX_INVENTORY_HOSTS, captured.name);
 					await sweeper.del(hookRunsKey(captured.name));
 					await sweeper.srem(HOOK_HOSTS, captured.name);
+					await sweeper.del(HOOK_KINDS.needs.key(captured.name));
+					await sweeper.srem(HOOK_KINDS.needs.index, captured.name);
 				}
 			} finally {
 				sweeper.disconnect();
@@ -833,6 +835,23 @@ test("github configured: real mintToken and the host's isDefaultBranchProtected 
 		logs.some((l) => l.event === "self_identity" && l.id === 123 && l.source === "gh"),
 		"a self_identity log carrying { id, source } must be emitted",
 	);
+});
+
+test("issue #1311: the worker revokes a GitHub App's token with GitHub, and never one that is the operator's own", { skip }, async (t) => {
+	const asked = [];
+	t.mock.method(globalThis, "fetch", async (url, init) => (asked.push([init.method, String(url), init.headers.authorization]), new Response(null, { status: 204 })));
+	const ghJob = { kind: "github", repo: "o/r" };
+	for (const source of ["gh", "pat"]) {
+		const { deps } = await runStart({ makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source }), makeHost: () => fakeHost() });
+		asked.length = 0;
+		assert.equal(await deps.revokeForgeToken(ghJob, "tok"), null, source);
+		assert.equal(await deps.revokeForgeToken({ kind: "gitlab", repo: "g/r" }, "tok"), null);
+		assert.deepEqual(asked, [], source);
+	}
+	const { deps } = await runStart({ makeAuth: async () => ({ mintToken: async () => "ghs_a", selfId: 1, source: "app" }), makeHost: () => fakeHost() });
+	asked.length = 0;
+	assert.deepEqual(await deps.revokeForgeToken(ghJob, "ghs_a"), { ok: true, status: 204 });
+	assert.deepEqual(asked, [["DELETE", "https://api.github.com/installation/token", "Bearer ghs_a"]]);
 });
 
 test("the worker opts its GitHub auth into the installation check, and its line reaches the worker's log (issue #876)", { skip }, async () => {
@@ -1718,6 +1737,15 @@ test("the row publishes what a Put back of this host's triggers file would take,
 	assert.equal(fields.putBack(), "", "a file that is no longer the copy offers none");
 });
 
+test("issue #1632: a worker's row says the four plain settings it started with", { skip }, async () => {
+	let fields = null;
+	const makeHostRegistry = (args) => ({ self: () => args.name, publish: async () => {}, livePeers: async () => ({ hosts: [] }), start: async (f) => { fields = f; }, close: async () => {} });
+	await runStart({ env: { PI_SWEEP_INTERVAL_HOURS: "0", PI_SANDBOX_IDLE_MINUTES: "45", PI_LOG_RETENTION_DAYS: "7", PI_GLOBAL_ALLOW_EXTENSIONS: "0" }, makeHostRegistry });
+	const said = JSON.parse(fields.plainSettings);
+	assert.deepEqual([said.PI_SANDBOX_IDLE_MINUTES, said.PI_LOG_RETENTION_DAYS, typeof said.PI_EGRESS, said.PI_GLOBAL_ALLOW_EXTENSIONS], [45, 7, "boolean", false]);
+	assert.equal(Object.keys(said).length, 4);
+});
+
 test("the row says what this host's jobs can be placed by, its venues, labels and processor, and the pickup judges by the same (#1321)", { skip }, async () => {
 	const dir = tempDir("machine-labels-start-");
 	const settings = join(dir, "settings.json"), triggersPath = join(dir, "triggers.json");
@@ -1795,7 +1823,7 @@ test("the row publishes the default image's capability tokens and the providers 
 	for (let i = 0; i < 50 && !JSON.parse(fields.credProviders()).includes("anthropic"); i++) await new Promise((r) => setTimeout(r, 5));
 	assert.ok(JSON.parse(fields.credProviders()).includes("anthropic"), "a minute on, a key added to the environment shows");
 	// A gate that cannot decide keeps the last answer whole (`heldProviders` answers null, issue #1155's rule).
-	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const held = await heldProviders\(providers, \(provider\) => checkProviderCredential\(\{ provider \}, \{ modelEndpoints: snapshot \}\)\);\n\t+if \(held !== null\) credProviders = held;/);
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const answer = await checkProviderCredential\(\{ provider \}, \{ modelEndpoints: snapshot \}\);[\s\S]{0,160}?if \(held !== null\) \[credProviders, managedProviders\] = \[held, managed\];/);
 });
 
 test("the free credential gate resolves against the SAME inputs buildContainerEnv will use", { skip }, async () => {
@@ -1914,6 +1942,37 @@ test("issue #967: a provider bound to a subscription answers with the subscripti
 	// The candidate gate asks the subscription first too: this connection has no login yet, so its verdict refuses the
 	// candidate, and the run secret beside it does not make it eligible.
 	assert.equal(await deps.checkFailoverCandidate({ ...job, models: ["openai/gpt-5.5"] }, { models: null, endpoints: [] }), "provider-unconfigured");
+});
+
+test("issue #1605: every gate the boot wires judges a job by the job's own login, and never by the host's default or a key", { skip }, async () => {
+	const deployment = tempDir("pi-job-logins-");
+	const storeDir = join(deployment, "private-auth");
+	mkdirSync(storeDir, { recursive: true, mode: 0o700 });
+	const policyFile = join(deployment, "connections.json");
+	const row = (id, ownerHost) => ({ id, provider: "openai", adapter: "openai-chatgpt", ownerHost });
+	const saved = (id) => writeFileSync(join(storeDir, `${id}.json`), JSON.stringify({ version: 1, id, provider: "openai", adapter: "openai-chatgpt", generation: 1, accountGroup: "5f2b9f8e-6f0e-4b52-9a9e-3f3c6c1d2a10", state: "connected", credential: { access: "token-one", refresh: "refresh-one", expires: Date.now() + 8 * 3_600_000 }, registration: { hostId: "5f2b9f8e-6f0e-4b52-9a9e-3f3c6c1d2a11" }, lastRefreshAt: Date.now() }), { mode: 0o600 });
+	const write = (bindings) => writeFileSync(policyFile, JSON.stringify({ version: 1, connections: [row("one", "logins-worker"), row("two", "logins-worker"), row("far", "another-worker")], bindings }), { mode: 0o600 });
+	write({ openai: "one" });
+	saved("one");
+	const { deps } = await runStart({
+		env: { PI_AUTH_FROM_PI: "0", PI_EGRESS: "0", PI_WORKER_NAME: "logins-worker", OPENAI_API_KEY: "sk-host-key", PI_AUTH_CONNECTIONS_FILE: policyFile, PI_AUTH_STORE_DIR: storeDir, PI_SETTINGS_FILE: join(deployment, "settings.json"), PI_JOBS_DIR: join(deployment, "jobs"), PI_SWEEP_INTERVAL_HOURS: "0" },
+		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 5, source: "gh" }), makeHost: () => fakeHost(),
+	});
+	const job = (login) => ({ kind: "local", provider: "openai", model: "gpt-5.5", models: ["openai/gpt-5.5"], ...(login === undefined ? {} : { logins: { openai: login } }) });
+	const gates = async (login) => {
+		const verdict = await deps.checkProviderCredential(job(login));
+		return [verdict.managed ?? false, verdict.ok ? verdict.connectionId ?? "key" : verdict.reason, await deps.checkFailoverCandidate(job(login), { models: null, endpoints: [] }), await deps.subscriptionAuthRequired(job(login)), await deps.subscriptionProviders(job(login))];
+	};
+	assert.deepEqual(await gates(), [true, "one", null, true, ["openai"]]);
+	assert.deepEqual(await gates("one"), [true, "one", null, true, ["openai"]]);
+	assert.deepEqual(await gates("two"), [true, "auth-reauth-required", "provider-unconfigured", true, ["openai"]], "signed out, beside a default that is signed in");
+	assert.deepEqual(await gates("far"), [true, "auth-owner-host", "provider-unconfigured", true, ["openai"]]);
+	assert.deepEqual(await gates("gone"), [true, "auth-connection-missing", "provider-unconfigured", true, ["openai"]]);
+	// No default: a job that names a login still never reaches the key this host holds.
+	write({});
+	assert.deepEqual(await gates(), [false, "key", null, false, []]);
+	assert.deepEqual(await gates("one"), [true, "one", null, true, ["openai"]]);
+	assert.deepEqual((await gates("gone")).slice(0, 2), [true, "auth-connection-missing"]);
 });
 
 test("a host's sign-ins to MCP servers are wired into the processor, and into the folders no job may hold (#1264)", { skip }, async () => {
@@ -2261,6 +2320,45 @@ test("once wiring: with PI_TRIGGERS_FILE unset the fallback is <cwd>/triggers.js
 	} finally {
 		process.chdir(prevCwd);
 		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("the model relay's gate is asked with this deployment's projects and its own count of the jobs that agreed (#1311)", { skip }, async () => {
+	const { noteRelayAgreement, relayFolders, relayPlace, setRelayInstalled } = await import("../src/model-relay-files.mjs");
+	const dir = tempDir("pi-relay-gate-");
+	const prevCwd = process.cwd();
+	const prevPath = process.env.PATH;
+	try {
+		writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 7, projects: [{ id: "ops", members: ["github:acme/ops"], optOut: ["model-relay"] }] }));
+		process.chdir(dir);
+		const cwd = process.cwd();
+		setRelayInstalled(cwd, true);
+		// What the proxy container answers when a job's way to the relay is asked for.
+		mkdirSync(join(dir, "bin"));
+		const said = JSON.stringify({ relay: "pi-dispatch", version: 1, place: relayPlace(relayFolders(cwd)) });
+		writeFileSync(join(dir, "bin", "docker"), `#!/bin/sh\n[ "$1" = exec ] || exit 1\n[ "$2" = my-proxy ] || exit 1\nprintf 'HTTP/1.1 200 OK\\r\\n\\r\\n%s' '${said}'\n`, { mode: 0o755 });
+		process.env.PATH = `${join(dir, "bin")}:${prevPath}`;
+		await runStart({
+			env: { PI_PROJECTS_FILE: join(dir, "projects.json"), ANTHROPIC_API_KEY: "sk-ant-api-x", PI_EGRESS_PROXY: "my-proxy", OPENAI_API_KEY: "sk-openai-x", TWIN: "sk-openai-x", PI_FORWARD_ENV: "TWIN" },
+			whileRunning: async ({ deps }) => {
+				const ask = (repo) => deps.modelRelay({ kind: "github", repo, provider: "anthropic", model: "claude-haiku-5-5", target: { type: "issue", number: 7 } }, {});
+				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "count" });
+				assert.deepEqual(await ask("acme/ops"), { relay: false, why: "project" });
+				// A council counts under the project of the run that asked, and a draft under the repository it reads.
+				const job = { kind: "github", repo: "acme/web", provider: "anthropic", model: "claude-haiku-5-5", target: { type: "issue", number: 7 } };
+				assert.deepEqual(await deps.modelRelay({ ...job, council: { project: "ops" } }, {}), { relay: false, why: "project" });
+				assert.deepEqual(await deps.modelRelay({ kind: "local", purpose: "task-draft", folder: "/srv/x", provider: "anthropic", model: "claude-haiku-5-5", taskDraft: { input: { member: "github:acme/ops" } } }, {}), { relay: false, why: "project" });
+				assert.deepEqual(await deps.modelRelay({ ...job, provider: "openai", model: "gpt-5.5" }, {}), { relay: false, why: "keys", stays: { openai: "given-twice" } }, "what PI_FORWARD_ENV hands over is looked at too");
+				// The relay's folder is this deployment's own, so no local task gets it.
+				const prepared = await deps.prepareWorkspace({ kind: "local", folder: cwd, provider: "anthropic", model: "claude-haiku-5-5", task: "work" }, null);
+				assert.equal(prepared.reason, "local-folder-holds-model-keys");
+				noteRelayAgreement(cwd, { agrees: true, relay: { calls: 1, meterCalls: 1, costMicros: 1, meterMicros: 1 }, wanted: 1, at: "2026-12-27T00:00:00.000Z" });
+				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "enforce" });
+			},
+		});
+	} finally {
+		process.env.PATH = prevPath;
+		process.chdir(prevCwd);
 	}
 });
 
@@ -3075,7 +3173,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 29 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+		assert.equal(captured.extraClosers.length, 30 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3529,7 +3627,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 25 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 26 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3556,7 +3654,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "dollars_taken", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 26 + await sandboxControlClosers(captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 27 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3740,7 +3838,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 25 + await sandboxControlClosers(second.captured), "the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+	assert.equal(second.captured.extraClosers.length, 26 + await sandboxControlClosers(second.captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -4690,6 +4788,39 @@ test("a real err.reason token rides the hook's argv end to end, through a REAL s
 	assert.deepEqual(argv.slice(0, 3), ["gh-9", "failed", "container-never-started"], "a VALID token passes the guard verbatim; the message never rides");
 	assert.equal(argv.length, 5, "host rides fourth, whatever this machine calls itself, then the marker cell");
 	assert.equal(argv[4], "marker=threaded", "the hook runs with the worker's injected env, never the ambient one");
+});
+
+test("issue #1326: with PI_ON_NEEDS_PERSON set the worker runs that script once for a request, and unset it hands the job loop nothing", { skip }, async () => {
+	const { writeFileSync, chmodSync, readFileSync, existsSync } = await import("node:fs");
+	const { join } = await import("node:path");
+	const { createHash, randomBytes } = await import("node:crypto");
+	const { NEEDS_TOLD_PREFIX } = await import("../src/needs-person.mjs");
+	const dir = tempDir("on-needs-person-");
+	const script = join(dir, "notify.sh");
+	const out = join(dir, "args.txt");
+	writeFileSync(script, `#!/bin/sh\necho "$# $@" >> "${out}"\n`);
+	chmodSync(script, 0o755);
+	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
+	const off = await runStart({ makeAuth, makeHost: () => fakeHost() });
+	assert.equal(off.captured.deps.needsPerson, undefined);
+	const read = () => (existsSync(out) ? readFileSync(out, "utf8").split("\n").slice(0, -1) : []);
+	const asked = { event: "question", cue: "decision", priority: "high", jobId: "gh-1326", id: randomBytes(32).toString("hex"), generation: 1, kind: "question" };
+	const other = { ...asked, jobId: "gh-1327", id: randomBytes(32).toString("hex"), priority: null };
+	await runStart({
+		env: { PI_ON_NEEDS_PERSON: script, PI_WORKER_NAME: "needs-1326" }, makeAuth, makeHost: () => fakeHost(),
+		whileRunning: async ({ deps, captured }) => {
+			try {
+				for (const one of [asked, asked, other]) deps.needsPerson(one, null);
+				const deadline = Date.now() + 10_000;
+				while (read().length < 2 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
+				// The second telling of the first request has had its turn too: its claim is asked before the third one's.
+				await new Promise((r) => setTimeout(r, 200));
+			} finally {
+				await captured.redis.del(...[asked, other].map(({ event, id, generation }) => NEEDS_TOLD_PREFIX + createHash("sha256").update(JSON.stringify([event, id, generation])).digest("hex")));
+			}
+		},
+	});
+	assert.deepEqual(read().sort(), ["4 gh-1327 question decision needs-1326", "5 gh-1326 question decision needs-1326 high"]);
 });
 
 // ── issue #278: which daemon the job credentials travel to ─────────────────────────────────────────────────
@@ -10211,6 +10342,7 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 	const { HOST_SET, hostKey } = await import("../src/host-registry.mjs");
 	const { inboxKeys } = await import("../src/steer-inbox.mjs");
 	const { modelAttemptIdOf, modelAttemptKey } = await import("../src/model-attempts.mjs");
+	const { loginPinKey } = await import("../src/login-pins.mjs");
 	const { makeQueue } = await import("../src/queue.mjs");
 	const { parseConnection } = await import("../src/connection.mjs");
 	const { emptyWorkRecord, workFactsKey, workRecordKey } = await import("../src/work-record.mjs");
@@ -10227,7 +10359,7 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 			const { redis } = captured;
 			const record = (at) => redis.set(doctorKey(host), JSON.stringify({ v: DOCTOR_RECORD_VERSION, at, counts: { ok: 0, warn: 0, fail: 1 }, checks: [{ id: "docker.answers", level: "fail", label: "no answer" }] }), "PX", 60_000);
 			const job = { id: `gh-hold-${process.pid}`, timestamp: 5, attemptsMade: 1, queueName: "pi-jobs", data: { kind: "github", repo, flow: "fix", target: { type: "issue", number: 12 }, steer: true, followUp: {} } };
-			const closed = inboxKeys(job.id).closed, attempt = modelAttemptKey(modelAttemptIdOf("pi-jobs", job.id));
+			const closed = inboxKeys(job.id).closed, attempt = modelAttemptKey(modelAttemptIdOf("pi-jobs", job.id)), pin = loginPinKey(job.id);
 			const shared = makeQueue(parseConnection(VALKEY_URL), { name: "pi-jobs" });
 			try {
 				await record(1);
@@ -10247,10 +10379,12 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 
 				await redis.set(closed, "1", "PX", 60_000);
 				await redis.set(attempt, "{}", "PX", 60_000);
+				await redis.set(pin, "{}", "PX", 60_000);
 				await redis.set(workRecordKey(item), JSON.stringify({ ...emptyWorkRecord(item, 1), gen: 1, type: "issue", followUps: { made: { repo, flow: "fix" }, pushed: null, sent: [{ sig: "s", cause: "checks", pr: 40, head: "a".repeat(40), try: 1, jobId: job.id, at: 1, queued: true, passed: true }] } }), "PX", 60_000);
 				await hold.beforeRetry(job);
 				assert.equal(await redis.exists(closed), 0);
 				assert.equal(await redis.pttl(attempt), -1, "nor does the model it chose run out while it waits");
+				assert.ok(await redis.pttl(pin) > 60_000, "nor the note of the login that pays for it (issue #1605)");
 				assert.equal(JSON.parse(await redis.get(workRecordKey(item))).followUps.sent[0].fault, true);
 
 				const is = (data) => data.target?.number === 12 || data.trigger?.id === "nightly";
@@ -10263,7 +10397,7 @@ test("issue #1580: the hold sees this machine's own doctor of now, reopens a run
 				for (const id of [`${job.id}-2`, `${job.id}-cron`]) await shared.remove(id);
 				await shared.close();
 				await redis.srem(HOST_SET, `${host}-b`);
-				await redis.del(hostKey(`${host}-b`), closed, attempt, doctorKey(host), workRecordKey(item), workFactsKey(item));
+				await redis.del(hostKey(`${host}-b`), closed, attempt, pin, doctorKey(host), workRecordKey(item), workFactsKey(item));
 			}
 		},
 	});

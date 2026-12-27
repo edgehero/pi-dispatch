@@ -12,7 +12,13 @@ export const SUBSCRIPTION_LIMIT_KINDS = Object.freeze(["quota-exhausted", "rate-
  * check (the runner answers for them with calls of its own, image/runner/run-job.mjs). Their exit line says
  * `toolsStarted: 0`, which the worker reads as no answer, so what they are is asked of the job this host built.
  */
-const hasNoTools = (job) => Boolean(job?.council || job?.taskDraft || job?.fixDraft || job?.modelPoolCheck);
+export const hasNoTools = (job) => Boolean(job?.council || job?.taskDraft || job?.fixDraft || job?.modelPoolCheck);
+
+/**
+ * Whether an attempt on the credit that comes with a plan (issue #1606) is shown to have used no tool, however it ended: only then may
+ * another start of the job spend that credit. The line must be the runner's own; an attempt with none proves nothing.
+ */
+export const noToolRan = (job, result) => hasNoTools(job) || (result?.exitAuth === "verified" && result.exitLineCode === result.code && result.aborted !== true && result.toolsStarted === false);
 
 /**
  * Whether another start of this job could repeat what its tools did, over a refusal that may be a limit. `toolsStarted`

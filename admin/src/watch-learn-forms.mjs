@@ -15,7 +15,7 @@
  *
  * Nothing here reads or writes a file: a panel imports this module and never reaches the planner.
  */
-import { DISPATCHER_ID_RE, DISPATCHER_LIMITS, WORKFLOW_LIMITS } from "@edgehero/pi-dispatch/dispatcher-contract";
+import { DISPATCHER_ID_RE, DISPATCHER_LIMITS, START_LIMITS, WORKFLOW_LIMITS } from "@edgehero/pi-dispatch/dispatcher-contract";
 import { WATCH_BODY_MAX, WATCH_FORMATS, WATCH_ID_RE, WATCH_SEVERITIES, watchDurationMs, watchFormatOf } from "@edgehero/pi-dispatch/watch-contract";
 
 /** The fields of a source, as its form names them. */
@@ -30,7 +30,7 @@ export const ANSWER_ROWS = 4;
 const answerKeys = (n) => [`opt${n}`, `at${n}`, `means${n}`, `would${n}`];
 const ANSWER_FIELDS = Object.freeze(Array.from({ length: ANSWER_ROWS }, (_, i) => answerKeys(i + 1)).flat());
 const SHADOW_FIELDS = Object.freeze(["reads", "model", "decisionCap", ...ANSWER_FIELDS, "decisionsPerDay", "paidPerDay"]);
-const WORKFLOW_FIELDS = Object.freeze(["stepModel", "wfReads", "wakes", "task", "stepCap", "stepTurns", "stepMinutes", "waitMin", "waitMax", "handsOn", "maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive"]);
+const WORKFLOW_FIELDS = Object.freeze(["stepModel", "wfReads", "wakes", "task", "stepCap", "stepTurns", "stepMinutes", "waitMin", "waitMax", "handsOn", "maxSteps", "maxHours", "maxWakes", "maxUsd", "maxActive", "mayLook", "mayStart", "proposes", "sameFields"]);
 /** Every field the learning form sends: its name, what it is for, its mode, each mode's fields, and the digest the page drew. */
 export const DISPATCHER_FORM_FIELDS = Object.freeze(["id", "purpose", "dmode", ...SHADOW_FIELDS, ...WORKFLOW_FIELDS, "expectedDigest"]);
 
@@ -85,8 +85,8 @@ const durationMs = (text) => {
     return null;
   }
 };
-/** The boxes sent as lists: the watch rules a learning automation reads and wakes on. */
-const LIST_BOXES = Object.freeze(["reads", "wfReads", "wakes"]);
+/** The boxes sent as lists: the watch rules a learning automation reads and wakes on, and what its steps may start (issue #1268). */
+const LIST_BOXES = Object.freeze(["reads", "wfReads", "wakes", "mayLook", "mayStart"]);
 /**
  * A box of a crafted body that is not what the form sends (a number, a list where text goes): refused under it, before any box is
  * read, rather than failing on it.
@@ -94,7 +94,7 @@ const LIST_BOXES = Object.freeze(["reads", "wfReads", "wakes"]);
 function boxTypeRefusal(form) {
   for (const [key, value] of Object.entries(form)) {
     if (value === undefined) continue;
-    if (LIST_BOXES.includes(key) ? !(Array.isArray(value) && value.every((x) => typeof x === "string")) : typeof value !== "string") return refuse(key, LIST_BOXES.includes(key) ? "This takes the names of watch rules, ticked" : "This box takes text");
+    if (LIST_BOXES.includes(key) ? !(Array.isArray(value) && value.every((x) => typeof x === "string")) : typeof value !== "string") return refuse(key, LIST_BOXES.includes(key) ? "This takes the names of watch rules or automations, ticked" : "This box takes text");
   }
   return null;
 }
@@ -471,8 +471,16 @@ export function dispatcherFormValues(id = null, d = null) {
     maxWakes: str(L.maxWakesPerHour),
     maxUsd: amountShown(L.maxUsdPerWorkflow),
     maxActive: str(L.maxActive),
+    // Issue #1268: what a step may start, by its names, whether it may propose, and the fields its wakes are matched by.
+    mayLook: startNames(w, "watchRule"),
+    mayStart: startNames(w, "automation"),
+    proposes: w.proposes === true ? "yes" : "no",
+    sameFields: Array.isArray(w.wake?.sameFields) ? w.wake.sameFields.join(", ") : "",
   };
 }
+
+/** The names of one kind in a workflow's list of starts (issue #1268), in the file's order. */
+const startNames = (w, key) => (Array.isArray(w?.starts) ? w.starts.map((s) => s?.[key]).filter((x) => typeof x === "string") : []);
 
 /** One line of plain text within `max` bytes, as the dispatcher contract takes a purpose and a would. */
 const lineOk = (v, max) => v.trim() !== "" && Buffer.byteLength(v) <= max && !/[\u0000-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/u.test(v);
@@ -641,6 +649,31 @@ export function dispatcherFromForm(form, doc, { drawn: pageDrew = false } = {}) 
       if (stray !== undefined) return refuse("wakes", `It wakes only on a watch rule it reads, and it does not read ${stray}`);
       wake.events = events;
     }
+    // Issue #1268: its list, each entry kept as the file has it (its daily limit too) while its name stays ticked.
+    if (changed("mayLook") || changed("mayStart")) {
+      const kept = Array.isArray(w.starts) ? w.starts : [];
+      const list = [["watchRule", "mayLook"], ["automation", "mayStart"]].flatMap(([key, box]) => {
+        const names = listOf(form[box]) ?? drawn[box];
+        return [...kept.filter((s) => names.includes(s?.[key])), ...names.filter((x) => !kept.some((s) => s?.[key] === x)).map((x) => ({ [key]: x }))];
+      });
+      if (list.length > START_LIMITS.starts) return refuse("mayStart", `It may start at most ${START_LIMITS.starts} of them`);
+      const read = list.find((s) => next.inputs.some((i) => i.watchRule === s.watchRule));
+      if (read !== undefined) return refuse("mayLook", `It reads ${read.watchRule} already, so that investigation ran on the event before it: leave it out`);
+      if (list.length === 0) delete w.starts;
+      else w.starts = [...kept.filter((s) => list.includes(s)), ...list.filter((s) => !kept.includes(s))];
+    }
+    if (changed("proposes")) {
+      if (!["yes", "no"].includes(form.proposes)) return refuse("proposes", "It may propose an automation, or it may not");
+      if (form.proposes === "yes") w.proposes = true;
+      else delete w.proposes;
+    }
+    if (changed("sameFields")) {
+      const fields = (form.sameFields ?? "").split(",").map((x) => x.trim()).filter((x) => x !== "");
+      if (fields.length === 0) delete wake.sameFields;
+      else if (fields.length > START_LIMITS.sameFields || new Set(fields).size !== fields.length || !fields.every(fieldName)) return refuse("sameFields", `Name 1 to ${START_LIMITS.sameFields} fields of the event, each once, such as service; empty wakes it on any event it listens to`);
+      else wake.sameFields = fields;
+    }
+    if (wake.sameFields !== undefined && (wake.events ?? []).length === 0) return refuse("sameFields", "It matches the events it wakes on: tick at least one watch rule it wakes on, or leave this empty");
     next.workflow = { ...w, step, wake, ...(Object.keys(checkpoint).length === 0 ? {} : { checkpoint }), limits };
     if (Object.keys(checkpoint).length === 0) delete next.workflow.checkpoint;
   }

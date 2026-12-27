@@ -619,7 +619,7 @@ test("subscription waits distinguish the observed reset from the earlier polling
     if (resetAt === NOW + 90 * M) {
       assert.ok(line.includes("Earliest observed reset"));
       assert.ok(line.includes(new Date(resetAt).toISOString().replace("T", " ").slice(0, 19)));
-    } else assert.ok(line.includes("Reset time unknown."));
+    } else assert.ok(line.includes("Reset time unknown"));
   }
 });
 

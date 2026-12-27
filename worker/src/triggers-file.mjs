@@ -1,6 +1,7 @@
 import { localEventDigest, validLocalEvent } from "./local-event.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { triggerSizeOf } from "./trigger-size.mjs";
+import { judgeOnlyWhenOff } from "./only-when-off.mjs";
 /**
  * The shared triggers-file WRITER (issue #231, DES-ONE-SHOT-DISARM-IN-THE-FILE, OQ-008).
  *
@@ -62,6 +63,8 @@ import { expectRefusal } from "./file-expect.mjs";
 import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
 import { ELSEWHERE_LIMITS } from "./setup-contract.mjs";
+import { loginsAskedOf } from "./login-choice.mjs";
+import { loginsRowDigest, loginsRowOf } from "./merge-policy.mjs";
 
 /**
  * A lock older than this is a crashed writer's, not a live one's: every write under it is a read,
@@ -704,6 +707,42 @@ export function makeCheckSwitchedOff({ since }) {
 }
 
 /**
+ * The gate of `run.onlyWhenOff` (issue #1626, `only-when-off.mjs`): `(job, { queueJobId }) => { ok: true, target?, state? } |
+ * { refused: true, source, target } | { newer: true }`. Only a run the schedule itself fired is judged, which its id says
+ * (`repeat:<id>:<ms>`); one a person or a roadmap started has none. The entry is the live file's, by its id, so a condition
+ * taken out of the file since holds nothing back, and one put in holds the runs already in line.
+ *
+ * `readStates(source)` is the health store's read. Whatever cannot be read says that nobody knows, and the run goes on: a gate that
+ * failed closed would hide a red main behind a store that is down. A file a newer release wrote is the caller's to hold.
+ */
+export function makeCheckOnlyWhenOff({ triggersPath, readStates, fs = nodeFs, now = Date.now, log = () => {} }) {
+	return async function checkOnlyWhenOff(job, { queueJobId } = {}) {
+		if (typeof triggersPath !== "string" || triggersPath === "" || scheduledForMillis(queueJobId) === null) return { ok: true };
+		if (job?.localEvent !== undefined || job?.watch !== undefined) return { ok: true };
+		const id = cronJobId(job);
+		if (id === null) return { ok: true };
+		let doc;
+		try {
+			const text = fs.readFileSync(triggersPath, "utf8");
+			if (triggersFileNewer(text)) return { newer: true };
+			doc = parseTriggersDocument(text, triggersPath);
+		} catch {
+			return { ok: true };
+		}
+		const cond = entriesAsWritten(doc.triggers).find(({ on }) => on.type === "cron" && on.id === id)?.run.onlyWhenOff;
+		if (cond === undefined) return { ok: true };
+		let states = null;
+		try {
+			states = await readStates(cond.source);
+		} catch (error) {
+			log("only_when_off_unread", { schedule: id, code: typeof error?.code === "string" ? error.code : "error" });
+		}
+		const judged = judgeOnlyWhenOff(cond, { watchSources: doc.watchSources, states, now: now() });
+		return judged.met ? { refused: true, ...cond } : { ok: true, target: cond.target, state: judged.state };
+	};
+}
+
+/**
  * Detect the version skew `run.waitFor` opens (issue #230), pre-spend, from the worker's own file read, and the
  * same skew for every field in `AUTHORED_NARROWING_FIELDS` (issue #502).
  *
@@ -1274,18 +1313,24 @@ export function makeTriggerEgress({ triggersPath, fs = nodeFs } = {}) {
 
 /** `() => entries | null`: the live file's RAW entries, through the shared validator, null on every doubt. Never throws. */
 function makeLiveEntries({ triggersPath, fs = nodeFs } = {}) {
-	let cache = null; // { mtimeMs, size, entries }
+	const read = makeLiveDocument({ triggersPath, fs });
+	return () => read()?.entries ?? null;
+}
+
+/** The same with `written` beside the raw `entries`: each as the shared loader reads it, on or off, at the same place. */
+function makeLiveDocument({ triggersPath, fs = nodeFs } = {}) {
+	let cache = null; // { mtimeMs, size, doc }
 	return () => {
 		if (typeof triggersPath !== "string" || triggersPath === "") return null;
 		try {
 			const st = fs.statSync?.(triggersPath) ?? null;
-			if (cache && st && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return cache.entries;
+			if (cache && st && cache.mtimeMs === st.mtimeMs && cache.size === st.size) return cache.doc;
 			const text = fs.readFileSync(triggersPath, "utf8");
-			parseTriggersDocument(text, triggersPath);
+			const parsed = parseTriggersDocument(text, triggersPath);
 			const raw = JSON.parse(text).triggers;
-			const entries = Array.isArray(raw) ? raw : null;
-			cache = st ? { mtimeMs: st.mtimeMs, size: st.size, entries } : null;
-			return entries;
+			const doc = Array.isArray(raw) ? { entries: raw, written: entriesAsWritten(parsed.triggers) } : null;
+			cache = st ? { mtimeMs: st.mtimeMs, size: st.size, doc } : null;
+			return doc;
 		} catch {
 			cache = null;
 			return null;
@@ -1431,10 +1476,11 @@ function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event 
 			const entries = Array.isArray(raw) ? raw : [];
 			// Identity still needs the raw one-shots. Only the repository map needs the
 			// loader's case folding, including on an automation switched off since enqueue.
-			entriesAsWritten(parsed.triggers).forEach(({ run }, i) => {
+			const written = entriesAsWritten(parsed.triggers);
+			written.forEach(({ run }, i) => {
 				if (run?.repositoryLock) entries[i].run.repositoryLock = run.repositoryLock;
 			});
-			return good({ entries, answers: parsed.standingAnswers ?? [] }, st);
+			return good({ entries, answers: parsed.standingAnswers ?? [], written }, st);
 		} catch (error) {
 			return fail(error?.newer === true ? "newer" : "invalid");
 		}
@@ -1635,6 +1681,88 @@ export function makeFindTriggerSize({ triggersPath, fs = nodeFs, log = () => {},
 	};
 	return function findTriggerSize(job) {
 		return typeof job?.approvalRequestId === "string" && readApproval !== null ? sizeOfAsker(job.approvalRequestId) : sizeOf(job);
+	};
+}
+
+/**
+ * What makes a job no automation's own work, whatever trigger its data still names (issue #1605): a watch rule's, a council's, a
+ * merge gate's or review's, a draft's, and everything the worker resolves into a job of a `purpose`. Its project chooses its logins.
+ */
+export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council", "mergeGate", "mergeReview", "taskDraft", "fixDraft", "answerDraft", "modelPoolCheck", "questionGrouping"]);
+
+/**
+ * Issue #1605: `(job) => answer`, the logins the job's automation chooses (`run.logins`, login-choice.mjs), read at pickup from this
+ * host's LIVE triggers file by the identity every live read shares (`rawEntryOfJob`), from the last version that validated:
+ *
+ *   - `{ logins }`: the automation as it is now, undefined where it names none. Also `{}` for a job that is no automation's.
+ *   - `{ changed: true }`: the file no longer holds the automation as it was, and a login may have been chosen: some automation in
+ *     it names one, or the job says its own did when it was queued. Refused, since who should pay is a person's to say again.
+ *   - `{ unreadable }`: the file was never read well in this process, or this host has none while the job says its automation chose.
+ *
+ * THIS LOOKUP DOES NOT ANSWER NULL FOR A DOUBT, as `makeCheckQuotaReserve` may: there a doubt withholds something, here the default
+ * would pay. An automation that is gone from a file where nobody chooses a login chose none, so every deployment that never used
+ * the field runs as it did. Never throws.
+ *
+ * A FORGE JOB NAMES ITS AUTOMATION BY PLACE, and a place moves when a row above it is added or deleted: the row found there may be
+ * another automation of the same label and flow, on another login. So the job carries a digest of its row without the logins
+ * (`loginsRowDigest`), and:
+ *   - one row has it: that is the job's, with the logins it names now;
+ *   - several have it, alike but for their logins: the one that says of them what the job says (`loginsAsked`, or none);
+ *   - none has it, so the row was edited or deleted: a row that could have queued the job counts where it says of the logins what the
+ *     job says. One that says something else may be another automation that moved into the place, and is not taken;
+ *   - the job has no digest (a producer before it): the same, and the only such row at the job's own place counts too, as it is now.
+ * Anything else is `changed`: nobody can say which was the job's.
+ */
+const sameLoginsAs = (asked) => (logins) => asked !== undefined && JSON.stringify(Object.entries(asked ?? {}).sort()) === JSON.stringify(Object.entries(logins ?? {}).sort());
+function rowOfJob(doc, job) {
+	const asked = sameLoginsAs(loginsAskedOf(job));
+	const agrees = (rows) => rows.find((one) => asked(one?.run?.logins)) ?? null;
+	const mark = loginsRowOf(job);
+	if (mark !== null) {
+		doc.loginRows ??= doc.written.map(loginsRowDigest);
+		const own = doc.entries.filter((_, i) => doc.loginRows[i] === mark);
+		if (own.length > 0) return own.length === 1 ? own[0] : agrees(own);
+	}
+	const rows = doc.entries.filter((one) => isForgeTriggerOf(doc.entries, one, job));
+	return agrees(rows) ?? (mark === null && rows.length === 1 && doc.entries[job.trigger.matched.index] === rows[0] ? rows[0] : null);
+}
+export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
+	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "logins_last_good" });
+	return function findLogins(job) {
+		if (NO_AUTOMATION_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) === null) return {};
+		const said = loginsAskedOf(job) !== null;
+		const doc = read();
+		if (doc.unreadable !== undefined) return { unreadable: doc.unreadable };
+		if (doc.missing === true) return said ? { unreadable: "missing" } : {};
+		const entry = triggerIdentityOf(job) === "forge" ? rowOfJob(doc, job) : rawEntryOfJob(doc.entries, job);
+		if (entry !== null) return { logins: entry.run?.logins };
+		return said || doc.entries.some((one) => one?.run?.logins !== undefined) ? { changed: true } : {};
+	};
+}
+
+/**
+ * Issue #1606: `(job) => boolean`, whether the job's automation says `run.planCredit: true` in this host's triggers file as it is now:
+ * its runs may go on with the credit that comes with their login's plan. Every doubt answers false, which spends nothing: no file, one
+ * that is not read or not one, a job that is no automation's own work (`NO_AUTOMATION_FIELDS`) or a copy of its run (`LOCK_EXEMPT_FIELDS`:
+ * a chained child or a fork, which still names its trigger), a row that cannot be told from another.
+ * A forge job's row is found by its digest alone (`loginsRowDigest`), so a mark is never read from a row that moved into its place, and a job
+ * whose receiver writes no digest has none: a neighbour with the same label and flow is not its own. Unlike `makeFindLogins` no older copy answers for a file that is broken: a mark a person took away may be what broke it.
+ */
+export function makeFindPlanCredit({ triggersPath, fs = nodeFs } = {}) {
+	const docOf = makeLiveDocument({ triggersPath, fs });
+	return function findPlanCredit(job) {
+		try {
+			const identity = triggerIdentityOf(job);
+			if (identity === null || [...NO_AUTOMATION_FIELDS, ...LOCK_EXEMPT_FIELDS].some((key) => job?.[key] !== undefined)) return false;
+			const doc = docOf();
+			if (doc === null) return false;
+			const { entries } = doc;
+			if (identity !== "forge") return rawEntryOfJob(entries, job)?.run?.planCredit === true;
+			const mark = loginsRowOf(job);
+			const own = mark === null ? [] : entries.filter((_, i) => loginsRowDigest(doc.written[i]) === mark);
+			// Rows alike but for who pays: only where every one of them has the mark is it the job's.
+			return own.length > 0 && own.every((one) => one.run?.planCredit === true);
+		} catch { return false; }
 	};
 }
 

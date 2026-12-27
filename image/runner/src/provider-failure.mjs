@@ -283,9 +283,25 @@ function planEventError(_event, data) {
 }
 
 
+/**
+ * What a provider's refusal of an API key's call is for certain (issue #1606), the exit line's `providerRefusal`, one closed word beside
+ * `providerFailure`, whose shape older workers hold closed. The worker's list is model-failover-protocol.mjs' `PROVIDER_REFUSALS`,
+ * pinned equal by a test:
+ *   - `balance-exhausted`: the prepaid balance behind the key is used up, in the provider's own documented code or words. No wait mends it;
+ *   - `key-refused`: a 401, the key itself;
+ *   - `access-refused`: a 403, which may be one model, a region or a gateway.
+ * Any other refusal has none, and says nothing for certain: a 429 with no code may be a throttle.
+ */
+export const PROVIDER_REFUSALS = Object.freeze(["balance-exhausted", "key-refused", "access-refused"]);
+/** OpenAI's documented code of a used-up prepaid balance: a 429, with or without `retry-after`, that waiting does not end. */
+const OPENAI_BALANCE_CODE = "credit_balance_exhausted";
+/** Anthropic names no code for it, only this sentence (its page on the API credits of a plan), on a 400 and an `invalid_request_error`. */
+const ANTHROPIC_BALANCE_WORDING = /^Your credit balance is too low to access the Anthropic API\b/;
+
 /** One structured error object's closed code and its reset, shared by the 429 body and the event stream. Never its message. */
 function subscriptionEvidence(error, now) {
 	const code = error?.code ?? error?.type;
+	if (code === OPENAI_BALANCE_CODE) return { balance: true };
 	if (!SUBSCRIPTION_CODES.has(code) || code === PLAN_ALLOWANCE_CODE) return null;
 	const rawReset = error?.resets_at ?? error?.reset_at;
 	const resetAt = typeof rawReset === "number" ? (rawReset < 10_000_000_000 ? rawReset * 1000 : rawReset) : typeof rawReset === "string" ? Date.parse(rawReset) : NaN;
@@ -489,6 +505,40 @@ export function providerSpendLimit(terminal, measured = null) {
 	return [ownField(body, "message"), ownField(ownField(body, "error"), "message")].some((message) => typeof message === "string" && SPEND_LIMIT_403_WORDING.some((wording) => wording.test(message)));
 }
 
+/** The answers that refuse a call before any of it is worked on: a 401, a 402, a 403 and a 429. */
+const REFUSING_STATUSES = Object.freeze([401, 402, 403, 429]);
+
+/**
+ * Whether the provider refused a whole call (issue #1606), so that nothing of it can be billed: `message` is how pi ended it, `answers` the status
+ * of every request that was sent for it, null for one that was lost, and `measured` the last one's evidence. Each has to be a refusal, or a 400 with
+ * Anthropic's sentence on a used-up balance. An event stream that ended in a refusal had begun, and a 5xx or a lost answer may hide work that was done.
+ */
+export function callRefused(message, measured, answers) {
+	if (message?.stopReason !== "error" || answers.length === 0 || (Array.isArray(message.content) && message.content.length > 0)) return false;
+	if (answers.every((status) => REFUSING_STATUSES.includes(status))) return true;
+	return answers.length === 1 && answers[0] === 400 && providerRefusalOf(message, measured) === "balance-exhausted";
+}
+
+/** The status at the start of pi's message for an error with a JSON body, in the two forms STATUS_403_WITH_BODY names. */
+const STATUS_WITH_BODY = /^\d{3}:? (?=\{)/;
+
+/** The exit line's `providerRefusal` for the message a run ended on, or null. `refused` whether it ended as a refused credential. Never throws. */
+export function providerRefusalOf(terminal, measured = null, { refused = false } = {}) {
+	if (terminal?.stopReason !== "error" || measured?.connection === true) return null;
+	const text = typeof terminal.errorMessage === "string" ? terminal.errorMessage : "";
+	if (refused) {
+		const status = Number.isInteger(measured?.status) ? measured.status : Number(/^(?:[A-Za-z ]+ API error \()?(40[13])\b/.exec(text)?.[1]);
+		return status === 401 ? "key-refused" : status === 403 ? "access-refused" : null;
+	}
+	if (measured?.balance === true) return "balance-exhausted";
+	const head = terminal.provider === "anthropic" ? STATUS_WITH_BODY.exec(text) : null;
+	if (head === null) return null;
+	try {
+		const message = ownField(ownField(JSON.parse(text.slice(head[0].length)), "error"), "message");
+		return typeof message === "string" && ANTHROPIC_BALANCE_WORDING.test(message) ? "balance-exhausted" : null;
+	} catch { return null; }
+}
+
 export function classifyProviderFailure(terminal, measured = null) {
 	if (terminal?.stopReason !== "error" || (terminal.role !== undefined && terminal.role !== "assistant")) return null;
 	// A request on an api whose fetch the observer wraps that got no HTTP answer at all (the connection, the egress
@@ -514,6 +564,8 @@ export function classifyProviderFailure(terminal, measured = null) {
 	if (measured?.googleQuota === "not-on-plan") return { kind: "quota-exhausted" };
 	if (measured?.googleQuota === "allowance") return { kind: "quota-exhausted", ...(measured.subscriptionCode === PLAN_ALLOWANCE_CODE && measured.subscriptionProvider ? { subscriptionCode: PLAN_ALLOWANCE_CODE, subscriptionProvider: measured.subscriptionProvider } : {}), ...(Number.isSafeInteger(measured.resetAt) ? { resetAt: measured.resetAt } : {}) };
 	if (measured?.googleQuota === "short" && Number.isSafeInteger(measured.resetAt)) return { kind: "rate-limited", resetAt: measured.resetAt };
+	// Issue #1606: a balance that is used up has no reset, whatever `retry-after` came with it.
+	if (measured?.balance === true) return { kind: "quota-exhausted" };
 	if (measured?.subscriptionCode && SUBSCRIPTION_CODES.has(measured.subscriptionCode)) return { kind: "quota-exhausted", subscriptionCode: measured.subscriptionCode, subscriptionProvider: measured.subscriptionProvider, ...(Number.isSafeInteger(measured.resetAt) ? { resetAt: measured.resetAt } : {}) };
 	let kind;
 	if (/context_length_exceeded|maximum context length|prompt is too long|input is too long|context (?:window|length).{0,48}(?:exceed|overflow)|exceed(?:s|ed)?.{0,48}context (?:window|length)|input token count.{0,64}exceeds/i.test(text)) kind = "context-overflow";
@@ -542,7 +594,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 	 */
 	const readSubscriptionEvents = (response, evidence, provider) => readStreamErrors(response, evidence, (error) => {
 		const subscription = subscriptionEvidence(error, now);
-		if (!subscription) return null;
+		if (!subscription || subscription.balance) return subscription;
 		const fallback = subscription.resetAt ? null : resetFromHeaders(response.headers, now(), 32 * 86_400_000);
 		return { ...subscription, subscriptionProvider: provider, ...(fallback === null ? {} : { resetAt: fallback }) };
 	});
@@ -590,6 +642,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 	let nonRootCalls = false;
 	const rootStreams = new WeakSet();
 	let rootCalls = 0;
+	let refusedCalls = 0;
 	const originals = new Map();
 	const wrappers = new Map();
 	for (const method of ["stream", "streamSimple", "streamDeferred"]) {
@@ -598,6 +651,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 		const wrapper = function (model, context, options) {
 			if (options?.sessionId !== rootSessionId || rootSessionId === null) nonRootCalls = true;
 			let measured = null;
+			const answers = [];
 			let passed = options;
 			if (FETCH_APIS.has(model?.api)) {
 				const theirs = options?.fetch ?? fetch;
@@ -608,7 +662,14 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 						response = await theirs(...args);
 					} catch (error) {
 						measured = { connection: true };
+						answers.push(null);
 						throw error;
+					}
+					answers.push(response.status);
+					// Issue #1311: the host's model relay answered itself. That says nothing of the provider or its model, as a lost connection does not.
+					if (response.headers?.get?.("x-pi-dispatch-relay")) {
+						measured = { connection: true };
+						return response;
 					}
 					const resetAt = resetFromHeaders(response.headers, now());
 					const plan = model.api === GOOGLE_PLAN_API;
@@ -617,7 +678,7 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 					const subscription = routeOf(model.provider)?.quota.allowance === null && !plan ? await subscriptionFailureFromResponse(response, { now }) : null;
 					const google = GOOGLE_APIS.has(model.api) ? await googleFailureFromResponse(response, { now }) : null;
 					const planFound = plan ? await googleInteractionsFailureFromResponse(response, { now }) : null;
-					const evidence = { status: response.status, ...(resetAt === null ? {} : { resetAt }), ...(throttleMarked(model.provider) && response.status === 429 ? { subscriptionProvider: model.provider } : {}), ...(subscription ? { ...subscription, subscriptionProvider: model.provider } : {}), ...(subscription && !subscription.resetAt && resetFromHeaders(response.headers, now(), 32 * 86_400_000) ? { resetAt: resetFromHeaders(response.headers, now(), 32 * 86_400_000) } : {}) };
+					const evidence = { status: response.status, ...(resetAt === null ? {} : { resetAt }), ...(throttleMarked(model.provider) && response.status === 429 ? { subscriptionProvider: model.provider } : {}), ...(subscription?.balance ? subscription : subscription ? { ...subscription, subscriptionProvider: model.provider } : {}), ...(subscription && !subscription.balance && !subscription.resetAt && resetFromHeaders(response.headers, now(), 32 * 86_400_000) ? { resetAt: resetFromHeaders(response.headers, now(), 32 * 86_400_000) } : {}) };
 					if (GOOGLE_APIS.has(model.api)) {
 						// A short Google quota keeps the header's reset unless its body gave its own. A 429 whose body could not be
 						// read (too large, too slow, not Google's shape) keeps no reset at all: the body is where Google says whether
@@ -648,6 +709,8 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 			if (model?.api !== "pi-virtual" && stream && typeof stream === "object" && options?.sessionId === rootSessionId && rootSessionId !== null && !rootStreams.has(stream)) {
 				rootStreams.add(stream);
 				rootCalls += 1;
+				// The innermost wrapper takes a stream first, and is the one that saw its requests.
+				if (typeof stream.result === "function") stream.result().then((message) => { if (callRefused(message, measured, answers)) refusedCalls += 1; }, () => {});
 			}
 			if (typeof stream?.result === "function") stream.result().then((message) => {
 				if (message && typeof message === "object") {
@@ -668,6 +731,18 @@ export function installProviderFailureObserver({ ModelRuntime, now = Date.now, f
 		// What this observer measured for one terminal message (its status, a reset, a closed code), or null: decideExit
 		// hands it to the credential rule, so a spending limit is judged on the same evidence as `failure` (issue #1106).
 		measured: (terminal) => messages.get(terminal) ?? null,
+		/**
+		 * The fields of the exit line that say what the provider refused, for the outcome a run ended with. Issue #1606 added `providerRefusal` and
+		 * `refusedCalls`, how many calls of the run were refused whole (`callRefused`): 0 where any was not the session's own, a compaction's too.
+		 */
+		exitFields(outcome, terminal) {
+			if (!terminal) return {};
+			const failed = outcome.code === 1 && outcome.reason === "error";
+			const refused = outcome.code === 2 && outcome.reason === "provider-auth-refused";
+			const failure = failed ? classifyProviderFailure(terminal, messages.get(terminal)) : null;
+			const refusal = failed || refused ? providerRefusalOf(terminal, messages.get(terminal) ?? null, { refused }) : null;
+			return { ...(failure ? { providerFailure: failure } : {}), ...(refusal ? { providerRefusal: refusal } : {}), ...((failed || refused) && rootCalls > 0 ? { refusedCalls: nonRootCalls ? 0 : refusedCalls } : {}) };
+		},
 		uninstall() {
 			for (const [method, original] of originals) if (ModelRuntime.prototype[method] === wrappers.get(method)) ModelRuntime.prototype[method] = original;
 		},

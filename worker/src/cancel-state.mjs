@@ -57,6 +57,7 @@ import { councilOverruleOn } from "./council-overrule.mjs";
 import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
+import { dropLoginPin } from "./login-pins.mjs";
 import { askStands, makeQuestionStore } from "./question-record.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
 import { HELD_SET, jobKey, leaseKey } from "./wait-state.mjs";
@@ -574,6 +575,8 @@ function stateOf(job) {
  * and its id. A queue handle without a name (BullMQ's always has one) names no key, so nothing is sent.
  */
 async function dropAttemptOf(redis, queue, jobId, timeoutMs, job) {
+	// Issue #1605: and the note of its logins, which names no queue.
+	await dropLoginPin(redis, jobId, timeoutMs);
 	if (typeof queue?.name !== "string" || queue.name === "") return;
 	await dropModelAttempt(redis, modelAttemptIdOf(queue.name, jobId), timeoutMs);
 	if (job?.data?.modelSelection) await dropModelSelection(redis, identityForModelSelection(job, { queueName: queue.name }), timeoutMs);

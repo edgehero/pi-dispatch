@@ -1098,7 +1098,7 @@ async function dashboardJson(ctx, name, { keys, query, body, words }) {
 }
 const getSpendApi = (ctx) => dashboardJson(ctx, "insights", {
   keys: ["range", "project"], query: (given) => given,
-  body: (data) => (data.insights ? spendApi(data.insights) : null),
+  body: (data) => (data.insights ? spendApi(data.insights, data.subscriptionAuth) : null),
 });
 /** Two of the pages call their range `days`; a dashboard's three routes call it the same. */
 const rangeAsDays = (given) => { const own = new URLSearchParams(); if (given.has("range")) own.set("days", given.get("range")); if (given.has("project")) own.set("project", given.get("project")); return own; };

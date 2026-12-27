@@ -58,6 +58,8 @@ import { openshellSetupOf, parseBackendList, venuesOf } from "./backends.mjs";
 import { OPENSHELL_BREW_INSTALL, OPENSHELL_GATEWAY_UNIT, OPENSHELL_NO_WINDOWS } from "./openshell-cli.mjs";
 import { sharedShellIgnored } from "./deployment-venue.mjs";
 import { egressArmed, egressProxyName } from "./egress.mjs";
+import { modelRelayPort, modelRelaySetting } from "./model-relay-contract.mjs";
+import { RELAY_RULE_ENV_KEYS, relayFolders, relayGrantCount, relayInstalled, setRelayInstalled, setRelayProven } from "./model-relay-files.mjs";
 import { ENV_WRITER_FS, updateEnvFile } from "./env-file.mjs";
 import { operatorCount, readTokensFile, tokensFilePath } from "./console-tokens.mjs";
 import { looseSetupAdvice, resolveSetupWorkerEntry, setupCachePath } from "./setup-host-entry.mjs";
@@ -183,6 +185,8 @@ export const CONSOLE_MANAGED_LINES = "# Says a service manager runs this console
 export const CONSOLE_RESTART_EXIT_LINES = "# Exit 75 is the console restarting itself because a person asked (EXIT_CONSOLE_RESTART, the worker's own code). It\n# is not 0, so Restart=on-failure starts it again, and it is not the 2 below.\n";
 /** The same marker in the console's LaunchAgent, as the worker's. */
 export const PLIST_CONSOLE_MANAGED_ENTRY = "\t\t<!-- issue #1293: a service manager runs this console, so it may restart itself (exit 75, which KeepAlive restarts) -->\n\t\t<key>PI_SERVICE_MANAGED</key>\n\t\t<string>1</string>";
+/** The same marker in the model relay's (issue #1311): it starts again by itself once an upgrade replaced its files. */
+const PLIST_RELAY_MANAGED_ENTRY = "\t\t<!-- issue #1311: a service manager runs this relay, so it may restart itself (exit 75, which KeepAlive restarts) -->\n\t\t<key>PI_SERVICE_MANAGED</key>\n\t\t<string>1</string>";
 /** The same marker in the EnvironmentVariables dict `renderPlist` injects into the worker's LaunchAgent. */
 export const PLIST_MANAGED_ENTRY = "\t\t<!-- issue #1293: a service manager runs this worker, so it may restart itself (exit 75, which KeepAlive restarts) -->\n\t\t<key>PI_SERVICE_MANAGED</key>\n\t\t<string>1</string>";
 /** The plist template's header lines on the same restart, which the release before them did not have. */
@@ -273,6 +277,20 @@ export const TEMPLATE_PINS = {
 		"StartLimitBurst=5",
 		"KillSignal=SIGTERM",
 		"TimeoutStopSec=30",
+	],
+	// Issue #1311: the model relay, the worker's own CLI with another verb, so its ExecStart is replaced whole as the worker's is.
+	"relay.service": [
+		"ExecStart=/usr/bin/node worker/src/cli.mjs relay", // the WHOLE line → `<execPath> <cliPath> relay`
+		"WorkingDirectory=/opt/pi-dispatch",
+		"\nUser=pi\n",
+		"WantedBy=multi-user.target",
+		UNIT_UMASK_LINES,
+		"Environment=PI_SERVICE_MANAGED=1", // it starts again by itself once an upgrade replaced its files (exit 75)
+		"RestartPreventExitStatus=2", // an unusable PI_MODEL_RELAY_PORT: the next start reads the same one
+		"StartLimitIntervalSec=60",
+		"StartLimitBurst=5",
+		"KillSignal=SIGTERM",
+		"TimeoutStopSec=30", // room for RELAY_DRAIN_MS, the calls under way
 	],
 	"com.pi-dispatch.worker.plist": [
 		"<string>com.pi-dispatch.worker</string>", // → com.pi-dispatch.receiver for --receiver, com.pi-dispatch.console for --console
@@ -495,7 +513,7 @@ export function readUnitUser(text, platform) {
 
 const SUBCOMMANDS = new Set(["render", "install", "uninstall", "status", "start", "stop", "restart"]);
 
-const SERVICE_USAGE = `pi-dispatch service — run the worker (or --receiver, or --console) as an OS service, rendered for THIS host
+const SERVICE_USAGE = `pi-dispatch service — run the worker (or --receiver, --console, --relay) as an OS service, rendered for THIS host
 
   pi-dispatch service render                the unit(s) with this host's real node + repo paths
   pi-dispatch service install [--force]     write + enable the user-level unit
@@ -510,6 +528,10 @@ const SERVICE_USAGE = `pi-dispatch service — run the worker (or --receiver, or
   flags: --receiver          the webhook receiver instead of the worker
          --console           the operator console (pi-dispatch-console serve) instead of the worker;
                              install needs an operator token (pi-dispatch-console token add)
+         --relay             the model relay instead of the worker: it holds the model keys of this machine's
+                             jobs, which get a token of their own (docs/model-relay.md). install also writes the
+                             egress proxy's rule for it and reloads the proxy. Installing or uninstalling the
+                             worker does the same for its relay, unless PI_MODEL_RELAY=off
          --host-setup        render|install --console: grant bounded local setup, Linux/macOS user scope
          --user | --system   linux scope (default --user; --system never executes root commands)
          --force             replace an existing unit in the same scope
@@ -574,6 +596,7 @@ export async function runService(argv = [], deps = {}) {
 			options: {
 				receiver: { type: "boolean", default: false },
 				console: { type: "boolean", default: false },
+				relay: { type: "boolean", default: false },
 				"host-setup": { type: "boolean", default: false },
 				user: { type: "boolean", default: false },
 				system: { type: "boolean", default: false },
@@ -596,15 +619,17 @@ export async function runService(argv = [], deps = {}) {
 	if (values.user && values.system) return fail(err, "--user and --system are mutually exclusive");
 	// One component per invocation: every subcommand addresses exactly one unit, and guessing which of two was meant
 	// would install, stop or remove the other one.
-	if (values.receiver && values.console) return fail(err, "--receiver and --console are mutually exclusive: each names one service; run the command once for each");
+	const named = COMPONENTS.filter((which) => values[which] === true);
+	if (named.length > 1) return fail(err, `${named.map((which) => `--${which}`).join(" and ")} are mutually exclusive: each names one service; run the command once for each`);
+	const component = named[0] ?? "worker";
 	if (values["host-setup"] && (!values.console || !["render", "install"].includes(cmd) || values.system || !["linux", "darwin"].includes(platform))) return fail(err, "--host-setup is only for render/install --console in a Linux or macOS user service");
 	if (platform === "darwin" && values.system) {
 		// The Docker Desktop reason is the worker's; the console and the receiver start no container (round 1 review of #708).
-		return fail(err, values.console || values.receiver ? "macOS is user-scope only here (a LaunchAgent, in your login session, where this command installs every unit). Drop --system." : "macOS is user-scope only (a LaunchAgent): Docker Desktop lives in the login session, so a system daemon would wait on a docker socket that only exists once you log in. Drop --system.");
+		return fail(err, component !== "worker" ? "macOS is user-scope only here (a LaunchAgent, in your login session, where this command installs every unit). Drop --system." : "macOS is user-scope only (a LaunchAgent): Docker Desktop lives in the login session, so a system daemon would wait on a docker socket that only exists once you log in. Drop --system.");
 	}
 	// `--drain` pauses the QUEUES and waits for their jobs, which only the worker runs (round 1 review of #708): on the
 	// receiver or the console it would pause every job for a restart that drains nothing.
-	if (values.drain && (values.console || values.receiver)) return fail(err, "--drain applies to the worker alone (it pauses the queues and waits for their running jobs); restart the receiver or the console without it");
+	if (values.drain && component !== "worker") return fail(err, `--drain applies to the worker alone (it pauses the queues and waits for their running jobs); restart ${component === "relay" ? "the model relay" : "the receiver or the console"} without it`);
 	if (platform === "win32" && (values.user || values.system)) {
 		return fail(err, "Windows services via nssm are machine-scoped; --user/--system do not apply here");
 	}
@@ -646,7 +671,7 @@ export async function runService(argv = [], deps = {}) {
 		realpath,
 		newPassword,
 		findBin,
-		which: values.receiver ? "receiver" : values.console ? "console" : "worker",
+		which: component,
 		scope: platform === "linux" && values.system ? "system" : "user",
 		force: values.force,
 		// The terminal bootstrap reuses this exact planner for an existing granted console.
@@ -657,6 +682,8 @@ export async function runService(argv = [], deps = {}) {
 		keepValkey: deps.keepValkey === true,
 		// Issue #1365: a console's Uninstall takes one service away, never the queue, the proxy or the keeper beside it.
 		keepStack: deps.keepStack === true,
+		// Issue #1311: the model relay's half that is not a unit (its mark in the deployment folder and the proxy's rule).
+		relayRule: deps.relayRule ?? applyRelayRule,
 		// The operator's env-setup script, or null for the shipped default. Null is load-bearing: with no
 		// seam configured every render below is byte-identical to what it produced before issue #209.
 		envSetup: null,
@@ -669,6 +696,7 @@ export async function runService(argv = [], deps = {}) {
 		if (cmd !== "render" && cmd !== "install") {
 			return fail(err, `--env-setup applies to \`service render\` and \`service install\`, which compose the command the unit runs; \`service ${cmd}\` renders nothing. Re-render (or re-install --force) to change it.`);
 		}
+		if (component === "relay") return fail(err, "--env-setup does not apply to --relay: the model relay is given no secret, and reads its own few settings from .env");
 		const resolved = resolveEnvSetup(ctx, values["env-setup"]);
 		if (resolved.error) return fail(err, resolved.error);
 		ctx.envSetup = resolved.path;
@@ -691,9 +719,9 @@ export async function runService(argv = [], deps = {}) {
 		case "install":
 			// --print is implied for render and opt-in here: see what will be written, then write it.
 			if (values.print) await doRender(ctx);
-			return doInstall(ctx);
+			return ctx.which === "relay" ? installRelay(ctx) : doInstall(ctx);
 		case "uninstall":
-			return doUninstall(ctx);
+			return ctx.which === "relay" ? uninstallRelay(ctx) : doUninstall(ctx);
 		case "status":
 			return doStatus(ctx);
 		case "start":
@@ -713,12 +741,17 @@ export async function runService(argv = [], deps = {}) {
  *   template      the deploy/ file renderLinuxUnit reads (a TEMPLATE_PINS key)
  *   templateExec  that template's ExecStart line, replaced WHOLE by execArgvFor's argv
  */
-const COMPONENTS = Object.freeze(["worker", "receiver", "console"]);
+const COMPONENTS = Object.freeze(["worker", "receiver", "console", "relay"]);
 const COMPONENT_TEMPLATES = Object.freeze({
 	worker: { template: "worker.service", templateExec: "ExecStart=/usr/bin/node worker/src/cli.mjs worker" },
 	receiver: { template: "receiver.service", templateExec: "ExecStart=/usr/bin/node receiver/src/start.mjs" },
 	console: { template: "console.service", templateExec: "ExecStart=/usr/bin/node /usr/lib/node_modules/@edgehero/pi-dispatch-admin/dist/console.mjs serve --deployment /opt/pi-dispatch" },
+	relay: { template: "relay.service", templateExec: "ExecStart=/usr/bin/node worker/src/cli.mjs relay" },
 });
+/** The components whose process reads its own keys from `.env`, so no loader hands it the whole file. */
+const READS_OWN_DOTENV = Object.freeze(["console", "relay"]);
+/** The components that may start themselves again (exit 75), and are told a manager is there to do it. */
+const RESTARTS_ITSELF = Object.freeze(["worker", "console", "relay"]);
 
 /**
  * The command a unit runs, for every service manager: the systemd ExecStart, the argv the launchd wrapper execs and
@@ -730,7 +763,126 @@ const COMPONENT_TEMPLATES = Object.freeze({
 function execArgvFor(ctx) {
 	if (ctx.which === "receiver") return [ctx.execPath, ctx.receiverStart];
 	if (ctx.which === "console") return [ctx.execPath, ctx.consoleEntry, "serve", "--deployment", ctx.deployDir, ...(ctx.hostSetup ? ["--host-setup"] : [])];
-	return [ctx.execPath, ctx.cliPath, "worker"];
+	return [ctx.execPath, ctx.cliPath, ctx.which];
+}
+
+/** The settings that say whether a relay has a place on this machine. */
+const RELAY_PLACE_KEYS = Object.freeze([...RELAY_RULE_ENV_KEYS, "PI_EGRESS", "PI_EGRESS_PROXY", "PI_BACKENDS"]);
+/**
+ * Whether the model relay has a place on this machine (issue #1311): `{ env }`, or `{ refusal }` in words. A job reaches it through
+ * the egress proxy, so without that, or without a venue that uses it, a relay would hold nothing.
+ */
+export function modelRelayFits(ctx) {
+	const read = cliDeploymentEnv(ctx.env, RELAY_PLACE_KEYS, { cwd: ctx.deployDir, platform: ctx.platform, readFile: (path) => ctx.fs.readFileSync(path) });
+	if (read.problem) return { refusal: read.problem };
+	try {
+		if (modelRelaySetting(read.env.PI_MODEL_RELAY) === "off") return { refusal: "PI_MODEL_RELAY=off in .env, so jobs on this machine hold the model key themselves; remove that line first" };
+		modelRelayPort(read.env.PI_MODEL_RELAY_PORT);
+		if (!egressArmed(read.env)) return { refusal: "the egress policy is off (PI_EGRESS=0), and a job reaches the model relay through its proxy" };
+		const venues = venuesOf(read.env);
+		if (!venues.localUsed && !venues.podmanUsed) return { refusal: "the model relay serves jobs on Docker and Podman, and PI_BACKENDS names neither" };
+	} catch (error) {
+		return { refusal: error.message };
+	}
+	return { env: read.env };
+}
+
+/** What `up` says of the relay when it is done: whether it fits here and is not set up yet, and whether the worker is a service already. */
+export function modelRelayOffer({ env, platform, home, deployDir, fs = SERVICE_FS }) {
+	return {
+		fits: !modelRelayFits({ env, platform, fs, deployDir }).refusal && !relayInstalled(deployDir),
+		worker: installedUnitPaths(platform, home).some((unit) => unit.which === "worker" && fs.existsSync(unit.path)),
+	};
+}
+
+async function installRelay(ctx) {
+	const place = modelRelayFits(ctx);
+	if (place.refusal) return fail(ctx.err, `${place.refusal}. Nothing was installed`);
+	// A system unit is installed by the person's own sudo, so the first run only prints how. What opens the proxy waits until it is there:
+	// a relay marked as set up and never started would hold up no job, and be reported as one that is broken.
+	if (ctx.scope === "system") {
+		if (ctx.force || !ctx.fs.existsSync(unitPaths(ctx).installPath)) {
+			const staged = await doInstall(ctx);
+			if (staged === 0) ctx.out("  pi-dispatch service install --system --relay\n\nThat last line is this command again: once the unit is there it lets jobs reach the relay. Until then they hold the model key themselves.\n");
+			return staged;
+		}
+		return ctx.relayRule(ctx, true, place.env);
+	}
+	const code = await doInstall(ctx);
+	return code === 0 ? ctx.relayRule(ctx, true, place.env) : code;
+}
+
+async function uninstallRelay(ctx) {
+	const running = relayGrantCount(relayFolders(ctx.deployDir));
+	if (running > 0 && !ctx.force) return fail(ctx.err, `${running} running ${running === 1 ? "job uses" : "jobs use"} the model relay, and could make no more model calls without it. Wait for them to end, or pass --force`);
+	const code = await doUninstall(ctx);
+	// A system unit is taken out by the person's own sudo, as just printed, and one deleted by hand is gone already. Either way nothing of
+	// this account's runs it any more, so the mark goes too: with it, every later job would wait for a relay that never comes back.
+	const paths = unitPaths(ctx);
+	const ours = ctx.platform === "win32" || ctx.fs.existsSync(ctx.platform === "linux" ? paths.userPath : paths.installPath);
+	if (code !== 0 && (ours || !relayInstalled(ctx.deployDir))) return code;
+	const read = cliDeploymentEnv(ctx.env, RELAY_PLACE_KEYS, { cwd: ctx.deployDir, platform: ctx.platform, readFile: (path) => ctx.fs.readFileSync(path) });
+	return (await ctx.relayRule(ctx, false, read.env ?? ctx.env)) || code;
+}
+
+/**
+ * The model relay's other half: the mark that it is set up here, and the egress proxy's rule, written and loaded. A reload keeps
+ * open tunnels, so no running job notices. The rule that could not be written is an exit 1: the relay would run and no job reach it.
+ */
+export async function applyRelayRule(ctx, installed, env, { render = null } = {}) {
+	setRelayInstalled(ctx.deployDir, installed);
+	// Taken away by a person, so jobs hold the key again, and are told to wait for no relay.
+	if (!installed) setRelayProven(ctx.deployDir, false);
+	const { reloadLines, runEgress } = await import("./egress-cli.mjs");
+	const code = await (render ?? runEgress)(["render"], { env: ctx.env, cwd: ctx.deployDir, platform: ctx.platform, home: ctx.home, out: () => {}, err: ctx.err });
+	if (code !== 0) return fail(ctx.err, `the egress proxy's rule for the model relay was not ${installed ? "written, so no job reaches the relay yet and jobs hold the model key as before" : "taken out"}. Fix what is said above, then run \`pi-dispatch egress render\` and the reload it prints`);
+	for (const line of armedReloads(env, reloadLines)) {
+		const [bin, ...args] = line.split(" ");
+		const done = await runCapture(ctx, bin, args);
+		if (done.code !== 0) ctx.out(`⚠ the egress proxy did not reload (\`${line}\`). One that is not running reads the rule when it starts; for one that runs, run that command yourself\n`);
+	}
+	const setting = modelRelaySetting(env.PI_MODEL_RELAY);
+	if (installed) ctx.out("Jobs that start from now on get a token of their own, and the model relay holds the key. `pi-dispatch doctor` says for each provider whether its key stays out of the job.\n");
+	else if (setting === "count" || setting === "enforce") ctx.out(`⚠ PI_MODEL_RELAY=${setting} is still in .env, so jobs wait for a model relay. Take that line out, or set it to off, and restart the worker\n`);
+	else ctx.out("Jobs that start from now on hold the model key themselves.\n");
+	return 0;
+}
+
+function armedReloads(env, reloadLines) {
+	try {
+		return egressArmed(env) ? reloadLines(env).lines : [];
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * `pi-dispatch service` as a person runs it: `runService`, and the worker's model relay with it (issue #1311). The relay is on by
+ * default, so installing the worker installs its relay, and uninstalling it takes the relay along. A relay that cannot be installed is said
+ * and leaves the worker as it is: its jobs then hold the key, as they did before there was a relay.
+ */
+export async function runServiceCommand(argv = [], deps = {}) {
+	const code = await runService(argv, deps);
+	const verb = argv.find((word) => !word.startsWith("-"));
+	const { env = process.env, platform = process.platform, cwd = process.cwd(), fs = SERVICE_FS, out = (s) => process.stdout.write(s) } = deps;
+	if ((code !== 0 && !(verb === "uninstall" && argv.includes("--system"))) || !["install", "uninstall"].includes(verb) || ["--receiver", "--console", "--relay"].some((flag) => argv.includes(flag))) return code;
+	const there = relayInstalled(cwd);
+	if (argv.includes("--system")) {
+		if (verb === "install" ? !there && !modelRelayFits({ env, platform, fs, deployDir: cwd }).refusal : there) {
+			out(verb === "install"
+				? "\nThe model relay is a service of its own, which keeps the model key out of the jobs. For it, run:\n  pi-dispatch service install --system --relay\n"
+				: "\nThe model relay is a service of its own and is still set up. For it, run:\n  pi-dispatch service uninstall --system --relay\n");
+		}
+		return code;
+	}
+	if (verb === "uninstall") {
+		if (there && (await runService(["uninstall", "--relay", "--force"], deps)) !== 0) out("⚠ the worker is uninstalled and its model relay is not: see above\n");
+		return code;
+	}
+	const force = argv.includes("--force");
+	if ((there && !force) || modelRelayFits({ env, platform, fs, deployDir: cwd }).refusal) return code;
+	if ((await runService(["install", "--relay", ...(there ? ["--force"] : [])], deps)) !== 0) out("⚠ the worker is installed and its model relay is not: see above. Until it is, jobs hold the model key themselves. `pi-dispatch service install --relay` tries again\n");
+	return code;
 }
 
 /** The browser's planner uses the installer's own render and stack plan, never a second unit template (#774). */
@@ -1201,7 +1353,7 @@ function renderPlist(ctx, { pathDirs = [] } = {}) {
 		() =>
 			[
 				`<string>${xmlText(ctx.wrapperSh)}</string>`,
-				ctx.which === "console" ? "<!-- the command the wrapper execs in WorkingDirectory (it sources no .env for the console: PI_WRAPPER_NO_DOTENV below) - absolute paths, nothing guessed -->" : "<!-- the command the wrapper execs after sourcing ./.env in WorkingDirectory - absolute paths, nothing guessed -->",
+				READS_OWN_DOTENV.includes(ctx.which) ? "<!-- the command the wrapper execs in WorkingDirectory (it sources no .env for the console: PI_WRAPPER_NO_DOTENV below) - absolute paths, nothing guessed -->" : "<!-- the command the wrapper execs after sourcing ./.env in WorkingDirectory - absolute paths, nothing guessed -->",
 				...execArgv.map((a) => `<string>${xmlText(a)}</string>`),
 			].join("\n\t\t"),
 	);
@@ -1218,6 +1370,7 @@ function renderPlist(ctx, { pathDirs = [] } = {}) {
 	const fixed = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 	const extra = [...new Set(pathDirs)].filter((d) => d !== dirname(ctx.execPath) && !fixed.includes(d));
 	const envEntries = ["\t\t<key>PATH</key>", `\t\t<string>${xmlText([dirname(ctx.execPath), ...extra, ...fixed].join(":"))}</string>`];
+	if (ctx.which === "relay") envEntries.push("\t\t<key>PI_WRAPPER_NO_DOTENV</key>", "\t\t<string>1</string>", PLIST_RELAY_MANAGED_ENTRY);
 	if (ctx.which === "console") {
 		// Issue #708 (round 1 review): the console reads the deployment's .env itself (`serve --deployment`), only its own
 		// keys and only from a file no other account can change, so the wrapper must not source the whole file into its
@@ -1266,7 +1419,7 @@ function nssmSequence(ctx) {
 	const execArgv = execArgvFor(ctx);
 	// One property, several NAME=VALUE words: the env-setup seam, the console's no-dotenv switch (issue #708), and the
 	// worker's service-manager marker (issue #1293: it may restart itself, exit 75, which `AppExit Default Restart` restarts).
-	const extra = [...(ctx.envSetup ? [`PI_ENV_SETUP=${ctx.envSetup}`] : []), ...(ctx.which === "console" ? ["PI_WRAPPER_NO_DOTENV=1"] : []), ...(ctx.which === "worker" || ctx.which === "console" ? ["PI_SERVICE_MANAGED=1"] : [])];
+	const extra = [...(ctx.envSetup ? [`PI_ENV_SETUP=${ctx.envSetup}`] : []), ...(READS_OWN_DOTENV.includes(ctx.which) ? ["PI_WRAPPER_NO_DOTENV=1"] : []), ...(RESTARTS_ITSELF.includes(ctx.which) ? ["PI_SERVICE_MANAGED=1"] : [])];
 	return {
 		service,
 		commands: [
@@ -1461,7 +1614,9 @@ async function doRender(ctx) {
 		ctx.out(`# → ${paths.installPath}\n`);
 		ctx.out(renderPlist(ctx, { pathDirs: openshellPathDirs(ctx, deploymentVenue(ctx)) }));
 		ctx.out(
-			ctx.which === "console"
+			ctx.which === "relay"
+				? "\n# note: ProgramArguments runs the package's worker-env-wrapper.sh, which (PI_WRAPPER_NO_DOTENV=1) sources NO\n# .env for the model relay: it reads its own few settings from it, and is given no secret.\n"
+			: ctx.which === "console"
 				? "\n# note: ProgramArguments runs the package's worker-env-wrapper.sh, which (PI_WRAPPER_NO_DOTENV=1) sources NO\n# .env for the console: `serve --deployment` reads the console's own keys from it. The wrapper converts serve's\n# refusal (exit 2) into a clean exit, so KeepAlive leaves it stopped instead of relaunching it.\n"
 				: "\n# note: ProgramArguments runs the package's worker-env-wrapper.sh, which sources ./.env in the\n# WorkingDirectory above and then runs the argv that follows it — launchd has no EnvironmentFile.\n# The wrapper also converts a policy refusal (exit 2, EXIT_POLICY) into a clean exit, so KeepAlive\n# never relaunch-loops a refusal into a provider bill.\n",
 		);

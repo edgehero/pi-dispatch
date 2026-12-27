@@ -11,11 +11,12 @@
  * It runs from a timer with no shell around it, so everything it needs of the deployment comes from the `.env` in the
  * working folder, by the rule every other command reads it by (`cliDeploymentEnv`).
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { CAPACITY_ENV_KEYS, deploymentFacts } from "./capacity-cli.mjs";
 import { readCapacityRecords } from "./capacity-records.mjs";
+import { declaredPlans } from "./declared-plans.mjs";
 import { METRIC_QUEUE_STATES, METRIC_REPORT_DAYS, METRIC_RUN_WINDOWS, metricsOf, metricsText } from "./metrics.mjs";
 import { DOLLAR_ENV_NAMES } from "./money.mjs";
 
@@ -61,7 +62,7 @@ export async function runMetrics(args, { env = process.env, cwd = process.cwd(),
 	try {
 		const found = await readDeployment({ redis, url, nowMs, timeoutMs, makeQueueFn, parseConnection });
 		if (found.problem) return fail(`could not read Valkey at ${urlShown(url)}: ${found.problem}${values.out ? ". The old file is left as it was" : ""}`);
-		const text = metricsText(metricsOf({ nowMs, ...found, ...(await readHistory({ redis, url, nowMs, timeoutMs, facts, env: deployment.env, cwd })) }));
+		const text = metricsText(metricsOf({ nowMs, ...found, credits: await readCredits({ redis, hosts: found.hosts, timeoutMs }), ...(await readHistory({ redis, url, nowMs, timeoutMs, facts, env: deployment.env, cwd })) }));
 		if (values.out === undefined) {
 			write(text);
 			return 0;
@@ -102,6 +103,20 @@ async function readDeployment({ redis, url, nowMs, timeoutMs, makeQueueFn, parse
 	}
 }
 
+/** The credit each login's plan includes, as its machine published it (issue #1606). Null where that did not answer; `whole` is every machine's own word. */
+async function readCredits({ redis, hosts, timeoutMs }) {
+	const { readSubscriptionStatus } = await import("./subscription-status.mjs");
+	const { CREDIT_PROVIDERS, creditSaid } = await import("./plan-credit.mjs");
+	try {
+		const status = await readSubscriptionStatus(redis, hosts.map((h) => h.name), { timeoutMs });
+		const able = status.connections.filter((row) => CREDIT_PROVIDERS.includes(row.provider));
+		const rows = able.filter((row) => row.state !== "other-host").flatMap((row) => { const said = creditSaid(row.credit ?? null); return said === null ? [] : [{ login: row.id, host: row.ownerHost, amountMicros: said.amount, spentMicros: said.spent, setAsideMicros: said.reserved, leftMicros: said.left === null ? null : Math.max(0, said.left) }]; });
+		return { rows, whole: !status.missing && able.every((row) => row.credit !== undefined) };
+	} catch {
+		return null;
+	}
+}
+
 /** The run records, the counters and the reports. Never throws: what did not answer is evidence that is not whole. */
 async function readHistory({ redis, url, nowMs, timeoutMs, facts, env, cwd }) {
 	const { logsDir, retentionDays, localHost, runMirrorMaxRuns: indexMax } = facts;
@@ -112,7 +127,7 @@ async function readHistory({ redis, url, nowMs, timeoutMs, facts, env, cwd }) {
 	const { readOutcomes } = await import("./outcomes.mjs");
 	const at = deploymentWindowsAt(nowMs);
 	const { caps, capsUnread } = await deploymentCaps({ env, settingsFile: settingsFilePath(env), DOLLAR_SETTING_KEYS, dollarWindowCaps });
-	const { subscriptions, pricing, unread: plansUnread } = await declaredPlans(resolve(cwd, env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json"));
+	const { subscriptions, pricing, unread: plansUnread } = await declaredPlans(resolve(cwd, env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json"), { loadPricing: () => import("./pricing.mjs") });
 	let enabled = true;
 	try { enabled = outcomesEnabled(env); } catch { /* a value the worker refuses to start with; its outcomes say so */ }
 	const common = { redis, logsDir, retentionDays, localHost, indexMax, now: () => nowMs, timeoutMs };
@@ -137,22 +152,5 @@ async function deploymentCaps({ env, settingsFile, DOLLAR_SETTING_KEYS, dollarWi
 		return { caps: dollarWindowCaps(Object.fromEntries(DOLLAR_SETTING_KEYS.map((key) => [key, resolved[key] ?? null]))), capsUnread: false };
 	} catch {
 		return { caps: null, capsUnread: true };
-	}
-}
-
-/** The declared plans, and the rate tables only where there is a plan to price: loading them costs more than the rest. */
-async function declaredPlans(path) {
-	let text;
-	try {
-		text = readFileSync(path, "utf8");
-	} catch (error) {
-		return { subscriptions: [], unread: error?.code !== "ENOENT" };
-	}
-	try {
-		const { parseSubscriptions } = await import("./subscriptions.mjs");
-		const { subscriptions } = parseSubscriptions(text, path);
-		return { subscriptions, unread: false, ...(subscriptions.length > 0 ? { pricing: await import("./pricing.mjs") } : {}) };
-	} catch {
-		return { subscriptions: [], unread: true };
 	}
 }

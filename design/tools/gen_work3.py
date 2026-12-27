@@ -655,6 +655,30 @@ def vw_lane(name, tone, icon, n, cards, more=0):
     return f'<section class="ln" aria-label="{name}, {n}"><div class="ln__h tone-{tone}">{ic(icon, "ic ic--sm") if icon else ""}<h3>{name}</h3><span class="ln__n">{n}</span></div><div class="ln__cards">{tk}</div>{f"""<p class="ln__hint">And {more} more</p>""" if more else ""}</section>'
 
 
+def vw_page(buttons=()):
+    """What a page somebody wrote draws of the numbers it was given, on this card alone: the console draws nothing in its frame."""
+    col = lambda name, items: f'<div class="vwc__col"><b>{name}</b>' + "".join(f'<span class="vwc__n vwc__n--{k}">{ref}</span>' for ref, k in items) + "</div>"
+    act = f'<div class="vwc__btns">{"".join(f"""<span class="vwc__btn">{b}</span>""" for b in buttons)}</div>' if buttons else ""
+    return ('<div class="vwc" role="img" aria-label="The page: the dependency upgrade, eight tasks in three steps"><div class="vwc__h"><b>Dependency upgrade</b><small>8 tasks, 3 steps</small></div><div class="vwc__g">' +
+            col("Shared", [("api#160", "ok"), ("api#163", "ok")]) + col("Clients", [("web#520", "run"), ("web#525", "bad"), ("web#527", "ask")]) + col("Last", [("billing#261", ""), ("docs#91", ""), ("api#171", "")]) + f"</div>{act}</div>")
+
+
+def vw_custom(body, at="14:02", sealed=True):
+    """The page in its frame, under the console's own line, which no page can draw over."""
+    return (f'<p class="kp__strip vwc__strip">{ic("shield", "ic ic--sm")}<span><b>Custom view: drawn by upgrader, numbers from pi-dispatch at {at}.</b> ' +
+            ("Sealed: it reads these numbers and can ask for an action. Only you confirm one." if sealed else "This is the page as it would show, with the numbers of now. Its buttons do nothing here.") + f'</span></p><div class="vwc__frame">{body}</div>')
+
+
+def custom_adopt():
+    """Adopt of a proposed custom view: the page drawn with the project's real numbers before a person says yes (#1329)."""
+    lines = ["A page this automation keeps, deps.html: it may change it later, and still only show and ask",
+             "Numbers it gets: Tasks of the automation upgrade, at most 50: ids, numbers, fixed words and times. No title, no question, no link",
+             "It is then one of the project&#39;s views, marked as made by an agent; the project opens as it did"]
+    lint = f'<p class="vwc__lint">{ic("attention", "ic ic--sm")}<span><b>It says &#34;Approve&#34; and &#34;Merge&#34;, as the console&#39;s own buttons do.</b> Its buttons can only ask. Adopt it if that is clear to whoever reads it.</span></p>'
+    bar = f'<div class="confirm"><p class="confirm__h">{ic("eye")}Adopt Dependency upgrade (deps) for api, made by upgrader</p><ul class="confirm__list">{"".join(f"<li>{x}</li>" for x in lines)}</ul>{lint}{vw_custom(vw_page(("Approve all", "Merge")), sealed=False)}<p class="confirm__undo">{ic("rerun", "ic ic--sm")}<span>Undo: delete the view deps</span></p><div class="confirm__act">{btn("Adopt the view", "primary")}{btn("Cancel", "ghost")}</div></div>'
+    return wcard("Adopting a custom view opens this", bar, sub="its buttons and its height do nothing here", id_="p-wv-adopt")
+
+
 def views_page():
     link = '<a class="link" href="#">{}</a>'.format
     table = wt([('<span class="sr">What waits</span>', False), ("Which task", False), ("Title", False), ("Where it stands", False), ("Pull request", False), ("Checks", False), ("Since", False)], [
@@ -674,6 +698,7 @@ def views_page():
                  note("1 item with no known day is in the table alone."), "p-wv-timeline", VW_SRC["roadmap"], agent=True)
     lag = vcard("Which part lags", "made through the Assistant, adopted by sam, 5 Dec", vw_matrix(VW_LAG), "p-wv-matrix", VW_SRC["work"], agent=True)
     nums = vcard("Where the work stands", "made by sam, 2 Dec", stats([("In line", "6", ""), ("Working", "5", "", "running"), ("Needs you", "2", "", "parked"), ("In review", "1", "", "attention"), ("Ready to merge", "3", "", "ok"), ("Done", "11", "")]), "p-wv-counts", VW_SRC["work"])
+    drawn = vcard("Dependency upgrade", "made by upgrader, adopted by sam, 6 Dec", vw_custom(vw_page(("Open web#527", "Run upgrade again"))), "p-wv-custom", VW_SRC["work"] + " It gets ids, numbers, fixed words and times, never a title.", agent=True)
     shape = wcard("Shape", props([("Shape", "Table"), ("Source", "Tasks"), ("Filter", "Automation: " + code("migrate-exports")), ("Columns", "Which task, Title, Where it stands, Pull request, Checks, Since"), ("Sorted by", "Since, ascending"), ("Limit", "5; how many more is said"), ("Seen by", "operators; anyone else sees the same rows without titles")]) +
                   acts(btn("Change", "", "edit"), btn("Open the project with it"), btn("Delete", "ghost")) +
                   note("Drawn from pi-dispatch&#39;s own records. No outside query runs."), id_="p-wv-shape")
@@ -681,7 +706,7 @@ def views_page():
     tick = lambda words, on=False: f'<label class="wf-check"><input type="checkbox"{" checked" if on else ""}> {words}</label>'
     field = lambda label, body, hint="": f'<div class="field"><span class="field__l">{label}</span>{body}{f"""<p class="field__hint">{hint}</p>""" if hint else ""}</div>'
     form = wcard("New view", '<div class="ae-form">' + field("What it shows", seg("What it shows", ["Tasks", "Runs", "Roadmap", "Spend", "Outcomes", "An always-on automation&#39;s page"], "Tasks")) +
-                 field("Its shape", seg("Its shape", ["Board", "Table", "Timeline", "Matrix", "Counts"], "Table"), "Choose these two first: the fields below are theirs.") +
+                 field("Its shape", seg("Its shape", ["Board", "Table", "Timeline", "Matrix", "Counts", "A page"], "Table"), "Choose these two first: the fields below are theirs.") +
                  field("Name", '<span class="wf-box">Exports migration</span>', "At most 80 characters. An operator reads it; anyone else reads its id.") +
                  field("Columns", f'<div class="ae-tools">{"".join(tick(w, w in ("Task", "Title", "Where it stands", "Pull request", "Checks", "Since")) for w in ["Task", "Title", "Where it stands", "Repository", "Checks", "Review", "Follow-up", "Waits for", "Skill", "Automation", "Pull request", "Runs", "Spent", "Since"])}</div>') +
                  field("Sorted by", '<span class="wf-box">Since, ascending</span>') + field("At most", '<span class="wf-box">50 rows</span>', "1 to 200. How many more match is said under the view.") +
@@ -691,8 +716,9 @@ def views_page():
         ("layers", link("The work board"), "built in: it can be neither changed nor deleted, and the project opens with it until you choose another"),
         ("eye", link("Exports migration"), "a table of tasks, made by sam. The project opens with it"),
         ("eye", link("Which part lags"), "a matrix of tasks, made through the Assistant, adopted by sam"),
-        ("attention", "weekly", "This release cannot draw this view: its layout must be one of the five. It is kept as it is. " + '<div class="tk__acts">' + btn("Delete", "ghost") + "</div>")]) +
-        note("A project keeps at most 12 of its own, its repository&#39;s beside them.") + state_tile(None, "A view pi draws itself", "In a sealed frame, from its numbers; it cannot fetch or act. Not built yet: #1329."), id_="p-wv-all")
+        ("eye", link("Dependency upgrade"), "a page upgrader keeps, with the numbers of tasks, adopted by sam. Opened 14 times"),
+        ("attention", "weekly", "This release cannot draw this view: its layout must be one of the six. It is kept as it is. " + '<div class="tk__acts">' + btn("Delete", "ghost") + "</div>")]) +
+        note("A project keeps at most 12 of its own, its repository&#39;s beside them.") + note("How often a page is opened says which one earns a shape of its own."), id_="p-wv-all")
 
     def waits(title, by, what, body, replace="", viewer=False):
         do = "" if viewer else acts(btn(f"Replace {replace}" if replace else "Adopt"), btn("Dismiss", "ghost"))
@@ -700,7 +726,8 @@ def views_page():
     prop = wcard("Proposed views", '<ul class="vw-props">' +
                  waits("What billing still needs", "made by run " + code("gh-8d14") + ", 2h ago", "Matrix of tasks.", vw_matrix(VW_LAG[2:])) +
                  waits("Which part lags", "made through an agent&#39;s token, 20m ago", "Counts of tasks. The project has a view called lag: adopting this one replaces it.", stats([("In line", "6", ""), ("Working", "5", "", "running"), ("Needs you", "2", "", "parked")]), replace="lag") +
-                 "</ul>" + note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days."), sub="2 wait", id_="p-wv-proposed")
+                 waits("Dependency upgrade", "made by upgrader, 5m ago", "A page of its own, with the numbers of tasks.", note("Adopt shows it first, with this project&#39;s numbers. Nothing of it is drawn here: a page is no view until you say so.")) +
+                 "</ul>" + note("A proposal draws nothing of its own until you adopt it. 20 are kept, for 30 days."), sub="3 wait", id_="p-wv-proposed")
     own = vcard("Support desk", "made by triage, adopted by sam, 3 Dec", f"""<section class="vw-own" aria-label="triage's own words and numbers"><p class="vw-own__h">{ic("comment", "ic ic--sm")}<span><b>triage</b>&#39;s own words and numbers. pi-dispatch did not check them.</span>{link("Its own page")}</p>
   {say("Two support issues wait. The rest is sorted.")}{stats([("Issues sorted today", "14", "", "ok"), ("Wait for an owner", "2", "", "attention")])}</section>""", "p-wv-resident", "An always-on automation&#39;s page, as it wrote it.", agent=True)
     repo = wcard("Views from the repository", note(f'acme/api at commit {code("4e1a9c2")}. Looked at 4m ago.') + nexts([
@@ -714,7 +741,7 @@ def views_page():
         state_tile(None, "Read in part", "Counts say at least, and a cell of a matrix with none says none read."),
         state_tile(None, "A field nobody knows", "2 runs are left out because their model is not known."),
         state_tile(None, "The chosen view is gone", "The view this project opens with, lag, is no longer there, so this is the built-in board."),
-        state_tile(None, "Another release&#39;s view", "This release cannot draw this view: its layout must be one of the five. It is kept as it is. A person can delete it, or read it with the release that made it."),
+        state_tile(None, "Another release&#39;s view", "This release cannot draw this view: its layout must be one of the six. It is kept as it is. A person can delete it, or read it with the release that made it."),
         state_tile(None, "Another release&#39;s proposal", "This release cannot draw this view. It is kept as it is, and an operator can look at it. An operator has Dismiss alone: it cannot be adopted here."),
         state_tile(None, "A view of spend", "In all $4.10 in 12 runs, under the view: what Spend counts for the same filter. An estimate or a cost nobody knows is said beside it."),
         state_tile(None, "A name in its filter", "A viewer reads a name the project has. Any other reads: a name an operator reads."),
@@ -724,10 +751,15 @@ def views_page():
         state_tile(None, "The form is open", "The view and its form alone, so nothing else is read."),
         state_tile(None, "In the Assistant", "The view it proposes is drawn in its answer, with Adopt: the person presses it, in their own session. One that changed or went away since is refused in words."),
         state_tile(None, "A viewer reads", "The same rows by reference, without titles, a view&#39;s own words or an automation&#39;s; no Adopt, no Dismiss."),
+        state_tile(None, "A custom view, with scripts off", "This view is a page, and this console runs no page&#39;s scripts, so nothing is drawn. Turn on Kept pages as pages, and their scripts, in Settings on mini1.", '<a class="link" href="#">Open those settings</a>'),
+        state_tile(None, "The project shows no custom views", "api opted out of custom views in its Settings, so nothing is drawn and no page gets its numbers.", '<a class="link" href="#">Its Settings</a>'),
+        state_tile(None, "This machine shows none", "Custom views are off on mini1, where this console runs, so nothing is drawn here."),
+        state_tile("fix", "Its page is gone", "upgrader keeps no page deps.html any more. The view stays: it draws again once the page is back."),
+        state_tile(None, "An agent reads a custom view", "The view&#39;s spec and the same numbers. The page itself is a person&#39;s to open."),
         state_tile(None, "The repository was not read", "acme/api could not be read: the forge refused the credential. Whether it holds a view is not known.")]) + "</div>", id_="p-wv-states")
     tabs = views(PROJECT_VIEWS, "Exports migration", "Project views")
     inner = (head("api", f'{ptag("api")} a view the project made', end=btn("New view", "", "plus")) + tabs +
-             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{view}{lag}{line}{board_}{nums}</div><div class="wf-stack">{shape}{form}{prop}{own}{every}{repo}</div></div>{states}')
+             f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{view}{drawn}{custom_adopt()}{lag}{line}{board_}{nums}</div><div class="wf-stack">{shape}{form}{prop}{own}{every}{repo}</div></div>{states}')
     return wshell("Projects", ["Projects", "api", "Exports migration"], inner)
 
 
@@ -764,23 +796,27 @@ egress-allowlist.conf, every host
 
 # ---------------------------------------------------------------- WorkCredentials (#1311)
 def credentials_page():
-    relay = wcard("Model keys stay on the hosts", say("A job with an API key holds only a job token for the relay on its host, good while the job runs.") +
-                  props([("Subscription sign-in", "the job holds a lease the host renews, 30 minutes at most"), ("A provider the relay does not serve", "the key is in the job, and its run says so")]) +
-                  wt([("", False), ("Host", False), ("Relay", False), ("Jobs using it", True)], [
-                      [mark(None), "build3", "answers, 1.8.0", "1"], [mark(None), "mini1", "answers, 1.8.0", "2"], [mark(None), "mini2", "answers, 1.7.2", "1"]]), id_="p-wcr-relay")
-    forge = wcard("Forge tokens", wt([("Attempt", False), ("Repository", False), ("May", False), ("Ends", False)], [
-        [code("gh-8d14"), "acme/web", "push a branch, open a pull request", "with the job"],
-        [code("gh-3c90"), "acme/billing", "push a branch, open a pull request", "with the job"],
-        [code("gh-4c2e"), "acme/web", "push a branch, open a pull request", "revoked 14:47, when it ended"],
-        [code("gl-21a0"), "acme/infra, GitLab", "push a branch, open a merge request", "not revocable: ends at its set time"],
-        [code("gh-e9a0"), "acme/billing", "none: it never started", "never issued"]]) +
-        '<p class="wf-sys__l">A GitHub App token: one repository, one hour at most, revoked when the job ends. A personal token, gh, or a GitLab, Forgejo or Azure token cannot be revoked; the run says so.</p>', id_="p-wcr-forge")
-    autos = wcard("What each automation&#39;s jobs hold", wt([("Automation", False), ("Model", False), ("Forge", False), ("Secrets", False), ("Agent", False)], [
-        ["Fix frontend issues", "a relay token", "acme/web, 1h", code("web-e2e"), "pi 1.8.0"],
-        ["Fix billing issues", "a relay token", "acme/billing, 1h", code("billing-test"), "pi 1.8.0"],
-        ["Triage new api issues", "a relay token", "acme/api, read and label", "none", "pi 1.8.0"]]), id_="p-wcr-autos")
-    log = wcard("Revoked today", nexts([("done", "11 at the end of their job", "all within 5s"), ("cancel", "1 early", "gh-7b21, cancelled by ops at 12:40"),
-                                       ("info", "2 not revocable", "GitLab tokens; they end at their set time"), ("done", "0 revoke failed", "")]), id_="p-wcr-log")
+    host = lambda name: f'<a class="link" href="#">{name}</a>'
+    relay = wcard("Model keys stay on the machines", say("A job with an API key holds a token of its own for the relay on its machine, good while the job runs. The key stays on the machine.") +
+                  props([("A subscription", "the job holds a short-lived access token that the machine renews. The sign-in stays on the machine"), ("groq", "the key is in the job, and its run says so")]) +
+                  wt([("", False), ("Machine", False), ("Relay", False), ("What it does", False), ("Jobs using it", True)], [
+                      [mark(None), host("build3"), "answers, 5.9.0", "counts; 12 of 50 jobs in a row agreed with pi&#39;s own count", "1"],
+                      [mark(None), host("mini1"), "answers, 5.9.0", "counts, and keeps each job to its cap", "2"],
+                      [mark("fix"), host("mini2"), "does not answer, so jobs wait", "counts; 12 of 50 jobs in a row agreed with pi&#39;s own count", "0"],
+                      [mark(None), host("mini4"), "not published: its worker is of an earlier release", "", ""]]), id_="p-wcr-relay")
+    forge = wcard("Forge tokens", wt([("Attempt", False), ("For", False), ("Whose", False), ("Ends", False)], [
+        [code("gh-8d14"), "acme/web#517", "", "with the job, which runs"],
+        [code("gh-4c2e"), "acme/web#516", "the GitHub App&#39;s, for this repository", "revoked with the job, 14m ago"],
+        [code("gl-21a0"), "acme/infra#7", "the machine&#39;s access token", "goes on: pi-dispatch cannot end it"],
+        [code("gh-90aa"), "acme/billing#88", "the GitHub App&#39;s, for this repository", "could not be revoked: ended within the hour"]]) +
+        '<p class="wf-sys__l">A GitHub App&#39;s token is for one repository and an hour at most, and ends with the job. A personal token, a gh login, and a GitLab, Forgejo or Azure DevOps token cannot be ended by pi-dispatch: it goes on.</p>', id_="p-wcr-forge")
+    autos = wcard("What each automation&#39;s jobs hold", wt([("Automation", False), ("Model", False), ("Forge", False), ("Secrets", False)], [
+        ["Fix frontend issues", "a token of its own, for the model relay", "a token of the GitHub App, for one repository, which ends with the job", "2 secrets of its own, through web-e2e"],
+        ["Triage new api issues", "on build3 and mini1, a token of its own, for the model relay; on mini2, nothing yet: jobs wait until the model relay answers", "on build3 and mini1, a token of the GitHub App, for one repository, which ends with the job; on mini2, the machine&#39;s own gh login, which goes on after the job", "none"],
+        ["Nightly tidy", "the key itself: its project opted out of the model relay", "none", "none"]]) +
+        '<p class="wf-sys__l">What a job would hold if it started now. What a job did hold is on its run&#39;s page.</p>', id_="p-wcr-autos")
+    log = wcard("Ended in the last 24 hours", nexts([("done", "2 revoked with their job", ""), ("failed", "1 could not be revoked", "gh-90aa: each stopped working by itself within the hour"),
+                                       ("info", "1 goes on", "a token of the machine&#39;s own, which pi-dispatch cannot end"), ("spend", "12 calls through the model relay", "$1.01 in 2 runs. Some came from another program in the job: gh-7b21")]), id_="p-wcr-log")
     inner = (head("Settings", "What a job holds while it runs, and when it stops holding it.") +
              f'<div class="st">{setnav("What jobs hold")}<div class="wf-stack">{relay}{forge}{autos}{log}</div></div>')
     return wshell("Settings", ["System", "Settings", "What jobs hold"], inner)
@@ -982,6 +1018,16 @@ WAIT_CSS = """.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; alig
 .wq-pill { flex: 0 0 118px; padding: 4px 12px; border-radius: var(--radius-pill); background: var(--tone-tint); color: var(--tone-ink); font-size: 13px; line-height: 18px; font-weight: 650; }
 """
 
+VWC_CSS = """
+.vwc { display: grid; gap: 14px; padding: 18px; background: var(--canvas); }  /* what the page itself draws, on this card alone */
+.vwc__h { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; } .vwc__h small { color: var(--ink-muted); }
+.vwc__g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.vwc__col { display: grid; gap: 8px; align-content: start; } .vwc__col b { font-size: 12px; color: var(--ink-muted); }
+.vwc__n { padding: 8px 10px; border-radius: 8px; background: var(--surface-2); font-size: 13px; border-left: 4px solid var(--line-strong); }
+.vwc__n--ok { border-left-color: var(--ok); } .vwc__n--run { border-left-color: var(--running); } .vwc__n--bad { border-left-color: var(--failed); } .vwc__n--ask { border-left-color: var(--parked); }
+.vwc__btns { display: flex; gap: 8px; flex-wrap: wrap; } .vwc__btn { padding: 6px 12px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 13px; }
+"""
+
 CSS3 = """
 .lvs { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .lv { display: grid; grid-template-columns: 44px 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 7px 8px; border-radius: 10px; font-size: 13.5px; line-height: 19px; }
@@ -1080,20 +1126,20 @@ README3 = {
                         "Standing answers and the looks at their files on the default branch, notes of runs, what is settled for the project, the council's notes, how often a draft cites an answer (#1317).",
                         "Answers that name their files can go stale visibly, so jobs are never told something the repository no longer says.", "**Built by #1317**, part of #1363: the tab at `/projects/<id>/knowledge`. A viewer and an agent's token read numbers alone."),
     "WorkViews": rd("Project > a view it made: the five ways one is drawn from pi-dispatch's records (table, matrix, timeline, board, counts), its shape on declared fields, the proposed ones, an always-on automation's and the repository's.",
-                    "- **A view**: its name, who made it and when, the mark of one an agent made, Back to the default view, its drawing, and what it is drawn from. Each row and card has the status slot and opens its own page; what is past the limit is counted.\n- **Shape**: the open view's source, filter, columns, sort, limit and who sees it; Change, Open the project with it, Delete. The built-in board says why it has none of the last two.\n- **New view, and Change**: the source and the shape first, each a link, then the fields those two have and no other, so a label or a milestone cannot be chosen. The preview draws the view.\n- **All its views**: the built-in board, the project's own and the repository's; one this release cannot draw stands in its place with Delete. A view pi draws itself waits for #1329.\n- **Matrix**: a cell is a count, and the worst among it in words and a mark, never a colour alone.\n- **Proposed views**: a spec only, drawn with the console's kit, no agent markup; Adopt, Replace where the name is taken, or Dismiss.\n- **An always-on automation's**: inside a frame that says they are its own words and numbers.\n- **From the repository**: merged files under .pi/views/, by commit; one that is no view, and one an adopted view stands over, are said, and a person chooses the repository.\n- **Matrix, timeline, board, counts**: a page draws one view, so each of these stands where the open view is of that shape; the card shows them side by side.",
-                    ["p-wv-view", "p-wv-matrix", "p-wv-timeline", "p-wv-board", "p-wv-counts", "p-wv-shape", "p-wv-form", "p-wv-proposed", "p-wv-resident", "p-wv-all", "p-wv-repository", "p-wv-states"],
+                    "- **A view**: its name, who made it and when, the mark of one an agent made, Back to the default view, its drawing, and what it is drawn from. Each row and card has the status slot and opens its own page; what is past the limit is counted.\n- **Shape**: the open view's source, filter, columns, sort, limit and who sees it; Change, Open the project with it, Delete. The built-in board says why it has none of the last two.\n- **New view, and Change**: the source and the shape first, each a link, then the fields those two have and no other, so a label or a milestone cannot be chosen. The preview draws the view.\n- **All its views**: the built-in board, the project's own and the repository's; one this release cannot draw stands in its place with Delete, and how often a custom one was opened.\n- **A custom view** (#1329): a page an always-on automation keeps, a run's file a person adopted, or the repository's own .pi/views/<id>.html, in the sealed frame under the console's own line, with the numbers its source gives an agent. It may set its height and ask for an action, whose preview the console draws. Adopting one draws it first with the real numbers, says which of the console's own deciding words it uses, and nothing in that drawing can ask.\n- **Matrix**: a cell is a count, and the worst among it in words and a mark, never a colour alone.\n- **Proposed views**: a spec only, drawn with the console's kit, no agent markup; Adopt, Replace where the name is taken, or Dismiss.\n- **An always-on automation's**: inside a frame that says they are its own words and numbers.\n- **From the repository**: merged files under .pi/views/, by commit; one that is no view, and one an adopted view stands over, are said, and a person chooses the repository.\n- **Matrix, timeline, board, counts**: a page draws one view, so each of these stands where the open view is of that shape; the card shows them side by side.",
+                    ["p-wv-view", "p-wv-custom", "p-wv-adopt", "p-wv-matrix", "p-wv-timeline", "p-wv-board", "p-wv-counts", "p-wv-shape", "p-wv-form", "p-wv-proposed", "p-wv-resident", "p-wv-all", "p-wv-repository", "p-wv-states"],
                     "The lanes and work records, runs, the roadmap, spend and always-on automations' pages, each through its own page's reader; view specs and their closed fields, proposals, the repository's files (#1328).",
-                    "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Built by #1328**, part of #1363: the page at `/projects/<id>/views`, a tab for each adopted view. A view pi draws itself waits for #1329."),
+                    "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Built by #1328**, part of #1363: the page at `/projects/<id>/views`, a tab for each adopted view. A page an agent drew, shown as a view with live numbers, came with **#1329**."),
     "WorkIntegrations": rd("Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it reads and writes, its two server names, the egress it widens, the tokens to make and where to bind them.",
                            "- **What it adds**: what it reads and writes; `linear` reads, `linear-write` also writes; no package is installed.\n- **Tokens**: a read token and a write token, and where to bind each. Values never pass through the page.\n- **The change**: two entries in mcp.integrations.json and the egress line, a widening for every host; no automation uses it until turned on on its page; Undo.",
                            ["p-wi2-dialog"],
                            "The catalogue of known tools, the console's own overlay file, the egress allowlist, secret names (#1323).",
                            "One Confirm with the whole change visible is safer than a page per file.", "**Built by #1323**, with #1362: `/settings/integrations`. As built, Sentry and Jira have a writing server of their own; Linear, Grafana and SonarQube are added for reading alone, Linear because its vendor publishes no list of the tools that write."),
-    "WorkCredentials": rd("Settings > What jobs hold: the model relay on each host, forge tokens with their scope and end, what each automation's jobs hold, and today's revocations.",
-                          "- **Model keys stay on the hosts**: each relay and its jobs; a subscription's lease; a provider the relay does not serve.\n- **Forge tokens**: per attempt, what it may do and when it ends; tokens that cannot be revoked say so.\n- **What each automation's jobs hold**, **Revoked today**.",
+    "WorkCredentials": rd("Settings > What jobs hold: the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day.",
+                          "- **Model keys stay on the machines**: each machine's relay, whether it answers, whether it counts alone or keeps to the cap too, and the jobs that use it; a subscription; a provider the relay does not serve.\n- **Forge tokens**: per attempt, whose it was and how it ended; one that pi-dispatch cannot end says so.\n- **What each automation's jobs hold**: what a job would hold if it started now, by machine where they differ. How many secrets, never which.\n- **Ended in the last 24 hours**: tokens revoked, not revoked and going on, and the calls through the relay, with those that did not come from pi.",
                           ["p-wcr-relay", "p-wcr-forge", "p-wcr-autos", "p-wcr-log"],
-                          "The host relay, job tokens, forge token issue and revoke records (#1311).",
-                          "A person can see at a glance that no job holds a key longer than it runs.", "**Planned (#1311).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+                          "Each machine's relay and login in its registry row, and what each run's record says it was handed (#1311).",
+                          "A person can see at a glance that no job holds a key longer than it runs.", "**Built by #1311**: `/settings/credentials`. An agent's guarantees join with #1320."),
     "WorkGoal": rd("New task, as a goal: the goal in a person's words for one project, its tasks in order with each text to read, where each goes on the roadmap, the preview, what became of each, and the plan's record.",
                    "- **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTask). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.\n"
                    "- **The goal**: the person's words, up to 600 characters, and one project with a roadmap. **By** is a date, if it has one: Home's Coming up names the open plan with the nearest. The form says \"goal\" because that is what a person writes; what comes of it is a plan, on every card, since a project has goals of its own (a setting of its roadmap: here the billing launch, with its path and its slack). The preview says that those stay as they are. **Draft its tasks with the Assistant** opens the chat with these words; it answers with a card of its own, the same plan with each task's text, which a person confirms in their own session. There is no paid draft button, and writing the tasks by hand is free.\n"
@@ -1136,6 +1182,6 @@ CARDS3 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS3:
         out = page()
-        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + CSS3 + (TIP_CSS if name == "WorkShell" else WAIT_CSS if name == "WorkRunLive" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + CSS3 + (TIP_CSS if name == "WorkShell" else WAIT_CSS if name == "WorkRunLive" else VWC_CSS if name == "WorkViews" else ""))
         readme(name, README3[name])
     print("work first, the remaining pages, written")

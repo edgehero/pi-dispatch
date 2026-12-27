@@ -17,7 +17,9 @@ const builtins = builtinStarters();
 function applied(doc, answers) {
 	const r = resolveStarter(doc, { skillsDir: `/srv/deploy/starters/${doc.name}/skills`, project: doc.name, roleModels: ROLES, include: doc.parts.map((p) => p.key), ...answers });
 	const residents = Object.fromEntries(Object.entries(r.residents).map(([name, e]) => [name, { ...e, image: IMAGE, folder: `/srv/deploy.residents/${name}`, worker: "mini1", venue: "local", egress: ["api.anthropic.com", "openrouter.ai"] }]));
-	return { r, doc: { version: 17, modelRoles: MODEL_ROLES, triggers: r.triggers, residents } };
+	// Version 17 but for a starter that measures (issue #1626): a schedule that waits for its target needs the version that reads one.
+	const file = { modelRoles: MODEL_ROLES, triggers: r.triggers, residents, ...(Object.keys(r.sources).length > 0 ? { watchSources: r.sources } : {}) };
+	return { r, doc: { version: Math.max(17, triggersFileVersionFor(file)), ...file } };
 }
 
 test("the nine built-in starters ship, each valid against the format and holding every flow and desk skill it names (#1193)", () => {
@@ -25,14 +27,14 @@ test("the nine built-in starters ship, each valid against the format and holding
 	for (const s of builtins) assert.equal(s.refused, undefined, `${s.name}: ${s.refused}`);
 });
 
-test("each starter resolves, for a repository with a clone and for a folder alone, into a file the loader takes at 17, with ids no other starter uses (#1193)", () => {
+test("each starter resolves, for a repository with a clone and for a folder alone, into a file the loader takes, with ids no other starter uses (#1193)", () => {
 	const ids = new Set();
 	for (const { name, doc } of builtins) {
 		for (const answers of [{ forge: "github", repo: "acme/web", folder: "/srv/web" }, { folder: "/srv/notes" }, { forge: "gitlab", repo: "acme/web" }]) {
 			const { r, doc: file } = applied(doc, answers);
 			const parsed = parseTriggersDocument(JSON.stringify(file), "/t.json");
 			assert.equal(parsed.triggers.length, r.triggers.length, `${name} ${JSON.stringify(answers)}`);
-			assert.ok(triggersFileVersionFor(file) <= 17);
+			assert.ok(triggersFileVersionFor(file) <= (file.triggers.some((t) => t.run.onlyWhenOff) ? 26 : Object.keys(r.sources).length > 0 ? 24 : 17), name);
 			for (const t of r.triggers) assert.equal(t.starter, name, "every entry carries its starter, which its Undo finds it by");
 			for (const t of r.triggers.filter((t) => t.on.type === "cron")) {
 				assert.ok(t.on.id.startsWith(`${name}_`), t.on.id);
@@ -110,6 +112,42 @@ test("a starter carries instructions, roles and caps, never authority: a command
 	const pr = { ...minimal().parts[0], trigger: { ...minimal().parts[0].trigger, on: { type: "pull_request", action: ["opened"] } } };
 	assert.throws(() => validateStarter(minimal({ parts: [pr] })), /names that forge alone/);
 	assert.equal(validateStarter(minimal({ parts: [{ ...pr, forges: ["github"] }] })).parts[0].forges[0], "github");
+});
+
+test("what a starter measures is a repository's and nothing more: never a probe, another repository or a schedule's wait for a target it does not have (#1626)", () => {
+	const HEALTH = { where: "repo", forges: ["github", "gitlab"], intervalMinutes: 60, closeAfter: "6h", targets: [{ id: "main-green", measure: "ci-red-hours", repo: "{{forge}}:{{repo}}", max: 24 }] };
+	const cron = (onlyWhenOff) => ({ key: "weekly", where: "repo", forges: ["github"], trigger: { on: { type: "cron", pattern: "0 6 * * 1" }, run: { kind: "{{forge}}", repository: "{{repo}}", flow: "fix", task: "Weekly.", skillsDir: "{{skillsDir}}", model: "role:cheap", maxCostUsd: "1", ...(onlyWhenOff ? { onlyWhenOff } : {}) } } });
+	const withHealth = (over = {}, more = {}) => minimal({ parts: [cron({ target: "main-green" })], health: { ...HEALTH, ...over }, ...more });
+	const target = (over) => ({ targets: [{ ...HEALTH.targets[0], ...over }] });
+	assert.equal(validateStarter(withHealth()).health.targets.length, 1);
+	for (const [doc, why] of [
+		[withHealth({ route: "x" }), /health is \{ where, forges, intervalMinutes, closeAfter, targets \}/],
+		[withHealth({ where: "folder" }), /where is repo/],
+		[withHealth({ forges: ["azure"] }), /forges are github, gitlab, forgejo/],
+		[withHealth({ targets: [{ id: "main-green", measure: "probe", probe: "db", max: 1 }] }), /a target measures ci-red-hours, open-items, oldest-open-days/],
+		[withHealth(target({ repo: "github:evil/repo" })), /a target's repo is/],
+		[withHealth(target({ id: "{{repo}}" })), /names no placeholder but its repo/],
+		[withHealth(target({ min: 1 })), /exactly one of max and min/],
+		[withHealth({ intervalMinutes: 1 }), /intervalMinutes must be a whole number from 15/],
+		[withHealth({ closeAfter: "soon" }), /health: /],
+		[minimal({ parts: [cron({ target: "main-green" })] }), /one of the starter's own health targets/],
+		[minimal({ parts: [cron({ target: "other" })], health: HEALTH }), /one of the starter's own health targets/],
+		[minimal({ parts: [cron({ source: "someone-else", target: "main-green" })], health: HEALTH }), /is \{ target \}/],
+		[{ ...withRun({ onlyWhenOff: { target: "main-green" } }), health: HEALTH }, /run.onlyWhenOff is a schedule's/],
+		[minimal({ parts: [{ ...minimal().parts[0], key: "health" }] }), /a part is not named health/],
+	]) assert.throws(() => validateStarter(doc), why, String(why));
+	const answers = { skillsDir: "/s", project: "web", roleModels: ROLES };
+	const doc = withHealth();
+	const on = resolveStarter(doc, { ...answers, forge: "github", repo: "acme/web" });
+	assert.deepEqual([on.partKeys, Object.keys(on.sources), on.triggers[0].run.onlyWhenOff, on.everyDay], [["weekly", "health"], ["tiny-health"], { source: "tiny-health", target: "main-green" }, []]);
+	for (const [over, why] of [[{ project: null }, /no projects file/], [{ leaveOut: ["health"] }, /you left it out/], [{ repo: "group/sub/web" }, /owner\/name/]]) {
+		const off = resolveStarter(doc, { ...answers, forge: "github", repo: "acme/web", ...over });
+		assert.deepEqual([off.partKeys, off.sources, off.triggers[0].run.onlyWhenOff, off.everyDay], [["weekly"], {}, undefined, ["weekly"]]);
+		assert.match(off.leftOut.find((l) => l.key === "health").why, why);
+	}
+	assert.match(resolveStarter(doc, { ...answers, forge: "forgejo", repo: "acme/web" }).leftOut.find((l) => l.key === "health").why, /github, gitlab only/);
+	assert.equal(resolveStarter(doc, { ...answers, forge: "gitlab", repo: "acme/web" }).sources["tiny-health"].health.targets[0].repo, "gitlab:acme/web");
+	assert.equal(doc.parts[0].trigger.run.onlyWhenOff.source, undefined, "the starter's own copy is not written to");
 });
 
 test("a starter's desk is a desk: its command is /desk, its models roles, its hold within the cap, and it reads only its own schedules, repository and folder (#1193)", () => {

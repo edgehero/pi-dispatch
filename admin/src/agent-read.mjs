@@ -2,7 +2,11 @@ import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
 import { ROADMAP_PLACERS } from "@edgehero/pi-dispatch/roadmap-store";
 import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-record";
-import { recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
+import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
+import { LOGINS_ASKED, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
+import { recordedLogins, recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 /** Model-facing reads are rebuilt before rendering or caching. New prose fields are withheld by default (#766). */
 import { basename } from "node:path";
 import { REASONS, SESSION_REASON_TEXT, PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
@@ -63,7 +67,7 @@ const STRINGS = new Set(["class", "basis", "field", "rule", "ref", "scopeId", "t
 // `outcomeNote`'s closed sentences beside a run that lacked its flow or an extension (issue #800, `isOutcomeNote`).
 const OWN_NOTES = new Set([NEWER_RECORD_MODEL_NOTE, NEWER_RECORD_SENTENCE]);
 /** The fields an agent's copy of a read leaves out; exported for the fleet chat's outside-text rule (issue #1191). */
-export const AGENT_READ_PRIVATE_FIELDS = new Set(["closeActors", "councilWho", "councilEntry", "councilStands", "councilDoor", "taskCouncils", "runCouncil", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "skillSteps", "stepNotes", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history", "entryText", "projectSkills", "triggerSkills", "possibleCalls", "workTitles", "titles", "hostDescriptions"]);
+export const AGENT_READ_PRIVATE_FIELDS = new Set(["plainSettings", "taskKinds", "optOut", "closeActors", "councilWho", "councilEntry", "councilStands", "councilDoor", "taskCouncils", "runCouncil", "reviewAuthors", "text", "body", "task", "title", "description", "summary", "instructions", "note", "notes", "phase", "phases", "skillSteps", "stepNotes", "progress", "recoveryProgress", "failedReason", "reasonText", "whyText", "fix", "fixes", "command", "argv", "path", "paths", "root", "roots", "resolver", "secretProfiles", "secretBundles", "secretReferences", "secrets", "headers", "args", "url", "href", "html", "transcript", "entries", "privateDraft", "draft", "question", "sources", "probabilities", "standing", "standingAnswers", "answerRules", "rules", "groups", "questionGroups", "triggerEditor", "forkPoints", "sandboxHosts", "sandboxHostsProblem", "configLocations", "barLines", "classification", "draftRunId", "sourceRunId", "loaded", "outcomeNote", "hostLoads", "loads", "sandboxRun", "triggerGets", "modelChoices", "history", "entryText", "projectSkills", "triggerSkills", "possibleCalls", "workTitles", "titles", "hostDescriptions"]);
 const PRIVATE = AGENT_READ_PRIVATE_FIELDS;
 
 /**
@@ -329,7 +333,7 @@ export function agentViewReads(reads) {
   if (reads === null || typeof reads !== "object") return undefined;
   const state = (s) => (["read", "partial", "unread"].includes(s) ? s : "unread");
   const token = (v) => (typeof v === "string" && /^[A-Za-z0-9._:/@~+-]{1,300}$/.test(v) ? v : null);
-  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true });
+  const figure = (r) => ({ ...Object.fromEntries(["runs", "paidUnpriced", "planRuns", "planListMicros", "planListUnknown"].map((k) => [k, count(r[k]) ?? 0])), paidMicros: count(r.paidMicros), paidFloor: r.paidFloor === true, paidEstimated: r.paidEstimated === true, ...(count(r.creditRuns) > 0 ? { creditRuns: r.creditRuns, creditMicros: count(r.creditMicros) } : {}) });
   const row = (r) => ({ at: r.at.map(([key, index]) => [token(key), count(index)]), ...figure(r) });
   return {
     ...(reads.names !== undefined && { names: viewNames(reads.names) }),
@@ -368,14 +372,17 @@ const viewNames = (names) => Object.fromEntries(Object.entries(names !== null &&
  * a title or a column's label, nor a person's or a committer's name; and a name a view filters by only where the project has it (`names`, the
  * load's own finding), since a filter is one more place its author writes in. A view or a proposal this release cannot read is still one: it stands with no spec.
  */
-export function agentProjectViews(value) {
+export function agentProjectViews(value, { pageNames = false } = {}) {
+  // Issue #1329: a page's file has a name whoever drew it chose, as a kept file's is, so an agent reads whose page it is alone. A viewer,
+  // whose copy this is too, is drawn that page and may open the file, so theirs keeps it.
+  const withoutPageName = (view) => { if (pageNames || view.page === undefined) return view; const { name: _name, file: _file, ...page } = view.page; return { ...view, page }; };
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   if (value.unread === true) return { unread: true };
   const id = (v) => (typeof v === "string" && ID.test(v) ? v : null);
   const by = (b) => (PROJECT_VIEW_AUTHORS.includes(b?.kind) ? { kind: b.kind, name: ["job", "resident", "repository"].includes(b.kind) ? id(b.name) : null } : null);
-  const spec = (s) => { const got = s === null ? { ok: false } : judgeProjectView(s); return got.ok ? projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true) : null; };
+  const spec = (s, repository) => { const got = s === null ? { ok: false } : judgeProjectView(s, { repository }); return got.ok ? withoutPageName(projectViewWithoutText(got.view, (field, v) => names[field]?.includes(v) === true)) : null; };
   const names = viewNames(value.names);
-  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}) });
+  const one = (v) => ({ id: id(v?.id), spec: spec(v?.spec ?? null, v?.by?.kind === "repository"), by: by(v?.by), at: time(v?.at), digest: id(v?.digest), ...(v?.adoptedBy ? { adoptedBy: by(v.adoptedBy) } : {}), ...(v?.commit ? { commit: id(v.commit), repository: id(v.repository) } : {}), ...(v?.key ? { key: id(v.key) } : {}), ...(/^[a-f0-9]{64}$/.test(v?.page ?? "") ? { page: v.page } : {}) });
   const more = (n) => count(n) ?? 0;
   const list = (l) => (Array.isArray(l) ? l.slice(0, 40).map(one).filter((v) => v.id !== null || v.key) : []);
   const f = value.files;
@@ -415,6 +422,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "modelSelection") return recordedModelSelection(value);
   // Issue #1233: which candidate each model role took, ids and closed words rebuilt (`roleChoiceOf`), or nothing.
   if (key === "roleChoice") return roleChoiceOf(value) ?? undefined;
+  // Issue #1605: a run's logins, or the ones a project, an automation or a resident chose: ids and closed words, or nothing.
+  if (key === "logins") return Array.isArray(value) ? recordedLogins(value) ?? undefined : loginsAskedOf({ [LOGINS_ASKED]: value }) ?? undefined;
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
   if (key === "pins") return agentPins(value);
@@ -512,6 +521,10 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "secretFiles") return Number.isSafeInteger(value) && value >= 0 && value <= 80 ? value : recordedSecretFiles(value)?.length;
   // Issue #998: where a run's main credential came from, as its closed word alone: never the declared variable's name,
   // as a model reads secret names as counts. `modelRunRecord` (dispatch_runs) keeps the same rule.
+  // Issue #1311: what the run's container was handed, on the same terms: closed words, and how many names, never which.
+  if (key === "credentials") return countedCredentials(value) ?? undefined;
+  if (key === "forgeTokenEnd") return FORGE_TOKEN_ENDS.includes(value) ? value : undefined;
+  if (key === "relay") return relayOfRecord(value) ?? undefined;
   if (key === "mainCredential") { const c = recordedMainCredential(value); return c === null ? undefined : { source: c.source }; }
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;

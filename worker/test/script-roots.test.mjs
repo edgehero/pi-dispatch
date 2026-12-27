@@ -8,6 +8,8 @@ import { loadConfig } from "../src/config.mjs";
 import { envKeyOf, envValueProblem } from "../src/env-registry.mjs";
 import { planEnvChange } from "../src/host-env-ops.mjs";
 import { makeOnFailure } from "../src/on-failure.mjs";
+import { newRelayId } from "../src/model-relay-contract.mjs";
+import { heldRelayFolder, makeRelayFolders, relayFolders, removeRelayGrant, setRelayInstalled, writeRelayGrant } from "../src/model-relay-files.mjs";
 import { prepareLocalWorkspace } from "../src/prepare-local.mjs";
 import { residentFolderRefusal } from "../src/residents.mjs";
 import { judgeScript, makeScriptGate, SCRIPT_REASONS, scriptDoctorChecks, scriptJobPaths } from "../src/script-roots.mjs";
@@ -72,6 +74,18 @@ test("no job works in a folder of scripts, in one inside it or in one that holds
 	for (const folder of [m.folder, join(m.folder, "inner"), m.dir, join(m.dir, "alias")]) assert.deepEqual(await run(folder), { outcome: "policy", reason: "local-folder-holds-scripts" }, folder);
 	assert.notEqual((await run(join(m.dir, "site"))).reason, "local-folder-holds-scripts");
 	assert.notEqual((await run(m.folder, [])).reason, "local-folder-holds-scripts", "a machine with no such folder is as it was");
+	const relay = (folder, held) => prepareLocalWorkspace({ folder, task: "x", jobDir: join(m.dir, "jobs"), git: async () => { throw new Error("past the check"); }, modelRelayFolder: () => held }).catch((error) => ({ error: error.message }));
+	const own = join(m.dir, "site");
+	assert.equal(heldRelayFolder(own), null);
+	assert.notEqual((await relay(own, heldRelayFolder(own))).reason, "local-folder-holds-model-keys");
+	makeRelayFolders(own);
+	assert.equal(heldRelayFolder(own), null, "a relay that was taken away leaves its folder and no key");
+	assert.deepEqual([heldRelayFolder(own, { setting: "count" }), heldRelayFolder(own, { setting: "off" })], [join(own, "model-relay"), null]);
+	const last = writeRelayGrant(relayFolders(own), { id: newRelayId(), job: "gh-1", attempt: 0, expiresAt: Date.now() + 60_000, capMicros: null, providers: { anthropic: { key: "sk-ant-a-key-of-a-job", models: null } } });
+	assert.equal(heldRelayFolder(own), join(own, "model-relay"), "but for a job that still uses it");
+	removeRelayGrant(relayFolders(own), last);
+	setRelayInstalled(own, true);
+	assert.deepEqual(await relay(own, heldRelayFolder(own)), { outcome: "policy", reason: "local-folder-holds-model-keys" }, "nor in one that holds the keys of the model relay's jobs");
 	assert.deepEqual(residentFolderRefusal("bot", { bot: { folder: m.folder } }, { scriptRoots: [m.folder] }), { reason: "folder-overlap", field: "folder", with: "scripts" });
 	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const jobPlacementStores = \{[^\n]*scriptRoots: config\.scriptRoots/);
 	assert.match(readFileSync(new URL("../src/prepare.mjs", import.meta.url), "utf8"), /scriptRoots: localPlacement\.scriptRoots/);
@@ -169,15 +183,16 @@ test("doctor: nothing without the folders; with them the fact, by an id a consol
 	for (const c of bad.slice(1)) { assert.ok(c.fix.length > 0); assert.doesNotMatch(c.label, /\//, "a line that failed is published, so it holds no path"); }
 });
 
-test("the reasons travel the wire, three keys alone carry scripts, and the worker hands each runner the gate", () => {
+test("the reasons travel the wire, four keys alone carry scripts, and the worker hands each runner the gate", () => {
 	for (const reason of SCRIPT_REASONS) assert.ok(SETUP_REASONS.includes(reason), reason);
 	assert.deepEqual(envKeyOf("PI_ON_FAILURE").scripts("/a.sh"), ["/a.sh"]);
+	assert.deepEqual(envKeyOf("PI_ON_NEEDS_PERSON").scripts("/n.sh"), ["/n.sh"]);
 	assert.deepEqual(envKeyOf("PI_WAIT_PROFILES").scripts("a:/a.sh,b:/b.sh"), ["/a.sh", "/b.sh"]);
 	assert.deepEqual(envKeyOf("PI_HEALTH_PROBES").scripts("c:/c.sh"), ["/c.sh"]);
 	assert.equal(envKeyOf("PI_SCRIPT_ROOTS").class, "local");
 	assert.equal(envKeyOf("PI_SECRET_PROFILES").scripts, null);
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.equal([...start.matchAll(/realExecutablePath: scriptGate\(realExecutable\)/g)].length, 2);
+	assert.equal([...start.matchAll(/realExecutablePath: scriptGate\(realExecutable\)/g)].length, 3);
 	assert.match(start, /makeProbeRunner\(\{ probes: config\.healthProbes, realPath: scriptGate\(realProbePath\) \}\)/);
 	assert.match(start, /makeScriptGate\(\{ roots: config\.scriptRoots, jobPaths: scriptPathsNow, probe, log \}\)/);
 	assert.match(start, /bootCheck: \(next\) => loadConfigFn\(next\), jobPaths: scriptPathsNow,/);

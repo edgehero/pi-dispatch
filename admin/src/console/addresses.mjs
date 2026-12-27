@@ -121,6 +121,7 @@ export const PAGE_PATHS = Object.freeze({
   // Issue #1362: three sections of Settings that were cards of other pages (the WorkSettings card).
   "settings-notifications": "/settings/notifications",
   "settings-integrations": "/settings/integrations",
+  "settings-credentials": "/settings/credentials",
   "settings-backup": "/settings/backup",
   chat: "/chat",
 });
@@ -503,6 +504,8 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
   }),
   [PAGE_PATHS.connections]: Object.freeze({
     "p-env": `${PAGE_PATHS.config}#p-wse2-settings`,
+    // Issue #1630: the subscriptions card is drawn from the card of this page.
+    "p-subscription-auth": "#p-wce-subs",
     "p-notify": `${PAGE_PATHS["settings-notifications"]}#p-wse-notify`,
   }),
   [PAGE_PATHS.updates]: Object.freeze({ "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wse-backup` }),

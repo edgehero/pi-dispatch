@@ -132,13 +132,14 @@ export function createAuthStore({ dir, fs = nodeFs, lock = null, uid = process.g
 			try { fs.unlinkSync(temporary); } catch (error) { if (error.code !== "ENOENT") throw error; }
 		}
 	}
-	async function transaction(id, fn, { signal, replaceInvalid = false } = {}) {
+	/** `brief` gives a lock that cannot be had up after a tenth of a second instead of twenty, for a step that is tried again by itself. */
+	async function transaction(id, fn, { signal, replaceInvalid = false, brief = false } = {}) {
 		initialize();
 		const path = pathFor(id);
 		// proper-lockfile locks a name, not the inode replaced by atomic rename. Never steal a live holder.
 		let compromised = false;
 		let release;
-		try { const acquire = lock ?? (await import("proper-lockfile")).default.lock; release = await acquire(path, { realpath: false, stale: 30_000, update: 5_000, retries: { retries: 80, minTimeout: 25, maxTimeout: 250 }, onCompromised: () => { compromised = true; } }); }
+		try { const acquire = lock ?? (await import("proper-lockfile")).default.lock; release = await acquire(path, { realpath: false, stale: 30_000, update: 5_000, retries: { retries: brief ? 2 : 80, minTimeout: 25, maxTimeout: 250 }, onCompromised: () => { compromised = true; } }); }
 		catch { throw authError("auth-store-unavailable", { transient: true }); }
 		try {
 			signal?.throwIfAborted();

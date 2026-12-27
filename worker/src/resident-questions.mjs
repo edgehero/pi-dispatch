@@ -226,7 +226,8 @@ function fenceOf(lease) {
 
 /**
  * The holder's seam (start.mjs wires it; the supervisor asks it). `store` is `makeQuestionStore`'s, `residentsDir`
- * `PI_RESIDENTS_DIR`; `onAsked()` is called when a question opens or is asked again (the worker arms its question sweep).
+ * `PI_RESIDENTS_DIR`; `onAsked(opened)` is called when a question opens or is asked again (the worker
+ * arms its question sweep), with the ones that opened, `{ name, id, generation, cue, options, priority }`, for the operator's script (issue #1326).
  * Every method answers counts, `{ fenced: true }` where the lease was no longer held, or `{ failed: code }`.
  */
 export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
@@ -311,6 +312,7 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, on
 				else counts.failed++;
 			}
 			let asked = false;
+			const opened = [];
 			for (const q of questions) {
 				// Issue #1495: its request as a job's is stored (`storedPageRequest`): every text through the answer scrub and held to
 				// its bound, each block with the kind its ref names on the item's forge, and a link or a block a secret stood in held back.
@@ -330,6 +332,7 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, on
 				} else if (out.role === "opened" || out.role === "reopened") {
 					counts.opened++;
 					asked = true;
+					opened.push({ name, id: out.record.id, generation: out.record.generation, cue: q.cue, options: q.options, priority: request?.priority ?? null });
 				} else if (out.role === "re-asked") {
 					counts.asked++;
 					asked = true;
@@ -338,7 +341,7 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, on
 			if (counts.limited) log("resident_questions_limited", { name, waiting: counts.limited });
 			if (asked) {
 				try {
-					onAsked();
+					onAsked(opened);
 				} catch {
 					// arming the sweep never decides anything here
 				}

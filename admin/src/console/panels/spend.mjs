@@ -4,8 +4,7 @@
  *
  * Every amount is `spendNumbers`' (admin/src/spend-view.mjs), which `GET /api/spend` gives too.
  */
-import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, providerPlanOrKey, planWindowSummary } from "../../pool-cost-words.mjs";
-import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, planWindowSummary } from "../../pool-cost-words.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { capitalised } from "../../words.mjs";
@@ -15,12 +14,14 @@ import { html, trustedRenderer as raw } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import * as capacity from "./capacity-pulse.mjs";
 import { canAct, plural, shownPath } from "./common.mjs";
+import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
+import { creditRan, creditRunsWord, creditStat, creditText, loginRuns, spendCredit, spendOrder } from "./spend-credit.mjs";
 import * as split from "./spend-split.mjs";
 import {
   WHATIF_FLOW_RE, insightsFullPaths,
-  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, deliveredNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
+  NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, acts, box, card, compact, coverageNote, creditOf, daysChart, dayName, dayWords, evidenceCells, facts, field, fold, deliveredNote, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, paidText, payload, pick, ptag, rangeOf,
   rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime,
 } from "./spend-parts.mjs";
 
@@ -40,6 +41,8 @@ export const heldLabel = (jobs) => (whole(jobs) === null ? "Held for running job
 export const HELD_PART_TEXT = "Not every machine answered, so what their jobs hold is not known and is not in this.";
 /** What a dollar limit counts (#1008): said wherever limits and plans are seen together. */
 export const BILLED_ONLY_TEXT = "Limits count what is billed. A run on a plan is billed nothing, so no dollar limit counts it, unless the plan's paid extra use is on.";
+/** The same of a credit (issue #1606), said only where a run was paid by one. */
+export const CREDIT_NO_LIMIT_TEXT = "No dollar limit here counts what a plan's included credit paid: that has its own amount.";
 
 // ---- the numbers at the top ---------------------------------------------------------------------------------------------------
 
@@ -47,7 +50,7 @@ export const BILLED_ONLY_TEXT = "Limits count what is billed. A run on a plan is
 export function perMergedText(d) {
   if (d === null || d.state !== "ready") return NOT_KNOWN;
   if (d.costPerMergedMicros === null) return d.merged === 0 ? "nothing merged" : "cost not known";
-  return `${usd(d.costPerMergedMicros)} each${d.costInPart ? ", in part" : ""}${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
+  return `${usd(d.costPerMergedMicros)}${d.creditPerMergedMicros > 0 ? ` and ${creditOf(d.creditPerMergedMicros)}` : ""} each${d.costInPart ? ", in part" : ""}${d.costUnknown > 0 ? `, ${d.costUnknown} of ${d.merged} with no known cost` : ""}`;
 }
 const DELIVERED_WHY = Object.freeze({ off: "no run's work is followed here", "not-started": "no worker follows its runs' work yet", unavailable: "could not be read", unread: "could not be read" });
 const mergedCount = (d) => (d === null || d.state !== "ready" ? NOT_KNOWN : `${d.partial ? "≥" : ""}${d.merged}`);
@@ -66,8 +69,9 @@ export function spendTop(v) {
     ["Paid today", marked(today?.usedMicros ?? null, today ?? {}), cap],
     [`Paid, ${short}`, paid === null ? NOT_KNOWN : paidText(paid), paid === null ? "the run records could not be read" : paid.notPriced > 0 ? `${plural(paid.notPriced, "run")} could not be priced` : weekly ?? runsWord(paid.runs)],
     [`Merged, ${short}`, outcomesLink(v, d), d === null || d.state !== "ready" ? DELIVERED_WHY[d?.state] ?? DELIVERED_WHY.unread : perMergedText(d), d?.state === "ready" && d.merged > 0 ? "ok" : null],
-    [`On plans, ${short}`, paid === null ? NOT_KNOWN : runsWord(paid.planRuns), paid === null ? "the run records could not be read" : paid.runs === 0 ? null : paid.planRuns === 0 ? "every run was paid" : `${listText(paid)} at list price, not paid`],
-  ])}${coverageNote(v)}${d?.state === "ready" ? deliveredNote(d) : null}</div>`;
+    [`On plans, ${short}`, paid === null ? NOT_KNOWN : runsWord(paid.planRuns), paid === null ? "the run records could not be read" : paid.runs === 0 ? null : paid.planRuns === 0 ? (paid.creditRuns > 0 ? "no run was on a plan" : "every run was paid") : `${listText(paid)} at list price, not paid`],
+    creditStat(v),
+  ].filter(Boolean))}${loginRuns(v)}${coverageNote(v)}${d?.state === "ready" ? deliveredNote(d) : null}</div>`;
 }
 export function spendDays(v) {
   const n = numbersOf(v);
@@ -134,7 +138,7 @@ export function spendCaps(v) {
   ];
   const never = noRestoreText(payload(v).restoreHeldBy);
   const again = own.filter((w) => !lost.some((l) => l.window === w));
-  return card("Caps", html`${lost.map((l) => ui.banner({ status: "failed", icon: "attention", sm: true, title: `${capitalised(WINDOW_WORDS[l.window].its)} spend counter was lost`, body: `Valkey holds ${usd(l.holdsMicros)}. The machines' own runs come to at least ${usd(l.atLeastMicros)}, so the ${WINDOW_WORDS[l.window].cap} cap lets too much start.${operator && never !== null ? ` ${never}` : ""}`, actions: operator && never === null ? restoreForm(l.window, "Put it back") : null }))}${trouble === null ? null : note(trouble)}${rows.length === 0 ? say(trouble === null ? "No cap is set, so nothing holds a job back." : "No cap can be drawn.") : rows}${rows.length === 0 ? null : note("Money held for running jobs counts. At full another job waits; nothing that runs is stopped.")}${windows.length > 0 && numbersOf(v).paid?.planRuns > 0 ? note(BILLED_ONLY_TEXT) : null}${operator && again.length > 0 ? fold("If Valkey lost its history", html`${never === null ? html`${say("After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. Each machine's worker adds up its own runs, and you see the sum before anything is written. A counter is only ever raised.")}${acts(again.map((w) => restoreForm(w, `Check ${WINDOW_WORDS[w].its} counter`, "sm")))}` : say(`After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. ${never}`)}`, { id: "caps-lost" }) : null}`, { end: v.role === "operator" ? html`<a class="link" href="${hrefOf("config")}#p-wse2-settings">Edit caps</a>` : null });
+  return card("Caps", html`${lost.map((l) => ui.banner({ status: "failed", icon: "attention", sm: true, title: `${capitalised(WINDOW_WORDS[l.window].its)} spend counter was lost`, body: `Valkey holds ${usd(l.holdsMicros)}. The machines' own runs come to at least ${usd(l.atLeastMicros)}, so the ${WINDOW_WORDS[l.window].cap} cap lets too much start.${operator && never !== null ? ` ${never}` : ""}`, actions: operator && never === null ? restoreForm(l.window, "Put it back") : null }))}${trouble === null ? null : note(trouble)}${rows.length === 0 ? say(trouble === null ? "No cap is set, so nothing holds a job back." : "No cap can be drawn.") : rows}${rows.length === 0 ? null : note("Money held for running jobs counts. At full another job waits; nothing that runs is stopped.")}${windows.length > 0 && numbersOf(v).paid?.planRuns > 0 ? note(BILLED_ONLY_TEXT) : null}${windows.length > 0 && creditRan(numbersOf(v)) ? note(CREDIT_NO_LIMIT_TEXT) : null}${operator && again.length > 0 ? fold("If Valkey lost its history", html`${never === null ? html`${say("After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. Each machine's worker adds up its own runs, and you see the sum before anything is written. A counter is only ever raised.")}${acts(again.map((w) => restoreForm(w, `Check ${WINDOW_WORDS[w].its} counter`, "sm")))}` : say(`After a flush or a restore Valkey no longer knows what was spent, and a cap opens again. ${never}`)}`, { id: "caps-lost" }) : null}`, { end: v.role === "operator" ? html`<a class="link" href="${hrefOf("config")}#p-wse2-settings">Edit caps</a>` : null });
 }
 
 // ---- plans, and what a dashboard reads -----------------------------------------------------------------------------------------
@@ -145,15 +149,14 @@ export function spendPlans(v) {
   const end = html`<a class="link" href="${hrefOf("models")}">Models</a>`;
   // An agent's page load asks for neither the plans nor the metrics file, which is no failed read.
   if (v.role === "agent") return card("Plans", say(`What the plans have left is ${LEFT_OUT_TEXT}. Models shows each plan.`), { end });
-  const read = v.data?.subscriptionAuth;
-  const view = read === undefined || read === null ? null : subscriptionAuthView(read, { now: Number.isFinite(v.now) ? v.now : Date.now() });
-  if (view === null || view.unread || view.state !== "ready") return card("Plans", say("What the plans have left could not be read."), { end });
-  const plans = view.connections.filter((c) => c.active === true && c.provider !== null);
+  const m = v.data?.subscriptionAuth ? loginsOf(v) : null, view = m?.auth ?? null;
+  if (view === null || view.unread || view.state !== "ready") return card("Plans", say("What the plans and the credit they include have left could not be read."), { end });
+  const plans = loginsDrawn(m);
   const part = view.partial ? note(PLAN_MAY_BE_MISSING) : null;
   if (plans.length === 0) return card("Plans", html`${part ?? say(view.silent ? NO_PLAN_REPORTED : "No plan is signed in, so every run is paid by its key.")}${v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
   const lines = [];
   const rows = plans.flatMap((c) => {
-    const name = providerPlanOrKey(c.provider, { subscription: true });
+    const name = planOf(m, c);
     const windows = (c.quota?.windows ?? []).filter((w) => w.scope === "account" && Number.isFinite(w.usedPercent));
     const state = planWindowSummary(c);
     if (windows.length === 0 || /signing in|disconnected|unavailable|uncertain/.test(state)) {
@@ -178,7 +181,8 @@ export function spendPlans(v) {
 export const METRICS_HELD = Object.freeze([
   ["Runs", "how many ended, by skill, project and outcome, and by reason, and how long they took, over 24 hours and 7 days", ["runs", "runs_by_reason", "run_seconds"]],
   ["Money", "settled today, this week and this month, by project and model; the list price of what plans carried; the caps", ["settled_usd", "notional_usd", "cap_usd"]],
-  ["Merged", "pull requests merged, closed and open, and what one merged change cost, over 7 and 30 days", ["pull_requests", "cost_per_merged_pr_usd"]],
+  ["Logins", "how many runs each one's plan and its included credit paid for, over 24 hours and 7 days; what a credit paid today, this week and this month, and what is spent, set aside and left of it now", ["login_runs", "credit_settled_usd", "credit_usd"]],
+  ["Merged", "pull requests merged, closed and open, and what one merged change cost, over 7 and 30 days", ["pull_requests", "cost_per_merged_pr_usd", "credit_per_merged_pr_usd"]],
   ["Queues", "what waits, runs, is delayed, failed or paused, and how long a first attempt waited for a slot", ["queue_jobs", "queue_wait_seconds"]],
   ["Machines", "how many are online, and how long ago each was last seen", ["hosts_online", "host_beat_age_seconds"]],
   ["Zero touch", "the share a person had to touch, the runs that wait for a person and the hours they waited, over 7 and 30 days", ["touch_rate", "parked_runs", "waiting_hours"]],
@@ -244,6 +248,7 @@ export function spendToday(v) {
     ["Tokens", whole(s.tokens?.cap) > 0 ? `${compact(s.tokens?.used)} of ${compact(s.tokens.cap)}` : `${compact(s.tokens?.used)}, no cap`],
     ["A paid run, on average", avg?.runs > 0 ? `${usd(avg.costMicros)}, ${plural(avg.runs, "run")} in 24 hours` : payload(v).recent24h === null ? NOT_KNOWN : "none in 24 hours"],
     ...(day?.planRuns > 0 ? [["On plans, at list price", listText(day)]] : []),
+    ...(day?.creditRuns > 0 ? [["On included credit", `${creditText(day)}, ${runsWord(day.creditRuns)}`]] : []),
   ])}${t.hostsReadInPart === true ? note(HELD_PART_TEXT) : null}${t.unknownHosts?.length ? note(`${t.unknownHosts.join(", ")} ${t.unknownHosts.length === 1 ? "does" : "do"} not say what ${t.unknownHosts.length === 1 ? "its" : "their"} jobs hold, so that is missing here.`) : null}${n.project !== null && !n.today.ofProject ? note("This project has no daily limit of its own: today, the week and held money are the whole deployment's.") : null}${t.reconciliationMismatch ? ui.banner({ status: "attention", sm: true, title: "The counter holds less than the runs and what is held", body: "A run may be ending right now. Reload; if it stays, Valkey lost some of today's counter." }) : null}${fold("How these add up", capped ? html`${note("The counter holds what ended runs were charged and what running jobs hold. What is in neither may be runs this console cannot read.")}${note("Held money comes from the jobs themselves, never from what is left over.")}` : note(t.capMicros === null && t.usedSource === "unknown-counter" ? "The counter could not be read, so today's amount is not known. The runs alone do not stand in for it." : "There is no daily limit, so nothing counts today but the runs themselves: what the ended ones paid, and what the running ones hold."))}`);
 }
 
@@ -267,17 +272,19 @@ function topRows(v, title, rows, named) {
   const rest = rows.length - TOP_ROWS;
   return card(title, html`${moneyRows(rows.slice(0, TOP_ROWS).map((r) => ({ ...r, ...named(r) })))}${rows.some((r) => r.planListMicros > 0) ? note("Dashed: what plans carried, at list price.") : null}`, { end: rest > 0 ? html`<a class="link" href="${link(v, hrefOf("insights-breakdown"))}">${rest} more</a>` : null });
 }
-const planSmall = (r) => (r.planRuns === 0 ? "" : r.planRuns === r.runs ? ", on a plan" : `, ${r.planRuns} on a plan`);
+const planSmall = (r) => `${r.planRuns === 0 ? "" : r.planRuns === r.runs ? ", on a plan" : `, ${r.planRuns} on a plan`}${r.creditRuns > 0 ? `, ${creditRunsWord(r)}: ${creditText(r)}` : ""}`;
 export const spendByFlow = (v) => topRows(v, "By skill", numbersOf(v).bySkill, (r) => ({ name: r.skill ?? "no skill", small: `${runsWord(r.runs)}${planSmall(r)}` }));
 export const spendByModel = (v) => topRows(v, "By model", numbersOf(v).byModel, (r) => { const m = modelParts(r.model); return { name: m.model, small: `${m.provider === null ? "" : `${m.provider}, `}${runsWord(r.runs)}${planSmall(r)}` }; });
 
-/** The last day's runs, a row for each model: paid by its key, on a plan, or both. */
+/** The last day's runs, a row for each model: paid by its key, on a plan, on the credit that comes with one, or more than one of these. */
 export function spendHow(v) {
   const rows = payload(v).paid24h;
-  const how = (r) => (r.paidMicros === null ? NOT_KNOWN : r.planRuns === 0 ? "paid" : r.planRuns === r.runs && !(r.paidMicros > 0) ? "on a plan" : "both");
+  const paidHow = (r) => (r.paidMicros === null ? NOT_KNOWN : r.planRuns === 0 ? "paid" : r.planRuns === r.runs && !(r.paidMicros > 0) ? "on a plan" : "both");
+  const how = (r) => (!(r.creditRuns > 0) ? paidHow(r) : r.creditRuns === r.runs ? "on included credit" : `${paidHow({ ...r, runs: r.runs - r.creditRuns })}, ${creditRunsWord(r)}`);
+  const credited = Array.isArray(rows) && rows.some((r) => r.creditRuns > 0);
   const by = payload(v).triggersByModel ?? {};
   const body = !Array.isArray(rows) ? say("The runs of the last 24 hours could not be read.") : rows.length === 0 ? say("No run in the last 24 hours.")
-    : table("Paid and on plans", ["Model", "How", ["Runs", "num"], ["Paid", "num"], ["At list price", "num"]], rows.map((r) => [html`${modelParts(r.key).model}${by[r.key]?.length ? html`<span class="reason">${by[r.key].join(", ")}</span>` : null}`, how(r), r.runs, marked(r.paidMicros, { atLeast: r.paidFloor || r.paidUnpriced > 0, estimated: r.paidEstimated }), r.planListMicros > 0 ? marked(r.planListMicros, { atLeast: r.planListUnknown > 0 }) : ""]));
+    : table("Paid and on plans", ["Model", "How", ["Runs", "num"], ["Paid", "num"], ["At list price", "num"], ...(credited ? [["Included credit", "num"]] : [])], rows.map((r) => [html`${modelParts(r.key).model}${by[r.key]?.length ? html`<span class="reason">${by[r.key].join(", ")}</span>` : null}`, how(r), r.runs, marked(r.paidMicros, { atLeast: r.paidFloor || r.paidUnpriced > 0, estimated: r.paidEstimated }), r.planListMicros > 0 ? marked(r.planListMicros, { atLeast: r.planListUnknown > 0 }) : "", ...(credited ? [creditText(r)] : [])]));
   return card("Paid and on plans", body, { sub: "last 24 hours" });
 }
 
@@ -329,7 +336,7 @@ export function spendUnread(v) {
 }
 const panels = (entries) => entries.map(([id, fn], i) => [`p-${id}`, (view) => (typeof view?.data?.insightsError === "string" ? (i === 0 ? spendUnread(view) : html``) : raw(String(fn(view)).replace(/[ \t]+\n/g, "\n")))]);
 export const SPEND_PANELS = Object.freeze({
-  insights: panels([["wsp-top", spendTop], ["wsp-days", spendDays], ["caps", spendCaps], ["wsp-plans", spendPlans], ["wsp-export", spendExport], ["wsp-projects", spendProjects], ["wsp-today", spendToday], ["sizes", spendSizes], ["byflow", spendByFlow], ["bymodel", spendByModel], ["plan", spendHow], ["whatif", spendWhatif], ["wsp-missing", spendStates]]),
+  insights: panels([["wsp-top", spendTop], ["wpc-spend", spendCredit], ["wpc-order", spendOrder], ["wsp-days", spendDays], ["caps", spendCaps], ["wsp-plans", spendPlans], ["wsp-export", spendExport], ["wsp-projects", spendProjects], ["wsp-today", spendToday], ["sizes", spendSizes], ["byflow", spendByFlow], ["bymodel", spendByModel], ["plan", spendHow], ["whatif", spendWhatif], ["wsp-missing", spendStates]]),
   "insights-budget-split": panels([["wsv-split", split.splitTop], ["split-states", split.splitStates], ["wsv-manager", split.splitManager], ["split-history", split.splitHistory], ["plan-reasons", split.splitReasons], ["priorities", split.splitPriorities], ["envelope", split.splitEnvelope], ["split-counts", split.splitCounts]]),
   "insights-capacity": panels([["wsv-capacity", capacity.capacityTop], ["cap-states", capacity.capacityStates], ["cap-hosts", capacity.capacityHosts], ["cap-key", capacity.capacityKey], ["cap-coverage", capacity.capacityCoverage]]),
   "insights-breakdown": panels([["wsv-breakdown", breakdown.breakdownTop], ["bk-states", breakdown.breakdownStates], ["daily", breakdown.breakdownDaily], ["daily-flow", breakdown.breakdownBySkill], ["breakdown", breakdown.breakdownRows], ["plans", breakdown.breakdownPlans], ["whatif-flow", (v) => whatIf(v, true)], ["money-legend", breakdown.breakdownLegend], ["provenance", breakdown.breakdownProvenance]]),
@@ -338,7 +345,7 @@ const stack = (...items) => ({ cls: "wf-stack", items: items.map((id) => `p-${id
 const cols = (...stacks) => ({ cls: "wf-cols", items: stacks });
 export const SPEND_LAYOUTS = Object.freeze({
   // What each project got for it stands right under the first chart (WorkSpend), and all WorkSpendDetail adds below that.
-  insights: ["p-wsp-top", "p-wsp-missing", cols(stack("wsp-days"), stack("wsp-plans")), "p-wsp-projects", cols(stack("wsp-today", "byflow", "sizes", "bymodel", "plan"), stack("caps", "wsp-export", "whatif"))],
+  insights: ["p-wsp-top", "p-wsp-missing", cols(stack("wsp-days"), stack("wsp-plans")), "p-wsp-projects", "p-wpc-spend", "p-wpc-order", cols(stack("wsp-today", "byflow", "sizes", "bymodel", "plan"), stack("caps", "wsp-export", "whatif"))],
   "insights-budget-split": ["p-wsv-split", "p-split-states", cols(stack("wsv-manager", "split-history", "plan-reasons"), stack("priorities", "envelope", "split-counts"))],
   "insights-capacity": ["p-wsv-capacity", "p-cap-states", cols(stack("cap-hosts"), stack("cap-key", "cap-coverage"))],
   "insights-breakdown": ["p-wsv-breakdown", "p-bk-states", cols(stack("daily"), stack("daily-flow")), "p-breakdown", cols(stack("plans"), stack("whatif-flow", "money-legend", "provenance"))],

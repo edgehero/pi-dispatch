@@ -111,7 +111,7 @@ test("which plan carries a provider is each host's own word, and a status nobody
 	const row = { id: "max", provider: "anthropic", adapter: CLAUDE.adapter, ownerHost: "mini1", active: true, state: "connected" };
 	const values = { mini1: { connections: [row] }, mini2: { connections: [] } };
 	const status = await readSubscriptionStatus({ get: async (key) => { const name = key.split(":").at(-1); return name === "mini3" ? null : name === "mini4" ? "{" : JSON.stringify({ state: "ready", partial: false, ...values[name] }); } }, ["mini1", "mini2", "mini3", "mini4"]);
-	assert.deepEqual(status.hosts, { mini1: { bound: { anthropic: { id: "max", ownerHost: "mini1" } } }, mini2: { bound: {} }, mini3: { bound: {} }, mini4: null });
+	assert.deepEqual(status.hosts, { mini1: { bound: { anthropic: { id: "max", ownerHost: "mini1" } }, logins: { max: { provider: "anthropic", ownerHost: "mini1" } } }, mini2: { bound: {}, logins: {} }, mini3: { bound: {}, logins: {} }, mini4: null });
 	assert.equal(publishedConnection(status, "mini1", "anthropic").managed, true);
 	assert.equal(publishedConnection(status, "mini2", "anthropic").managed, false, "a host that binds none runs the provider on a key");
 	assert.equal(publishedConnection(status, "mini3", "anthropic").managed, false, "as does one with no connections file, which publishes nothing");
@@ -140,4 +140,50 @@ test("a published quota admits as the stored one does, and never claims a trial"
 		assert.equal(JSON.stringify([...kept]), before);
 	}
 	assert.equal(publishedAdmission({ state: "exhausted", until: AT + HOUR, extraUsage: { enabled: false } }, { provider: "anthropic", at: AT }).until, AT + HOUR, "a status that names no window is taken at its word");
+});
+
+test("a login a job names answers from the published status as its host's own check does (issue #1605)", async () => {
+	const second = { ...CLAUDE, id: "max-two", root: "/opt/pi/two" };
+	const far = { ...CLAUDE, id: "far", ownerHost: "mini2" };
+	const kept = (row, state) => ({ version: 1, id: row.id, provider: row.provider, adapter: row.adapter, generation: 3, accountGroup: GROUP, state, credential: state === "connected" ? { access: "a", refresh: "r", expires: AT + 8 * HOUR } : null, registration: { hostId: GROUP }, lastRefreshAt: AT });
+	const saved = { max: kept(CLAUDE, "connected"), "max-two": kept(second, "reauth-required"), codex: kept(CHATGPT, "connected") };
+	const service = createAuthService({ policy: { version: 1, connections: [CLAUDE, second, far, CHATGPT], bindings: { anthropic: "max" } }, host: "mini1", now: () => AT, adapters: { [CLAUDE.adapter]: {}, [CHATGPT.adapter]: {} }, store: { read: (id) => saved[id], transaction: async (id, fn) => fn(saved[id], async () => {}) } });
+	let payload;
+	const redis = { set: async (_key, value) => { payload = value; }, get: async () => payload };
+	await publishSubscriptionStatus(redis, "mini1", { status: async () => ({ state: "ready", partial: false, connections: await service.status() }) });
+	const status = await readSubscriptionStatus(redis, ["mini1"]);
+	assert.deepEqual(Object.keys(status.hosts.mini1.logins), ["max", "max-two", "far", "codex"]);
+	const answers = [];
+	for (const [provider, login] of [["anthropic", undefined], ["anthropic", "max"], ["anthropic", "max-two"], ["anthropic", "far"], ["anthropic", "codex"], ["anthropic", "gone"], ["anthropic", ""], ["anthropic", "__proto__"], ["openai", undefined], ["openai", "codex"], ["openrouter", undefined], ["openrouter", "max"]]) {
+		const real = await service.check(provider, { login });
+		const read = publishedConnection(status, "mini1", provider, { login });
+		assert.deepEqual([read.ok, read.managed, read.reason ?? null, read.connectionId ?? null], [real.ok, real.managed, real.reason ?? null, real.connectionId ?? null], `${provider} ${login}`);
+		answers.push(real.reason ?? real.connectionId ?? "none");
+	}
+	assert.deepEqual(answers, ["max", "max", "auth-reauth-required", "auth-owner-host", "auth-connection-missing", "auth-connection-missing", "auth-connection-missing", "auth-connection-missing", "none", "codex", "none", "auth-connection-missing"]);
+	assert.equal(publishedConnection({ ...status, hosts: { mini1: null } }, "mini1", "anthropic", { login: "max" }), null, "a status nobody read says nothing of a login either");
+});
+
+test("what a person calls a login reaches only a reader that asks for it (issue #1605)", async () => {
+	const row = { id: "max", provider: "anthropic", adapter: CLAUDE.adapter, ownerHost: "mini1", active: true, state: "connected", name: "Name-of-a-person", plan: "Plan-of-a-person", sameAccount: "same-as:two" };
+	let payload;
+	const redis = { set: async (_key, value) => { payload = value; }, get: async () => payload };
+	await publishSubscriptionStatus(redis, "mini1", { status: async () => ({ state: "ready", partial: false, connections: [row] }) });
+	assert.match(payload, /Name-of-a-person/);
+	const status = await readSubscriptionStatus(redis, ["mini1"]);
+	assert.doesNotMatch(JSON.stringify(status), /of-a-person/);
+	assert.equal(status.connections[0].sameAccount, "same-as:two", "a reference and a closed word stay");
+	const asked = await readSubscriptionStatus(redis, ["mini1"], { text: true });
+	assert.deepEqual([asked.connections[0].name, asked.connections[0].plan], ["Name-of-a-person", "Plan-of-a-person"]);
+});
+
+test("GOLDEN: a host with one login a provider publishes byte for byte what it did before issue #1605", async () => {
+	const row = { ...CLAUDE, quotaWindows: ["five-hour", "seven-day"] };
+	const kept = { version: 1, id: "max", provider: "anthropic", adapter: CLAUDE.adapter, generation: 3, accountGroup: GROUP, state: "connected", credential: { access: "a", refresh: "r", expires: AT + 8 * HOUR }, registration: { hostId: GROUP }, lastRefreshAt: AT };
+	const service = createAuthService({ policy: { version: 1, connections: [row], bindings: { anthropic: "max" } }, host: "mini1", now: () => AT, adapters: { [CLAUDE.adapter]: {} }, store: { read: () => kept, transaction: async (_id, fn) => fn(kept, async () => {}) } });
+	let payload;
+	await publishSubscriptionStatus({ set: async (_key, value) => { payload = value; } }, "mini1", { status: async () => ({ state: "ready", partial: false, connections: await service.status() }) });
+	assert.equal(payload, `{"state":"ready","partial":false,"connections":[{"id":"max","provider":"anthropic","adapter":"pi-anthropic-oauth@0.3.11","ownerHost":"mini1","active":true,"state":"connected","compatibility":"verified","expiresAt":${AT + 8 * HOUR},"lastRefreshAt":${AT},"extraUsage":"unknown","extraUsageCreditMicros":null,"quotaWindows":["five-hour","seven-day"]}]}`);
+	const { snapshot } = await service.prepareSnapshot("anthropic", { deadlineAt: AT + HOUR });
+	assert.deepEqual(Object.keys(snapshot), ["kind", "provider", "connectionId", "adapter", "accountGroup", "signInId", "generation", "expiresAt", "deadlineAt", "bindingSignature", "env"]);
 });

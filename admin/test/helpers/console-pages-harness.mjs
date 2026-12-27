@@ -1,5 +1,5 @@
 import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
-import { cannedOutcomes } from "./outcome-goldens.mjs";
+import { cannedOutcomes, LEARNED, weekGot } from "./outcome-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 import { readFileFormEntries } from "../../src/file-form-fields.mjs";
 import { readStaged, readTriggersDocument, readUpdates } from "../../src/updates-view.mjs";
@@ -161,6 +161,7 @@ export const SHOTS = Object.freeze([
   // Issue #1362: the three pages of Settings that are new in its one frame.
   ["settings-notifications", "settings-notifications", ""],
   ["settings-integrations", "settings-integrations", ""],
+  ["settings-credentials", "settings-credentials", ""],
   ["settings-backup", "settings-backup", ""],
   ["updates", "updates", ""],
   ["devices", "devices", ""],
@@ -722,6 +723,9 @@ async function renderInChild() {
       // Issue #1359: the card's two dispatchers through the console's own read over the card's day (`dispatcher-fixture.mjs`).
       dispatchers: dispatchersFixture(NOW).service,
       outcomes: async (asked) => cannedOutcomes(asked),
+      // Issue #1572: the WorkWeek card's week and what the runs taught, as the week's service answers them.
+      weeks: { read: async ({ project }) => weekGot({}, { project: project.id }), lastOf: async (ids) => new Map(ids.map((id) => [id, null])) },
+      learned: async () => LEARNED,
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),
       // A canned catalog of two ids and a rate of $1 in and $5 out per million tokens: the what-if's own arithmetic over
       // the fixture's real records, with nothing a pi bump can move.
@@ -990,11 +994,11 @@ export function assertStructure(key, html) {
 
 /**
  * No page shows a value it did not have (issue #1361): a missing field drawn as "undefined", a sum of nothing as "NaN", an object as
- * "[object Object]", or "null", which only a file's own JSON and the schema's sentence about it may say. Attributes count: a title is read too (only a
+ * "[object Object]", or "null", which only a custom view's numbers (a hidden box its page is posted) and a file's own JSON and the schema's sentence about it may say. Attributes count: a title is read too (only a
  * title, a label or an alt for "null", which a form's own field may send).
  */
 export function assertValuesSaid(key, html) {
-  const page = html.replace(/<(script|style|template)\b[^]*?<\/\1>/g, " ").replace(/&quot;: null\b/g, " ").replaceAll("; null for none yet", " ").replace(/ (?!title|aria-label|alt)[a-z-]+="null"/g, " ");
+  const page = html.replace(/<(script|style|template)\b[^]*?<\/\1>/g, " ").replace(/&quot;: null\b/g, " ").replace(/<div hidden data-view-numbers=[^]*?<\/div>/g, " ").replaceAll("; null for none yet", " ").replace(/ (?!title|aria-label|alt)[a-z-]+="null"/g, " ");
   const found = /[^<>]{0,60}(?:\b(?:undefined|NaN|null|Infinity)\b|\[object )[^<>]{0,40}/.exec(page);
   assert.equal(found?.[0], undefined, `${key} shows a value it does not have`);
 }

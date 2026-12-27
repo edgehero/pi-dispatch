@@ -16,7 +16,8 @@ import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { replyErrorWords } from "@edgehero/pi-dispatch/reply-error-class";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { classifiedRows, refusedBeforeSpend } from "../../costs.mjs";
+import { recordedLogins } from "@edgehero/pi-dispatch/run-history";
+import { classifiedRows, recordCreditMicros, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
@@ -616,11 +617,13 @@ export function subscriptionsReadFor(s, waiting) {
   const state = s?.subscriptionAuth?.state;
   // Only a wait that names its connection can be judged by any read (`waitNeedsPerson`): one for the subscription's host
   // (`subscription-owner`) or from an older worker names none, so no status could change what is said of it.
-  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && r.why.startsWith("subscription-") && typeof r.connection === "string");
+  const rows = waiting === null ? [] : waiting.rows.filter((r) => typeof r?.why === "string" && (r.why.startsWith("subscription-") || r.why === "login-signed-out") && typeof r.connection === "string");
   if (rows.length === 0 || (state !== "unavailable" && state !== "partial")) return true;
   if (state === "unavailable") return false;
   const connections = Array.isArray(s.subscriptionAuth.connections) ? s.subscriptionAuth.connections : [];
-  return rows.every((r) => connections.some((c) => c?.id === r.connection && c.state !== "other-host"));
+  // Issue #1605: the login of that name on the machine that keeps it (`loginMachine`), since another machine may have one of the same name.
+  const at = (r) => (r.why === "subscription-owner" ? r.owner : r.host);
+  return rows.every((r) => connections.some((c) => c?.id === r.connection && c.state !== "other-host" && (typeof at(r) !== "string" || typeof c.ownerHost !== "string" || c.ownerHost === at(r))));
 }
 
 /** A snapshot read with one of `parts` unread (`{ unreachable }`, each part's reader's own answer in an outage). */
@@ -765,7 +768,7 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1356: Home also draws the lanes of work in flight (#1309), whose strip says when they were not read whole (a
   // snapshot without them was not asked for them, and says nothing of them), the day's runs (What pi did), the running jobs ("pi
   // is working on"), the week's spend by day, what was merged on each (#1308) and each roadmap's Now, each saying when it was not read.
-  overview: (d) => mainUnread(d) || faultsUnread(d.snapshot) || d.homeSettled === null || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || d.weekSpend?.merged?.state === "unavailable" || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
+  overview: (d, operator) => mainUnread(d) || (operator && Boolean(d.suggestions?.unreadable)) || faultsUnread(d.snapshot) || d.homeSettled === null || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || partUnread(d.snapshot, ["waiting", "failed", "doctor"]) || subscriptionsUnread(d.snapshot) || d.snapshot?.councilsUnreachable === true || waitingFloorMarked(d.snapshot) || dayUnread(d.snapshot) || residentsUnread(d.snapshot) || Boolean(d.pins?.unread) || Boolean(d.snapshot?.roadmapsWaiting?.unreadable) || decisionsUnread(d) || Boolean(d.snapshot?.workflowsStopped?.unreadable) || (d.snapshot !== null && d.snapshot !== undefined && d.snapshot.work !== undefined && d.snapshot.work?.read !== "whole") || d.weekSpend?.unread === true || d.weekSpend?.partial === true || d.weekSpend?.merged?.state === "unavailable" || Boolean(d.roadmapNow?.unreadable) || d.snapshot?.activeUnreachable === true,
   // Issue #1357: the board's own: the lanes (what runs, waits and asks among them) where they were not read whole, the
   // titles, which only an operator's page reads and says were not read, and the record of the task open beside it.
   // Issue #1583: and a read behind its Needs you lane's last line ("Not read: the doctor results, so more may wait for you."), which the
@@ -1360,9 +1363,10 @@ const SECRET_MODES = Object.freeze([{ value: "add", label: "Add a value (it is n
  * slot read on this console's own host, else null and Add first), and the restart the person picks. The value is posted
  * to this console, held privately for at most 60 seconds, and sealed to the host's key at the confirm; Replace is its
  * own action behind a danger confirm (`host-secret-replace`). A viewer gets nothing; a read-only console, a page that
- * could not read the deployment, and a host that takes no requests or has no seal key each say why in its place.
+ * could not read the deployment, and a host that takes no requests or has no seal key each say why in its place. `of` says, for who
+ * only hears the button, what it is of, on a page with several.
  */
-export function hostSecretForm(view, { id, key = null, keys = null, host, set = null, cls = "cn-env-form", button = null }) {
+export function hostSecretForm(view, { id, key = null, keys = null, host, set = null, cls = "cn-env-form", button = null, of = null }) {
   if (view?.role !== "operator") return null;
   if (view.readOnly) return html`<p class="${cls}">This console is read-only, so it sets no machine's secrets.</p>`;
   if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page sets no machine's secrets. Reload to try again.</p>`;
@@ -1376,7 +1380,7 @@ export function hostSecretForm(view, { id, key = null, keys = null, host, set = 
   const label = button ?? (mode === "replace" ? "Preview replacing it" : "Preview adding it");
   // `keys` (the Provider API keys card on another host): the slot picked from a list, `{ value, label }`, else `key` fixed.
   const keyField = Array.isArray(keys) ? ui.field({ label: "Provider", id: `${id}-key`, control: ui.select({ id: `${id}-key`, name: "key", options: keys, value: keys[0]?.value ?? null }) }) : html`<input type="hidden" name="key" value="${key}">`;
-  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the machine's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span></button></form></div>`;
+  return html`<div class="${cls}"><form class="act" data-action="host-secret-${mode}" data-secret-form autocomplete="off"><input type="hidden" name="host" value="${host}">${keyField}${ui.field({ label: "Change", id: `${id}-mode`, control: modeControl })}${ui.field({ label: Array.isArray(keys) ? "New API key" : `New value of ${key}`, id: `${id}-value`, control: valueControl, hint: "Write-only: it is never shown back. Sealed to the machine's key when you confirm." })}${restartField}<button class="btn btn--sm" type="submit" data-secret-submit>${ui.icon("key", { size: "sm" })}<span data-secret-label>${label}</span>${of === null ? null : html`<span class="sr"> ${of}</span>`}</button></form></div>`;
 }
 
 /**
@@ -1513,8 +1517,12 @@ function fromSnapshot(title, render) {
  * is what was billed, never a list price, which rides as `notional`. Subscription rows take no part in the class, so a
  * run that billed a key and ran its root on a subscription stays `metered`, and one that billed nothing is
  * `subscription`. A record without both notional keys is classed as before.
+ *
+ * Issue #1606: a run the credit of a plan paid for is `plan-credit`, billed 0, with what it took of the credit as `credit`.
  */
 export function runCost(record, subscriptions = []) {
+  const credit = recordCreditMicros(record);
+  if (credit !== null) return { usd: 0, class: "plan-credit", floor: false, planId: null, credit: credit / 1e6 };
   const tokens = record?.tokens;
   if (tokens === null || typeof tokens !== "object") return null;
   const rows = classifiedRows(record, subscriptions, null).map((row) => ({ ...row, provider: row.provider ?? "unknown", model: row.model ?? "unknown", cost: typeof row.cost === "number" && Number.isFinite(row.cost) ? row.cost : 0 }));
@@ -1533,6 +1541,47 @@ export function runCost(record, subscriptions = []) {
   return { usd, class: "estimated", floor, planId: null, ...notional };
 }
 
+/**
+ * What runs cost, from an amount billed and what the credit of a plan paid beside it (issue #1606, `creditMicros` on a work record's run, on
+ * the record and on its card): `$1.12 and $0.42 of included credit`, the credit alone where nothing was billed, and the amount as it always
+ * was where no credit paid. The two are never one figure. `money` draws the billed amount.
+ */
+export function withCreditHtml(micros, creditMicros, money = (n) => moneyHtml(n, { spent: true })) {
+  if (!(Number.isSafeInteger(creditMicros) && creditMicros > 0)) return money(micros);
+  const credit = html`${moneyHtml(creditMicros, { spent: true })} of included credit`;
+  return Number.isSafeInteger(micros) && micros > 0 ? html`${money(micros)} and ${credit}` : credit;
+}
+
+/**
+ * The login a run was started on (issue #1605), for the provider of its main model: `{ id, name, why }`, `name` what a person called it,
+ * an operator's alone. Null where the record names none, and where the machine it ran on has that one login of the provider and there is no
+ * other: the page then says the plan, as it did. An id is a login's name on its own machine, so both are looked at.
+ */
+export function runLoginOf(record, view, provider = record?.provider) {
+  const row = (recordedLogins(record?.logins) ?? []).find((one) => one.provider === provider) ?? null;
+  if (row === null) return null;
+  // A load that did not ask which logins there are cannot tell one from several, and says the plan. One that asked and got no answer says the id.
+  const read = view?.data?.snapshot ?? view?.data?.loginStatus;
+  if (read === undefined || read === null) return null;
+  const said = (read.subscriptionAuth ?? read)?.connections;
+  const of = Array.isArray(said) ? said.filter((c) => c?.provider === row.provider && c.state !== "other-host") : null;
+  if (of !== null && of.length === 1 && of[0].id === row.id && of[0].ownerHost === record.host) return null;
+  const text = view?.role === "operator" && Array.isArray(view.data?.loginText?.connections) ? view.data.loginText.connections : [];
+  const name = text.find((c) => c?.id === row.id && c.ownerHost === record.host)?.name;
+  return { id: row.id, name: typeof name === "string" && name !== "" ? name : null, why: row.why };
+}
+
+/** That login as text beside a model, by its name for an operator and its id for everyone else, or null. */
+export const runLoginText = (record, view) => ((login) => login?.name ?? login?.id ?? null)(runLoginOf(record, view));
+
+/** Who chose the login a run was started on, by the record's word (`LOGIN_WHYS`). */
+const LOGIN_CHOSEN = Object.freeze({ automation: "its automation chose it", project: "its project chose it", default: "its machine's default", next: "the next one, as the one before it was full" });
+/** Every login a run was started on, with who chose it (`runLoginOf`), or null where the page has nothing to add to the plan's name. */
+export function runLoginsHtml(record, view) {
+  const said = (recordedLogins(record?.logins) ?? []).map((one) => runLoginOf(record, view, one.provider)).filter((one) => one !== null);
+  return said.length === 0 ? null : html`${said.map((one, i) => html`${i > 0 ? "; " : null}${one.name ?? html`<span class="code">${one.id}</span>`}, ${LOGIN_CHOSEN[one.why]}`)}`;
+}
+
 /** A typed cost as text (`fmtCost`'s shapes), or "not metered" for a run that measured nothing. */
 function costText(cost) {
   return cost ? fmtCost(cost) : "not metered";
@@ -1546,6 +1595,9 @@ function costText(cost) {
 function capMicrosOf(record) {
   const reserved = record?.dollars?.reservedMicros;
   const cap = record?.tokens?.costCapMicros;
+  // Issue #1606: a run on a plan's included credit had its cap set aside of that credit, and holds none of a dollar window.
+  const credit = record?.planCredit?.reservedMicros;
+  if (Number.isSafeInteger(credit)) return Number.isSafeInteger(cap) ? cap : credit;
   if (record?.dollars?.basis === "unreserved" && Number.isSafeInteger(cap)) return cap;
   if (Number.isSafeInteger(reserved)) return reserved;
   return Number.isSafeInteger(cap) ? cap : null;

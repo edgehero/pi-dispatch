@@ -406,7 +406,7 @@ const CASES = [
   { page: "residents" }, { page: "resident", qs: "name=triage", starts: { "fleet.runById": [1] } },
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.
   { page: "resident-messages", qs: "name=triage" }, { page: "resident-history", qs: "name=triage" }, { page: "resident-edit", qs: "name=triage" }, { page: "resident-new", qs: "" },
-  { page: "config" }, { page: "settings-notifications" }, { page: "settings-integrations" }, { page: "settings-backup" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices", starts: { connections: [0] } }, { page: "project", qs: "id=web" },
+  { page: "config" }, { page: "settings-notifications" }, { page: "settings-integrations" }, { page: "settings-credentials" }, { page: "settings-backup" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices", starts: { connections: [0] } }, { page: "project", qs: "id=web" },
   // Issue #1259: the Projects section and Automation's All.
   { page: "projects" }, { page: "projects-timeline" }, { page: "projects-lists" }, { page: "project-home", qs: "id=web" }, { page: "project-runs", qs: "id=web" }, { page: "project-roadmap", qs: "id=web" }, { page: "project-roadmap-update", qs: "id=web" }, { page: "project-roadmap-item", qs: "id=web&item=github%3Aacme%2Fweb%237" }, { page: "project-skills", qs: "id=web" }, { page: "project-knowledge", qs: "id=web" }, { page: "project-views", qs: "id=web" }, { page: "council", qs: "id=web" }, { page: "council", qs: `id=web&run=${"a".repeat(64)}` }, { page: "automation" },
   // Issue #1309: a label trigger that keeps its session has follow-ups, whose sums take the trigger's own runs, so they are asked
@@ -1075,16 +1075,17 @@ test("readConnections hands each publication read its own bound through the page
     receivers: note("receivers", { hosts: [], complete: true, more: 0 }),
     pollers: note("pollers", { hosts: [], complete: true, more: 0 }),
     hookRuns: note("hookRuns", { partial: false, more: 0, hosts: [] }),
+    needsRuns: note("needsRuns", { partial: false, more: 0, hosts: [] }),
   };
   const input = { deploymentDir: "/srv/deployment", paths: {}, snapshot: { hostBudgets: [{ name: "build3" }] }, now: NOW, redis: {}, reads };
   const own = [];
   await readConnections({ ...input, within: (ms) => (own.push(ms), 7) });
   assert.deepEqual(own, [PUBLICATION_READ_MS.endpointStatus, PUBLICATION_READ_MS.slots, PUBLICATION_READ_MS.receivers, PUBLICATION_READ_MS.pollers, PUBLICATION_READ_MS.hookRuns]);
-  assert.deepEqual(Object.fromEntries(Object.entries(seen).map(([name, opts]) => [name, opts.timeoutMs])), { endpointStatus: 7, slots: 7, receivers: 7, pollers: 7, hookRuns: 7 });
+  assert.deepEqual(Object.fromEntries(Object.entries(seen).map(([name, opts]) => [name, opts.timeoutMs])), { endpointStatus: 7, slots: 7, receivers: 7, pollers: 7, hookRuns: 7, needsRuns: 7 });
   // No deadline: each reader is called as it was, with no bound named.
   for (const name of Object.keys(seen)) delete seen[name];
   await readConnections(input);
-  assert.deepEqual(Object.keys(seen).sort(), ["endpointStatus", "hookRuns", "pollers", "receivers", "slots"]);
+  assert.deepEqual(Object.keys(seen).sort(), ["endpointStatus", "hookRuns", "needsRuns", "pollers", "receivers", "slots"]);
   for (const [name, opts] of Object.entries(seen)) assert.ok(!Object.hasOwn(opts ?? {}, "timeoutMs"), name);
   // Setup's read of the same view asks for no publication, with a deadline as without one.
   for (const name of Object.keys(seen)) delete seen[name];

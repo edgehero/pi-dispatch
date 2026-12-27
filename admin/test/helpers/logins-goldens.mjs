@@ -1,0 +1,79 @@
+/**
+ * The Connections page with several logins of one provider and the credit their plans include (issues #1605 and #1606): each state a person
+ * can meet, and who reads what in it. Drawn from the fixture's published status through the real load, view and render.
+ */
+import assert from "node:assert/strict";
+import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { creditFixture, loginsFixture, loginsWork } from "./logins-fixture.mjs";
+
+const NOW = Date.UTC(2026, 6, 18, 15, 50);
+
+/** The page's HTML. `logins` changes the published status, `work` the snapshot; `text: null` is an operator's read that failed. */
+export async function drawLogins({ role = "operator", readOnly = false, logins = () => {}, work = () => {}, text = undefined, page = "connections", query = "", deps = {} } = {}) {
+  const parsed = parsePageQuery(page, query);
+  assert.ok(!parsed.refusal, `${page}: fixture query is valid`);
+  const published = loginsFixture(NOW, logins);
+  // Imported here: that module lists these states among its own.
+  const { consoleConnectionsFixture } = await import("./configuration-goldens.mjs");
+  let snapshot;
+  const connections = await consoleConnectionsFixture(NOW, { change: (s) => { loginsWork(s); s.subscriptionAuth = published.status; s.parked = []; s.doctorSelf = "mini1"; work(s); snapshot = s; } });
+  const data = await loadPageData(page, parsed.query, {
+    now: () => NOW, env: {}, consoleVersion: "5.9.0", fleet: { snapshot: async () => snapshot, parkedCount: async () => 0 },
+    loginText: async () => (text === undefined ? published.text : text), connections: async () => connections,
+    setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }), ...deps,
+  }, { role, readOnly });
+  const result = await renderPage(page, { session: { name: { viewer: "watcher", agent: "bot" }[role] ?? "ops", role }, query: parsed.query, data, readOnly, theme: null });
+  assert.equal(result.status, 200, `${page}: drawn`);
+  return String(result.html);
+}
+
+const only = (id) => (s) => { s.connections = s.connections.filter((row) => row.id === id); for (const m of Object.values(s.hosts)) m.logins = Object.fromEntries(Object.entries(m.logins).filter(([key]) => key === id)); };
+const LONG = "Claude for the whole platform team and its night shift, two";
+const twelve = (s, { row }) => {
+  for (let n = 1; n <= 8; n += 1) {
+    const id = `claude-${n}${n === 1 ? "x".repeat(50) : ""}`;
+    s.connections.push({ ...row("claude-own"), id, name: n === 1 ? LONG : null, plan: n === 1 ? "Claude Ultra of the platform team, paid" : null, credit: null });
+    s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" };
+  }
+};
+const details = (s, { row, now }) => {
+  Object.assign(row("claude-team"), { reservePercent: 90, extraUsageCreditMicros: 2_000_000 });
+  row("claude-team").quota.extraUsage = { ...row("claude-team").quota.extraUsage, enabled: true };
+  const own = row("claude-own");
+  // Allowed here, and off at the provider: it says so, and that the bill gets nothing.
+  Object.assign(own, { reservePercent: 80, extraUsageCreditMicros: 5_000_000 });
+  Object.assign(own.quota, { state: "exhausted", until: null, blockedUnknownReset: true, retestAt: now + 6 * 3_600_000, windows: [...own.quota.windows, { id: "scoped", window: "seven-day", scope: "scoped", usedPercent: 84, resetAt: now + 86_400_000, state: "available" }] });
+  Object.assign(row("ultra-main"), { googleClientKind: "own", estimatedGrantEndAt: now - 3_600_000 });
+};
+// mini1's file also has the login mini2 keeps, as going on with it needs.
+const both = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; };
+// Closed by the provider, closed for a moment, and a count nobody knows since a backup was put back.
+const closed = (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "provider-closed", spent: 91_200_000, reserved: 0, left: 8_800_000 }); row("claude-own").credit = creditFixture(now, { closed: "refused-for-now", opens: now + 40 * 60_000 }); row("chatgpt-main").credit = creditFixture(now, { spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null }); };
+const noWork = (s) => { s.triggers = { triggers: [] }; s.projects = { missing: true }; };
+
+export const LOGINS_DRAW = Object.freeze({
+  "connections-logins.operator": () => drawLogins(),
+  "connections-logins.viewer": () => drawLogins({ role: "viewer" }),
+  "connections-logins-agent.viewer": () => drawLogins({ role: "agent" }),
+  "connections-logins-readonly.operator": () => drawLogins({ readOnly: true }),
+  "connections-logins-one.operator": () => drawLogins({ logins: (s, { row }) => { only("claude-team")(s); Object.assign(row("claude-team"), { credit: null, sameAccount: undefined, name: undefined, plan: undefined }); s.hosts.mini1.bound = { anthropic: s.hosts.mini1.bound.anthropic }; }, work: noWork }),
+  "connections-logins-out.operator": () => drawLogins({ logins: (s, { row }) => { row("claude-own").state = "disconnected"; row("ultra-main").state = "reauth-required"; } }),
+  "connections-logins-away.operator": () => drawLogins({ logins: (s, { row }) => { s.partial = true; s.state = "partial"; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, name: undefined, plan: undefined }); delete s.hosts.mini2; s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; } }),
+  "connections-logins-same.operator": () => drawLogins({ logins: (s, { row }) => { Object.assign(row("claude-own"), { ownerHost: "mini1", sameAccount: "same-as:claude-team" }); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini1" }; s.hosts.mini2.logins = {}; } }),
+  "connections-logins-gone.operator": () => drawLogins({ logins: (s) => { only("claude-team")(s); s.hosts.mini1.bound = {}; s.connections[0].active = false; } }),
+  "connections-logins-older.operator": () => drawLogins({ work: (s) => { Object.assign(s.hostBudgets[1], { version: "5.8.1", caps: [], capsSeen: true }); } }),
+  "connections-logins-unread.operator": () => drawLogins({ logins: (s) => { Object.assign(s, { state: "unavailable", partial: true, connections: [], hosts: undefined }); }, text: null }),
+  "connections-logins-names-unread.operator": () => drawLogins({ text: null, work: (s) => { s.triggers = { unreadable: "EACCES" }; } }),
+  "connections-logins-next.operator": () => drawLogins({ logins: both }),
+  "connections-logins-next-on.operator": () => drawLogins({ logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }),
+  "connections-logins-next-on.viewer": () => drawLogins({ role: "viewer", logins: (s) => { both(s); s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; } }),
+  "connections-credit-none.operator": () => drawLogins({ logins: (s) => { for (const row of s.connections) row.credit = null; } }),
+  "connections-credit-closed.operator": () => drawLogins({ logins: closed }),
+  "connections-credit-closed.viewer": () => drawLogins({ role: "viewer", logins: closed }),
+  "connections-credit-key.operator": () => drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { key: "missing" }); row("claude-own").credit = creditFixture(now, { key: "shared" }); row("chatgpt-main").credit = creditFixture(now, { closed: "key-refused" }); } }),
+  "connections-credit-edge.operator": () => drawLogins({ logins: (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { spent: 91_200_000, reserved: 0, left: 8_800_000, before: 91_200_000, start: now - 3_600_000, sure: now + 47 * 3_600_000 }); row("claude-own").credit = creditFixture(now, { spent: 100_000_000, reserved: 0, left: 0 }); row("chatgpt-main").credit = creditFixture(now, { closed: "refused-for-now", opens: null }); } }),
+  // Issue #1630: a reserve, paid extra usage, a full plan nobody knows the reset of with a limit of some models, and Google's week over.
+  "connections-logins-details.operator": () => drawLogins({ logins: details }),
+  "connections-logins-details.viewer": () => drawLogins({ logins: details, role: "viewer" }),
+  "connections-logins-twelve.operator": () => drawLogins({ logins: twelve }),
+});

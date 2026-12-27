@@ -202,10 +202,15 @@ test("issue #1357: the record says whether a run's container ran to an exit, and
   const job = { id: "gh-1", data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 12 } } };
   const ran = (exitCode) => workRunOf({ job, final: true, runId: "gh-1", record: { jobId: "gh-1", outcome: "policy", reason: "model-not-allowed", exitCode, endedAt: NOW } }).run.ran;
   assert.deepEqual([ran(2), ran(0), ran(null), ran(undefined)], [true, true, false, false]);
+  const of = (record) => workRunOf({ job, final: false, runId: "gh-1", record: { jobId: "gh-1", outcome: "failed", exitCode: null, endedAt: NOW, ...record } }).run.ran;
+  assert.deepEqual([of({ reason: "container-detached", budgetReserved: true }), of({ reason: "container-never-started", exitCode: 125, budgetReserved: false }), of({ reason: "login-sign-in-expired", budgetReserved: false }), of({ outcome: "policy", reason: "over-budget", budgetReserved: true })], [true, false, false, false], "one whose machine was lost left no exit; one the runtime never started did");
   const facts = (run) => workFactsOf({ ...emptyWorkRecord("github:acme/web#12", NOW), runs: [{ runId: "gh-1", endedAt: NOW, ...run }] }).last.ran;
   assert.deepEqual([facts({ ran: true }), facts({ ran: false }), facts({})], [true, false, null], "a run an earlier worker wrote does not say");
   // Of the attempt that decided it: one whose container died and was tried again may be refused before the next one starts.
   const add = (record, over, final) => mergeWorkRun(record, workRunOf({ job, final, runId: "gh-1", record: { jobId: "gh-1", endedAt: NOW, ...over } }), NOW);
   const tried = add(add(emptyWorkRecord("github:acme/web#12", NOW), { attempt: 1, outcome: "failed", reason: "container-infra-exit", exitCode: 1 }, false), { attempt: 2, outcome: "policy", reason: "model-not-allowed", exitCode: null }, true);
-  assert.deepEqual([tried.runs[0].reason, tried.runs[0].ran], ["model-not-allowed", false]);
+  const { last } = workFactsOf(tried);
+  assert.deepEqual([last.reason, last.ran, tried.runs[0].ran], ["model-not-allowed", false, true], "the run did begin, and the attempt that ended it did not");
+  const again = add(tried, { attempt: 3, endedAt: NOW + 1, outcome: "policy", reason: "model-not-allowed", exitCode: 2 }, true);
+  assert.equal(workFactsOf(again).last.ran, true, "a later attempt that the runner stopped at a call");
 });

@@ -73,6 +73,8 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            (--webhook-url <URL> | --no-webhook) [--org <org>] [--name <appName>]
   pi-dispatch auth <status|login CONNECTION|logout CONNECTION|usage CONNECTION|trial CONNECTION>
                            manage host-owned subscription authentication, see docs/subscription-auth.md
+  pi-dispatch auth <add CONNECTION PROVIDER|edit CONNECTION|default CONNECTION|next PROVIDER CONNECTION...|remove CONNECTION>
+                           change this machine's logins: it says what would change and asks (--yes answers), see docs/subscription-auth.md
   pi-dispatch machine finish
                            go on with a rename or a retirement of this machine that a person asked for and that was cut short
   pi-dispatch mcp <status|login SERVER|logout SERVER>
@@ -111,9 +113,11 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            same way [--count 1..5] [--json]; Zero touch copies the whole command
 
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)
+  pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead
+                           (docs/model-relay.md); run it as a service beside the worker
   pi-dispatch-receiver     webhook receiver for forge triggers, its own bin (see docs/github.md)
-  pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console] [--user|--system] [--force]
-                           run the worker (or --receiver, or --console) as an OS service — the deploy/ templates
+  pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console|--relay] [--user|--system] [--force]
+                           run the worker (or --receiver, --console, --relay) as an OS service — the deploy/ templates
                            rendered with this host's real paths, installed user-level;
                            \`service restart --drain\` lets this host's running jobs finish first
   pi-dispatch backup <folder> [--drain] [--yes] [--with-sessions] [--deadline-ms <n>] [--report] | --check [--json]
@@ -196,6 +200,13 @@ with a consent per action:  pi install npm:@edgehero/pi-dispatch-admin`;
 export async function main(argv = process.argv.slice(2), env = process.env, { write = (chunk) => process.stdout.write(chunk), writeErr = (chunk) => process.stderr.write(chunk), valkeyRefusal = valkeyRefusalAtStart, now = () => new Date(), controlClients = {}, cwd = process.cwd(), statusDeadlineMs = STATUS_DEADLINE_MS } = {}) {
 	const cmd = argv[0];
 	if (cmd === "auth") {
+		if (["add", "edit", "default", "next", "remove"].includes(argv[1])) {
+			// Issue #1605: a change of this machine's logins, which also reads what names one.
+			const { runLoginEdit } = await import("./login-cli.mjs");
+			const logins = cliDeploymentEnv(env, ["PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_WORKER_NAME", "PI_SETTINGS_FILE", "PI_GLOBAL_PI_DIR", "PI_TRIGGERS_FILE", "PI_PROJECTS_FILE", "VALKEY_URL"], { cwd });
+			if (logins.problem) { writeErr(`${logins.problem}\n`); return 2; }
+			return runLoginEdit(argv.slice(1), { env: logins.env, cwd, write, writeErr, now: () => Number(now()) });
+		}
 		const { runAuth } = await import("./auth-cli.mjs");
 		const deployment = cliDeploymentEnv(env, ["PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_WORKER_NAME", "PI_SETTINGS_FILE", "PI_GLOBAL_PI_DIR", "VALKEY_URL"]);
 		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
@@ -342,9 +353,17 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		return 0; // the worker keeps the process alive until SIGTERM
 	}
 
+	if (cmd === "relay") {
+		// Issue #1311. Its settings alone: it needs no other line of `.env`, and holds none.
+		const { MODEL_RELAY_ENV_KEYS, runModelRelay } = await import("./model-relay-cli.mjs");
+		const deployment = cliDeploymentEnv(env, MODEL_RELAY_ENV_KEYS, { cwd });
+		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
+		return runModelRelay(argv.slice(1), { env: deployment.env, cwd, out: write, err: writeErr });
+	}
+
 	if (cmd === "service") {
-		const { runService } = await import("./service.mjs");
-		return runService(argv.slice(1), { env });
+		const { runServiceCommand } = await import("./service.mjs");
+		return runServiceCommand(argv.slice(1), { env });
 	}
 
 	if (cmd === "machine") {

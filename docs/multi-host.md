@@ -242,9 +242,9 @@ refused the whole worker, taking every unrelated trigger down with it.
    shows the password: it says which file holds it. Write it between single quotes, `VALKEY_PASSWORD='...'`: bare, one with a `#` is cut short. One that
    has a single quote in it goes between double quotes, and then it may not have `$`, a backquote, a double quote or a backslash in it.
 3. **It joins with its first beat**, within about 15 seconds of its worker's start. A worker that Valkey refuses, or that cannot reach it, writes
-   nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, give the command the folder's `.env`:
-   `node --env-file=.env node_modules/.bin/pi-dispatch doctor`. Without it doctor says that no password is set, because a terminal's command never
-   sends the password of the `.env` to a Valkey on another machine ([secrets.md](secrets.md)). The worker's service does.
+   nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, in that folder, run
+   `npx pi-dispatch doctor`. It asks Valkey with the address and the password of the folder's `.env`, as the worker's service does. An address
+   your shell sets instead gets no password from that file, and neither does one in a file another account can change ([secrets.md](secrets.md)).
 4. **The page then compares it with the others**: release, job image, clock, triggers file, projects, caps and model keys, with what fixes a
    difference. While its clock or its triggers file differs, no schedule is added or changed.
 
@@ -291,8 +291,8 @@ terminal until it is closed. The restart closes a sandbox that waits for an answ
 another machine turns out to have it when the worker first starts, the old name is put back and the worker goes on under that. After that first start the
 rename only goes forward. If the machine loses its power then, Valkey may hold its old connection for some minutes, and the worker takes no job until that is gone.
 `pi-dispatch doctor` says what it waits for and which command ends it.
-Automations that name the machine in its own triggers file, or in that of the console's own machine, are said in the preview and not changed: give them the new name yourself. For
-30 days the page of the old name says which name the machine has now, also after another rename, and no longer once another machine takes the name. Runs it
+Automations that name the machine in its own triggers file, or in that of the console's own machine, are said in the preview and not changed: give them the new name yourself. The
+page of the old name says which name the machine has now, also after another rename, and no longer once another machine takes the name. Runs it
 did before keep the old name, and the files they kept can then only be opened on that machine. What the machine last saw of the files that
 [a project's answers](knowledge.md) rest on goes with it. A [view](project-views.md) narrowed to the machine keeps the name it was given, as those runs do. A backup made before counts as another
 machine's: restoring it leaves the seal key and the list of images out.
@@ -318,6 +318,15 @@ pi-dispatch machine finish
 it had begun are given up and named: look at what they did before you start them again. Do not do this for a machine that is only
 switched off, since it comes back under its old name. If it reports again while you do it, it stops there and keeps its queue. A console on Valkey's own machine refuses
 this for that machine. A console elsewhere cannot know which machine holds Valkey, so its preview gives Valkey's address: do not go on if that is the machine.
+
+### A machine that keeps a login
+
+A [subscription login](subscription-auth.md#several-logins-of-one-provider) lives on one machine: its sign-in, the count of
+its [included credit](subscription-auth.md#the-credit-that-comes-with-a-plan) and that credit's key. Neither a rename nor a retirement takes them along, so both are refused while one is
+there. The preview and the page name each login, what uses it, and what is left and set aside of its credit. Choose another login for that work, then sign the login out and
+[remove it](subscription-auth.md#changing-the-logins-of-a-machine). Afterwards add it, with the same id, under the new name or on another machine, and sign in there. Its credit is closed
+until you set it up again, and then goes on from what was counted before, never from zero. Where a machine that is gone kept a login, the preview says which work still chose it: a job
+that needs it waits about ten minutes and ends with that reason. It goes to no other login and to no key.
 
 ## Two bounds that used to multiply
 
@@ -859,8 +868,8 @@ when it started (read every minute, file to file, names only), so Fleet can mark
 
 ## A machine's own scripts, from any console
 
-Three settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script
-(`PI_ON_FAILURE`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
+Four settings name programs a machine runs outside every sandbox, as its worker's own account: the failure script and the one for
+what waits for you (`PI_ON_FAILURE`, `PI_ON_NEEDS_PERSON`, [notifications](notifications.md)), the wait checks (`PI_WAIT_PROFILES`, [waiting for something](wait-for.md))
 and the health probes (`PI_HEALTH_PROBES`, [health targets](watch.md#health-targets)).
 They are changed on that machine alone, until it says where its scripts live:
 
@@ -931,6 +940,7 @@ poller ([is it running](polling.md#is-it-running)).
 ## Failure hook history
 
 Each firing worker publishes safe results under `hook:h:<name>`, indexed by `hook:hosts`, using the worker's resolved name even without a declared fleet. Connections and `dispatch_connections` read this display history across hosts: up to 20 entries per host, with seven days of inactivity expiry. Counts describe retained hook details, not delivered notifications. Publication is background best effort; missing or unreadable records never mean healthy. Deleting this keyspace changes no hook, job, routing or admission decision.
+The script for what waits for you has the same history beside it, under `hook:n:h:<name>` and `hook:n:hosts`.
 
 ## Endpoint occupancy
 

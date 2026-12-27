@@ -2,7 +2,7 @@
  * A project's Settings, the WorkProjectSettings card (issue #1363), but for its council (council-settings.mjs), its health targets
  * (project-health.mjs) and its job size (project-size.mjs):
  *
- *   p-wps-state     why the project could not be read, nothing else drawn;   p-wps-kinds      a tile until #1572;
+ *   p-wps-state     why the project could not be read, nothing else drawn;   p-wps-kinds      what its tasks were for (#1572);
  *   p-wps-loads     what its runs load, by host;                            p-wps-runs       the last 24 hours and what ran here;
  *   p-wps-defaults  what it opts out of, tiles for what is not built;       p-wps-settled    the answers kept for all its tasks;
  *   p-wps-network   its egress lists and what was refused;                  p-wps-members    its members and its name;
@@ -22,6 +22,7 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { parseMemory } from "@edgehero/pi-dispatch/job-size";
 import { parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { optedOutOf } from "@edgehero/pi-dispatch/projects";
+import { taskAutomationProblem } from "@edgehero/pi-dispatch/task-kinds";
 import { LOADED_WORDS } from "../../loaded-words.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { bundleDeclaredText } from "../../read-model.mjs";
@@ -37,6 +38,7 @@ import { field } from "./config-ui.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { acts, card, cell, code, h4, note, opens, PROJECT_ROWS_SHOWN, projectOf, props, say, shortTable, sizeText, wt, wtRows } from "./project-parts.mjs";
 import { projectSlot } from "./overview.mjs";
+import { KIND_WORDS } from "./week.mjs";
 import { inLineFloor, worstRunOf } from "./project.mjs";
 import { hostsNotRead } from "./project-size.mjs";
 import { NETWORK_WORDS, networkHref } from "./network-parts.mjs";
@@ -44,8 +46,14 @@ import { NETWORK_WORDS, networkHref } from "./network-parts.mjs";
 /** The words of the card's own panels, in one place: the ledger cites them, and a test holds the page to them. */
 export const PROJECT_SETTINGS_WORDS = Object.freeze({
   kindsTitle: "What tasks were for",
-  kindsTile: "Not sorted yet",
-  kindsText: "Product, upkeep or the pipeline itself, by rules on labels and never by a model. Comes with #1572.",
+  kindsNote: "The first rule that fits wins, in this order. A task no rule fits is not sorted, and is never counted as product. No model reads a task to sort it.",
+  kindsNone: "No rule yet, so no finished task is sorted. Say which label or automation means product work, upkeep or the pipeline itself.",
+  kindsAdd: "Add a rule",
+  kindsLabel: "A label",
+  kindsLabelHint: "As the forge has it. Labels are read on GitHub and Forgejo.",
+  kindsAutomation: "Or an automation",
+  kindsMeans: "Means",
+  kindsWeek: "What a week came to",
   runsTitle: "Runs and triggers here",
   runsNote: "A forge's events come from any member that sends them. A schedule runs here when its folder is a member.",
   networkTitle: "Network",
@@ -91,8 +99,34 @@ export function projectState(v) {
   return card({ title: "Project unavailable", body: say(view?.problem ?? "The project could not be read. Reload to try again.", "attention", "fix") });
 }
 
-/** `p-wps-kinds`: a tile until tasks are sorted (#1572). */
-export const projectKinds = (v) => (projectOf(v) === null ? null : card({ title: PROJECT_SETTINGS_WORDS.kindsTitle, body: tile(PROJECT_SETTINGS_WORDS.kindsTile, PROJECT_SETTINGS_WORDS.kindsText) }));
+const KIND_OPTIONS = Object.freeze([{ value: "product", label: "Product" }, { value: "upkeep", label: "Upkeep" }, { value: "self", label: "The pipeline itself" }]);
+/** The automations a rule can name: by its name, else by the id of a schedule. One with neither cannot be named. */
+const kindAutomations = (v) => [...new Set((v.data?.snapshot?.triggers?.triggers ?? []).map((t) => t.name ?? t.id ?? null).filter((name) => typeof name === "string" && taskAutomationProblem(name) === null))].sort();
+
+/**
+ * `p-wps-kinds`: which label or automation says what a task was for (issue #1572), the rules a week is counted by. A person adds one and takes one
+ * out, each previewed; every reader sees them but an agent, whose copy has none.
+ */
+export function projectKinds(v) {
+  const p = projectOf(v);
+  if (p === null || v.role === "agent") return null;
+  const w = PROJECT_SETTINGS_WORDS;
+  const rules = p.taskKinds ?? [];
+  const offers = changesOffered(v);
+  const ways = kindAutomations(v);
+  const row = (rule) => {
+    const by = rule.label !== undefined ? ["label", rule.label] : ["automation", rule.automation];
+    const out = offers ? ui.actForm({ action: "project-task-kinds", hidden: [["project", p.id], by, ["kind", "none"]], label: "Take out", kind: ["sm", "ghost"] }) : null;
+    return html`<li class="setr"><span><b>${by[1]}</b><small>${by[0] === "label" ? "a label" : "an automation"}</small></span><span>${KIND_WORDS[rule.kind]}</span>${out}</li>`;
+  };
+  const add = !offers ? null : html`${h4(w.kindsAdd)}${ui.actForm({
+    action: "project-task-kinds", hidden: [["project", p.id]], label: w.kindsAdd, kind: ["sm"], icon: "plus",
+    fields: html`${ui.field({ label: w.kindsLabel, id: "f-kind-label", control: ui.input({ id: "f-kind-label", name: "label", maxlength: 255, autocomplete: "off" }), hint: w.kindsLabelHint })}${ways.length === 0 ? null
+      : ui.field({ label: w.kindsAutomation, id: "f-kind-automation", control: ui.select({ id: "f-kind-automation", name: "automation", options: [{ value: "", label: "none" }, ...ways.map((name) => ({ value: name, label: name }))], value: "" }) })}${
+      ui.field({ label: w.kindsMeans, id: "f-kind-means", control: ui.select({ id: "f-kind-means", name: "kind", options: KIND_OPTIONS, value: "product" }) })}`,
+  })}`;
+  return card({ title: w.kindsTitle, end: link(`${hrefOf("outcomes", { of: p.id })}#p-wo-week`, w.kindsWeek), body: html`${rules.length === 0 ? say(w.kindsNone) : html`<ul class="setl">${rules.map(row)}</ul>`}${note(w.kindsNote)}${add}` });
+}
 
 /**
  * What its runs load (issue #800): the last 7 days' records by host, with a warning when runs of one project load different things on
@@ -155,25 +189,25 @@ export function projectRunsHere(v) {
   });
 }
 
-/** The card's words for the defaults that are built, and a tile each for those that wait for their own issue. */
+/** The card's words for each default. */
 export const PROJECT_DEFAULTS_WORDS = Object.freeze({
   title: "Defaults this project opts out of",
   followUps: "Follow-ups",
   followUpsWhat: "pi fixes its own failed checks and conflicts, a few rounds a task",
   shadow: "Merging back to shadow",
   shadowWhat: "the Assistant or an agent may switch it back; only a person turns merging on",
+  relay: "The model relay",
+  relayWhat: "a job holds a token of its own, never the model key, where its machine has the relay",
   fixDrafts: "Draft a fix",
-  fixDraftsWhat: "A run drafts a sentence for an automation's instructions, and a person adds it",
-  foot: "On for every project unless it opts out here. Turning it off applies at once; turning it back on needs Confirm. Kept in projects.json, so losing Valkey never turns it back on.",
-  later: Object.freeze([
-    Object.freeze({ issue: 1311, title: "The model relay", text: "A job holds a token of its own, never the key." }),
-    Object.freeze({ issue: 1329, title: "Numbers for an own view", text: "A view the Assistant drew gets the project's numbers in its sealed frame." }),
-  ]),
+  fixDraftsWhat: "a run drafts a sentence for an automation's instructions, and a person adds it",
+  views: "Custom views",
+  viewsWhat: "a page an agent or a run drew may show as a view here, sealed, with this project's numbers",
+  foot: "On for every project unless it opts out here. Turning follow-ups or drafted fixes off applies at once; every other change needs Confirm. Kept in projects.json, so losing Valkey never turns one back on.",
 });
 
 /**
- * What a project opts out of (`p-wps-defaults`): its follow-ups (issue #1309), its drafted fixes (#1314) and an agent putting its merging back in
- * shadow (#1315), each on unless it says otherwise, which wins over whatever an automation or the deployment says. A person's switches; a viewer
+ * What a project opts out of (`p-wps-defaults`): the model relay (#1311), its follow-ups (#1309), its drafted fixes (#1314), an agent
+ * putting its merging back in shadow (#1315) and custom views (#1329), each on unless it says otherwise, which wins over whatever an automation or the deployment says. A person's switches; a viewer
  * reads their state. An agent's copy of a project carries no such field, so its page draws no card.
  */
 export function projectDefaults(v) {
@@ -184,7 +218,9 @@ export function projectDefaults(v) {
     const sw = changesOffered(v) ? ui.switchHtml({ action, hidden: [["project", p.id], ["on", !on, "json"]], on, label }) : ui.switchHtml({ on, label });
     return html`<li class="setr"><span><b>${label}</b><small>${what}</small></span>${sw}</li>`;
   };
-  return card({ title: w.title, body: html`<ul class="setl">${row("project-follow-ups", p.followUps !== false, w.followUps, w.followUpsWhat)}${row("project-fix-drafts", !optedOutOf(p, "fix-drafts"), w.fixDrafts, w.fixDraftsWhat)}${row("project-merge-shadow", !optedOutOf(p, "merge-shadow"), w.shadow, w.shadowWhat)}</ul>${note(w.foot)}<div class="stts wps-later">${w.later.map((part) => tile(part.title, `${part.text} Comes with #${part.issue}.`))}</div>${note(link(`${hrefOf("project-roadmap", { id: p.id })}#p-wrm-keep`, PROJECT_SETTINGS_WORDS.elsewhere))}` });
+  // Each but the follow-ups is one word of `optOut`: the relay (#1311), drafted fixes (#1314), merging back to shadow (#1315), custom views (#1329).
+  const word = (name) => !optedOutOf(p, name);
+  return card({ title: w.title, body: html`<ul class="setl">${row("project-model-relay", word("model-relay"), w.relay, w.relayWhat)}${row("project-follow-ups", p.followUps !== false, w.followUps, w.followUpsWhat)}${row("project-fix-drafts", word("fix-drafts"), w.fixDrafts, w.fixDraftsWhat)}${row("project-merge-shadow", word("merge-shadow"), w.shadow, w.shadowWhat)}${row("project-custom-views", word("custom-views"), w.views, w.viewsWhat)}</ul>${note(w.foot)}${note(link(`${hrefOf("project-roadmap", { id: p.id })}#p-wrm-keep`, PROJECT_SETTINGS_WORDS.elsewhere))}` });
 }
 
 /** The words of the answers a person kept for the whole project (issue #1568), `p-wps-settled`. */

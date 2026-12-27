@@ -67,6 +67,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { pageLeft, readAgain } from "./browser-input.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
 import { doneBannerHtml } from "../../admin/src/console/confirm-view.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
@@ -221,10 +222,10 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		};
 		const until = async (expression, what) => {
 			for (let i = 0; i < 100; i++) {
-				if (await evaluate(expression)) return;
+				try { if (await evaluate(expression)) return; } catch (error) { if (!pageLeft(error)) throw error; }
 				await new Promise((resolve) => setTimeout(resolve, 50));
 			}
-			throw new Error(`timed out waiting for ${what}; the page: ${await evaluate("JSON.stringify({ at: location.href, csp: window.__csp, focus: document.activeElement?.outerHTML.slice(0, 200) ?? null, slot: document.getElementById('confirm-slot')?.outerHTML.slice(0, 300) ?? null })")}; the server: ${JSON.stringify(server.requests)}`);
+			throw new Error(`timed out waiting for ${what}; the page: ${await readAgain(evaluate, "JSON.stringify({ at: location.href, csp: window.__csp, focus: document.activeElement?.outerHTML.slice(0, 200) ?? null, slot: document.getElementById('confirm-slot')?.outerHTML.slice(0, 300) ?? null })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
 		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt, .wf-dlg, .wf-compose, #p-wt-ask') !== null", { live = true } = {}) => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);

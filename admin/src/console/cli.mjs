@@ -92,7 +92,7 @@ class Refusal extends Error {}
 
 /** Load the real collaborators. Dynamic so `--help` and the tests never need them; static strings so esbuild inlines them. */
 export async function loadModules() {
-  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
+  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
     import("../agent-starts.mjs"),
     import("../updates-view.mjs"),
     import("@edgehero/pi-dispatch/updates"),
@@ -133,6 +133,8 @@ export async function loadModules() {
     import("../trigger-environment-plans.mjs"),
     import("../merge-grant-mode.mjs"),
     import("../merge-floor.mjs"),
+    import("../merge-person.mjs"),
+    import("../week-view.mjs"),
     import("../file-forms.mjs"),
     import("../setup-actions.mjs"),
     import("../setup-host-client.mjs"),
@@ -160,6 +162,7 @@ export async function loadModules() {
   const goneMachines = await import("../gone-machines.mjs");
   // Issue #1328: a project's own view drawn small, beside the lines of the preview that makes or adopts it.
   const projectViewPages = await import("./project-view-page.mjs");
+  const viewPageFile = await import("../project-view-page-file.mjs");
   const chatProposedView = await import("./chat-proposed-view.mjs");
   // Issue #1363: what the Projects list and a project's Overview read of every project at once.
   const projectOverviewReads = await import("../project-overview-reads.mjs");
@@ -169,7 +172,7 @@ export async function loadModules() {
   const portfolioManager = await import("../portfolio-manager.mjs");
   const modelChecksFile = await import("../model-checks-file.mjs");
   const machineManage = await import("@edgehero/pi-dispatch/machine-manage");
-  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -867,6 +870,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
   let server = null;
   let redis = null;
   let fleet = null;
+  let stopZone = null;
   let hub = null;
   let setup = null;
   let privateInputs = null;
@@ -971,7 +975,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       if (env.PI_OUTCOMES !== undefined) return side.env;
       try { return { ...side.env, PI_OUTCOMES: readHostEnv(["PI_OUTCOMES"]).env.PI_OUTCOMES }; } catch { return side.env; }
     };
-    fleet = m.readModel.createFleetReader({ ...side.paths, deploymentDir: config.dir }, { dollarEnvFn: () => side.env, probeEnvFn: () => readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid }).env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
+    fleet = m.readModel.createFleetReader({ ...side.paths, deploymentDir: config.dir }, { pricing: pricingOf(m.pricing), dollarEnvFn: () => side.env, probeEnvFn: () => readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid }).env, nowFn: now, countNeedsFn: m.pages.countNeeds, fs, readOnly: true, activeLimit: CONSOLE_ACTIVE_LIMIT, killSwitchPlanFn, ownQueueNamesFn, ...(m.sandboxData?.SANDBOX_READ_DEPS ?? {}), makeHostRequestsQueueFn: m.hostRequestsClient?.makeHostRequestsQueue ?? null, sandboxRetentionFn: m.sandboxVerdict?.sandboxRetentionOf ?? null, allowedModelsFn: () => m.readModel.workerAllowedModelsOf?.(readHostEnv) });
     // Issue #845: what this console read at start and keeps for its life (its settings and the read side's, `layered` and
     // `side` above) against what the same reads give now, the databases its two held clients were refused, and whether
     // either declined a changed password. Every page
@@ -1182,7 +1186,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
       pins: makePinsService({ redis, now }),
       // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
-      artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true }),
+      artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true, customViews: config.customViews === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
       selfHost: () => m.readModel.doctorSelfName?.(side.env) ?? null,
       // Issue #1360: a run's captured raw log on this machine: whether there is one, for its page, and its last lines, for the
@@ -1219,6 +1223,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       configLocations: () => m.readModel.configLocationsOf({ paths: side.paths, deploymentDir: config.dir }),
       secretsView: (snapshot, files = null) => m.secretsView.secretsView({ snapshot, files, env: side.env, fs }),
       updates: ({ within } = {}) => readUpdatesFacts({ within }),
+      // Issue #1605: the hosts' logins with the names and plans a person gave them, for an operator's page alone.
+      loginText: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now, text: true }),
       // Issue #849: the remembered browsers, for their page. The listing carries each record's hash for the actions; the page needs none of them.
       // Issue #1362: who has a token here, by name and role, for an operator's Settings > Access. Never a digest.
       people: () => {
@@ -1301,6 +1307,13 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1363: what every project's work delivered, the one report Outcomes' page of the same days draws; the budget's split as its own counters
       // have it; and a project's Overview, over one scan of the runs that every Overview shares.
       projectOutcomes: async () => (await deliveredIn(DELIVERED_DAYS)).report,
+      // Issue #1572: a project's week; and epic #1327: what the runs of the same 30 days taught, beside the triggers file as it reads now.
+      weeks: fleet.weeks,
+      learned: async ({ project = null } = {}) => {
+        let doc = null;
+        try { doc = JSON.parse(fs.readFileSync(side.paths.triggersPath, "utf8")); } catch { /* each pattern then says its automation is not there */ }
+        return fleet.weeks.learned({ got: await deliveredIn(DELIVERED_DAYS), doc, project });
+      },
       projectsSpend: (ids, snapshot, { within } = {}) => m.projectView.readProjectsSpend({ ids, snapshot, paths: side.paths, env: side.env, pricing, fleet, fs, now: now(), within, reads: overviewReads ? { scan: overviewReads.scan } : {} }),
       ...(overviewReads ? { projectOverview: (id, snapshot, { within } = {}) => m.projectView.readProjectView({ id, snapshot, paths: side.paths, env: side.env, deploymentDir: config.dir, pricing, fleet, fs, now: now(), platform: io.platform ?? process.platform, uid, within, reads: overviewReads }) } : {}),
       // Issue #1363: a roadmap item's page reads its project's measured item cost, what the last portfolio snapshot kept
@@ -1403,6 +1416,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #834: a merge grant's mode, a person's; built here alone, as the trigger environment's actions are.
     const mergeGrantMode = m.mergeGrantModePlans?.createMergeGrantModeActions({ paths: side.paths, bars: fleet.mergeGate, fs, now });
     const mergeFloor = m.mergeFloorPlans?.createMergeFloorActions({ paths: side.paths, fs, now });
+    const mergePerson = m.mergePersonPlans?.createMergePersonActions({ paths: side.paths, fs, now });
     // Issue #1293 (PR 7): the triggers file's person-only forms, built here alone, as the merge grant's are.
     const fileForms = m.fileFormPlans?.createFileFormActions({ paths: side.paths, fs, now }) ?? null;
     // Issue #1293 (PR 5, PR 6b): the seal key id this console saw first per host, shared by a secret's write and a sign-in,
@@ -1427,6 +1441,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     triggerEnvironment,
     mergeGrantMode,
     mergeFloor,
+    mergePerson,
+    weeks: fleet.weeks,
     fileForms,
     watch: fleet.watch,
     // Issue #1097: a dispatcher's pause and resume (dispatcher-actions.mjs).
@@ -1438,7 +1454,10 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     roadmap: fleet.roadmap,
     // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.
     projectViews: fleet.projectViews,
-    drawProjectView: (project, entry) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES }),
+    // Issue #1329: the page a custom view names, read as anyone may open it, and what this console draws of one.
+    readViewPage: (page, of) => m.viewPageFile.readViewPage(fleet, page, of),
+    artifactSettings: pageDeps.artifactSettings,
+    drawProjectView: (project, entry, { words, kept } = {}) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES, words, kept }),
     // The same for a view the Assistant proposed, in its answer (chat-proposed-view.mjs), with the project's own proposals read.
     drawProposedView: (ask, { readOnly }) => m.chatProposedView.drawProposedView(pageDeps, ask, { pages: m.pages.PAGES, readOnly, projects: m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })?.projects?.map((p) => p.id) ?? null }),
     // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
@@ -1453,6 +1472,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     plans: m.writePlans ?? null,
     paths: side.paths,
     env: side.env,
+    // Issue #1605: the models a job runs on that names none, from the `.env` as it is now; null where that could not be read.
+    modelsEnv: () => m.readModel.readModelsEnv({ env: side.env, deploymentDir: config.dir, platform: io.platform ?? process.platform, uid, fs }),
     // Issue #1136: where a job this console removes before it ran writes its job lifecycle feed lines (`writer` console):
     // this host's logs folder, the one `/api/lifecycle-feed` reads.
     lifecycleFeed: operatorLifecycleFeed({ logsDir: config.logsDir, env: side.env, writer: "console", now }),
@@ -1471,6 +1492,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     host: hostname(),
     // A retry's reserve reads the failed job's queue data (read-only); only the reserve reaches a page.
     readJobsData: m.jobData?.readJobsData,
+    readCreditLogins: m.jobData?.readCreditLogins,
     // Every reserve estimate's zero-rated inputs, the worker's: the endpoint snapshot and the builtin catalog's costs.
     modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }),
     builtinModel: m.modelCatalog?.builtinModel,
@@ -1661,6 +1683,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         }
       }
     }
+    // Issue #1572: a week starts and ends in this console's time zone, which the worker that closes one reads. A read-only console says none.
+    if (!config.readOnly && typeof fleet.weeks?.sayZone === "function") stopZone = m.weekView?.sayZoneOnce(fleet.weeks) ?? stopZone;
     if (io.onListening) io.onListening(server);
     const restarting = await Promise.race([(io.until ?? untilSignal()).then(() => false), restartRequested]);
     servedUntilStopped = true;
@@ -1674,6 +1698,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       writes.stop();
       await writes.idle();
       announcer?.stop();
+      stopZone?.();
       if (lanServer?.listening) {
         await new Promise((resolve) => {
           lanServer.close(() => resolve());

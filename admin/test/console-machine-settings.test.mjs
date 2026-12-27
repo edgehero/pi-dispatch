@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
 import { makeMachineReads } from "../src/console/machine-read.mjs";
 import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
 import { REQUEST_WORDS } from "../src/console/panels/host-settings.mjs";
 import { HOST_OPERATIONS } from "@edgehero/pi-dispatch/setup-contract";
+import { LOGIN_REASONS } from "@edgehero/pi-dispatch/login-contract";
 import { drawFleetPage, doctorRow, fleetSnapshot, machineRow } from "./helpers/fleet-goldens.mjs";
 import { DISK, IMAGES, NO_IMAGE_DISK, OWN_ENV, machineReads } from "./helpers/machine-fixture.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
@@ -29,7 +31,7 @@ test("every setting is one form of its own, sent for this machine; one of its .e
   const markup = await drawFleetPage("host-settings", { machine: { self: "build3" }, snap: fleetSnapshot({ doctorSelf: "build3" }) });
   const all = forms(main(markup));
   const env = all.filter((f) => f.action === "host-env-set");
-  assert.deepEqual(env.map((f) => f.fields.key), ["PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_BACKENDS", "PI_BACKEND_FLOOR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS", "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "PI_BUILD_CACHE_KEEP_HOURS", "PI_EGRESS", "PI_GLOBAL_ALLOW_EXTENSIONS"]);
+  assert.deepEqual(env.map((f) => f.fields.key), ["PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_BACKENDS", "PI_BACKEND_FLOOR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS", "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "PI_BUILD_CACHE_KEEP_HOURS", "PI_EGRESS", "PI_MODEL_RELAY", "PI_GLOBAL_ALLOW_EXTENSIONS"]);
   assert.ok(env.every((f) => f.fields.restart === "later" && f.fields.host === "build3"));
   assert.deepEqual(all.filter((f) => f.action === "host-setting-set").map((f) => f.fields.key), ["hostDescription", "hostLabels", "concurrency"]);
   for (const f of all.filter((x) => !["valkey-listen", "console-restart"].includes(x.action))) assert.equal(f.fields.host, "build3", f.action);
@@ -64,18 +66,28 @@ test("what a machine publishes stands in the field, and what it does not is not 
   const own = await card("p-whs-proxy");
   assert.match(own.text, /Jobs go through iton/);
   assert.match(own.html, /<option value="1" selected="">on<\/option>/);
+  // Another machine says them too (issue #1632); one with an older worker does not, and the page says what brings them.
   const other = { machine: { self: "mini1" }, snap: fleetSnapshot({ doctorSelf: "mini1" }) };
   const proxy = await card("p-whs-proxy", other);
-  assert.match(proxy.text, /Jobs go through itnot known/);
-  assert.match(proxy.html, /<option value="" selected="">choose<\/option>/);
-  assert.match(proxy.text, /No machine publishes that value/);
+  assert.match(proxy.text, /Jobs go through iton/);
+  assert.match(proxy.html, /<option value="1" selected="">on<\/option>/);
+  const older = { machine: { self: "mini1" }, snap: one({ plainSettings: undefined }, { doctorSelf: "mini1" }) };
+  const unsaid = await card("p-whs-proxy", older);
+  assert.match(unsaid.text, /Jobs go through itnot known/);
+  assert.match(unsaid.html, /<option value="" selected="">choose<\/option>/);
+  assert.match(unsaid.text, /Its worker is older and does not say it\. An upgrade of that machine brings it\./);
+  assert.match((await card("p-whs-folders", older)).text, /Idle shell closes afternot known/);
   const keeps = await card("p-whs-folders", other);
-  assert.match(keeps.text, /Idle shell closes afternot known/);
+  assert.match(keeps.text, /Idle shell closes after45 minutes/);
+  assert.match(keeps.text, /Run records30 days, as shipped/);
   assert.match(keeps.text, /Not known here: no machine publishes a path\./);
   assert.doesNotMatch(keeps.text, /\/srv\//);
-  // A line of the file that did not read is not known either; one that is not there has the shipped value.
-  assert.match((await card("p-whs-folders", { machine: { self: "build3", unread: ["PI_SANDBOX_IDLE_MINUTES"] } })).text, /Idle shell closes afternot known/);
-  assert.match((await card("p-whs-folders", { machine: { self: "build3", env: {} } })).text, /Idle shell closes after30 minutes, as shipped/);
+  // With an older worker the console's own machine is known by its file: a line that did not read is not known either, and one that is
+  // not there has the shipped value. A worker that says what it runs with is believed before the file.
+  const old = one({ plainSettings: undefined });
+  assert.match((await card("p-whs-folders", { snap: old, machine: { self: "build3", unread: ["PI_SANDBOX_IDLE_MINUTES"] } })).text, /Idle shell closes afternot known/);
+  assert.match((await card("p-whs-folders", { snap: old, machine: { self: "build3", env: {} } })).text, /Idle shell closes after30 minutes, as shipped/);
+  assert.match((await card("p-whs-folders", { machine: { self: "build3", env: {} } })).text, /Idle shell closes after45 minutes/);
 });
 
 test("the disk's marks in its own bytes, a mark that is off, and a release that publishes none (#1422)", async () => {
@@ -122,6 +134,12 @@ test("the last requests: every operation has words, a preview that was answered 
   assert.match(await spent({ phase: "apply", state: "refused", reason: "logs-unreadable", endedAt: NOW }), /could not read its run records/);
   assert.match(await spent({ phase: "apply", state: "refused", reason: "unavailable", endedAt: NOW }), /could not add up what its runs spent just now/);
   assert.match(got.text, /a-later-release ?nothing to change/);
+  // Issues #1605 and #1606: each no that a change of its logins has reads as words too, without the login's name.
+  for (const reason of LOGIN_REASONS) {
+    const said = (await card("p-whs-requests", { machine: { self: "build3", requests: { more: false, rows: [row({ op: "auth-credit", state: "refused", reason })] } } })).text;
+    assert.match(said, /A plan's included credit ?refused .*, asked by ops: (?:[A-Z]|build3 |build3's )/, reason);
+    assert.doesNotMatch(said, new RegExp(reason));
+  }
   assert.match((await card("p-whs-requests", { machine: { self: "build3", requests: { rows: [], more: false } } })).text, /No change was asked of it lately\./);
   assert.match((await card("p-whs-requests", { machine: { self: "build3", down: true } })).text, /Not known: the last requests could not be read\./);
 });
@@ -188,4 +206,42 @@ test("a read-only console, an older worker and a page that could not read the de
   const older = await drawFleetPage("host-settings", { snap: fleetSnapshot({ hostBudgets: [machineRow({ hostRequests: null })] }) });
   assert.deepEqual(machineForms(older), []);
   assert.match(main(older).textContent, /takes no requests from the console/);
+});
+
+test("issue #1632: the running value stands there, and a line changed since waits for a restart", async () => {
+  const other = { machine: { self: "mini1" } };
+  const off = { PI_SANDBOX_IDLE_MINUTES: 0, PI_LOG_RETENTION_DAYS: 0, PI_EGRESS: false, PI_GLOBAL_ALLOW_EXTENSIONS: false };
+  const draw = (id, over, more = other) => card(id, { ...more, snap: one({ plainSettings: off, ...over }, { doctorSelf: more.machine.self }) });
+  const folders = await draw("p-whs-folders");
+  assert.match(folders.text, /Idle shell closes afternever/);
+  assert.match(folders.text, /Run recordsfor ever/);
+  assert.match((await draw("p-whs-proxy")).text, /Jobs go through itoff/);
+  assert.match((await draw("p-whs-image")).text, /Its overlay may load themoff/);
+  // Changed in another machine's file: what it says now is not known here, so the field holds nothing that would put the old one back.
+  const changed = await draw("p-whs-proxy", { restartNeeded: ["PI_EGRESS"] });
+  assert.match(changed.text, /Jobs go through itoff; its \.env has changed, a restart takes it/);
+  assert.match(changed.html, /<option value="" selected="">choose<\/option>/);
+  // On the console's own machine the file is known: it runs with off, and its field holds what the file says.
+  const own = await draw("p-whs-proxy", { restartNeeded: ["PI_EGRESS"] }, { machine: { self: "build3" } });
+  assert.match(own.text, /Jobs go through itoff; its \.env has changed/);
+  assert.match(own.html, /<option value="1" selected="">on<\/option>/);
+  // One of the four alone that the reader left out is not known by itself.
+  const { PI_LOG_RETENTION_DAYS: _, ...three } = off;
+  const part = await draw("p-whs-folders", { plainSettings: three });
+  assert.match(part.text, /Run recordsnot known/);
+  assert.match(part.text, /Idle shell closes afternever/);
+});
+
+test("issue #1632: an agent's copy of a machine has none of the four, by name or by number", () => {
+  const plainSettings = { PI_SANDBOX_IDLE_MINUTES: 4711, PI_LOG_RETENTION_DAYS: 4712, PI_EGRESS: true, PI_GLOBAL_ALLOW_EXTENSIONS: true };
+  const snapshot = one({ plainSettings });
+  assert.ok(JSON.stringify(snapshot).includes("4711"));
+  const got = JSON.stringify(agentReadProjection({ snapshot }));
+  assert.ok(got.includes("build3"), "the machine itself is in it");
+  assert.doesNotMatch(got, /4711|4712|plainSettings|PI_SANDBOX_IDLE_MINUTES|PI_LOG_RETENTION_DAYS|PI_GLOBAL_ALLOW_EXTENSIONS/);
+});
+
+test("issue #1632: a viewer's page of the machine draws none of the four", async () => {
+  const markup = await drawFleetPage("host", { role: "viewer", snap: one({ plainSettings: { PI_SANDBOX_IDLE_MINUTES: 4711, PI_LOG_RETENTION_DAYS: 4712, PI_EGRESS: true, PI_GLOBAL_ALLOW_EXTENSIONS: true } }) });
+  assert.doesNotMatch(markup, /4711|4712|plainSettings|PI_SANDBOX_IDLE_MINUTES/);
 });

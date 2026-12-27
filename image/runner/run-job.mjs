@@ -74,6 +74,7 @@ import {
 	TASK_DRAFT_INVALID,
 } from "./src/outcome.mjs";
 import { freshDispatcher, restoreEnvProxyDispatcher } from "./src/env-proxy.mjs";
+import { installModelRelay } from "./src/model-relay.mjs";
 import { readCgroupUsage } from "./src/cgroup-usage.mjs";
 import { createExitWriter, readExitKey, writeAllSync } from "./src/exit-line.mjs";
 import { createLoadedRecorder, createLoadTee, toolsBroughtByHost } from "./src/loaded.mjs";
@@ -394,6 +395,8 @@ async function main() {
 	// NODE_USE_ENV_PROXY installed, so with egress armed the provider call went direct and died on the job's
 	// `--internal` network (issue #427). Free, and a no-op unless NODE_USE_ENV_PROXY=1 reached the container.
 	restoreEnvProxyDispatcher();
+	// Issue #1311: and the model calls of a job that holds a relay token, before a client of a provider is built.
+	installModelRelay();
 	// Same moment as the mount asserts above, same exit code, and the same silent-skip hazard behind it
 	// (issue #291): pi matches excludeTools entries by exact name or `*` pattern, so an unknown name is a no-op
 	// with no diagnostic -- the job would run WITH the tool the trigger says to remove. Free, pre-spend,
@@ -665,8 +668,7 @@ async function main() {
 		const outcome = stop ?? (result.refused || !terminal ? { code: EXIT_POLICY, reason: MODEL_POOL_CHECK_REFUSED }
 			: terminal.stopReason === "stop" || terminal.stopReason === "length" ? { code: 0, reason: "stop" }
 			: classifyStopReason(terminal, isRetryable, failureObserver.measured(terminal)));
-		const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" && terminal ? failureObserver.failure(terminal) : null;
-		exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...(providerFailure ? { providerFailure } : {}) });
+		exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...failureObserver.exitFields(outcome, terminal) });
 		return outcome.code;
 	}
 
@@ -681,10 +683,9 @@ async function main() {
 		finally { usageMeter.uninstall(); failureObserver.uninstall(); subscriptionCredentials?.uninstall(); subscriptionRegistration?.uninstall(); }
 		const terminal = result.stop === "unanswered" && ["error", "aborted"].includes(result.terminal?.stopReason) ? result.terminal : null;
 		const outcome = meterStopAtExit() ?? (result.refused ? { code: EXIT_POLICY, reason: result.refused } : terminal ? classifyStopReason(terminal, isRetryable, failureObserver.measured(terminal)) : { code: 0, reason: "stop" });
-		const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" && terminal ? failureObserver.failure(terminal) : null;
 		// A code and a reason, never the provider's own words: an answer to a bad request may quote the request, and what the members
 		// read holds the agent's question, the issue and the person's notes.
-		exitWriter.writeExit({ ...capExitMessage(outcome), message: undefined, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...(providerFailure ? { providerFailure } : {}) });
+		exitWriter.writeExit({ ...capExitMessage(outcome), message: undefined, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...failureObserver.exitFields(outcome, terminal) });
 		return outcome.code;
 	}
 
@@ -700,9 +701,8 @@ async function main() {
 		} finally { usageMeter.uninstall(); failureObserver.uninstall(); subscriptionCredentials?.uninstall(); subscriptionRegistration?.uninstall(); }
 		const terminal = result.stop === "unanswered" && ["error", "aborted"].includes(result.terminal?.stopReason) ? result.terminal : null;
 		const outcome = meterStopAtExit() ?? (result.refused || result.stop === "cost" ? { code: EXIT_POLICY, reason: result.refused ?? COST_CAP } : terminal ? classifyStopReason(terminal, isRetryable, failureObserver.measured(terminal)) : { code: 0, reason: "stop" });
-		const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" && terminal ? failureObserver.failure(terminal) : null;
 		// A code and a reason, never the provider's own words: an answer to a bad request may quote it, and it holds the person's words.
-		exitWriter.writeExit({ ...capExitMessage(outcome), message: undefined, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...(providerFailure ? { providerFailure } : {}) });
+		exitWriter.writeExit({ ...capExitMessage(outcome), message: undefined, ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), ...meteredExitFields(), turns: 0, retryTurns: 0, toolsStarted: 0, replaySafe: false, ...failureObserver.exitFields(outcome, terminal) });
 		return outcome.code;
 	}
 
@@ -1472,7 +1472,6 @@ async function main() {
 	// per-run. Omitted entirely rather than emitted as null when there is no measurement, exactly as
 	// `usage` is, so an exit line with nothing to say stays byte-identical to what every existing consumer
 	// already parses -- and the host gate reads that absence as "no measurement" rather than as zero.
-	const providerFailure = outcome.code === EXIT_INFRA && outcome.reason === "error" ? failureObserver.failure(terminal) : null;
 	// A root event bus cannot prove that a child or another session ran no tools. Unknown is never replay-safe.
 	const replaySafe = providerReplaySafe({ toolsStarted: toolStarts.toolsStarted, observer: failureObserver, tokens });
 	// Issue #917: a COMPLETED run's question file (the ask it ended on, the questions it withdrew), beside the session
@@ -1525,7 +1524,7 @@ async function main() {
 	} catch {}
 	// capExitMessage: a provider's error body is unbounded, and the worker reads this line from a bounded
 	// tail, so an uncapped message can push `code` and `reason` out of what the host ever sees.
-	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...contextField(contextUsage), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...(providerFailure ? { providerFailure } : {}), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField(), ...(outcome.reason === AWAITING_INPUT && awaitInput?.state.pauseSkipped ? { pauseSkipped: awaitInput.state.pauseSkipped } : {}), ...thinkingExitFields() });
+	exitWriter.writeExit({ ...capExitMessage(outcome), ...costRefusalField(outcome, costRefusalWhy(), costRefusalNumbers()), turns: budget.state.turns, retryTurns: budget.state.retryTurns, ...roleExitFields(), tokens, ...(usage ? { usage } : {}), ...contextField(contextUsage), session: { resumed: sessionResumed, reason: sessionReason }, ...(outcome.reason === "awaiting-approval" ? { approval } : {}), ...(outcome.reason === "awaiting-input" && awaitInput?.state.questionRefDigest ? { questionRefDigest: awaitInput.state.questionRefDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), replaySafe, toolsStarted: toolStarts.toolsStarted, ...failureObserver.exitFields(outcome, terminal), ...(answerTools?.state.receipt ? { answerDraftDigest: answerTools.state.receipt } : {}), ...(dispatcherWait?.state.digest ? { waitDigest: dispatcherWait.state.digest } : {}), ...activityExitFields(), ...recoveryField(), ...steerField(), ...(outcome.reason === AWAITING_INPUT && awaitInput?.state.pauseSkipped ? { pauseSkipped: awaitInput.state.pauseSkipped } : {}), ...thinkingExitFields() });
 	return outcome.code;
 }
 

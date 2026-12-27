@@ -113,7 +113,7 @@ test("BY SHAPE: every record write in index.mjs is immediately preceded by the s
 	}
 	// 3 above the gate (grouping source project, never-fits and wait refusals) and the 9 post-gate paths project-pickup counts,
 	// including a failover job with no eligible candidate.
-	assert.equal(sites.length, 18, "the seventeen pickup records (including a missing local workspace, issue #1593's plan whose usage stayed unread, issue #1126's pending dated request, and issue #1394's refused lock list and lock wait past its limit) and the shared pre-slot boundary recorder must all settle");
+	assert.equal(sites.length, 20, "the nineteen pickup records (including a missing local workspace, issue #1593's plan whose usage stayed unread, issue #1605's login nobody signed in to, issue #1606's run on a credit that used its tools, issue #1126's pending dated request, and issue #1394's refused lock list and lock wait past its limit) and the shared pre-slot boundary recorder must all settle");
 	let beforePickup = 0;
 	for (const i of sites) {
 		const l = code(lines[i]);

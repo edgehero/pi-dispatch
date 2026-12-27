@@ -121,11 +121,12 @@ export async function renewedForStart(refresh, { now = () => Date.now(), renewal
  *   - `mcp` (issue #1264): the grants the job started with (`mcp-grants.mjs`); `mcpCurrent(grant, { renew, signal })` resolves
  *     that server's grant as the host holds it now, renewed first where `renew` is true and it is due, or null. A sibling job's renewal and
  *     a new sign-in reach this job the same way: a higher `generation` is delivered, at the watch's word or the next check.
+ *   - `relay` (issue #1311): the job's grant at the model relay (`openRelayGrant`), whose token is replaced as a sandbox goes on.
  *   - `check()` renews what is due, publishes each independent renewal, and asks for a stop (`onExpired()`, once)
  *     when a credential that could not be renewed is CREDENTIAL_STOP_BEFORE_MS from running out.
  * Logs `credential_renewed { forge, subscriptions, seq }` and `credential_renew_failed { kind }`, never a value.
  */
-export function makeCredentialRefresher({ dir, forge = null, subscriptions = [], extend = async () => null, current = null, watch = null, mcp = [], mcpCurrent = async () => null, mcpWatch = null, now = () => Date.now(), timers = { setInterval, clearInterval }, onExpired = () => {}, onCredentials = () => {}, log = () => {}, renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS), write = (payload) => writeCredentialDrop(dir, payload), checkMs = CREDENTIAL_CHECK_MS }) {
+export function makeCredentialRefresher({ dir, forge = null, subscriptions = [], extend = async () => null, current = null, watch = null, mcp = [], mcpCurrent = async () => null, mcpWatch = null, relay = null, now = () => Date.now(), timers = { setInterval, clearInterval }, onExpired = () => {}, onCredentials = () => {}, log = () => {}, renewalTimeout = () => AbortSignal.timeout(CREDENTIAL_RENEW_TIMEOUT_MS), write = (payload) => writeCredentialDrop(dir, payload), checkMs = CREDENTIAL_CHECK_MS }) {
 	const state = {
 		seq: 0,
 		forge: forge ? { expiresAt: forge.expiresAt, token: null } : null,
@@ -134,6 +135,8 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		// What the RUNNER holds: the expiries of the values last written (or handed at the start). The stop rule reads these,
 		// never the renewed values a failed write left only here.
 		delivered: { forge: forge ? forge.expiresAt : null, subscriptions: subscriptions.map((s) => s.deadlineAt), mcp: mcp.map((grant) => grant.expiresAt) },
+		// Issue #1311: the job's token for the model relay, once it has another than it started with.
+		relay: null,
 		dirty: false,
 		renewals: 0,
 		failures: 0,
@@ -157,6 +160,7 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 		subscriptions: state.subscriptions.map(subscriptionRow),
 		// Absent for a job without one, so every other job's drop is the bytes it was.
 		...(state.mcp.length > 0 ? { mcp: state.mcp.map(mcpRow) } : {}),
+		...(state.relay !== null ? { relay: { token: state.relay } } : {}),
 	});
 
 	const expire = (kind) => {
@@ -315,6 +319,17 @@ export function makeCredentialRefresher({ dir, forge = null, subscriptions = [],
 	async function resume() {
 		if (stopped || state.expired) return false;
 		const at = now();
+		if (relay !== null) {
+			// Its last token ended as it began to wait (`openRelayGrant`), so this one is there before anything in the job runs again.
+			try {
+				state.relay = relay.reissue();
+			} catch {
+				failed("model-relay");
+				return false;
+			}
+			state.seq += 1;
+			state.dirty = true;
+		}
 		await Promise.all([
 			...(state.forge ? [renewForge()] : []),
 			...state.subscriptions.map((lease, i) => (at >= lease.deadlineAt - SUBSCRIPTION_RENEW_BEFORE_MS ? renewSubscription(i) : null)),

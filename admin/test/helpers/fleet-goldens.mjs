@@ -1,4 +1,5 @@
 /** #748: exceptional Fleet, host and venue states, rendered by the production page table. */
+import { relayRow } from "./relay-row.mjs";
 import { ownProbes } from "../../src/health-view.mjs";
 import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
@@ -9,6 +10,7 @@ import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { bound, fleetChanges, overRecord, retired, upgradeRead, upgradeRecord, valkeyAt } from "./fleet-change-fixture.mjs";
 import { DISK, FULL_DISK, IMAGES, LOG, NO_IMAGE_DISK, machineReads } from "./machine-fixture.mjs";
+import { loginsFixture, loginsWork } from "./logins-fixture.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 
 const MIN = 60_000;
@@ -26,6 +28,10 @@ const host = (over = {}) => ({
   sandboxes: [{ id: "gh-9575", v: "podman", until: NOW + 6 * HOUR, pin: false }, { id: "gh-pinned", v: "local", until: NOW - HOUR, pin: true }, { id: "gh-no-shell", v: "openshell", until: NOW + HOUR, pin: false }], sandboxesMore: 0, sandboxRetentionHours: 24,
   // Issue #1293: a worker of this release answers host requests and runs the settings its `.env` says.
   hostRequests: 1, restartNeeded: [],
+  // Issue #1311: its model relay answers, and its GitHub jobs get the App's token.
+  modelRelay: relayRow(), githubLogin: "app",
+  // Issue #1632: and says the four plain settings it runs with.
+  plainSettings: { PI_SANDBOX_IDLE_MINUTES: 45, PI_LOG_RETENTION_DAYS: 30, PI_EGRESS: true, PI_GLOBAL_ALLOW_EXTENSIONS: true },
   ...over,
 });
 const wait = (over = {}) => ({ jobId: "gh-budget", queue: "pi-jobs@build3", state: "delayed", bucket: "slot", why: "host-budget", known: true, project: "web", host: "build3", size: { memMiB: 4096, cpuCenti: 200 }, budgetWhy: "memory", queuedAt: NOW - 9 * MIN, dueAt: NOW + 9000, untilAt: NOW + 9000, recordedAt: NOW, attemptsMade: 0, stalled: 0, held: null, ...over });
@@ -66,11 +72,11 @@ const PROBED = () => snapshot({ doctorSelf: "build3", hostBudgets: [host({ caps:
 /** Its settings file as an operator reads it: the probe its worker has, and one added since it started. */
 const PROBES = Object.freeze({ state: "read", probes: [{ name: "error-rate", path: "/srv/pi/probes/error-rate.sh" }, { name: "coverage", path: "/srv/pi/probes/coverage.sh" }] });
 
-async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null, probes = null, granted = true } = {}) {
+async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null, probes = null, granted = true, loginText = null } = {}) {
   role = readerOf(page, role);
   const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks", "upgrade"].includes(page) ? "" : { name })));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(probes === null ? {} : { healthProbes: () => ({ host: "build3", ...probes }) }), ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted || (probes !== null && granted), ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(probes === null ? {} : { healthProbes: () => ({ host: "build3", ...probes }) }), ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted || (probes !== null && granted), ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(loginText === null ? {} : { loginText }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${q ?? name}`);
   return String(result.html);
@@ -91,7 +97,10 @@ const STATES_SNAPSHOT = () => {
     hostBudgets: [
       host({ ...plain, name: "build3", staleMs: 3 * MIN, ttlAgeMs: 3 * MIN, caps: ["b:local", "l:arch:amd64"] }),
       host({ ...plain, name: "gpu1", caps: ["b:local", "l:gpu", "l:arch:arm64"], consumerHealth: { state: "healthy", rows: [], hold: { text: "Docker's disk /var/lib/docker has 9 GiB left and jobs start again at 15 GiB", since: NOW - 20 * MIN } } }),
-      host({ ...plain, name: "mini1", caps: ["b:local"] }),
+      // Issue #1311: its GitHub jobs are handed a person's own login; and one whose jobs wait for a relay that is away.
+      host({ ...plain, name: "mini1", caps: ["b:local"], githubLogin: "gh" }),
+      host({ ...plain, name: "mini5", caps: ["b:local"], githubLogin: "gh" }),
+      host({ ...plain, name: "mini6", caps: ["b:local"], modelRelay: relayRow({ state: "down", release: null }) }),
       host({ ...plain, name: "mini2", caps: ["b:local"], routes: "false" }),
       host({ ...plain, name: "mini3", caps: ["b:local", "l:gpu"], consumerHealth: { state: "failed", rows: [] } }),
     ],
@@ -100,9 +109,9 @@ const STATES_SNAPSHOT = () => {
     queue: { ...snapshot().queue, pausedPartial: true, queues: 5 },
     active: [],
     waiting: waiting([wait({ jobId: "gh-disk", queue: "pi-jobs@gpu1", host: "gpu1", why: "host-slot", project: "web" }), wait({ jobId: "gh-paused", queue: "pi-jobs@mini1", host: null, state: "paused", why: "queue-paused", bucket: "paused", project: "web" })]),
-    triggers: { triggers: [{ type: "label", index: 0, id: null, name: "Train the model", folder: "/srv/web", project: "web", requires: ["cuda", "arch:arm64"] }] },
+    triggers: { triggers: [{ type: "issue", index: 1, id: null, name: "Triage", project: "web", forge: "github" }, { type: "label", index: 0, id: null, name: "Train the model", folder: "/srv/web", project: "web", requires: ["cuda", "arch:arm64"] }] },
     doctorSelf: "mini2",
-    doctor: { hosts: [doctor({ ageMs: 72 * HOUR, counts: { ok: 43, warn: 0, fail: 0 }, checks: [] }), ...["gpu1", "mini1", "mini2", "mini3"].map(fine)], more: 0 },
+    doctor: { hosts: [doctor({ ageMs: 72 * HOUR, counts: { ok: 43, warn: 0, fail: 0 }, checks: [] }), ...["gpu1", "mini1", "mini2", "mini3", "mini5", "mini6"].map(fine)], more: 0 },
   });
 };
 /** Names as long as each field takes them, and more rows than a page shows at once. */
@@ -144,6 +153,13 @@ export const asksReads = (words = PAUSE_WORDS()) => ({
 export const asksLocks = (over = {}) => ({ unread: false, unreachable: false, locks: [lock(), lock({ name: "web-test-stack", triggers: [{ index: 0, type: "label" }], holder: { host: "mini1", jobId: "gh-c41f" }, claimLeftMs: 31 * MIN, waiting: 2, line: [{ jobId: "gh-budget", madeAt: NOW - 40 * MIN, since: NOW - 4 * MIN }, { jobId: "gh-b3d7", madeAt: NOW - 12 * MIN, since: NOW - 2 * MIN }], ...over })] });
 export const drawAsks = (page, { over, words, ...opts } = {}) => draw(page, { snap: asksSnapshot(over), over: asksReads(words), ...(page === "locks" ? { locks: asksLocks() } : {}), ...opts });
 
+/** The four logins of logins-fixture.mjs on mini1 and mini2, `up` the machines that report, as `draw`'s options. */
+function loginsThere(change = () => {}, up = ["mini1", "mini2"]) {
+  const { status, text } = loginsFixture(NOW, change), snap = snapshot();
+  loginsWork(snap);
+  Object.assign(snap, { subscriptionAuth: status, hostBudgets: up.map((name) => host({ name, sandboxes: [], jobs: [] })) });
+  return { snap, loginText: async () => text };
+}
 const LIVING = () => ({ state: "read", unreadable: null, rows: [{ name: "labeler", worker: "build3", host: "build3", state: "running" }] });
 const CHANGES = () => ({ changing: [{ host: "build3", op: "rename" }, { host: "mini2", op: "retire" }], ended: [retired(), retired({ host: "mini5", steps: retired().steps.map((s) => (s.step === "proxy" ? { ...s, state: "failed" } : s)) }), retired({ host: "mini1", done: false, steps: [], off: "machine-bound" }), retired({ host: "mini6", done: false })] });
 const states = {
@@ -309,6 +325,9 @@ const states = {
   "host-renamed.operator": () => draw("host", { name: "mini4", machine: { disk: null, renamed: { v: 1, to: "attic", at: NOW - 2 * HOUR } } }),
   "host-add-long.operator": () => draw("host-add", { name: LONG, consoleVersion: "5.9.0", elsewhere: [], changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) }, snap: LONG_SNAPSHOT() }),
   "host-retire-called-off.operator": () => draw("host-retire", { changes: {}, machine: { retired: retired({ host: "build3", done: false, steps: [], off: "deadline" }) } }),
+  // Issues #1605 and #1606: the logins it keeps, with the work that uses each and what is left of its credit; and those of one that is gone.
+  "host-retire-logins.operator": () => draw("host-retire", { name: "mini1", changes: { leaving: bound(), valkey: valkeyAt({ self: "build3" }) }, ...loginsThere() }),
+  "host-retire-logins-gone.operator": () => draw("host-retire", { name: "mini2", changes: { leaving: { live: false, bound: [], cut: [], failed: 0, upgrading: false, changing: null } }, machine: { disk: null }, ...loginsThere((s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; delete s.hosts.mini2; Object.assign(s.connections[1], { state: "other-host", quota: undefined, credit: undefined }); }, ["mini1"]) }),
   "host-retire-gone.operator": () => draw("host-retire", { name: "mini4", history: [{ id: "gh-last", endedAt: new Date(NOW - 27 * HOUR).toISOString() }], changes: { leaving: { live: false, bound: [{ what: "queued", count: 2, names: ["gh-a", "gh-b"] }, { what: "recovery", count: 1, names: ["gh-c"] }], cut: ["gh-d"], failed: 1, upgrading: false, changing: null } }, machine: { disk: null } }),
   "host-retire-retired.operator": () => draw("host-retire", { name: "mini4", changes: { leaving: { unknown: true, changing: null } }, machine: { disk: null, retired: retired({ steps: retired().steps.map((s) => (s.step === "proxy" ? { ...s, state: "failed" } : s)) }) } }),
   "host-retire-late.operator": () => draw("host-retire", { changes: {}, snap: snapshot({ hostBudgets: [host({ staleMs: 80_000, ttlAgeMs: 80_000 })] }) }),
@@ -347,11 +366,13 @@ const states = {
   "fleet-changes-unread.operator": () => draw("fleet", { changes: { upgrade: { unread: true }, changes: { unread: true } } }),
   "host-settings-other.operator": () => draw("host-settings", { name: "mini1" }),
   "host-settings-read-only.operator": () => draw("host-settings", { readOnly: true, machine: { self: "build3", images: IMAGES() }, snap: snapshot({ doctorSelf: "build3" }) }),
+  "host-settings-relay-absent.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ modelRelay: relayRow({ state: "not-set-up", due: false, runs: 0, release: null }) })] }) }),
+  "host-relay-down.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ modelRelay: relayRow({ state: "down", release: null }), jobs: [], budgetOrphans: "0" })], doctor: { hosts: [doctor({ counts: { ok: 42, warn: 0, fail: 0 }, checks: [] })], more: 0 } }) }),
   "host-settings-no-requests.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ hostRequests: null, credProviders: undefined })] }) }),
   "host-settings-unread.operator": () => draw("host-settings", { machine: { down: true, self: "build3", unread: ["PI_EGRESS", "PI_VALKEY_LISTEN"] }, snap: snapshot({ doctorSelf: "build3", subscriptionAuth: { state: "unavailable", partial: true, connections: [] } }) }),
   "host-settings-console-only.operator": () => draw("host-settings", { name: "laptop", machine: { self: "laptop", disk: null, requests: { rows: [], more: false }, managed: false }, snap: snapshot({ doctorSelf: "laptop" }) }),
   "host-settings-valkey-closed.operator": () => draw("host-settings", { machine: { self: "build3", finished: "closed" }, snap: snapshot({ doctorSelf: "build3" }) }),
-  "host-settings-older.operator": () => draw("host-settings", { consoleVersion: "5.7.0", machine: { metrics: true }, snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_EGRESS", "PI_BACKENDS"], jobs: null, jobsUnreadable: true })], doctor: { hosts: [doctor({ checks: [{ id: "budget.1", level: "warn", label: "concurrency 3 is above this host's slot budget of 2", fix: "Lower it" }] })], more: 0 } }) }),
+  "host-settings-older.operator": () => draw("host-settings", { consoleVersion: "5.7.0", machine: { metrics: true }, snap: snapshot({ hostBudgets: [host({ restartNeeded: ["PI_EGRESS", "PI_BACKENDS"], plainSettings: undefined, jobs: null, jobsUnreadable: true })], doctor: { hosts: [doctor({ checks: [{ id: "budget.1", level: "warn", label: "concurrency 3 is above this host's slot budget of 2", fix: "Lower it" }] })], more: 0 } }) }),
   "host-settings-no-snapshot.operator": () => draw("host-settings", { fleet: noSnapshotFleet() }),
   "locks-one.operator": () => draw("locks", { q: { lock: "web-test-stack" }, locks: LOCKS() }),
   "locks-one.viewer": () => draw("locks", { role: "viewer", q: { lock: "web-test-stack" }, locks: LOCKS() }),

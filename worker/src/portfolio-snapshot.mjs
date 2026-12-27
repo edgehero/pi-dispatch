@@ -34,7 +34,8 @@ import * as nodeFs from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { AUDIT_OUTCOMES, STATE_WRITERS, memberDollarKeyPrefix } from "./allocation.mjs";
 import { dayKey, monthKey, weekKey } from "./budget.mjs";
-import { targetSeparator, isForgeKind } from "./forges.mjs";
+import { recordCreditMicros } from "./cost-fold.mjs";
+import { targetSeparator } from "./forges.mjs";
 import { outcomes30dOf } from "./outcomes.mjs";
 import { ITEM_COST_DAYS, ITEM_COST_MIN_ITEMS, OUTCOMES_30D_DAYS, PORTFOLIO_EVIDENCE_KEY, ROADMAP_BLOCK_MODES, ROADMAP_DONE_WINDOW_DAYS, evidenceOf, portfolioEvidenceOf } from "./portfolio-evidence.mjs";
 import { OTHER, PLAN_FIELDS, PLAN_RULES, envelopeEntries, scopeRef } from "./priorities.mjs";
@@ -44,7 +45,9 @@ import { roadmapKeys } from "./roadmap-store.mjs";
 import { recordReadable } from "./run-history.mjs";
 import { RUNS_INDEX_MAX, mergeRuns, readMirrorStart, readMirroredRuns } from "./run-mirror.mjs";
 import { scopeDollarKeyPrefix } from "./scoped-limits.mjs";
-import { WORK_FORGE_ITEM_RE, WORK_RECORD_VERSION, runBilledMicros, workFactsKey } from "./work-record.mjs";
+import { WORK_FORGE_ITEM_RE, WORK_RECORD_VERSION, runBilledMicros, runItemOf, workFactsKey } from "./work-record.mjs";
+
+export { runItemOf };
 import { WORK_KEPT_MS } from "./retention.mjs";
 
 /** The snapshot's shape version. */
@@ -222,20 +225,6 @@ export function roadmapCountsOf({ settings, record, facts, nowMs }) {
 	};
 }
 
-/**
- * The item a run record ran on, as the work record and the roadmap spell it (`github:acme/web#12`, lower case), or null:
- * a forge job's `target` (`acme/web#12`) under its `kind`, or a target that is already an item (a council's). A cron
- * run on a repository, a watch's, a folder's and a merge review's (whose record names no forge) are on no item here.
- */
-export function runItemOf(record) {
-	if (typeof record?.target !== "string") return null;
-	const whole = record.target.toLowerCase();
-	if (WORK_FORGE_ITEM_RE.test(whole)) return whole;
-	if (!isForgeKind(record.kind)) return null;
-	const item = `${record.kind}:${record.target}`.toLowerCase();
-	return WORK_FORGE_ITEM_RE.test(item) ? item : null;
-}
-
 /** The pull request `number` of the repository `item` is in, as an item (`github:acme/web#15`, `gitlab:acme/web!15`), or null. */
 function pullRequestItemOf(item, number) {
 	const m = /^([a-z]+):(.+)[#!][0-9]+$/.exec(item);
@@ -283,7 +272,8 @@ function doneOf(item, { done, work }) {
  * An item counts when it closed as done inside the window and at least one of the project's runs ran on it: what it cost
  * is every such run's billed micro-dollars (`runBilledMicros`, the work record's own rule), and how long it took the whole
  * days, rounded up, from its first run to its close. A job's pull request, which its work record joined to the issue,
- * is part of the issue's item: its runs count there, and it is no item of its own. Median and 80th percentile by nearest
+ * is part of the issue's item: its runs count there, and it is no item of its own. An item that the credit of a plan paid any run of
+ * (issue #1606) is none of $0: it is left out, and `creditItems` says how many are, where any is. Median and 80th percentile by nearest
  * rank; fewer than `ITEM_COST_MIN_ITEMS` items is null. `complete` is false where the window is cut (the owner's decision
  * of 9 Dec: bounded by retention and marked incomplete where it cuts): when the runs' reach is shorter than the window
  * (`reachMs` after `sinceMs`), when a close is known for less than the window (an item that closed earlier is not
@@ -298,7 +288,8 @@ export function itemCostOf({ runs, done = new Map(), work = new Map(), sinceMs, 
 		if (item === null || !Number.isFinite(at) || at < sinceMs) continue;
 		const start = Date.parse(r?.startedAt ?? r?.endedAt ?? "");
 		const micros = runBilledMicros(r);
-		const row = byItem.get(item) ?? { first: Number.POSITIVE_INFINITY, micros: 0 };
+		const row = byItem.get(item) ?? { first: Number.POSITIVE_INFINITY, micros: 0, onCredit: false };
+		row.onCredit ||= recordCreditMicros(r) !== null;
 		row.first = Math.min(row.first, start);
 		row.micros += Number.isSafeInteger(micros) && micros > 0 ? micros : 0;
 		byItem.set(item, row);
@@ -312,10 +303,12 @@ export function itemCostOf({ runs, done = new Map(), work = new Map(), sinceMs, 
 		if (joined === undefined) continue;
 		row.first = Math.min(row.first, joined.first);
 		row.micros += joined.micros;
+		row.onCredit ||= joined.onCredit;
 		byItem.delete(pull);
 	}
 	const costs = [];
 	const days = [];
+	let creditItems = 0;
 	let complete = runsComplete === true && reachMs <= sinceMs && closesKnownMs >= nowMs - sinceMs;
 	for (const [item, row] of byItem) {
 		const closed = doneOf(item, { done, work });
@@ -324,6 +317,10 @@ export function itemCostOf({ runs, done = new Map(), work = new Map(), sinceMs, 
 			continue;
 		}
 		if (closed === null || closed.closedAt < sinceMs || closed.closedAt > nowMs) continue;
+		if (row.onCredit) {
+			creditItems++;
+			continue;
+		}
 		const first = Math.min(Number.isFinite(row.first) ? row.first : closed.closedAt, closed.startedAt ?? Number.POSITIVE_INFINITY);
 		if (closed.startedAt === null || first < reachMs) complete = false;
 		costs.push(row.micros);
@@ -332,7 +329,7 @@ export function itemCostOf({ runs, done = new Map(), work = new Map(), sinceMs, 
 	if (costs.length < ITEM_COST_MIN_ITEMS) return { why: "too-few-items" };
 	costs.sort((a, b) => a - b);
 	days.sort((a, b) => a - b);
-	return { block: { items: costs.length, medianMicros: nearestRank(costs, 0.5), p80Micros: nearestRank(costs, 0.8), medianDays: nearestRank(days, 0.5), p80Days: nearestRank(days, 0.8), complete } };
+	return { block: { items: costs.length, medianMicros: nearestRank(costs, 0.5), p80Micros: nearestRank(costs, 0.8), medianDays: nearestRank(days, 0.5), p80Days: nearestRank(days, 0.8), ...(creditItems > 0 ? { creditItems } : {}), complete } };
 }
 
 /**
@@ -546,7 +543,8 @@ export function readLocalRuns({ logsDir, sinceMs, fs = nodeFs }) {
 export function itemRunOf(record) {
 	if (!isProjectId(record?.project) || runItemOf(record) === null) return null;
 	const micros = runBilledMicros(record);
-	return { jobId: record.jobId, project: record.project, kind: record.kind ?? null, target: record.target, startedAt: record.startedAt ?? null, endedAt: record.endedAt ?? null, dollars: { settledMicros: Number.isSafeInteger(micros) ? micros : null } };
+	const credit = recordCreditMicros(record);
+	return { jobId: record.jobId, project: record.project, kind: record.kind ?? null, target: record.target, startedAt: record.startedAt ?? null, endedAt: record.endedAt ?? null, dollars: { settledMicros: Number.isSafeInteger(micros) ? micros : null }, ...(credit === null ? {} : { planCredit: { settledMicros: credit } }) };
 }
 
 /**

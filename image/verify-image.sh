@@ -752,6 +752,15 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 				[ "$co_code" = 0 ] && echo "$co_out" | grep -q '^council capability holds$' \
 					|| fail "the image declares 'council' but a job of its baked runner does not hold the council it was given (exit $co_code): $co_out"
 				;;
+			modelRelay)
+				# Issue #1311. The claim is about a JOB: it holds a token under the provider's key variable, and a runner that does not
+				# send its model calls to the relay sends that token to the provider, which refuses it. So the baked run-job.mjs itself
+				# runs a whole job against a stand-in relay on the container's own loopback.
+				mr_relay_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/model-relay-smoke.mjs 2>&1) && mr_relay_code=0 || mr_relay_code=$?
+				[ "$mr_relay_code" = 0 ] && echo "$mr_relay_out" | grep -q '^model relay capability holds$' \
+					|| fail "the image declares 'modelRelay' but a job of its baked runner does not send its model calls to the relay (exit $mr_relay_code): $mr_relay_out"
+				;;
 			councilLooks)
 				# Issue #1241. The `council` proof above runs a whole job whose members are first asked what the request is, so this only
 				# checks that the label stands beside it, on a runner that reads `look`.
@@ -1273,6 +1282,15 @@ IWHANG
 					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/dispatcher-wait-smoke.mjs 2>&1) && dw_code=0 || dw_code=$?
 				[ "$dw_code" = 0 ] && echo "$dw_out" | grep -q '^dispatcher workflow capability holds$' \
 					|| fail "the image declares 'dispatcherWorkflow' but its offline dispatcher_wait proof failed (exit $dw_code): $dw_out"
+				;;
+			dispatcherStarts)
+				# Issue #1268. The claim is that a version 2 workflow file lets dispatcher_wait name starts of the list a person wrote
+				# and propose one schedule within bounds, refuses a name off the list and a target of the model's own, and that a
+				# version 1 file offers neither. Proved offline with the baked modules; what is started is the host's to do.
+				ds_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/dispatcher-starts-smoke.mjs 2>&1) && ds_code=0 || ds_code=$?
+				[ "$ds_code" = 0 ] && echo "$ds_out" | grep -q '^dispatcher starts capability holds$' \
+					|| fail "the image declares 'dispatcherStarts' but its offline proof failed (exit $ds_code): $ds_out"
 				;;
 			subscriptionRoles)
 				# Issue #946. The claim is that a subscription job's role child runs inside the runner, on the runtime the runner

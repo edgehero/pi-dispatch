@@ -3391,6 +3391,24 @@ test("under up --console the closing Next: is left to /setup, and a plain up kee
 	assert.ok(quiet.text().includes("up: summary"), "the summary of what ran is still said");
 });
 
+test("up's closing Next: names the service that keeps the model key out of the jobs, and only where it fits (#1311)", async () => {
+	const said = async (offer, over = {}) => {
+		const h = harness({ plan: green, argv: ["--yes"], ...over, extra: { relayOffer: () => offer } });
+		await h.run();
+		return h.text().split("Next:")[1] ?? "";
+	};
+	assert.match(await said({ fits: true, worker: false }), /\n {2}pi-dispatch service install\n {6}keep the worker running as a service, with its model relay: jobs then get a token of their own instead of your model key\n/);
+	assert.match(await said({ fits: true, worker: true }), /\n {2}pi-dispatch service install --relay\n {6}add the model relay: /);
+	assert.doesNotMatch(await said({ fits: false, worker: false }), /model relay/);
+	// Beside OpenShell the worker's own line says it, once.
+	const beside = { env: { PI_PROVIDER: "anthropic", PI_BACKENDS: "local,openshell" }, plan: openshellPlan({ "docker version": 0, "docker image inspect": 0, "docker volume create": 0, "docker run": 0 }) };
+	const both = await said({ fits: true, worker: false }, beside);
+	assert.match(both, /, with the model relay for its Docker and Podman jobs; then `pi-dispatch doctor`/);
+	assert.equal(both.match(/^ {2}pi-dispatch service install$/gm).length, 1);
+	assert.match(await said({ fits: true, worker: true }, beside), /\n {2}pi-dispatch service install --relay\n/);
+	assert.doesNotMatch(await said({ fits: false, worker: false }, beside), /model relay/);
+});
+
 test("up's closing Next: offers the console as a service only where an operator token exists (#708)", async () => {
 	const line = "  pi-dispatch service install --console\n      keep the operator console running as a service (open it with /dispatch console)\n";
 	const without = harness({ plan: green, argv: ["--yes"] });

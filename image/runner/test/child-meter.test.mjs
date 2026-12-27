@@ -1091,6 +1091,25 @@ test("preload: nothing without a ledger directory; an entry is injected and stub
 	assert.equal(typeof plain[CHILD_METER_HANDOFF].library, "function");
 });
 
+test("preload: a pi child's calls go through the host's relay, a script's own fetch is left as it is, and a broken relay value never costs the meter (#1311)", async () => {
+	const relay = JSON.stringify({ url: "http://host.docker.internal:7791", providers: ["anthropic"] });
+	const run = async (value, argv) => {
+		const fetch = async () => new Response("{}");
+		const global = { fetch };
+		const hooks = [];
+		const out = await preload({ env: { PI_DISPATCH_CHILD_LEDGER: tempDir("pi-dispatch-preload-relay-"), PI_JOB_MODEL_RELAY: value }, argv, pid: 81, global, packageDir: () => ROOT, realpath: fakeRealpath(), registerHooks: (hook) => hooks.push(hook), loadMeter: () => usageMeter, onExit: () => {} });
+		return { out, argv, global, wrapped: () => global.fetch !== fetch };
+	};
+	const cli = await run(relay, ["node", `${ROOT}/dist/cli.js`, "-p", "hi"]);
+	assert.deepEqual([cli.out, cli.wrapped(), typeof Object.getOwnPropertyDescriptor(cli.global, "fetch").set], ["entry", true, "function"]);
+	const script = await run(relay, ["node", "/workspace/script.mjs"]);
+	assert.deepEqual([script.out, script.wrapped()], ["library", false], "not before it loads pi");
+	script.global[CHILD_METER_HANDOFF].library({ meter: usageMeter });
+	assert.deepEqual([script.wrapped(), Object.getOwnPropertyDescriptor(script.global, "fetch").set], [true, undefined]);
+	const broken = await run("{", ["node", `${ROOT}/dist/cli.js`, "-p", "hi"]);
+	assert.deepEqual([broken.out, broken.wrapped(), broken.argv.slice(2, 4)], ["entry", false, ["-e", CHILD_METER_PATH]]);
+});
+
 test("preload: `pi --version` (or --export) ends its stub `done`, not `starting`, unless the meter started after all", async () => {
 	const dir = tempDir("pi-dispatch-preload-version-");
 	const exits = [];

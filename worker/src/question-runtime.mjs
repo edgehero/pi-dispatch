@@ -250,14 +250,14 @@ export function withTriggerNow(job, entry) {
 
 /**
  * The continuation's job data, from the asking job's (`continueJob`) under its trigger as it is now (`found`, `askerEntryOf`'s
- * answer): the fields a queue builder or a pickup owns are taken out (its id, a cap the pickup derives, any earlier answer or
+ * answer): the fields a queue builder or a pickup owns are taken out (its id, a cap and the logins the pickup derives, any earlier answer or
  * decision, a date it was held to, that an agent started the one that asked), the earlier comment too, since the answer takes its place at pickup, and the record and
  * generation it continues are named. `byCouncil` where a project's council answered (issue #1241): what keeps the run from being
  * taken for a person's, here and by an earlier release.
  */
 export function continuationFields(record, found = null) {
 	let base = { ...(record.continueJob ?? {}) };
-	for (const field of ["id", "maxCostMicros", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart", ...RECOVERY_FIELDS]) delete base[field];
+	for (const field of ["id", "maxCostMicros", "logins", "planOnly", "questionAnswer", "questionContinuation", "byCouncil", "todoReport", "dataVersion", "approvalDecision", "approvalRequestId", "replyReceivedAt", "commentAt", "parkedReply", "console", "deferredStart", "deferredStartWake", "agentStart", ...RECOVERY_FIELDS]) delete base[field];
 	if (found !== null) base = withTriggerNow(base, found.entry);
 	const trigger = { ...(base.trigger ?? {}) };
 	delete trigger.comment;
@@ -573,7 +573,7 @@ export async function decideQuestionPickup(job, { queuedAt = null, store, checkP
  * folder's host makes the next run from the answer (folder-task-taker.mjs). `onAsked({ job, record })` writes on the task which question it waits on,
  * and `onRead({ item, record })` that its paused run read the answer.
  */
-export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment: post = async () => {}, onAsked = async () => {}, onRead = async () => {}, log = () => {} } = {}) {
+export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, checkResidentPolicy = () => ({ unavailable: true }), now = () => Date.now(), host = null, enqueueContinuation, councilBack = null, pauses = null, comesFirst = null, readItem = null, comment: post = async () => {}, onAsked = async () => {}, onRead = async () => {}, keepLogins = async () => {}, log = () => {} } = {}) {
 	/** A fixed sentence on the question's item; a folder's task has nowhere to post one. */
 	const comment = async (job, text) => (job.kind === "local" ? undefined : post(job, text));
 	if (!store || typeof checkPolicy !== "function" || typeof enqueueContinuation !== "function") throw new TypeError("question runtime needs store, checkPolicy and enqueueContinuation");
@@ -811,7 +811,7 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				out.failed = "question-state-unavailable";
 			} else if (parked && ask) {
 				const matched = job.trigger?.matched;
-				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; return data; })() : undefined;
+				const continueJob = mode === "fresh" || todo ? (() => { const data = { ...rawJob }; delete data.id; delete data.maxCostMicros; delete data.logins; delete data.planOnly; return data; })() : undefined;
 				// Issue #1359: the run the question is asked under, so that no look-alike of its trigger is ever taken for it.
 				const run = Number.isSafeInteger(matched?.index) ? await askedUnder({ kind: job.kind, target: job.target, mode, triggerIndex: matched.index, askedRunId: runId, asker: { flow: laneFlowOf(job), matched, askedRunId: runId } }, rawJob) : undefined;
 				const published = await store.publish({
@@ -871,7 +871,10 @@ export function makeQuestionRuntime({ store, checkPolicy, checkResidentPolicy = 
 				log("question_publish_failed", { code: published.error ?? published.refused ?? "unknown" });
 				return false;
 			}
+			// Issue #1605: that run is over and asked nothing itself, so what it wrote down of its logins would be gone before a late report goes on from it.
+			if (main === null) await keepLogins(runId);
 			if (published.role === "opened" || published.role === "reopened") {
+				try { onOpened(published.record); } catch { /* telling a person decides nothing here */ }
 				const said = main === null ? comment(itemJob(published.record), REVIEW_TODO_COMMENT) : comment(itemJob(published.record), mainAskComment(published.record));
 				await Promise.resolve(said).catch(() => {});
 			}

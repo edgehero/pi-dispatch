@@ -8,6 +8,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { DISPATCHER_STATE_LIMITS, dispatcherEventId, makeDispatcherStore, utcDay } from "../src/dispatcher-store.mjs";
 import { DISPATCHER_RECONCILE_GRACE_MS, makeDispatcherRuntime, prepareDispatcherDecision } from "../src/dispatcher-runtime.mjs";
 import { makeWatchRuntime } from "../src/watch-runtime.mjs";
+import { neverOnCredit } from "../src/plan-credit.mjs";
 import { readWatchDecision } from "../../image/runner/src/watch-decision.mjs";
 import { readWatchMode } from "../../image/runner/src/watch.mjs";
 
@@ -114,6 +115,7 @@ test("issue #1097: pickup builds a decision job that carries no event value and 
 	assert.deepEqual(await e.runtime.hold(got.data), {});
 	assert.equal(got.data.kind, "local");
 	assert.equal(got.data.purpose, "dispatcher-decision");
+	assert.equal(neverOnCredit(got.data), true, "a plan's included credit pays for no decision");
 	assert.equal(got.data.maxCostUsd, "0.001");
 	assert.equal(got.data.github, false);
 	assert.equal(got.data.packages, false);

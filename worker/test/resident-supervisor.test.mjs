@@ -13,6 +13,7 @@ import { EventEmitter } from "node:events";
 import { CREDENTIAL_STOP_BEFORE_MS } from "../src/credential-refresh.mjs";
 import { FIELD_SEP, declaredCapabilities, makeImagePreflight, missingCapabilities } from "../src/image-preflight.mjs";
 import { RESIDENT_REVOKE_BOUND_MS, makeResidentCredentials } from "../src/resident-credentials.mjs";
+import { creditVerdict } from "../src/plan-credit.mjs";
 
 // The resident supervisor (issue #1136, DES-RESIDENT-SUPERVISOR) driven through fakes with an ordered call log: the start
 // order, the one stop order, the self-fence that writes nothing, restarts with backoff, the crash loop, exit 2, the kill
@@ -38,7 +39,7 @@ function fakeHandle() {
  * Everything the supervisor asks, as fakes writing one ordered log. `pauses` and `kill` are mutable: the test changes
  * them between ticks. `leaseHeld` false makes the lease answer `elsewhere`; `fenceAfter` makes `heldFor` false.
  */
-function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, messages = false, notes = false, chat = false, subscriptions = null } = {}) {
+function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), budgetFits = true, money = false, credentials = null, pages = false, questions = false, messages = false, notes = false, chat = false, subscriptions = null, projectLogins = undefined } = {}) {
 	const calls = [];
 	const h = { calls, residentsDir, t: T0, entries, kill: false, killThrows: false, pauses: {}, pausesUnreadable: false, leaseHeld: true, heldFor: true, renewLost: false, auditFails: false, handles: [], preStart: null, statusWrites: [], auditRows: [], logs: [], reattachAnswer: null, holder: null, notes: [], noteFails: false, segments: 0, reserved: null, openRecords: {}, runArgs: [], recordFields: [], closeFields: [], pushed: [], seq: 0, keyStart: 0, remaining: 1_500_000, openAnswer: null, prepareAnswer: null, walkAnswer: null, settleAnswer: null, pageWrites: [], pageRefusals: [], restarts: {}, restartsUnreadable: false, takeFenced: false };
 	const lease = {
@@ -217,7 +218,7 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 			},
 		},
 	};
-	const sup = makeResidentSupervisor({
+	const sup = makeResidentSupervisor({ ...(projectLogins && { projectLogins }),
 		...(money ? moneySeams : {}),
 		// Issue #1218: a subscription runtime's seam, as the test hands it.
 		...(subscriptions ? { subscriptions: subscriptions(h) } : {}),
@@ -2538,6 +2539,53 @@ test("a session on a Google AI Ultra plan holds its day as its allowance, as a C
 	assert.deepEqual([run.subscription.snapshots, run.subscription.adapters, run.subscription.allowanceMicros, run.maxCostMicros], [[plan], [], 1_500_000, 1_500_000], "the day hold's rest is its allowance");
 	assert.deepEqual(h.statusWrites.at(-1).login, { providers: ["google-ai-ultra"], notional: true });
 	assert.equal(h.sup.snapshot()[0].state, "running");
+});
+
+test("no resident ever spends its plan's included credit, a day's dollars or not: the job its supervisor builds is refused by its kind (issue #1606)", async () => {
+	const asked = [];
+	const seam = subscriptionSeam({ check: (job) => { asked.push(job); return { ok: true, managed: [{ provider: "anthropic", connectionId: "work", extraUsageCreditMicros: 0 }] }; }, prepare: (job) => { asked.push(job); return { ok: true, snapshots: [SNAPSHOT] }; } });
+	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: seam });
+	await h.sup.boot();
+	assert.equal(asked.length, 2);
+	const open = { provider: "anthropic", routes: [{ provider: "anthropic" }], credit: { usedBy: "every" }, key: "ok", view: { amount: 20_000_000, left: 20_000_000, before: 0, sure: null, closed: null, end: T0 } };
+	for (const job of asked) {
+		const paid = { ...job, maxCostUsd: "1", maxCostMicros: 1_000_000 };
+		assert.equal(creditVerdict({ ...open, job: { ...paid, kind: "github" } }).ok, true, "a job with the same limit could");
+		assert.equal(creditVerdict({ ...open, job: paid }).why, "not-for-this-work");
+	}
+});
+
+test("a resident's lease is taken of the login its check admitted, whatever its host's default does behind the hold (issue #1605)", async () => {
+	const asked = [];
+	const seam = (login) => subscriptionSeam({
+		check: (job) => { asked.push(["check", job.logins ?? null]); return { ok: true, managed: [{ provider: "anthropic", connectionId: login, extraUsageCreditMicros: 0 }] }; },
+		prepare: (job) => { asked.push(["prepare", job.logins ?? null]); return { ok: true, snapshots: [SNAPSHOT] }; },
+	});
+	const h = harness({ entries: modelBlock({ heartbeat: false }), money: true, credentials: modelCredentials, subscriptions: seam("work") });
+	await h.sup.boot();
+	assert.equal(h.sup.snapshot()[0].state, "running");
+	assert.deepEqual(asked, [["check", null], ["prepare", { anthropic: "work" }]]);
+});
+
+test("a resident runs on the logins its entry names, then its project's, and never on a key where it was given one (issue #1605)", async () => {
+	const seen = [];
+	const seam = subscriptionSeam({ check: (job) => { seen.push(job.logins ?? null); return { ok: true, managed: [{ provider: "anthropic", connectionId: "two", extraUsageCreditMicros: 0 }] }; } });
+	const projectLogins = (id) => (id === "shop" ? { anthropic: "shops", openai: "shops-openai" } : null);
+	for (const [over, want] of [[{}, null], [{ project: "shop" }, { anthropic: "shops", openai: "shops-openai" }], [{ project: "shop", logins: { anthropic: "own" } }, { anthropic: "own", openai: "shops-openai" }], [{ project: "gone", logins: { anthropic: "own" } }, { anthropic: "own" }]]) {
+		const h = harness({ entries: modelBlock({ heartbeat: false, ...over }), money: true, credentials: modelCredentials, subscriptions: seam, projectLogins });
+		await h.sup.boot();
+		assert.deepEqual(seen.pop(), want, JSON.stringify(over));
+	}
+	// A host with no logins at all: its key pays only where nobody chose one.
+	const bare = async (over) => {
+		const h = harness({ entries: modelBlock({ heartbeat: false, ...over }), money: true, credentials: modelCredentials, projectLogins });
+		await h.sup.boot();
+		return [h.runArgs.length, h.sup.snapshot()[0].reason ?? null];
+	};
+	assert.equal((await bare({}))[0], 1);
+	assert.deepEqual(await bare({ logins: { anthropic: "own" } }), [0, "auth-connection-missing"]);
+	assert.deepEqual(await bare({ project: "shop" }), [0, "auth-connection-missing"]);
+	assert.equal((await bare({ logins: { openai: "x" } }))[0], 1, "a login of a provider it does not call");
 });
 
 test("#1226's read: a check that found no paid extra usage, then a lease that bills (extra usage came on between them), holds the day again through the dollar windows before it runs (#1218)", async () => {

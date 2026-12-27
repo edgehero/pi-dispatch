@@ -19,7 +19,7 @@ import { conflictComment } from "../src/follow-up-start.mjs";
 import { closeComment } from "../src/task-end.mjs";
 import { takenOutWords, worksWords } from "../src/main-check-start.mjs";
 import { HELD_EXTRA_REPLY, HELD_RESUME_FAILED_REPLY } from "../src/held-settle.mjs";
-import { CAPABILITY_GATES } from "../src/image-preflight.mjs";
+import { CAPABILITY_GATES, modelRelayImageComment } from "../src/image-preflight.mjs";
 import { STEER_LATE_REPLY } from "../src/inbox-settle.mjs";
 import { forgeDeliveryJobId } from "../src/job-id.mjs";
 import { LIVE_OUTCOMES } from "../src/live-transcript.mjs";
@@ -77,6 +77,8 @@ const NAMED = {
 	"processor.mjs: required.comment(img.image ?? job.image ?? \"selected image\", \"lacks authenticated exit support\")": gates,
 	"processor.mjs: gate.comment(image, img.declared.length > 0 ? `declares: ${img.declared.join(\", \")}` : \"is absent\")": gates,
 	"processor.mjs: gate.comment(img.image ?? job.image ?? \"selected image\", \"lacks file secret support\")": gates,
+	// Issue #1311: the relay's own question of the image, in the capability gates' words.
+	"processor.mjs: modelRelayImageComment(image, (img.capabilities ?? []).length > 0 ? `declares: ${img.capabilities.join(\", \")}` : \"is absent\")": ["declares: mcp, watch", "is absent"].map((declared) => modelRelayImageComment("pi:1", declared)),
 	"processor.mjs: modelUnknownComment(why)": [tables.modelUnknownComment("overlay-unreadable"), tables.modelUnknownComment("x")],
 	"processor.mjs: typeof text === \"string\" && text !== \"\" ? text : VENUE_REFUSED_COMMENT": [tables.VENUE_REFUSED_COMMENT, ...stringsOf(tables.OPENSHELL_REFUSALS)],
 	"processor.mjs: typeof text === \"string\" && text !== \"\" ? text : VENUE_BUNDLE_REFUSED_COMMENT": [tables.VENUE_BUNDLE_REFUSED_COMMENT, ...stringsOf(tables.OPENSHELL_REFUSALS)],

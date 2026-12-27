@@ -94,6 +94,11 @@ test("PI_ON_FAILURE: unset is off, an absolute path is stored verbatim, a relati
 	assert.equal(loadConfig({ PI_ON_FAILURE_TIMEOUT_MS: "5000" }).onFailureTimeoutMs, 5000);
 	assert.throws(() => loadConfig({ PI_ON_FAILURE_TIMEOUT_MS: "junk" }), (e) => e.piDispatchConfig === true);
 	assert.throws(() => loadConfig({ PI_ON_FAILURE_TIMEOUT_MS: "0" }), (e) => e.piDispatchConfig === true);
+	// Issue #1326: its twin for what waits for a person, by the same rule and with a deadline of its own.
+	assert.deepEqual([loadConfig({}).onNeedsPerson, loadConfig({ PI_ON_NEEDS_PERSON: "" }).onNeedsPerson, loadConfig({ PI_ON_NEEDS_PERSON: "/opt/pi/n.sh" }).onNeedsPerson], [null, null, "/opt/pi/n.sh"]);
+	assert.throws(() => loadConfig({ PI_ON_NEEDS_PERSON: "n.sh" }), (e) => e.piDispatchConfig === true && /PI_ON_NEEDS_PERSON/.test(e.message));
+	assert.deepEqual([loadConfig({}).onNeedsPersonTimeoutMs, loadConfig({ PI_ON_NEEDS_PERSON_TIMEOUT_MS: "5000" }).onNeedsPersonTimeoutMs], [10000, 5000]);
+	assert.throws(() => loadConfig({ PI_ON_NEEDS_PERSON_TIMEOUT_MS: "0" }), (e) => e.piDispatchConfig === true);
 });
 
 test("dispatchRunRoots splits on path.delimiter, trims, drops empties", () => {

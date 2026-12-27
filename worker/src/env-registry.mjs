@@ -21,10 +21,11 @@
  *
  * A value is a string here: what the file says (null for a key it does not set). Each parse takes the value and the key.
  */
+import { MODEL_RELAY_SETTINGS } from "./model-relay-contract.mjs";
 import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
-	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, positiveInt,
+	liveTranscriptsEnabled, maxTurnsFrom, mergeGateSwitch, modelFrom, nonNegativeInt, optionalBoundedInt, parseOnFailure, parseOnNeedsPerson, positiveInt,
 	providerFrom, receiptMirrorEnabled, residentMaxFrom, runProgressEnabled, usdSetting,
 } from "./config.mjs";
 import { parseRenewableProfiles, parseSecretBundleProfiles, parseSecretProfiles } from "./secret-profiles.mjs";
@@ -44,6 +45,7 @@ import { HOST_LIMITS } from "./setup-contract.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { apiKeyVariable, needsHostAuthentication } from "./provider-key.mjs";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit } from "./no-limit.mjs";
+import { isCreditKeyName } from "./plan-credit.mjs";
 import { TASK_DRAFT_CAP_MICROS, taskDraftCap } from "./task-draft-cap.mjs";
 
 export const ENV_CLASSES = Object.freeze(["remote", "local", "never"]);
@@ -146,6 +148,9 @@ const SCRIPT_RUN = "names scripts this host runs; from another host it could mak
 const CONSOLE_OWN = "only the console reads it, from its own host's .env";
 const SECRET = { secret: true };
 
+/** How much each setting of the model relay holds a job to (issue #1311). */
+const RELAY_STRICTNESS = Object.freeze({ off: 0, count: 1, auto: 2, enforce: 3 });
+
 const capRaised = "a higher cap lets jobs spend more";
 
 const ENTRIES = {
@@ -177,6 +182,8 @@ const ENTRIES = {
 	VALKEY_URL: key([...WR, "console", "gateway", "cli"], "Where the queue is.", never("the way to the queue itself, which every request travels through; changed from a browser it could cut the host off")),
 	VALKEY_PASSWORD: key([...WR, "console", "cli"], "The queue's password, sent by every client.", { ...SECRET, ...never("the key to the queue itself, the trust boundary every request crosses") }),
 	PI_VALKEY_PORT: key(CLI, "The port the compose file publishes its Valkey on.", never("where the queue listens; changed from a browser it could cut every host off from it")),
+	PI_MODEL_RELAY: key(W, "Whether jobs get a token of their own instead of the model key: auto, count, enforce or off.", { parse: oneOf(...MODEL_RELAY_SETTINGS), exact: true, widens: { reason: "jobs hold the model key itself again, or nothing outside a job stops it past its cap", when: (before, after) => (RELAY_STRICTNESS[after ?? "auto"] ?? 0) < (RELAY_STRICTNESS[before ?? "auto"] ?? 3) } }),
+	PI_MODEL_RELAY_PORT: key([...W, "cli"], "The port the model relay listens on.", never("where every job hands in its model calls; changed from a browser, jobs could not reach it until the proxy's rules follow")),
 	PI_VALKEY_LISTEN: key(CLI, "The one address of this machine's own that its Valkey listens on besides 127.0.0.1.", never("opens the queue to a network; only the console on Valkey's own machine, started with --host-setup, changes it")),
 	PI_VALKEY_SHARED: key([...W, "cli"], "Whether a Valkey another account holds may be used on purpose.", never("lets other accounts read and drain this deployment's jobs, a decision made on the host")),
 	PI_WORKER_NAME: key([...WR, "gateway", "console"], "What this machine calls itself in the fleet.", never("the name every host request is addressed by; changed from a browser the host would stop answering its own queue")),
@@ -226,6 +233,7 @@ const ENTRIES = {
 	PI_ARTIFACTS_RETENTION_DAYS: key(W, "How many days a run's files are kept; 0 keeps them.", { parse: on((env) => nonNegativeInt(env, "PI_ARTIFACTS_RETENTION_DAYS", ARTIFACTS_RETENTION_DAYS_DEFAULT)), exact: true }),
 	PI_ARTIFACTS_RENDER_HTML: key(C, "Whether the console opens a kept HTML page as a page, in a frame that runs no script.", { parse: consoleFlag, ...local(CONSOLE_OWN) }),
 	PI_ARTIFACTS_SCRIPTS: key(C, "Whether a kept page's own scripts run inside the console's sealed frame.", { parse: consoleFlag, ...local(CONSOLE_OWN), widens: turnedOn("a page a job wrote runs its own scripts in a person's browser", (value) => (value === null ? false : value === "1" ? true : value === "0" ? false : undefined)) }),
+	PI_CUSTOM_VIEWS: key(C, "Whether this console draws a page somebody made as a view of a project, with that project's numbers.", { parse: consoleFlag, ...local(CONSOLE_OWN), widens: turnedOn("a page an agent or a job drew is given a project's numbers in a person's browser again", (value) => (value === null || value === "1" ? true : value === "0" ? false : undefined)) }),
 	PI_CONSOLE_PUBLIC_URL: key(W, "The console's address as reviewers reach it, for the link in a run's comment.", { parse: on(consolePublicUrlOf), exact: true }),
 	PI_SESSIONS_DIR: key(W, "Where saved agent sessions live, so a trigger can resume one.", { parse: path, ...local(PATH_READ) }),
 	PI_SESSIONS_TTL_DAYS: key(W, "How many days a saved session may be resumed and is kept; 0 keeps it.", { parse: on((env) => nonNegativeInt(env, "PI_SESSIONS_TTL_DAYS", 14)), exact: true }),
@@ -243,7 +251,7 @@ const ENTRIES = {
 	PI_SCOPED_LIMITS_FILE: key(W, "The file of caps per repository, folder and project.", { parse: path, ...local(PATH_READ) }),
 	PI_PROJECTS_FILE: key(W, "The file of named groups of repositories and folders.", { parse: path, ...local(PATH_READ) }),
 	PI_ENVELOPE_FILE: key(W, "The allocation envelope's file.", { parse: path, ...local(PATH_READ) }),
-	PI_SUBSCRIPTIONS_FILE: key(CLI, "The file of subscription plan prices, for cost reports only.", { parse: path, ...local(PATH_READ) }),
+	PI_SUBSCRIPTIONS_FILE: key([...W, ...CLI], "The file of subscription plan prices, for cost reports only.", { parse: path, ...local(PATH_READ) }),
 	PI_SETTINGS_FILE: key([...W, "console"], "The runtime settings file the worker reads at each job.", { parse: path, ...local(PATH_READ) }),
 	PI_DISPATCH_DEPLOYMENT_FILE: key(CLI, "The deployment pointer the /dispatch panel reads.", { parse: path, ...local(PATH_READ) }),
 	PI_GLOBAL_PI_DIR: key(W, "The folder of this host's pi setup mounted into every job.", { parse: path, ...local("a folder mounted into every job; from another host it could hand jobs any folder there") }),
@@ -273,6 +281,8 @@ const ENTRIES = {
 	PI_WAIT_MAX_FAULTS: key(W, "How many unclear answers in a row end a job's wait.", { parse: on((env) => positiveInt(env, "PI_WAIT_MAX_FAULTS", 5)), exact: true }),
 	PI_ON_FAILURE: key(W, "The command run when a job that spent money ends wrong.", { parse: (value) => parseOnFailure(value), exact: true, scripts: (value) => [parseOnFailure(value)], ...local("names a program this host runs; from another host it could make it run anything") }),
 	PI_ON_FAILURE_TIMEOUT_MS: key(W, "How long the failure hook may run.", { parse: on((env) => positiveInt(env, "PI_ON_FAILURE_TIMEOUT_MS", 10000)), exact: true }),
+	PI_ON_NEEDS_PERSON: key(W, "The command run when something starts to wait for a person.", { parse: (value) => parseOnNeedsPerson(value), exact: true, scripts: (value) => [parseOnNeedsPerson(value)], ...local("names a program this host runs; from another host it could make it run anything") }),
+	PI_ON_NEEDS_PERSON_TIMEOUT_MS: key(W, "How long that command may run.", { parse: on((env) => positiveInt(env, "PI_ON_NEEDS_PERSON_TIMEOUT_MS", 10000)), exact: true }),
 	PI_SCHEDULER_STALL_MAX: key(W, "How many stalls in a row stop a schedule.", { parse: on((env) => positiveInt(env, "PI_SCHEDULER_STALL_MAX", 2)), exact: true }),
 	PI_BACKENDS: key([...W, "cli"], "The venues this host runs jobs on, the first the default.", { parse: on(backendSet), exact: true }),
 	PI_BACKEND_FLOOR: key(W, "The least isolation every venue must declare.", { parse: on(backendFloorOf), exact: true, widens: { reason: "a lower floor lets a venue run jobs with less isolation", when: (before, after) => before !== null && after !== before } }),
@@ -363,8 +373,11 @@ const PROVIDER_SLOTS = (() => {
 	return new Map([...slots].map(([slot, providers]) => [slot, Object.freeze({ ...key(W, `The API key pi reads for ${providers.join(", ")}.`, SECRET), providers: Object.freeze(providers), input: null })]));
 })();
 export const providerSlotOf = (name) => (typeof name === "string" && PROVIDER_SLOTS.has(name) ? PROVIDER_SLOTS.get(name) : null);
-/** A key a sealed value may name: the registry's entry, else a provider's API key slot (`providerSlotOf`), else null. */
-export const envKeyOrSlotOf = (name) => envKeyOf(name) ?? providerSlotOf(name);
+/** Issue #1606: the slot of the key a login's included credit is on, read at each use, so a new one needs no restart. */
+const CREDIT_SLOT = Object.freeze({ ...key(W, "The API key a provider plan's included credit is on.", { ...SECRET, restart: [] }), input: null });
+export const creditSlotOf = (name) => (isCreditKeyName(name) ? CREDIT_SLOT : null);
+/** A key a sealed value may name: the registry's entry, a provider's API key slot, a login's credit slot, or null. */
+export const envKeyOrSlotOf = (name) => envKeyOf(name) ?? providerSlotOf(name) ?? creditSlotOf(name);
 
 /**
  * Why `value` cannot be written to `name`, or null: `"invalid-value"` for one its reader refuses, or that no `.env`

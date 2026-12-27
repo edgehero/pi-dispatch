@@ -693,6 +693,10 @@ incident cause remains unproven. See `DES-CONSUMER-LIVENESS` and its recorded ex
   rewritten. Children may
   overshoot a cap by up to a tick of headroom each, charged in full. The detector reads `/proc`, so off Linux there
   is none. Children do not see the overlay `models.json` (#503).
+- **AMENDED 2026-12-26 (#1311, `DES-MODEL-RELAY`): narrower where a job's key goes through the host's model relay.** Such a job holds no provider key, so
+  each case above has to call through the relay to spend, and is counted there: calls and their cost, and those that pi did not make. In `enforce` the relay
+  also refuses a call that could pass the job's cost cap, and a model outside its list in either mode. A forged ledger changes the meter's count and not the relay's, and the record shows both.
+  What stays as it was: a job on a subscription, on a provider the relay does not serve, on the project's or the machine's opt-out, or on a host without a relay.
 - **Why this row was a risk and not a constraint** (kept, and narrowed): no hook in the runner's own process can
   meter a child. That stays true. The correction below is that a hook in the CHILD can, because the child is the
   same pinned pi in the same container and inherits an environment the runner controls.
@@ -2936,18 +2940,26 @@ adversarial passes did.
   bar to anyone. It answers this
   entry's list for the roadmap alone (who authorizes each target and flow and how it is checked again, opt-in, spend
   before spending, provenance, audit, the stop, and counterexamples for self-widening, target switching and replay).
-  Dispatchers gain nothing from it: both of this entry's questions stay open for them.
+  Dispatchers gain nothing from it.
+
+- **FIRST HALF CLOSED (2026-12-26, #1268; the owner's decision)**: a dispatcher may start a forge or code-changing job with no
+  admitted human actor, by the "Dispatcher exception" of `CONST-TRIGGER-AUTHOR-GATE` and by nothing else: from a list a person
+  wrote, on the issue its watch rule keeps, in shadow until nine of the newest ten were right by a person's word and a person
+  switched it on. That entry answers this one's list (authorization and how it is checked again, opt-in, spend, provenance, audit,
+  the stop, and the counterexamples for self-widening, target switching and replay). **The second half stays open**: a trigger
+  proposal is adopted by a person alone (`DES-DISPATCHER-TRIGGER-PROPOSALS`), and no switch changes that. What stays measured:
+  the marks on each start in shadow are the failure rate this entry asked for.
 
 - **Pointer (2026-12-05, #789)**: a workflow dispatcher's step gains no authority: it is a read-only local job whose
   one output is a wait, a finish or a stop for a person (`INT-DISPATCHER-WAIT-FILE`). Child jobs and proposals stay
   open here.
 
-- **Status**: **PROPOSED, OPEN, spec only** (2026-11-02, issue #776). No authority expansion is admitted here.
+- **Status**: first half **CLOSED** 2026-12-26 (issue #1268), second half **OPEN** (2026-11-02, issue #776).
 - **Question**: may a dispatcher ever start a forge/code-changing job without an admitted human actor, or apply
   a trigger proposal without a person's confirmation? These are separate powers requiring separate decisions;
   accepting one must not imply the other.
-- **Current decision**: dispatchers request only listed local read-only jobs. They write no code, forge comment,
-  label or issue and never acquire a write token. A person adopts trigger proposals through current validated
+- **The decision until 2026-12-26**: dispatchers request only listed local read-only jobs. They write no code, forge comment,
+  label or issue and never acquire a write token (still true of a step: a job it starts has that automation's own). A person adopts trigger proposals through current validated
   authority or edits the reviewed file by hand; no hand-written switch enables autonomous adoption. The
   `review-router` card's machine-started forge reviews and its contrary adoption language are rejected for this
   proposal. #766's agent role/delegation remains unchanged and is not a token a dispatcher receives. `OQ-051`'s
@@ -3637,5 +3649,7 @@ adversarial passes did.
 | 2026-12-24 (#1360, a run's raw log) | **`OQ-044` AMENDED**, words only, still RESOLVED: the raw log is read on the console of the host that holds it, and does not travel. |
 | 2026-12-24 (#1316, health targets) | **`OQ-030` AMENDED**, NEW bullet, stays ACCEPTED RISK: a health target's probe answers one number, whose truth nobody can check, and what bounds its cost. |
 | 2026-12-24 (#1383, an item's comments measured live) | **`OQ-062` AMENDED**, still OPEN: the row "What each forge's read leaves out" names github.com, GitLab CE 19.6.2 and Forgejo 14.0.5 as measured, says what the measurement corrected (comments on code and reviews' words on GitHub and Forgejo), and leaves Azure DevOps as the one forge that is not measured. |
+| 2026-12-26 (#1268, what a learning automation starts) | **`OQ-057`: the first half CLOSED** by the owner's decision, as the "Dispatcher exception" of `CONST-TRIGGER-AUTHOR-GATE`: listed starts on the issue a watch rule keeps, in shadow first, a person's switch. The second half, adopting a proposal without a person, stays OPEN. |
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`OQ-062` AMENDED**, still OPEN: what a host a question names is held against on OpenShell. |
 | 2026-12-25 (#1363, pi 1.12.0) | `OQ-005` gains its pi 1.12.0 re-check bullet. No status changes. |
+| 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |

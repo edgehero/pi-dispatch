@@ -302,9 +302,11 @@ export function makeCouncilRuntime({ store, switches = null, settling = null, pr
 		const first = taken || persons || thin ? ended(record, { stop: "unasked", race: taken ? "taken-over" : null }, { why: taken ? "council-taken-over" : persons ? "floor" : knows.whole ? "thin-context" : "request-unreadable" }) : record;
 		const opened = await store.open(first, text, { open: first.state === "finished" ? null : at + 60_000, waiting: at + COUNCIL_LOOK_MS });
 		if (!opened) return { council: id };
+		// Whether it may answer before the person does (issue #1326): one that only advises, or that nobody was asked for, never does.
+		const decides = first.state === "pending" && mode === "decide";
 		log("council_asked", { council: id, project, state: first.state, why: first.why ?? null });
 		if (first.state === "pending") await publish(first).catch(() => log("council_enqueue_unavailable", { council: id }));
-		return { council: id };
+		return { council: id, ...(decides ? { decides } : {}) };
 	}
 
 	/**

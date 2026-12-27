@@ -13,21 +13,23 @@
  * Every blocker the worker records is a REFERENCE (`INT-DEFER-REASON-KEY`'s blocker fields: a limit row's scope hash, a
  * pause window's digest, a connection's id), resolved here against the page's own copy of the file. What a reference
  * no longer finds is said so ("a limit row no longer in the file"), never guessed. An operator sees names (a limit's
- * scope, a window's scope); a viewer the kind of thing; an agent (`role: "agent"`) the kind and the page, never an
- * operator's words.
+ * scope, a window's scope, what a person called a login); a viewer the kind of thing, and a login's id; an agent (`role: "agent"`) the
+ * kind and the page, and a login's id where a provider has more than one, never an operator's words.
  */
-import { DEFER_DUE_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
+import { DEFER_DUE_SENTENCE, DEFER_SIZE_LOGIN_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { hash16 } from "@edgehero/pi-dispatch/fleet-lease";
 import { pauseWindowDigest } from "@edgehero/pi-dispatch/pause-windows";
 import { faultId, faultNoun } from "../faults-view.mjs";
+import { creditNeedsPerson, creditShut } from "@edgehero/pi-dispatch/plan-credit";
 import { subscriptionResetSentence } from "../model-words.mjs";
 import { NO_EXPLANATION } from "../words.mjs";
 import { html } from "./html.mjs";
 import { pageHref } from "./kit.mjs";
 import { PAGE_PATHS } from "./addresses.mjs";
+import { creditUntilOf, creditWhyOf } from "./panels/plan-credit-parts.mjs";
 import { PAUSED_UNKNOWN_TEXT, WAIT_BUCKET_WORDS, exactTimeHtml, machineWords, utcText } from "./panels/common.mjs";
 
 // ── Parts ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -126,8 +128,8 @@ export function waitWhy(row) {
 		const line = filled(DEFER_DUE_SENTENCE, row);
 		if (line !== null) return line;
 	} else if (why !== null && row.known === true && Object.hasOwn(DEFER_WHYS, why)) {
-		const line = filled(waitSentence(why), row);
-		if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" ? [...line, t(`. ${subscriptionResetSentence(row.resetAt)}`)] : line;
+		const line = filled(why === "size-never-fits" && typeof row.connection === "string" ? machineWords(DEFER_SIZE_LOGIN_SENTENCE) : waitSentence(why), row);
+		if (line !== null) return why === "subscription-quota" || why === "subscription-reserve" ? [...line, t(`. ${subscriptionResetSentence(row.resetAt).slice(0, -1)}`)] : line;
 	} else if (why !== null && row.known === false) {
 		return [t("Recorded reason: "), code(why), t(`, ${NO_EXPLANATION}`)];
 	}
@@ -146,6 +148,7 @@ const MODEL_LIMIT_WORDS = Object.freeze({
 	"subscription-auth": "sign-in renewing",
 	"subscription-owner": "its subscription's machine is away",
 	"subscription-usage": "the worker could not read its plan's usage",
+	"login-signed-out": "its login is signed out",
 	"other-class": "another billing kind, never moved to",
 	unavailable: "cannot run on this machine",
 });
@@ -167,14 +170,67 @@ function windowOf(row, ctx) {
 	return windows.find((w) => pauseWindowDigest(w) === row.window) ?? null;
 }
 
+/** The machine that keeps the login a wait names: only that one ever holds a job on it, but where the job waits to be taken there (`owner`). */
+export const loginMachine = (row) => nameOf(row.why === "subscription-owner" ? row.owner : row.host);
 /**
  * The subscription connection a record names, from the snapshot's subscription status, or null: its owner's row before
  * a row another host published of it (`other-host`, issue #1340), whose state and quota are that host's view.
+ *
+ * Issue #1605: an id is a login's name on its own machine, and two machines may each have one of that name. So it is the one on the
+ * machine the wait is about, and where a record names no machine and two would do, neither.
  */
 function connectionOf(row, ctx) {
 	if (typeof row.connection !== "string") return null;
-	const rows = Array.isArray(ctx?.connections) ? ctx.connections : [];
-	return rows.find((c) => c?.id === row.connection && c.state !== "other-host") ?? rows.find((c) => c?.id === row.connection) ?? null;
+	const at = loginMachine(row);
+	const rows = (Array.isArray(ctx?.connections) ? ctx.connections : []).filter((c) => c?.id === row.connection && (at === null || typeof c.ownerHost !== "string" || c.ownerHost === at));
+	const own = rows.filter((c) => c.state !== "other-host");
+	return at === null && new Set(own.map((c) => c.ownerHost)).size > 1 ? null : own[0] ?? rows[0] ?? null;
+}
+
+/** The waits that name the login a job runs on. */
+const LOGIN_WAITS = Object.freeze(["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-usage", "subscription-owner", "login-signed-out"]);
+/**
+ * Whether a wait says which login it is for (issue #1605), and what of its credit (issue #1606): where its provider has more than one, its
+ * plan includes a credit, or the worker recorded what only such a worker does. With one login and no credit the words stay what they were.
+ */
+function loginNamed(row, ctx) {
+	if (!LOGIN_WAITS.includes(row.why) || typeof row.connection !== "string") return false;
+	if (row.why === "login-signed-out" || row.why === "subscription-owner" || row.payer === "credit") return true;
+	const c = connectionOf(row, ctx);
+	if (c === null) return creditSaidOf(row, ctx) !== null;
+	const others = (Array.isArray(ctx?.connections) ? ctx.connections : []).some((other) => other?.provider === c.provider && other.state !== "other-host" && (other.id !== c.id || other.ownerHost !== c.ownerHost));
+	return others || (c.credit !== null && typeof c.credit === "object") || creditSaidOf(row, ctx) !== null;
+}
+/** A login as this reader knows it: the name a person gave it for an operator, its id for everyone else. */
+function loginPart(row, ctx) {
+	const name = ctx?.role === "operator" ? (ctx.names?.get(`${loginMachine(row)}\0${row.connection}`) ?? null) : null;
+	return name === null ? code(row.connection) : t(name);
+}
+/**
+ * Why the credit that comes with the full plan did not help (`creditWhyOf`), or null. A plan with no credit says nothing of it, unless the
+ * job's automation is marked to use one: then that none is set up is why it waits.
+ */
+function creditSaidOf(row, ctx) {
+	if (row.why !== "subscription-quota" || typeof row.credit !== "string") return null;
+	const credit = connectionOf(row, ctx)?.credit;
+	if ((row.credit === "none" || credit === null) && triggerOf(row, ctx)?.planCredit !== true && row.payer !== "credit") return null;
+	const until = row.payer === "credit" ? instantOf(row.resetAt) : creditUntilOf(row.credit, credit);
+	return creditWhyOf(row.credit, { until, left: credit?.left ?? null, now: Number.isFinite(ctx?.now) ? ctx.now : null });
+}
+const CREDIT_NEEDS = Object.freeze(["count-unknown", "key-missing", "key-shared", "key-refused"]);
+/** Whether only a person opens the credit a run is held to: the worker's own rule, unless what it lacked has been put right since. */
+const creditByPerson = (row, ctx) => row.payer === "credit" && row.why === "subscription-quota" && creditNeedsPerson(row)
+	&& !(CREDIT_NEEDS.includes(row.credit) && ((credit) => credit !== null && typeof credit === "object" && creditShut(credit) === null)(connectionOf(row, ctx)?.credit ?? null));
+
+const LOGIN_STATES = Object.freeze({ "reauth-required": ", which needs signing in again", "refresh-uncertain": ", whose renewal is uncertain" });
+/** The login a job waits for, as a line of its own: "Waits for Claude, work". Null where the words name none (`loginNamed`). */
+function loginLine(row, ctx) {
+	if (goneHostIn(row) !== null || row.bucket === "due" || !loginNamed(row, ctx)) return null;
+	const login = loginPart(row, ctx);
+	if (row.why === "login-signed-out") return [t("Waits for a person to sign in to "), login];
+	if (row.why === "subscription-owner") return [t("Waits for the machine that keeps "), login, ...(nameOf(row.owner) === null ? [] : [t(", "), t(row.owner)])];
+	if (row.payer === "credit") return [t("Waits for the included credit of "), login];
+	return [t("Waits for "), login];
 }
 
 /** The trigger a record names by its index in the triggers file, or null. */
@@ -241,6 +297,7 @@ const NEWER_WORDS = Object.freeze({
 	checkpoint: "Its run's checkpoint",
 	"run-record": "Its previous attempt's run record",
 	"model-policy": "The random model policy",
+	logins: "The record of which logins the run uses",
 	"local-event": "Its local event's record",
 	council: "Its council's record",
 });
@@ -313,12 +370,18 @@ function blockerOf(row, ctx) {
 	// Issue #1340: a subscription wait names its subscription first, and its state, since #1304 writes the models it held
 	// on every such wait too: a sign-in only a person can renew must never read as one renewing itself. A pool's or a
 	// list's other models follow, where there are others.
-	if ((why === "subscription-quota" || why === "subscription-reserve" || why === "subscription-auth" || why === "subscription-usage") && typeof row.connection === "string") {
+	if (why === "subscription-owner" && typeof row.connection === "string") return [...loginLine(row, ctx), ...(nameOf(row.owner) === null ? [t(", which none that could be read does")] : [])];
+	if (LOGIN_WAITS.includes(why) && typeof row.connection === "string") {
 		const c = connectionOf(row, ctx);
 		const signInByPerson = c?.state === "reauth-required" || c?.state === "refresh-uncertain";
-		const state = c?.state === "reauth-required" ? ", which needs signing in again" : c?.state === "refresh-uncertain" ? ", whose renewal is uncertain" : "";
+		const state = LOGIN_STATES[c?.state] ?? "";
+		const line = loginLine(row, ctx), credit = creditSaidOf(row, ctx), ends = instantOf(row.giveUpAt), until = instantOf(row.resetAt);
 		// An agent reads the kind; a person the connection's id, as Connections names it.
-		const head = ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state)];
+		const head = line === null ? (ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state)])
+			: [...line, ...(why === "login-signed-out" ? [] : [t(state)]), ...(why === "subscription-reserve" ? [t(", which is at its reserve")] : []), ...(until === null || signInByPerson ? [] : [t(" until "), time(until)]),
+				...(row.payer === "credit" ? [t(". This run started on that credit and never moves to the plan")] : []),
+				...(credit === null ? [] : [t(`. ${credit.words}`), ...(credit.at === null || credit.at === until ? [] : [t(`; ${credit.opens} `), time(credit.at)])]),
+				...(ends === null ? [] : [t(". If nobody does that, the job ends at "), time(ends)])];
 		const others = Array.isArray(row.models) && row.models.length > 1 ? [t(`; ${modelsLead(row.strategy).toLowerCase()}`), ...modelsParts(row.models, { signInByPerson })] : [];
 		return [...head, ...others];
 	}
@@ -350,7 +413,12 @@ function blockerOf(row, ctx) {
 	}
 	if (why === "host-budget") return [t(`${Object.hasOwn(BUDGET_WORDS, row.budgetWhy ?? "") ? `${budgetShortText(row)}. ` : ""}${BUDGET_ASKS_AGAIN}`)];
 	// Issues #1338 and #1339: the numbers a size needs, and what is newer, where the record names them.
-	if (why === "size-never-fits") return misfitParts(row);
+	if (why === "size-never-fits") {
+		// Issue #1605: and the login it runs on, where only this machine has it. An agent reads that and not its name.
+		if (typeof row.connection !== "string") return misfitParts(row);
+		const size = misfitParts(row);
+		return [...(size === null ? [] : [...size, t("; ")]), ...(ctx?.role === "agent" ? [t("its login")] : [t(size === null ? "Login " : "login "), loginPart(row, ctx)]), t(" is on this machine alone")];
+	}
 	if (why === "newer-release") return newerParts(row) ?? (nameOf(row.host) !== null ? [t("Machine "), code(row.host)] : null);
 	if (why === "lock-busy") return lockParts(row, ctx);
 	if (why === "wait-supersede" && nameOf(row.holder) !== null) return [t("Run "), code(row.holder)];
@@ -401,7 +469,7 @@ const models = page("See the models", "models", null, "p-wm2-pools");
 const cooldowns = page("Clear a cooldown", "models", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
 const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
-const subscriptions = page("See the subscription", "connections", null, "p-subscription-auth");
+const subscriptions = page("See the subscription", "connections", null, "p-wce-subs");
 
 /**
  * Each reason's entry: `short`, a phrase after a count on In line ("3 held on a wait check"); `selfClears`, whether the
@@ -418,7 +486,7 @@ export const WAIT_REASONS = Object.freeze({
 	fault: { short: "waiting for a fault to be over", selfClears: true, levers: (row) => [page("See the fault", "fault", faultId(row.fault) === null ? null : { id: row.fault })] },
 	"dispatcher-paused": { short: "on a paused dispatcher", selfClears: false, levers: (row, ctx) => [page("Resume the dispatcher", "dispatchers", nameOf(row.dispatcher) === null || ctx?.role === "agent" ? null : { id: row.dispatcher })] },
 	// Issue #1338: the project's size and its share of the host are both its row in the scoped limits; another host is Fleet. Its trigger may set the size too (issue #1610).
-	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "p-wse2-limits"), ...editTrigger(row), page("See the other machines", "fleet")] },
+	"size-never-fits": { short: "too big for this machine", selfClears: false, levers: (row) => [...hostPage(row), page(row.fitBy === "share" ? "Change its project's size or share" : "Change its project's size", "config", null, "p-wse2-limits"), ...editTrigger(row), typeof row.connection === "string" ? subscriptions : page("See the other machines", "fleet")] },
 	"host-slot": { short: "waiting for a job slot", selfClears: true, levers: (row) => [...hostPage(row), page("Change the slots", "config", null, "p-wse2-settings")] },
 	"scope-folder": { short: "on a busy folder", selfClears: true, levers: (row) => (typeof row.scope === "string" ? [limits] : []) },
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },
@@ -426,7 +494,10 @@ export const WAIT_REASONS = Object.freeze({
 	"scope-project": { short: "on a full project limit", selfClears: true, levers: () => [limits] },
 	endpoint: { short: "on a busy model endpoint", selfClears: true, levers: () => [page("See the endpoints", "connections", null, "p-endpoints")] },
 	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
-	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
+	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, ...(CREDIT_NEEDS.includes(row.credit) ? [page("Put its credit right", "connections", null, "p-wpc-each")] : []), models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
+	"login-choice": { short: "waiting until the login is known", selfClears: true, levers: () => [subscriptions] },
+	// Issue #1605: only a person ends it, and then it goes on by itself.
+	"login-signed-out": { short: "on a login that is signed out", selfClears: false, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Sign it in there", `pi-dispatch auth login ${row.connection}`)] : [])] },
 	"subscription-owner": { short: "waiting for their subscription's machine", selfClears: false, levers: () => [subscriptions] },
 	"subscription-auth": { short: "on a sign-in that is renewing", selfClears: true, levers: () => [subscriptions] },
 	"subscription-reserve": { short: "on a subscription at its reserve", selfClears: true, levers: (row) => [subscriptions, ...editTrigger(row)] },
@@ -438,6 +509,8 @@ export const WAIT_REASONS = Object.freeze({
 	"bundle-profile": { short: "waiting for a machine that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
 	// Issue #1264: the host that is signed in to an MCP server they use is away, or full.
 	"mcp-sign-in-host": { short: "waiting for the machine signed in to their MCP server", selfClears: false, levers: () => [page("See the MCP servers", "connections", null, "p-mcp")] },
+	// Issue #1311: the process that keeps this machine's model keys is not running, or its proxy does not let jobs reach it.
+	"model-relay": { short: "waiting for their machine's model relay", selfClears: false, levers: hostPage },
 	"private-endpoint-host": { short: "waiting for a machine with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
 	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.
@@ -493,25 +566,31 @@ export const WAIT_RETEST_MS = 6 * 3_600_000;
 export const WAIT_UNCLEAR_NEEDS_STREAK = 3;
 
 /** The phrase In line counts a person-only wait under. */
-const PERSON_SHORT = Object.freeze({ "subscription-sign-in": "on a sign-in a person must renew", "subscription-used": "on a subscription used up six hours or more", "wait-unclear": "on a wait check that keeps failing" });
+const PERSON_SHORT = Object.freeze({ "included-credit": "on an included credit that a person must open", "subscription-sign-in": "on a sign-in a person must renew", "subscription-used": "on a subscription used up six hours or more", "wait-unclear": "on a wait check that keeps failing" });
 
 /**
  * Issue #1298 (the owner's decision of 8 Dec): whether a waiting row is one only a person can clear, and which kind, else
  * null. ONE rule for Needs you, In line's words and the chat:
  *   - `subscription-sign-in`: its subscription's sign-in must be renewed by a person (`reauth-required`) or its renewal is
- *     uncertain (`refresh-uncertain`);
+ *     uncertain (`refresh-uncertain`), or the worker itself waits for that (`login-signed-out`, issue #1605) and nothing read since
+ *     says it was signed in;
  *   - `subscription-used`: its subscription is used up with no known reset and no trial a person has granted, and has
  *     been so for the automatic retest's six hours or longer (the status's `exhaustedSince`, issue #1340) with no trial
  *     claimed in them, so its retest, where it has one, did not clear it;
+ *   - `included-credit`: its run started on the credit that comes with a plan and is held to it (issue #1606), and what closes that
+ *     credit is a person's to put right: its key, its count, or the automation's mark or limit;
  *   - `wait-unclear`: its wait check answered unreadably `WAIT_UNCLEAR_NEEDS_STREAK` times in a row.
  * `ctx` is `waitContextOf`'s (the connections and the clock); without them nothing is judged person-only.
  */
 export function waitNeedsPerson(row, ctx = {}) {
 	if (goneHostIn(row) !== null) return null;
 	if (row?.why === "wait-unclear") return Number.isSafeInteger(row.streak) && row.streak >= WAIT_UNCLEAR_NEEDS_STREAK ? "wait-unclear" : null;
+	if (row !== null && typeof row === "object" && creditByPerson(row, ctx)) return "included-credit";
+	if (row?.why === "login-signed-out") return typeof row.connection === "string" && connectionOf(row, ctx)?.state !== "connected" ? "subscription-sign-in" : null;
 	if (typeof row?.connection !== "string" || typeof row.why !== "string" || !row.why.startsWith("subscription-")) return null;
 	const c = connectionOf(row, ctx);
-	if (c === null) return null;
+	// A run that is held to its plan's credit waits for that, whatever the plan does.
+	if (c === null || row.payer === "credit") return null;
 	if (c.state === "reauth-required" || c.state === "refresh-uncertain") return "subscription-sign-in";
 	const q = c.quota ?? null;
 	// Issue #1340: judged by how long the SUBSCRIPTION has been used up (`exhaustedSince`, kept across a retest that met
@@ -548,8 +627,13 @@ export function explainWait(row, ctx = {}) {
 		selfClears: person !== null ? false : entry.selfClears,
 		short: person === null ? entry.short : PERSON_SHORT[person],
 		...(person === null ? {} : { needsPerson: person }),
+		...((line) => (line === null ? {} : { login: line }))(loginLine(row, ctx)),
+		...((credit) => (credit === null || goneHostIn(row) !== null || row.bucket === "due" ? {} : { credit }))(creditSaidOf(row, ctx)),
 	};
 }
+
+/** One job's wait in a few words, inside a sentence: the login it waits for where its words name one ("waits for Claude, work"), else its reason's phrase. */
+export const waitShort = (ex) => (ex.login === undefined ? ex.short : partsHtml([t(`${ex.login[0].t.charAt(0).toLowerCase()}${ex.login[0].t.slice(1)}`), ...ex.login.slice(1)]));
 
 /**
  * The top reasons among `rows`, `[{ short, count }]` by count then by first seen, at most `max`, and how many rows the
@@ -570,13 +654,15 @@ export function topReasons(rows, max = 3, ctx = {}) {
  * windows, the subscription connections and the triggers, and the reader's role (`operator` sees names, `viewer` and
  * `agent` the kind of thing).
  */
-export function waitContextOf(s, role = "viewer", now = null) {
+export function waitContextOf(s, role = "viewer", now = null, text = null) {
 	const list = (value) => (Array.isArray(value) ? value : []);
 	// A file read whole is the rows it holds; one that is not there (no path set on this console, or no file) or could not
 	// be read is not known (null), and a reference into it is then said by its kind, never as "no longer in the file":
 	// the worker may read a file this console does not.
 	const rows = (read, key) => (Array.isArray(read?.[key]) ? read[key] : null);
-	return { role, now, limits: rows(s?.scopedLimits, "limits"), windows: rows(s?.pauseWindows, "windows"), connections: list(s?.subscriptionAuth?.connections), triggers: list(s?.triggers?.triggers), faults: list(s?.faults?.rows) };
+	// Issue #1605: what a person called each login, from an operator's own read of it (`data.loginText`). Nobody else's words name one.
+	const names = role !== "operator" ? null : new Map(list(text?.connections).flatMap((c) => (typeof c?.name === "string" && c.name !== "" ? [[`${c.ownerHost}\0${c.id}`, c.name]] : [])));
+	return { role, now, ...(names === null || names.size === 0 ? {} : { names }), limits: rows(s?.scopedLimits, "limits"), windows: rows(s?.pauseWindows, "windows"), connections: list(s?.subscriptionAuth?.connections), triggers: list(s?.triggers?.triggers), faults: list(s?.faults?.rows) };
 }
 
 /**
@@ -608,7 +694,9 @@ const AGENT_LINKS = waitLinksOf(PAGE_PATHS);
  * One waiting row for an agent (the fleet chat, the pi `dispatch_waiting`), as plain values: `says` the worker's
  * sentence, `holds` what holds it (by kind, never an operator's words: an agent's context is `role: "agent"`), `freeAt`
  * and `nextLookAt` as epoch ms, `selfClears`, and `canDo`, each a page's path or a command, with its label. Null for no
- * row.
+ * row. `login` (issue #1605): the login it waits for where its words name one, by its id and its machine, with what is left by its
+ * machine's count of the credit its plan includes (issue #1606): `includedCredit: { leftMicros, closed }`, `leftMicros` null where that is not
+ * known. Never the name a person gave it.
  */
 export function waitForAgent(row, ctx = {}) {
 	const ex = explainWait(row, { ...ctx, role: "agent" });
@@ -620,8 +708,10 @@ export function waitForAgent(row, ctx = {}) {
 		const base = pageHref(AGENT_LINKS, l.page, l.query ?? null);
 		return typeof base === "string" ? [{ label: l.label, page: l.anchor ? `${base}#${l.anchor}` : base }] : [];
 	});
+	const credit = ex.login === undefined ? null : connectionOf(row, ctx)?.credit ?? null;
+	const login = ex.login === undefined ? {} : { login: { id: row.connection, host: loginMachine(row), ...(credit === null ? {} : { includedCredit: { leftMicros: Number.isSafeInteger(credit.left) ? Math.max(0, credit.left) : null, closed: creditShut(credit) } }) } };
 	// Issue #1340: when it was queued, so the chat can say how long it has waited, as the card does.
-	return { says: partsText(ex.why), holds: ex.blocker === null ? null : partsText(ex.blocker), queuedAt: instantOf(row.queuedAt), freeAt: ex.freeAt, nextLookAt: ex.nextLookAt, selfClears: ex.selfClears, ...(ex.needsPerson ? { needsPerson: ex.needsPerson } : {}), canDo };
+	return { says: partsText(ex.why), holds: ex.blocker === null ? null : partsText(ex.blocker), ...login, queuedAt: instantOf(row.queuedAt), freeAt: ex.freeAt, nextLookAt: ex.nextLookAt, selfClears: ex.selfClears, ...(ex.needsPerson ? { needsPerson: ex.needsPerson } : {}), canDo };
 }
 
 // ── The levers a person works on the row itself ──────────────────────────────────────────────────────────────────────

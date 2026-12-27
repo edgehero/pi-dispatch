@@ -5,6 +5,9 @@
  * THE MONEY RULE. Paid is what was billed. What a plan carried is a list price nobody was billed for, a column of its own. A run
  * whose cost is not known is counted (`paidUnpriced`) and makes its sum a floor; it is never a zero. Each table's paid column adds
  * up to the window's own `paidOf`, which `spend-data.test.mjs` holds.
+ *
+ * A run that the credit of a plan paid for (issue #1606) was billed to nobody and is no plan's use: a table of its own, by the login whose
+ * credit it was, and `creditRuns` and `creditMicros` on the other rows it counts in.
  */
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, dollarWindowFloors } from "@edgehero/pi-dispatch/dollar-budget";
 import { paidOf, paidPartsOf, recordInstant } from "@edgehero/pi-dispatch/spend-money";
@@ -12,16 +15,20 @@ import { projectKeyOf, repoKeyOf } from "./costs.mjs";
 import { readableRecords } from "./newer-release.mjs";
 
 /** The ways a run is grouped, in the order the Breakdown card draws them. */
-export const PAID_DIMENSIONS = Object.freeze(["trigger", "repository", "model", "plan", "flow", "project"]);
+export const PAID_DIMENSIONS = Object.freeze(["trigger", "repository", "model", "plan", "login", "credit", "flow", "project"]);
 const byAmount = (a, b) => (b.paidMicros ?? -1) - (a.paidMicros ?? -1) || (b.planListMicros ?? 0) - (a.planListMicros ?? 0) || b.runs - a.runs || String(a.key).localeCompare(String(b.key));
+
+const byName = (a, b) => String(a.key).localeCompare(String(b.key)) || String(a.host ?? "").localeCompare(String(b.host ?? ""));
+const byList = (a, b) => b.planListMicros - a.planListMicros || b.runs - a.runs || byName(a, b);
 
 /** Several `paidOf` sums of different runs as one, by its own rule: a cost that is not known is counted and makes the sum a floor, never a zero. */
 export function paidSum(sums) {
   const add = (field) => sums.reduce((n, s) => n + (s[field] ?? 0), 0);
-  const [runs, paidUnpriced] = [add("runs"), add("paidUnpriced")];
+  const [runs, paidUnpriced, creditRuns] = [add("runs"), add("paidUnpriced"), add("creditRuns")];
   return {
     runs, paidMicros: runs > 0 && paidUnpriced === runs ? null : add("paidMicros"), paidFloor: sums.some((s) => s.paidFloor === true), paidEstimated: sums.some((s) => s.paidEstimated === true), paidUnpriced,
     planRuns: add("planRuns"), planListMicros: add("planListMicros"), planListUnknown: add("planListUnknown"),
+    ...(creditRuns > 0 ? { creditRuns, creditMicros: sums.some((s) => s.creditMicros === null) ? null : add("creditMicros") } : {}),
   };
 }
 
@@ -30,7 +37,8 @@ export function paidSum(sums) {
  * it asked, `[{ model, paid }]`, as `paidTables` splits a run between them. `model` is null where nobody can say which one.
  */
 export function spendPartOf(record, opts) {
-  const paid = paidOf([record], opts);
+  const { creditRuns, creditMicros, ...paid } = paidOf([record], opts);
+  const credited = creditRuns > 0;
   const models = new Map();
   for (const part of paidPartsOf(record, opts).models) {
     const name = part.key === null ? null : part.key.slice(part.key.indexOf("/") + 1);
@@ -38,11 +46,11 @@ export function spendPartOf(record, opts) {
     models.set(model, [...(models.get(model) ?? []), part]);
   }
   return {
-    record, paid,
+    record, paid: { ...paid, ...(credited ? { creditRuns, creditMicros } : {}) },
     models: [...models].map(([model, parts]) => {
       const list = parts.reduce((n, p) => n + p.listMicros, 0);
       const unpriced = parts.some((p) => p.paidMicros === null);
-      return { model, paid: { ...paid, paidMicros: unpriced ? null : parts.reduce((n, p) => n + p.paidMicros, 0), paidUnpriced: unpriced ? 1 : 0, planListMicros: list, planRuns: list > 0 ? 1 : 0, planListUnknown: 0 } };
+      return { model, paid: { ...paid, paidMicros: unpriced ? null : parts.reduce((n, p) => n + p.paidMicros, 0), paidUnpriced: unpriced ? 1 : 0, planListMicros: list, planRuns: list > 0 ? 1 : 0, planListUnknown: 0, ...(credited ? { creditRuns: 1, creditMicros: parts.reduce((n, p) => n + (p.creditMicros ?? 0), 0) } : {}) } };
     }),
   };
 }
@@ -61,8 +69,9 @@ function groupsOf(records, keyOf, opts) {
 }
 
 /**
- * `{ trigger, repository, model, plan, flow, project }` over a window's records. A run that asked two models counts in both rows
- * of `model`, and its money is split between them. `plan` has no paid column: a plan's calls are billed to nobody. `join` is
+ * `{ trigger, repository, model, plan, login, credit, flow, project }` over a window's records. A run that asked two models counts in both rows
+ * of `model`, and its money is split between them. `plan` has no paid column: a plan's calls are billed to nobody. `login` is the
+ * same by the login each run was on (issue #1605), for the runs whose record names one, and `credit` what each login's credit paid. `join` is
  * `attributeRunsToTriggers`' answer, or null where the triggers file was not read: then `trigger` is null, not empty.
  */
 export function paidTables(records, { subscriptions = [], pricing, join = null } = {}) {
@@ -70,6 +79,10 @@ export function paidTables(records, { subscriptions = [], pricing, join = null }
   const { records: own } = readableRecords(records);
   const models = new Map();
   const plans = new Map();
+  const logins = new Map();
+  const credits = new Map();
+  // A login is one machine's own: two machines may each have one of the same id.
+  const loginRow = (rows, part, blank) => { const at = `${part.host}\n${part.key}`; if (!rows.has(at)) rows.set(at, { key: part.key, host: part.host, ...blank }); return rows.get(at); };
   for (const record of own) {
     const parts = paidPartsOf(record, opts);
     const single = paidOf([record], opts);
@@ -82,6 +95,7 @@ export function paidTables(records, { subscriptions = [], pricing, join = null }
       row.paidEstimated ||= single.paidEstimated;
       row.planListMicros += part.listMicros;
       if (part.listMicros > 0) row.planRuns++;
+      if (part.creditMicros !== undefined) { row.creditRuns = (row.creditRuns ?? 0) + 1; row.creditMicros = (row.creditMicros ?? 0) + part.creditMicros; }
       models.set(part.key, row);
     }
     for (const part of parts.plans) {
@@ -91,6 +105,17 @@ export function paidTables(records, { subscriptions = [], pricing, join = null }
       if (single.planListUnknown > 0) row.planListUnknown++;
       plans.set(part.key, row);
     }
+    for (const part of parts.logins ?? []) {
+      const row = loginRow(logins, part, { provider: part.provider, runs: 0, planListMicros: 0, planListUnknown: 0 });
+      row.runs++;
+      row.planListMicros += part.listMicros;
+      if (single.planListUnknown > 0) row.planListUnknown++;
+    }
+    for (const part of parts.credits ?? []) {
+      const row = loginRow(credits, part, { runs: 0, creditMicros: 0 });
+      row.runs++;
+      row.creditMicros += part.creditMicros;
+    }
   }
   for (const row of models.values()) if (row.paidUnpriced === row.runs) row.paidMicros = null;
   const triggerOf = (record) => { const t = join.byJobId[record.jobId] ?? { key: "manual", index: null, type: null, label: null }; return { key: t.key, index: t.index, type: t.type, label: t.label }; };
@@ -98,7 +123,9 @@ export function paidTables(records, { subscriptions = [], pricing, join = null }
     trigger: join === null ? null : groupsOf(own, triggerOf, opts),
     repository: groupsOf(own, (r) => ({ key: repoKeyOf(r) }), opts),
     model: [...models.values()].sort(byAmount),
-    plan: [...plans.values()].sort((a, b) => b.planListMicros - a.planListMicros || b.runs - a.runs || String(a.key).localeCompare(String(b.key))),
+    plan: [...plans.values()].sort(byList),
+    login: [...logins.values()].sort(byList),
+    credit: [...credits.values()].sort((a, b) => b.creditMicros - a.creditMicros || b.runs - a.runs || byName(a, b)),
     flow: groupsOf(own, (r) => ({ key: typeof r.flow === "string" && r.flow !== "" ? r.flow : null }), opts),
     project: groupsOf(own, (r) => ({ key: projectKeyOf(r) }), opts),
   };
@@ -146,6 +173,8 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   const merged = all.filter((p) => p.mergedAt !== null && p.mergedAt >= sinceMs && p.mergedAt <= nowMs);
   const priced = merged.filter((p) => p.billedMicros !== null);
   const billedMicros = priced.reduce((n, p) => n + p.billedMicros, 0);
+  // What plans' included credits paid of the same ones (#1606), beside what was billed: such work is no change that cost $0.00.
+  const creditMicros = priced.reduce((n, p) => n + (p.creditMicros ?? 0), 0);
   const byDay = {};
   const passByDay = {};
   for (const p of merged) byDay[utcDay(p.mergedAt)] = (byDay[utcDay(p.mergedAt)] ?? 0) + 1;
@@ -168,6 +197,7 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   if (sinceMs < report.coverage.fromMs) reasons.push("window-cut");
   return {
     state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
+    ...(creditMicros > 0 ? { creditPerMergedMicros: Math.round(creditMicros / priced.length) } : {}),
     costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, passByDay, recordsGone, unplacedByDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
   };
 }

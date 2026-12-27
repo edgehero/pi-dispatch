@@ -104,6 +104,22 @@ test("only a job that needs all they share is held, and a job that needs less sh
 	assert.deepEqual(wider.open()[0].shared, { payer: "key-a", provider: "anthropic" }, "it stops on mini2 too, so it is the key");
 });
 
+test("issue #1605: a login that is broken keeps no job of the provider's other login, nor of its own included credit, and a good run there leaves the login alone as the fault", () => {
+	const w = night();
+	const on = (login) => ({ payer: `mini1|anthropic|${login}` });
+	for (let i = 0; i < 3; i++) w.stop(on("team"), {}, "auth-reauth-required");
+	assert.equal(w.open().length, 1);
+	assert.deepEqual(["team", "own", "credit:team"].map((login) => w.holds(on(login))), [true, false, false]);
+	assert.equal(w.good(on("own")).closed, null);
+	assert.deepEqual(w.open()[0].shared, on("team"), "the provider and the way to it from there work");
+	assert.equal(w.holds(on("team")), true);
+	assert.ok(w.good(on("team")).closed);
+	// One that was stored before there were logins names the machine and the provider, and no job on a login has that payer.
+	const before = night();
+	for (let i = 0; i < 3; i++) before.stop({ payer: "mini1|anthropic" }, {}, "auth-reauth-required");
+	assert.deepEqual([before.open().length, before.holds({ payer: "mini1|anthropic" }), before.holds(on("team"))], [1, true, false]);
+});
+
 test("a setup refusal is its own fault per reason and never blames the machine alone while one automation asks for it", () => {
 	const w = night();
 	for (let i = 0; i < 2; i++) w.stop({}, {}, "job-image-steer-unsupported");

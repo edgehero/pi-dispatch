@@ -213,7 +213,7 @@ export function setupModel(view) {
   const held = raw ? heldModelsView({ inventory: raw }).held : null;
   const inventory = providerInventoryView(raw);
   const has = held === null ? "not known: the keys could not be read" : held.length === 0 ? "none yet" : [...new Set(held.map((m) => m.provider))].join(", ");
-  const links = html`<a class="btn btn--sm" href="${hrefOf("connections")}#p-subscription-auth">${ui.icon("key", { size: "sm" })}Sign in with ChatGPT or Claude</a><a class="btn btn--sm btn--ghost" href="${hrefOf("connections")}#p-provider-keys">Every key</a><a class="btn btn--sm btn--ghost" href="${hrefOf("models-edit")}">Strong and cheap model</a>`;
+  const links = html`<a class="btn btn--sm" href="${hrefOf("connections")}#p-wce-subs">${ui.icon("key", { size: "sm" })}Sign in with ChatGPT or Claude</a><a class="btn btn--sm btn--ghost" href="${hrefOf("connections")}#p-provider-keys">Every key</a><a class="btn btn--sm btn--ghost" href="${hrefOf("models-edit")}">Strong and cheap model</a>`;
   return wfCard({
     title: "Sign in to a model",
     body: html`${props([["Set up now", has], ["Used by default", inventory.defaultProvider ?? "not published"], ["Saved", `write-only${selfOf(view) === null ? "" : ` on ${selfOf(view)}`}: never shown again, never in a chat`]])}${providerKeyEditor(view, inventory)}<div class="tk__acts">${links}</div>${note(`${SETUP_WORDS.noKey} ${SETUP_WORDS.subscription}`)}`,

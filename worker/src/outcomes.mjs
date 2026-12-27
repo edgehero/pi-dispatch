@@ -15,6 +15,7 @@
  */
 import { cronRunOf } from "./bullmq-internals.mjs";
 import { readCapacityRecords } from "./capacity-records.mjs";
+import { recordCreditMicros } from "./cost-fold.mjs";
 import { meteredMicros, notionalMicros } from "./dollar-budget.mjs";
 import { OUTCOME_KINDS, OUTCOME_UNFOLLOWED_PURPOSES, isMerged, outcomePending } from "./outcome-record.mjs";
 import { OUTCOME_MAX_RETENTION_DAYS, makeOutcomeStore, outcomeTtlMs } from "./outcome-store.mjs";
@@ -69,11 +70,16 @@ const modelOf = (record) => (typeof record?.provider === "string" && typeof reco
  *
  * Null too for a run retried or picked up after a stall under one id: its record replaced the attempts before it, and both its
  * meter and its settled dollars are the last attempt's alone, so what the run cost is more than any number on it.
+ *
+ * The credit that comes with a plan (issue #1606) is neither: a run it paid for was billed nothing and called no plan. What it took of
+ * that credit is `credit`, there only where it did, so that nobody takes such a run for one that cost nothing.
  */
 export function outcomeCostOf(record) {
 	const metered = meteredMicros(record?.tokens?.cost);
 	const notional = notionalMicros(record?.tokens ?? null, metered);
 	if (notional === null || record?.stalledRepick === true || (Array.isArray(record?.earlier) && record.earlier.length > 0)) return { billed: null, notional: notional ?? 0 };
+	const credit = recordCreditMicros(record);
+	if (credit !== null) return { billed: 0, notional: 0, ...(credit > 0 ? { credit } : {}) };
 	const settled = record?.dollars?.settledMicros;
 	if (Number.isSafeInteger(settled) && settled >= 0) return { billed: settled, notional };
 	return { billed: metered === null ? null : metered - notional, notional };
@@ -166,10 +172,12 @@ function pullsOf({ outcomes, runs, records, events, fromMs, touchFromMs, nowMs }
 
 		let billed = whole ? 0 : null;
 		let notional = 0;
+		let credit = 0;
 		const add = (record) => {
 			const cost = record === undefined ? { billed: null, notional: 0 } : outcomeCostOf(record);
 			billed = billed === null || cost.billed === null ? null : billed + cost.billed;
 			notional += cost.notional;
+			credit += cost.credit ?? 0;
 		};
 		const touchIds = new Set();
 		let touch = false;
@@ -193,7 +201,7 @@ function pullsOf({ outcomes, runs, records, events, fromMs, touchFromMs, nowMs }
 		pulls.set(key, {
 			key, repo, number, openedAt, delivery, unread, mergedAt, mergedBy: merge?.mergedBy ?? null, firstPass, after,
 			timeToMergeMs: mergedAt !== null && openedAt !== null && mergedAt >= openedAt ? mergedAt - openedAt : null,
-			billedMicros: billed, notionalMicros: notional,
+			billedMicros: billed, notionalMicros: notional, ...(credit > 0 ? { creditMicros: credit } : {}),
 			touched: touch ? true : whole && starts >= touchFromMs ? false : null,
 			runs: list.map((o) => o.runId),
 		});
@@ -232,6 +240,7 @@ function numbersOf(rows, pulls) {
 		mergedBilledMicros: priced.length > 0 ? billed : null,
 		costPerMergedMicros: priced.length > 0 ? Math.round(billed / priced.length) : null,
 		notionalPerMergedMicros: priced.length > 0 ? Math.round(priced.reduce((n, p) => n + p.notionalMicros, 0) / priced.length) : null,
+		...(priced.some((p) => p.creditMicros > 0) ? { creditPerMergedMicros: Math.round(priced.reduce((n, p) => n + (p.creditMicros ?? 0), 0) / priced.length) } : {}),
 		costUnknown: merged.length - priced.length,
 		costInDoubt: priced.filter((p) => p.costInDoubt).length,
 		mergedNoTouch: merged.filter((p) => p.touched === false).length,
@@ -300,7 +309,7 @@ export function computeOutcomes({ outcomes = [], records = [], events = [], nowM
 			// Whether a look is still to come: until then an empty field is not read yet, and after it nobody will read it.
 			pending: outcomePending(o, nowMs),
 			outcome: record?.outcome ?? null, reason: record?.reason ?? null, project: record?.project ?? null, repository: o.repo, trigger: record === null ? null : triggerOf(record), flow: record?.flow ?? null, model: record === null ? null : modelOf(record), forge: o.kind, target: record?.target ?? null,
-			checks: o.checks, checksEditable: o.checksEditable, review: o.review, after: o.after, billedMicros: cost.billed, notionalMicros: cost.notional,
+			checks: o.checks, checksEditable: o.checksEditable, review: o.review, after: o.after, billedMicros: cost.billed, notionalMicros: cost.notional, ...(cost.credit > 0 ? { creditMicros: cost.credit } : {}),
 		};
 	});
 	const rows = inWindow.filter(matches);
@@ -359,6 +368,7 @@ export function outcomes30dOf(numbers, coverage) {
 	return {
 		pullRequests: numbers.pullRequests, merged: numbers.merged, closedUnmerged: numbers.closedUnmerged, open: numbers.open, firstPass: numbers.firstPass,
 		reverted: numbers.reverted, noChange: numbers.noChange, mergedNoTouch: numbers.mergedNoTouch, costPerMergedMicros: numbers.costPerMergedMicros,
+		...(numbers.creditPerMergedMicros > 0 ? { creditPerMergedMicros: numbers.creditPerMergedMicros } : {}),
 		complete: numbers.partial !== true && coverage?.partial !== true,
 	};
 }

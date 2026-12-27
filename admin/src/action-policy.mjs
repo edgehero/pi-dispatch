@@ -67,6 +67,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "dispatcher-pause": rule("person", "A dispatcher is paused by a person, from its page."),
   "dispatcher-resume": rule("person", "A dispatcher's decisions, which spend, are resumed by a person, from its page."),
   // Issue #789: one workflow of a workflow dispatcher, from its page; its steps spend, and a cancel deletes its checkpoint.
+  // Issue #1268 (`CONST-TRIGGER-AUTHOR-GATE` "Dispatcher exception"): what a learning automation starts is a person's to judge, to let
+  // happen and to stop: the model's own word for its starts would be no bar at all.
+  "dispatcher-start-mark": rule("person", "Only a person says whether a start in shadow was right: it decides what may start by itself."),
+  "dispatcher-start-on": rule("person", "Only a person lets a learning automation start one that changes code."),
+  "dispatcher-start-off": rule("person", "A person puts an automation back in shadow, from the learning automation's page."),
+  "dispatcher-starts-stop": rule("person", "A person stops every start of every learning automation."),
+  "dispatcher-starts-resume": rule("person", "Only a person lets learning automations start again."),
+  "dispatcher-proposal-dismiss": rule("person", "A person answers what a learning automation proposes."),
   "workflow-pause": rule("person", "A workflow dispatcher's workflow is paused by a person, from its page."),
   "workflow-resume": rule("person", "A workflow's steps, which spend, are resumed by a person, from its page."),
   "workflow-cancel": rule("person", "A workflow is cancelled by a person, from its page: its checkpoint is deleted and cannot be brought back."),
@@ -183,8 +191,13 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "merge-grant-on": rule("person", "Only a person turns a merge grant's shadow off, so the worker merges; no tool can."),
   // Issue #1315: narrowing alone, so an agent makes it at once, where no project keeps it for a person (merge-grant-mode.mjs refuses there).
   "merge-grant-shadow": rule("unattended", "Back to shadow only makes the worker merge less.", "dispatch_merge_shadow"),
+  "merge-grant-person": rule("person", "What a merge grant leaves to a person is a person's to say; What it learned only proposes it."),
+  "learned-later": rule("person", "Whether a pattern pi saw is put aside is the person's it was shown to."),
+  "project-task-kinds": rule("person", "What a project's tasks were for is counted by a person's own rules, in its Settings."),
   "merge-floor-add": rule("person", "What no grant merges and no job changes by itself is a person's to say, on an automation's Merging tab."),
   "project-merge-shadow": rule("person", "Whether an agent may put a project's merging back in shadow is a person's to say, in its Settings."),
+  "project-model-relay": rule("person", "Whether a project's jobs hold the model key themselves is a person's to say, in its Settings."),
+  "project-custom-views": rule("person", "Whether a page somebody drew is given a project's numbers is a person's to say, in its Settings."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
   // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.
   "trigger-run-set": rule("person", "A trigger's image, skills folder, secrets, waits, limits and grants are set by a person, on its page; no tool can."),
@@ -338,6 +351,17 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-auth-logout": rule("person", "Signing a subscription out stops the jobs that need it; only a person decides it."),
   "host-auth-usage": rule("person", "Reading a subscription's usage on its host is asked by a person, from its page."),
   "host-auth-trial": rule("person", "Authorizing a quota trial lets a paid pickup through; only a person grants it."),
+  // Issue #1605: whose plan pays for work. An agent that could change one could spend another account's limit, or a person's money.
+  "host-auth-add": rule("person", "A login is added to a machine by a person, who signs it in."),
+  "host-auth-edit": rule("person", "What a login is called is a person's to say, so nobody else can make one look like another."),
+  "host-auth-default": rule("person", "The default login decides which plan pays for work that chose none; only a person sets it."),
+  "host-auth-next": rule("person", "Going on with another login at a limit needs a person who read those plans' terms."),
+  "host-auth-credit": rule("person", "It lets work spend the credit that comes with a plan, and only a person knows what else its key could pay."),
+  "host-auth-credit-stop": rule("person", "Whether work may spend a plan's included credit is a person's to say."),
+  "host-auth-credit-count": rule("person", "A count set too low spends past the credit; a person reads it from the provider's own page."),
+  "host-auth-remove": rule("person", "Removing a login stops the work that would use it; only a person does it."),
+  "login-choose": rule("person", "Which login work runs on decides which plan pays; only a person chooses it."),
+  "plan-credit-use": rule("person", "Whether an automation may spend the credit a plan includes is a person's to say, on its page."),
   // Issue #1264: a host's sign-in to an MCP server. Whoever signs in decides whose account the jobs then act in.
   "host-mcp-login": rule("person", "Signing in to an MCP server gives jobs the use of a person's account; only a person does it."),
   "host-mcp-logout": rule("person", "Signing out of an MCP server stops the jobs that need it; only a person decides it."),
@@ -451,6 +475,9 @@ export const SHADOW_FREED_REASON = "The project keeps Back to shadow for a perso
 /** Why a tool and the Assistant are refused a change of the members of a project with egress lists (issue #1416). */
 export const EGRESS_MOVES_REASON = "The project allows or blocks hosts, so a change of its members changes what their jobs may reach; only a person does that, on the project's own page.";
 
+/** And of one that chose logins (issue #1605). */
+export const LOGIN_MOVES_REASON = "The project chose the logins its jobs run on, so a change of its members changes which plan pays for them; only a person does that, on the project's own page.";
+
 /**
  * Whether the projects file changes in one project's council alone, and the worker's own judgement says that it narrows (issue #1242).
  * Both sides as the worker reads them, so that the file being written in its stored spelling is no change.
@@ -496,6 +523,7 @@ export function evaluateAgentAction(name, { before, after, plan = null, payload 
   // runs nobody asks for one by one, a person's alone, as the switch itself is (`project-follow-ups`).
   // Issue #1416: nor one that moves a repository in or out of a project's egress lists, which changes what its jobs reach.
   if ((name === "project-edit" || name === "project-delete") && plan?.egressMoves === true) return { ...base, mode: "person", reason: EGRESS_MOVES_REASON };
+  if ((name === "project-edit" || name === "project-delete") && plan?.loginMoves === true) return { ...base, mode: "person", reason: LOGIN_MOVES_REASON };
   if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.optOutEnds) && plan.optOutEnds.length > 0) return { ...base, mode: "person", reason: OPT_OUT_END_REASON };
   if ((name === "project-edit" || name === "project-delete") && Array.isArray(plan?.shadowFreed) && plan.shadowFreed.length > 0) return { ...base, mode: "person", reason: SHADOW_FREED_REASON };
   // Issue #1126: a dated Fire now or Re-run carries a wait instant, and OQ-029 and CONST-TRIGGER-AUTHOR-GATE say no

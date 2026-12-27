@@ -951,7 +951,7 @@ opens the page it pointed at.
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | Set up pi-dispatch: what is ready and what is not, each with its button, the services, a model, a first automation, a viewer and the GitHub App ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and what the runs of the last 7 days delivered ([Outcomes](#outcomes)). On a phone each run is a block of its own. |
-| `/runs/outcomes` | What the runs of the last 7, 30 or 90 days delivered: pull requests, merges, the first pass, what one merged cost and whether it held, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
+| `/runs/outcomes` | What the runs of the last 7, 30 or 90 days delivered: pull requests, merges, the first pass, what one merged cost and whether it held, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn, `?week=` a week by its Monday (or `now`) and `?of=` whose; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
 | `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run, at one address from start to end: [while it goes on](#the-page-of-a-run-that-still-goes-on), waits for a person or was refused before it started, and [once it ended](#the-page-of-an-ended-run). It updates by itself on one connection, transcript included. Its short link stands with its id in About this attempt ([A run's short link](#a-runs-short-link)). Operators get Cancel, the answer, re-run and terminal actions through previews; viewers see states, steps, times and the files a run kept, with a line saying what is hidden. |
@@ -989,11 +989,12 @@ opens the page it pointed at.
 | `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
 | `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
 | `/automation/dispatchers` | Every dispatcher ([Dispatchers](#dispatchers)): their numbers today against their own limits and the deployment's day, a lane each for today, a card each with Pause (and a paid Resume), how to add one, and where they meet: what each reads and the events several took. |
-| `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do, its proposals a tile naming #1268; for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
+| `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do; one in steps with what it may start, what it started and what it suggests (#1268); for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
 | `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: its last workflows, how its steps run and what a workflow can be; with `wf`, one workflow's steps as the jobs they were, its waits, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, a paid Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
 | `/settings` | [Settings](#settings), General: this browser's times, three switches, every setting with where its value comes from and Change, the whole `.env` file with what each key does, of this machine or another (`?host=`), and this machine's pause windows and scoped limits. `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form beside the list. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
-| `/settings/notifications` | The script each machine runs when a job fails for good, with its last result, and a form that changes it ([Notifications](notifications.md)). A viewer reads which machines have one. |
+| `/settings/notifications` | The script each machine runs when a job fails for good and the one it runs when something waits for you, with their last results, and a form that changes either ([Notifications](notifications.md)). A viewer reads which machines have one. |
 | `/settings/integrations` | The outside tools this release knows, each added in one Confirm (`?add=<tool>` opens one), and what is added already ([MCP servers](mcp.md)). |
+| `/settings/credentials` | [What jobs hold](#what-jobs-hold): the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day. |
 | `/settings/secrets` | Secret profiles and bundles by name, never a value, with a try of each bundle on a machine ([Secrets](#secrets)). |
 | `/settings/connections` | The forges and their receivers with a form that connects one, provider keys, model servers and what jobs reach, MCP servers of your own, the subscriptions, packages, a machine's folders and global files, and the import from its own pi ([Connections](#connections)). |
 | `/projects` | Every project as a card, as the WorkProjects card draws it (#1363): its goal with the day and the slack, its open tasks by lane, what it merged in 30 days and what each cost, its health, its council, how its roadmap is kept, how much of it needs a person, and this week's money against its share; then what spans projects, and New project ([The Projects list](#the-projects-list)). |
@@ -1125,11 +1126,14 @@ this time is drawn as it was last seen, and says so.
 
 Every field stands beside its value of now with a Preview of its own. The machine's worker plans the change, Confirm does it, and
 Undo writes the old value back. Change what you want, then restart once, under Services: most settings hold only from the
-worker's next start, and the page names the ones it does not run yet.
+worker's next start, and the page names the ones it does not run yet. Each worker says itself what it runs with. One of an earlier
+release does not say when an idle shell closes, how long it keeps run records, whether its jobs go through the proxy or whether its
+extensions load: the page says "not known" until that machine is upgraded.
 
 - **Identity**: its name, with a link to [rename or retire it](#retire-or-rename-a-machine), one line of
   description that only people read, and its [labels](multi-host.md). Emptying the description or the labels takes them away.
-- **Room**, **Venues** with **Check for real**, **What it keeps**, and **Open its sandboxes from here** (its [terminal
+- **Room**, **Venues** with **Check for real**, **What it keeps** (its folders are known on the console's own machine alone: no
+  machine publishes a path), and **Open its sandboxes from here** (its [terminal
   target](#opening-a-sandbox)).
 - **What it does by itself to its disk**: the two marks, and when each clean-up runs ([sizing](sizing.md)).
 - **Requests to its worker**: the newest, each with who asked and how it ended. "No answer" is one its worker never took.
@@ -1138,7 +1142,8 @@ worker's next start, and the page names the ones it does not run yet.
   deadline or at once, and an upgrade to a release you type.
 - **Network proxy**: whether jobs go through it, **Start**, **Reload the rules**, and **Take the new rules**, which restarts it and cuts
   the tunnels of the jobs that run.
-- **Image and keys**: **Pull** the job image, and whether the machine's own extensions load.
+- **Image and keys**: **Pull** the job image, its [model relay](model-relay.md) (whether it answers, which provider's
+  key goes to it and why another's stays in the job, and off, count or enforce), and whether the machine's own extensions load.
 - **Images it may remove**: **Ask for its images** has the worker list them. Tick the ones pi-dispatch may remove when nothing uses
   them, and untick one to keep it. The images pi-dispatch pulled itself are ticked already.
 - **Valkey's address**: only in a console that runs on Valkey's own machine and was started with `--host-setup`; elsewhere the page
@@ -1161,6 +1166,8 @@ For an operator, from a machine's Settings, and from the page of a machine that 
   Valkey, while an upgrade of the fleet is open, and while a rename or a retirement runs there.
 - **When its workspaces go** names each finished run whose workspace is still kept there with its time, and when the last one goes. No button removes one; how to have them go
   sooner is [here](multi-host.md#rename-or-retire-a-machine).
+- **Its logins** names each subscription login that lives there, what uses it, and what is left and set aside of its included credit. Neither a
+  rename nor a retirement takes a login along ([what happens to it](multi-host.md#a-machine-that-keeps-a-login)).
 - **How it is now** says whether it is live, late, gone, retired or goes by another name now. While it is renamed or retired it has no beat for a moment, and the page says so. A
   machine without a beat for 90 seconds is retired by the console itself, without its worker.
 
@@ -1385,8 +1392,10 @@ card). Its heading greets you by the console's clock, which is UTC on every page
 - **pi is working on**: each running job, the oldest first, with its project and reference, for an operator the tool
   it runs now, its step, how long it has run, its limit (what its run reserved) and that its spend is shown when the
   run ends. A list of running jobs that was not read whole says so. **On the board** opens [Tasks](#tasks).
-- **pi suggests**: the question your runs asked most this week, where pi [drafted a fix](zero-touch.md#let-pi-draft-the-fix) or can. **Read the draft** or
-  **Draft a fix** opens it on Zero touch. The rest waits for #1268, and a tile says so. An operator's alone.
+- **pi suggests**: the question your runs asked most this week, where pi [drafted a fix](zero-touch.md#let-pi-draft-the-fix) or can: **Read the draft**
+  or **Draft a fix** opens it on Zero touch. Then up to three schedules that your [learning automations](dispatchers.md#what-its-steps-may-start)
+  suggest, each with its reason in pi's words: **Look at it** opens New automation, filled in, and **Not now** takes it away. Where neither
+  has one, it says so. An operator's alone.
 - **Pinned**: the pins ([Pinned](#pinned)).
 - **What pi did**: today's runs (UTC), newest first, as sentences of how each ended, and among them what your always-on
   automations did: started, stopped (why, for an operator) and asked a question; under them **Always on**, one chip
@@ -2953,8 +2962,8 @@ change, each with its audit row:
   package it stages (a danger confirm where it stages any, since their code loads in every job), and refuses a host with
   no overlay folder, no pi setup, or a key written into its models.json. The card says an import was asked until what
   it staged shows.
-- **Sign in**, **Sign out**, **Read usage** and **Authorize one quota trial** for a subscription connection, on
-  Connections' Subscription authentication card (Read usage and the trial on Change models, under Plans, too), done
+- **Sign in**, **Sign out**, **Read usage** and **Authorize one quota trial** for a login of a subscription, on its
+  card under Connections' Subscriptions (Read usage and the trial on Change models, under Plans, too), done
   by the worker of the host that owns the connection, where its credentials are kept
   ([signing in from the browser](subscription-auth.md#signing-in-from-the-browser)). Sign in starts that host's own
   `auth login` for at most five minutes, one at a time on a host; the connection's box then shows the provider's page as
@@ -3214,13 +3223,15 @@ meanwhile turns into it by itself:
 - **Workspace**, an operator's: open what the run left in a terminal, before you merge ([the sandbox
   commands](#opening-a-sandbox)). **Recovery** says whether the run was lost and continued ([durable
   runs](durable-runs.md)), and **Merge gate** what the gate decided ([merge grants](merge-grant.md)).
-- **What the agent could read**, an operator's: where the model key came from, the variables of a secret bundle by name,
-  each its value or, on OpenShell, a placeholder where the record tells, the name the automation's own secret took from the bundle, and
+- **What the agent could read**, an operator's: where the model key came from and, for each provider, whether the job held the key
+  itself or a token for the [model relay](model-relay.md), with what the relay counted beside pi's own count; the variables of a secret bundle by name,
+  each its value or, on OpenShell, a placeholder where the record tells, the name the automation's own secret took from the bundle; the automation's own secrets and
+  what the machine gives every job, by name; whose forge token it was and how that ended; and
   folded under **Its sandbox** the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private
-  endpoints, and why the bundle, the live transcript or steering was skipped. What its forge token could reach is not recorded yet (#1311). A run on a folder gets
-  one only where its automation asks for it (`run.github`), and the page says that instead of claiming one.
-  The MCP servers its record holds are named; whether the job held an access token for one of them
-  ([Sign-in to a server](mcp.md#sign-in-to-a-server)) is not recorded, and the page says so.
+  endpoints, and why the bundle, the live transcript or steering was skipped. A run on a folder gets a forge token
+  only where its automation asks for it (`run.github`), and the page says that instead of claiming one.
+  The MCP servers its record holds are named, with those the job held an access token for
+  ([Sign-in to a server](mcp.md#sign-in-to-a-server)). A record an earlier release wrote says what it does not tell.
   A run refused before its container started could read nothing: it says so, and offers no workspace, shell or chat.
 - **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
 - **Run again** and **Fork**, an operator's: start new work from this run ([Re-running a run](#re-running-a-run),
@@ -3612,8 +3623,8 @@ Viewers open it as operators do, as they open the files today; an agent token is
 **Its buttons.** Such a page can post a message to the console, which takes two closed shapes from the page's own frame
 and nothing else ([artifacts](artifacts.md#on-the-console)): go to a run, a resident, a trigger, a host or a console
 page, or open an action's own preview above the page, any action's but a setup one's. That preview names the page that
-asked as its first line, Confirm is ready a second after it opens and once the pointer is off the bar, one ask is open
-at a time, and the audit row of what
+asked as its first line, Confirm is ready a second after it opens and takes a press once the pointer moved, the page is put away while the preview is open,
+one ask is open at a time, and the audit row of what
 you confirm says which page asked (`asked`, [The audit log](#the-audit-log)). A viewer, or an operator on a read-only
 console, sees what the page asked for and that nothing was sent. A message of any other shape is dropped and counted in
 the strip.
@@ -3942,6 +3953,9 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A trigger's page | Change, Put in shadow, Turn off, Turn on | Its [follow-ups](#an-automations-follow-ups) (`trigger-follow-up`, audited as `trigger-edit`). A person's action, which no tool reaches. |
 | A project's Roadmap | Set the goal, Change the goal, Clear the goal, Undo | The project's [goal and its day](roadmaps.md#a-goal-and-its-day) in `projects.json` (`project-goal`, audited as `project-edit`): a name and a date, with a preview that says which projects share the goal and where their dates differ, and a Confirm. A person's action, which no tool reaches. |
 | A project's Settings | Preview the change, Remove this target | A [health target](watch.md#health-targets), its source and the rule that keeps its issue (`health-set`), as forms: the file's lines first, then your Confirm. A person's action, which no tool reaches. |
+| A project's Settings | Add a rule, Take out, Undo | One rule of [what its tasks were for](outcomes.md#what-a-week-came-to) (`project-task-kinds`, audited as `project-edit`), with a preview. A person's action, which no tool reaches. |
+| Outcomes, What it learned | Preview the change | One folder more that a person merges, for one automation's [merge grant](merge-grant.md#low-normal-and-person) (`merge-grant-person`): the file's lines first, then your Confirm. The console never takes one off. A person's action, which no tool reaches. |
+| Outcomes, What it learned | Not now, Undo | Hides one pattern for 30 days (`learned-later`). It applies at once. A person's action, which no tool reaches. |
 | A project's Settings | Follow-ups, a switch | Turns them off or on for every repository of the project (`project-follow-ups`, audited as `project-edit`). A person's action, which no tool reaches. Taking a repository out of a project that turned them off, or deleting such a project, turns them on again there too: that preview names the automations and what each may cost, and only a person makes it. |
 | A project's Roadmap | Move, Undo | Drag an item to another lane or a place in its own (several, picked with Cmd or Ctrl, together), or a timeline's row by its label within its lane, or use an item's Move menu (To the top, Up, Down, To the bottom, each other lane): it applies at once, the board is drawn again in place, and Undo puts each item back where it was ([roadmaps](roadmaps.md#the-roadmap-tab)). A move past the Now limit previews first. Pin, Unpin, Apply, Keep as is and the goals preview as every action does; a change of the settings that only narrows what the flow may do (a lower mode or limit, a box unticked) applies at once with its Undo, and one that widens it previews and waits for a Confirm. Letting the flow [move items into or out of Now, or drop them](roadmaps.md#what-the-flow-may-do-in-now), is such a widening, off until a person switches it on. |
 | Projects, Lists | Add, Change, Delete a list; Move, Pin, Unpin its items | A [central list](roadmaps.md#central-lists): `list-add`, `list-edit` and `list-delete` declare, change and delete one (an id, a name, 1 to 10 projects `projects.json` names, goals, a Now limit, and whether its projects' jobs and residents may move and pin its items), a person's alone, the delete destructive and its Undo declaring it again without its lanes; `list-move`, `list-pin` and `list-unpin` move its items (several, to a place, with an Undo that puts each back), pin and unpin them, judged against its projects' open items and its Now limit, an operator's agent's too. On the Lists tab a move is a project board's: drag an item, or use its Move menu behind the item's round button (the way on a phone) or Not on the list's Add to a lane, and it applies at once with an Undo on the line above the lanes; a move past the list's Now limit shows its preview first. Add, Change, Delete, Pin and Unpin preview and confirm. |
@@ -4325,7 +4339,9 @@ confirm refuses, with nothing changed, a cooldown that ended or was cleared sinc
 set again; then it deletes the cooldown, only while it is the one the preview read, and moves every job held by it to
 be picked up now, each of which asks for its model again (a job another model still holds waits again as it did). Each
 such job also asks again within a minute by itself. The next failure of that model sets a new cooldown as usual. The
-audit log's line has the kind `cooldown-clear` and names the model. It is a person's (agent policy `person`); an agent
+audit log's line has the kind `cooldown-clear` and names the model. A cooldown belongs to who paid for the refused call:
+a [login](subscription-auth.md#which-work-uses-which-login) or an API key. Where a login has one, the card and the
+preview name it by its id, and Clear ends all of that model's cooldowns together. It is a person's (agent policy `person`); an agent
 names Models' Cooling down card.
 
 ### Steering a running job
@@ -4576,7 +4592,7 @@ resident's Messages, resident's History, skills, views and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page,
 its Messages, its History, a project's council, the Add a machine page and the Upgrade page about every 2 seconds, a project's Skills about every 3 seconds, and
-Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you, a fault's page and the Retire page about every 5 seconds (sooner after a read that did not answer, a part left unread, a new
+Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you, a fault's page and the Retire page about every 5 seconds (a project's page that draws a custom view at every check; sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
@@ -4811,7 +4827,8 @@ do](questions.md#a-to-do) the run asked, which is answered for as long as the To
 the history. A `question` whose answer came back because its run did not start carries `returned`, when and the reason's
 word, for every role. Once a person reported a To do, the `question` of the run that asked carries `answer` (`{outcome, at}`),
 `outcome` `done` or `cannot`, for every role too. `outcome`, beside `run`, is [what became of the run's work](outcomes.md)
-on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. This is what
+on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. `run.logins` is the
+[subscription logins](subscription-auth.md#which-work-uses-which-login) it ran on, `[{ provider, id, why }]`, by their ids for every role, and is left out of a run on none. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be
@@ -4850,6 +4867,12 @@ could not be put together are a `503`; Zero touch and Outcomes say it in `state`
 Zero touch's `waiting` or Outcomes' `off` with no totals), as their pages do. An automation is its row and its kind, never the name you gave it; a folder is its last
 part. Zero touch's question groups are in an operator's body alone, by id and without their names.
 
+Spend says apart what a plan carried and what [the credit it includes](subscription-auth.md#the-credit-that-comes-with-a-plan) paid: `byLogin` (runs, and
+what they would have cost at list price) and `byCredit` (runs, and `creditMicros`), a row for each login by its id and its `machine`, null
+where the runs were not read. Neither is in `paid`. `credits` is how each credit stands now: `rows` with `amountMicros`, `spentMicros`,
+`setAsideMicros`, `leftMicros` (null while the count is not known), `renewsAtMs` and `closed`, and `unsaid`, the logins whose machine did not
+say; it is null where no machine's word was read.
+
 Outcomes has `totals` and the same numbers `byProject`, `byAutomation`, `bySkill`, `byModel` and `byForge`, in one body for every
 role. A count is `n`, null where a zero is not known, with `atLeast` true where a run may be missing; `of` is how many a share,
 a time or a mean cost is over, and `notKnown` how many merged ones it leaves out. `costPerMerged.inPart` says that a mean may miss a
@@ -4886,6 +4909,7 @@ through the same code, so the two never disagree about what is waiting.
 | `PI_CONSOLE_LAN_PORT` | 80 on macOS when free, else the console's port | The port of that listener, 1 to 65535. |
 | `PI_ARTIFACTS_RENDER_HTML` | off | `1` draws a kept HTML page as a page, in the frame of [A kept file inside the console](#a-kept-file-inside-the-console), rather than as its text. |
 | `PI_ARTIFACTS_SCRIPTS` | off | `1` runs such a page's own inline scripts there, sealed; it needs `PI_ARTIFACTS_RENDER_HTML=1`, and `serve` refuses it alone. |
+| `PI_CUSTOM_VIEWS` | on | `0` draws no [custom view](project-views.md#a-page-of-your-own) here. One is drawn only where the two settings above are on and the project did not turn custom views off. |
 | `PI_CONSOLE_IDLE_MINUTES` | 60 | Idle limit of a session, 5 to 1440. |
 | `PI_CONSOLE_MAX_HOURS` | 12 | Absolute limit of a session, 1 to 168. |
 | `PI_CONSOLE_MAX_STREAMS` | 4 | Live pages one token may hold open across its sign-ins, 1 to 32. The whole console holds at most 32, 8 of them kept for operators. |
@@ -5031,15 +5055,14 @@ live: Reload reads them again.
 
 **Every dispatcher**, with none chosen: their numbers (how many, by mode; what each does now: at work, waits, waits for a person,
 reads its rules, paused; decisions and steps today; what they all spent today against the deployment's own day cap where it
-sets one; proposals, which wait for #1268; a floor, "at least", where a workflow dispatcher's last 50 workflows all changed
+sets one; how many automations they suggest; a floor, "at least", where a workflow dispatcher's last 50 workflows all changed
 today), then **Today**, a lane each from the first thing of the day to the hours after
 now in UTC (a decision that would have started something, one that started nothing, a step at work, a wait or the pause now),
 **Each one** (for an operator its purpose; what it reads, its model, its day or its workflows, its newest line, Open, and for an operator Pause
 or Resume) with **Add one**, which opens [New automation](#new-automation) with Learning chosen (an operator's, on a console
 that takes changes; a viewer and a read-only console draw none), and **Where they meet**: which watch rule each reads, the events two or more of them took today (each names the
 watch store's id of its event, so the event's own finding is linked; an event written down as paused or capped made no call
-and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known), and the
-proposals they would both make, a tile naming #1268. An event that only woke a workflow is not counted: a workflow keeps what
+and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known). An event that only woke a workflow is not counted: a workflow keeps what
 woke it until its next step.
 
 **One in shadow** (`?id=`): **Its journal**, newest first, each event with its rule and matches, what was asked and the
@@ -5047,15 +5070,19 @@ answer, what it would have done in the file's words, the proof (*answered* with 
 its hold kept) and the cost, and a link to each other dispatcher; **How it decides** (its model, a fresh container a decision
 at most its cap, the fields it sees and never a sample, the one question it asks and each option's threshold); **Its day**
 (decisions and dollars against its own limits, the events over its limit and those while it was paused, none of them
-called); and its card: four numbers, the shadow banner, what it reads and may start, and **What it would change**, a tile
-naming #1268 in the place pi suggests will take once a dispatcher may propose (#1462).
+called); and its card: four numbers, the shadow banner, what it reads and what it may start.
 
 **One in steps** (`?id=` of a workflow dispatcher, and `&wf=` for one workflow): its last 50 workflows, each with its phase,
 steps, next wake, spend and when it last changed; the chosen one's steps, each the fresh job it was with its run linked (a
 step a worker of an earlier release wrote names none), each wake between them, the wait now and the step to come, and for an
 operator what waits for its next step; how it runs; its totals against its limits (steps, age, spend, wakes this hour,
-checkpoint); its checkpoint, by the step that wrote it and its size, never its words; what a workflow can be, its eight
-states; and **What it would change**, the tile naming #1268. A paused workflow says that the events it waits for start
+checkpoint); its checkpoint, by the step that wrote it and its size, never its words; and what a workflow can be, its eight
+states. **What it may start** lists what a person let it start: whether each starts or is in shadow, how many of its last ones were
+right, and what it works on, with **Let it start** (a paid preview) once it was right often enough, **Put back in shadow**, and **Stop
+every start** for all of them. **What it started** has the newest 50, what became of each, and why one did not start; a person marks
+each one in shadow **Right** or **Wrong**, at once. **pi suggests** has the schedules it proposed, as Home shows them. Viewers see the
+list, the counts and what became of each, with no name and none of pi's words ([what its steps may
+start](dispatchers.md#what-its-steps-may-start)). A paused workflow says that the events it waits for start
 nothing until a person resumes or cancels it. A workflow that stopped for a person is a **Needs you** item (*Workflow
 stopped*, a decision): the one record Home, the Tasks board's Needs you lane, Needs you and its own page draw where Waiting
 would stand, with why in the reason catalog's words (one a later worker wrote is said as a reason this console does not
@@ -5086,8 +5113,8 @@ Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: i
 
 ## Settings
 
-Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access, Updates, Audit
-log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
+Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access,
+What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
 opens the part that took its place.
 
 Every setting is a control. A change opens beside the list it belongs to, says what is there now, which machine it is for and what it
@@ -5106,6 +5133,23 @@ is possible. A viewer reads the values, never a path, and gets no form. A read-o
 - **Not set, and where settings live** names what has no value and which file each kind of setting is in.
 
 Triggers have their own section, [Automations](#the-automations-list), and projects theirs.
+
+### What jobs hold
+
+`/settings/credentials` says what a job has in hand while it runs, and when that stops (issue #1311). Every reader sees it; it names no secret,
+only how many there are. It changes nothing: each part is changed where it belongs.
+
+- **Model keys stay on the machines**, or **are in the jobs** where no machine uses the relay. Where every machine runs OpenShell alone it says that jobs hold a placeholder. Each machine's [model relay](model-relay.md): whether it answers and in which release, whether it only
+  counts or keeps each job to its cap too, and how many jobs use it now. Above it is what a job on a subscription holds, and which providers keep their
+  key in the job.
+- **Forge tokens** of the newest runs: whose it was, and whether it was revoked with the job, was over already, could not be revoked, or goes
+  on because it is a token of the machine's own.
+- **What each automation's jobs hold** if one started now: for its model, for its forge and how many secrets. Where machines differ it says so by
+  name. The automation's own page says the same, with what its last run held. A run's page names each secret, to an operator.
+- **Ended in the last 24 hours**: tokens revoked, tokens that could not be, tokens that go on, and the calls that went through the relay, with
+  the runs in which some came from a program other than pi.
+
+A machine whose worker is of an earlier release does not publish this, and the page says that for it.
 
 ## What an automation's page reads
 
@@ -5194,7 +5238,9 @@ The Overview, in order:
 - **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.
 - **Delivered, 30 days**: what its runs merged, the first pass, no touch, what was taken back, the runs that changed nothing
   and what they were paid, with a link to the runs behind them on [Outcomes](#outcomes). An automation on a folder opens no
-  pull request, so it says that and shows its spend. **When it holds a task** waits for #1311 and #1320, a tile that names them.
+  pull request, so it says that and shows its spend.
+- **What its jobs hold** if one started now: the model key or a token for the [model relay](model-relay.md), whose
+  forge token and how many secrets, by machine where they differ, and what its last run held. What its agent guarantees waits for #1320.
 
 #### What applies
 
@@ -5386,7 +5432,11 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns`, `memory`, `cpus` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. Then the memory and CPUs each of its jobs gets, empty for its project's; a size that takes more room is said on a line of its own. |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
-Five parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
+Six parts keep forms of their own, after the one form, each with its own preview: **Its login and included credit** (the
+[login](subscription-auth.md#which-work-uses-which-login) its jobs run on for each provider, and whether they go on with
+[the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) when it is full, which needs dollars a run, with each
+credit named that they use whatever the switch says; a person's
+alone, and there only with a second login of a provider or a credit; the preview names its jobs in line and the machine they go to), **Its chain** (issue #1310: Plan, Build, Checks,
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
@@ -6000,14 +6050,27 @@ these extra file/lease reads.
   Phone rows stack their labels. These facts are read on page load; reload to see a later beat.
   Provider rows name the first candidate set in the `.env`, or say none is set there, with the configured
   source at the row's end. Actual per-host credentials remain unpublished.
-- **Subscription authentication:** selected adapter and exact version, owner host, compatibility, credential health, expiry and refresh time. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
+- **Subscriptions:** a card for every [login](subscription-auth.md#several-logins-of-one-provider) of a Claude, ChatGPT or Google plan: its name, plan, id and
+  machine, whether it is the default, its state, its own limits (one that holds for some models apart), the credit its plan includes and the work that uses it.
+  Then when its sign-in ends, from what share its machine keeps a reserve, and whether a full plan may go on as paid extra usage, and up to what a job. An
+  operator adds a login here, makes one the default, edits its name and plan, signs it in or out, reads its usage where its provider reports it, authorizes
+  one trial of a full plan whose reset nobody knows, and removes it. **Change** beside the reserve opens that machine's setting. Paid extra usage is set in
+  the machine's [connections file](subscription-auth.md). A machine that takes no request from the console has the fold below open, with the commands. A viewer reads a login's id in place of its name and plan. An agent token reads the state
+  of each login alone.
+- **Which work uses which login:** everything, then the projects, automations and always-on automations that chose one, each linked to its page. A choice
+  that names a login no machine has says so. There only with a second login of a provider, or a choice.
+- **Go on with the next login:** [the ordered list](subscription-auth.md#going-on-with-the-next-login) of each machine and provider, off from the start.
+- **One amount for each login:** [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan), what is left of it by our count, when it renews,
+  whether its key is stored and who may use it. **Set the count**, **Change**, the key and **Stop using it** stand under each. Beside it: what pi-dispatch can't see.
+- **Sign-in and its details,** a fold on each login's card: selected adapter and exact version, owner machine, compatibility, credential health, token expiry, refresh time and what the provider says of extra usage. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
   A [Google AI Ultra](subscription-auth.md#the-weekly-sign-in) card shows pi's client or your own, acceptance of Google's
   Unpaid Services terms, Google's notice and the expected end of the weekly sign-in, separate from the short-lived token.
+  **How each provider signs in**, under the cards, folds the three guides.
   A writable operator can [sign in from the browser](subscription-auth.md#signing-in-from-the-browser) or copy
   `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only where the adapter reads usage, never for ChatGPT or
   Google AI Ultra) or an offered `trial` command to the owning host's terminal. Viewers, agents and read-only operators
   see safe subscription facts only. Other deployment metadata is not published in the agent Connections view.
-- **Notifications**, on a page of their own (`/settings/notifications`)**:** fixed forge comments, triggers with status comments and the failure hook's last folder.
+- **Notifications**, on a page of their own (`/settings/notifications`)**:** fixed forge comments, triggers with status comments, and each machine's two scripts: on a failure, and when it needs a person.
   Each host's last hook run shows its time, linked run, outcome/reason and hook detail/code, followed by counts over up to 20 retained entries. Nonzero exits, timeout and unresolvable are tinted; no entry says "no hook run published", and unreadable history stays unknown. The list expires seven days after its last append; a zero exit does not prove delivery. Timing, arguments and exclusions
   are in the linked [hook reference](notifications.md).
 - **MCP servers:** transport, location, exposure, on/off and referenced variable names, with refused names and
@@ -6021,7 +6084,7 @@ these extra file/lease reads.
 With Valkey not answering, the page still shows what the deployment's files hold: the forges and the triggers that arm
 them, private endpoint grants, which triggers keep a status comment, the MCP servers and the staged packages. A banner
 says the host registry and doctor's records could not be read. The egress card says the hosts' doctor results could not
-be read, and Subscription authentication says "Subscription status not known" (it says "not published" only where the
+be read, and Subscriptions says "Subscription status not known" (it says "not published" only where the
 status was read and holds none). Models says the same of its subscription quota. The provider key card says a source of
 provider references "does not load" where a file that names them was read and is refused, and "could not be read" where
 nobody could read it.
@@ -6122,7 +6185,8 @@ and none of them shows a zero, an empty list or good health for something that w
   merged change cost and how many were reverted.
   These are the numbers of [Outcomes](#outcomes) for the same project and days, which **Outcomes** in its corner opens. A count
   that may miss a run says "at least", and one nobody can tell is "not known". Where the records begin inside the 30 days, a line says
-  from when. One line says that what last week was for is not built yet (#1572).
+  from when. One line says what the tasks of last week were for
+  and what each product task cost, and opens [the week](outcomes.md#what-a-week-came-to).
 - **Views**: what the project may open with. **Open with it** chooses, and each proposal can be looked at with the project's
   real rows and then adopted or dismissed. An adopted view is a tab of its own ([a project's own views](project-views.md)).
 - **What waits for a person**, in Needs you's order and words, with the way to answer. A request that the council looks at first is counted apart.
@@ -6173,7 +6237,8 @@ The main column:
   source and one for a new source. Each is previewed (`health-set`), as its removal is: taking away the last target that opens an issue an
   automation can repair (`healthRepair`) names that automation as left with nothing to repair, and so does changing or deleting that rule
   on its own page. A viewer reads the table.
-- **What tasks were for** waits for #1572.
+- **What tasks were for**: the rules that say which label or automation means product, upkeep or the pipeline itself. **Add a rule**
+  and **Take out** change one at a time, each with a preview and an Undo. [The week](outcomes.md#what-a-week-came-to) counts by them, from its next one on.
 - **Job size**, [below](#a-projects-job-size).
 - **What its runs load**, [below](#what-a-projects-runs-load).
 - **Runs and triggers here**: the last 24 hours' runs by outcome, the jobs in line, the worst run by name, and the triggers that
@@ -6181,13 +6246,14 @@ The main column:
 
 The side column:
 
-- **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: its
-  [follow-ups](follow-ups.md) (issue #1309) and its [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314). Turning a switch off applies at once, with an
-  Undo. Turning it back on previews first; for follow-ups that says which triggers send them on the project's forges, and what each may cost. They are kept in
-  projects.json (`followUps: false`, `optOut: ["fix-drafts"]`), and a fleet whose hosts keep their own copies needs them on each. **Merging back to shadow** works
-  the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant and other agents may put a merge grant of this project back in shadow.
-  Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. Two more wait for
-  their issues (#1311 and #1329) and have no switch. A viewer reads the state.
+- **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: today its
+  [follow-ups](follow-ups.md) (issue #1309) and its [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314). Turning either off applies at
+  once, with an Undo. Turning it back on previews first; for follow-ups that says which triggers send them on the project's forges, and what each may
+  cost. They are kept in projects.json (`followUps: false`, `optOut: ["fix-drafts"]`), and a fleet whose hosts keep their own copies needs them on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
+  and other agents may put a merge grant of this project back in shadow. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. **Custom views** too (issue #1329, `optOut: ["custom-views"]`): it says whether a [page somebody drew](project-views.md#a-page-of-your-own)
+  may show as a view here, with this project's numbers. **The model relay** (issue #1311,
+  `optOut: ["model-relay"]`) says whether the project's jobs hold a token of their own or the model key itself; turning it off puts the
+  key in its jobs, so both ways need a Confirm. A viewer reads their state.
 - **Settled for the whole project**, [below](#what-is-settled-for-a-project).
 - **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
   refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
@@ -6195,6 +6261,11 @@ The side column:
 - **Members**: each repository or folder with its runs this week and its last run. **Edit** opens the members and the name people read.
 - **Share of the budget**: weight, floor, share, the split in force with who applied it and until when, and what it refused this week.
 - **Limits**, **Secrets** (names only) and **Delete**, which names everything that refuses it before any press.
+- **Choose a login**: the [login](subscription-auth.md#which-work-uses-which-login) its work runs on for each subscription provider, or
+  Same as everyone, with the default beside it, the machine the login is kept on and what is left of its included credit. An automation
+  with a login of its own keeps it, and is named. The preview names the automations that change, the jobs in line, the machine they go to
+  and who pays; Undo puts the last choice back. A viewer reads the choice by the login's id, and an agent token none. There only with a
+  second login of a provider, or a choice. Who may use a credit is set on Connections and on an automation.
 
 A link to a panel of the page before this one (`#p-proj-members`, `#p-proj-sizing` and the rest) lands on the panel that took its
 part. An agent's token reads counts, ids and closed words of the page, never the name of a host a job was refused.
@@ -6337,6 +6408,9 @@ while open.
 - **The view**: a board, a table, a timeline (it opens with today in sight), a matrix or counts of what pi-dispatch records: tasks, runs, the roadmap, spend, what
   became of the work, or an always-on automation's own page. An operator reads its title and its rows' titles; everyone else reads
   its id and the same rows by reference.
+- **A custom view** (#1329): a [page somebody drew](project-views.md#a-page-of-your-own), in a sealed frame under one line that says who
+  drew it and from when its numbers are. Where a switch keeps it from being drawn, the page says which one and how to turn it on. An
+  operator sees how often it was opened.
 - **Shape**: what it is made of, with **Change**, **Open the project with it** and **Delete**. The work board is built in, and a view
   of the repository is a file, so neither has Change or Delete, and the page says why.
 - **New view**, and Change: choose what it shows and its shape, then its fields. The form has the fields of that source and no
@@ -6414,7 +6488,11 @@ It draws what pi-dispatch [wrote down about each run](outcomes.md), and changes 
   chip that takes it off again. Runs whose own record is gone are "not recorded", a row with no link.
 - **The runs behind them**, 25 a page: the task, the run and how it ended, its pull request and how that ended, the checks at
   its head, the review, what followed the merge, and what it was paid.
-- **The week** and **What it learned**: tiles that name #1572 and #1327.
+- **The week**: one project's product tasks, what each one cost in paid dollars and in plan use, the last four weeks as bars, and at most two things to
+  change ([what a week came to](outcomes.md#what-a-week-came-to)). **Earlier**, **Last week** and **This week** choose the week. Where the
+  page is not narrowed to a project, a chip chooses whose week it is.
+- **What it learned**: a folder in which pull requests of one automation went wrong twice or more, and the change that leaves it to a person
+  ([what it learned](outcomes.md#what-it-learned)). An operator's: a viewer reads that it is there, without a name.
 
 Records that could not be read, following that has not started, following that is switched off, and nothing in these days are
 four sentences of their own, with no number under them. Where a machine's setting is off, an operator on a writable console
@@ -6562,7 +6640,8 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 | pi's advice | The change the numbers speak for, and the bar an advice must pass. Nothing changes unless a person makes the change. |
 | Who does what | Every role with its model, its fallbacks in order and the automations on it. |
 | Cooling down | Each model a provider refused and until when, with **Clear cooldown**, and each job that waits for a model: every model it tried, what holds each and when the first is free. |
-| Plans and the key | What each plan's windows have used, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
+| Each on its own login | Where automations with the same pool run on [different logins](subscription-auth.md#which-work-uses-which-login): which model can run on which login, which is left out and until when, and which goes on with its plan's included credit. |
+| Plans and the key | What each login's plan has used, what is left of the credit it includes, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
 | Models in use | Every model a role, a pool or an automation names: its provider, its price, its dollar windows and its state. |
 
 What could not be read is said as not known. It is never drawn as nothing or as zero.

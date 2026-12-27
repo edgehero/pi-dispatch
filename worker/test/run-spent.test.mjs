@@ -54,6 +54,22 @@ test("the newest amount stands under the run's id with the run's cap, and amount
 	assert.deepEqual(await readRunSpent({ get: () => new Promise(() => {}) }, "x", { timeoutMs: 5 }), { unreadable: true });
 });
 
+test("issue #1606: what the credit of a plan pays says so in every amount, also after a sleep, and an amount of a run it does not pay says nothing", async () => {
+	const redis = store();
+	const first = openRunSpent({ redis, runId: "r", capMicros: 5_000_000, credit: true, now: () => T0 });
+	first.said({ billedMicros: 700_000, planMicros: 0, atLeast: false, planAtLeast: false });
+	await first.idle();
+	assert.deepEqual(await readRunSpent(redis, "r"), { at: T0, billedMicros: 700_000, planMicros: 0, atLeast: false, planAtLeast: false, capMicros: 5_000_000, credit: true });
+	const woken = openRunSpent({ redis, runId: "r", goesOn: true, credit: true, now: () => T0 + 1 });
+	await woken.idle();
+	assert.equal((await readRunSpent(redis, "r")).credit, true);
+	const retried = openRunSpent({ redis, runId: "r", now: () => T0 + 2 });
+	retried.said({ billedMicros: 1, planMicros: 0, atLeast: false, planAtLeast: false });
+	await retried.idle();
+	assert.equal(Object.hasOwn(await readRunSpent(redis, "r"), "credit"), false);
+	assert.equal(Object.hasOwn(parseRunSpent(JSON.stringify({ v: 1, at: T0, billedMicros: 1, planMicros: 0, atLeast: false, planAtLeast: false, capMicros: null, credit: "yes" })), "credit"), false);
+});
+
 test("a run that goes on in a new container adds to what came before and keeps the cap it began with; a new attempt starts at nothing", async () => {
 	const redis = store();
 	const first = openRunSpent({ redis, runId: "r", capMicros: 5_000_000, now: () => T0 });

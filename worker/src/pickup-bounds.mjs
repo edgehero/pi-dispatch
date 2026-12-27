@@ -67,9 +67,9 @@ export const PICKUP_BOUNDS = Object.freeze([
 		refuses: ["auth-route-unbounded", "model-selection-policy-changed", "model-role-unknown", "model-role-provider-conflict", "model-role-unheld", "model-roles-invalid", "model-selection-no-candidate", "model-failover-no-candidate"],
 		refusalAfter: "host-room",
 	}),
-	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage"], refuses: [
-		"auth-mixed-billing", "auth-binding-changed", "auth-reauth-required", "auth-credit-cap-required", "auth-refresh-uncertain", "auth-model-not-offered", "auth-model-unverified", "auth-venue-unsupported", "auth-capability-unsupported", "auth-endpoint-unsupported",
-		"auth-adapter-unavailable", "auth-adapter-disabled", "auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-conflicting", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-store-unavailable", "auth-snapshot-too-short", "auth-usage-unavailable", "subscription-usage-unread", "auth-owner-host",
+	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-choice", "login-signed-out"], refuses: [
+		"auth-mixed-billing", "auth-binding-changed", "auth-reauth-required", "auth-connection-missing", "login-automation-changed", "login-project-unknown", "login-pin-missing", "auth-credit-cap-required", "auth-refresh-uncertain", "auth-model-not-offered", "auth-model-unverified", "auth-venue-unsupported", "auth-capability-unsupported", "auth-endpoint-unsupported",
+		"auth-adapter-unavailable", "auth-adapter-disabled", "auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-conflicting", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-policy-next-terms", "auth-policy-credit", "auth-store-unavailable", "auth-snapshot-too-short", "auth-usage-unavailable", "subscription-usage-unread", "login-sign-in-expired", "plan-credit-closed", "plan-credit-after-tools", "auth-owner-host",
 		"subscription-extra-usage", "subscription-stale-binding", "subscription-observation-required", "local-folder-holds-subscription-auth",
 	], refusalAfter: "host-room" }),
 	// The next two hold a job whose model is picked at pickup: a pool's draw and a fallback list's walk. A model the rule, the
@@ -87,6 +87,8 @@ export const PICKUP_BOUNDS = Object.freeze([
 	// Switched off by a person (issue #1359). Its jobs are not made at all, so it is the first thing said of one; the pickup asks
 	// as well, for a job a receiver that does not read the switch queued, or a schedule another machine still fires.
 	row("automation-off", "when", "triggers", { refuses: ["automation-off"] }),
+	// A schedule's `run.onlyWhenOff` (issue #1626): its own run ends free while the health target it names is met.
+	row("health-target", "when", "triggers", { refuses: ["health-target-met"] }),
 	row("private-endpoint", "where", "private-endpoints", { holds: ["private-endpoint-host"], refuses: ["private-endpoint-withdrawn", "private-endpoint-unknown", "private-endpoint-venue-unsupported"] }),
 	row("venue", "where", "host", { refuses: [
 		"backend-unblessed", "venue-local-folders-unsupported",
@@ -97,7 +99,7 @@ export const PICKUP_BOUNDS = Object.freeze([
 	row("labels", "where", "host", { refuses: ["host-requirement-unmet"] }),
 	row("venue-floor", "where", "host", { holds: ["podman-restart"], refuses: ["backend-floor-unobserved", "job-user-unmappable", "podman-conf-widens-job"] }),
 	row("image", "where", "host", { refuses: [
-		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported",
+		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported", "job-image-model-relay-unsupported",
 		// What a rule asks of its image: one built before the field is refused for it.
 		"job-image-merge-policy-unsupported", "job-image-model-policy-unsupported", "job-image-model-roles-unsupported", "job-image-subscription-roles-unsupported", "job-image-subscription-auth-unsupported", "job-image-subscription-allowance-unsupported", "job-image-cost-cap-unsupported", "job-image-run-thinking-level-unsupported",
 		"job-image-approval-gates-unsupported", "job-image-questions-unsupported", "job-image-await-input-unsupported", "job-image-progress-unsupported", "job-image-notes-unsupported", "job-image-view-propose-unsupported", "job-image-steer-unsupported", "job-image-main-check-unsupported", "job-image-recover-unsupported", "job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
@@ -161,6 +163,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"recovery-wait": "a recovery behind the attempt it recovers",
 		"recovery-retry": "a recovery whose own start failed",
 		"mcp-sign-in-host": "its MCP servers, which its own page lists with the host that is signed in to each",
+		"model-relay": "its machine's model relay does not answer, which holds every job whose key it keeps (issue #1311)",
 		retry: "an attempt that failed on infrastructure, asked again",
 	}),
 	refuses: Object.freeze({
@@ -193,6 +196,7 @@ export const PICKUP_NOT_BOUNDS = Object.freeze({
 		"watch-unavailable": "a watch source's finding",
 		"watch-project-mismatch": "a watch source's finding",
 		"roadmap-drive-off": "a start by a roadmap's drive",
+		"dispatcher-start-off": "a start by a learning automation",
 		"local-event-unavailable": "a command a forge event starts",
 		"local-event-wrong-worker": "a command a forge event starts",
 		...Object.fromEntries(["council", "dispatcher-workflow", "model-pool-check", "package-canary", "question-grouping", "task-draft", "fix-draft", "watch", "merge-review"].map((what) => [`job-image-${what}-unsupported`, "the deployment's own jobs, on an image from before them"])),

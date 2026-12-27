@@ -25,6 +25,7 @@ import { readSandboxSessions, requestSandboxEnd } from "@edgehero/pi-dispatch/sa
  * `{ missing }` rather than throwing to the command handler.
  */
 
+import { loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
 import { readTriggerEgress } from "./read-trigger-egress.mjs";
 import { watchDurationMs, WATCH_ID_RE as WATCH_RULE_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
@@ -36,6 +37,9 @@ import { makeMergeGateService } from "./merge-gate-view.mjs";
 import { makeMainCheckService } from "./main-check-view.mjs";
 import { makeWorkSetService } from "./work-set-view.mjs";
 import { makeOutcomeService } from "./outcome-view.mjs";
+import { makeWeekService } from "./week-view.mjs";
+import { declaredPlans } from "@edgehero/pi-dispatch/declared-plans";
+import { automationRows } from "@edgehero/pi-dispatch/run-automation";
 import { activeFollowUpOf } from "./follow-up-words.mjs";
 import { makeWorkService, readWorkLanes } from "./work-view.mjs";
 import { makeFollowUpTotals } from "./follow-up-view.mjs";
@@ -55,7 +59,7 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import * as nodeFs from "node:fs";
 import { declaredLocks, queuedByEntries } from "@edgehero/pi-dispatch/triggers-file";
 import { makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
-import { faultRows, faultSettingsOf } from "./faults-view.mjs";
+import { faultLogin, faultRows, faultSettingsOf } from "./faults-view.mjs";
 import { LOCK_HOLDER_JOB_RE, holderOf, lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { FORK_THINKING_LEVELS } from "@edgehero/pi-dispatch/fork-job";
 import { validateFollowUp } from "@edgehero/pi-dispatch/follow-up";
@@ -81,7 +85,11 @@ import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS,
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
-import { lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { FORGE_TOKEN_SOURCES, countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { parseRelayField } from "@edgehero/pi-dispatch/model-relay-field";
+import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
+import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
+import { lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, recordedLogins, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
@@ -98,9 +106,10 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedEgress, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedEgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
+import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-automation";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
 import { everyoneListsOf, listsOf, makeRefusedRead, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
@@ -137,6 +146,7 @@ import { pointerState } from "./deployment-pointer.mjs";
 import { COUNCIL_LISTED, makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
 import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
+import { parsePlainSettings } from "@edgehero/pi-dispatch/plain-settings";
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
@@ -194,7 +204,7 @@ import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, mai
 // The two pure text scanners live in graph-model.mjs (the pure side of the graph feature); this module
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
-import { meteredRunMicros, repoOfTarget } from "./costs.mjs";
+import { meteredRunMicros, recordCreditMicros, repoOfTarget } from "./costs.mjs";
 import { readAppliesNow } from "./applies-view.mjs";
 import { deploymentDollarCaps, dollarWindowRows, dollarWindowSpecs, dollarWindowsSinceMs } from "./dollar-windows.mjs";
 // Issue #471: the ONE resolver of a deployment's service keys, shared with `doctor` (the package boundary allows it: the
@@ -909,7 +919,7 @@ export function panelValkeyContext({ env = process.env, pointerDir = null, owned
           ? `${res.path} assigns ${res.unread.map((u) => `${u.key} (line ${u.line})`).join(", ")} in a form the service's loader may read differently`
           : null;
   // Issue #845: and whether nothing is there, so a client that reads its password at each connect keeps it while a file is gone.
-  return valkeyContextFromKeys({ env: own, envPath: res.path, fileKeys: res.fromFile, error, absent: res.absent === true, platform });
+  return valkeyContextFromKeys({ env: own, envPath: res.path, fileKeys: res.fromFile, error, absent: res.absent === true, platform, trusted: true });
 }
 
 /**
@@ -1904,11 +1914,13 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // Issue #1254: a project's roadmap settings ride along, so no write here drops them (`storedRoadmap`).
   // Issue #1240: and its council, whose caps, mandate and notes no write here may drop (`storedCouncil`).
   // Issue #1416: and its egress lists, whose loss would open a blocked host again (`storedEgress`).
+  // Issue #1605: and its logins, whose loss would have another plan pay for its work (`storedLogins`).
   // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
   // Issue #1315: and what it keeps for a person (`optOut`).
+  // Issue #1572: and the rules that say what its tasks were for (`taskKinds`).
   // Issue #1363: and its goal, as the writer in front of this one hands it on: one that says none takes it away, which is refused by
   // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs, project-goal-plan.mjs).
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}) }));
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1920,7 +1932,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p.logins ? { logins: storedLogins(p.logins) } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));
@@ -3383,9 +3395,10 @@ async function plansOfFleet(redis, view) {
  * key), the same read the snapshot makes for the Connections card, without the rest of a snapshot: a preview that only
  * needs to know which providers are bound to a subscription reads this. `{ state, partial, connections }` from
  * `readSubscriptionStatus`, or null when the registry or the status could not be read, which is no fact about any
- * connection. One client, one bound, closed after.
+ * connection. One client, one bound, closed after. `text` (issue #1605) also gives the names and plans a person typed: for a page an
+ * operator opened, and nothing else.
  */
-export async function readSubscriptionStatusOf({ url, redisFn = makeRedisClient, timeoutMs = 2500, now = () => Date.now() } = {}) {
+export async function readSubscriptionStatusOf({ url, redisFn = makeRedisClient, timeoutMs = 2500, now = () => Date.now(), text = false } = {}) {
   let redis;
   try {
     parseConnection(url, { failFast: true });
@@ -3393,7 +3406,7 @@ export async function readSubscriptionStatusOf({ url, redisFn = makeRedisClient,
     redis.on?.("error", () => {});
     const hosts = await withTimeout(readLiveHosts(redis, { now, timeoutMs: Math.max(250, Math.floor(timeoutMs / 2)), prune: false }), timeoutMs, { unreachable: "timed out reaching the registry" });
     if (hosts.unreachable || !Array.isArray(hosts.hosts)) return null;
-    return await readSubscriptionStatus(redis, hosts.hosts.map((h) => h.name), { timeoutMs });
+    return await readSubscriptionStatus(redis, hosts.hosts.map((h) => h.name), { timeoutMs, text });
   } catch {
     return null;
   } finally {
@@ -4260,6 +4273,15 @@ export function configLocationsOf({ paths = {}, deploymentDir = null, home = hom
   };
 }
 
+/**
+ * What this deployment's `.env` says of the models a job runs on that names none (issue #1605), by the service's own rule for its keys: null
+ * where the file or a line that names one could not be read, which is no answer, and never the worker's default.
+ */
+export function readModelsEnv({ env = {}, deploymentDir, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs }) {
+  const read = deploymentServiceEnv({ env, dir: deploymentDir, keys: ["PI_PROVIDER", "PI_MODEL", "PI_ALLOWED_MODELS"], platform, fs, uid });
+  return read.unreadable || read.untrusted || read.hazardSkipped.length > 0 || read.unread.length > 0 ? null : read.env;
+}
+
 /** Editor hints are advisory reads, never authorization, and carry no secret values or prompt text. */
 export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDir = null, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, folderSkillsFn = readFolderSkills, overlaySkillsFn = readOverlaySkills, stagedSkillsFn = readStagedSkillsList } = {}) {
   const settings = readSettingsView({ settingsFile: paths.settingsFile, fs });
@@ -4888,6 +4910,10 @@ function displayByKind(entry) {
     // set only in this file. Spread only where the file names some, so every other trigger keeps exactly its keys.
     ...(Array.isArray(run.privateEndpoints) && run.privateEndpoints.length > 0 && run.privateEndpoints.every((id) => typeof id === "string") && { privateEndpoints: [...run.privateEndpoints] }),
     // Issue #1416: how many hosts of its own the automation allows. A count for every role: the names are its lists' own page's.
+    // Issue #1605: the logins it chose: a provider and a login's id, which any role reads.
+    ...(loginsAskedOf({ loginsAsked: run.logins }) && { logins: { ...loginsAskedOf({ loginsAsked: run.logins }) } }),
+    // Issue #1606: whether it is marked for the credit its login's plan includes.
+    ...(run.planCredit === true && { planCredit: true }),
     ...(Array.isArray(run.egress?.allow) && run.egress.allow.length > 0 && { egress: { allow: run.egress.allow.length } }),
     // Expose the possible names, never the private repository map.
     ...repositoryLockDisplay(entry),
@@ -4932,8 +4958,12 @@ function displayByKind(entry) {
         // the drill-in say so (issue #507). Cron only, as the loader allows it. Spread only when true, so every other cron
         // record keeps exactly its keys, and `dispatch_triggers` shows the boolean only on the trigger that carries it.
         ...(run.portfolio === true && { portfolio: true }),
+        // Issue #1311: a schedule on a folder that asks for a GitHub token too; absent on every other record.
+        ...(run.github === true && { github: true }),
         // Issue #1254: the project whose roadmap this schedule keeps, as its id; absent on every other record.
         ...(typeof run.roadmap?.project === "string" && { roadmap: run.roadmap.project }),
+        // Issue #1626: the health target it only runs for while that is off, as its id.
+        ...(typeof run.onlyWhenOff?.target === "string" && { onlyWhenOff: run.onlyWhenOff.target }),
       };
     case "after_merge":
       // Issue #1581: which files' change asks for a test of the default branch, what proves that it works, and what follows where it does not.
@@ -5242,10 +5272,11 @@ export function joinRunsToTriggers({ records, triggerCount, triggerTypes, trigge
   records = readableRecords(records).records; // issue #761: its trigger fields are past the stable core
   const count = Number.isInteger(triggerCount) && triggerCount >= 0 ? triggerCount : 0;
   const types = triggerTypes && typeof triggerTypes === "object" ? triggerTypes : null;
+  const own = automationIndex(triggers);
   for (const record of records) {
     const local = record?.kind === "local" && record.localEvent;
     if (!local && !isForgeKind(record?.kind)) continue;
-    const idx = local ? localEventTriggerOf(record, triggers)?.index : record?.triggerIndex;
+    const idx = local ? (automationOfRun(record, own) || null)?.index : record?.triggerIndex;
     if (!Number.isInteger(idx) || idx < 0 || idx >= count) {
       unattributed++;
       continue;
@@ -5281,50 +5312,15 @@ export function joinRunsToTriggers({ records, triggerCount, triggerTypes, trigge
  * "manual". Records that match nothing get no entry; the fold classifies the remainder
  * (chained/manual) from record facts it already holds.
  */
-function localEventTriggerOf(record, triggers) {
-  const event = record?.localEvent;
-  return record?.kind === "local" && event && triggers.find((t) => t.runKind === "local" && t.id === event.id && t.forge === event.forge && t.type === event.type && t.localEventDigest === event.digest);
-}
 export function attributeRunsToTriggers({ records, triggers } = {}) {
   const byJobId = {};
   if (!Array.isArray(records) || !Array.isArray(triggers)) return { byJobId };
-  records = readableRecords(records).records; // issue #761: its trigger fields are past the stable core
-  // `manual:<id>:<millis>` too: a hand-fired run of the trigger (issue #505) is its run, so its cost is the trigger's.
-  const crons = triggers.filter((t) => t?.type === "cron" && typeof t.id === "string" && t.id !== "" && Number.isInteger(t.index));
-  const mains = triggers.filter((t) => t?.type === "after_merge" && typeof t.id === "string" && Number.isInteger(t.index));
-  const byIndex = new Map(triggers.filter((t) => Number.isInteger(t?.index)).map((t) => [t.index, t]));
-  for (const record of records) {
-    const jobId = typeof record?.jobId === "string" && record.jobId !== "" ? record.jobId : null;
-    if (jobId === null) continue;
-    if (record?.kind === "local" && record.localEvent) {
-      const t = localEventTriggerOf(record, triggers);
-      byJobId[jobId] = t ? { key: `trigger:${t.index}`, index: t.index, type: t.type, label: triggerMatchLabel(t) } : { key: "unattributed", index: null, type: null, label: null };
-      continue;
-    }
-    // Cron first: the raw cron jobId names its scheduler outright (`cronRunOf`, any id length).
-    const run = cronRunOf(jobId);
-    const cron = run === null ? undefined : crons.find((t) => t.id === run.id);
-    if (cron) {
-      byJobId[jobId] = { key: `trigger:${cron.index}`, index: cron.index, type: "cron", label: triggerMatchLabel(cron) };
-      continue;
-    }
-    if (!isForgeKind(record?.kind)) continue;
-    const test = mainRunOf(jobId);
-    if (test !== null) {
-      const main = mains.find((t) => t.id === test.id && t.forge === record.kind);
-      byJobId[jobId] = main ? { key: `trigger:${main.index}`, index: main.index, type: "after_merge", label: triggerMatchLabel(main) } : { key: "unattributed", index: null, type: null, label: null };
-      continue;
-    }
-    const idx = record?.triggerIndex;
-    // A forge record with no persisted index (pre-#54) or a disagreeing index+type pair is
-    // UNATTRIBUTED, never silent: it was forge-triggered, so letting the fold default it to
-    // "manual" would misfile it -- the same accounting joinRunsToTriggers keeps for the graph.
-    const t = Number.isInteger(idx) ? byIndex.get(idx) : undefined;
-    if (!t || !recordTypeMatches(record, t.type)) {
-      byJobId[jobId] = { key: "unattributed", index: null, type: null, label: null };
-      continue;
-    }
-    byJobId[jobId] = { key: `trigger:${idx}`, index: idx, type: t.type, label: triggerMatchLabel(t) };
+  // The rule itself is the worker's (`automationOfRun`, issue #1572), so the week's record and every page here agree on whose a run is.
+  const index = automationIndex(triggers);
+  for (const record of readableRecords(records).records) { // issue #761: its trigger fields are past the stable core
+    const row = automationOfRun(record, index);
+    if (row === null) continue;
+    byJobId[record.jobId] = row === false ? { key: "unattributed", index: null, type: null, label: null } : { key: `trigger:${row.index}`, index: row.index, type: row.type, label: triggerMatchLabel(row) };
   }
   return { byJobId };
 }
@@ -5962,6 +5958,9 @@ function hostRowOf(h) {
     // Issue #1416: whether its egress proxy holds the allow and block lists and records what it refuses, a word a runtime: `[]` with
     // no policy, null where it does not say.
     egressLists: Array.isArray(h?.egressLists) ? h.egressLists.filter((l) => HELD_RUNTIMES.includes(l?.runtime) && HELD_WORDS.includes(l?.word)).map(({ runtime, word }) => ({ runtime, word })) : null,
+    // Issue #1311: its model relay and whose GitHub login its jobs get, through the worker's own rules again; null where it says neither.
+    modelRelay: parseRelayField(h?.modelRelay),
+    githubLogin: FORGE_TOKEN_SOURCES.includes(h?.githubLogin) ? h.githubLogin : null,
     // Issue #1264: its sign-ins to MCP servers, through the worker's own allowlist again; null for a worker that publishes
     // none, which cannot sign in to one yet.
     mcpSignIns: Array.isArray(h?.mcpSignIns) ? parseMcpSignIns(mcpSignInsField(h.mcpSignIns)) : null,
@@ -5974,6 +5973,8 @@ function hostRowOf(h) {
     // automation's jobs can name a machine that would refuse one. Names alone, through the worker's own grammar again.
     credProviders: Array.isArray(h?.credProviders) ? parseHostNames(JSON.stringify(h.credProviders), "provider") : null,
     restartNeeded: Array.isArray(h?.restartNeeded) ? parseHostNames(JSON.stringify(h.restartNeeded), "envKey") : parseHostNames(h?.restartNeeded, "envKey"),
+    // Issue #1632: four plain settings it runs with, through the worker's own closed list again; an operator's Settings page alone draws them.
+    plainSettings: parsePlainSettings(h?.plainSettings),
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),
     sandboxRetentionHours: parseJobsMore(h?.sandboxRetentionHours),
@@ -6149,6 +6150,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function createFleetReader(
   paths,
   {
+    // The price tables, for a week whose runs a plan carried: without them the plans count as unread, and what such a week paid is not known.
+    pricing = null,
     makeQueueFn = makeQueue,
     parseConnectionFn = parseConnection,
     redisFn = makeRedisClient,
@@ -7252,10 +7255,11 @@ export function createFleetReader(
   const folderTaskService = makeFolderTaskService({ redis });
   // Issue #1357: `waitingNow` answers the waiting jobs (`waitingOf`, its own five seconds kept), asked only where the lanes
   // are read again, so a call that draws no waiting job pays for one read of them every fifteen seconds.
-  const workLanesOf = async (active, parked, queues, nowMs, waitingNow, unread = {}) => {
+  const workLanesOf = async (active, parked, queues, nowMs, waitingNow, unread = {}, quick = false) => {
     // For a while after a change this console made the lanes are read every second (`lanesQuickUntil`), as the questions are
     // after an answer: the worker takes the answer or the cancel a few seconds later, and the task moves then.
-    const keepMs = nowMs < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : WORK_LANES_KEEP_MS;
+    // `quick` (issue #1329): a page that draws a custom view, whose numbers follow a change of a task within 2 s, asks for it.
+    const keepMs = quick || nowMs < lanesQuickUntil ? QUESTION_READ_AFTER_WRITE_MS : WORK_LANES_KEEP_MS;
     if (workLanesCache !== null && nowMs >= workLanesCache.at && nowMs < workLanesCache.at + keepMs) return workLanesCache.got;
     // A change made while this read is on its way (`forgetLanes`) makes it what was asked before it: handed to its caller,
     // never kept.
@@ -7300,7 +7304,7 @@ export function createFleetReader(
     waitingCache = null;
     lanesQuickUntil = nowFn() + DOLLAR_RECORDS_TTL_MS;
   };
-  const waitingOf = async (queues, projects, triggers, fresh = false, view = fleetView()) => {
+  const waitingOf = async (queues, projects, triggers, fresh = false, view = fleetView(), quick = false) => {
     const registry = [...new Set(queues.map((q) => q?.name).filter((n) => typeof n === "string"))];
     const discovery = await existingQueueNames();
     const found = discovery.names;
@@ -7309,7 +7313,7 @@ export function createFleetReader(
     const at = nowFn();
     const key = names.join("\n");
     const withShort = async (read) => { const got = withGoneHosts(await read, view); return short ? { ...got, queuesShort: true } : got; };
-    if (!fresh && waitingCache && waitingCache.key === key && at >= waitingCache.at && at - waitingCache.at < WAITING_TTL_MS) return withShort(waitingCache.got);
+    if (!fresh && waitingCache && waitingCache.key === key && at >= waitingCache.at && at - waitingCache.at < (quick ? QUESTION_READ_AFTER_WRITE_MS : WAITING_TTL_MS)) return withShort(waitingCache.got);
     const entry = { at, key, got: null };
     const list = names.map((name) => pool.get(name) ?? { name });
     entry.got = readWaiting(redis, { queues: list, now: nowFn, timeoutMs: FLEET_READ_TIMEOUT_MS, projects, triggers }).catch(() => ({ unreachable: true }));
@@ -7383,7 +7387,10 @@ export function createFleetReader(
     if (state.faults.length === 0) return { rows: [], settings };
     let entries = null;
     try { entries = queuedByEntries(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath); } catch { /* an automation then has no name here */ }
-    return { rows: faultRows(state, { entries }), settings };
+    // Issue #1605: how many logins a machine has of a provider, asked only where a fault is of one.
+    const hosts = [...new Set(state.faults.map(faultLogin).filter((login) => login !== null).map((login) => login.host))];
+    const got = hosts.length === 0 ? null : await readSubscriptionStatus(redis, hosts).catch(() => null);
+    return { rows: faultRows(state, { entries, logins: got?.state === "ready" ? got.connections : null }), settings };
   }
   const faultWrite = (write) => trackedWrite(redis, async (client) => {
     let failed = false;
@@ -7429,6 +7436,12 @@ export function createFleetReader(
     workSets: makeWorkSetService({ redis, roadmap: roadmapService }),
     // Issue #1308: what became of a run's work, for `/api/run`.
     outcome: makeOutcomeService({ redis }),
+    // Issue #1572: each project's weeks, and what the runs taught (epic #1327). The automations and the plans are read as the worker that
+    // closes a week reads them, from this console's own files.
+    weeks: makeWeekService({
+      redis, paths, envFn: dollarEnvFn, now: nowFn, plansFile: () => declaredPlans(paths.subscriptionsPath, { loadPricing: async () => { if (!pricing) throw new Error("no price tables were handed in"); return pricing; } }),
+      automations: () => { try { return automationRows(parseTriggers(fs.readFileSync(paths.triggersPath, "utf8"), paths.triggersPath)); } catch { return null; } },
+    }),
     // Issue #1309: an item's work record, for the run page's This work and the agent tools' dispatch_work.
     work: makeWorkService({ redis, folderTask: async (item) => { const got = await folderTaskService.read(item); if (got.unreadable) throw new Error("the task could not be read"); return got.task; } }),
     // Issue #1309 part 3: what a person asks of a task's follow-ups, the worker's own operations over its record, and that record
@@ -7534,7 +7547,7 @@ export function createFleetReader(
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
     // Issue #1328: a project's own views and a person's changes to them (project-views.mjs).
-    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn }),
+    projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn, projects: () => { const read = readProjects({ projectsPath: paths.projectsFile ?? null, fs }); return read.projects ?? (read.unset || read.missing ? [] : null); } }),
     // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.
     health: (ask = {}) => withTimeout(healthReads.read(ask), FLEET_READ_TIMEOUT_MS, { unread: "store-unreadable" }),
     // Issue #1316: this machine's own probes with their paths, for its page and an operator alone. No other machine's paths are read.
@@ -7721,7 +7734,7 @@ export function createFleetReader(
       const decisionsRead = goalDecisionsOf(projectsView);
       // Issue #737: the waiting jobs, started now beside the queue reads and awaited at the end (cached, so at most one
       // read per WAITING_TTL_MS). Null when this call did not ask for them.
-      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry) : null;
+      const waitingRead = waiting === true ? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, opts?.freshWaiting === true, registry, opts?.workQuick === true) : null;
       // A queue whose paused state or counts Valkey answers with an error (its meta key holding a string, say) is that
       // one queue not read, named in `queueErrors` with the reply's code, never a snapshot that fails for the whole
       // fleet. On a switch preview's read since issue #1053, where the one-queue preview had refused every queue for it;
@@ -8041,8 +8054,8 @@ export function createFleetReader(
       // kept WORK_LANES_KEEP_MS so a live page's ticks do not list the queues each time.
       // Issue #1357: each lane's cards only for the board's call (`work: "cards"`), off the same kept read: `/api/state`, Home
       // and the agents' tools get the block they always did.
-      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry);
-      const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }) : null;
+      const waitingNow = () => waitingRead ?? waitingOf(queues, Array.isArray(projectsView?.projects) ? projectsView.projects : null, Array.isArray(triggersView?.triggers) ? triggersView.triggers : null, false, registry, opts?.workQuick === true);
+      const lanesRead = opts?.work === true || opts?.work === "cards" ? await workLanesOf(active, fold.parked, queues, nowMs, waitingNow, { activeUnread: activeLists.some((list) => !Array.isArray(list)) || Boolean(hostQueuesUnasked), parkedUnread: Boolean(fold.parkedUnreachable), questions: Array.isArray(fold.residentAsks) ? fold.residentAsks : [] }, opts?.workQuick === true) : null;
       const workBlock = lanesRead === null || opts?.work === "cards" ? lanesRead : (({ cards: _cards, ...block }) => block)(lanesRead);
       const goalDecisions = await decisionsRead;
       const { councilsUnread: roadmapCouncilsUnread = false, ...roadmapsWaiting } = (await roadmapsRead) ?? { none: true };
@@ -8439,6 +8452,10 @@ export function createFleetReader(
     runTriggerNames() {
       return (readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []).filter((t) => typeof t.name === "string")
         .map((t) => ({ index: t.index, type: t.type, name: t.name, ...(typeof t.forge === "string" ? { forge: t.forge } : {}), ...(typeof t.id === "string" ? { id: t.id } : {}) }));
+    },
+    // Issue #1606: whether today's file marks this row to use the credit that comes with a plan, for the page of a job in line.
+    runTriggerUsesCredit(index) {
+      return readTriggers({ triggersPath: paths.triggersPath, fs }).triggers?.find((t) => t.index === index)?.planCredit === true;
     },
     // Only the current row's display attribution, and only while its kind still matches the recorded one. No
     // instructions, secret references, environment values or job payload can leave through this read (#747).
@@ -9704,7 +9721,8 @@ function spendByHourOf(w, nowMs) {
   for (const r of w.runs) {
     const ended = msOf(r?.endedAt);
     if (ended === null || ended < dayStart || ended > nowMs) continue;
-    const micros = r.dollars !== null && typeof r.dollars === "object" ? r.dollars.settledMicros : undefined;
+    // Issue #1606: the credit of a plan is on no bill.
+    const micros = recordCreditMicros(r) !== null ? 0 : r.dollars !== null && typeof r.dollars === "object" ? r.dollars.settledMicros : undefined;
     if (Number.isSafeInteger(micros) && micros >= 0) hours[Math.floor((ended - dayStart) / HOUR_MS)] += micros;
     else unpriced += 1;
   }
@@ -9797,7 +9815,7 @@ function runsWindowOf(w, nowMs) {
       const v = windowValueOf(field, r);
       if (v !== null) seen[field].set(v, (seen[field].get(v) ?? 0) + 1);
     }
-    const micros = r?.dollars !== null && typeof r?.dollars === "object" ? r.dollars.settledMicros : undefined;
+    const micros = recordCreditMicros(r) !== null ? 0 : r?.dollars !== null && typeof r?.dollars === "object" ? r.dollars.settledMicros : undefined;
     if (Number.isSafeInteger(micros) && micros >= 0) {
       spentMicros += micros;
       p.spentMicros += micros;
@@ -12590,6 +12608,8 @@ export function modelRunRecord(record, { list = false } = {}) {
   const hasOpenshell = Object.hasOwn(record, "openshell");
   const hasProfile = Object.hasOwn(record, "secretsProfile");
   const hasRoles = Object.hasOwn(record, "modelRole") || Object.hasOwn(record, "modelRoles") || Object.hasOwn(record, "roleChoice");
+  // Issue #1605: the logins it ran on, ids and closed words.
+  const hasLogins = Object.hasOwn(record, "logins");
   const hasFailover = Object.hasOwn(record, "modelWhy") || Object.hasOwn(record, "providerFailure");
   const freeReason = Object.hasOwn(record, "reason") && record.reason !== null && recordReason(record) === null;
   const hasCredential = Object.hasOwn(record, "mainCredential");
@@ -12601,14 +12621,23 @@ export function modelRunRecord(record, { list = false } = {}) {
   const hasSteps = Object.hasOwn(record, "skillSteps");
   // Issue #1321: what its job asked of a host, rebuilt from the tokens the worker knows.
   const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks");
-  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds) return record;
-  const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, skillSteps: _skillSteps, ...rest } = record;
+  // Issue #1311: what its container was handed, the relay's counts beside the meter's, and how its forge token ended.
+  const hasHanded = Object.hasOwn(record, "credentials") || Object.hasOwn(record, "relay") || Object.hasOwn(record, "forgeTokenEnd");
+  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds && !hasLogins && !hasHanded) return record;
+  const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, logins: _logins, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, skillSteps: _skillSteps, ...rest } = record;
   const out = { ...rest };
   if (hasSecretFiles) {
     const files = recordedSecretFiles(record.secretFiles);
     if (files !== null) out.secretFiles = files.length;
   }
   if (freeReason) out.reason = null;
+  if (hasHanded) {
+    // Closed words and counts: which variables it held is an operator's to read, as for `secretFiles`.
+    for (const [key, read] of [["credentials", countedCredentials(record.credentials)], ["relay", relayOfRecord(record.relay)], ["forgeTokenEnd", FORGE_TOKEN_ENDS.includes(record.forgeTokenEnd) ? record.forgeTokenEnd : null]]) {
+      delete out[key];
+      if (read !== null) out[key] = read;
+    }
+  }
   if (hasNeeds) {
     for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)]]) {
       delete out[key];
@@ -12621,6 +12650,7 @@ export function modelRunRecord(record, { list = false } = {}) {
   if (typeof record.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(record.modelRole)) out.modelRole = record.modelRole;
   // Issue #1233: rebuilt, or left out whole.
   if (roleChoiceOf(record.roleChoice)) out.roleChoice = roleChoiceOf(record.roleChoice);
+  if (recordedLogins(record.logins)) out.logins = recordedLogins(record.logins);
   if (MODEL_WHY.includes(record.modelWhy)) out.modelWhy = record.modelWhy;
   const providerFailure = providerFailureOf(record.providerFailure);
   if (providerFailure !== null) out.providerFailure = providerFailure;

@@ -66,8 +66,8 @@ export function addValkey(view) {
 const PASSWORD_QUOTES = Object.freeze(["Write it between the quotes: there every sign arrives as it is, but a single quote.", "One that has a single quote in it goes between double quotes instead, and then it may not have $, `, \" or \\ in it."]);
 /** The folder the step makes, and the package's own settings a server needs none of. */
 const FOLDER = "pi-dispatch";
-/** A command typed there with the .env of its folder: a terminal's own never sends that file's password to a Valkey on another machine (docs/secrets.md). */
-const THERE = Object.freeze(["node", "--env-file=.env", "node_modules/.bin/pi-dispatch"]);
+/** A command typed in its folder: it reads Valkey's address and password from the .env there (docs/secrets.md). */
+const THERE = Object.freeze(["npx", "pi-dispatch"]);
 export function installLines(version) {
   return [["umask", "022"], ["mkdir", FOLDER], ["cd", FOLDER], ["npm", "init", "-y"], ["npm", "install", "--save-exact", `@edgehero/pi-dispatch@${version}`, "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund"], ["npx", "pi-dispatch", "init"]];
 }

@@ -47,6 +47,7 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1362: Settings, its pages and forms, sign-in and the pages around it, which took the cards of the old Configuration, Secrets,
   // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage; and #1323's one Confirm for an integration.
+  WorkCredentials: 1311,
   WorkSettings: 1362, WorkSettingsEdit: 1362, WorkConnectionsEdit: 1362, WorkSecurity: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
   WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361, WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
   // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.
@@ -103,6 +104,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkSkills: 1355,
   // Issue #1264: the sign-in to an MCP server that takes only OAuth, on today's Connections page and an automation's Edit tab.
   WorkMcpSignIn: 1264,
+  // Issues #1605 and #1606: the logins and the credit a plan includes, on Connections and an automation's Edit tab; the rest is the round's next part.
+  WorkLogins: 1605, WorkPlanCredit: 1606,
   // Issue #1240: a project's council and its latest ones.
   WorkCouncil: 1240,
   // Issue #1363: a project's Roadmap tab, the WorkRoadmap card, with How this roadmap is kept as controls.
@@ -130,8 +133,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1360: how the factory runs, the WorkSystem card, which took the Overview's machinery; and Runs > Zero touch, the
   // WorkZeroTouch card, which took the ZeroTouch cards (#777).
   WorkSystem: 1360, WorkZeroTouch: 1360,
-  // Issue #1308, in the round of #1361: Runs > Outcomes.
-  WorkOutcomes: 1361,
+  // Issue #1308, in the round of #1361: Runs > Outcomes; issue #1572: its week and what it learned, the WorkWeek card.
+  WorkOutcomes: 1361, WorkWeek: 1572,
   // Issue #1416, in the round of #1361: Fleet > Network, with its parts on a run's page, a request, a project's settings and an automation's Edit tab.
   WorkNetwork: 1361,
   WorkFault: 1580,
@@ -451,12 +454,12 @@ test("Fleet redesign ledger claims carry visible evidence in the panel they desc
 }));
 
 test("every Fleet redesign state is evidenced by its card ledger, beyond merely naming its panels", () => {
-  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
+  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk", "WorkLogins"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
   assert.deepEqual(FLEET_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "each rendered state must prove a visible piece in a card ledger");
 });
 
 test("every Spend state is evidenced by its card ledger with visible state-specific facts", () => {
-  const cards = ["WorkSpend", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"];
+  const cards = ["WorkSpend", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkPlanCredit"];
   const represented = new Set(ELEMENTS.filter(({ card, e }) => cards.includes(card) && e.kind === "state" && e.shows).flatMap(({ e }) => e.golden ?? []));
   assert.deepEqual(SPEND_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), []);
 });

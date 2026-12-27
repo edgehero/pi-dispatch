@@ -757,7 +757,7 @@ Evidence convention as in `constitution.md`.
   scanned once, so a long line in small chunks costs linear time. The code is still never inferred from provider
   prose: a message that holds the sentence, or even the code, is no evidence. pi-ai's two retryable ChatGPT outages,
   `subscription_sharing_usage_unavailable` and `subscription_sharing_user_unavailable`, are not quota codes. The
-  longest code makes the worst-case line 8,367 characters (the issue #800 paragraph below). The test fixtures are
+  longest code makes the worst-case line 8,429 characters (the issue #800 paragraph below). The test fixtures are
   synthetic shapes verified against the pinned pi 1.5.2 (`image/runner/test/fixtures/chatgpt-usage-limit.mjs`). Exit
   codes, signing and supervisor precedence are UNCHANGED, checked.
 
@@ -792,6 +792,20 @@ Evidence convention as in `constitution.md`.
   `2`), and through the real `run-job.mjs` on both apis (`image/runner/test/provider-failure.test.mjs`). The shapes
   not admitted are named residuals of the credential row below. Exit codes, signing and supervisor precedence are
   UNCHANGED, checked.
+
+- **What a refusal is for certain (AMENDED 2026-12-25, #1606, unreleased)**: `providerRefusal`, one closed word beside `providerFailure`, whose own
+  shape a worker holds closed and does not change. `balance-exhausted`, on `1` / `error`: OpenAI's code `credit_balance_exhausted` in a 429's
+  body or a stream's error event, with or without a `retry-after`, which is then no reset (`providerFailure` is `quota-exhausted` alone); or, on
+  provider `anthropic`, an error whose own `error.message` begins with "Your credit balance is too low to access the Anthropic API", its documented
+  sentence, whatever its status (a 400 as a rule, which has no `providerFailure`). `key-refused` or `access-refused`, on `2` /
+  `provider-auth-refused`: a 401 or a 403, by the measured status, else the one at the start of pi's message. No other end has the
+  field. The worker reads it off a signed, code-matched line alone (`parseExitProviderRefusal`), and only a run on the credit of a plan
+  reads it (`REQ-PLAN-CREDIT`). A worker before it ignores the field. An image before it writes none, and the worker then takes the refusal for
+  one that may pass. The list is `PROVIDER_REFUSALS` in both packages, pinned equal. Beside it, on the same two exits,
+  `refusedCalls`: how many of the run's calls the provider refused whole (`callRefused`: every request of the call was answered 401, 402, 403 or 429, or it was one
+  request with Anthropic's sentence on a 400, and no content came), 0 where a call was not the session's own, as an auxiliary model's or a
+  compaction's is not. Only the settlement of a credit reads it (`refusedTokens`): equal to `calls`, the run was billed nothing. An image before it
+  writes none, and one refused call alone is then known to be free. Exit codes, signing and the byte limit are UNCHANGED.
 
 - **Google's own quota details (#1069)**: the observer wraps the per-call fetch of `google-generative-ai` and
   `google-vertex` too (`FETCH_APIS`), which pi takes since 1.6.0 and always hands @google/genai. Measured offline
@@ -930,6 +944,7 @@ refactor apart.
   | Extension error in `before_agent_start` | **throws** (preflight) | `1` |
   | Provider 429 / 5xx / network death | `stopReason: "error"` | `1`, infra, retryable. **Also under `--max-turns 1`** (issue #449): pi's own auto-retry of the error re-emits `turn_start`, and when the failed turn made no progress (no tool ran, no reply completed) that turn is NOT a budget turn (`REQ-RUNNER-TURN-BUDGET`), so an unrecovered 429 stays `1` rather than ending `2` / `turn_budget`, and a recovered one ends on its reply's own verdict |
   | **The provider refused the credential or access** (HTTP 401 / 403, issue #437; and the Google and Bedrock forms of the same refusal, issue #451) | `stopReason: "error"` whose `errorMessage` matches one of `providerAuthRefused`'s CLOSED shapes: `401`/`403` followed by a space or `:` at position 0 (the Anthropic and openai SDKs' `${status} ${message}`, pi-ai's unprefixed `<status>: <body>`, pi-messages' `<status> <statusText>: <message>`), or the fixed prefixes `OpenAI API error (401\|403): `, `Azure OpenAI API error (401\|403): ` and `Mistral API error (401\|403): `; or (issue #451, admitting only shapes measured against a real endpoint with a real bogus credential) bedrock-converse-stream's `UnrecognizedClientException: ` at position 0 (pi-ai's exception NAME; nothing after it is read, the status included: pi-ai 0.99.1 prints AWS's own message and no status, `UnrecognizedClientException: The security token included in the request is invalid.`, where 0.80.7 printed `...: 403: [object Object]`; real AWS sent the name for a bogus key and a bogus session token; this is a RUNNER rule, and what reaches it from a shipped worker is narrower, see the Bedrock reachability residual below); or google-generative-ai and google-vertex's double-wrapped body, PARSED and never byte-matched: the whole message is JSON, its outer `error.code` is 400, 401 or 403, its `error.message` is a string that is JSON again (Google answers a streaming error as `text/event-stream`, so @google/genai wraps the body text, and the outer `status` is only the HTTP reason phrase), and in that inner body, reading own properties only, a `details[]` entry of type `google.rpc.ErrorInfo` has `reason` `API_KEY_INVALID` (a real bogus AI Studio key is HTTP 400 `INVALID_ARGUMENT` with that reason) or `ACCESS_TOKEN_TYPE_UNSUPPORTED` (a real bogus Vertex key is HTTP 401 `UNAUTHENTICATED` with that reason). The gRPC `status` is never read. Parsing is required, not a style choice: Google's inner key order differed between two identical requests, and a reason quoted inside some other string must not count; **and** that pi-ai's own `isRetryableAssistantError` (from the pinned copy pi dispatches through) does NOT call transient; **and** (issue #1106) that it is not a provider's spending limit (`providerSpendLimit`, the "A provider's spending limit" bullet above), which ends `1` / `error` with `quota-exhausted` evidence instead | `2` / `provider-auth-refused`: the worker hands the container the same key on every attempt, so a retry pays for a container to rediscover the refusal. The retry-predicate guard exists because a 403 is also what a gateway sends while it is down: OpenRouter's `403: {"message":"Provider returned error",...}` and an HTML 403 "please retry your request" page match the shape and stay `1`. No predicate (none found in the pinned copy, logged as `retry_predicate_unavailable`) means every provider error stays `1`. Every pinned chat family (the ten of pi-ai 0.99.1's `KnownApi`, the same ten as at 0.80.7, and eleven since pi 1.9.0 added `google-interactions`) is driven into its refusals by a loopback table (`image/runner/test/pinned-api.test.mjs`) that also asserts the table covers exactly that union; the Google cells answer `text/event-stream` with Google's pretty-printed body, the format the real endpoints sent (an `application/json` stub produced a single-layer message production never sees), and the Bedrock cells pin the whole message (the lost body at 0.80.7, AWS's own message at 0.99.1). The same table holds the must-stay-infra rows: a Google 429 `RESOURCE_EXHAUSTED` in both wordings, a Google 400 `INVALID_ARGUMENT` bad payload, a Google body whose message merely quotes `UNAUTHENTICATED` and `API_KEY_INVALID`, a Google 401 `UNAUTHENTICATED` with no reason (the real bogus Vertex key's status and message minus its reason, and a hypothetical "Authentication backend unavailable, try again later"), and Bedrock's `Throttling error: 429: `. **Refusals read as `2`**: anthropic-messages, openai-completions, openai-responses, azure-openai-responses, mistral-conversations, pi-messages, google-generative-ai and google-vertex (api key; the two measured reasons only), bedrock-converse-stream (`UnrecognizedClientException` only), google-interactions (pi 1.9.0, the Google AI Ultra plan's api: pi-ai's own `<status> <Google's message> <hint>`, read by the bare status shape; a 401 and four 403s, an invalid token, a token without the plan's scope, an account with no eligible plan and pi's kill switch (`SERVICE_DISABLED` on pi's own project, an OAuth client not authorized), measured against a loopback stub only, since a shipped worker refuses every `google-ai-ultra` job before it spends; named residuals, `1` although pi calls each non-transient: its monthly allowance 429, a quota like Google's other 429s, a 402 with no eligible plan, which no shape reads, and a model the plan does not include, a 400 `not supported for per-user quota` or a 429 whose QuotaFailure says 0; since #1397 the two 429s and the 402 stay `1` with failover evidence, "The Google AI Ultra plan's quota details" above). **Residuals, still `1` and retried until attempts run out, each by decision and named below**: `openai-codex-responses`; Google's gRPC status without a measured reason (`UNAUTHENTICATED`, `PERMISSION_DENIED`); Bedrock's `AccessDeniedException` and `ExpiredTokenException`; google-vertex under ADC (the OAuth token endpoint's codes); Google's quota 429; the single-layer Google JSON form. `openrouter-images` is pi-ai's images api and never ends a chat turn, so it is out of scope. Anchoring is the point: an unanchored `401` would read `500 upstream said 401` or a proxy's `Proxy response (403) !== 200 when HTTP Tunneling` as a refusal and stop retrying a transient failure, the costlier of the two mistakes |
+  | **The host's model relay refused the call** (issue #1311): no provider was asked | `stopReason: "error"` whose `errorMessage` begins with the status in one of the three forms pi writes on a relayed provider's apis (`4xx `, `4xx: `, `OpenAI API error (4xx): `) and then the relay's own body, `"type":"model-relay-<word>"` (`INT-MODEL-RELAY`). Read before the row above, whose shapes it also matches | `over-cap`: `2` / `cost-cap` with `why: "over-cap"`. `relay-busy` and `provider-unreachable`: `1` / `error`, as the provider's own 429 and 502. Every other word: `2` / `model-relay-refused`, with `message` |
   | **The provider ended the reply with an explicit refusal** (issue #950): the model answered and declined to go on, and the provider marked the stop reason as a refusal | `stopReason: "error"` on provider `anthropic` and `api: "anthropic-messages"` (the only pair admitted for these two Anthropic stop shapes: the runner admits the Claude subscription adapter only as that provider on that api, and the provider is gated too because pi-ai also speaks this api to gateways and other vendors) with EITHER pi-ai's structured `rawStopReason: "refusal"` (pi-ai 1.6.0 `api/anthropic-messages.js` sets it on `message_delta` before `mapStopReason` turns `refusal` into `"error"` with Anthropic's `stop_details.explanation`, or its fixed sentence `The model refused to complete the request`, as `errorMessage`; that text is never read, and a message with a `rawStopReason` is judged by it alone) OR, with no `rawStopReason` at all, an `errorMessage` that begins with the subscription adapter's fixed prefix `Provider stop reason: refusal` followed by its end or by a space, an em dash (U+2014) and a space (pi-anthropic-oauth 0.3.6 and 0.3.11, `src/stream.ts` `applyMessageDelta`, which maps every stop reason it does not know to `"error"`, keeps the raw reason in that prefix, appends the explanation after the dash and sets no `rawStopReason`) | `2` / `provider-stop-refusal`: the same request is likely to meet the same refusal, and a queue retry would repeat the whole paid run before it. Checked FIRST in the `error` arm, before the credential row, because the explanation is the model's own prose and could begin `403 `. Not asked of pi-ai's `isRetryableAssistantError`: that predicate reads the text, and an explanation can hold one of its retry words. The exit line carries NO `message`, so the explanation reaches neither the job log nor the record. Being `2`, it takes no `providerFailure` (read only beside `1`), so a model attempt, where the job keeps one, holds only the marker written before the container started, with no failure and no safe replay, and no cooldown or quota observation is written; and being not retried, it never fails over. Proved on the pinned pi-ai by a loopback session (`image/runner/test/pinned-api.test.mjs`: a bare refusal, one with an explanation, one whose explanation holds a retry word, one whose connection breaks after the refusal, and a 429 control that stays `1`), on both adapter tarballs and the gotgenes adapter over pi-ai's stream (`worker/test/community-auth-adapters.test.mjs`), with the shared events in `image/runner/test/fixtures/anthropic-refusal.mjs`; the near misses that stay `1`, other providers on the same api among them, are in `image/runner/test/outcome.test.mjs`. Rejected: patching the adapter to set `rawStopReason`, which changes the adapted bytes every deployment staged and pinned, while a copy staged before it would still send only the prefix. Named residuals below |
   | Our turn budget or timeout aborts | `stopReason: "aborted"` | `2` |
   | Our per-job **token budget** aborts | `stopReason: "aborted"` | `2` — `decideExit` intercepts it as `reason: "token_budget"` BEFORE the generic `"aborted"`, exactly as the turn budget is intercepted (`REQ-TOKEN-ACCOUNTING-AND-CAPS`) |
@@ -1107,12 +1122,12 @@ refactor apart.
 
   **The whole line has a limit of its own (issue #800): `EXIT_LINE_MAX_BYTES`, 7680 bytes for the whole write**, its
   two newlines and its signature included. Every field above can ride one line, and measured at the pin that line is
-  8,367 characters before the writer fits it, `costNotional` and `allowanceMicros` (issue #1008) included at their
+  8,429 characters before the writer fits it, `providerRefusal` and `refusedCalls` (issue #1606) included, `costNotional` and `allowanceMicros` (issue #1008) included at their
   widest, 17 characters and 13 digits, and issue #1055's `turnsWarned` and `timeWarned`, issue #1058's
   `unpricedNotional` and `costUnreportedNotional` and issue #1136's `unansweredBoundMicros`, `inflightBoundMicros` and
   `keylessRefused` (a resident's only) at the width of every other counter (through the writer, its message held to
-  the 256-byte head, 6,917, and 7,410 with the supervisor's line); a supervisor's line after the unfitted one (493 at a
-  44-character job id) makes 8,860, past
+  the 256-byte head, 6,979, and 7,472 with the supervisor's line); a supervisor's line after the unfitted one (493 at a
+  44-character job id) makes 8,922, past
   the 8,192-character tail, so
   the MAC of a genuine line could already be lost and with it every field, the dollars settling at the floor. 7680
   is 8192 less those 493 less 19 to spare. A job id past 63 characters takes its excess off the limit
@@ -1818,6 +1833,9 @@ refactor apart.
 
 ## INT-CREDENTIAL-DROP
 
+- **The model relay's token (AMENDED 2026-12-26, #1311)**: for a job whose key goes through its host's relay and that went on after a wait, and for no other, the file gains `relay`: `{ token }`, the
+  `pdr_` token of `INT-MODEL-RELAY`. The one a job started with is withdrawn as it is frozen, and the drop holds a new one before it is thawed. The runner uses the drop's where there is one. A file of any other job is byte for byte what it was, and the version stays 1: the image
+  capability `modelRelay` says that the runner reads the key.
 - **MCP servers a host is signed in to (AMENDED 2026-12-23, #1264)**: for a job that holds such a token, and for no other, the
   file gains `mcp`: `[{ server, expiresAt, token }]`, at most 8 rows, one per server the job names, `server` its overlay name,
   `expiresAt` milliseconds or null, `token` 8 to 4,096 printable characters with no space (`credentialDropTokenAllowed`). A file
@@ -1827,7 +1845,8 @@ refactor apart.
   a newer generation and at least two minutes left. The redactor knows a token before it is published. Two minutes before the published token
   ends with nothing newer, the job stops as `credential-expired`. The runner applies a row only to a server whose token it was
   started with, so a drop never gives a job a server.
-- **While a job waits (AMENDED 2026-12-23, #1567)**: nothing is renewed for a frozen container and nothing that runs out stops its job. Before it is thawed a new
+- **While a job waits (AMENDED 2026-12-23, #1567)**: nothing is renewed for a frozen container and nothing that runs out stops its job. AMENDED 2026-12-26
+  (#1311): the forge token it holds, in the drop too, is revoked as the wait begins. Before it is thawed a new
   forge token is always minted, and each lease near its end is renewed and dropped; where one is not to be had the container is closed. A container that goes on after a sleep is started with them.
   AMENDED 2026-12-24 (#1264): so is a row of `mcp`, in the same one drop: the host's current grant for the same server and binding, renewed where `renewAt` has passed. With none newer the job keeps
   the one it has where that has two minutes left or no end, and is closed where it has not. A container after a sleep starts with the grants the host holds then, asked as before any start, or not at all.
@@ -2471,11 +2490,12 @@ refactor apart.
                                  "waiting": 0, "blocked": 0 | null, "openPullRequests": 0 | null, "done14d": 0 | null } | null,
                     "roadmapWhy"?: "off|none|unread|not-a-project",
                     "itemCost": { "items": 5, "medianMicros": 0, "p80Micros": 0, "medianDays": 0, "p80Days": 0,
-                                  "complete": true } | null,
+                                  "creditItems"?: 0, "complete": true } | null,
                     "itemCostWhy"?: "too-few-items|unread|not-a-project",
                     "outcomes30d": { "pullRequests": 0, "merged": 0, "closedUnmerged": 0, "open": 0, "firstPass": 0,
                                      "reverted": 0, "noChange": 0, "mergedNoTouch": 0,
-                                     "costPerMergedMicros": 0 | null, "complete": true } | null,
+                                     "costPerMergedMicros": 0 | null,
+                                     "creditPerMergedMicros"?: 0, "complete": true } | null,
                     "outcomes30dWhy"?: "off|not-started|unread|not-a-project" } ],
     "fleet": { "runsComplete": true, "blocksOmitted"?: true, "outcomesOmitted"?: true } }
   ```
@@ -2539,7 +2559,10 @@ refactor apart.
       An item's cost is the sum of its runs' billed micro-dollars (`runBilledMicros`: `dollars.settledMicros`, else the
       metered `tokens.cost`, the work record's own rule); its days are whole days rounded up from its first run (the
       earlier of the first run read and its work record's `since`; with no work record, the first run read) to its close. `medianMicros`, `p80Micros`,
-      `medianDays` and `p80Days` are the nearest-rank median and 80th percentile; no item's own number is given. Null,
+      `medianDays` and `p80Days` are the nearest-rank median and 80th percentile; no item's own number is given. AMENDED 2026-12-26 (#1606): an
+      item that the credit of a plan paid any run of is in none of these numbers, since it was billed nothing and is no item of $0;
+      `creditItems` says how many there are, only where there are any, and `outcomes30d.creditPerMergedMicros` what credits paid of
+      a merged one beside `costPerMergedMicros`, over the same ones. Null,
       with `itemCostWhy`, below 5 items (`too-few-items`, `ITEM_COST_MIN_ITEMS`), when the roadmap's or the work records'
       reads failed (`unread`), and for `_other`. `complete` is false wherever the 90 days are cut (the owner's decision of
       9 Dec: bounded by retention and marked incomplete where it cuts): when the run history's reach is shorter than 90
@@ -4054,7 +4077,9 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     `viewPropose` (issue #1328), a gate of its own for a job that may propose a view, whose refusal is `job-image-view-propose-unsupported`; `mcpSignIn` (issue #1264), a gate with `credentialRefresh` and `idleWatch`
     beside it (`job-image-mcp-sign-in-unsupported`): the baked runner takes an MCP server's access token out of its environment, sends it to that server alone and uses the one
     the drop replaces it with. Its evidence runs the runner's own document check, transport and drop reader offline); `notePropose` (issue #1317, `job-image-notes-unsupported`): the
-    baked runner reads `PI_PROPOSE_NOTES` and carries `note_propose` (`INT-KNOWLEDGE-NOTES`), which its evidence finds in the baked runner) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
+    baked runner reads `PI_PROPOSE_NOTES` and carries `note_propose` (`INT-KNOWLEDGE-NOTES`), which its evidence finds in the baked runner); `modelRelay` (issue #1311, `job-image-model-relay-unsupported`): the baked runner reads
+    `PI_JOB_MODEL_RELAY` and sends pi's calls to the providers it names to the host's relay (`INT-MODEL-RELAY`). Its evidence runs a whole job against a stand-in relay, with the key nowhere in the
+    container) and `recover` (`REQ-RUN-RECOVERY`, issue #645: the
     baked runner reads `PI_RECOVER` and `PI_RECOVERING`, runs an armed job's tools one at a time and carries the
     recovery module; its evidence is a grep of `image/runner/src/config.mjs` for `PI_RECOVERING`, of
     `image/runner/run-job.mjs` for the sequential setting and of `image/runner/src/recover.mjs` for `recoverSession`,
@@ -5391,7 +5416,7 @@ contract governs the argv of one container, this governs the estate that argv jo
 - **Contract**: one hash per UTC day, `egress:refused:<YYYY-MM-DD>`, kept seven days from its last write.
   - `r:<id>` is a row as JSON, `{ host, hidden?, reason, project, automation }`, `<id>` the first 16 hex of the SHA-256 of
     its four facts. `host` has every label that held part of a secret written `[redacted]`, and `hidden` is true where one was.
-    `reason` is one of `blocked-everyone`, `blocked-project`, `unlisted`, `port`, `proxy`. `automation` is
+    `reason` is one of `blocked-everyone`, `blocked-project`, `model-relay` (issue #1311), `unlisted`, `port`, `proxy`. `automation` is
     `{ mark, type, flow }`, or `{ id, flow }` for a schedule, or null: no title, author or text of an event. `project` is the one whose
     lists count for the job (`listProjectsOf`: a repository in any case).
   - **AMENDED 2026-12-25 (#1416, after its review): `mark`**, 16 hex over the entry's `on`, name, kind, skill and command (`automationMark`), read
@@ -6947,6 +6972,11 @@ machine and an older worker would run one it does not have the label for. A file
 `TRIGGER_RUN_FIELD_VERSIONS.proposeViews` is 24 too (issue #1328): `run.proposeViews`, `true` or `false`, on any trigger type, whose jobs may propose
 one view of their project (`INT-PROJECT-VIEW`). It adds no authority and is judged beside `progress`. Job data carries it at version 28.
 `run.memory` and `run.cpus` (#1610) need 24 too: an older worker drops the keys and would run the trigger's jobs at another size.
+
+**Version 26 (ADDED 2026-12-26, #1626).** `TRIGGER_RUN_FIELD_VERSIONS.onlyWhenOff` requires 26, and `TRIGGERS_FILE_VERSION` is 26. `run.onlyWhenOff`
+is `{ "source": "<health source>", "target": "<its target>" }`, both of this file, on a cron trigger alone (`validateOnlyWhenOff`). An older loader would
+ignore it and run every day, so it refuses the file. The job carries nothing of it: the worker reads the live file at pickup (`REQ-ONLY-WHEN-OFF`).
+A person's key: no agent or chat writes it, and taking it out is said to cost more.
 
 **Version 25 (ADDED 2026-12-25, #1569).** `TRIGGER_VALUE_VERSIONS.run` answers 25 for a `run` with `followUp` and without `resume: true`, whatever
 the mode: an older loader refuses the pairing, and with it the whole file. A file whose follow-ups all resume keeps its version.
@@ -8723,6 +8753,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `_`, `-`, `.`, a space, a plural, a leading `use`), at any depth, and an edit keeps an entry's existing value. It is
   reviewed trigger content: a person writes it in the file or with the trigger page's person-only form
   (`trigger-run-set`, AMENDED 2026-12-10, #1293 PR 7), whose preview says the endpoints it adds on a line of its own.
+- **`run.planCredit` (every trigger kind but a watch rule, optional boolean, AMENDED 2026-12-25, #1606, `REQ-PLAN-CREDIT`)**: `true` lets this
+  trigger's jobs go on with the credit that comes with their login's plan when the plan is full, where that credit is for marked
+  automations. A chained child and a fork, which still name its trigger, are no work of the automation: they take only a credit for every one.
+  Strictly boolean, and refused without the trigger's own positive `run.maxCostUsd` in the same `run`, as is a spelling folded the
+  same way. **Read by the worker, never carried**, as `run.quotaReserve` is, from its own triggers file and only when it decides. A forge job's row is
+  the one whose digest it carries (`loginsRow`), never the index alone; every doubt is no. The row's digest leaves the
+  field out, so marking an automation orphans no queued job. **No version**: an older loader drops it, and its job waits for the plan. **Not
+  model-callable**: a person writes it in the file, or with `plan-credit-use` on the automation's Edit tab.
 - **`run.retainSandbox` (a local command trigger only, optional boolean, NEW 2026-11-23, #1023,
   `REQ-RESURRECTABLE-SANDBOX`)**: `false` says this trigger's runs keep no sandbox. The worker then removes a run's job
   directory when the run ends, on every outcome, where it otherwise keeps it for `PI_SANDBOX_RETENTION_HOURS`
@@ -8965,6 +9003,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   project blocks), and so are an empty list and a near miss. It is read again at pickup and while the job runs, so job data carries
   nothing of it and its version is UNCHANGED at 28. An automation's page says how many hosts it names, for every role, and never which.
 
+- **`run.logins` (AMENDED 2026-12-24, #1605)**: the project's shape (`login-choice.mjs` `parseLogins`), on every kind of automation but a
+  watch rule, whose looks take its project's, and an after_merge trigger with the checks as its proof, which runs nothing (2026-12-26, #1581). Version 24, which is on main and not released. A resident's entry takes `logins` too,
+  beside `models`. The producers put it on a job as `loginsAsked` (`INT-JOB-LOGINS-KEY`), and the pickup reads the file again.
+
 ## INT-STARTER-FORMAT
 
 - **Status**: **LANDED** (2026-12-05, #1193). A starter is a folder: `starter.json`, `README.md`, `skills/<flow>/SKILL.md`
@@ -8972,7 +9014,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   (`readStarterFolder`, `STARTER_LIMITS`).
 - **`starter.json` version 1**: `name` (2 to 24 of a-z, 0-9 and -), `label`, `summary`, `does`, `typicalDayUsd` (within
   the cap), `cap.dayUsd`, `roles` (strong, cheap, explorer), `where` (repo, folder), `needs`, `inputs`, `egressNeeds`,
-  `parts` (1 to 16) and `residents` (at most 4). An unknown key refuses it.
+  `parts` (1 to 16), `residents` (at most 4) and `health` (below). An unknown key refuses it.
 - **A part**: `key`, `where` (a schedule's is `folder`, a forge event's `repo`), `optional` (applied only when chosen),
   `forges` (required, with one forge, when its trigger names action words) and `trigger`. `run` holds only `kind`
   (`{{forge}}`, or `local` for a schedule), `flow` (one of its skills), `task` (required on a schedule), `skillsDir`
@@ -8986,6 +9028,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   the starter format, the residents loader and a fleet chat proposal, held to the runner's `parseDeskArgs` by a test), `models` (roles), `dayHoldUsd` (within the cap), `reads` (only `{{starter}}.<a schedule's key>`,
   `{{forge}}:{{repo}}` and `{{folder}}`), `pages`, `heartbeat`, `restart`, `memory` and `cpus`. Its resident name is
   `<starter>-<desk>`, held to a resident's name.
+- **What it measures (AMENDED 2026-12-26, #1626)**: `health`, `{ where: "repo", forges, intervalMinutes, closeAfter, targets }`, held to a
+  health source's own rules (`INT-HEALTH-TARGETS`) and to these: `forges` among github, gitlab and forgejo, each target's `repo`
+  `{{forge}}:{{repo}}`, its measure never `probe`, which is a command of the host. A schedule's `run` may then hold
+  `onlyWhenOff: { target }`, one of those targets, with no source: its name is the apply's. No part and no desk may be named
+  `health`, the key a person leaves it out by. Resolved, it is `sources`, one entry `<starter>-health` of `watchSources` in the
+  starter's project, and a watch rule `<starter>_health` with the part key `health` that keeps one issue a target. Left out, the
+  schedules lose `onlyWhenOff` and `everyDay` lists them. The format's version stays 1: a release before this one refuses the
+  unknown key.
 - **Placeholders**: `{{forge}}`, `{{repo}}`, `{{folder}}`, `{{skillsDir}}`, `{{starter}}`, `{{project}}`, in strings only.
 - **Resolved** (`resolveStarter`): each entry tagged `starter: <name>`; a part or desk left out says why (left out by the
   person, optional and not chosen, no folder, no forge, another forge, a role not mapped, nothing it reads set up); a
@@ -9033,6 +9083,12 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   an upgrade is refused while `.previous.next/` is there, and Roll back reads it first (moved to `.previous.stopped/` while it
   works), planning from `next`, so what the change wrote goes back and what it had not reached is the same. `limit` may carry `row`, the row as the file held it; a row is still as written when its amount is,
   however the limits writer spells it (`limitRowAsWritten`).
+- **What it measures (AMENDED 2026-12-26, #1626)**: `sources`, the digest of each entry of `watchSources` it added, by name, and
+  `entries.sources`, `{ <name>: { entry } }`, each as it was written. Such an entry takes no `starter` tag, since a source's keys
+  are closed, so it is the starter's by its ledger alone: a source of that name which the ledger does not list is a person's, and
+  refuses an apply and an upgrade. Both are absent where it measures nothing, and in every ledger of an earlier release. Undo
+  removes a source as written which no trigger that stays names, by its rule or by `run.onlyWhenOff`; the project stays while a
+  source that stays speaks for it. A record for a roll back lists what was written, also of a source a person changed.
 - **Read by the worker**: never the ledger; `starters/<name>/skills` through a trigger's `skillsDir`, and
   `starters/<name>/desk` mounted at `/starter` for a desk (`INT-RESIDENTS-BLOCK`).
 
@@ -9094,6 +9150,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `secretFiles` | Writer side only, as `run.secretFiles` |
   | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
   | `proposeNotes` | Optional (2026-12-24, #1317), `true` or left out, `false` dropped as absent (`REQ-PROJECT-KNOWLEDGE`, "A resident that proposes"): it may propose notes about its project (`INT-KNOWLEDGE-NOTES`, "A resident's"). It needs `project` and `pages`, and is refused beside `console`. Its image must declare `notePropose`. Only a person sets it (`RESIDENT_PERSON_ONLY_FIELDS`), and a starter's format has no such field. An entry with the key stamps the file 24, `false` included |
+  | `logins` | Model side, optional (2026-12-24, #1605): the logins its models run on, `{ "<provider>": "<login id>" }`, before its project's and the host's default. Needs file version 24 |
   | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?, questions?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below). AMENDED 2026-12-01 (#1166): `questions`, `true` or `false`, kept in the normalized entry only as `true` (so `false` keeps the digest): the page may ask questions, answered into a read-only `/inbox` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its questions"); under `pages`, so it needs no stamp of its own |
   | `console` | Optional (2026-12-04, #1191), `true` or left out: the fleet chat (`REQ-FLEET-CHAT`), a model side whose worker holds a console side for it (`INT-FLEET-CHAT-RELAY`). It needs `models` and `dayHoldUsd`, its `command` is `/fleet-chat` (built into the job image, capability `fleetChat`), and it is refused beside `exchange` or `pages`; one entry per file has it. The normalized entry carries it only as `true`, so no other entry's digest moves; an entry with it stamps the file 16 |
   | `messages` | Optional (2026-12-09, #1266), `{people?, to?, from?}`, strict, at least one of them (`REQ-RESIDENT-MESSAGES`): `people` `true` or `false`; `to` and `from` each 1 to 8 (`RESIDENT_MESSAGES_PEERS_MAX`) distinct resident names of this block, never the entry's own. `B` in `A`'s `to` exactly when `A` is in `B`'s `from`, the refusal naming the one-sided pair. It needs `pages` and is refused beside `console`. Normalized with only what it grants: `people: false` is dropped, and a `messages` that grants nothing leaves the entry without the field, so neither moves the digest; an entry with the key stamps the file 18 |
@@ -9197,8 +9254,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `worker/src/dispatcher-contract.mjs`). The id matches `^[a-z][a-z0-9-]{0,47}$` and is the dispatcher's stable
   identity: the journal and the day counts are keyed by it, and an edit of anything else keeps them.
   - `purpose`: one line of at most 240 bytes, no control or bidirectional character. Shown to every console role.
-  - `mode`: `"shadow"` or `"workflow"` (issue #789). Starting a child job and proposing a trigger come in later
-    issues; any other value refuses the file rather than loading as shadow.
+  - `mode`: `"shadow"` or `"workflow"` (issue #789). Any other value refuses the file rather than loading as shadow.
   - `workflow` (mode `"workflow"` only, which takes no `decide`, `would` or `limits`): exactly `{ step, wake,
     checkpoint?, limits }` (`WORKFLOW_LIMITS`). `step` is `{ task, model, maxCostUsd, maxTurns?, maxMinutes? }`: the
     task, text of at most 2,000 bytes with no control character but newline and tab; a `provider/model` reference
@@ -9208,6 +9264,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     `{ maxBytes? }`, 256 to 16,384 (4,096). `limits` is `{ maxActive?, maxSteps?, maxAgeHours?, maxWakesPerHour?,
     maxUsdPerWorkflow }`: open workflows 1 to 16 (4), steps 1 to 24 (12), age 1 to 168 hours (72), wakes an hour 1 to
     12, and a dollar bound of at most $100 that is at least one step's cap.
+  - `workflow`, AMENDED 2026-12-26 (issue #1268), three optional fields, each absent from the normalized entry where the file has
+    none: `starts`, 1 to 8 entries (`START_LIMITS`), each exactly `{ "watchRule": "<on.id>", "maxPerDay"? }` or
+    `{ "automation": "<name>", "maxPerDay"? }` (1 to 24 a UTC day, 4), each name once; `proposes`, a boolean; and
+    `wake.sameFields`, 1 to 4 field names of the event (never a sample, a text, a count or a time), which needs `wake.events`. A
+    list that could never start, or never stop, refuses the file: a watch rule that is unknown, files an issue itself, is one of
+    this dispatcher's inputs, or may cost more than `maxUsdPerWorkflow`; an automation whose name is unknown or not unique, that is
+    no label automation, has a command or replicas, or has no dollar cap (`"none"` is none); and a label automation on a forge where
+    none of the inputs keeps an issue (`run.issue`).
   - `inputs`: 1 to 8 entries, each exactly `{ "watchRule": "<on.id>" }` naming a watch rule of the same file, at most
     once. A watch source, a forge reader or any other input kind refuses the file, pointing at `OQ-055`.
   - `decide`: a decision policy with a watch rule's `decide` shape and admission (`validateDecisionPolicy`,
@@ -9234,7 +9298,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   block, so after a rollback it decides nothing and spends nothing; a decision queued by a newer worker is refused by
   an older one as a job kind it does not know. **AMENDED 2026-12-05 (#789)**: a block declaring a workflow dispatcher
   returns 17 from its `TRIGGERS_BLOCK_VALUE_VERSIONS` row (`dispatchersBlockVersion`), so a #1097 worker, which would
-  refuse `mode: "workflow"`, holds its jobs for the upgrade instead; a shadow-only block returns 1.
+  refuse `mode: "workflow"`, holds its jobs for the upgrade instead; a shadow-only block returns 1. **AMENDED 2026-12-26
+  (#1268)**: one with `starts`, `proposes` or `wake.sameFields` returns 26.
 - **Doctor**: one ok line per dispatcher (`dispatcherDoctorChecks`, id `dispatchers.<first 16 hex of sha256(id)>`): its
   mode, its watch rules, its model, its cap and its day limits. A broken block is the triggers file's parse error.
 - **Traces**: `REQ-DISPATCHERS`, `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `INT-DISPATCHER-STATE`,
@@ -9395,6 +9460,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `outcome:index`, a sorted set of run ids by the run's end, at most `OUTCOME_MAX_RUNS` (30,000), the oldest cut first with its record.
   - `outcome:epoch`, a hash: `since` (when following began), `newest` (the latest run end) and `horizon` (the latest end the count cut).
   - `outcome:before:<run id>`, `{ at, read, tip, requests }`, the branch as the run's container started, 7 days at most. Written once, so a retry and a recovery keep the first one's.
+  - `outcome:folders:<run id>`, NEW 2026-12-26 (epic #1327): the folders of the files its pull request changed, a JSON list of at most 40, 30 days. Apart from the record, which names nothing of a
+    repository; an operator's to read (`REQ-LEARNED-PATTERN`). Written as a look reads the changed files; a write that fails is logged and holds up no look.
+  - `outcome:later:<pattern id>`, NEW 2026-12-26: a person said Not now to a pattern, 30 days.
   - `outcome:due`, a sorted set of `{ step, subject }` by when each look is due, one a run.
 - **The record**, `v` 1, rebuilt whole by every writer and reader (`cleanOutcome`): `runId`, `repo` (`<forge>:<path>`, lower case), `kind` (`github`, `forgejo`), `branch` (`issue`, `schedule`, `pull-request`: which branch was read, never its name), `endedAt`, `before` and `head` (40 or 64 hex, or null), `change` (`none`, `pushed`, `unknown`), `pullRequest`,
   `openedAt`, `checks` and `afterChecks` (`{ state, passed, failed, pending, at }`, `state` one of `passed`, `failed`, `pending`, `none`, `unreadable`), `checksEditable` (true, false, or null where not every changed file was read), `review` (`approve`, `reject`, `missing`, `none`), `delivery` (`open`, `merged`, `closed`, `moved`, `none`, `unknown`),
@@ -9409,6 +9477,24 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   AMENDED 2026-12-24 (#1361): `groups` splits by `forge` too. `coverage.elsewhere` is `[{ forge, runs }]`, the window's runs on a forge nobody follows, which are in no number and no reason. A row has `reason`, its run record's, `forge`, and `pending`, whether a look at it is still to come (`outcomePending`: one more than a day late is not waited for), which tells "not read yet" from "not known". `completed` and `noChange` leave out a run that stopped to ask a person (`RUNNER_COMPLETED_REASONS`), in `outcomes30dOf` too.
   AMENDED 2026-12-25 (#1308, its review): a row and a group have `recorded`, false where the run's own record is gone. The outcome alone names a repository and a forge; project, trigger, flow and model are the run record's. So a report narrowed by one of those four gives `run-records-missing` where such a run ended in the window and passes the repository and forge asked for, and each split by one of them has these runs in a group of its own, `{ key: null, recorded: false }`, with that reason on every group of it.
 - **The console** answers it as `/api/run`'s `outcome` (`INT-CONSOLE-STATE-API`).
+
+## INT-WEEK-RECORD
+
+**Worker → the console**, issue #1572 (`REQ-WEEK-RESULT`). **LANDED** 2026-12-26 in `worker/src/week-record.mjs` (the record, pure) and `worker/src/week-store.mjs` (the keys, the reader and the closer).
+
+- **Keys**, all under `week:`:
+  - `week:p:<project>`, a hash of the week's Monday (`YYYY-MM-DD`) to its record, JSON, or `-` for a week no run and no task reaches. The newest `WEEK_KEPT` (53), gone
+    `WEEK_TTL_MS` (400 days) after the last write. A field is written where there is none and never over one.
+  - `week:zone`, the console's IANA time zone, said by each writable console at its start. A worker without one uses its own.
+  - `week:claim`, which worker closes now, 10 minutes. Each worker looks every 10 minutes (`WEEK_TICK_MS`); a week is due 1 hour after its end (`WEEK_WAIT_MS`), or 24 hours
+    (`WEEK_LOOK_WAIT_MS`) while an item has a look still owed to it from before the end, or 1 hour after this worker started (at most 7 days after the end); the last 4
+    at once for a project that has none (`WEEK_BACK`).
+- **The record**, `v` 1: `project`, `week`, `zone`, `fromMs`, `toMs`, `closedAt`, `finished` (`{ product, upkeep, self, none }`), `selfFrom` (at most 5 `{ automation, n }`), `tasks` (at most
+  300 `{ ref, kind }`, so a later week counts none of them again), `runs`, `paid` (`{ micros, floor, estimated }`), `plan` (`{ micros, unknown }`), `goal` (`{ done, of, moved }` or null), `short`
+  (words of `WEEK_SHORT`) and `days` (the days no kept run reaches). References, counts, amounts and closed words, and an automation's name; no title, label or goal's name. A record of a later `v` is said to
+  be newer, and is not read.
+- **From**: every machine's run records (`readCapacityRecords`), the work records' lane facts and labels (`INT-WORK-RECORD`), the roadmap's last read, the goal's plans, the triggers file,
+  `projects.json` and the worker's own `PI_SUBSCRIPTIONS_FILE`. A read that fails writes nothing, and the next look tries again.
 
 ## INT-PROTECTED-CHANGE-STATE
 
@@ -9451,9 +9537,13 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   record is attempt 1 again), `final` whether the run ended. A run that ended and then went again under
   its own id, after a fault (#1580) or a person's retry, stands as its later final attempt ended. `settledMicros` is the record's `dollars.settledMicros`, or its
   metered cost rounded up (`meteredMicros`) where no dollar window settled it. `spentMicros` is every kept run's plus
-  `spentEarlierMicros`, the runs past the newest 50.
+  `spentEarlierMicros`, the runs past the newest 50. AMENDED 2026-12-25 (#1606): `creditMicros`, on a run and on the record, is what the credit that
+  comes with a plan paid (the run record's `planCredit.settledMicros`), counted once an attempt as the spend is and never part of `settledMicros` or
+  `spentMicros`, which are 0 for such a run; on the record it is of every run it had. Absent where no credit paid. `dispatch_work` says both.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
+- **The labels beside it (NEW 2026-12-26, #1572)**: `work:lb:<item>` (`workLabelsKey`), the labels a look read on the item and on its pull request on GitHub and Forgejo, a JSON list in
+  lower case, `WORK_KEPT_MS` after its last write. Read by the week's rules alone (`REQ-WEEK-RESULT`). The lane facts have `closedAs`, how the forge says an issue closed (`completed`, `closed`, `not-planned`).
 - **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
   pull request as its forge last gave it, `WORK_KEPT_MS` after its last write. It is a key of its own, never a field of
   the record, its lane facts or any answer read from them, since it is text a stranger may have written.
@@ -9640,7 +9730,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   lane facts (`workFactsOf`: `{ v, item, type, project, pr: { number, state, draft, ours, closedAt, movedAt }, checks:
   { state, unit, passed, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState,
   closedAt, look, runs, last: { runId, flow, triggerIndex, cause, outcome, reason, final, ran }, lastRunAt, followUp: { word, why, cause, try, of }
-  or null (2026-12-13, part 3; `cause`, `try` and `of` since #1357), spentMicros, since, lookedAt }`; `unit`, `passed` and `last`, the newest run, AMENDED 2026-12-13, #1357: facts of an earlier release lack
+  or null (2026-12-13, part 3; `cause`, `try` and `of` since #1357), spentMicros, creditMicros (what the credit a plan includes paid, #1606, 2026-12-25), since, lookedAt }`; `unit`, `passed` and `last`, the newest run, AMENDED 2026-12-13, #1357: facts of an earlier release lack
   them and read as unknown), in the same script and with the same TTL, and a fold deletes the pull
   request's. The lane of an item is `worker/src/work-lanes.mjs` `laneOf(facts, live, now)`, one of `WORK_LANES` (`line`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
@@ -9660,7 +9750,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   open one is red (its checks failed or `mergeable` is `conflict`), whatever `followUp` says, and the one that ended did so
   before the refusal (`pr.closedAt`, `lastRunAt`) (`refusedBySetup`). `model-not-allowed` counts only with `last.ran` false: a
   run's entry gains `ran`, whether its container ran to an exit (its record's `exitCode`), null in facts for one that does
-  not say. A parked question or approval puts its item among those read, as a running or a waiting job does, so
+  not say. AMENDED 2026-12-26 (#1605): an entry's `ran` is the whole run's, true once a container of any attempt ran, with or without an exit; where the attempt that ended
+  it started none, the entry says `endedUnstarted` beside it and the facts' `last.ran` is false. A parked question or approval puts its item among those read, as a running or a waiting job does, so
   it stays in `you` past the 7 days the looks follow it. A first run not started yet is in line. The snapshot's waiting rows name their
   item (`item`, from the job's own target, null for a job on none), each such item is placed by the same `laneOf`, and a
   waiting list not read whole makes `read` partial; at most `WORK_LANES_ITEMS_READ` (800) items are placed. A snapshot
@@ -9865,12 +9956,12 @@ ended. `worker/src/folder-tasks.mjs`, the one module both sides read and write i
   model, maxTurns, image }`, each absent for the deployment's own, `maxTurns` a whole number or `"none"`. Such a task is written `v` 2 (#1456), and its job is version 26: a reader of 1 takes the word for an option it cannot read and the whole `options` for none, so it would run without the model and the image the person chose and drop them at its next write. Every other task stays 1. AMENDED 2026-12-26 (#1474): with `pauseHours` (1 to 24, how long the sandbox of a run that asked waits; absent for none), `question` (`{ id, generation, left? }`, the question the task waits on or had last, `left` the run whose change the asking run left out by beginning from the folder) or `run.question` (the same, the question whose answer that run goes on with) it is written `v` 3: a reader of 2 would drop them at its next write, and leave a question nobody answers. All three are read; `said` pi's words of the last run, at most 4096 bytes, this worker's secrets out of them. Every reader rebuilds it (`folderTaskOf`); one out of its
   shape, or of a newer `v`, is acted on by nobody.
 - **`run`**: `{ n, state, at, by, on, note?, jobId?, queue?, queuedAt?, endedAt?, outcome?, reason?, why?, ran?, changed?, unkept? }`. `state` `asked`, `queued` or `ended`; `on` `folder` or `change`; `note` the person's words for it, 4096 bytes;
-  `why` one of `FOLDER_TASK_WHY` (`no-host`, `run-roots`, `allowance`, `no-repo`, `no-skill`, `not-allowed`, `settings`, `gone`) for one that never started or whose job says nothing; `outcome` and `reason` the run record's.
+  `why` one of `FOLDER_TASK_WHY` (`no-host`, `run-roots`, `allowance`, `no-repo`, `no-skill`, `not-allowed`, `settings`, `login`, `change`, `change-login`, `gone`; `login`, ADDED 2026-12-26 (#1605): no machine that has the folder keeps the login the run is held to, said after `FOLDER_TASK_LOGIN_MS`, 4.5 minutes, and its answer goes back as `auth-connection-missing`; a run `on` the change is taken by `change.host` alone: `change-login`, as `login`, where that one has not the login, `change` where it did not take it in time, its answer back as `no-host`) for one that never started or whose job says nothing; `outcome` and `reason` the run record's; `ran` true once a container of any try of it ran.
 - **`change`**: `{ state, n, host, at, digest, files, added, removed, bytes, was, list, blocked, blockedMore?, partial?, by?, stateAt?, expected?, undone? }` or null. `state` `waiting`, `asked`, `applying`, `applied` or `dropped`; `digest` of the files (`changeDigest`);
   `list` the first 100 paths, `blocked` the first 20 that may never be written, each with why (`FOLDER_BLOCKED_WHY`); `expected` the digest the confirm carries; `undone` `{ at, why, path? }`, the last Apply that left the folder as it was (`FOLDER_UNDONE_WHY`).
 - **`closed`**: `{ how, at, by }`, `applied` or `dropped`, or null.
 - **`kept`**: `{ id, files, paths?, bytes?, added?, at, state, by?, stateAt?, expected?, undone?, stays? }`, what the Apply kept of the person's own: how many of their files, `paths` the first 12 of them (`FOLDER_KEPT_NAMED`), `bytes` of all that was copied, and how many new ones it added; `stays` `{ files, paths }`, once it is back, the new ones the person had gone on in, which stay. `state` `kept`, `asked`, `putting` or `back`, and `gone` for a reader past `FOLDER_KEPT_MS` (7 days). **`left`**: up to 5 of `{ id, files, at, paths, late? }`, kept as a set of its own, `paths` the first 20: what each file held before something newer took its place while one was written, or, `late`, what was saved in it through a program that still had it open after it was replaced. **`copies`**: up to 5 of `{ id, files, bytes, at }`, the copies an Apply made that did not go in, where they are over 100 MB (`FOLDER_SIZE_SAID_BYTES`), until their days are over. No reader but an operator's gets a name or a size.
-- **Times** (Valkey's own `TIME`), applied by every reader (`folderTaskStands`) and by every step before it: `asked` past `FOLDER_TASK_ASK_MS` (5 minutes) is `ended`, `no-host`; a change or a putting back `asked` past `FOLDER_APPLY_ASK_MS` (2 minutes) waits again, `no-answer`, and no host begins it any more; one begun and past `FOLDER_WRITING_MS` (15 minutes) waits again, `host-lost`, and its host puts the folder and the record right once it is back.
+- **Times** (Valkey's own `TIME`), applied by every reader (`folderTaskStands`) and by every step before it: `asked` past `FOLDER_TASK_ASK_MS` (5 minutes) is `ended`, `no-host`, or `change` for a run on a change; a change or a putting back `asked` past `FOLDER_APPLY_ASK_MS` (2 minutes) waits again, `no-answer`, and no host begins it any more; one begun and past `FOLDER_WRITING_MS` (15 minutes) waits again, `host-lost`, and its host puts the folder and the record right once it is back.
 - **The steps**: `asked` to `queued` by the host that takes it; `queued` to `ended` by its run's record, or by any worker whose look finds its job gone; another run only from `ended`, naming the run that was seen; the change of a run only while the last one waits; `waiting` to `asked` by a person, with both digests;
   `asked` to `applying` by the change's host; `applying` to `applied` (which closes the task) or back to `waiting`; `dropped` by a person, only while nothing of it runs or is applied. That host's word for `applied` holds from any state of the same change, since it goes by its own disk.
   `kept` to `asked` by a person, with the set's digest; `asked` to `putting` and `back` by the same host, or to `kept` again.
@@ -9940,6 +10031,12 @@ by a request that made no job of its own.
   `{ notes?, facts? }` (a string; at most 16 strings of 400 characters), at most `checkpointMaxBytes` as JSON, and a
   review carries none. A call outside these is refused with the reason, and the model may call again. The accepted
   call is written once as `/outbox/wait.json` (`0600`) and ends the run (`terminate`).
+- **Starts and one proposal** (AMENDED 2026-12-26, issue #1268; capability `dispatcherStarts`): where the workflow lists starts or may
+  propose, `/job/workflow.json` is `"version": 2` with two fields more, `"starts": [{ "name", "kind" }]` (`investigation` or
+  `automation`, at most 8) and `"propose"` (a boolean), of at most 8,192 bytes; every other workflow's file is version 1 as before.
+  The tool then also takes `start`, some of those names, each once, and `propose`, `{ title (80), why (400), schedule (a cron pattern
+  of five fields), task (2,000), maxTurns? (1 to 100) }`. The host refuses a step whose image lacks the capability before any spend
+  (`job-image-dispatcher-workflow-unsupported`). A name the list lost since is recorded `not-listed` and does not stop the workflow.
 - **Runner to host, extending `INT-RUNNER-EXIT-CODE-PROTOCOL`**: the signed exit line carries `waitDigest`, the
   lowercase sha256 hex of those exact bytes, whenever the tool wrote. The worker reads it only off a verified line of a
   workflow step's run, then reads the file only if its bytes match, and judges it again against the declaration
@@ -9948,6 +10045,38 @@ by a request that made no job of its own.
 - **Code evidence**: image/runner/src/dispatcher-wait.mjs -> createDispatcherWait, readWorkflowFile, waitRefusal;
   image/runner/run-job.mjs; image/runner/test/fixtures/dispatcher-wait-smoke.mjs; worker/src/run-history.mjs ->
   parseExitWaitDigest; worker/src/dispatcher-workflow-runtime.mjs -> judgeWaitFile, workflowFileOf.
+
+## INT-DISPATCHER-STARTS
+
+- **Status**: **LANDED** (2026-12-26, issue #1268). What dispatchers started, would have started and proposed
+  (`DES-DISPATCHER-STARTS`), in Valkey and in one file.
+- **Keys** (prefix `dispatcher:`):
+  - `dispatcher:start:rec:<id>:<startId>`: one start, JSON, at most 4 KiB, 180 days. `startId` is 32 hex of the dispatcher, the
+    workflow, the step and the name. `v` 1, `dispatcher`, `id`, `wf`, `step`, `name`, `kind`, `at`, `updatedAt`, `phase` (`asked`,
+    `starting`, `started`, `would`, `not`, `ended`), and as they come `event` (`ruleId`, `source`, `findingId`, `fingerprint`),
+    `ref` (`<kind>:<repo>#<n>`), `judgedAt` (which day `maxPerDay` counts it on), `digest`, `reason` (`START_REASONS`), `delivery`, `queue`, `jobId`, `ok`, `costMicros`, and `mark`
+    (`right`, `by`, `at`: a person's). No title, no text, nothing a model wrote. Every write is a compare-and-set (`START_CAS`).
+  - `dispatcher:start:recent:<id>`: a sorted set of them by `at`, the newest 200; `dispatcher:start:open`: those not settled.
+  - `dispatcher:start:real:<id>`: a hash, an automation's name to `{ by, at, digest }`: the switch a person set, which holds only for
+    that digest. `dispatcher:start:stop`: `{ by, role, at }`, every start of every dispatcher stopped, no TTL.
+  - `dispatcher:start:issue:<sha>`: the start that took an issue, five minutes.
+  - `dispatcher:start:turn:<id>:<sha>`: the start of an automation that is being judged, three minutes: one at a time, so `maxPerDay` holds.
+  - `dispatcher:propose:<id>`: a hash of proposals, 30 days: `title`, `why`, `pattern`, `task`, `maxTurns?`, `from`, `at`, `state`
+    (`waiting`; `dismissed`, which keeps `by` and none of the words). At most 5 wait and 50 are kept.
+- **The workflow's record** (`INT-DISPATCHER-STATE` "Workflows") gains `event`, `same` and `children`: at most 48 of
+  `{ id, name, kind, step, key, state, reason?, jobId?, capMicros?, held?, ok? }`.
+- **The audit file**: `<PI_LOGS_DIR>/dispatcher-starts/<YYYY-MM>.jsonl`, one line before each job is queued: `at`, `outcome`
+  (`dispatcher-start`), `dispatcher`, `workflow`, `step`, `start`, `kind`, `name`, `ref?`, `writer`.
+- **The jobs**: a label automation's is its ordinary label job with `startedBy: "dispatcher"` and `dispatcherStart`
+  `{ dispatcher, workflow, step, id }` (job data version 29), its delivery `dispatcher-<startId>`. An investigation's is
+  `{ kind: "watch", watch: { findingId, ruleId, phase: "start", start: { dispatcher, workflow, id } } }`, id
+  `watch-start-<startId>`, one attempt. Both runs' records carry `startedBy` and `dispatcherStart`; a work record's cause is
+  `dispatcher`.
+- **The console**: `dispatcher-start-mark`, `-on`, `-off`, `dispatcher-starts-stop`, `-resume` and `dispatcher-proposal-dismiss`,
+  each a person's alone. A viewer and an agent read no name of a person and no word of a proposal.
+- **Traces**: `DES-DISPATCHER-STARTS`, `CONST-TRIGGER-AUTHOR-GATE`, `INT-DISPATCHERS-BLOCK`, `INT-DISPATCHER-STATE`.
+- **Code evidence**: worker/src/dispatcher-start-store.mjs -> makeStartStore, START_CAS, PROPOSE_SCRIPT;
+  worker/src/dispatcher-start-job.mjs; worker/src/queue.mjs -> enqueueStartedInvestigation, forgeJobOf.
 
 ## INT-DISPATCHER-STATE
 
@@ -10436,6 +10565,10 @@ run with no candidates is byte for byte what it was. `RUN_RECORD_VERSION` stays 
 reason enum gains `auth-model-not-offered`, a job refused before it started for a model its host's ChatGPT sign-in
 does not offer.
 
+**Logins (AMENDED 2026-12-24, #1605).** A run that started on a login gains `logins`: `[{ provider, id, why }]`, one row for each
+provider the job may call that had one, `why` as in `INT-JOB-LOGINS-KEY`. Rebuilt by `recordedLogins` or left out whole. Additive,
+no version moves.
+
 **Resident segments (AMENDED 2026-11-29, #1136, LANDED 2026-11-29 but for `hold` and the renewal and withdrawal rows,
 LANDED 2026-11-30 with them: `closeSegment` in `worker/src/resident-supervisor.mjs`, `makeResidentCredentials` in
 `worker/src/resident-credentials.mjs`).** A resident (`REQ-RESIDENT-SERVICES`) writes no
@@ -10530,7 +10663,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|main-check-not-needed|main-answered|job-image-main-check-unsupported|job-image-task-draft-unsupported|job-image-fix-draft-unsupported|fix-draft-invalid|fix-draft-not-needed|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-holds-scripts|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-gone|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|subscription-usage-unread|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|main-check-not-needed|main-answered|job-image-main-check-unsupported|job-image-task-draft-unsupported|job-image-fix-draft-unsupported|fix-draft-invalid|fix-draft-not-needed|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-holds-model-keys|local-folder-holds-scripts|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|model-relay-refused|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-gone|automation-off|health-target-met|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-model-relay-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|plan-credit-after-tools|subscription-usage-unread|login-sign-in-expired|plan-credit-closed|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|dispatcher-start-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-policy-next-terms|auth-policy-credit|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-connection-missing|login-automation-changed|login-project-unknown|login-pin-missing|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -10644,8 +10777,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "costRefusal"?: { "spentMicros": <int>, "inflightMicros": <int>,                   // issue #985: CONDITIONAL, beside a cost-cap `why`,
                       "externalMicros": <int>, "boundMicros": <int> },                  // the first refusal's numbers; below
     "notionalProviders"?: ["anthropic" | "google-ai-ultra" | "openai", ...],          // issue #1008: CONDITIONAL, providers whose calls were notional; below
-    "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless",
+    "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless" | "plan-credit",
                          "variable"?: "<a provider key variable's name>" },             // issue #998: CONDITIONAL, where the main credential came from; below
+    "planCredit"?: { "login": "<id>", "start": <ms>, "end": <ms>, "reservedMicros": <int>,
+                     "settledMicros": <int>, "basis": "metered" | "floor" | "refunded" }, // issue #1606: CONDITIONAL, what the credit of a plan paid; below
     "providerMessage"?: "<the provider's own message, redacted, at most 500 characters>", // issue #1106: CONDITIONAL, beside a provider error; below
     "skillSteps"?: { "skill": "<flow>", "source": "repository" | "trigger" | "overlay" | "package",   // issue #1355: CONDITIONAL, only
                      "commit"?: "<hex>", "package"?: "<npm name>", "file"?: "<path>" | "?",         // when the run's skill declares steps;
@@ -10921,7 +11056,13 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   usage, the cost and `providerFailure`. `subscription-usage-unread` (outcome `failed`, thrown, `budgetReserved` false,
   #1593): the plan's usage could not be read for six hours before the job started (`subscription-usage` in
   `INT-DEFER-REASON-KEY`); this attempt asked for no container, an earlier one may have, and the comment is true of both;
-  never of a recovery; commented and paged. `recovery-host-lost` (outcome `failed`): a queued recovery's host was absent from a readable
+  never of a recovery; commented and paged. `login-sign-in-expired` (the same shape, #1605): nobody signed in to the job's login for seven days
+  of waiting (`login-signed-out`); the record's `logins` names it, the comment does not. `plan-credit-closed` (the same shape,
+  #1606): a run that started on the credit that comes with a plan, and so is held to it, found that credit closed for seven days of
+  waiting (`subscription-quota` with `credit`). `plan-credit-after-tools` (outcome `failed`, #1606): a run on that credit failed, and its image
+  does not show that no tool ran, so it is not started again on it. Returned with `budgetReserved` true where the container's end was
+  seen, as `subscription-limit-after-tools` is; thrown with `budgetReserved` false at the next pickup where it was not. A run with a
+  checkpoint is `recovery-enqueued` instead, in both. `recovery-host-lost` (outcome `failed`): a queued recovery's host was absent from a readable
   host registry at its deadline (six hours, extended an hour at a time while the host is alive, its queue paused or
   the registry unreadable), or the seven-day maximum passed; taken off the queue by the host-lost sweep, written with
   no start and no attempt; commented and paged. `recovery-unsafe-extensions` (outcome `policy`, pre-spend, commented):
@@ -11355,7 +11496,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `provider-auth-refused`, the provider refused the credential (a 401/403, or a Google or Bedrock refusal shape
   since issue #451); since issue #950 `provider-stop-refusal`, the provider ended the reply with an explicit
   refusal of the request (Anthropic's `refusal` stop reason, read from pi-ai's `rawStopReason` or the
-  subscription adapter's fixed prefix, `INT-RUNNER-EXIT-CODE-PROTOCOL`); and since issues #501/#502 `cost-cap`
+  subscription adapter's fixed prefix, `INT-RUNNER-EXIT-CODE-PROTOCOL`); since issue #1311 `model-relay-refused`,
+  the host's model relay refused a call and no provider was asked; and since issues #501/#502 `cost-cap`
   and `model-not-allowed` (the runner's pre-call guard stopped a call: `cost-cap` live on an image that declares
   `costCap`, `model-not-allowed` live on an image that declares `modelPolicy`; the same token is also the
   worker's free pre-spend refusal, described below, which is not an exit 2) and
@@ -11526,12 +11668,17 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   carry it too: that image counted those calls against the cap, and its exit line has no `tokens.costNotional`, so
   the settlement charged them. Adding it leaves `v` at 1 and `RECORD_CORE_FIELDS` does not name it. The shared cases'
   `next.maximal` carries it. It was the last key before `v` until `mainCredential` (issue #998).
+  **`planCredit` (issue #1606, AMENDED 2026-12-25) says what the run took of the credit that comes with its login's plan**
+  (`REQ-PLAN-CREDIT`): the login's id, the first and the last instant of the credit's cycle, what was set aside and what it was settled at in
+  micro-dollars, and how: `metered`, `floor` (the cost was not known, so the whole limit) or `refunded` (no container ran). Beside it `dollars` is empty,
+  since that money is in no window, `mainCredential.source` is `plan-credit` and `notionalProviders` is absent. Rebuilt by `recordedPlanCredit`; anything else drops the key. A CONDITIONAL
+  key, the last before `v`. A reader from before it counts the run's cost as paid.
   **`mainCredential` (issue #998, AMENDED 2026-11-25) says where the run's main model got its credential**:
   `{ source, variable? }`, `source` one word of the closed list `MAIN_CREDENTIAL_SOURCES`, in that order: `host-env` (a
   key in the worker's environment, a host-authenticated provider's variables included), `pi-login` (the host's pi
   `auth.json`), `subscription` (a subscription connection's access snapshot), `run-secret` (a key declared in the
   trigger's `run.secrets`, or since issue #1013 an answer rule's or the zeroTouch block's `secrets`) or `keyless` (a
-  declared keyless endpoint, `PI_DISPATCH_KEYLESS`). `variable`, only beside `run-secret`, is the declared variable's
+  declared keyless endpoint, `PI_DISPATCH_KEYLESS`), and since issue #1606 `plan-credit` (the key of a plan's credit). `variable`, only beside `run-secret`, is the declared variable's
   NAME, and only a name pi reads for some provider (the generated key table); never a value or a reference. The container
   builder decides it as it writes the credential (`buildContainerEnvAndSource`, with the resolver's branch from
   `resolveProviderCredentialAndSource`), runContainer hands it back on every answer of a container that was spawned and
@@ -11604,6 +11751,15 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `host-requirement-unmet` keeps the labels its pickup judged as well, its live trigger's among them, and beside it **`lacks`**,
   those the machine did not hold (`l:` tokens, that refusal alone), so a job queued before a label was set names it too.
   `needsOfRecord` and `lacksOfRecord` read them back through the tokens this build knows. No version moved: an older reader leaves an unknown key.
+  **`forgeTokenEnd` (ADDED 2026-12-26, #1311, `DES-FORGE-TOKEN-END`) is how the forge tokens the attempt was handed ended**, one word of
+  `FORGE_TOKEN_ENDS`: `revoked` (GitHub took the revocation of one or more, and refused none), `rejected` (GitHub no longer took any of them: revoked
+  already, or run out), `revoke-failed` (no answer that says either, for one or more: it dies on its own hour) or `not-revocable` (a token that is
+  the operator's: `pat`, `gh`, GitLab, Forgejo, Azure DevOps). CONDITIONAL, after `hostWait`: absent for an attempt that was
+  handed none, a refusal before the mint among them, so such a record is byte for byte what it was. A worker that died with its job writes none, and nor does the record
+  a sweep writes for it. Never a token, a count or a time. Adding it leaves `v` at 1 and `RECORD_CORE_FIELDS` does not name it; `next.maximal` carries it.
+  **`credentials` and `relay` (ADDED 2026-12-26, #1311) are what the attempt was handed and what the relay counted.** Both CONDITIONAL, after `forgeTokenEnd`, `relay` first and `credentials` the last before `v`:
+  `credentials` is absent where no container started, and `relay` where no key went through one. `credentials` is rebuilt key by key by `worker/src/job-credentials-record.mjs`: for the model, each further provider, the forge and every secret, WHAT it was (the key itself, the relay's token, a
+  subscription's token, a placeholder of the layer) and for a forge token whose it is. Names and closed words, never a value, a digest or a length. `relay` (`worker/src/model-relay-record.mjs`) is the mode, the providers, those whose key stayed in the job with why (`stays`), the counts of `INT-MODEL-RELAY` for this attempt and the meter's of the same providers, `meterCalls` and `meterMicros`; `lost: true` where the counts could not be read, never a zero. Adding them leaves `v` at 1.
   **`skillSteps` (issue #1355, `DES-SKILL-STEPS`) is the steps the run's skill declares**, for a page that draws them
   after the commit has moved on. `skill` and `source` say which file the job loaded, in the loader's own precedence,
   `commit` (`repository` alone) the commit it was read at and `package` (`package` alone) the staged package. `file`
@@ -11681,7 +11837,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     The lost-lock settle check (`recordVerdict`) shares its id and attempt checks and judges a settling
     record's age by its `startedAt` alone, as before this release (the end fallback serves the stall listener's own
     `failed` record, and a `failed` record never settles, but for the processor's gate, where a readable
-    `subscription-limit-after-tools` one does, #1592). With no key (and fallback models set, no
+    `subscription-limit-after-tools` or `plan-credit-after-tools` one does, #1592, #1606). With no key (and fallback models set, no
     recovery model), a retry whose previous attempt's record passes that rule (the attempt BullMQ counted,
     `attemptsMade`, after a failure, or `attemptsMade + 1` after a scheduled job's stall, which raises only its stall
     count; judged on the record that passes the rule on either side, which the pickup's one read already is) is not
@@ -12381,7 +12537,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   about the one request.
 - **The causes** (`FAULT_CAUSES`) are closed: `runtime`, `network`, `image`, `provider`, `secrets`, `forge`, `setup`, `unknown`. Each names
   what it can be about, so that nothing is held for something that cannot be behind it: `machine`, `venue` (a venue on one machine), `image` (a tag on one machine),
-  `provider`, `payer` (a plan or a key), `secrets` (a profile on one machine), `bundle` (the profile its project gives it, on one machine), `forge` and
+  `provider`, `payer` (a login of a plan by its id, the credit that plan includes, or a key; AMENDED 2026-12-26, #1605: two logins of one
+  provider are two payers, so a fault of one holds no job of the other), `secrets` (a profile on one machine), `bundle` (the profile its project gives it, on one machine), `forge` and
   `automation`; and `automationHere`, `providerHere` and `forgeHere`, each of the three from one machine, so that a provider that works from another
   machine, on a machine that reaches another provider, is still told apart. `aboutFault(fault, facts)` answers those of a job, and none for a
   `provider` or `forge` fault where the job uses no provider or no forge: such a job is not held, and how it ends says nothing of it. A place that ends a run may give a
@@ -13693,7 +13850,7 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
 - **Data**: the lost job's data less `RECOVERY_STRIPPED_KEYS` (the per-attempt hold marks index.mjs writes with
   `updateData`: `podmanRestartHoldSinceMs`, `podmanRestartHoldLastMs`, `netnsKeeperHoldSinceMs`,
   `netnsKeeperHoldLastMs`, `netnsKeeperHoldStartedMs`, `netnsKeeperLoopSeen`, `subscriptionUsageHeldMs`,
-  `subscriptionUsageLastMs` (issue #1593), and `enqueueNonce`; `recoveryDataOf`),
+  `subscriptionUsageLastMs` (issue #1593), `loginMissingSinceMs`, `loginMissingLastMs`, `loginSignInHeldMs`, `loginSignInLastMs` (issue #1605), and `enqueueNonce`; `recoveryDataOf`),
   plus `recoveryOf` (the run id, a string), `recovery` (n, an integer) and `recoverBy` (ms since epoch, the first
   host-lost deadline). The name is the lost job's. AMENDED 2026-11-04 (#811): and `recoveryOfCreatedAt` (ms since
   epoch), the base run's creation time, which the superseded check judges a record's age by (`recovery-superseded`,
@@ -14373,10 +14530,17 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
 **operator → worker (and, from part C of issue #499, the admin extension).** A project is a named group of repos and
 folders. A job whose scope is a member belongs to that project, and its run record carries the project's id.
 
-- **AMENDED 2026-12-26 (#1315)**: a project may hold `optOut`, a list of different words of `PROJECT_OPT_OUTS`, now `merge-shadow` alone: no
-  agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`). Absent, one may. An unknown word, one
+- **AMENDED 2026-12-26 (#1315)**: a project may hold `optOut`, a list of different words of `PROJECT_OPT_OUTS`: `merge-shadow`, no
+  agent and no tool puts a merge grant that serves this project back in shadow (`REQ-DELEGATED-MERGE`), and absent, one may. An unknown word, one
   written twice and a near miss of the key refuse the file; an empty list is the same as none. `PROJECTS_VERSION` is 6 and `PROJECTS_FIELD_VERSIONS.optOut` is 6, since an older admin would
   drop the list on its next write; a file without it keeps the version it has. Its writer is `project-merge-shadow`, a person's alone, audited as such.
+- **AMENDED 2026-12-26 (#1572)**: a project may hold `taskKinds`, at most 50 rules `{ kind, label }` or `{ kind, automation }`, `kind` `product`, `upkeep` or `self` (`REQ-WEEK-RESULT`),
+  which version 7 has too. Two rules on one label or one automation refuse the file. Its writer is `project-task-kinds`, a person's alone, one rule at a time; every other writer keeps the list.
+- **AMENDED 2026-12-26 (#1329)**: `optOut` takes a second word, `custom-views` (`INT-PROJECT-VIEW`, "A custom view"), and `PROJECTS_VERSION` is 7. An older build
+  refuses a whole file over a word it does not know, so a file with this word says 7 (`PROJECT_OPT_OUT_VERSIONS`), and one with `merge-shadow` alone stays 6.
+  Its writer is `project-custom-views`, a person's alone.
+- **AMENDED 2026-12-26 (#1311)**: `optOut` takes a third word, `model-relay`: the project's jobs hold the model key and not a token of the relay (`DES-MODEL-RELAY`).
+  A file with it says 7 as well. Its writer is `project-model-relay`, a person's alone.
 - **AMENDED 2026-12-24 (#1363, a goal and two switches)**: a project may hold `goal`: `{ name, date }` (`parseProjectGoal`,
   `worker/src/project-goal.mjs`), both required and nothing else: `name` one line of 1 to 120 characters with something a
   reader sees in it and no control character, `date` a real calendar day from 2000 to 2099, `YYYY-MM-DD`. A near miss of the key (`Goal`, or
@@ -14398,8 +14562,8 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   apply) refuses a write that adds one with `<id> is <the words>; give the project another id`, and keeps one the file
   names already, so an edit or a delete of it applies; a starter named so is refused at its preview; doctor warns per such project (`projectIdChecks`), and the console
   links its Overview at `/projects/<id>/overview`.
-- **AMENDED 2026-12-26 (#1314)**: `optOut` may hold `fix-drafts`, a project's opt-out of the fixes pi drafts (`INT-FIX-DRAFTS`), by the rules of #1315's word above and
-  at the same version 6. A draft already asked for is not bought once it is there.
+- **AMENDED 2026-12-26 (#1314)**: `optOut` may hold `fix-drafts`, a project's opt-out of the fixes pi drafts (`INT-FIX-DRAFTS`), by the rules of #1315's word above, at
+  version 7. A draft already asked for is not bought once it is there.
 - **AMENDED 2026-12-13 (#1309 part 3)**: a project may hold `followUps: false`, its opt-out of follow-ups
   (`REQ-FOLLOW-UPS`): no trigger sends one for a repository that is its member, whatever the trigger says, compared without
   case (`followUpsOptedOut`). They are on for every project that does not say so, so `true` is the same as absent and is
@@ -14537,6 +14701,12 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   lowercased when read. A file that holds one needs `"version": 5`, and a writer stamps it only then. Any other key of the block, an
   empty list or block, a name twice and a near miss of `egress` refuse the file, since a dropped block is a host that opens again.
   A writer that does not change it carries it (`storedEgress`). A running worker keeps its last good projects over a bad edit.
+
+- **`logins` (AMENDED 2026-12-24, #1605)**: a project may hold `logins: { "<provider>": "<login id>" }`, one to three entries, the
+  providers those that have logins at all (`SUBSCRIPTION_ROUTE_PROVIDERS`), an id by `AUTH_ID_RE`. Version 5 too, which no release has
+  yet. An empty map, an unknown provider, an id that is not one and a near miss of `logins` refuse the file: a dropped choice is
+  another plan that pays. Every writer carries it, and a change of the members of a project that has it is a person's
+  (`LOGIN_MOVES_REASON`). It names an id only, so whether any machine keeps that login is judged where a job runs.
 
 ## INT-ENVELOPE-FILE-CONTRACT
 
@@ -15468,11 +15638,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 <!-- sources: rebuilt by worker/test/project-view-doc.test.mjs -->
 | Source | What it reads | Drawn as | Filter | Columns | Sort | Group by |
 |---|---|---|---|---|---|---|
-| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
-| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
-| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
-| `spend` | Spend | `table`, `matrix`, `counts` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
-| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
+| `work` | Tasks | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `repository`, `trigger`, `flow`, `review`, `checks`, `followUp`, `ask` | `item`, `title`, `lane`, `repository`, `checks`, `review`, `followUp`, `ask`, `flow`, `trigger`, `pull`, `runs`, `spent`, `since` | `since`, `spent`, `runs`, `item`, `lane`, `repository` | `lane`, `repository`, `flow`, `trigger`, `review`, `checks`, `followUp`, `ask` |
+| `runs` | Runs | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `repo`, `kind`, `flow`, `trigger`, `host`, `backend`, `outcome`, `reason`, `model`, `problems` | `run`, `item`, `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `spent`, `started`, `ended` | `ended`, `started`, `spent`, `outcome`, `flow`, `repository` | `outcome`, `repository`, `flow`, `trigger`, `host`, `backend`, `model`, `day` |
+| `roadmap` | Roadmap | `board`, `table`, `timeline`, `matrix`, `counts`, `custom` | `lane`, `pinned`, `blocked`, `repository` | `item`, `title`, `lane`, `repository`, `state`, `pinned`, `blocked`, `dependsOn`, `start`, `end` | `lane`, `start`, `end`, `item`, `repository` | `lane`, `repository`, `state`, `pinned`, `blocked` |
+| `spend` | Spend | `table`, `matrix`, `counts`, `custom` | `repository`, `trigger`, `flow`, `model` | `group`, `runs`, `spent` | `spent`, `runs`, `group` | `day`, `repository`, `trigger`, `flow`, `model` |
+| `outcomes` | Outcomes | `board`, `table`, `matrix`, `counts`, `custom` | `delivery`, `after`, `firstPass`, `change`, `repository`, `trigger`, `flow`, `model` | `run`, `item`, `change`, `pull`, `delivery`, `firstPass`, `after`, `repository`, `flow`, `trigger`, `model`, `ended`, `merged` | `ended`, `merged`, `delivery`, `flow`, `repository` | `delivery`, `after`, `firstPass`, `change`, `repository`, `flow`, `trigger`, `model`, `day` |
 | `resident` | An always-on automation's page | `table`, `counts` | `resident` | none | none | none |
 <!-- /sources -->
 
@@ -15523,11 +15693,29 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   checkout, at most 12 files. A link, a folder, another name, a file over 8 KiB or not UTF-8, and one the validator refuses is named with why. A merged
   file counts as adopted. **Where its id is an adopted view's, that view stands and the file is named as covered**: whoever may only merge changes nothing a
   person made. It never becomes the default by itself. A failed read keeps the last one and says when it was tried.
+- **A custom view** (ADDED 2026-12-26, #1329): `layout: "custom"` with `page`, one of three closed forms: `{ resident, name }`; `{ run, name, host?, sha256? }`; and
+  `{ file: "<id>.html" }`, which a repository's own spec alone may name. No spec and no proposal carries markup. It takes `filter`, `sort`, `limit`, and for spend `groupBy`.
+  - **Its page** is HTML of at most 256 KiB that opens with an HTML doctype. A run's file is copied at the adoption, by a person, into `project-views:<project>:pages`, a hash of
+    sha256 to text, and the spec names it by that sha256; a repository's is copied by the read of its files into `project-views:<project>:file-pages`; an always-on automation's is
+    not copied and must be one of an automation of this very project, at the adoption. The file is read as a viewer reads it, so one a request named is
+    refused. The Confirm reads it again and refuses one whose sha256 is not the preview's.
+  - **Gates**, each closed by itself: `PI_ARTIFACTS_RENDER_HTML` and `PI_ARTIFACTS_SCRIPTS` both 1, `PI_CUSTOM_VIEWS` not 0, the project without `custom-views` in `optOut`. The page's address,
+    the drawing and the adoption hold all three (`customViewOff`).
+  - **Its numbers** (`projectViewSnapshot`): `{ type: "pi-dispatch.snapshot", v: 1, source, at, state, total, cut?, rows }`, built from `agentReadProjection` of the page's reads for EVERY role,
+    so a page never holds what an agent's token could not read; no title, no label, no address; at most 256 KiB, the last rows left out and `cut` true.
+  - **How it gets them**: the console's script posts them to that frame's own window after its load, after a change and when the tab is looked at again, at most once a second and never while the
+    tab is hidden (`REQ-CONSOLE-SECURITY`).
+  - **How often it was opened** is a count by view (`project-views:<project>:opens`), of a person's own page loads, an operator's to read, with no name.
+    It is the one thing a page load of this console writes, and a stated exception to "a page sends reads alone" (issue #1036): one increment, only where the frame is drawn, and
+    none for a live tick, an agent, a preview, a dashboard or a read-only console. A count that could not be written changes nothing on the page.
+  - **How it is drawn** (`project-view-custom-draw.mjs`): the frame in a panel that changes with the view alone, its numbers in a hidden panel of their own, so new numbers never load
+    the page again. The console's line over the frame names who drew the page. A proposal is a line of words; the frame is drawn in the preview of Adopt, where nothing it asks for is taken,
+    its height stays, and the page's deciding words (`decidingWords`) are said over it. An agent's copy of a page has neither frame nor numbers.
 - **Traces to**: `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY`,
   `INT-OUTBOX-CONTRACT`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-RESIDENT-RUNTIME-CONTRACT`, `INT-TRIGGERS-FILE-CONTRACT`.
 - **Verified by**: `worker/test/project-view.test.mjs`, `project-view-store.integration.test.mjs`, `project-view-files.test.mjs`,
   `project-view-proposals.test.mjs`, `project-view-opt-in.test.mjs`, `project-view-doc.test.mjs`; `image/runner/test/view-propose.test.mjs`;
-  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-spend.test.mjs`, `project-view-unread.test.mjs`, `project-view-trigger-form.test.mjs`,
+  `admin/test/project-view-draw.test.mjs`, `project-view-page.test.mjs`, `project-view-custom-page.test.mjs`, `project-view-frame.test.mjs`, `project-view-snapshot.test.mjs`, `project-view-spend.test.mjs`, `project-view-unread.test.mjs`, `project-view-trigger-form.test.mjs`,
   `console-actions.test.mjs`.
 
 ## INT-PRIORITIES-PLAN-CONTRACT
@@ -15884,6 +16072,34 @@ LM Studio) a job may reach through the egress proxy, each by one host and one po
   `apiKey`, or a provider pi knows, the gate refuses or keys exactly as before and the env has no such variable.
 
 ---
+
+## INT-MODEL-RELAY
+
+**worker to relay, and relay to worker, in files; job to relay over HTTP** (issue #1311, 2026-12-26, `DES-MODEL-RELAY`). Location: `worker/src/model-relay-contract.mjs`, the one source of every name and number here.
+
+- **The token**: `pdr_` and 256 random bits in base64url. The worker makes one per attempt, hands it to the container in the provider's own variable and never writes it down.
+- **The grant**, `<state root>/model-relay/grants/<sha256 of the token>.json`, folder 0700 and file 0600, written whole by the worker and read by the relay: `{ version: 1, id, job, attempt, expiresAt, capMicros, providers, owner }`. `providers` holds per provider
+  `{ key, models, costs? }`, `models` null for every one. A file that is not exactly that serves nothing. `expiresAt` is a day ahead, renewed while the job lives, and for a job with a time limit 5 minutes past that limit. The file
+  is removed at the attempt's end and at a pause; a worker's start removes those of a process that is gone.
+- **The counts**, `<state root>/model-relay/counts/<id>.json`, written by the relay alone: `{ version: 1, id, calls, failed, open, unread, unpriced, cut, outside, outsideMicros, input, output, cacheRead, cacheWrite, costMicros, chargedMicros, replies, refused }`, whole
+  numbers, `refused` by the words below, `replies` the tokens each of the newest 4,096 answers read and wrote, by 24 hex digits of the sha256 of its id. The worker reads it once the container is gone and removes it. A run that slept while it waited has two containers, and its record holds the sum.
+- **The job's side**: `PI_JOB_MODEL_RELAY` names the relay's address and the providers. A call is `<relay>/<provider><the provider's own path>` with the token where the key would be. pi's calls carry `x-pi-dispatch-model-call`; one without it counts as `outside`.
+- **What is served**: `RELAY_PROVIDERS`, a closed list of routes per provider. The relay replaces the credential header, passes no cookie and no hop header on, follows no redirect and streams the answer back.
+- **A refusal** is `{ error }` in our own words with `x-pi-dispatch-relay: <word>`: 401 `token-unknown`, `token-expired`; 403 `provider-not-granted`, `model-not-granted` (only with a list of models), `route-not-served`, `over-cap` (in `enforce` alone); 400 `request-unreadable`; 413 `request-too-large`;
+  429 `relay-busy`; 502 `provider-unreachable`. No provider's answer keeps a header of that name. The runner takes such an answer for no evidence about the provider: it sets no model aside, closes no plan's credit, and
+  the call counts as no lost answer (`costUnanswered`) but for `provider-unreachable`, which may have arrived.
+- **Bounds**: a request 64 MiB, all of one job's held at once 128 MiB and everybody's 512 MiB; 64 requests at once for a job and 512 for everybody. A body of more than 500,000 parts (its objects, lists, texts and
+  separators, counted in the bytes) or 512 levels deep is `request-too-large` before it is parsed, since all jobs share the one process; broken UTF-8 is `request-unreadable`.
+- **What is judged is what is sent.** The body is parsed once, judged and written out again from what was parsed, so a field said twice cannot mean one thing here and another at the provider. The grant is read again just before the call goes out: one that ended
+  while its call waited for room sends nothing. Where the counts cannot be written, the call is refused as `relay-busy`.
+- **What `over-cap` takes in** (`enforce` with a cap, `worker/src/model-relay-cap.mjs`): a call whose bound passes what is left, and one whose cost cannot be told: a setting outside the closed list per route, a tool the provider runs itself, a tier
+  with no known factor. A router model the price list has at 0 goes alone, one call at a time, and may pass the cap by that call.
+  One that broke off before it said its cost counts as the most it can have cost on the model that answered, or on any model of the list where it named none.
+- **What a request reads that it does not hold** counts as all its model can read: a part of a kind outside the closed list (`HOLDS`), so an answer kept at the provider, a file, a PDF or a film; a part that names no kind, or holds a file or film under a name the closed `FILE_KEYS` lists, whatever it or its message is called;
+  a picture that is not an `image/*` in the request itself; what a model thought, named by its id without `encrypted_content`. A request that goes on from an answer
+  (`previous_response_id`, `thread`) counts what `replies` says of that one, and all its model can read where it says nothing.
+- **`GET /health`** says the release, `place`, a random id of its folder (`counts/place.json`), and nothing of a job. A worker takes a relay of another folder for one that is not there: it would know none of this worker's grants. The port is `PI_MODEL_RELAY_PORT` (7791).
+- **Versions**: `MODEL_RELAY_VERSION` 1 is in both files. A relay reads no other, so an upgrade restarts it: it leaves when it finds a newer release on the disk, once no call is open or after 15 minutes, and its service manager starts it again.
 
 ## INT-PRIVATE-ENDPOINTS-FILE-CONTRACT
 
@@ -16500,8 +16716,17 @@ workers as unknown. No run-record or job-data version changes.
 
 ## INT-HOST-REGISTRY-CONTRACT
 
+- **`modelRelay` and `githubLogin` (AMENDED 2026-12-26, #1311)**: `modelRelay` is this host's relay as JSON (`worker/src/model-relay-field.mjs`, the one grammar both sides read): its state (one of `RELAY_HOST_STATES`), its mode and
+  the setting, the relay's release while it answers, the jobs that agreed so far, the jobs that use it, and which providers' calls go through it and which keep their key. The worker asks its relay once a minute. `githubLogin` is where the jobs' GitHub token comes from:
+  `app`, `pat` or `gh`, "" where GitHub is not used. Absent (a worker before the fields) reads as null, which the console says as not known. Never a key, a token or a path. Display alone: a pickup asks the relay itself.
 - **`w` on an entry of `jobs` (AMENDED 2026-12-23, #1567)**: `1` where the job's container waits for an answer (`INT-QUESTION-WAIT-CONTRACT`), absent otherwise. It holds no slot, and `c` is left
   out; `m` stands until it sleeps. A reader counts it in no slot. One from before passes over it and counts one running job too many.
+- **`plainSettings` (AMENDED 2026-12-26, #1632)**: four settings this worker RUNS with, as its config read them when it
+  started, JSON of exactly `PI_SANDBOX_IDLE_MINUTES` and `PI_LOG_RETENTION_DAYS` (whole numbers from 0) and `PI_EGRESS` and
+  `PI_GLOBAL_ALLOW_EXTENSIONS` (true or false), from the closed list of `plain-settings.mjs`, which a test holds: no path, no
+  address, no name and no secret joins it, and `readLiveHosts` leaves out a key off the list or off its kind. "" and a worker
+  from before the field read as null, not known. A line of its `.env` that changed since is named by `restartNeeded`. Display
+  alone, on an operator's Settings page of the machine: a viewer and an agent are given no more of a machine than before.
 - **`putBack` (AMENDED 2026-12-20, #1359 row 11)**: where this host's triggers file is still a copy a console made
   (`triggers-copy`, `INT-HOST-REQUESTS`) and the file that copy replaced is kept beside it, `<before>:<copy>`, the two whole
   sha256 digests a Put back (`triggers-restore`) takes; "" for none (no copy, a file changed since, a kept file gone or not its
@@ -16770,6 +16995,12 @@ keys are skipped), and a row without the field reads `null`, a worker from befor
 host rows (`hostRowOf`, which also carries `caps` parsed by `parseCaps` and sorted, for the configuration's secret-profiles view of #712's PR D, which shows which hosts serve each profile), the console Fleet page's Venues
 panel and hosts tables, and the panel's VENUES view (`DES-OPERATOR-CONSOLE`). NO DECISION READS IT, so deleting
 `host:*` still changes nothing: it is what a host says about itself, displayed.
+
+**`a:` in `caps` (ADDED 2026-12-24, #1605, `REQ-WORK-LOGINS`).** `a:<provider>:<login id>` for each login this host owns, signed in or
+not, from its connections file at each beat; none where the file cannot be read. An id alone: never what people call the login, its
+plan or its account. A job whose `loginsAsked` names a login needs its token, for the providers the job may call. `parseCaps` takes
+the class by its own rule, and a reader of an earlier release skips it. A host that publishes none is no place for such a job; a
+job that names no login has the needs it had, so it is routed as before.
 
 **`b:` and `l:` in `caps` (ADDED 2026-12-23, #1321, `REQ-MACHINE-LABELS`).** Two classes the routing rule reads beside `s:` and
 `w:` (`capabilities.mjs`: `jobNeeds`, `routeForgeJob`, `hostsPlacedOn`). `b:<venue>` says a job that names `run.backend` may be
@@ -18200,6 +18431,13 @@ deleting `hook:*` changes no response, hook firing, job outcome, retry or admiss
   see the same safe history; the agent HTML view stays restricted, while `dispatch_connections` receives the typed
   records/counts. Setup's metadata read opts out; `/api/state` is unchanged.
 
+- **AMENDED 2026-12-26 (#1326)**: `PI_ON_NEEDS_PERSON`'s runs have the same history under keys of their own, `hook:n:h:<name>` with the
+  index `hook:n:hosts`, by the same bounds and the same publisher (`HOOK_KINDS`). An entry is
+  `{"v":1,"at":<ms>,"jobId":"gh-1","event":"question","cue":"decision","priority":"high","detail":"exit","code":0}`, `event`, `cue` and
+  `priority` (null where the request has none) from the closed words of `NEEDS_PERSON_EVENTS`; any other word makes the entry
+  unreadable, never shown. A console of an earlier release reads the failure script's history as before and does not see these keys.
+  Both histories are read at the same moment within one bound, and one that could not be read leaves the other.
+
 **Code evidence**: `worker/src/hook-runs.mjs`; `worker/src/on-failure.mjs`; `worker/src/start.mjs`;
 `admin/src/connections-view.mjs`; `admin/src/console/panels/connections.mjs`; `worker/test/hook-runs.test.mjs`;
 `worker/test/hook-runs.integration.test.mjs`; `worker/test/on-failure.test.mjs`; `worker/test/start-wiring.test.mjs`;
@@ -18242,12 +18480,12 @@ this project never grows one.
   set -- BullMQ writes it on the non-retry branch alone, and the emit follows the move, so the guard
   reads the queue's own decision), and outcome `policy` with reason `worker-abort`, `runner-policy` or
   any member of the worker's `RUNNER_POLICY_REASONS` (`provider-auth-refused`, since issue #950
-  `provider-stop-refusal`, and since issues #501/#502 `cost-cap`, `model-not-allowed`, `cost-cap-unenforceable` and
-  `model-policy-unenforceable`, and the runner's six
+  `provider-stop-refusal`, since issue #1311 `model-relay-refused`, and since issues #501/#502 `cost-cap`,
+  `model-not-allowed`, `cost-cap-unenforceable` and `model-policy-unenforceable`, and the runner's six
   exit-`2` MCP refusals, `INT-RUNNER-EXIT-CODE-PROTOCOL`), or, since issue
   #596, `oom-killed` (a paid run killed for memory, which only the operator can fix by its size) at the
   completed event (policy RETURNS, so a failed-only mount would miss them), and the two failures a processor
-  returns, `recovery-failed` (#645) and `subscription-limit-after-tools` (#1592), at the same event.
+  returns, `recovery-failed` (#645) and `subscription-limit-after-tools` (#1592; `plan-credit-after-tools`, #1606, alike), at the same event.
   `provider-auth-refused` (issue #437) is a container exit `2` whose runner named a provider's refusal
   of the credential (a 401/403, or a Google or Bedrock refusal shape since issue #451): it would have
   paged as `runner-policy` anyway, and it gets its own token because a bad key needs the operator and
@@ -18274,6 +18512,44 @@ this project never grows one.
 **Code evidence**: worker/src/on-failure.mjs -> makeOnFailure; worker/src/start.mjs -> the
 completed/failed listener bodies, HOOK_POLICY_REASONS; worker/src/config.mjs -> parseOnFailure,
 onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.test.mjs.
+
+## INT-ON-NEEDS-PERSON-HOOK-CONTRACT
+
+**Producer**: the worker (#1326). **Consumer**: ONE operator-named command (`PI_ON_NEEDS_PERSON`, absolute path, boot-refused otherwise).
+How it is run, stopped, resolved and gated is `INT-ON-FAILURE-HOOK-CONTRACT`'s, by the same code (`runHookScript`); what follows is
+its own.
+
+- **Argv**: `<jobId> <event> <cue> <host> [priority]`. `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
+  (worker/src/needs-person-events.mjs); an event or a cue outside it runs nothing. `priority` is `blocking`, `high`, `normal` or `low`, and
+  the fifth element exists only where the request has one. `jobId` is the asking job's id, a resident's name for `resident-question`, a
+  fault's id for `fault`, the After a merge automation's id for `main`. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
+
+  | `event` | Told by | `cue` |
+  |---|---|---|
+  | `question` | the run's end, or the pause of its sandbox | the question's own: `input`, `decision`, `owner-decision`, `information` |
+  | `approval` | the same, for an approval, an `approve-decline` question or a change to a protected file | `approval`, or `change` |
+  | `todo` | the same, for a step only a person can do | `action` |
+  | `resident-question` | the resident supervisor, when its page opens a question | `page` |
+  | `fault` | the fault store, when the fleet opens a fault (`REQ-ONE-FAULT-ONE-REQUEST`) | the fault's cause (`INT-FAULT-REASONS`) |
+  | `main` | the question store, when an After a merge automation asks how the default branch gets fixed (issue #1581); and that automation, once the pull request that takes a merge out is open | `question`, or `take-out` |
+
+- **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days before the script
+  runs. Whoever does not get the claim runs nothing. A run that asks again under a new generation is a new request. **Where the claim gets no
+  answer in five seconds the script runs**: a push twice is heard, one that is lost is not.
+- **A council first**: where a council that may answer took the request (`councilRuntime`'s `decides`), it is kept in the hash `needs:held`
+  (its ids and closed words, the council's id and the time). Each worker looks every minute; whoever removes the entry tells it. It is told
+  when the council finished without settling it, two minutes after its end; when the council is unknown to a day-old entry or no longer
+  there; and never when the request is closed. A request that cannot be held is told at once.
+- **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not a run that ends, a refusal,
+  a drafted answer or a withdrawal. A paused sandbox (#1567) tells when it falls asleep and not again when it ends.
+- **Nothing flows back**: it is called without being waited for, after the request is saved and commented. One `on_needs_person` log line
+  `{ jobId, event, code, detail }`, and the history of `INT-HOOK-RUNS-KEY`. Unset is absence: no store, no timer, no key.
+- **Mixed fleet**: a worker of an earlier release tells nothing of what its own runs ask, and leaves the keys alone.
+
+**Code evidence**: worker/src/needs-person.mjs; worker/src/needs-person-events.mjs; worker/src/on-failure.mjs -> runHookScript;
+worker/src/processor.mjs; worker/src/start.mjs; worker/test/needs-person.test.mjs; worker/test/processor-question.test.mjs;
+worker/test/processor-approval.test.mjs; worker/test/fault-hold.integration.test.mjs; worker/test/resident-questions.test.mjs;
+worker/test/start-wiring.test.mjs; admin/test/settings-pages.test.mjs; admin/test/connections-hooks.test.mjs.
 
 ## INT-CONSOLE-TOKENS-FILE-CONTRACT
 
@@ -19159,12 +19435,13 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     process is gone (`removeDeadSetupLock`). A rename's has `on: true` from before its first start under the new name goes on, and it only goes forward from there
     (AMENDED 2026-12-24); `waits` beside it is what its worker waits for before it takes a job: `name-in-use`, `name-reserved`, `name-shadowed`, `setup-lock` or `env`.
     The last 8 of the 32 hex of any setup lock may be a mark of who took it (`worker`, `setup`, `console`) over the other 24; its shape is as it was.
-    **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done, off? }`,
+    **`host:retired:<host>`** (AMENDED 2026-12-26: one that is `done` has no end and goes as a machine starts under that name; any other, 30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done, off? }`,
     `off` why one that was called off is off: `deadline`, `machine-bound`, `bound-unread`, `job-interrupted`, `journal`.
-    **`host:renamed:<host>`** (AMENDED 2026-12-25, 30 days): `{ v: 1, went: [{ to, at }], taken? }`, the last 8 names that machines called so went to, the oldest
+    **`host:renamed:<host>`** (AMENDED 2026-12-25 and, no end, 2026-12-26): `{ v: 1, went: [{ to, at }], taken? }`, the last 8 names that machines called so went to, the oldest
     first. Written as a rename ends; `taken` is set by the worker that goes by that name next, at its start or as its own rename ends. A reader goes on from name to
     name only by an entry later than the one it came by, 16 at most, so it ends at the name that machine has and never at another's. Read for that name's page
-    alone and trusted for nothing else. A worker of an older release writes none.
+    and, with `host:retired`, for where the machine of a login went that a file or a run's pin names (`nameNowOf`, #1605): a file may name it at any time
+    later, so neither ends by itself, or a job would wait for a machine that is gone. A worker of an older release writes none.
   - **`host:changing:<host>`** (24 hours, `rename` or `retire`): set before that machine looks for a fleet upgrade, gone with the change.
     **`host:name:<name>`** (24 hours, a word only the rename's journal has): who takes the name, set only where nobody has, and held on at the start under it.
   - `upgrade` takes `stores: true` in a plan: its plan then has `stores: { triggers, settings, pauseWindows, projects }`, the version of each of that machine's
@@ -19351,6 +19628,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
       from the check's line, both absent where there is none, bound by the digest. **And the ones that are off there and could not
       be told for certain in the backup**: `offUnmatched` and `offUnmatchedMore`, the same shape, `row` counting in that machine's
       file. A row of `followUps` may hold `name` too.
+    - **AMENDED 2026-12-25 (#1606): and the included credits that close**: `planCredits`, how many logins' credit is closed until a person
+      sets its count (`INT-PLAN-CREDIT-COUNTER`), above 0, absent where there is none, bound by the digest. The names are on the host's own lines.
   - **AMENDED the same day (the PR 11 lab, on real systemd)**:
     - **A run that dies with no handler run** (a SIGKILL, a crash, a stop past its grace) is cleaned up by the worker, at
       its start and every minute, and only there: where the record's pid is dead and the record reads `running` or
@@ -19533,8 +19812,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     signed in only where its credentials live), `no-seal-key` (a sign-in's start or answer on a host with no seal key:
     what the provider asks could not be answered sealed), `login-busy` (a sign-in is under way on this host),
     `login-gone` (the session named is not this host's current one, or another connection's), `login-not-asking` (it
-    asks nothing now, or another question), `auth-connection-inactive` (a trial for a connection that is not its
-    provider's selected one), `trial-not-needed` (`unchanged`: the quota is not exhausted with an unknown reset, or a
+    asks nothing now, or another question), `auth-connection-inactive` (AMENDED 2026-12-24, #1605: answered by an earlier
+    release alone, for a trial of a login that is not its provider's default; a trial takes any login the host keeps), `trial-not-needed` (`unchanged`: the quota is not exhausted with an unknown reset, or a
     trial waits already), and `unavailable` (the host's own status read failed or took past `authCallMs`, 20 seconds).
   - **The plans**: a start's `{ step, connection, provider, state, boundSec, busy }` (`provider` `openai`, `anthropic` or
     null, `state` a closed `AUTH_STATES` word, `boundSec` 300), its digest binding the connection's id, provider, adapter
@@ -19602,6 +19881,34 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `login-gone`, `login-not-asking` and `worker-stopping`, the effects `start-login`, `send-login-answer`, `stop-login`, `sign-out`,
     `read-usage` and `grant-trial`, and the limits `loginBoundMs`, `loginKeepMs`, `loginAsksMax`, `loginAnswerMax`,
     `loginFramesMax`, `authCallMs` and `usageWindowsMax`.
+- **AMENDED 2026-12-24 (#1605), a person's changes to the logins of a host** (`HOST_LOGIN_OPERATIONS`, `login-contract.mjs`; done by
+  `host-logins.mjs`, and by `pi-dispatch auth add|edit|default|next|remove` on that host with the same plan and apply):
+  - **The inputs**: `auth-add` `{ connection, provider, name?, plan?, client?, terms? }`, the last two a Google login's alone (`client`
+    is `"pi"` or the id of a login of this host whose client it takes); `auth-edit` `{ connection, name?, plan? }`, at least one, null
+    taking it away; `auth-default` and `auth-remove` `{ connection }`; `auth-next` `{ provider, logins, terms? }`, the whole list in
+    order, an empty one taking it away. `terms` is exactly `true`. No path, digest, client or credential is an input.
+  - **The plans**: `auth-add` `{ connection, provider, adapter, from, after, defaultNow, alsoOn }`, `from` `built-in`, `login` or
+    `staged` (whose package or client it takes), `alsoOn` the other machines that keep that id or null where they were not read;
+    `auth-edit` `{ connection, provider, before, after }`; `auth-default` `{ connection, provider, defaultNow, state }`; `auth-next`
+    `{ provider, before, after, away, credits? }`, `away` the ids another machine keeps, `credits` those of this machine with an included credit; `auth-remove` `{ connection, provider, uses, usesMore,
+    unread, only? }`, at most 12 uses `{ kind, name }`, a run that waits for a person among them (`run`), `only` whether it is the provider's one login. Each says `rewrites` where version 1 becomes 2. The digest binds every byte of the
+    file and which file it is, the input and the document it becomes.
+  - **The write**: under the setup lock of the file's own folder (`login-wiring.mjs`), whatever folder the command was started in, planned again, a new file beside the old one with its mode, on disk before one
+    rename, the old one read again right before it. Only this account's own closed file, never through a link.
+  - **Refused**: `login-exists`, `login-name-taken`, `login-file-full`, `login-file-invalid`, `login-file-unsafe`,
+    `login-package-missing`, `login-package-unclear`, `login-client-missing`, `login-terms-missing`, `login-in-use`,
+    `login-use-unread`, `login-signed-in`, and `auth-unconfigured`, `auth-connection-unknown`, `auth-other-host`, `invalid-value`,
+    `setup-busy` and `plan-stale` as they are. The one effect is `write-logins`. A worker from before them answers `unsupported`.
+  - **What a person typed** (`name`, `plan`) is in the request, its answer and the file, for operators; in no log line and no audit row.
+- **AMENDED 2026-12-25 (#1606), the credit of a login**, three more of the same operations, by the same plan, lock and write:
+  - **The inputs**: `auth-credit` `{ connection, usd, renews, nextBilling, confirmed, usedBy?, spent?, key? }`, `confirmed` exactly `true`: that no
+    paid credit is behind the key. `auth-credit-stop` `{ connection }`, `auth-credit-count` `{ connection, spent }`. Never the key's value.
+  - **The plans**: `{ connection, provider, before, after, counted, spent, keyState, end }`, `before` and `after` the setting with its variable's name, `end` the coming billing day,
+    `counted` whether this host has a count of it already, which then stays; `{ connection, provider, before }`; and
+    `{ connection, provider, usd, before, after, previous, sure, end }`, amounts in micro-dollars, `previous` what the cycle before counts beside it until `sure`, 0 and null when it does not.
+  - **The order**: the count is written before the file, so no credit is in a file with no count beside it. A stopped credit's count stays.
+  - **Refused**: `credit-provider`, `credit-unconfirmed`, `credit-key-taken`, `credit-missing` and `credit-count-unwritten`. The operation that writes a
+    secret of the `.env` refuses a key that another variable there has as `key-shared`.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,
@@ -19782,7 +20089,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The transport for a `local` key**: `hostTransport`'s `local` flag (`localKeyOp`, from the registry) sends an
     `env-set` or `env-unset` of a `local` key to the console's own setup child on its own host under the grant,
     whatever the row says, and refuses it `key-local` on every other host before anything is asked. AMENDED 2026-12-25 (#1362): a
-    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_WAIT_PROFILES`, `PI_HEALTH_PROBES`; `scriptKeyOp`) is put to the machine over the queue
+    `local` key that holds scripts (`PI_ON_FAILURE`, `PI_ON_NEEDS_PERSON`, `PI_WAIT_PROFILES`, `PI_HEALTH_PROBES`; `scriptKeyOp`) is put to the machine over the queue
     where the child does not serve it. The machine takes it only where its own `PI_SCRIPT_ROOTS` names folders, else it answers
     `key-local`, as a worker from before this does; a script that does not pass is refused `script-outside`,
     `script-not-runnable`, `script-writable` or `script-job-reach` (`DES-SCRIPT-ROOTS`). The overlay
@@ -19980,7 +20287,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `.env` (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`, `PI_CONSOLE_IDLE_MINUTES`, `PI_CONSOLE_MAX_HOURS`,
     `PI_CONSOLE_MAX_STREAMS`). A console key's new value is judged with the console's other settings as its next start
     reads them (`consoleConfig`), so a change that would keep it from starting is refused before the child is asked.
-    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES`, `PI_ON_FAILURE` and `PI_HEALTH_PROBES` carry `scripts`, the paths a value names. They stay `local`,
+    AMENDED 2026-12-25 (#1362): `PI_WAIT_PROFILES`, `PI_ON_FAILURE`, `PI_HEALTH_PROBES` and, since #1326, `PI_ON_NEEDS_PERSON` carry `scripts`, the paths a value names. They stay `local`,
     and a machine whose `PI_SCRIPT_ROOTS` names folders takes them from any console, inside those folders alone.
   - `never`, each with its reason: `PI_CONSOLE_READ_ONLY` (a safety switch a browser must not lift); `VALKEY_URL` and
     `VALKEY_PASSWORD` (the way to the queue and its key, the trust boundary every request crosses); `PI_VALKEY_PORT` and
@@ -20002,6 +20309,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   and the console draws a write-only form for it. `providerSlotOf` adds each provider's API key slot pi reads (its
   canonical variable from the generated table, never an OAuth or bearer slot, never a provider that signs in on its host)
   as a `remote` worker secret, for a sealed value alone; `envKeyOrSlotOf` is the registry's entry, else that slot.
+- **AMENDED 2026-12-25 (#1606)**: `creditSlotOf` adds the slots `PI_PLAN_CREDIT_KEY_<NAME>`, the keys of the credits that come with plans, as a
+  `remote` worker secret for a sealed value alone, read `live`. Such a name is refused in `PI_FORWARD_ENV` and as a run secret, so no job has it.
 - **AMENDED 2026-12-15 (#1456)**: `PI_MAX_TURNS` takes a whole number of 1 or more or the word `none` (`maxTurnsFrom`, the worker's
   own parse), so its `input` is `text`. `none` is above every number for the widening rule: setting it is always said as one, and
   going from it to a number never is.
@@ -20018,7 +20327,11 @@ signed in with an agent token gets the viewer's body, byte for byte (decided 202
 that could not be put together are a 503, never a body of zeros; Zero touch and Outcomes say it in `state`.
 Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
 whole), `range`, `project`, `coverage`, `paid`, `today`, `week`, `days`, `delivered`, `byAutomation`, `byRepository`, `byModel`,
-`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`. Numbers put
+`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`, and (AMENDED 2026-12-25, #1605, #1606) `byLogin`
+(`login`, `machine`, `provider`, `runs`, `planListMicros`, `planListAtLeast`), `byCredit` (`login`, `machine`, `runs`, `creditMicros`,
+`creditAtLeast`), both null where the runs were not read, and `credits`, null where no status was read: `rows` (`amountMicros`,
+`spentMicros`, `setAsideMicros`, `leftMicros`, `renews`, `fromMs`, `renewsAtMs`, `closed`) and `unsaid` (`why`). A login is its id, for every
+role. What a credit paid is in no other sum of the body. Numbers put
 together are kept 30 seconds, and dropped by every change confirmed in this console, so none is from before it. Beside a sum `atLeast` says it may be too low
 and `estimated` that a part of it is; null is a number nobody knows. A day of `days` that began before `delivered.followedFromMs`,
 where the outcomes begin (null where they reach over the whole range), or that ended after `delivered.missedFromMs`, when the first run
@@ -20554,7 +20867,8 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     `TOKENS_UNUSABLE` while the tokens file cannot be used.
   - **What it never holds**: a record's free text (`why`, a failure reason), a Job's `.data`, transcript text, or a
     session key (it names a directory of unredacted transcript; a host-local fork re-derives it,
-    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-03 (#1201):
+    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-25 (#1605): `run.logins`,
+    `[{ provider, id, why }]` as `recordedLogins` accepts them, absent for none: no name, plan word or credit. AMENDED 2026-12-03 (#1201):
     an OPERATOR's document alone adds `toolLog`, the run's tool log (`INT-RUN-TOOL-LOG-KEY`): `{ "failed", "calls": [ {
     "tool", "line", "error", "at" } ], "skills": [ { "name", "tier", "count" } ], "skillsReported", "continues" }`, the
     lists empty when the key keeps none, `continues` true (and the lists empty) for an attempt whose run went on as a
@@ -21131,9 +21445,10 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
 **worker → Valkey → the console's run page.** What a run at work has spent so far (issue #1603, `worker/src/run-spent.mjs`).
 
 - **Key**: `run:spent:<sanitized run id>`, by the RUN's id, for `RUN_SPENT_TTL_MS` (8 days, longer than a run may sleep on a question).
-- **Value**: `{ "v": 1, "at", "billedMicros", "planMicros", "atLeast", "planAtLeast", "capMicros" }`: what counts against the run's cap, the list price of
+- **Value**: `{ "v": 1, "at", "billedMicros", "planMicros", "atLeast", "planAtLeast", "capMicros", "credit"? }`: what counts against the run's cap, the list price of
   what a subscription paid for, whether the amount is not the whole of it (any of the settlement's `FLOOR_COUNTERS` but a call under way,
-  for which it takes the whole hold), whether the plan's is not (a plan's call with no known price), and the cap the run began with (null for none). They are read off the
+  for which it takes the whole hold), whether the plan's is not (a plan's call with no known price), and the cap the run began with (null for none). `credit: true` (issue #1606) stands where the credit of the
+  login's plan pays: the first amount is then money of that credit, and a page never calls it billed. They are read off the
   spent lines this attempt's key signed (`INT-RUNNER-EXIT-CODE-PROTOCOL`), by the settlement's own rules. AN AMOUNT ONLY GROWS and `atLeast`
   stays once said: a tool can write an earlier signed line again, and it is passed over.
 - **One run, several containers**: a run that goes on after a sleep or a lost machine adds each container's amounts to what the key held. A
@@ -21359,7 +21674,7 @@ pi-dispatch ended this job without completing it. The label that started it stay
   - `stopped`: the same with `budgetReserved: true`, a paid stop (`cost-cap`, `max-minutes`, a cancel mid-run);
   - `failed`: the failed event's terminal branch (`finishedOn` set), for an attempt the queue will not retry; or, since
     2026-12-24 (#1592), the completed event's returned `outcome: "failed"` with the reason
-    `subscription-limit-after-tools`, which ends the job.
+    `subscription-limit-after-tools` or `plan-credit-after-tools` (#1606), which ends the job.
 
   The word names the reservation exactly as the run record's `budgetReserved` does, so a refusal whose refund failed
   reads `stopped`. A result whose reservation is neither `true` nor `false` (a lost-lock replay of a record a newer
@@ -21917,7 +22232,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     window      optional: `pauseWindowDigest` of the pause window that ends last among those holding the job
                 (`pause-window` from the processor's own pause gate)
     connection  optional: the subscription connection's id (`subscription-quota`, `subscription-reserve`,
-                `subscription-auth`, `subscription-usage`) where one connection's check made the job wait
+                `subscription-auth`, `subscription-usage`, `login-signed-out`) where one connection's check made the job wait;
+                on `size-never-fits` the login chosen for the job where no other live machine keeps it, and then none may take it
     streak      optional: how many wait checks in a row answered what the gate cannot read (`wait-unclear`), 1 to 1000
     dispatcher  optional: the dispatcher's id (`dispatcher-paused`)
     strategy    optional, on a model or subscription wait: how the job's model is chosen, `fixed`, `role`, `failover`
@@ -21925,7 +22241,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     models      optional, on a model or subscription wait: each model it looked at, in the order it looked, as
                 `ref|blocker|freeAt` joined by `;`, at most 16; `blocker` one of `DEFER_MODEL_BLOCKERS` (`cooldown`,
                 `window`, `endpoint`, `subscription-quota`, `subscription-reserve`, `subscription-auth`,
-                `subscription-owner`, `subscription-usage`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
+                `subscription-owner`, `subscription-usage`, `login-signed-out`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
                 when; the whole field is dropped when any entry fails its rule, and a reader gets `[{ ref, blocker, freeAt }]`
     memMiB      optional, on `size-never-fits` and `host-budget`: the job's memory in MiB, 1 to 16777216
     cpuCenti    optional, on `size-never-fits` and `host-budget`: the job's CPUs in hundredths, 1 to 102400
@@ -21935,7 +22251,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     fitLimit    optional, on `size-never-fits`: that limit in the dimension's unit (MiB, or hundredths of a CPU), 0 to 16777216
     newer       optional, on `newer-release`: what a newer pi-dispatch wrote (`DEFER_NEWER_KINDS`): `job-data`,
                 `triggers`, `settings`, `pause-windows`, `question`, `checkpoint`, `run-record`, `model-policy`,
-                `local-event` or `council`
+                `local-event`, `council` or `logins`
     declared    optional, on `newer-release`: the store version that thing declares, where the gate knows it, 1 to 10000
     reads       optional, on `newer-release`: the highest version of that store this host reads, 1 to 10000
     release     optional, on `newer-release`: the pi-dispatch release this host runs (`DEFER_RELEASE_RE`)
@@ -21946,7 +22262,14 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 met the lock)
     fault       optional, on `fault`: the id of the fault it waits for (`INT-FAULTS-KEY`), 16 hex
     faultCause  optional, on `fault`: what kind of fault it is, one of `DEFER_FAULT_CAUSES`, the keys of `FAULT_CAUSES`
-                (`INT-FAULT-REASONS`)
+                (`INT-FAULT-REASONS`); on `login-signed-out`, and on a run held to a credit that only a person opens
+                (issues #1605 and #1606): when it ends at the earliest (`LOGIN_SIGN_IN_MAX_MS` of such waiting), absent for a recovery
+    owner       optional, on `subscription-owner` (issue #1605): the machine that keeps the login the job was given, where it is
+                known (`DEFER_HOST_RE`)
+    credit      optional, on `subscription-quota` (issue #1606): why the credit that comes with that plan does not pay for the
+                job now, a word of `DEFER_CREDIT_WHYS`; `none` where the login has none
+    payer       optional, on `subscription-quota` (issue #1606): `credit` where the run started on that credit and is held to it,
+                so that its plan having room again is not what ends the wait
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
 
@@ -22002,7 +22325,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   |---|---|---|
   | `pause-window` | pause | a scoped pause window, until its end; when the worker reloads a pause windows file whose windows changed, it promotes every job its queues hold under this reason whose record matches its delayed score (the latest due first, at most 5000 a queue, and again five seconds later), so an edited or deleted window lets them go at once (#1298, `releasePausedJobs`) |
   | `dispatcher-paused` | pause | a workflow dispatcher a person paused (#1298), its own pause and never a pause window; `dispatcher` is its id; asks again every five minutes |
-  | `size-never-fits` | slot | a job size that never fits this host, on a fleet's shared queue, which another host may take |
+  | `size-never-fits` | slot | a job size that never fits this host, on a fleet's shared queue, which another host may take; with `connection` none may, since only this one keeps the job's login (#1605) |
   | `fault` | check | one fault stopped several runs and the job uses what it broke (issue #1580, `DES-ONE-FAULT-ONE-REQUEST`); `fault` and `faultCause` say which, `until` is when it asks again, and it goes on by itself when the fault is over |
   | `canary` | run | the operator model experiment holds the exclusive admission lease |
   | `host-slot` | slot | this host's job slots across its queues, on a host without a host budget |
@@ -22017,14 +22340,17 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `model-selection` | check | another pickup is committing this run's model choice; asks again at `until` |
   | `model-window` | check | no candidate is available and the first transient blocker is a full model window; asks again at `until` |
   | `local-event-debounce` | check | a local event generation is collecting matching events until its current due instant |
-  | `subscription-quota` | check | a connection/application bucket is exhausted; waits for newer evidence, an observed reset, one person's trial or, for a provider's refusal with no reset, its automatic retest (`INT-SUBSCRIPTION-QUOTA-KEY`, #960), with `until` only a recheck time when reset is unknown |
+  | `subscription-quota` | check | a connection/application bucket is exhausted, and the credit that comes with the plan does not pay for the job (`credit` says why, #1606); waits for newer evidence, an observed reset, one person's trial or, for a provider's refusal with no reset, its automatic retest (`INT-SUBSCRIPTION-QUOTA-KEY`, #960), with `until` only a recheck time when reset is unknown |
   | `subscription-owner` | ready | this host does not own the selected connection; waits for its owning host |
+  | `login-signed-out` | check | the login the job runs on, a chosen one or its host's default, is signed out or its renewal is uncertain (issue #1605), before the job's container; `connection` names it. No attempt; asks again every minute and goes on after a person's sign-in; after seven days of it the job ends (`login-sign-in-expired`) |
+  | `login-choice` | check | which login the job runs on cannot be read here yet, or was just written down for a run that resumes a conversation (`INT-JOB-LOGINS-KEY`, issue #1605); never the default meanwhile; asks again at `until` |
   | `subscription-auth` | check | the credential cannot be renewed yet; waits until its measured earliest refresh instant without consuming an attempt |
   | `subscription-usage` | check | how much of the subscription's plan is used could not be read before the job started, for a passing reason (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, issue #1593); `connection` is the connection's id where known; asks again after a minute, slower as it lasts, at most every five minutes, and after six hours, counted as at most ten minutes between two looks, the job ends as `subscription-usage-unread`; a recovery keeps waiting to its own deadline |
   | `subscription-reserve` | check | a Claude connection this host owns stands at or above its quota reserve (`PI_QUOTA_RESERVE_PERCENT`, #1008) and the job's trigger does not set `run.quotaReserve`; `until` is the sooner of the holding windows' latest reset and five minutes, except when a random pool's or a fallback list's selection finds every candidate held: then its own recheck, a minute (a random pool's sooner if a known reset comes first); `resetAt` the latest reset of the holding windows when every one names one, or, where a random pool's or a fallback list's selection found every candidate held, the earliest reset any blocked candidate knows, the reason staying the first blocked candidate's |
   | `host-budget` | slot | the host budget; `budgetWhy` is its verdict |
   | `bundle-profile` | slot | a host that serves the job's secret bundle profile |
   | `mcp-sign-in-host` | slot | the host that is signed in to an MCP server the job names (issue #1264), on a fleet's shared queue |
+  | `model-relay` | check | the model relay of this host, which keeps the job's key, does not answer (issue #1311, `DES-MODEL-RELAY`); asks again every 30 seconds |
   | `private-endpoint-host` | slot | a host that declares a private endpoint the job's trigger grants (issue #918), on a fleet's shared queue; `endpoint` is its id |
   | `item-busy` | run | a follow-up (issue #1309 part 3) whose issue, or the pull request it goes back to, has another job waiting or running; and, AMENDED 2026-12-15 (#1470), a person's report of a To do whose run has to wait for another job of its item (`INT-QUESTION-STATE-CONTRACT`, "The window"); asked again every 60 s (`FOLLOW_UP_HOLD_RECHECK_MS`), with no attempt spent and nothing recorded |
   | `recovery-wait` | run | a recovery whose run's attempt still runs; `holder` is that run |
@@ -22198,7 +22524,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   AMENDED 2026-12-24 (#1619): a job with `fork` carries no `modelSelection`, and of a pool its `models` are the one it runs on and the auxiliary ones; its trigger's pool is held by `forkPolicy` alone,
   and the check for a field that a job lost on its way (`makeCheckWaitSkew`, `trigger-skew`) does not count the pool as lost on a fork.
   A zero-rated preview becoming paid, or a current paid cap greater than the confirmed reservation, returns
-  `fork-reservation-changed` before minting rather than silently increasing the authorized spend. A trigger with
+  `fork-reservation-changed` before minting rather than silently increasing the authorized spend. A fork that goes on the credit of its login's
+  plan (AMENDED 2026-12-25, #1606) holds nothing in a dollar window and is not refused by it: its limit is the frozen ceiling. A trigger with
   `run.awaitInput: true` returns `fork-await-input-unsupported` before spend: parked replies do not yet preserve
   fork namespaces. Recovery of an already admitted managed fork instead restores that fork's own durable checkpoint;
   it does not reselect the original source entry. Recovery-attempt records remain unavailable as new fork sources.
@@ -22935,6 +23262,97 @@ project's council was asked about.
 - **`patch` (AMENDED 2026-12-23, #1571)**: `approval.json` of the action `protected-change` alone also holds `patch`, the bytes of the file the job named, at most 64 KB; the file as a whole keeps its bound. The worker takes it from a file whose digest it verified, never scrubs it (a patch that holds a
   secret is refused whole), and stores what it judged of it (`INT-PROTECTED-CHANGE-STATE`). A file of any other action that holds one is invalid.
 
+## INT-JOB-LOGINS-KEY
+
+**worker → worker (and the admin extension, which ends it).** Which logins a run was started on (issue #1605, `REQ-WORK-LOGINS`,
+`DES-WORK-LOGINS`): `dispatch:job-logins:<sha256(run id)>`, one JSON string value (`worker/src/login-pins.mjs`).
+
+```json
+{ "v": 1, "runId": "gh-1", "queuedAt": 1800000000000, "logins": { "openai": "chatgpt-two", "anthropic": null, "google-ai-ultra": null },
+  "why": { "openai": "project" }, "chosen": { "openai": "chatgpt-two" }, "host": "mini2" }
+```
+
+- `logins` has every provider with logins: an id, or null where the run had none and an API key pays. `why` says who chose each:
+  `automation`, `project`, `default`, or `next` for the list of next logins, whose pin is written at the pickup that decides it, before
+  the job is placed or its model is drawn. `chosen` is what a person had chosen, which a job it
+  chains starts from. `moved`, only from that pickup until the first container is asked for, says for each such provider the login it was
+  taken from and who had chosen that one, `{ "openai": { "from": "chatgpt-main", "why": "default" } }` (with `credit: true` where it moved for that login's credit, #1606): while it stands the job is
+  decided again at each look. Where `logins` has the same id as `from`, it was put back on its own. `host` is the machine that wrote it. Ids and closed words, never a name, a plan or an account.
+- `queuedAt` is BullMQ's `timestamp`, which a move between queues keeps. A pin of the same id with another one is of an earlier job.
+- **Written** by the worker alone, before each container it starts, for 400 days (`LOGIN_PIN_TTL_MS`). A write that fails starts
+  nothing. **Ends** 32 days after the job did (`LOGIN_PIN_FINISHED_TTL_MS`, the model attempt key's) where nothing can go on with it;
+  a job with `resume`, `awaitInput`, `gates` or `folderTask` keeps the 400 days, and so does the pin of a run whose review left a person a To do (`askForReview`, from then on). A console retry gives it its whole life again, a cancel deletes it.
+- **Read** whole or not at all: a value that is not this shape is `login-pin-missing`, a higher `v` waits (`newer-release`).
+- **Older versions**: an earlier release neither reads nor writes it, so a run it started has none and goes on as it did then.
+- **`loginsAsked`** in job data (version 28): what the automation named when the job was queued. It places the job and makes an older
+  worker leave it alone. It chooses nothing: the pickup reads the files, and a job whose files are not there waits. A chained child
+  carries what was chosen for its parent, the project's choice too, and a job that has the field and whose parent, or the run it goes on
+  with, has no pin is refused.
+- **`loginsRow`** in job data (no version: an older worker ignores it): `loginsRowDigest` of the row of the triggers file that queued a forge job,
+  64 hex, the row without `run.logins`. The receiver, the poller, a drive's start and the console's stamp it beside `loginsAsked`, on
+  every forge job a row queues, since a login may be chosen after that. The pickup finds the row by it. A value of another shape is none.
+- **`loginSignInHeldMs`, `loginSignInLastMs`** in job data: how long the job has waited for a sign-in, and the last look. Each look adds at most ten minutes
+  (`LOGIN_SIGN_IN_STEP_MS`). The worker's own, cleared once the login's plan was read or its token was handed out and at the end, and never copied into a recovery.
+- **`loginMissingSinceMs`, `loginMissingLastMs`** in job data: since when no live machine keeps the job's login, and the last look. Each look
+  adds at most two minutes (`LOGIN_MISSING_STEP_MS`), so the time a whole fleet was off does not count. The worker's own, cleared once
+  a machine does, and never copied into a recovery.
+
+- **`payers`** (AMENDED 2026-12-25, #1606, unreleased): `{ "openai": "credit" }`, what paid at each login a container was asked for on: `credit`, the credit
+  that comes with its plan (`REQ-PLAN-CREDIT`), or `plan`. A pin without the field is a run on the plan; a provider that is not in it is not decided. Written with the logins before the
+  container, taken out again where that container is proven never to have started, and copied by a run that goes on with this one.
+- **`ran`** (AMENDED 2026-12-25, #1606, unreleased): `true`, written with the pin where a container of this very job is asked for on a credit, and
+  taken away when it proves never to have started or its signed line says that no tool ran. A pickup of the job that finds it starts nothing
+  on the credit: the run goes on from its checkpoint or ends (`plan-credit-after-tools`), and that end takes the word away, so a person's Retry
+  starts it. No run that goes on with this one copies it.
+
+## INT-PLAN-CREDIT-COUNTER
+
+**worker → the same worker (and the person who sets it, through that worker).** What was spent of a login's credit (issue #1606,
+`REQ-PLAN-CREDIT`, `worker/src/plan-credit-counter.mjs`), one JSON document in two places: Valkey `dispatch:plan-credit:<sha256(login id)>`,
+for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in the private store of the login's host, the journal, which has no end.
+
+```json
+{ "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1799539300, "seq": 14, "at": 1800000000000,
+  "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "late": null, "holds": { "<attempt>": 3000000 } }],
+  "settled": ["9f86d081884c7d65"],
+  "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null, "trial": null, "step": 0 } }
+```
+
+- Amounts are whole micro-dollars. A cycle is `[start, end)` in UTC. `holds` is what each attempt has set aside, which counts as spent until
+  its settlement. `closed` is null; `provider-closed` until `end`; `refused-for-now` until `end`, and then kept for its `step`,
+  which of `REFUSED_FOR_MS` it was, until a run is accepted; `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a
+  hash of the login and the key, which tells another key from the one that was refused. The first attempt that sets some
+  aside after the `end` of a `refused-for-now` is its `trial`, 16 hex of a hash of its id: while its hold stands the credit is closed to every
+  other, which looks again after `TRIAL_LOOK_MS`, five minutes. No name, plan, account or key.
+- **A change**: the journal's lock, both copies read, the later taken (`epoch`, then `seq`; of the same step the
+  higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve
+  that could not be written down in both is taken back and starts nothing. Every count a person states, the first one too, gets an `epoch` of at least the seconds of that moment (`statedEpoch`), so a copy
+  that was lost then and comes back later never wins from it.
+- **Never less by itself.** One copy lost or restored older: the other counts and is written back. Both gone, a document of a newer
+  release (`v`), one that is damaged, or one another host counts in: not known, and the credit is closed (`count-unknown`). Only the
+  operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change, but a person's count is of the clock
+  as it is: a cycle that a clock once ahead made goes, and what is at work in it moves to the current one.
+  Both copies restored from one backup would be the count of that day, so `pi-dispatch restore` writes `closed` `count-unknown` into the journal as it goes back
+  (`worker/src/plan-credit-restored.mjs`), where Valkey went back too or no readable journal is on this host: of the later of the two copies, with
+  an `epoch` as a person's count has, which no older copy in Valkey can pass. Such a count is not known to any reader, and only a person's count takes the
+  word away: no setting, no refusal of the provider. Without Valkey going back the later of the backup's journal and the one here stays. A login of this
+  host with a credit and a journal in neither gets one that says the same. A journal that cannot be written fails the restore. Residual: a backup put back by hand.
+- **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing: `settled` has a mark of the last 256 that
+  are over, taken over ones too. A step that the client sent twice stands once. A settlement or release that fails is
+  kept in that process and written at the next look at the login's credit, its next reserve or a person's count, with what the attempt cost (its whole hold where that is
+  not known) and the moment it ended. A worker's first look at a login's credit counts every hold it finds there as spent, whole, since the process that made them is gone.
+- **A cycle's edge** (`creditCycle` `{ start, end, sure }`, `creditView`). `start` is 00:00 UTC of the day written, so that it is never after the provider's
+  renewal, and `sure` the moment by which that has come: 48 hours (`CYCLE_EDGE_MS`) after the latest day the written one can mean. From `start` to `sure` the view's
+  `spent` holds what the cycle before spent as well, `before` says how much that is, and `left` is less by it. A run that fits but for `before`
+  waits as `renewal-pending`, until `sure`. One function decides it for a look and the reserve (`creditRoom`). A written 28th, 29th or 30th that is not its
+  month's last day may be the day before a 29th, 30th or 31st, so in a month without the next day `start` is the day before its last; the last day of a month may be the day
+  before a 1st, so `sure` is counted from the last day of the month. A person's count is of the cycle that is current here. Until
+  `sure` what it takes off that one goes to the one before (`leftBefore`), since the provider may have taken it from the old credit.
+- A cycle that ends keeps its open holds, which settle in it: `late` is the part of its `spent` that was settled after its end, and when. Every
+  cycle counts the holds open in it and what was settled since it began, whichever cycle they are of, since the provider may have taken it
+  from the new credit. A cycle stays for 400 days, which a yearly one that lies over it needs. Another amount changes no count; another day or renewal moves the current count and
+  its holds into the cycle that is current by the new setting.
+
 ## INT-MODEL-COOLDOWN-KEY
 
 **Random pools (#922).** Configured random candidates also participate in bounded cooldown observations. Physical cooldowns retain their existing format; subscription allowance remains scoped to the bound account/application. Random selection stores no state in legacy `dispatch:model-attempt:*`.
@@ -22946,6 +23364,19 @@ project's council was asked about.
   deletes it by a compare-and-delete on the value it read (`EVAL`), never a plain `DEL`. It then promotes the delayed
   jobs whose `INT-DEFER-REASON-KEY` record names that model as `cooldown` in `models` (`releaseCooldownJobs`). The
   key's format, its TTL rules and every reader are unchanged; a key that is gone is no cooldown to every release.
+  AMENDED 2026-12-24 (#1605): it clears the model's cooldowns of every payer at once, each named in the preview (the id of
+  a login, or an API key), in one script that compares each value read and deletes nothing where one of them moved.
+- **One for each payer (AMENDED 2026-12-24, #1605).** A provider refuses an account, not a model, so a cooldown is of the
+  payer whose call it refused. An API key's keeps the key and the value below. A login's is a FIELD, its id, of the hash
+  `dispatch:model-cooldown:logins:<sha256(exact provider/model)>` (`loginCooldownsKey`, `worker/src/model-cooldowns.mjs`),
+  the same JSON as its value. One hash a model, so whoever knows the model finds every payer: the console's Clear, doctor
+  and the Models page scan nothing. `LOGIN_COOLDOWN_LUA` keeps a field's later end as the key's script does, takes out the
+  fields that have ended, and gives the hash the life of its last field, never past the six hours. A pickup reads the
+  field of the job's own login (`HGET`), or the plain key where no login is held; never another payer's. A field name with
+  a colon is no login's id: `credit:<id>` is the credit that comes with that login's plan (AMENDED 2026-12-25, #1606); a reader that does not know one skips it. An earlier
+  release reads and writes the plain key alone, so beside it each release passes over what its own workers saw refused:
+  at worst one more refused call for each model and login, and a cooldown an earlier release wrote for a login reads here
+  as an API key's until it ends.
 - `dispatch:model-cooldown:<sha256(exact provider/model)>` holds JSON `{ kind, until }`. `kind` is a closed provider-failure token except `context-overflow`; `until` is a nonnegative safe-integer epoch millisecond instant no later than 253402300799999. A missing/expired key means no cooldown. Malformed state throws as infrastructure for pickup; doctor publishes an unreadable warning.
 - A reset is capped to `MODEL_COOLDOWN_MAX_MS` (six hours); no reset uses six hours for quota, `MODEL_RECHECK_MS` (60 seconds) for rate limit/overload. A past reset gives a minimum one-second TTL. An atomic Lua update keeps the later existing reset rather than shortening it. The TTL expires the observation. Model identity is hashed in the key and never taken from provider error text.
 - `dispatch:model-attempt:<sha256(queueName:jobId)>` holds JSON `{ ref, safe, failure, modelWhy? }`. `ref` is a validated exact provider/model; `modelWhy`, when present, is the closed selection token; `safe` is boolean; `failure` is null or the closed signed failure object. The id is the processor's, the job's queue name and job id (`modelAttemptIdOf`). Retained keys are small worker-owned retry-safety state whose life follows the job's (#812): no expiry while the queue may still retry the job; `MODEL_ATTEMPT_FINISHED_TTL_MS` (`FORGE_JOB_RETENTION_MS` plus one day, 32 days, `worker/src/retention.mjs`) set by `PEXPIRE` when the queue says the job finished, which is the worker's `completed` event or `failed` with `finishedOn` set (`PEXPIRE` on an absent key creates nothing); deleted, bounded and best-effort, when `pi-dispatch cancel`, the console's cancel or the host-lost sweep removes the job; its expiry taken off again by `PERSIST` (`keepModelAttempt`, bounded and best-effort) when the console retries a failed job (`job.retry("failed")`, `admin/src/job-actions.mjs`), once BullMQ has put the job back, so the retried job keeps it however long it waits before its next selection. A retry's write is a plain `SET`, which clears the expiry too. A console retry of a failed job that BullMQ removed late, past the key's expiry, or one whose `PERSIST` failed and that waits past it, finds no key and is refused `model-failover-no-candidate`, before anything is spent. The expiry follows the queue's own word, never a run record written before the queue acknowledges completion; an expiry that fails is logged `model_attempt_finish_failed` and leaves the key without one. Written unsafe before spawn, then updated only from verified matching exit-1 metadata. Missing state on retry refuses unless a trusted previous run record proves the container never started; no transcript or queued field supplies that proof. This is worker state, not queued attacker input or a transcript inference.
@@ -22956,7 +23387,7 @@ project's council was asked about.
 
 **Recovery annotation.** A random checkpoint writes `cp-N/model-selection.json` under its existing snapshot lock, after the unchanged version-1 manifest and before publishing `CURRENT`. This separate version-1 annotation holds `manifestSha256`, exact `ref`, billing class and binding digest. A bounded regular-file read with no symlink following couples it to the exact manifest bytes; it never changes manifest versions or pointer formats. `readManifest` returns its validation separately. Random recovery requires this evidence before selection and checks it again before spend; missing/invalid annotation refuses, future version holds, and transient reads retry. Fixed checkpoints/readers are unaffected.
 
-`dispatch:model-selection:v1:<sha256(identity)>` holds worker-owned version-1 JSON. Identity is the JSON tuple `[queueName, jobId, modelSelectionGeneration, timestamp]`. Fields are `version`, `identityDigest`, `policyDigest` (order-independent candidate digest), `candidates`, `ref`, `modelWhy`, optional `previous`, positive `revision` and `attempt`, `phase`, `selectedAt`, `billing` (subscription, API or an unwired test seam: the drawn candidate's own class, since a pool may hold both, #968), `binding` (a subscription identity/policy digest, otherwise null), and `phaseBeforeFinish` only when finished. Shape and exact identifiers are checked on every read. Newer versions hold; corrupt state refuses, and missing retry state never authorizes an initial draw unless trusted host evidence proves no execution.
+`dispatch:model-selection:v1:<sha256(identity)>` holds worker-owned version-1 JSON. Identity is the JSON tuple `[queueName, jobId, modelSelectionGeneration, timestamp]`. Fields are `version`, `identityDigest`, `policyDigest` (order-independent candidate digest), `candidates`, `ref`, `modelWhy`, optional `previous`, positive `revision` and `attempt`, `phase`, `selectedAt`, `billing` (subscription, API or an unwired test seam: the drawn candidate's own class, since a pool may hold both, #968; AMENDED 2026-12-25, #1606: `credit` from the moment a container may have started on the credit that comes with the plan, `worker/src/billing-class.mjs`, here, in a checkpoint's annotation and in a parked session's; such a run has a login's `binding`; a release before it finds a class it does not know and refuses, never reading `api` or `subscription`), `binding` (a subscription identity/policy digest, otherwise null), and `phaseBeforeFinish` only when finished. Shape and exact identifiers are checked on every read. Newer versions hold; corrupt state refuses, and missing retry state never authorizes an initial draw unless trusted host evidence proves no execution.
 
 Phases are `selected`, `execution-possible`, `quota-reselectable`, and `finished`. Every transition compares the exact prior stored bytes atomically. AMENDED 2026-12-08 (#1298): a `selected` choice may move to another candidate of the same billing class (`redrawModelSelection`: `ref` the new candidate, `previous` the drawn one, `modelWhy` "random", `revision` plus one, `selectedAt` now, `billing` unchanged, `binding` the new candidate's), only from the exact `selected` state, never after `execution-possible`; the shape is unchanged, so every build reads it. A committed choice precedes spawn; arming immediately before the runtime makes a crash conservative. Reselection requires the bounded quota proof in `DES-MODEL-FAILOVER`; the saved selected model must still be authorized. A choice whose `billing` is `api` is never made `quota-reselectable`, and a reselection commits only a candidate of the stored class (#968). Reordering the pool does not change the choice; adding or removing any candidate changes its canonical policy digest and refuses this logical run. A pool's `weights` (AMENDED 2026-11-25, #996) are no part of the digest, of `candidates` here or of any other field: a weight-only edit changes neither, so it refuses no queued run, and a queued job draws with the weights it carried at enqueue (`INT-TRIGGERS-FILE-CONTRACT`). `MODEL_SELECTION_STATE_VERSION` stays 1, and the run record's pool (`recordedModelSelection`) carries no weights. A losing admission releases endpoint holds and retries bounded CAS passes, then defers `model-selection`.
 
@@ -23002,7 +23433,7 @@ The finding schema is source (optional, must match route), fields (structured st
   looked could run it), `no-label` (nothing found, and the repository, or its group or organization, has no such label), `label-unread` (nothing found, and more labels or items than are read stand between that and an answer), `count-cut` (a cut count under its `max`), `checks-pending` and `no-checks` (neither red nor green),
   `not-in-project`, `not-measured`.
 - **Keys**, each 35 days after its last write unless said: `health:state:<source>`, a hash of a target's id to its last answer, its time,
-  since when it is off or unknown, how long it was measured as met (`metMs`), its reason and its red clock; `health:claim:<digest>`,
+  since when it is off or unknown (read at pickup too, for a schedule that only runs while it is off, `REQ-ONLY-WHEN-OFF`), how long it was measured as met (`metMs`), its reason and its red clock; `health:claim:<digest>`,
   one target's one interval, two intervals long; `health:able:<digest>`, a live worker that can run this target's probe, 3 minutes and
   said again every minute; `health:repair:<project>` and `health:repair:<project>:compared`, the newest 200
   verdicts and 50 comparisons; `health:repair:<project>:pulls`, what the last read of open pull requests said of those issues (5
@@ -23263,7 +23694,7 @@ kept asking, for a week. `worker/src/fix-draft.mjs` over the store of `INT-TASK-
 - **The runner's calls** (`executeFixDraft`): one, and one more where the answer had not the form `SENTENCE:`, `WHY:`, `RUNS:`, with no tool and no session, each weighed before it is made (`taskDraftCostBound`). Where the cap has no room for all of it, each question keeps its end and the skill
   its head; with room for less than 1,200 bytes of each question it refuses `cost-cap` with no call. Every kept text stands in a fence longer than any run of backticks in it.
 - **From the runner**: `/outbox/fix-draft.json` `{"version":1,"sentence","why","runs"}`, its SHA-256 in the signed exit line's `answerDraftDigest`. One with another digest, or that `fixDraftOf` does not read whole, is no draft: nothing is cut to fit.
-- **A project's opt-out**: the word `fix-drafts` of `optOut` in `INT-PROJECTS-FILE-CONTRACT`, version 6.
+- **A project's opt-out**: the word `fix-drafts` of `optOut` in `INT-PROJECTS-FILE-CONTRACT`, version 7.
 
 ## INT-ZERO-TOUCH-FIXES
 
@@ -23828,8 +24259,8 @@ kept asking, for a week. `worker/src/fix-draft.mjs` over the store of `INT-TASK-
 ## INT-AUTH-CONNECTIONS-FILE-CONTRACT
 
 **Operator to owning worker and terminal CLI (#781).** `PI_AUTH_CONNECTIONS_FILE` is opt-in. Its owned regular
-file is at most 65536 bytes and not group/other writable. Shape is version 1, `connections` (at most 32) and
-`bindings` (supported provider to a declared connection id). Each row has validated `id`, `provider`, `adapter`
+file is at most 65536 bytes and not group/other writable. Shape is version 1 or 2 (#1605), `connections` (at most 32) and
+`bindings` (supported provider to a declared connection id: that provider's default on this host). Each row has validated `id`, `provider`, `adapter`
 and `ownerHost`; community rows additionally name an absolute prepared `root` and lowercase SHA-256 `digest`.
 Optional `quotaWindows` selects the displayed five-hour/seven-day account-window monitoring focus, default both.
 Known exhausted windows remain visible and mandatory outside that focus; scoped and other windows remain
@@ -23876,6 +24307,37 @@ call counted at the Gemini API list price of the same model id since pi prices t
 the token; a policy that names another client than the one a stored grant was issued to is
 `auth-reauth-required`, said without a call to Google. Supported adapters gain `google-ai-ultra`.
 
+**AMENDED 2026-12-24 (#1605), several logins of a provider.** A row is a login, named by its `id`, and a host may keep
+several of one provider. `bindings` names the default: the login of a job that names none. An attempt uses at most one
+login a provider, decided before it is admitted (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, "Every step follows the job's own
+login"). A login a job names is judged for itself: one this file does not hold, or holds for another provider, refuses as
+`auth-connection-missing`, and one another host owns as `auth-owner-host`; the default and an API key never take its place.
+Version 2 adds two optional fields to a row of any provider: `name`, 1 to 60 characters, what people call the login, and
+`plan`, 1 to 40 characters, which plan they say it is. Each is one line with no space around it and no character a reader does
+not see (`outOfSight`). Two rows never share a `name`, compared without case, in compatibility form, with any run of spaces as one and without the selectors U+FE0E and U+FE0F. Another value is
+`auth-policy-invalid`, as either field is in version 1. They choose nothing, and the binding signature leaves them out
+(`UNSIGNED_CONNECTION_FIELDS`); every other field is signed. A file that uses neither stays version 1 and parses, signs and
+publishes as before (goldens in `worker/test/auth-policy.test.mjs`). A version 2 file without them is valid. A release from
+before this refuses version 2 whole as `auth-policy-invalid` (`docs/upgrading.md`).
+**AMENDED 2026-12-24 (#1605), the lists of next logins.** Version 2 may hold `next`, `{ "<provider>": { "logins": [id, ...],
+"acceptsNextLoginTerms": true } }`: 2 to 16 different ids of this file's rows of that provider, in order, another host's among
+them, and the field in which a person says they read the terms of those plans and that they allow it. A list without that field
+exactly `true` refuses the file as `auth-policy-next-terms`; any other fault in it is `auth-policy-invalid`, as `next` is in version
+1. Absent, nothing ever goes on with another login. It signs nothing: no binding signature holds it. What it does is
+`REQ-WORK-LOGINS`. The published status says `next`, the ids alone, on a host that has one, for the machines that may ask
+(`readSubscriptionStatus` `hosts[host].next`); a reader from before it passes over it.
+
+**AMENDED 2026-12-25 (#1606), the credit that comes with a plan.** A Claude or a ChatGPT row of version 2 may hold `credit`,
+`{ "usd", "renews": "monthly" | "yearly", "nextBilling": "YYYY-MM-DD", "key": "PI_PLAN_CREDIT_KEY_<NAME>", "usedBy"?: "marked" | "every",
+"confirmsNoPaidCredits": true }` (`plan-credit.mjs` `creditOf`): the amount of one cycle, above 0 with at most six decimals; a billing day; the
+variable of the host's `.env` that holds its key, which no other row names; whose jobs may use it, absent `marked`; and the field in which a person says
+that no paid credit is behind that key. No other field, and no default for the amount, the renewal or the day. Any fault, and a `credit` on
+another provider's row, refuses the file as `auth-policy-credit`; in version 1 it is `auth-policy-invalid`. No binding signature holds it. What
+it does is `REQ-PLAN-CREDIT`. The published status of the login's own host says `credit` on its row: `usedBy`, `renews`, `amount`, `key` as
+`ok`, `missing` or `shared`, and of the current cycle `spent`, `reserved`, `left`, `start`, `end`, `closed`, `opens` (when a closed one opens by itself, else null), `counted`, and `before` and `sure`: how much
+of `spent` is the cycle before's, and until when that counts, else 0 and null; the amounts in micro-dollars and null where the count is not known. Never the variable's name. `credit: null` says that
+the login has none (Claude's and ChatGPT's alone); no field, that this host does not say: its worker is from before, or could not read it. A reader from before it passes over it.
+
 Competing reviewed Claude adapter packages visible in the staged manifest refuse as `auth-adapter-conflicting`
 before quota claims, renewal or token mint. Arbitrary trusted factory registration conflicts are checked inside
 the runner before provider dispatch. Final snapshot validation rechecks the stage root, digest and known
@@ -23899,7 +24361,8 @@ the trigger's positive `run.maxCostUsd` (or its explicit `"none"`, #1456, which 
 over the row's candidates (`auth-credit-cap-required`), so a mixed pool then runs on its API-key candidates, which
 doctor warns of. The file's shape is unchanged.
 Cross-provider fallback may use another explicitly bound subscription provider after all ordinary checks;
-there is still one active connection per provider and no account rotation within an attempt. Claude's admitted
+an attempt uses one login a provider from its admission to its end, whatever becomes of the default meanwhile, and no
+account rotates within it (AMENDED 2026-12-24, #1605). Claude's admitted
 root runtime and children sharing that runtime are supported. Independent legacy Anthropic compatibility calls
 and fresh runtimes without the admitted adapter refuse; only the root runtime's own internal reentry is allowed.
 Separate pi CLI and Node child processes do not inherit attested subscription admission; since issue #1098 a pi child
@@ -23928,6 +24391,14 @@ view (`subscriptionAuthView`) is `ready` for every status that was read, with it
 `client` object, client id, key, nonce or `grantStartedAt` field is published. Absent on other providers and non-owner
 rows. Missing or invalid facts in an older or partial observation cannot establish acceptance, client choice or a date.
 The estimate is not a lease deadline, a quota reset or a reason to block a job. Key, bounds and lifetime are unchanged.
+**AMENDED 2026-12-24 (#1605)**: `hosts` also answers `logins`, `{ <id>: { provider, ownerHost } }`, every login a host's own
+file holds, read off the rows it publishes. On a host that owns two or more logins of one provider, each of their rows adds
+`sameAccount`, a closed word: `same-as:<id>`, the first other of them in the file that is signed in to the same account, or
+`unknown`. Only equal validated subjects of two ChatGPT sign-ins give the first. Another account is never claimed: each
+sign-in registers its own client, and whether a provider keeps one subject for an account across clients is not
+documented. No subject, address or hash of one is published. An owner's row also carries `name` and `plan`, which are an
+operator's text: `readSubscriptionStatus` leaves them out for every reader that does not ask for them (`text: true`), so no
+viewer, agent or `/api/state` reads them. A row of a file that uses none of this is byte for byte what it was.
 Private binding digests and generations are removed before publication. Browser presentation may bound the
 combined host rows with an explicit partial/truncated indication. A Claude connection the publishing host owns carries
 `reservePercent`, that host's `PI_QUOTA_RESERVE_PERCENT`, when one is set (AMENDED 2026-11-22, #1008); a row without
@@ -23985,8 +24456,9 @@ generation, expiry, deadline and the access-only environment map. Legacy expiry 
 For a verified renewable path (#895), the host-private snapshot additionally carries `renewable: true` and
 `refreshAt` (the provider eligibility instant or null). Neither field enters job data or the drop. The deadline
 is at most the requested horizon and `expiresAt - 60_000 - 1`; admission and final validation require more
-than four minutes left. A future eligibility instant permits a usable bounded lease but never a refresh request. Its provider binding
-and generation are rechecked before use. The job's reserved `PI_SUBSCRIPTION_AUTH` contains profile/binding/expiry
+than four minutes left. A future eligibility instant permits a usable bounded lease but never a refresh request. Its login, by
+id: that its row still stands with the same signature (#1605: not that it is still the default), and its generation are
+rechecked before use. The job's reserved `PI_SUBSCRIPTION_AUTH` contains profile/binding/expiry
 metadata and prepared package root/digest, and `notional: true` for a connection with no paid extra usage (issue
 #1008: absent otherwise, so an unmarked entry is byte-identical to an older worker's, kept across a renewal, and
 ignored by an older runner, which accepts extra keys), never refresh grants; access values use only the selected provider's
@@ -24448,7 +24920,11 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   `flow`, `quantile`), `parked_runs` and `waiting_hours` (`window` `7d` or `30d`), `touch_rate` (`window`, `project`; 0 to 1),
   `settled_usd` and `notional_usd` (`window` `day`, `week` or `month`, `project`, `model`), `cap_usd` (`window`),
   `pull_requests` (`window`, `state`), `cost_per_merged_pr_usd` (`window`, `state` `merged`) and `evidence_complete`
-  (`source` `history`, `mirror`, `touch`, `spend`, `capacity` or `outcomes`; 1 or 0). A later release may add a metric, a
+  (`source` `history`, `mirror`, `touch`, `spend`, `capacity`, `outcomes` or, only where a login has a credit or nobody could say,
+  `credit`; 1 or 0). AMENDED 2026-12-25 (#1605, #1606): `login_runs` (`window`, `payer` `plan` or `credit`, `login`, `host`),
+  `credit_settled_usd` (`window` `day`, `week` or `month`, `login`, `host`), in neither `settled_usd` nor `notional_usd`, and `credit_usd`
+  (`login`, `host`, `part` `amount`, `spent`, `set-aside` or `left`, no `left` where the count is not known), and
+  `credit_per_merged_pr_usd` (`window`, `state` `merged`), over the merged ones of `cost_per_merged_pr_usd` and only where a credit paid any. `login` is an id, never a name or a plan. A later release may add a metric, a
   label value or a source; it never gives one of these another meaning.
 - **The numbers are the pages'**: the settled money by `recordSpendOf` and `todaysRecord` (`DES-COST-FOLD-BY-SCAN`), the waits
   by `computeCapacity` (`INT-CAPACITY-REPORT`), the touch metrics by `readZeroTouch`, the pull requests by `readOutcomes`
@@ -24457,7 +24933,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   no line, and `evidence_complete` is 0 for its source. Never a 0 that reads as none. One exception, said by `spend` 0: a
   settled sum with a run whose cost is not known is printed, since it is what was settled.
 - **Labels**: closed words, or names of the deployment's own configuration held to their own shapes; `~` for none on record;
-  at most 32 flows, 64 projects, 16 models, 20 reasons and 64 hosts a metric, the heaviest over all its windows, the rest
+  at most 32 flows, 64 projects, 16 models, 20 reasons, 64 hosts and 64 logins a metric, the heaviest over all its windows, the rest
   added into `other` (OQ-052). No repository, branch, target, title or text.
 - **Writing**: by rename beside the file, `0644`, whole or not at all. A registry, a queue discovery or a queue that did not
   answer whole is exit 1 with the old file left as it was. The command makes no folder and writes nothing to Valkey.
@@ -24539,6 +25015,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   this host now and on in the backup, which the restore writes off, and `offUnmatched` and `offUnmatchedMore`, the ones that
   are off here and could not be told for certain in the backup. Each pair is absent where there is none. The manifest is
   UNCHANGED: what a restore leaves off is judged against the file that is here, never stored in a backup.
+- **AMENDED 2026-12-25 (#1606)**: a restore's check line gains `planCredits`, absent where it is none. The manifest is UNCHANGED.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11), the checks' `--json`**: `backup <folder> --check [--with-sessions] --json`
   prints one line `{ v, ok, op, scope, valkey, writers, entries, bytes, links, secret, sessions }` and changes nothing;
   `restore <folder> --check --json` one line `{ v, ok, op, manifestSha256, at, release, from, sameHost, scope, entries,
@@ -25194,6 +25671,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
+| 2026-12-26 (#1268, what a learning automation starts) | **NEW `INT-DISPATCHER-STARTS`**. **`INT-DISPATCHERS-BLOCK` AMENDED** (`starts`, `proposes`, `wake.sameFields`, version 26) and **`INT-DISPATCHER-WAIT-FILE` AMENDED** (version 2, `start`, `propose`, capability `dispatcherStarts`). |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |
 | 2026-12-25 (#1362, what a person manages on one machine) | **`INT-HOST-REQUESTS` AMENDED**: `settings-read`, `bundle-try`, `updates-look`, `global-files`, `global-write`, `endpoint-set` and `forge-connect`, their shapes, reasons and effects, and which answers are kept apart. `INT-HOST-SEAL-KEY` UNCHANGED, checked: a forge's pair is sealed as a secret's value is, under a key name of its own. No Valkey key is new. |
@@ -25479,7 +25957,34 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, which reasons are a fault) | **NEW `INT-FAULT-REASONS`**: the closed table, its causes and what each can be about. **NEW `INT-FAULTS-KEY`**: what the fleet keeps of its faults. **`INT-REASON-CATALOG` UNCHANGED, checked**: no reason is added and none changes its words. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **NEW `INT-JOB-QUEUED-BY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `automation-gone`. **`INT-REASON-CATALOG` AMENDED** by the same. `JOB_DATA_VERSION` UNCHANGED, checked: an older worker takes the job as it did. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
-| 2026-12-26 (#1314, a fix pi drafts) | **NEW `INT-FIX-DRAFTS`**: `zero-touch:drafts`, a draft's fields, states and times, its job, what the runner gets and gives back. **`INT-QUESTION-GROUPS` AMENDED**: `zeroTouch.fixDraft` at triggers file version 24. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the word `fix-drafts` of `optOut`, version 6. **`INT-RUN-HISTORY-FILE-CONTRACT` and `INT-REASON-CATALOG` AMENDED**: the purpose `fix-draft` and three reasons. `JOB_DATA_VERSION` UNCHANGED at 28, checked: no release has written 28 yet. |
+| 2026-12-26 (#1314, a fix pi drafts) | **NEW `INT-FIX-DRAFTS`**: `zero-touch:drafts`, a draft's fields, states and times, its job, what the runner gets and gives back. **`INT-QUESTION-GROUPS` AMENDED**: `zeroTouch.fixDraft` at triggers file version 24. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the word `fix-drafts` of `optOut`, version 7. **`INT-RUN-HISTORY-FILE-CONTRACT` and `INT-REASON-CATALOG` AMENDED**: the purpose `fix-draft` and three reasons. `JOB_DATA_VERSION` UNCHANGED, checked: `fixDraft` is at 28, which no release has written yet. |
 | 2026-12-26 (#1314, trying a drafted fix) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the second shape of `canary`. **`INT-ZERO-TOUCH-FIXES` AMENDED**: `draftRun`. |
 | 2026-12-26 (#1365, Uninstall from the console) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: `setup-worker-uninstall`, `setup-receiver-uninstall`, and `unit` in the plan of an install and an uninstall. |
 | 2026-12-26 (#1366, the old layout's last code) | `INT-CONSOLE-EVENT-STREAM` is UNCHANGED, checked: an empty panel in the sidebar is hidden as before; the text no longer names the bar that is gone. |
+| 2026-12-26 (#1311, a job's forge tokens end with it) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `forgeTokenEnd`, a closed word. **`INT-CREDENTIAL-DROP` AMENDED**: the token in a waiting job's drop is revoked; the file's shape and version UNCHANGED, checked. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: a thaw minted a new token already. |
+| 2026-12-26 (#1311, the model relay) | **NEW `INT-MODEL-RELAY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional keys `credentials` and `relay`, and the reason `job-image-model-relay-unsupported`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the fields `modelRelay` and `githubLogin`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `model-relay`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `modelRelay`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `model-relay` in `optOut`, version 7. **`INT-CREDENTIAL-DROP` AMENDED**: `relay`, the token of a job that went on after a wait. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the row of a call the relay refused, over the cap as `cost-cap` and otherwise as the new `model-relay-refused`. **`INT-ON-FAILURE-HOOK-CONTRACT` AMENDED**: that reason pages. |
+| 2026-12-26 (#1632, what every machine runs with) | **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the field `plainSettings`, four plain settings from a closed list. |
+| 2026-12-26 (#1326, a push when something waits for a person) | **NEW `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`**: `PI_ON_NEEDS_PERSON`, its closed events, the keys `needs:told:*` and `needs:held`. **`INT-HOOK-RUNS-KEY` AMENDED**: its history under `hook:n:*`. **`INT-ENV-REGISTRY` AMENDED**: `PI_ON_NEEDS_PERSON`, which carries `scripts`, and `PI_ON_NEEDS_PERSON_TIMEOUT_MS`. `INT-ON-FAILURE-HOOK-CONTRACT` UNCHANGED, checked: its runner is shared code now, with the same argv, timers, log line and history. |
+| 2026-12-26 (#1329, a custom view) | **`INT-PROJECT-VIEW` AMENDED**: the layout `custom`, its page, its gates, its numbers, how it is drawn, and the count of openings, the one write of a page load. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `custom-views` in `optOut`, version 7. **`REQ-CONSOLE-SECURITY` AMENDED** in requirements.md: the one thing the console posts into a frame. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: version 26, `run.onlyWhenOff`. **`INT-STARTER-FORMAT` AMENDED**: `health`, and a schedule's `onlyWhenOff`. **`INT-STARTER-LEDGER` AMENDED**: `sources` and `entries.sources`. **`INT-HEALTH-TARGETS` AMENDED**: a target's state is read at pickup too. |
+| 2026-12-26 (#1572 and epic #1327, the week and what the runs taught) | **NEW `INT-WEEK-RECORD`**. **`INT-WORK-RECORD` AMENDED**: `work:lb:*` and `closedAs`. **`INT-RUN-OUTCOME` AMENDED**: `outcome:folders:*` and `outcome:later:*`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `taskKinds`, version 7. **`INT-ENV-REGISTRY` AMENDED**: a worker reads `PI_SUBSCRIPTIONS_FILE` too. |
+| 2026-12-26 (#1605, #1606, what the review of the logins' pages found) | **`INT-PROJECT-VIEW` AMENDED**: a view of `spend`, and a project's own spend beside it, says what a plan's included credit paid (`creditRuns`, `creditMicros`, there only where one did), for an agent too. **`INT-PLAN-CREDIT-COUNTER` AMENDED**: a credit with nothing left only since the last cycle counts too is closed as `renewal-pending`, where a page said `used-up`. The order of the plan, paid extra usage, a trial, the list and the credits on Spend, Models and an automation's page is `publishedAdmission`'s answer. No stored shape moves. |
+| 2026-12-26 (#1605, #1606, a change stays on its machine) | **`INT-FOLDER-TASKS` AMENDED**: a run on a change is taken by `change.host` alone, `why` gains `change` and `change-login`. |
+| 2026-12-26 (#1605, an answer given after more than a month) | **`INT-JOB-LOGINS-KEY` AMENDED**: the pin of a task on a folder, and of a run whose review left a To do, keeps its 400 days after that run ended. |
+| 2026-12-26 (#1605, #1606, a run that ran and then waited its time out) | **`INT-WORK-RECORD` AMENDED**: a run's `ran` stays true once an attempt ran, NEW `endedUnstarted`. **`INT-FOLDER-TASKS` AMENDED**: `run.ran` the same. |
+| 2026-12-26 (#1605, #1606, a folder's task goes on with an answer) | **`INT-FOLDER-TASKS` AMENDED**: `why` gains `login`. |
+| 2026-12-26 (#1605, #1606, work that starts by itself) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins` and `run.planCredit` on an after_merge trigger that a skill proves, at 24 in a file that the trigger itself puts at 25. **`INT-JOB-LOGINS-KEY` UNCHANGED, checked**: the answer to a question about main reads no other run's pin. `loginsAsked` stays at 28 in job data whose newest version is 29. |
+| 2026-12-26 (#1605, #1606, a fault of one login) | **`INT-FAULT-REASONS` AMENDED**: `payer` is the login the job is on, `<machine>\|<provider>\|<id>`, the credit its plan includes, `credit:<id>` in the same place, or a key as before; and every reason of a login and of a credit is said to be no fault, since such a job waits by its own hold and one person is asked. No version moves. A fault that was stored before, with `<machine>\|<provider>`, holds no job on a login any more, since no such job has that payer; a job on a key is held as before. |
+| 2026-12-26 (#1605, what is known of a machine that is gone) | **`INT-HOST-REQUESTS` AMENDED**: a done `host:retired:<host>` and every `host:renamed:<host>` have no end, where both ended after 30 days, unreleased; a start under the name deletes the first. |
+| 2026-12-26 (#1606, no mean holds a run on a credit as one of $0) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the portfolio snapshot: `itemCost.creditItems` and `outcomes30d.creditPerMergedMicros`, optional and additive, `version` still 1; an earlier reader rebuilds the blocks without them. **The metrics file AMENDED**: NEW `credit_per_merged_pr_usd`. Spend's average of a paid run, its job sizes and a model's middle run leave such runs out. No stored key moves. |
+| 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`INT-DEFER-REASON-KEY` AMENDED**: `payer`, and `giveUpAt` on `login-signed-out` and on a wait for a credit only a person opens. **`INT-CONSOLE-STATE-API` AMENDED**: `run.logins` of `/api/run`, and `byLogin`, `byCredit` and `credits` of `/api/spend`. **`INT-METRICS-FILE` AMENDED**: `login_runs`, `credit_settled_usd`, `credit_usd` and the source `credit`. **`INT-WORK-RECORD` AMENDED**: a lane's facts carry `creditMicros`. |
+| 2026-12-25 (#1605, #1606, what the review of the pages found) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: a published row says `credit: null` where there is none, unreleased. **`INT-HOST-REQUESTS` AMENDED**: the plan of `auth-next` gains `credits`, the one of `auth-credit` `end`, unreleased. |
+| 2026-12-25 (#1606, a person marks an automation on its page) | `run.planCredit` is written by `plan-credit-use` too. No shape changes. |
+| 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `INT-PLAN-CREDIT-COUNTER`**. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `credit`, unreleased, its refusal `auth-policy-credit` and the published row's `credit`. **`INT-JOB-LOGINS-KEY` AMENDED**: `payers`, unreleased. **`INT-MODEL-SELECTION-STATE` AMENDED**: the class `credit`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit`, no version. **`INT-HOST-REQUESTS` AMENDED**: `auth-credit`, `auth-credit-stop`, `auth-credit-count` and the refusal `key-shared`. **`INT-ENV-REGISTRY` AMENDED**: the slots of the credits' keys. **`INT-DEFER-REASON-KEY` AMENDED**: `credit`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `planCredit`, the source `plan-credit` and the reasons `plan-credit-closed` and `plan-credit-after-tools`; additive, `v` stays. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW bullet "What a refusal is for certain", the additive fields `providerRefusal` and `refusedCalls`, and the worst-case line 8,429 characters, 6,979 as written, 7,472 and 8,922 with the supervisor's; codes and signing UNCHANGED. **`INT-JOB-LOGINS-KEY` AMENDED** also: `ran`, unreleased. **`INT-RUN-SPENT-KEY` AMENDED**: `credit`. **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a fork's mark and payer are decided anew. **`INT-WORK-RECORD` AMENDED**: `creditMicros`. **`INT-BACKUP-MANIFEST`** UNCHANGED: a restore's check line gains `planCredits`. |
+| 2026-12-24 (#1605, every step follows the job's own login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**, NEW paragraph "several logins of a provider": version 2 with a login's optional `name` and `plan`, both outside its signature, a named login judged for itself, one login a provider for a whole attempt, and on the status key `logins` a host, `sameAccount` and who reads the two texts. A file without the new fields stays version 1, with the same signature and status. **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: a snapshot is rechecked by its login's row and no longer by the default. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `auth-connection-missing`, additive, no version moves. **`INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked**: its record was one a connection already. Job data UNCHANGED, checked: no login is in it, and one that is there is not read. |
+| 2026-12-25 (#1605, what its second review found) | **`INT-JOB-LOGINS-KEY` AMENDED**: `loginsRow`, `loginSignInHeldMs`, `loginSignInLastMs`; what `moved` says of a job that was put back. **`INT-DEFER-REASON-KEY` AMENDED**: `connection` on `size-never-fits`; additive, an older console says what it did. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `login-sign-in-expired`. |
+| 2026-12-24 (#1605, what its review found) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `login-signed-out`, with `connection`; additive, an older console shows its general words. **`INT-JOB-LOGINS-KEY` AMENDED**: `moved`, unreleased; a child's `loginsAsked`; `loginMissingLastMs`. **`INT-HOST-REQUESTS` AMENDED**: the use `run`, the unread word `runs`, `only`, and the lock of the file's own folder. |
+| 2026-12-24 (#1605, a person changes the logins) | **`INT-HOST-REQUESTS` AMENDED**: the operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`, their inputs, plans, refusals and effect. `INT-AUTH-CONNECTIONS-FILE-CONTRACT` UNCHANGED, checked: they write what it already takes, at the lowest version that holds it. The record of why a job waits gains the `newer` word `logins` (`DEFER_NEWER_KINDS`): the login pin was written by a newer release. An older console says the wait without it. |
+| 2026-12-24 (#1605, going on with the next login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `next` and its refusal `auth-policy-next-terms`, which `INT-RUN-HISTORY-FILE-CONTRACT`'s reasons gain. **`INT-JOB-LOGINS-KEY` AMENDED**: when a pin that says `next` is written. |
+| 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |
+| 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |

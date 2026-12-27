@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { OPUS, POOL_A, POOL_B, comparisonWorld } from "./helpers/comparison-fixture.mjs";
 import { collectModelPolicies, modelsViewOf, readModelsView, modelsForAgent, readModelsHistory, canaryComparisonLines, MODELS_LIMITS } from "../src/models-view.mjs";
-import { modelsPools } from "../src/console/panels/models.mjs";
+import { canRun, modelsCooldowns, modelsPools } from "../src/console/panels/models.mjs";
 import { modelsEditPools } from "../src/console/panels/models-edit.mjs";
 import { dayKey } from "@edgehero/pi-dispatch/budget";
 import { modelDollarKeyPrefix } from "@edgehero/pi-dispatch/scoped-limits";
@@ -60,6 +60,21 @@ test("refused triggers retain their physical literal, allowed and fallback model
   assert.deepEqual(new Set(inherited.models.map(row => row.ref)), new Set(["p/main", "p/backup"]));
   const radius = view({ entries: [entry({ model: "role:missing", models: ["radius/model"], fallbackModels: ["radius/model"] })] });
   assert.deepEqual(radius.banners.map(row => row.kind), ["radius-cost-cap", "role-conflict"]);
+});
+
+test("a cooldown on a login counts where that login pays for work that chose none, and is listed by its id everywhere (#1605)", () => {
+  const roles = { default: { editor: { model: "p/main", fallbackModels: ["p/backup"] } } };
+  const cools = (...logins) => logins.map((login) => ({ ref: "p/main", kind: "rate-limited", until: NOW + 1, ...(login && { login }) }));
+  const auth = (...ids) => ({ state: "ready", connections: ids.map((id) => ({ id, provider: "p", active: true })).concat({ id: "spare", provider: "p", active: false }) });
+  const next = (subscriptionAuth, ...logins) => { const got = view({ modelRoles: roles, cooldowns: cools(...logins), subscriptionAuth }); return [got.roles[0].next.model ?? got.roles[0].next.kind, got.cooldowns.map((row) => row.login ?? null)]; };
+  assert.deepEqual(next(auth("main"), "main"), ["p/backup", ["main"]]);
+  assert.deepEqual(next(auth("main"), "spare", null), ["p/main", ["spare", null]], "neither another login's nor an API key's");
+  assert.deepEqual(next(auth(), null), ["p/backup", [null]]);
+  assert.deepEqual(next(auth(), "spare"), ["p/main", ["spare"]]);
+  assert.deepEqual(next({ state: "unavailable", connections: [] }, "spare"), ["p/backup", ["spare"]], "a status nobody read leaves each standing");
+  const agent = modelsForAgent(view({ modelRoles: roles, cooldowns: cools("spare", "not an id"), subscriptionAuth: auth("main") }));
+  assert.deepEqual(agent.cooldowns.map((row) => row.login ?? null), ["spare", null]);
+  assert.match(String(modelsCooldowns({ data: { models: view({ modelRoles: roles, cooldowns: cools("spare"), subscriptionAuth: auth("main") }) } })), /spare/);
 });
 
 test("cooldowns expire under the caller clock, only failover skips them, and unknown routing stays unknown", () => {
@@ -433,7 +448,7 @@ test("a pool's candidate is out by the worker's own reserve rule, only where eve
   const H = 3_600_000;
   const plan = (host, usedPercent, { reservePercent = 80, resetAt = NOW + H, state = "available", exhausted = null } = {}) => ({
     id: `claude-${host}`, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: host, active: true, state: "connected", compatibility: "verified", reservePercent,
-    quota: { observedAt: NOW - 60_000, fresh: true, state, ...(exhausted === null ? {} : { exhaustedUntil: exhausted }), windows: [{ id: "5h", window: "five-hour", scope: "account", usedPercent, resetAt, state }] },
+    quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: false }, state, ...(exhausted === null ? {} : { exhaustedUntil: exhausted }), windows: [{ id: "5h", window: "five-hour", scope: "account", usedPercent, resetAt, state }] },
   });
   const claude = (connections, run = {}) => {
     const pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
@@ -450,4 +465,68 @@ test("a pool's candidate is out by the worker's own reserve rule, only where eve
   assert.equal(claude([plan("a", 95, { resetAt: NOW + 3 * H }), plan("b", 90, { resetAt: NOW + 2 * H })]).stoppedUntil, NOW + 2 * H, "free when the first machine's is");
   const unknown = claude([plan("a", 95), plan("b", 90, { resetAt: null })]);
   assert.deepEqual([unknown.stoppedCode, "stoppedUntil" in unknown], ["plan-reserve", false], "one that says no time leaves the time not known");
+});
+
+test("#1605 two automations with one pool, each on its own login: each is judged by its own, never by the provider's default", () => {
+  const H = 3_600_000, pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
+  const login = (id, { full = null, active = false, ownerHost = "a", credit = null } = {}) => ({ id, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost, active, state: "connected", compatibility: "verified", credit,
+    quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: false }, state: full === null ? "available" : "exhausted", until: full, windows: [] } });
+  const hosts = (more = {}) => ({ a: { bound: { anthropic: { id: "work", ownerHost: "a" } }, logins: { work: { provider: "anthropic", ownerHost: "a" }, own: { provider: "anthropic", ownerHost: "a" }, spare: { provider: "anthropic", ownerHost: "a" } }, ...more } });
+  const claudeOf = ({ connections, runs = [{}], machines = hosts(), projects = [], cooldowns = [], partial = false, known = true }) => view({ projects, cooldowns, entries: runs.map((run) => ({ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, ...run } })), status: () => ({ known, priced: true }),
+    snapshot: { ...snapshot, subscriptionAuth: { state: partial ? "partial" : "ready", partial, missing: partial, connections, hosts: machines } } }).randomPools.map((one) => one.candidates[0]);
+  const says = (c) => [c.state, c.stoppedCode ?? null, c.stoppedUntil ?? null, c.planOrKey, (c.logins ?? []).map((l) => l.id)];
+  const both = [login("work", { full: NOW + H, active: true }), login("own"), login("spare")];
+  const own = { logins: { anthropic: "own" } };
+  assert.deepEqual(claudeOf({ connections: both, runs: [{}, own] }).map(says), [["available", "plan-window-full", NOW + H, "Claude", ["work"]], ["available", null, null, "Claude", ["own"]]]);
+  // And the other way round: a default with room says nothing of the login that is full.
+  assert.deepEqual(claudeOf({ connections: [login("work", { active: true }), login("own", { full: NOW + 2 * H })], runs: [{}, own] }).map((c) => c.stoppedUntil ?? null), [null, NOW + 2 * H]);
+  // A project's choice stands for its automations.
+  assert.deepEqual(says(claudeOf({ connections: both, projects: [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "own" } }] })[0]), ["available", null, null, "Claude", ["own"]]);
+  // A cooldown is its payer's: the default's own keeps no other login's model out, and the other way round.
+  const cool = (id) => [{ ref: pool.candidates[0], kind: "rate-limited", until: NOW + H, ...(id === null ? {} : { login: id }) }];
+  const free = [login("work", { active: true }), login("own")];
+  assert.deepEqual(claudeOf({ connections: free, runs: [{}, own], cooldowns: cool("work") }).map((c) => [c.state, c.stoppedCode ?? null]), [["cooling-down", "cooling-down"], ["available", null]]);
+  assert.deepEqual(claudeOf({ connections: free, runs: [{}, own], cooldowns: cool("own") }).map((c) => [c.state, c.stoppedCode ?? null]), [["available", null], ["cooling-down", "cooling-down"]]);
+  assert.deepEqual(claudeOf({ connections: free, runs: [{}, own], cooldowns: cool(null) }).map((c) => c.stoppedCode ?? null), [null, null], "the key's is at no login's limit");
+  assert.deepEqual(claudeOf({ connections: free, runs: [{}, own], cooldowns: cool("work"), known: false }).map((c) => c.stoppedCode), ["cooling-down", "unknown-model"], "what else stops it still does");
+  // A list of next logins keeps the model in while one of them has room, and is free when the first is.
+  assert.deepEqual(says(claudeOf({ connections: both, machines: hosts({ next: { anthropic: ["work", "spare"] } }) })[0]), ["available", null, null, "Claude", ["work", "spare"]]);
+  assert.equal(claudeOf({ connections: [login("work", { full: NOW + 3 * H, active: true }), login("spare", { full: NOW + H })], machines: hosts({ next: { anthropic: ["work", "spare"] } }) })[0].stoppedUntil, NOW + H);
+  const mixed = claudeOf({ connections: both, cooldowns: cool("spare"), machines: hosts({ next: { anthropic: ["work", "spare"] } }) })[0];
+  assert.deepEqual([mixed.stoppedCode, mixed.stoppedUntil, mixed.shareNow], ["plan-window-full", NOW + H, 0], "one full and one cooling down is none left");
+  // A chosen login no machine has: refused, never the default; and where not every machine was read, nobody says so.
+  const gone = { logins: { anthropic: "old" } };
+  assert.deepEqual(says(claudeOf({ connections: free, runs: [gone] })[0]), ["available", "login-missing", null, "Claude", []]);
+  const unsure = claudeOf({ connections: free, runs: [gone], partial: true })[0];
+  assert.deepEqual([unsure.stoppedCode ?? null, unsure.loginsUnsure], [null, true]);
+});
+
+test("#1606 a full plan's model stays in the draw while its login's credit could pay, and says why where it could not", () => {
+  const H = 3_600_000, pool = { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5"] };
+  const credit = (more = {}) => ({ usedBy: "marked", renews: "monthly", amount: 100_000_000, key: "ok", spent: 34_100_000, reserved: 5_000_000, left: 60_900_000, before: 0, sure: null, start: NOW - 9 * 86_400_000, end: NOW + 21 * 86_400_000, closed: null, opens: null, counted: null, ...more });
+  const draw = (set, run = {}, { priced = true, extra = null } = {}) => view({ entries: [{ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, maxCostUsd: 5, planCredit: true, ...run } }], status: () => ({ known: true, priced }),
+    snapshot: { ...snapshot, subscriptionAuth: { state: "ready", partial: false, hosts: { a: { bound: { anthropic: { id: "work", ownerHost: "a" } }, logins: { work: { provider: "anthropic", ownerHost: "a" } } } },
+      connections: [{ id: "work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "a", active: true, state: "connected", compatibility: "verified", credit: set, ...(extra === null ? {} : { extraUsageCreditMicros: extra.upTo }), quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: extra !== null }, state: "exhausted", until: NOW + H, windows: [] } }] } } }).randomPools[0].candidates[0];
+  const paid = draw(credit());
+  assert.deepEqual([paid.stoppedCode, paid.onCredit, paid.planUntil], [null, { id: "work", host: "a", next: false }, NOW + H]);
+  assert.ok(paid.shareNow > 0);
+  const why = (...args) => { const c = draw(...args); return [c.stoppedCode, c.creditWhy ?? null, c.onCredit ?? null]; };
+  assert.deepEqual(why(null), ["plan-window-full", null, null], "no credit is no reason to give");
+  assert.deepEqual(why(credit(), { planCredit: undefined }), ["plan-window-full", "not-marked", null]);
+  assert.deepEqual(why(credit(), { maxCostUsd: undefined }), ["plan-window-full", "no-limit", null]);
+  assert.deepEqual(why(credit({ spent: 94_999_000, left: 1_000 })), ["plan-window-full", "too-little-left", null]);
+  assert.deepEqual(why(credit({ key: "missing" })), ["plan-window-full", "key-missing", null]);
+  assert.deepEqual(why(credit({ closed: "refused-for-now", opens: NOW + 1000 })), ["plan-window-full", "refused-for-now", null]);
+  assert.deepEqual(why(credit(), { auxiliaryModels: ["openai/gpt-5"] }), ["plan-window-full", "other-provider", null]);
+  assert.deepEqual(why(credit(), {}, { priced: false }), ["plan-window-full", "no-price", null]);
+  // Not known is neither yes nor a reason.
+  assert.deepEqual([...why(undefined), draw(undefined).creditUnsaid, "creditUnsaid" in draw(null)], ["plan-window-full", null, null, "silent", false]);
+  // A login whose owner lets its jobs go past the plan starts them there, on the bill: its credit is not used, and neither is it left out.
+  const past = draw(credit(), {}, { extra: { upTo: 5_000_000 } });
+  assert.deepEqual([past.stoppedCode, past.onCredit ?? null, past.onExtraUsage.id, past.upToMicros, past.planUntil, past.shareNow > 0], [null, null, "work", 5_000_000, NOW + H, true]);
+  assert.match(String(canRun(past, { now: NOW })), /On paid extra usage, up to \$5\.00 a job.*its included credit is not used/);
+  const agent = modelsForAgent({ randomPools: [{ index: 0, candidates: [past] }] }).randomPools[0].candidates[0];
+  assert.deepEqual([agent.onExtraUsage, agent.upToMicros], [{ id: "work" }, 5_000_000]);
+  // On at the provider with nobody here having allowed it, a job is refused, whatever the credit has.
+  assert.deepEqual(why(credit(), {}, { extra: { upTo: null } }), ["plan-extra-usage", null, null]);
 });

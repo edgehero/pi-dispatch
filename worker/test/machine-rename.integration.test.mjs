@@ -7,7 +7,7 @@ import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { diskHeldKey } from "../src/disk-guard.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
 import { hostKey } from "../src/host-registry.mjs";
-import { MACHINE_JOURNAL_FILE, hostRenamedKey, nameInUseAgain, readJournal, readRenamed, writeRenamed } from "../src/machine-journal.mjs";
+import { MACHINE_JOURNAL_FILE, RETIRED_TTL_S, hostRenamedKey, hostRetiredKey, nameInUseAgain, nameNowOf, readJournal, readRenamed, readRetired, writeRenamed, writeRetired } from "../src/machine-journal.mjs";
 import { NAME_KEYS, NAME_QUEUES, boundInValkey, claimName, freeName, jobsOn, nameClaimKey, nameKnown, nameTaken, removeQueues } from "../src/machine-names.mjs";
 import { finishRenameOnce, makeRename, ownName, renameAtStart } from "../src/machine-rename.mjs";
 import { runMachineFinish } from "../src/machine-wiring.mjs";
@@ -39,7 +39,7 @@ after(async () => {
 	for (const name of made) { const q = open(name); await q.obliterate({ force: true }).catch(() => {}); await q.close(); }
 	// Other suites read every machine there is on this Valkey, so none of these stays.
 	for (const name of names) for (const { of, set } of NAME_KEYS) if (typeof of === "function") { await redis.del(of(name)); if (set) await redis.srem(set, name); }
-	for (const name of names) await redis.del(nameClaimKey(name), hostRenamedKey(name));
+	for (const name of names) await redis.del(nameClaimKey(name), hostRenamedKey(name), hostRetiredKey(name));
 	redis.disconnect();
 });
 
@@ -97,9 +97,9 @@ test("a rename: planned, applied, restarted, and nothing goes by the old name; a
 	await redis.del(hostRenamedKey(m.to));
 	await nothingLeft(m);
 	assert.deepEqual(told, [m.to]);
-	// The page of the name it had says which it has now, for a month.
+	// The page of the name it had says which it has now, until a machine takes that name.
 	assert.equal((await readRenamed(redis, m.from)).to, m.to);
-	assert.ok(await redis.ttl(hostRenamedKey(m.from)) > 29 * 86_400);
+	assert.equal(await redis.ttl(hostRenamedKey(m.from)), -1);
 	await redis.del(hostRenamedKey(m.from));
 	const now = open(hostQueueName(m.to));
 	assert.equal(await now.isPaused(), true);
@@ -123,7 +123,7 @@ test("a name a machine had leads to the one it has now, over any number of renam
 	assert.equal((await readRenamed(redis, a)).at, 100, "when it left the name that is asked for");
 	// A new machine takes the name in between, and then gets another name itself.
 	await nameInUseAgain(redis, b);
-	assert.ok(await redis.ttl(hostRenamedKey(b)) > 29 * 86_400, "its month is not forgotten, and not begun anew");
+	assert.equal(await redis.ttl(hostRenamedKey(b)), -1, "marked, and it does not end for that");
 	assert.deepEqual([await now(a), await now(b)], [c, null]);
 	await went(b, d, 300);
 	assert.deepEqual([await now(a), await now(b)], [c, d], "each its own machine");
@@ -465,4 +465,22 @@ test("pi-dispatch machine finish holds the name against another's reservation, a
 	assert.deepEqual([await idsOn(m.to), readJournal(m.dir).journal], [["one"], null]);
 	await own.close();
 	await clear(m);
+});
+
+test("a machine that is gone is known as gone for as long as no other has its name: a file may name it a year later, and nobody waits for it for ever", { skip }, async () => {
+	const t = `t${process.pid}x${++n}`, [old, gone, off] = ["old", "gone", "off"].map((s) => `kept-${s}-${t}`);
+	for (const name of [old, gone, off]) names.add(name);
+	const now = (host) => nameNowOf(redis, host, { inUse: async () => false });
+	const retire = (host, more) => writeRetired(redis, { v: 1, host, at: Date.now(), by: "ann", from: "machine", done: true, steps: [], ...more });
+	await writeRenamed(redis, { from: old, to: gone, at: 100 });
+	await retire(gone);
+	await retire(off, { done: false, off: "deadline" });
+	// Nothing here ends by itself: with an end, a job would wait for the machine's name again from that day on.
+	assert.deepEqual([await redis.ttl(hostRenamedKey(old)), await redis.ttl(hostRetiredKey(gone))], [-1, -1]);
+	assert.deepEqual([await now(old), await now(gone), await now(off)], [null, null, off], "one that was called off is there");
+	const ends = await redis.ttl(hostRetiredKey(off));
+	assert.ok(ends > 0 && ends <= RETIRED_TTL_S, "and what was only called off is forgotten");
+	// A machine takes the name: it is that machine from its start on, also before it has a queue.
+	await nameInUseAgain(redis, gone);
+	assert.deepEqual([await readRetired(redis, gone), await now(gone)], [null, gone]);
 });

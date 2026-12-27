@@ -23,11 +23,13 @@ import { canAct, count, exactTimeHtml, timeHtml } from "./panels/common.mjs";
 import { hrefTo } from "./panels/overview.mjs";
 import { fleetGanttSvg, ganttLegend } from "./panels/roadmap-gantt.mjs";
 import { residentBlocksHtml } from "./panels/resident-page.mjs";
+import { customPageText, customProposalSaid, customViewHtml, customViewsOff, isCustomView } from "./project-view-custom-draw.mjs";
 
 const DAY_MS = 86_400_000;
 const operatorOf = (view) => view?.role === "operator";
 const plural = (n, one, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
+const capital = (text) => `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 /** The most columns of a matrix and the most lanes of a board that are not the lanes: past them the rest is said. */
 export const VIEW_COLS_MAX = 31;
 export const VIEW_LANES_MAX = 12;
@@ -36,7 +38,9 @@ export const VIEW_LANE_CARDS = 40;
 /** The rows a proposal's preview and an Overview's small view draw. */
 export const VIEW_PREVIEW_LIMIT = 5;
 
-export const LAYOUT_WORDS = Object.freeze({ board: "Board", table: "Table", timeline: "Timeline", matrix: "Matrix", counts: "Counts" });
+export const LAYOUT_WORDS = Object.freeze({ board: "Board", table: "Table", timeline: "Timeline", matrix: "Matrix", counts: "Counts", custom: "A page of its own" });
+/** A view's shape in a sentence, in lower case: "table of tasks", "a page of its own with the numbers of tasks". */
+export const shapeText = (spec) => { const source = PROJECT_VIEW_SOURCES[spec.source].label.toLowerCase(); return spec.source === "resident" ? source : isCustomView(spec) ? `a page of its own with the numbers of ${source}` : `${LAYOUT_WORDS[spec.layout].toLowerCase()} of ${source}`; };
 const NOUNS = Object.freeze({ work: ["task", "tasks"], runs: ["run", "runs"], roadmap: ["item", "items"], spend: ["group", "groups"], outcomes: ["run", "runs"], resident: ["block", "blocks"] });
 const nounOf = (source, n) => `${count(n)} ${NOUNS[source][n === 1 ? 0 : 1]}`;
 /** A grouping field in the source's own word; the ones that are no column say themselves. */
@@ -189,6 +193,8 @@ function residentFrame(m, view) {
  * id in it, so a page may draw several. `limit` draws fewer rows than the view has (a preview's).
  */
 export function projectViewBody(spec, view, { id = "vw", limit = null } = {}) {
+  // A page of its own is shown by the view that stands (`projectViewCard`) and in the preview of Adopt, never beside a proposal.
+  if (isCustomView(spec)) return customProposalSaid(spec, view);
   const drawn = limit !== null && spec.limit !== undefined && spec.limit > limit ? { ...spec, limit } : spec;
   const m = projectViewModel(drawn, view);
   if (spec.source === "resident") return html`${residentFrame(m, view)}${note(`${SOURCE_SAID.resident}.`)}`;
@@ -233,11 +239,11 @@ export const DEFAULT_VIEW_ENTRY = Object.freeze({ id: PROJECT_VIEW_DEFAULT_ID, s
  * A view as a card: its name, who made it and when, the way back to the default view where `back` gives an address, and its drawing. One
  * whose spec this release cannot read is said, never drawn as an empty one.
  */
-export function projectViewCard(entry, view, { id = "vw", back = null, limit = null } = {}) {
+export function projectViewCard(entry, view, { id = "vw", back = null, limit = null, preview = null } = {}) {
   const broken = entry.spec === null;
-  const time = Number.isFinite(Date.parse(entry.at ?? "")) ? html`, ${timeHtml(Date.parse(entry.at), view.now)}` : null;
+  const time = Number.isFinite(Date.parse(entry.at ?? "")) ? html`, ${preview ? exactTimeHtml(Date.parse(entry.at)) : timeHtml(Date.parse(entry.at), view.now)}` : null;
   const end = back === null || entry.id === PROJECT_VIEW_DEFAULT_ID ? null : html`<span class="wf-card__end"><a class="link" href="${back}">Back to the default view</a></span>`;
-  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? brokenText(entry, view, "A person can delete it, or read it with the release that made it.") : projectViewBody(entry.spec, view, { id, limit })}</div>`;
+  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? brokenText(entry, view, "A person can delete it, or read it with the release that made it.") : isCustomView(entry.spec) ? customViewHtml(entry, view, { preview }) : projectViewBody(entry.spec, view, { id, limit })}</div>`;
 }
 
 // ---- its shape, the proposals and the repository ---------------------------------------------------------------------------
@@ -257,16 +263,18 @@ export function viewShape(spec, view) {
   const columns = spec.columns === undefined ? null : viewColumns({ source: spec.source, spec }, view).map((c) => c.label);
   const sort = spec.sort === undefined ? null : `${name(spec.sort.replace(/^-/, ""))}, ${spec.sort.startsWith("-") ? "descending" : "ascending"}`;
   return [
-    ["Shape", LAYOUT_WORDS[spec.layout]], ["Source", words.label], ...(filter.length > 0 ? [["Filter", filter.join(", ")]] : []),
+    ["Shape", LAYOUT_WORDS[spec.layout]], ...(isCustomView(spec) ? [["Page", customPageText(spec.page)]] : []), [isCustomView(spec) ? "Numbers it gets" : "Source", words.label], ...(filter.length > 0 ? [["Filter", filter.join(", ")]] : []),
     ...(spec.rows === undefined ? [] : [["Rows and columns", `${name(spec.rows)} by ${name(spec.cols).toLowerCase()}`]]), ...(spec.groupBy === undefined ? [] : [["Grouped by", name(spec.groupBy)]]),
     ...(columns === null ? [] : [["Columns", columns.join(", ")]]), ...(sort === null ? [] : [["Sorted by", sort]]), ...(spec.limit === undefined ? [] : [["Limit", `${count(spec.limit)}; how many more is said`]]),
-    ["Seen by", "operators; anyone else sees the same rows without titles"],
+    ["Seen by", isCustomView(spec) ? "everyone who opens the project's pages here, with the same numbers" : "operators; anyone else sees the same rows without titles"],
   ];
 }
 export const viewShapeHtml = (spec, view) => html`<dl class="wf-props">${viewShape(spec, view).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
 
 /** The two acts on a proposal, for an operator on a console that takes changes; one nobody can read can only be dismissed. */
-const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<div class="tk__acts">${p.spec === null ? null : ui.actForm({ action: "project-view-adopt", hidden: [["project", project], ["proposal", p.key], ["digest", p.digest], ...(taken ? [["replace", "yes"]] : [])], label: taken ? `Replace ${p.id}` : "Adopt", kind: ["sm"] })}${ui.actForm({ action: "project-view-dismiss", hidden: [["project", project], ["proposal", p.key]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`);
+/** Whether Adopt could be more than refused here: a spec this release reads and, for a page of its own, no switch that keeps those off. */
+export const adoptable = (spec, view) => spec !== null && !(isCustomView(spec) && customViewsOff(view) !== null);
+const proposalActs = (project, p, view, taken) => (!canAct(view) ? null : html`<div class="tk__acts">${!adoptable(p.spec, view) ? null : ui.actForm({ action: "project-view-adopt", hidden: [["project", project], ["proposal", p.key], ["digest", p.digest], ...(taken ? [["replace", "yes"]] : [])], label: taken ? `Replace ${p.id}` : "Adopt", kind: ["sm"] })}${ui.actForm({ action: "project-view-dismiss", hidden: [["project", project], ["proposal", p.key]], label: "Dismiss", kind: ["sm", "ghost"] })}</div>`);
 
 /**
  * The proposals that wait in a project, each drawn small from its spec with who asks and since when. `state` is the page's
@@ -286,14 +294,14 @@ export function projectViewProposals(state, view, { id = "vp", drawn = Infinity,
     if (p.spec === null) return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)}</p>${brokenText(p, view, "A person can dismiss it.")}${proposalActs(project, p, view, false)}</li>`;
     const taken = own.get(p.id) ?? null;
     const stands = taken === null || taken.by?.kind === "repository" ? null : taken;
-    return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)} ${LAYOUT_WORDS[p.spec.layout]} of ${PROJECT_VIEW_SOURCES[p.spec.source].label.toLowerCase()}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${i < drawn ? projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT }) : html`<p class="wf-sys__l"><a class="link" href="${lookAt(p.key)}">See it drawn</a></p>`}${proposalActs(project, p, view, stands !== null)}</li>`;
+    return html`<li class="vw-prop">${top(p)}<p class="wf-sys__l">${since(p)} ${capital(shapeText(p.spec))}.${stands === null ? null : ` The project has a view called ${p.id}: adopting this one replaces it.`}${taken !== null && stands === null ? ` The repository has a view called ${p.id} too: an adopted one stands over it.` : null}</p>${i < drawn || isCustomView(p.spec) ? projectViewBody(p.spec, view, { id: `${id}-${i + 1}`, limit: VIEW_PREVIEW_LIMIT }) : html`<p class="wf-sys__l"><a class="link" href="${lookAt(p.key)}">See it drawn</a></p>`}${proposalActs(project, p, view, stands !== null)}</li>`;
   });
   return html`<div class="wf-card">${head(`${count(items.length)} ${items.length === 1 ? "waits" : "wait"}`)}<ul class="vw-props">${items}</ul>${more}${note("A proposal is a spec only, drawn by the console. 20 are kept, for 30 days.")}</div>`;
 }
 
 /** A repository's path as a page says it; of a folder, which is none and never chosen, its last name alone, as every page says a folder. */
 const shownPath = (repository) => { const path = repository.slice(repository.indexOf(":") + 1); return path.startsWith("/") ? path.split("/").filter((p) => p !== "").at(-1) ?? "a folder" : path; };
-const FILE_WHY = Object.freeze({ name: "its name is not a view's", "not-a-file": "it is not a plain file", "too-large": "it is over 8 KiB", "not-utf8": "it is not UTF-8 text", invalid: "it does not pass the check" });
+const FILE_WHY = Object.freeze({ name: "its name is not a view's", "not-a-file": "it is not a plain file", "too-large": "it is over 8 KiB", "not-utf8": "it is not UTF-8 text", invalid: "it does not pass the check", "page-missing": "the page it names is not beside it", "page-not-a-file": "its page is not a plain file", "page-too-large": "its page is over 256 KiB", "page-not-utf8": "its page is not UTF-8 text", "page-not-html": "its page is no HTML page: one starts with <!doctype html>" });
 const READ_WHY = Object.freeze({ "refused": "the forge refused the credential", "not-found": "the forge has no such repository, or the credential may not see it", "no-credential": "no machine has a credential for it", "no-answer": "the forge did not answer", failed: "what was kept could not be understood" });
 /**
  * What the project's chosen repository holds, as a card: which commit was read and when, each view a merge adopted, what is no view
@@ -313,7 +321,7 @@ export function projectViewFilesHtml(state, view, { href = () => null, end = nul
     f.lastTry ? `The last try, since then, failed: ${READ_WHY[f.lastTry.why] ?? "why is not known"}.` : null,
     f.more > 0 ? `${plural(f.more, "more file")} there ${f.more === 1 ? "is" : "are"} not read.` : null,
   ].filter((l) => l !== null);
-  const shape = (spec) => (spec === null || spec === undefined ? "a view this release cannot draw" : `${LAYOUT_WORDS[spec.layout].toLowerCase()} of ${PROJECT_VIEW_SOURCES[spec.source].label.toLowerCase()}`);
+  const shape = (spec) => (spec === null || spec === undefined ? "a view this release cannot draw" : shapeText(spec));
   const li = (icon, title, small) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${small}</small></span></li>`;
   const items = [
     ...own.map((v) => li("eye", href(v.id) === null ? v.id : html`<a class="link" href="${href(v.id)}">${v.id}</a>`, `${shape(v.spec)}: a merged file counts as adopted`)),

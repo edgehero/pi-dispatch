@@ -34,7 +34,9 @@ import { GRANT_HELPER_TARGET, GRANTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGE
 import { proxyConfCopyPath } from "./podman-stack.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME, loadModelEndpoints, renderEndpointsInclude } from "./model-endpoints.mjs";
+import { RELAY_RULE_ENV_KEYS, relayRulePort } from "./model-relay-files.mjs";
 import { endpointsOverlap, loadPrivateEndpoints, renderPrivateInclude } from "./private-endpoints.mjs";
+import { cliDeploymentEnv } from "./service-env.mjs";
 import { valkeyClientContext } from "./valkey-endpoint.mjs";
 
 const USAGE = `pi-dispatch egress render
@@ -318,7 +320,10 @@ export async function runEgress(argv = [], deps = {}) {
 		declared = loadPrivate({ privateEndpointsFile: privateSetting.value, valkeyUrl: valkey }, { cwd });
 		const overlap = endpointsOverlap(endpoints, declared);
 		if (overlap.length > 0) throw new Error(`model-endpoints and private-endpoints disagree: ${overlap[0]}`);
-		text = renderEndpointsInclude(endpoints);
+		// Issue #1311: and the model relay's own rule, where one is meant to be on this machine.
+		const relayEnv = cliDeploymentEnv(env, RELAY_RULE_ENV_KEYS, { cwd, platform, readFile: readEnv });
+		if (relayEnv.problem) throw new Error(relayEnv.problem);
+		text = renderEndpointsInclude(endpoints, { relayPort: relayRulePort(cwd, relayEnv.env) });
 		// Issue #1219: the model endpoints too, so a resident whose models dial one is admitted before the residents' denies.
 		privateText = renderPrivateInclude(declared, { modelEndpoints: endpoints });
 	} catch (e) {

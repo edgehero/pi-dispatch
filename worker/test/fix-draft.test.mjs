@@ -37,16 +37,16 @@ test("drafting is on with the reviewed defaults wherever questions are kept, a c
 	assert.equal(questionDigest(validateZeroTouchConfig(BLOCK)), questionDigest({ capture: true, model: BLOCK.model, maxCostUsd: "0.05", confidence: 0.9, names: {} }), "a block that says nothing keeps the digest its queued groupings are bound to");
 });
 
-test("a file that sets the draft says version 24, so an older release waits for an upgrade; a project's opt-out says 6", () => {
+test("a file that sets the draft says version 24, so an older release waits for an upgrade; a project's opt-out says 7", () => {
 	const file = (version, fixDraft) => () => parseTriggersDocument(JSON.stringify({ version, triggers: [ENTRY], zeroTouch: { ...BLOCK, fixDraft } }), "/t.json");
 	assert.throws(file(23, { maxCostUsd: "0.10" }), /24/);
 	assert.deepEqual(file(24, { maxCostUsd: "0.10" })().zeroTouch.fixDraft, { maxCostUsd: "0.10" });
 	const projects = (version, over) => parseProjects(JSON.stringify({ version, projects: [{ id: "web", members: ["github:acme/web"], ...over }] }), "/p.json");
-	assert.deepEqual(projects(6, { optOut: ["fix-drafts"] })[0].optOut, ["fix-drafts"]);
-	assert.deepEqual(projects(6, { optOut: ["merge-shadow", "fix-drafts"] })[0].optOut, ["merge-shadow", "fix-drafts"], "beside what else it keeps");
-	assert.throws(() => projects(5, { optOut: ["fix-drafts"] }), /optOut needs "version": 6/);
-	assert.throws(() => projects(6, { optOut: ["fix-draft"] }), /must be a list of merge-shadow, fix-drafts, each once/);
-	assert.equal(projectsVersionFor([{ id: "web", members: [], optOut: ["fix-drafts"] }]), 6);
+	assert.deepEqual(projects(7, { optOut: ["fix-drafts"] })[0].optOut, ["fix-drafts"]);
+	assert.deepEqual(projects(7, { optOut: ["merge-shadow", "fix-drafts"] })[0].optOut, ["merge-shadow", "fix-drafts"], "beside what else it keeps");
+	assert.throws(() => projects(6, { optOut: ["fix-drafts"] }), /optOut needs "version": 7/);
+	assert.throws(() => projects(7, { optOut: ["fix-draft"] }), /must be a list of merge-shadow, custom-views, model-relay, fix-drafts, each once/);
+	assert.equal(projectsVersionFor([{ id: "web", members: [], optOut: ["fix-drafts"] }]), 7);
 });
 
 test("a draft is read whole or not at all: a field more or less, a sentence over the room left, two lines, a run it was not given", () => {

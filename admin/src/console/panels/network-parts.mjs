@@ -49,6 +49,7 @@ export const ago = (view, at) => (Number.isSafeInteger(at) && Number.isFinite(vi
 export function whyRefused(row) {
   if (row.reason === "blocked-everyone") return "on everyone's blocklist";
   if (row.reason === "blocked-project") return row.project ? `on ${row.project}'s blocklist` : "on its project's blocklist";
+  if (row.reason === "model-relay") return "its model calls go through the model relay";
   if (row.reason === "port") return "another port than 443, or 80 for plain HTTP";
   if (row.reason === "proxy") return "by the proxy's own rules, whatever the lists say";
   return "on no list";

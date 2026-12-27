@@ -42,6 +42,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
+import { AUTOMATION_LOGIN_WORDS, automationCreditLine, automationLoginPart } from "./automation-login.mjs";
 import { automationOf, automationRowMissing, automationTitle, props, tile, wfCard } from "./automation-page.mjs";
 import { doesHtml, startsHtml } from "./automation.mjs";
 import { canAct, changesOffered, noChangeText, plural, shownPath } from "./common.mjs";
@@ -76,7 +77,7 @@ export const EDIT_WORDS = Object.freeze({
   // Issue #1567: where a question's sandbox waits, and what it holds meanwhile.
   asks: "Stop and ask a person",
   pauseHours: "Hours its sandbox waits",
-  pauseHint: "1 to 24. Its sandbox pauses when pi asks: it holds no slot, and it keeps its memory, its forge token and its keys until then. Empty ends the run at its question.",
+  pauseHint: "1 to 24. Its sandbox pauses when pi asks: it holds no slot, and it keeps its memory and what it was given until then; a GitHub App's token and a model relay's end as it pauses. Empty ends the run at its question.",
   pauseOff: "It does not stop to ask, so no sandbox waits. Set run.awaitInput under Another field first.",
   giveBack: "Given back while it waits",
   giveBackHint: "the locks above that only make jobs take turns. A lock it keeps is freed after 15 minutes, with its sandbox closed.",
@@ -251,6 +252,12 @@ function stopsList(view, own = {}) {
 }
 
 /** The Limits part's controls: dollars, list price and turns, each with No limit. */
+/** The included credit's state beside the limit it needs, with the part that switches it: a form holds no other. */
+function creditNote(view, t) {
+  const line = automationCreditLine(view, t);
+  return line === null ? null : html`<p class="wf-sys__l">${line[0].toUpperCase()}${line.slice(1)}. <a class="link" href="#p-wlg-set">${AUTOMATION_LOGIN_WORDS.title}</a></p>`;
+}
+
 function limitsBody(t, view) {
   const dep = deploymentLimits(view);
   const cap = isNoLimit(t.maxCostUsd) ? "" : t.maxCostUsd ?? "";
@@ -262,7 +269,7 @@ function limitsBody(t, view) {
   ])}<h3 class="wf-h4">${EDIT_WORDS.sizeTitle}</h3>${props([
     ["Memory a job", html`${box({ name: "memory", label: "Memory a job", value: t.memory ?? "", word: "memory a job changed", placeholder: "its project's", short: true })}${why(EDIT_WORDS.sizeMemory)}${errSlot("memory")}`],
     ["CPUs a job", html`${box({ name: "cpus", label: "CPUs a job", value: t.cpus ?? "", word: "CPUs a job changed", placeholder: "its project's", short: true, amount: true })}${why(EDIT_WORDS.sizeCpus)}${errSlot("cpus")}`],
-  ])}${note(EDIT_WORDS.sizeNote)}${stopsList(view, t)}${t.type === "cron" ? note(NO_LIMIT_WORDS.schedule) : null}${note(NO_LIMIT_WORDS.keeps)}`;
+  ])}${note(EDIT_WORDS.sizeNote)}${creditNote(view, t)}${stopsList(view, t)}${t.type === "cron" ? note(NO_LIMIT_WORDS.schedule) : null}${note(NO_LIMIT_WORDS.keeps)}`;
 }
 
 /** The venues blessed here, each with the machines that run it where the registry says, the deployment's first. */
@@ -528,6 +535,7 @@ export function editParts(view) {
   const index = view.query.index;
   const follow = triggerFollowUpForm(view);
   const council = triggerCouncilPart(view);
+  const login = automationLoginPart(view, t, { index, pageDigest: view.data.triggerGets.pageDigest, slot: EDIT_CHANGE_AT });
   const parts = [
     part({ key: "name", icon: "edit", title: "Called", says: typeof t.name === "string" ? t.name : "no name: its skill and its row name it", body: html`${props([["Name", html`${box({ name: "name", label: "Name", value: t.name ?? "", word: "its name changed", placeholder: "its skill and its row" })}${why(`at most ${AUTOMATION_NAME_MAX} characters. ${EDIT_WORDS.name}`)}${errSlot("name")}`]])}` }),
     part({ key: "start", icon: "tag", title: "Starts when", says: html`${startsHtml(t, view?.data?.scheduleZone?.zone ?? null)}`, body: startsBody(t, view) }),
@@ -537,6 +545,8 @@ export function editParts(view) {
   ].filter(Boolean);
   // The parts with forms of their own, each its own preview, after the one form: a form holds no other.
   const own = [
+    // Issues #1605 and #1606: whose plan pays, each a person's own preview.
+    login === null ? null : part({ key: "login", icon: "key", title: AUTOMATION_LOGIN_WORDS.title, id: "p-wlg-set", says: login.says, body: login.body }),
     // Issue #1310: its own review is a person's field with its own preview, so Its chain stands with the parts that have forms.
     // A test of main (issue #1581) opens no pull request, so it has no chain; what follows it is on its own form.
     t.type === "after_merge" ? null : part({ key: "chain", icon: "chain", title: "Its chain", id: "p-wae-chain", says: chainLine(t), body: chainEditBody(view, t) }),

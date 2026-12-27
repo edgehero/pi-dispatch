@@ -26,7 +26,8 @@ flowchart LR
   the PR author being a collaborator. A fork PR from a stranger never auto-fires. A review trigger gates
   on the **reviewer** instead. This way a collaborator reviewing that same fork PR can fire it.
 - What bounds the per-job token depends on which auth source you run. The App creates one scoped to a
-  single repository. It expires in an hour. The default `gh` source forwards your own login into every
+  single repository. It expires in an hour, and the worker revokes it
+  [when the job ends](job-limits.md#a-github-app-token-ends-with-its-job). The default `gh` source forwards your own login into every
   token-carrying job. It has full scope and does not expire. This is what `pi-dispatch doctor` warns
   about. Under every source it *can* merge, because GitHub gates push and merge behind the same scope.
   **Branch protection on your default branch is the real control.** The worker refuses an unprotected
@@ -177,7 +178,7 @@ after the comment that says why. The marker names the same `gh-poll-e<ID>` job, 
 - `end=refused`: refused before anything was spent, for example `reason=auth-mixed-billing`;
 - `end=stopped`: stopped after the job had reserved money, for example `reason=cost-cap` or `reason=max-minutes`;
 - `end=failed`: failed for good, after the queue's last retry, for example `reason=container-infra-exit`, or at once where
-  a retry could do the same work twice (`reason=subscription-limit-after-tools`).
+  a retry could do the same work twice (`reason=subscription-limit-after-tools`, or `plan-credit-after-tools` on a plan's credit).
 
 So a tool watching the item can tell a stop from a completion, and look the reason up to decide whether asking again
 can help, without reading the sentence. The receipt also says that the label that started the job stays on, and that

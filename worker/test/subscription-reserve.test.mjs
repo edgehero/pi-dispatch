@@ -228,9 +228,10 @@ test("the worker wires its reserve from its own config and the flag from its own
 	assert.deepEqual(await published(null), [["claude-main", undefined], ["elsewhere", undefined]]);
 	// The flag's reader is the worker's own triggers file, the one its one-shot checks read, handed to the runtime.
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.match(start, /configuredSubscriptions\(\{ config, redis, now: \(\) => Number\(now\(\)\), reserveGranted: makeCheckQuotaReserve\(\{ triggersPath: onceTriggersFile \}\) \}\)/);
-	assert.ok(start.indexOf("const onceTriggersFile = ") < start.indexOf("reserveGranted: makeCheckQuotaReserve"), "the path is defined before the runtime that reads it");
-	assert.match(readFileSync(new URL("../src/subscription-config.mjs", import.meta.url), "utf8"), /makeSubscriptionRuntime\(\{ auth, quota, now, defaultBackend: config\.defaultBackend, quotaReservePercent: config\.quotaReservePercent \?\? null, \.\.\.\(reserveGranted \? \{ reserveGranted \} : \{\}\),/);
+	assert.match(start, /configuredSubscriptions\(\{ config, redis, now: \(\) => Number\(now\(\)\), reserveGranted, creditMarked, log \}\)/);
+	assert.match(start, /const reserveGranted = makeCheckQuotaReserve\(\{ triggersPath: onceTriggersFile \}\);/);
+	assert.ok(start.indexOf("const onceTriggersFile = ") < start.indexOf("const reserveGranted = makeCheckQuotaReserve"), "the path is defined before the runtime that reads it");
+	assert.match(readFileSync(new URL("../src/subscription-config.mjs", import.meta.url), "utf8"), /makeSubscriptionRuntime\(\{ auth, quota, credits, now, defaultBackend: config\.defaultBackend, quotaReservePercent: config\.quotaReservePercent \?\? null, \.\.\.\(reserveGranted \? \{ reserveGranted \} : \{\}\),/);
 });
 
 // ── the worker's read of run.quotaReserve ──────────────────────────────────────────────────────────────────────────

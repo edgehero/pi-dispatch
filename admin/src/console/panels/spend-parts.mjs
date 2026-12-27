@@ -53,6 +53,8 @@ export const whole = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
 export const usd = (micros) => (Number.isFinite(micros) && micros >= 0 ? `$${(micros / 1e6).toFixed(2)}` : NOT_KNOWN);
 /** An amount with its marks: `~` estimated, `≥` at least. */
 export const marked = (micros, { atLeast = false, estimated = false } = {}) => (Number.isFinite(micros) && micros >= 0 ? `${estimated ? "~" : ""}${atLeast ? "≥" : ""}${usd(micros)}` : NOT_KNOWN);
+/** What the credit that comes with a plan paid (issue #1606): an amount of its own beside what was paid, never a part of it. */
+export const creditOf = (micros) => `${usd(micros)} of included credit`;
 /** What a sum paid, in words, and what its plans carried, or nothing where they carried nothing. */
 export const paidText = (row) => (row === null || row === undefined ? NOT_KNOWN : marked(row.paidMicros, row));
 export const listText = (row) => (row?.planListMicros > 0 ? marked(row.planListMicros, { atLeast: row.planListAtLeast }) : row?.planRuns > 0 ? NOT_KNOWN : "");
@@ -161,7 +163,7 @@ export function daysChart(days, { capMicros = null, held = true, label = "Paid b
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "17 Dec", a UTC day: the counters' own day. */
 export const dayName = (date) => `${Number(date.slice(8, 10))} ${MONTHS[Number(date.slice(5, 7)) - 1]}`;
-export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.mergedNotFollowed ? ["merges not known"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
+export const dayWords = (d, { held = true } = {}) => [marked(d.paidMicros, d), ...(d.notPriced > 0 && d.paidMicros !== null ? [`${plural(d.notPriced, "run")} not priced`] : []), ...(held && d.today ? [d.heldMicros === null ? "held money not known" : `${usd(d.heldMicros)} held`] : []), ...(d.planListMicros > 0 ? [`${usd(d.planListMicros)} at list price on plans`] : []), ...(d.creditRuns > 0 ? [creditOf(d.creditMicros)] : []), ...(d.mergedNotFollowed ? ["merges not known"] : d.merged === null ? [] : [`${mergedOf(d)} merged`])].join(", ");
 /** On a phone the numbers under the bars have no room for their word, so the key says it there (`.sp-nw`); null where none is drawn. */
 export const mergedKey = (days) => (days.length <= DENSE_DAYS && days.some((d) => d.merged !== null) ? [null, "Under each day: how many were merged"] : null);
 const mergedOf = (d) => `${d.mergedAtLeast ? "≥" : ""}${d.merged}`;
@@ -189,8 +191,8 @@ export function evidenceCells(got) {
   const { roadmap: r = null, itemCost: c = null, outcomes30d: o = null } = got ?? {};
   return {
     merged: o === null ? NOT_KNOWN : `${o.complete ? "" : "≥"}${o.merged}`,
-    each: o === null ? NOT_KNOWN : o.costPerMergedMicros === null ? (o.merged === 0 ? "" : NOT_KNOWN) : `${usd(o.costPerMergedMicros)}${o.complete ? "" : ", in part"}`,
+    each: o === null ? NOT_KNOWN : o.costPerMergedMicros === null ? (o.merged === 0 ? "" : NOT_KNOWN) : `${usd(o.costPerMergedMicros)}${o.creditPerMergedMicros > 0 ? ` and ${creditOf(o.creditPerMergedMicros)}` : ""}${o.complete ? "" : ", in part"}`,
     lanes: r === null ? NOT_KNOWN : `${whole(r.now) ?? NOT_KNOWN} now, ${whole(r.next) ?? NOT_KNOWN} next`,
-    cost: c === null ? NOT_KNOWN : `${usd(c.medianMicros)} median, ${usd(c.p80Micros)} p80${c.complete ? "" : ", in part"}`,
+    cost: c === null ? NOT_KNOWN : `${usd(c.medianMicros)} median, ${usd(c.p80Micros)} p80${c.complete ? "" : ", in part"}${c.creditItems > 0 ? `; ${c.creditItems} more on included credit` : ""}`,
   };
 }

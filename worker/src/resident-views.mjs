@@ -4,7 +4,7 @@
  * became of it in its read-only `/inbox`, as `views.json`. It never makes a view: a person adopts or dismisses each.
  *
  * THE FILE: `{ "version": 1, "views": [spec, ...] }`, at most `RESIDENT_VIEWS_MAX` specs and `RESIDENT_VIEWS_BYTES` in all, each judged
- * by the one validator. The worker reads it on each pages pass, behind the lease, and proposes a spec once: what each id last
+ * by the one validator. A custom view's `"page": {"name": "deps.html"}` is a page of its own (issue #1329). The worker reads it on each pages pass, behind the lease, and proposes a spec once: what each id last
  * asked is kept in Valkey (`resident:views:<name>`), so the same words read again a minute later, or after a restart, ask
  * nothing, and one a person dismissed comes back only once its words are others. One turned away for room (`view-full`,
  * `view-busy`, `view-store-unread`) is asked again on the next pass. A spec that leaves the file is forgotten here, and its proposal
@@ -17,7 +17,7 @@ import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { judgeProjectView } from "./project-view.mjs";
-import { proposeProjectView } from "./project-view-collect.mjs";
+import { proposeProjectView, withOwnPage } from "./project-view-collect.mjs";
 import { projectViewDigest } from "./project-view-store.mjs";
 import { readResidentReservedFile } from "./resident-pins.mjs";
 
@@ -86,8 +86,9 @@ export function makeResidentViewsSync({ store, redis, now = () => Date.now(), fs
 				if (file.absent && Object.keys(before.views).length === 0) return { views: [] };
 				const views = {};
 				const answers = [];
-				for (const spec of file.views ?? []) {
+				for (const asked of file.views ?? []) {
 					if (!held()) return { skipped: true };
+					const spec = withOwnPage(asked, { resident: name });
 					const judged = judgeProjectView(spec);
 					if (!judged.ok) {
 						answers.push({ id: null, outcome: "refused", reason: judged.reason, field: judged.field, rule: judged.rule });

@@ -530,3 +530,16 @@ test("#1308 a merge another worker recorded while this look waited is never take
 	assert.deepEqual([rest, looks.length], [kept, theirs.length + 1]);
 	assert.ok(requests > moved.requests);
 });
+
+test("#1327 the folders a change touched are kept beside its record, which names no path, and a store that fails keeps no look back", async () => {
+	const facts = { tip: HEAD, pr: openPr(), files: ["db/migrations/7.sql", ".github/workflows/x.yml", "README.md"], checks: passing };
+	const world = outcomeWorld({ facts });
+	await finishedRun(world, { tipBefore: null });
+	const got = await world.run(T0 + 30 * MINUTE);
+	assert.deepEqual([...world.store.folders], [["run-1", ["db/migrations"]]]);
+	assert.doesNotMatch(JSON.stringify(got), /migrations/);
+	const broken = outcomeWorld({ facts });
+	broken.store.keepFolders = async () => { throw new Error("down"); };
+	await finishedRun(broken, { tipBefore: null });
+	assert.deepEqual([(await broken.run(T0 + 30 * MINUTE)).pullRequest, got.pullRequest], [9, 9]);
+});

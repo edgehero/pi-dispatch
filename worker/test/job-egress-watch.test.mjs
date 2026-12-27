@@ -598,3 +598,38 @@ test("runContainer: a job with lists never starts behind a proxy that does not h
 	await running;
 	assert.deepEqual(readdirSync(dir), []);
 });
+
+test("runContainer: a job whose model calls the relay enforces cannot reach the provider itself, now or after a list changed; counted, or where the proxy holds no lists, the address stays as it was", { skip }, async () => {
+	const dir = tempDir("job-relay-run-");
+	const logs = [];
+	const openRelay = ({ mode }) => ({ id: "a".repeat(32), mode, providers: ["anthropic"], stays: {}, tokens: () => [], known: async () => true, end() {}, withdraw: () => true, reissue: () => "t", close: async () => null });
+	const go = async (mode, jobEgress) => {
+		const rec = docker({ dir });
+		const timers = handTimers();
+		const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: rec.spawnFn, fs: rec.fs, egress: true, grantsDir: dir, jobEgress, modelRelayHost: { cwd: dir, port: 7791 }, openRelay, detachedCheck: instantCheck(), egressCheck: { timers, now: () => T0 }, log: (e, f) => logs.push([e, f]) });
+		const running = run({ job: JOB, prepared: { workspace: "/host/folder", jobDir: "/host/jobs/j1" }, name: "pi-job-j1", jobId: "run-1", modelRelay: { mode }, signal: new AbortController().signal });
+		await started(rec, running);
+		return { timers, grant: () => (readdirSync(dir).includes(GRANT) ? readFileSync(join(dir, GRANT), "utf8") : null), end: () => (rec.state.finish(), running) };
+	};
+	const enforced = jobEgressOf(listed(["files.example.com"]));
+	const one = await go("enforce", enforced);
+	assert.equal(one.grant(), grantText(NETWORK, [], listed(["files.example.com"], ["api.anthropic.com"])));
+	assert.deepEqual(enforced.state.pages[0].relayed, ["api.anthropic.com"], "so a refusal there says why");
+	enforced.state.next = listed([], ["ads.example.com"]);
+	await one.timers.tick();
+	assert.equal(one.grant(), grantText(NETWORK, [], listed([], ["ads.example.com", "api.anthropic.com"])));
+	// A person allows it by name, for a tool with a key of its own.
+	enforced.state.next = listed(["api.anthropic.com"]);
+	await one.timers.tick();
+	assert.equal(one.grant(), grantText(NETWORK, [], listed(["api.anthropic.com"])));
+	await one.end();
+
+	const counted = jobEgressOf(listed([]));
+	const two = await go("count", counted);
+	assert.deepEqual([two.grant(), counted.state.proofs, counted.state.pages[0].relayed], [null, 0, undefined]);
+	await two.end();
+	const old = jobEgressOf(listed([]), { holds: { held: false, why: "rules" } });
+	const three = await go("enforce", old);
+	assert.deepEqual([three.grant(), old.state.pages[0].relayed, logs.filter(([event]) => event === "model_relay_hosts_open").length], [null, undefined, 1]);
+	await three.end();
+});

@@ -33,7 +33,7 @@ export const DELIVERED_NUMBERS = Object.freeze(["pullRequests", "merged", "close
 /** What was delivered (`deliveredOf`): numbers alone. */
 export function deliveredFacts(value) {
   const state = one(["ready", "off", "not-started"], value?.state, "unread");
-  return { state, partial: value?.partial === true, cutFromMs: num(value?.cutFromMs), projects: perProject(value?.projects, (v) => ({ ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, num(v?.[k])])), partial: v?.partial === true })) };
+  return { state, partial: value?.partial === true, cutFromMs: num(value?.cutFromMs), projects: perProject(value?.projects, (v) => ({ ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, num(v?.[k])])), ...(num(v?.creditPerMergedMicros) > 0 ? { creditPerMergedMicros: v.creditPerMergedMicros } : {}), partial: v?.partial === true })) };
 }
 
 export const SPLIT_STATES = Object.freeze(["split", "no-split", "no-envelope", "unread"]);
@@ -43,7 +43,7 @@ export const SPLIT_STATES = Object.freeze(["split", "no-split", "no-envelope", "
  * no envelope is a deployment without shares, whose amounts are what its runs settled.
  */
 export function splitFacts(value) {
-  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), projects: perProject(value?.projects, (v) => ({ settledMicros: int(v?.settledMicros), usedMicros: int(v?.usedMicros), heldMicros: int(v?.heldMicros), heldKnownMicros: int(v?.heldKnownMicros), planListMicros: int(v?.planListMicros), shareMicros: int(v?.shareMicros), floor: v?.floor === true })) };
+  return { state: one(SPLIT_STATES, value?.state, "unread"), window: one(["day", "week", "month"], value?.window, "week"), projects: perProject(value?.projects, (v) => ({ settledMicros: int(v?.settledMicros), usedMicros: int(v?.usedMicros), heldMicros: int(v?.heldMicros), heldKnownMicros: int(v?.heldKnownMicros), planListMicros: int(v?.planListMicros), ...(int(v?.creditMicros) > 0 ? { creditMicros: v.creditMicros } : {}), shareMicros: int(v?.shareMicros), floor: v?.floor === true })) };
 }
 
 const MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days", "probe"]);

@@ -40,6 +40,9 @@ import { makeWatchDrainer } from "./watch-drainer.mjs";
 import { makeWatchClosePolicy, makeWatchIssuePublisher } from "./watch-issue.mjs";
 import { makeHealthIssues } from "./health-issue.mjs";
 import { makeHealthMeasurer } from "./health-measurer.mjs";
+import { declaredPlans } from "./declared-plans.mjs";
+import { automationRows } from "./run-automation.mjs";
+import { makeWeekCloser, makeWeekReader } from "./week-store.mjs";
 import { makeProbeRunner, realProbePath } from "./health-probe.mjs";
 import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
 import { makeHealthStore } from "./health-state.mjs";
@@ -76,7 +79,7 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { ForgeRetry, InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAULT_GOES_ON_COMMENT, FAULT_HELD_COMMENT, FAULT_LATER_RUN_COMMENT, FAULT_OVER_COMMENT, FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "./comment-tables.mjs";
+import { FAULT_GOES_ON_COMMENT, FAULT_HELD_COMMENT, FAULT_LATER_RUN_COMMENT, FAULT_OVER_COMMENT, FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, ENDED_AFTER_TOOLS } from "./comment-tables.mjs";
 import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
@@ -106,6 +109,7 @@ import { capabilityTokens, serializeCaps } from "./capabilities.mjs";
 import { heldLabels, makeHostArch } from "./host-labels.mjs";
 import { cronFingerprint } from "./fingerprint.mjs";
 import { heldProviders, hostNamesField, liveHostNamesOf, makeHostRegistry, putBackField, readLiveHosts } from "./host-registry.mjs";
+import { plainSettingsField } from "./plain-settings.mjs";
 import { endpointStatusFields, ENDPOINT_STATUS_VERSION } from "./endpoint-status.mjs";
 import { liveJobsFields, liveJobsOf } from "./live-jobs.mjs";
 import { makeSandboxTelemetry, parseBudgetFrom, parseCpuReserve } from "./host-telemetry.mjs";
@@ -114,6 +118,7 @@ import { cgroupParentFor, helperName as cpuReserveHelperName, makeCpuReserve, re
 import { declaredCapabilities, makeImagePreflight, missingCapabilities } from "./image-preflight.mjs";
 import { createWorker, JOB_TIMEOUT_MS, makeLiveProcessors, STALLED_FAILED_REASON } from "./index.mjs";
 import { BACKSTOP_GRACE_MS } from "./job-limits.mjs";
+import { loginOf } from "./job-logins.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
 import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
@@ -149,7 +154,8 @@ import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, mak
 import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
 import { tokensFilePath } from "./console-tokens.mjs";
 import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
-import { makeResidentCredentials } from "./resident-credentials.mjs";
+import { makeResidentCredentials, revokeInstallationToken } from "./resident-credentials.mjs";
+import { FORGE_TOKEN_REVOKE_MS } from "./forge-token-end.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
 import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch } from "./resident-supervisor.mjs";
 import { residentFolderRefusal, residentStartRefusal } from "./residents.mjs";
@@ -221,7 +227,7 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckOnlyWhenOff, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -236,7 +242,8 @@ import { makePauseMarks } from "./pause-marks.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, heldByEverything, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
-import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
+import { draftRepository } from "./task-draft-ref.mjs";
+import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectOptsOut, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
 import { makeConsoleAudit, makeConsoleAuditReaper, mirrorRow } from "./console-audit.mjs";
@@ -247,14 +254,19 @@ import { makeProtectedChangeStore } from "./protected-change-store.mjs";
 import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
+import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
+import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueStartedInvestigation, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
 import { makeWorkflowRuntime } from "./dispatcher-workflow-runtime.mjs";
+import { START_SWEEP_AFTER_MS, makeDispatcherStarter, makeProposer, makeStartAudit } from "./dispatcher-start.mjs";
+import { startEndOf, startOfRun } from "./dispatcher-start-job.mjs";
+import { makeStartStore } from "./dispatcher-start-store.mjs";
 import { Octokit } from "@octokit/rest";
 import { octokitLogOptions } from "./octokit-log.mjs";
 import { heldAfter } from "./merge-bar.mjs";
@@ -333,6 +345,10 @@ import { declaredProviderKey, piProviders, providerKeyCandidates, resolveProvide
 import { isOAuthTokenValue } from "./provider-key.mjs";
 import { parseAllowlist } from "./egress-allowlist.mjs";
 import { mcpGrantsFor } from "./mcp-grants.mjs";
+import { heldRelayFolder, noteRelayAgreement, relayAgreement } from "./model-relay-files.mjs";
+import { makeRelayTelemetry } from "./model-relay-host.mjs";
+import { clearRelayFiles, makeModelRelayGate } from "./model-relay-job.mjs";
+import { RELAY_AGREEING_RUNS, relayAgrees } from "./model-relay-record.mjs";
 import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { makeScriptGate, scriptJobPaths } from "./script-roots.mjs";
@@ -362,6 +378,9 @@ import { isRecoveryArmed, makeHostLostSweep, makeRecoveryEnqueuer, makeSalvager,
 import { finishModelAttempt, keepModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { finishModelSelection, identityForModelSelection, keepModelSelection } from "./model-selection-state.mjs";
+import { finishLoginPin, keepLoginPin } from "./login-pins.mjs";
+import { makeFolderLoginHere, makeKeptLogins, makeLoginDeps, makeSourceOf } from "./login-runs.mjs";
+import { wireLoginOperations } from "./login-wiring.mjs";
 
 
 /** How long boot will wait for `docker image inspect` before shipping without a digest. */
@@ -2022,6 +2041,8 @@ export async function startWorker(
 	// File secrets never wait for recovery or the ordinary job-directory age bound. A live owner on this host
 	// keeps its files, including a job staged by another worker before that worker has started its container.
 	await sweepSecretFilesFn({ jobsDir: config.jobsDir, reapedBackends: reapedSecretBackends, log });
+	// Issue #1311: and the model relay's grants, each with a provider's key in it, of a worker that is gone.
+	clearRelayFiles(process.cwd(), { log });
 
 	// REQ-LOCAL-JOB-VISIBILITY: sweep aged `.log`/`.json` history at boot so the logs directory stays
 	// bounded across restarts. Best-effort with the same double-wrap posture as the container reaper: the
@@ -2155,7 +2176,13 @@ export async function startWorker(
 	// Issue #1193: the deployment's starters folder, beside the file; a desk mounts its starter's desk/ folder from it.
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
-	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted: makeCheckQuotaReserve({ triggersPath: onceTriggersFile }) });
+	const reserveGranted = makeCheckQuotaReserve({ triggersPath: onceTriggersFile });
+	// Issue #1606: and so is an automation's mark for the credit that comes with its login's plan.
+	const creditMarked = makeFindPlanCredit({ triggersPath: onceTriggersFile });
+	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted, creditMarked, log });
+	// Issue #1605: the logins this host keeps, ids only, for its capability row: work on one of them is sent here.
+	const keptLogins = makeKeptLogins(subscriptions?.auth);
+	await keptLogins.read();
 	// Issue #1264: this host's sign-ins to MCP servers, read from its overlay's mcp.json at each use; null without an overlay.
 	const mcpAuth = configuredMcpAuth({ config, now: () => Number(now()) });
 	// Its errors as one message-only line (PR #475's review, round 2), like every Queue and Worker's: without a listener
@@ -2419,7 +2446,7 @@ export async function startWorker(
 	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
 	// so a resident's read-write `/state` is held off every store a job's folder is. `mcpAuthStore` (issue #1264) is asked per
 	// job: that folder is protected once a sign-in is kept, or mcp.json asks this host for one.
-	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), scriptRoots: config.scriptRoots ?? [] };
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), modelRelayFolder: () => heldRelayFolder(process.cwd(), { setting: config.modelRelay?.setting }), scriptRoots: config.scriptRoots ?? [] };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
@@ -2596,6 +2623,8 @@ export async function startWorker(
 	let mergeReview = null;
 	// Issue #1308: what became of a forge run's work, made with the forges' reads below.
 	let outcomes = null;
+	// Issue #1268: what learning automations started, built with the workflows below; a run's end is told to it.
+	let dispatcherStarts = null;
 	let taskDrafts = null;
 	let fixDrafts = null;
 	let folderTasks = null;
@@ -2625,6 +2654,12 @@ export async function startWorker(
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
+		// Issue #1311: a machine that counts beside the meter moves on to `enforce` by itself once the two have agreed for long enough.
+		try {
+			if (record.relay && noteRelayAgreement(modelRelayHost.cwd, { agrees: relayAgrees(record.relay), relay: record.relay, wanted: RELAY_AGREEING_RUNS, at: record.endedAt ?? new Date(now()).toISOString() })) log("model_relay_agrees", { runs: RELAY_AGREEING_RUNS, enforces: config.modelRelay.setting === "auto" });
+		} catch (error) {
+			log("model_relay_agreement_unwritten", { code: error?.code ?? null });
+		}
 		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
 		if (!result && error && error.hostWait === undefined) void diskKeeping?.outage.note(job, error).catch(() => {});
 		afterRecord({ job, record, result, error, endedAt, projectId });
@@ -2660,7 +2695,7 @@ export async function startWorker(
 				// a council's (issue #1240): the run that asked already ended parked, which is the event. A draft of a task (issue
 				// #1358) is a person's text being written, and nothing happened to the project.
 				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && !isDraftJob(job?.data) && job?.data?.council === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
-				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
+				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.planCredit ? 0 : record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
 				markEnded(job);
 			}
 			// The commenters are registered by the RUN id (the opener is handed it), so a `.rN` record settles its run's.
@@ -2698,6 +2733,9 @@ export async function startWorker(
 		// Issue #1308: every run whose outcome is final, however it ended, has its work followed. After the record, which stays
 		// as it was written, and beside the gate, whose pinned tip it copies. Not awaited; `afterRun` never rejects.
 		if (isFinalOutcome({ job, result, error })) void outcomes?.afterRun({ job, record, gate });
+		// Issue #1268: a run a learning automation started, whose workflow holds an investigation's cap until it ends.
+		const learned = startOfRun(job.data);
+		if (learned !== null && isFinalOutcome({ job, result, error })) void dispatcherStarts?.ended(learned, startEndOf(record)).catch(() => log("dispatcher_start_unsettled", {}));
 		// Strictly AFTER the durable record: "fired" means "produced a run record", and the crash
 		// direction this ordering buys is the chosen one -- an armed one-shot with a record, never a
 		// disarm before writeRecord RETURNED. Returned, not succeeded: the record writer swallows fs
@@ -3149,7 +3187,24 @@ export async function startWorker(
 	// Issue #789: the workflow dispatchers. Their steps go on the shared queue as the decisions do; a minute's tick wakes
 	// the waiting workflows whose time came (no model), and the boot settles a running step with no job left for review.
 	const workflowStore = makeWorkflowStore({ redis, now });
-	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
+	// Issue #1268: what a workflow's step may start, and what it may propose (dispatcher-start.mjs). It is handed the reads a start is
+	// checked by and the queue, and nothing that merges.
+	const startStore = makeStartStore({ redis, now });
+	dispatcherStarts = makeDispatcherStarter({
+		store: startStore, workflows: workflowStore, triggersPath: onceTriggersFile,
+		readWatchIssue: (args) => watchStore.readIssue(args), readFinding: (id) => watchStore.readFinding(id),
+		readItem: (scope, number) => readItemNow({ ...scope, target: { type: "issue", number } }), projectIdOf: (path) => gitlabProjectIdOf(path),
+		closedBy: (member) => readOpenItemsNow([member]), busyRefs: () => busyRefs(),
+		queuePaused: () => ownQueuePaused(), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)),
+		pauseHold: (target) => (pauseUntilMs(pauseWindows.current, target, now()) ?? 0) > now(),
+		enqueueForge: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
+		enqueueInvestigation: (fields) => enqueueStartedInvestigation(runtimeQueue, fields),
+		jobState: async (id, queue) => { const job = typeof id === "string" ? await queueNamed(queue).getJob(id) : null; return job ? job.getState() : "missing"; },
+		placement: ownPlacement, audit: makeStartAudit({ logsDir: config.logsDir }), note: (scope, number, text) => comment({ ...scope, target: { type: "issue", number } }, text), now, log,
+	});
+	const startSweeper = setInterval(() => void dispatcherStarts.sweep(), START_SWEEP_AFTER_MS);
+	startSweeper.unref?.();
+	const workflowRuntime = makeWorkflowRuntime({ store: workflowStore, triggersPath: onceTriggersFile, starts: dispatcherStarts, propose: makeProposer({ store: startStore, log }), now, log, pauseHold: (at) => pauseHoldOfEverything(pauseWindows.current, at), isPaused: async (id) => Boolean(await dispatcherStore.pause(id)), enqueue: (ref) => enqueueWorkflowStepJob(runtimeQueue, ref) });
 	void workflowRuntime.reconcile({ jobState: async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; } }).catch(() => log("dispatcher_workflow_reconcile_unavailable", {}));
 	const workflowJobState = async (wfId, step, attempt) => { const job = await runtimeQueue.getJob(workflowStepJobId(wfId, step, attempt)); return job ? job.getState() : "missing"; };
 	let workflowTicks = 0;
@@ -3160,7 +3215,7 @@ export async function startWorker(
 		if (workflowTicks % 5 === 0) void workflowRuntime.reconcile({ jobState: workflowJobState, graceMs: 120_000 }).catch(() => {});
 	}, 60_000);
 	workflowTicker.unref?.();
-	const watchRuntime = makeWatchRuntime({ store: watchStore, triggersPath: onceTriggersFile, switchedOff, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
+	const watchRuntime = makeWatchRuntime({ checkStart: (job) => dispatcherStarts.checkStart(job), store: watchStore, triggersPath: onceTriggersFile, switchedOff, now, log, getSettings, pauseUntil: (job, at) => pauseUntilMs(pauseWindows.current, job, at), enqueue: (fields, opts) => enqueueWatchJob(cronQueue, fields, { now, ...opts }), publishIssue: watchPublisher, dispatchers: { admitEvents: async (args) => { await dispatcherRuntime.admitEvents(args); await workflowRuntime.admitEvents(args); } } });
 	// Issue #1013: `providerKeyNames` is pi's variable list for a provider, the one the credential gate reads, so each builder
 	// hands a job the declared keys of its own providers and no other.
 	// Issue #1108: a paid model pool check, resolved at pickup against the triggers file (model-pool-check-runtime.mjs).
@@ -3531,8 +3586,11 @@ export async function startWorker(
 	// read above already asked, the floor its per-job observation preflight judges, the boot-built reaper, and the
 	// process's identity and host files, through the same seams local's decisions read. Built HERE rather than beside
 	// local's, because the boot image read just below asks the default venue's own preflight when that venue is podman.
+	// Issue #1311: the model relay's folders are the deployment's, as the grant folders above are, so the relay and this worker mean the same ones.
+	const modelRelayHost = { cwd: process.cwd(), port: config.modelRelay.port };
 	const podmanBackend = podmanBlessed
 		? makePodmanBackendFn({
+				modelRelayHost,
 				image: config.jobImage,
 				hostEnv: env,
 				egress: config.egress,
@@ -3746,7 +3804,7 @@ export async function startWorker(
 			if (isOAuthTokenValue(job.provider, value)) return { ok: false, message: `the declared run secret ${declared} holds a subscription token, not an API key, for provider ${job.provider}` };
 			return { ok: true, declared };
 		};
-		return subscriptions ? subscriptions.auth.check(job.provider).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
+		return subscriptions ? subscriptions.auth.check(job.provider, { login: loginOf(job, job.provider) }).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
 	};
 
 	// Issue #1155: the capability tokens of the default venue's job image as a preflight last read them, published for the
@@ -3769,6 +3827,8 @@ export async function startWorker(
 	// cannot decide just then (a transient read, a fault) keeps the last answer whole; before one there is none (""), never
 	// a guess.
 	let credProviders = null;
+	// Of those, the ones a subscription answers for (issue #1311: their login never goes to the model relay).
+	let managedProviders = [];
 	let credProvidersAt = null;
 	let credProvidersRun = null;
 	const refreshCredProviders = () => {
@@ -3778,8 +3838,13 @@ export async function startWorker(
 			const models = readOverlayModels(config.globalPiDir);
 			const snapshot = { endpoints: modelEndpoints.current ?? [], models };
 			const providers = [...new Set([...piProviders(), ...Object.keys(models?.providers !== null && typeof models?.providers === "object" ? models.providers : {})])];
-			const held = await heldProviders(providers, (provider) => checkProviderCredential({ provider }, { modelEndpoints: snapshot }));
-			if (held !== null) credProviders = held;
+			const managed = [];
+			const held = await heldProviders(providers, async (provider) => {
+				const answer = await checkProviderCredential({ provider }, { modelEndpoints: snapshot });
+				if (answer?.managed === true) managed.push(provider);
+				return answer;
+			});
+			if (held !== null) [credProviders, managedProviders] = [held, managed];
 		})()
 			.catch(() => {})
 			.finally(() => {
@@ -3787,6 +3852,10 @@ export async function startWorker(
 			});
 	};
 	refreshCredProviders();
+	const relayNow = makeRelayTelemetry({
+		...modelRelayHost, setting: config.modelRelay.setting, serves: config.egress && (localBlessed || podmanBlessed), env, provider: config.provider, model: config.model,
+		logins: () => ({ held: credProviders, managed: managedProviders }), overlayModels: () => readOverlayModels(config.globalPiDir),
+	});
 	// NOT awaited, and that is load-bearing rather than an optimisation. `makeRedisClient` sets
 	// `maxRetriesPerRequest: null` -- required for BullMQ's blocking connections -- which means a command
 	// issued against an unreachable server QUEUES FOREVER instead of rejecting. Awaiting the first beat
@@ -3831,7 +3900,7 @@ export async function startWorker(
 			const read = readOverlay(settingsFile);
 			const settings = resolveSettings(config, read);
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
-			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }), healthProbes: config.healthProbes }));
+			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }), healthProbes: config.healthProbes, logins: keptLogins.look() }));
 		},
 		// Issue #1321: the line a person wrote about this machine, "" for none: the one operator text the content rule admits.
 		description: () => readOverlay(settingsFile).overlay?.hostDescription ?? "",
@@ -3848,6 +3917,8 @@ export async function startWorker(
 			const names = restartWatch?.names() ?? null;
 			return names === null ? "" : hostNamesField(names, "envKey");
 		},
+		// Issue #1632: four settings this worker runs with, from a closed list. A value: its config is read once, when it starts.
+		plainSettings: plainSettingsField(config),
 		credProviders: () => (refreshCredProviders(), hostNamesField(credProviders, "provider")),
 		// The host's IANA zone, because a cron PATTERN carries none: `triggers.json` has no `tz` field and
 		// BullMQ hands the pattern to cron-parser with no zone, so it resolves in each worker's LOCAL time.
@@ -3935,6 +4006,9 @@ export async function startWorker(
 			if (typeof snap?.seeded !== "boolean") return "";
 			return snap.seeded ? "listed" : `unlisted:${(snap.unseeded ?? []).join(",")}`;
 		},
+		// Issue #1311: this machine's model relay (`model-relay-field.mjs`), and whose GitHub login its jobs get.
+		modelRelay: () => relayNow(),
+		githubLogin: () => forges.github?.auth?.source ?? "",
 		// Issue #1416: whether each runtime's proxy holds the egress lists and records what it refuses, in fixed words.
 		egressLists: () => egressLists.field(),
 		// Issue #712: the venues this host blesses (the first is its default), its floor and its OpenShell engine and
@@ -4091,6 +4165,7 @@ export async function startWorker(
 					// Unarmed it spawns nothing at all, so a deployment without a policy pays for none of this.
 					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress, listsNeeded: egressLists.listsNeeded, held: egressLists.jobEgress.held, helperOld: egressLists.jobEgress.helperOld }),
 					runContainer: makeRunContainerFn({
+						modelRelayHost,
 						image: config.jobImage,
 						hostEnv: env,
 						egress: config.egress, // REQ-EGRESS-ALLOWLIST: the per-job network and the proxy variables
@@ -4251,9 +4326,12 @@ export async function startWorker(
 	});
 	// Issue #1580: whether a fault stopped a test and puts it back in line. No fault is watched before the workers are there.
 	let faultOwes = async () => false;
+	// Issue #1326: the pull request that takes a merge out waits for a person to merge it. Told once the script's side is built, below.
+	let mainNeeds = null;
 	mainChecks = makeMainChecks({
 		store: makeMainStore({ redis }), now, log, forge: mainForge, fixes: mainFixes, write: forgeWriteRequest,
 		entriesNow: () => (onceTriggersFile ? parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers : []),
+		onTakenOut: (id, pullRequest) => mainNeeds?.(id, pullRequest),
 		forges: Object.fromEntries(AFTER_MERGE_FORGES.filter((kind) => gateForges[kind] !== undefined).map((kind) => [kind, { reads: gateForges[kind].reads, read: { ...WORK_READS[kind], ...gateForges[kind].read } }])),
 		queue: {
 			add: (data, jobId) => enqueueMainCheckJob(data.worker === undefined ? runtimeQueue : queueNamed(hostQueueName(data.worker)), data, jobId),
@@ -4287,6 +4365,7 @@ export async function startWorker(
 		},
 		settleApply: folderApply.settle, resumeApply: folderApply.resume,
 		questions: () => ({ read: (id) => questionStore.read(id), giveBack: (...args) => questionRuntime.giveBack(...args) }),
+		loginHere: (...args) => folderLoginHere(...args),
 		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
 	}).start());
 	extraClosers.push(keepServingFn({ start: () => serveFolderChanges({ redis, host: config.workerName ?? "worker", show: folderApply.show, showKept: folderApply.showKept, look: makeFolderLook({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour, scratchRoot: folderChangesDir }) }), log, unavailable: "folder_changes_unavailable", recovered: "folder_changes_recovered" }));
@@ -4301,6 +4380,16 @@ export async function startWorker(
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));
 	extraClosers.push(healthMeasurer.start());
+	// Issue #1572: each project's weeks that are over, closed once over all workers, from the run history every machine mirrors. The rules
+	// and the automations are read as they stand when a week closes; the plans' file is the one this machine's reports read.
+	extraClosers.push(makeWeekCloser({
+		reader: makeWeekReader({
+			redis, logsDir: config.logsDir, retentionDays: config.logRetentionDays, localHost: config.workerNameDeclared ? config.workerName : null, indexMax: config.runMirrorMaxRuns, now,
+			automations: () => { try { return automationRows(parseTriggers(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile)); } catch { return null; } },
+			plansFile: () => declaredPlans(resolvePath(env.PI_SUBSCRIPTIONS_FILE || "subscriptions.json"), { loadPricing: () => import("./pricing.mjs") }),
+		}),
+		projects: () => projects.current ?? [], zone: Intl.DateTimeFormat().resolvedOptions().timeZone, now, log,
+	}).start());
 	extraClosers.push(residentNotes);
 	extraClosers.push(makeKnowledgeCheck({
 		looks: knowledgeLooks, host: config.workerName ?? "worker", answers: () => (onceTriggersFile ? liveStandingAnswers() : []), projects: () => projects.current,
@@ -4482,6 +4571,11 @@ export async function startWorker(
 	// once per QUESTION_CHECK_INTERVAL_MS across the fleet (`claimChecks`), so a fleet with N open questions mints at most
 	// N tokens per interval for them, and none while there are none.
 	const questionStore = makeQuestionStore({ redis, now });
+	// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
+	// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
+	const loginDeps = makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log });
+	const readModelRoles = makeReadModelRoles({ triggersPath: onceTriggersFile, log });
+	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, projects: () => projects.current });
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
@@ -4500,11 +4594,15 @@ export async function startWorker(
 	let councilBack = null;
 	// Issue #1571: what has to be over on an item before an answer there can start its run.
 	const approvalFirst = makeApprovalFirst({ approvals: approvalStore, questions: questionStore, changes: makeProtectedChangeStore({ redis, now }), pauses: { standing: (...args) => pauseStore.standing(...args) } });
+	// Issue #1326: a To do that a review leaves is no job's park, so the store's own opening says it (`onOpened`).
+	let needsOpened = null;
 	const questionRuntime = makeQuestionRuntime({
 		store: questionStore,
+		onOpened: (record) => needsOpened?.(record),
 		checkPolicy: checkQuestionPolicy,
 		onAsked: (asked) => folderTasks.asked(asked),
 		onRead: (read) => folderTasks.read(read),
+		keepLogins: (runId) => keepLoginPin(redis, runId),
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
@@ -4588,6 +4686,25 @@ export async function startWorker(
 	const onFailure = config.onFailure
 		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish, realExecutablePath: scriptGate(realExecutable) })
 		: null;
+	// Issue #1326 (INT-ON-NEEDS-PERSON-HOOK-CONTRACT): its twin for what waits for a person, built only where it is set, with a history of
+	// its own. A request that a council may still answer is held until the council left it to its person.
+	const needsRuns = config.onNeedsPerson ? makeHookRunsPublisher({ redis, name: config.workerName, now, log, kind: "needs" }) : null;
+	if (needsRuns) extraClosers.push(needsRuns);
+	const needsCouncils = needsRuns ? makeCouncilStore({ redis, now }) : null;
+	const needsPerson = needsRuns ? makeNeedsPerson({
+		redis, now, log,
+		fire: makeOnNeedsPerson({ command: config.onNeedsPerson, timeoutMs: config.onNeedsPersonTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: needsRuns.publish, realExecutablePath: scriptGate(realExecutable) }),
+		council: async (id) => (await needsCouncils.stored(id)) ?? null,
+		open: async ({ kind, id, generation }) => {
+			const got = await (kind === "approval" ? approvalStore : questionStore).read(id);
+			if (!got?.ok) return null;
+			if (kind === "approval") return got.request?.state === "pending";
+			return got.record?.state === "open" && got.record.generation === generation;
+		},
+	}) : null;
+	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
+	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell(openedNeedOf(record));
+	mainNeeds = needsPerson === null ? null : (id, pullRequest) => needsPerson.tell({ event: "main", cue: "take-out", jobId: id, id: `take-out:${id}`, generation: pullRequest });
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every
 	// named runner reason cost a container and ended wrong. The runner's named reasons are SPREAD from
 	// RUNNER_POLICY_REASONS rather than listed, because each is an exit 2 that would have paged as
@@ -4605,7 +4722,7 @@ export async function startWorker(
 	// another recovery returns `failed`/`recovery-failed` (the processor posts its own sentence), so it reaches the
 	// completed listener and never the failed one: without this it would be a paid terminal that pages nobody.
 	// Issue #1592: and a job its subscription's limit ended after its tools ran, returned for the same reason.
-	const RETURNED_FAILURES = new Set(["recovery-failed", SUBSCRIPTION_LIMIT_AFTER_TOOLS]);
+	const RETURNED_FAILURES = new Set(["recovery-failed", ...ENDED_AFTER_TOOLS]);
 	const pagesAsReturnedFailure = (result) => Boolean(onFailure) && result?.outcome === "failed" && RETURNED_FAILURES.has(result.reason);
 	// The infra-terminal sentences (FAILED_COMMENT, FAILED_COMMENT_BY_REASON, issue #288) and the host-lost one
 	// (RECOVERY_HOST_LOST_COMMENT, issue #645) are module constants in comment-tables.mjs since issue #710, with why each is fixed.
@@ -4705,7 +4822,7 @@ export async function startWorker(
 		if (entry?.side !== "model" || !subscriptions?.auth) return [];
 		const providers = [...new Set((entry.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => typeof p === "string"))];
 		const out = [];
-		for (const provider of providers) if ((await subscriptions.auth.check(provider)).managed) out.push(provider);
+		for (const provider of providers) if ((await subscriptions.auth.check(provider, { login: loginOf(entry, provider) })).managed) out.push(provider);
 		return out;
 	};
 	// A resident on a subscription needs the image that reads its lease, its renewals and its allowance.
@@ -4878,7 +4995,11 @@ export async function startWorker(
 	// one question store; a question it asks arms the question sweep as a skill's does.
 	// Issue #1495: the instances a resident's question's request is judged against, as a job's is (`requestForgeOf`).
 	const residentForgeHosts = { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null };
-	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: () => startQuestionSweep(), now, log }) : null;
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: (opened = []) => {
+		startQuestionSweep();
+		// Issue #1326: its name stands where a job's id does.
+		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, jobId: q.name, id: q.id, generation: q.generation });
+	}, now, log }) : null;
 	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
 	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });
 	const residentSegments = makeResidentSegments({
@@ -5060,6 +5181,8 @@ export async function startWorker(
 		spend: residentSegments,
 		models: residentModels,
 		credentials: residentCredentials,
+		// Issue #1605: the logins of a resident's project, for a provider its entry names none for.
+		projectLogins: (id) => (projects.current ?? []).find((row) => row.id === id)?.logins ?? null,
 		// Issue #1218: a model side on a subscription, through the jobs' own subscription runtime, and each Claude adapter's
 		// staged folder found on this host from the container path the snapshot names.
 		subscriptions: subscriptions?.runtime ? {
@@ -5102,7 +5225,11 @@ export async function startWorker(
 	// Issue #1422 (DES-DISK-CLEANS-ONLY-ITS-OWN, DES-HOST-FAULT-IS-NOT-THE-TASKS): this machine's disk and the jobs it lost.
 	// What it does with a job that ends is late bound: `failLost` is the failed listener's own path, below.
 	let failLost = () => {}, madeWorker = null;
-	const keepAttempt = (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id)));
+	// Issue #1605: what holds it to the login of its first attempt, too.
+	const keepAttempt = async (job) => {
+		void keepLoginPin(redis, job.id);
+		await (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id)));
+	};
 	diskKeeping = makeDiskKeepingFn({
 		config, redis, deployDir: process.cwd(), triggersPath: onceTriggersFile, now, log, dockerEnv: env, backends, containerGone: containerGoneFn ?? backends.containerGone,
 		podmanRoot: podmanInfo ? ((await podmanInfo().catch(() => null))?.info?.graphRoot ?? null) : null,
@@ -5189,6 +5316,8 @@ export async function startWorker(
 			return posted?.id ?? null;
 		},
 		page: (job, reason) => void onFailure?.({ jobId: job.id, outcome: "failed", reason }),
+		// Issue #1326: the fault's own request, once for the fleet; the failure script above has the run that showed it.
+		...(needsPerson ? { onOpened: ({ id, cause }) => needsPerson.tell({ event: "fault", cue: cause, jobId: id, id }) } : {}),
 		tellAgain: async (job, run, fault) => {
 			const told = await statusEdit({ ...job.data, id: job.id }, run.comment, fault.closedBy?.why === "run" ? FAULT_OVER_COMMENT : FAULT_GOES_ON_COMMENT);
 			return told.ok === true || told.stop !== undefined;
@@ -5266,7 +5395,7 @@ export async function startWorker(
 		name: config.workerName,
 		concurrency: bootConcurrency,
 		getSettings,
-		readModelRoles: makeReadModelRoles({ triggersPath: onceTriggersFile, log }),
+		readModelRoles,
 		redis,
 		recordRun,
 		settledRecord,
@@ -5427,6 +5556,7 @@ export async function startWorker(
 			// Issue #1359: a start an earlier release's receiver made after the switch.
 			checkAutomationGone: makeCheckAutomationGone({ triggersPath: onceTriggersFile }),
 			checkSwitchedOff: makeCheckSwitchedOff({ since: switchedOff }),
+			checkOnlyWhenOff: makeCheckOnlyWhenOff({ triggersPath: onceTriggersFile, readStates: (source) => healthStore.read(source), now, log }),
 			// Issue #310. The free provider-credential gate, bound from EXACTLY the values the container builder
 			// is handed, and asserted to be the same by a wiring test. A gate that resolves against different
 			// inputs than the writer is the divergence class this whole cluster of issues is about: it would pass
@@ -5440,10 +5570,12 @@ export async function startWorker(
 			// was, inside buildContainerEnv, so no live key is ever in scope in the processor.
 			// Issue #503: `modelEndpoints` is the pickup's snapshot, the same one runContainer hands buildContainerEnv.
 			subscriptionRuntime: subscriptions?.runtime ?? null,
+			planCredits: subscriptions?.credits ?? null, // issue #1606: what an attempt takes of the credit that comes with a plan
+			...loginDeps,
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
 			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
-			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider))).length > 0 : false),
-			subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider)) : []),
+			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),
+			subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, subscriptions.auth.check) : []),
 			// The gate above, defined before the registry's first beat, which asks it too (issue #1155).
 			checkProviderCredential,
 			// Issue #502. The model-exists gate: pi's builtin catalog, then the overlay models.json, read at most once per
@@ -5456,7 +5588,7 @@ export async function startWorker(
 					models, endpoints, egress, allowlist: egress ? egressLists.allowlist(job) : [],
 					credential: async (candidate, { modelEndpoints }) => {
 						if (subscriptions) {
-							const checked = await subscriptions.auth.check(candidate.provider);
+							const checked = await subscriptions.auth.check(candidate.provider, { login: loginOf(candidate, candidate.provider) });
 							if (checked.managed) return checked;
 						}
 						// Issue #967: a candidate whose provider key the trigger declares as a run secret is eligible on that
@@ -5499,10 +5631,11 @@ export async function startWorker(
 			checkRoadmapFlag,
 			collectRoadmap,
 			// Issue #1328: the view a completed job proposed of its project.
-			collectView: makeCollectView({ store: projectViews, log }),
+			collectView: makeCollectView({ store: projectViews, host: config.workerName, log }),
 			roadmapEditOf,
 			applyRoadmapEdit,
 			checkDriveStart,
+			checkDispatcherStart: (job) => dispatcherStarts.checkStart(job),
 			// Issue #1309 part 3: a follow-up's own checks, all read again at pickup, before any spend (follow-up-start.mjs).
 			checkFollowUp: (job, facts) => followUps.checkPickup(job, facts),
 			noteFollowUpStart: (job, facts) => followUps.noteStarted(job, facts),
@@ -5588,6 +5721,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			...(needsPerson ? { needsPerson: (asked, council) => (council?.decides === true && asked.kind !== null ? needsPerson.hold({ ...asked, council: council.council }) : needsPerson.tell(asked)) } : {}),
 			approvalFirst,
 			questionPauses,
 			// Issue #1568: what people settled on an item, for its later runs.
@@ -5652,6 +5786,14 @@ export async function startWorker(
 			// store, renewed there when it is due; a job is handed the token and nothing else of the sign-in.
 			takesMcpToken: (job) => jobTakesMcpToken(job, { globalPiDir: config.globalPiDir, host: config.workerName }),
 			keepsMcpSignIn: (host) => host === config.workerName,
+			modelRelay: makeModelRelayGate({
+				...modelRelayHost, setting: config.modelRelay.setting, egress: config.egress, proxy: config.egressProxy,
+				hostEnv: env, forwardEnv: config.forwardEnv, authFromPi: config.authFromPi,
+				binOf: (job) => ({ [DEFAULT_BACKEND]: "docker", [PODMAN_BACKEND]: "podman" })[resolveBackendName(job, config.backends[0])],
+				// The project the pickup counts the job under: a council's is the asking run's, a draft's the repository it reads.
+				enforced: () => relayAgreement(modelRelayHost.cwd).enforceSince !== null,
+				optedOut: (job) => projectOptsOut(job.council?.project ?? projectOf(draftRepository(job) ?? job, projects.current), "model-relay", projects.current),
+			}),
 			...(mcpAuth ? {
 				mcpGrants: (servers, options) => mcpGrantsFor(mcpAuth, servers, options),
 				currentMcpGrant: async (grant, { renew, signal } = {}) => {
@@ -5787,6 +5929,8 @@ export async function startWorker(
 					return assumed;
 				}
 			},
+			// Issue #1311: whose token that is, for the record: the App's own, one the operator made, or the host's `gh` login.
+			forgeTokenSource: async (job) => (await ensureAuth(job?.kind === "local" ? "github" : job?.kind))?.source ?? null,
 			// Issue #888, part 3: a new token for a running job, `{ token, expiresAt }`, from the App source only. Throws on any
 			// failure; the refresher tries again a minute later and stops the job only when its token is about to run out.
 			refreshForgeToken: async (job) => {
@@ -5794,6 +5938,12 @@ export async function startWorker(
 				const auth = await ensureAuth(kind);
 				if (auth?.source !== "app" || typeof auth.mintFresh !== "function") throw new Error("this forge's token is not renewed");
 				return await auth.mintFresh(job);
+			},
+			// Issue #1311: a job's forge token ends with the job (forge-token-end.mjs). Only a GitHub App's was minted for it; every other
+			// source hands out the operator's own, which is null here and stays theirs to end.
+			revokeForgeToken: async (job, token) => {
+				const auth = await ensureAuth(job?.kind === "local" ? "github" : job?.kind);
+				return auth?.source === "app" ? await revokeInstallationToken(token, { timeoutMs: FORGE_TOKEN_REVOKE_MS }) : null;
 			},
 			isDefaultBranchProtected: async (job, token) => {
 				const host = forgeFor(job)?.host;
@@ -6030,6 +6180,15 @@ export async function startWorker(
 						}
 					},
 				}),
+				// Issue #1605: a person's changes to this host's logins, in its own connections file, read again at every use.
+				hostLogins: wireLoginOperations({
+					config, redis, auth: subscriptions?.auth ?? null, counter: subscriptions?.counter ?? null, queues: everyJobQueue, now: () => Number(now()),
+					sourceOf: makeSourceOf({ approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo }),
+					fleet: () => readLiveHosts(redis, { now, prune: false }),
+					by: "worker",
+					// What this machine keeps is on its row and in its published status, for the machines that place work by it.
+					changed: async () => { await keptLogins.read(); await Promise.all([registry.publish(), publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime)]); },
+				}),
 				// Issue #1416: everyone's egress lists in this deployment folder, and its proxies told to read them.
 				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }) }),
 				// Issue #1422: a person's Clean up of this machine, and the images they say may go.
@@ -6126,6 +6285,8 @@ export async function startWorker(
 		// bodies: an expiry that fails leaves the key as it was, without one, and the fixed line says so. The id is the
 		// processor's (index.mjs `modelAttemptId`); a job with no queue name to read names no key, so nothing is sent.
 		const finishAttempt = (w, job) => {
+			// Issue #1605: the run's logins with it, on the same word.
+			if (job?.id !== undefined && job?.id !== null) void Promise.resolve().then(() => finishLoginPin(redis, job)).catch(() => log("login_pin_finish_failed", { jobId: String(job.id) }));
 			const selectionFinish = job?.[MODEL_SELECTION_FINISH];
 			if (job?.data?.modelSelection && !selectionFinish) return;
 			const queueName = job?.queueName ?? w.name;

@@ -156,11 +156,12 @@ export const CANARY_STOP_SIGNALS = Object.freeze(["SIGTERM", "SIGINT", ...(proce
 export async function createCanaryRuntime({ env, options, now = Date.now, execCommand = exec, redisFactory = makeRedisClient, queueFactory = makeQueue, imagePreflightFactory = makeImagePreflight, containerFactory = makeRunContainer, groupStoreFactory = makeQuestionGroupStore, runJobFn = runJob, signals = process, restingLookMs = 5_000 }) {
 	const config = loadConfig(env);
 	const trying = options.instructions === true;
-	let authBindings = {};
+	// Issue #1605: any login of a provider here, the default or not: a replay on a key would not measure what its work runs on.
+	let signedIn = new Set();
 	if (config.authConnectionsFile) {
-		try { authBindings = readAuthPolicy(config.authConnectionsFile).bindings; }
+		try { signedIn = new Set(readAuthPolicy(config.authConnectionsFile).connections.map((row) => row.provider)); }
 		catch { fail("canary cannot validate the subscription connection policy; fix the reviewed file before retrying"); }
-		if (!trying && authBindings[splitModelEntry(options.model)?.provider]) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
+		if (!trying && signedIn.has(splitModelEntry(options.model)?.provider)) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
 	}
 	const settings = resolveSettings(config, readOverlay(config.settingsFile));
 	if (settings.invalid) fail("canary settings overlay is invalid; run doctor");
@@ -176,7 +177,7 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 	/** The one provider a container of this experiment reaches: its proxy's policy, and its key with where it came from. */
 	const routeFor = (ref) => {
 		const { provider, model } = splitModelEntry(ref);
-		if (authBindings[provider]) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
+		if (signedIn.has(provider)) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
 		const policy = canaryProxyPolicy(provider);
 		if (!isBuiltinModel(provider, model, { chatOnly: true }) || new URL(builtinModel(provider, model).baseUrl).hostname !== PROVIDER_HOSTS[provider]) fail("canary candidate must be a pinned first-party chat model");
 		// Issue #998: and where it came from. The replay's container is handed it as its whole host environment, so its own

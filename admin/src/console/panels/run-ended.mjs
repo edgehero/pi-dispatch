@@ -1,4 +1,4 @@
-import { modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { recordedSecretFiles, modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 import { leftNoChange } from "../../outcomes-view.mjs";
 import { OUTCOME_STEP_DELAYS_MS, OUTCOME_UNFOLLOWED_PURPOSES, outcomePending } from "@edgehero/pi-dispatch/outcome-record";
 import { CI_FILES_TEXT, NO_CHANGE_WORD, OUTCOME_NEWER_TEXT, OUTCOME_UNREAD_TEXT, emptyText, isMergedOutcome, notFollowedText, outcomeAfterText, outcomeChangeText, outcomeChecksText, outcomeFirstPassText, outcomeReviewText, unknownText } from "../outcome-words.mjs";
@@ -10,8 +10,11 @@ import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders } from
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
-import { recordedEgressProxy, recordedMainCredential } from "@edgehero/pi-dispatch/run-history";
+import { recordedEgressProxy, recordedMainCredential, recordedPlanCredit } from "@edgehero/pi-dispatch/run-history";
 import { BACKENDS, SERVES, UNATTRIBUTED_BACKEND, servesOf } from "@edgehero/pi-dispatch/backends";
+import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
+import { forgeTokenHeldText, modelHeldText, relayCountedText } from "../credential-words.mjs";
 import { BUNDLE_SKIPPED_TEXT, CUSTODY_TEXT, LIVE_SKIPPED_TEXT, SERVES_TEXT, STEER_SKIPPED_TEXT, VENUE_MAY_NOT_STREAM, bundleCountsText, bundleReceivedText, checkpointsText, forgeBaseLinkOf, forgeLinkOf, isProgressSnapshot, liveAbsentCause, openshellCountsText, openshellHostsText, privateEndpointsText, recordBundle, recordOpenshell, recordPrivateEndpoints, recordRecovery, recordSecretsProfile, recordSkips, recoveredText, sandboxShellRefusal, transcriptAbsentText, venueCustody } from "../../read-model.mjs";
 import { CHAIN_MAX_PER_JOB_DEFAULT } from "@edgehero/pi-dispatch/config";
 import { RECOVERY_CAP } from "@edgehero/pi-dispatch/recovery-queue";
@@ -43,7 +46,7 @@ import { hrefTo } from "./overview.mjs";
 import { titleOf, triggerWords } from "./tasks.mjs";
 import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, table, targetLink, timeHtml, usdText } from "./common.mjs";
+import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, runLoginOf, runLoginText, runLoginsHtml, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { knowledgeRows, proposedLinks, viewProposalText } from "./run-knowledge.mjs";
 export { viewProposalText };
@@ -248,6 +251,19 @@ export function settlementText(basis) {
   return ({ metered: "settled from the reported model cost", floor: "the window keeps the whole hold because the full cost was not known", refunded: "the hold was released before the run spent", unreserved: "no dollar hold was reserved" })[basis] ?? "no settlement explanation was recorded";
 }
 
+/**
+ * What a run took of the credit that comes with its login's plan (issue #1606, the record's `planCredit`), as the rows a dollar window has for
+ * any other run: what was set aside, what it was settled at and why, and what went back. This money is in no window and in no sum of what was paid.
+ */
+const CREDIT_SETTLED = Object.freeze({ metered: "settled from the reported model cost", floor: "the credit keeps the whole of it, because the full cost was not known", refunded: "given back before the run spent" });
+const creditRows = (c) => [
+  ["Set aside of the included credit", usdText(c.reservedMicros)],
+  ["Settled", `${usdText(c.settledMicros)}: ${CREDIT_SETTLED[c.basis]}`],
+  ["Given back at the end", usdText(Math.max(0, c.reservedMicros - c.settledMicros))],
+];
+/** What a run used, beside its model: the credit in the card's own words, and any other cost as it always was. */
+const usedText = (cost) => (cost?.class === "plan-credit" ? `On the plan's included credit, $${(cost.credit ?? 0).toFixed(2)}` : costText(cost));
+
 /** What a run cost, as the Tokens and dollars card and the ended run's fold both say it: `{ cost, attempts, meter, pairs }`. */
 function costParts(r, view) {
   const t = r.tokens ?? null;
@@ -256,14 +272,15 @@ function costParts(r, view) {
   const cost = runCost(r, subscriptions);
   const attempts = view.data?.recoveryRuns ?? [];
   const holds = Array.isArray(view.data?.runHolds) ? view.data.runHolds : [];
-  const billingLine = drawnRunBillingLine(r, cost, capMicrosOf(r), subscriptions);
+  const billingLine = drawnRunBillingLine(r, cost, capMicrosOf(r), subscriptions, runLoginText(r, view));
+  const credit = recordedPlanCredit(r.planCredit);
   const each = attempts.length > 1 || holds.length ? html`<h3>Each attempt</h3>${attempts.map((a) => html`<p>${runLink(a.jobId)}: ${costText(runCost(a, subscriptions))}${a.dollars ? `; ${usdText(a.dollars.settledMicros)} settled` : ""}.</p>`)}${holds.map((h) => html`<p>Container attempt ${h.seq}: ${usdText(h.amountMicros)} ${h.state === "held" ? "held while it runs" : h.state === "settled-crashed" ? "settled at the whole hold after it was lost" : h.state}.</p>`)}<p>A durable run can hold up to ${(2 + RECOVERY_CAP)} per-job caps: two queue attempts and ${RECOVERY_CAP} recoveries. Each settles on its own.</p>` : null;
   // Issue #1360: the line on the bar is at 70% of the cap, where the agent is warned (issue #985); a run's cap has no soft hold.
   const meter = capMicrosOf(r) > 0 && cost && capChargeMicros(r) !== null ? ui.meter({ value: capChargeMicros(r), max: capMicrosOf(r), label: "Job cap (dollars)", hold: 70 }) : null;
   return { cost, attempts: each, meter, pairs: [
       ...(billingLine ? [["Model and billing", billingLine]] : []),
-      ["Cost", costText(cost)],
-      ["Cost class", cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
+      ["Cost", usedText(cost)],
+      ["Cost class", credit !== null ? "included credit: in neither what was paid nor what ran on plans" : cost ? `${cost.class}${cost.floor ? " (a floor: the meter could not see all of it)" : ""}` : "not metered"],
       ["Input tokens", t ? count(t.input) : "-"],
       ["Output tokens", t ? count(t.output) : "-"],
       ["Total tokens", t ? count(t.total) : "-"],
@@ -271,7 +288,7 @@ function costParts(r, view) {
       ...notionalRows(r),
       ["Job cap", usdText(capMicrosOf(r))],
       ...capChargeRows(r),
-      ["Reserved", d ? usdText(d.reservedMicros) : "no dollar window applied"],
+      ...(credit !== null ? creditRows(credit) : [["Reserved", d ? usdText(d.reservedMicros) : "no dollar window applied"]]),
       ["Settled", d && d.settledMicros !== null && d.settledMicros !== undefined ? `${usdText(d.settledMicros)}: ${settlementText(d.basis)}` : null],
       ["Released at the end", d && Number.isFinite(d.reservedMicros) && Number.isFinite(d.settledMicros) ? usdText(Math.max(0, d.reservedMicros - d.settledMicros)) : null],
       ["Token split", t && (t.rootTotal != null || t.otherTotal != null || t.childTotal != null) ? `${count(t.rootTotal ?? 0)} this run, ${count(t.otherTotal ?? 0)} other sessions, ${count(t.childTotal ?? 0)} subprocesses` : null],
@@ -463,7 +480,7 @@ export function mainCredentialText(record) {
     const owner = record.purpose === "answer-draft" ? "the answer rule's" : ["zero-touch-grouping", "fix-draft"].includes(record.purpose) ? "the zeroTouch block's" : "the trigger's";
     return `${owner} declared key${c.variable ? ` ${c.variable}` : ""}`;
   }
-  return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)" }[c.source];
+  return { "host-env": "the host's key", "pi-login": "the host's pi login", subscription: "a subscription connection", keyless: "no key (keyless)", "plan-credit": "the credit that comes with its login's plan" }[c.source];
 }
 
 /** What a run's models read from and wrote to the cache, and the calls no price or no model was found for, as pairs. */
@@ -670,7 +687,7 @@ export function runNoLimit(view) {
   // The cap it was held to, as its cost card reads it: what it reserved, else the cap its exit line names. With its own cap lifted
   // that is the deployment's; otherwise it is the one it ran under, its automation's or the deployment's, and never named as either.
   const cap = capMicrosOf(r);
-  const paid = Number.isFinite(r.tokens?.cost) ? `$${Number(r.tokens.cost).toFixed(2)}` : "not known";
+  const paid = recordedPlanCredit(r.planCredit) !== null ? `nothing, and $${(r.planCredit.settledMicros / 1e6).toFixed(2)} of included credit` : Number.isFinite(r.tokens?.cost) ? `$${Number(r.tokens.cost).toFixed(2)}` : "not known";
   const limits = r.limits ?? {};
   const minutes = (n) => (n === 1 ? "1 minute" : `${n} minutes`);
   const capWords = cap === null ? "none, so dollars show with no cap beside them" : dollars ? `$${formatMicros(cap)} a run, the deployment's (PI_MAX_COST_USD): its own is lifted` : `$${formatMicros(cap)} a run`;
@@ -694,6 +711,8 @@ function props(pairs) {
 }
 
 const operatorOf = (view) => view.role === "operator";
+/** ` on Claude, own` beside a run's model: its login's name for an operator, its id for everyone else, and nothing where the plan says it. */
+const onLogin = (r, view) => { const login = runLoginOf(r, view); return login === null ? "" : html` on ${login.name ?? html`<span class="code">${login.id}</span>`}`; };
 
 /** What a fact no record of this run holds reads: a key that is null says that it did not apply, one that is not there says nothing. */
 export const NOT_RECORDED = "not recorded";
@@ -762,6 +781,7 @@ export function starterText(r, view) {
   if (EXPIRY_ID.test(r.jobId ?? "")) return under(answered);
   if (names(r.recoveryOf)) return under(html`a recovery of a run that was lost${run(r.recoveryOf)}`);
   if (answered === null && names(r.fork?.fromJob)) return under(html`a fork of another run${run(r.fork.fromJob)}`);
+  if (r.startedBy === "dispatcher" && names(r.dispatcherStart?.dispatcher)) return under(html`the learning automation <a class="link" href="${hrefOf("dispatchers", { id: r.dispatcherStart.dispatcher })}">${r.dispatcherStart.dispatcher}</a>, step ${String(r.dispatcherStart.step ?? "?")}`);
   const own = ownStarter(r);
   if (own !== null) return own;
   if (answered !== null) return under(answered);
@@ -798,12 +818,16 @@ const steeringText = (r, view) => (recordSkips(r).steerSkipped !== null || r.ste
 
 /** The icon of a forge's token: a name, so the scan for started git processes reads no call in the line that draws it. */
 const FORGE_ICON = "git";
-/** Whether a run got a forge token, as far as its record tells: which it had is in no record yet (issue #1311). */
-function forgeTokenText(r) {
-  if (ownStarter(r) !== null) return "whether it got one is not recorded yet: waits for #1311";
-  if (r.kind === "local") return html`a run on a folder gets one only where its automation asks for it (<span class="code">run.github</span>); whether this one did is not recorded yet: waits for #1311`;
-  return "what it could reach and until when is not recorded yet: waits for #1311";
+const EARLIER_RECORD = "not recorded: an earlier release wrote this record";
+/** Its forge token (issue #1311), as the record's `credentials` tells it. */
+function forgeTokenText(held, r, layered) {
+  if (held === null) return EARLIER_RECORD;
+  return held.forge ? `${forgeTokenHeldText(held.forge, r.forgeTokenEnd, layered)}${layered ? `. ${PLACED}` : ""}` : "none: this run was given no forge token";
 }
+/** What a venue whose own layer holds the credentials (OpenShell) showed the agent of a secret. */
+const PLACED = "The agent saw a placeholder, which its venue swapped for the real one outside the sandbox";
+/** Names of variables, each as code, with how many more there were. */
+const variablesHtml = (names, more = 0) => html`${names.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>`)}${more > 0 ? ` and ${count(more)} more` : ""}`;
 
 /** How long it took, or null where its record has no two times. */
 function tookText(r) {
@@ -1093,8 +1117,8 @@ export function endedTranscriptLine(view) {
 /**
  * What the agent could read (the card's `p-wr-could`), for an operator: the model key and who holds it on this venue, the variables of its
  * project's secret bundle, each as a value or a placeholder and those the automation's own shadowed, why a bundle was not
- * given, the MCP servers its record holds, and its sandbox. Names only. What its forge token could reach, and an automation's own secrets, are in no record
- * yet: the lines name issue #1311, which records them.
+ * given, its automation's own secrets, the variables every job of the machine gets, the MCP servers its record holds and which of them it held a
+ * token for, its forge token and how it ended, and its sandbox (issue #1311). Names only. An older record says less, and says so.
  */
 export function runCould(view) {
   if (!operatorOf(view) || fromNewerRelease(recordOf(view))) return html``;
@@ -1122,10 +1146,31 @@ export function runCould(view) {
   // A bundle's skip still says why.
   const never = refused ? "Nothing: it was refused before its container started." : null;
   const skipped = got?.bundleSkipped ? li("shield", "Its project's secret bundle was not given", `${got.bundleSkipped}: ${BUNDLE_SKIPPED_TEXT[got.bundleSkipped]}`) : null;
-  // The servers its record holds (#1264, #1311): their names alone. That one was signed in to, or that a token was handed over, is in no record.
+  // The servers its record holds (#1264), and since #1311 which of them the job held an access token for.
   const loaded = loadedOf(r), more = loaded?.cut?.servers ?? 0;
   const servers = (loaded?.mcp ?? []).map((server, i) => html`${i === 0 ? "" : ", "}${server.name === null ? "a server" : html`<span class="code">${server.name}</span>`}`);
-  const items = never !== null ? [skipped].filter((item) => item !== null) : [html`${li("key", "Its model key", `${credential === null ? "where it came from is not recorded" : credential}. ${custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known"}`)}${b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText)}${skipped}${profile === null || profile === undefined ? null : li("shield", "Its automation's secrets", html`resolved through the profile <span class="code">${profile}</span>; which variables is not recorded yet: waits for #1311`)}${servers.length === 0 ? null : li("plug", "Its MCP servers", html`${servers}${more > 0 ? ` and ${plural(more, "more server")}` : ""}. Whether the job held an access token for one is not recorded`)}${li(FORGE_ICON, r.kind === "local" || ownStarter(r) !== null ? "A forge token" : "Its forge token", forgeTokenText(r))}`];
+  // What the container was handed (#1311), or null in a record of before.
+  const held = recordedCredentials(r.credentials), relay = relayOfRecord(r.relay);
+  const files = recordedSecretFiles(r.secretFiles) ?? [];
+  const keys = held?.model ?? [];
+  const from = credential === null ? "" : `From ${credential}. `;
+  const venueText = custody ? `Credentials on this venue: ${CUSTODY_TEXT[custody]}` : "Who holds it on this venue is not known";
+  const keyText = keys.length === 0 ? `${credential === null ? "where it came from is not recorded" : credential}. ${venueText}` : html`${from}${keys.map((row, i) => `${i === 0 ? "" : ". "}${modelHeldText(row, relay)}`)}`;
+  const own = held === null
+    ? (profile === null || profile === undefined ? null : html`resolved through the profile <span class="code">${profile}</span>; which variables is ${EARLIER_RECORD}`)
+    : (held.secrets?.length ?? 0) + files.length === 0 ? null : html`${variablesHtml(held.secrets ?? [], held.more?.secrets)}${custody === "layer" && held.secrets ? `, ${held.secrets.length === 1 ? "as a placeholder" : "each as a placeholder"}` : null}${files.length === 0 ? null : html`${held.secrets ? "; " : ""}${variablesHtml(files)} as ${files.length === 1 ? "a file" : "files"}`}${profile === null || profile === undefined ? null : html`. Resolved through the profile <span class="code">${profile}</span>`}`;
+  const tokens = held?.mcp ?? [];
+  const mcpText = html`${servers}${more > 0 ? ` and ${plural(more, "more server")}` : ""}. ${held === null ? `Whether the job held an access token for one is ${EARLIER_RECORD}` : tokens.length === 0 ? "It held an access token for none of them" : html`It held an access token for ${variablesHtml(tokens)}`}`;
+  const items = never !== null ? [skipped].filter((item) => item !== null) : [
+    li("key", keys.length > 1 ? "Its model keys" : "Its model key", keyText),
+    relay === null ? null : li("spend", "What the model relay counted", relayCountedText(relay)),
+    b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText),
+    skipped,
+    own === null ? null : li("shield", "Its automation's secrets", own),
+    (held?.forwarded?.length ?? 0) === 0 ? null : li("shield", "What this machine gives every job", html`${variablesHtml(held.forwarded, held.more?.forwarded)}${custody === "layer" ? `, ${held.forwarded.length === 1 ? "as a placeholder" : "each as a placeholder"}` : null}`),
+    servers.length === 0 && tokens.length === 0 ? null : li("plug", "Its MCP servers", servers.length === 0 ? html`It held an access token for ${variablesHtml(tokens)}` : mcpText),
+    li(FORGE_ICON, "Its forge token", forgeTokenText(held, r, custody === "layer")),
+  ];
   return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: refused ? `${venue}, not started` : `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
 }
 
@@ -1214,8 +1259,8 @@ export function runEndedProps(view) {
     ["Let go on by", letGoOnBy(view)],
     ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
     ["Turns", turns],
-    ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${role === null ? "" : `, for the role ${role}`}`],
-    ["Used", operator ? costText(cost.cost) : null],
+    ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${onLogin(r, view)}${role === null ? "" : `, for the role ${role}`}`],
+    ["Used", operator ? usedText(cost.cost) : null],
     ["Follow-ups", back],
   ]);
   const tokens = operator ? foldHtml("Tokens and dollars", html`${lines?.list}${cost.attempts}${cost.meter}${props([["Credential", mainCredentialText(r)], ...(lines?.pairs ?? []), ...saidAs(cost.pairs, r.dollars === undefined ? { Reserved: NOT_RECORDED } : {})])}${lines?.priced}`, { sub: r.tokens ? `${count(r.tokens.total)} tokens, ${costText(cost.cost)}` : "not metered" }) : null;
@@ -1226,7 +1271,7 @@ export function runEndedProps(view) {
   const relatedSub = goesOn(r, view) ? "it goes on as another run" : !operator ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : r.parentJobId === undefined ? "its parent is not recorded" : "no parent, no child found";
   const hood = foldHtml("Under the hood", html`${props([
     ["Machine", cell(r.host)], ["Its host needs", neededText(r)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
-    ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
+    ["Its login", runLoginsHtml(r, view)], ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)], ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
     ...(operator ? saidAs(sessionPairs(r), { ...(r.session ? {} : { Session: orNotRecorded(r.session, "it had none") }), ...(r.plan ? {} : { Plan: orNotRecorded(r.plan, "none") }) }) : []), ["Council", councilLink(r)], ["MCP", triggerServersRow(view, r)],
     ...(operator ? [] : [...saidAs(skipRows(r, view), { Steering: steeringText(r, view) }), ["Egress proxy", egressProxyText(r)], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")]]),

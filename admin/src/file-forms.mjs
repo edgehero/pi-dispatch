@@ -119,6 +119,9 @@ function mergeGrantWidens(was, is) {
 }
 
 const WIDENS = Object.freeze({
+  // Issues #1605 and #1606: whose plan pays. Only an entry put back whole brings one here: each has a preview of its own.
+  logins: (b, a) => `Who pays: its jobs run on ${a === undefined ? "their project's login, or their machine's default" : Object.entries(a).map(([provider, id]) => `${id} for ${provider}`).join(", ")}.`,
+  planCredit: (b, a) => (a === true ? "Billing: when its login's plan is full, its jobs may use the credit that plan includes." : null),
   image: (b, a) => `The job image: what its jobs run, with their credentials inside, is ${a === undefined ? "each host's own job image" : a}${b === undefined ? ", where it was each host's own" : `, where it was ${b}`}.`,
   command: (b, a) => (a !== undefined ? `What runs: the command ${short(String(a))}, inside its job's container.` : null),
   folder: (b, a) => (a !== undefined ? `The folder its jobs mount: ${a}.` : null),
@@ -137,7 +140,7 @@ const WIDENS = Object.freeze({
     ];
     return lines.length === 0 ? null : lines.join(" ");
   },
-  pauseHours: (b, a) => (grew(b ?? 0, a) ? `Credentials: a job that asks keeps its container, with its forge token and its keys in it, up to ${a} ${a === 1 ? "hour" : "hours"}, where ${b === undefined ? "it was gone at once" : `it was up to ${b}`}. Nothing runs in it meanwhile.` : null),
+  pauseHours: (b, a) => (grew(b ?? 0, a) ? `Credentials: a job that asks keeps its container, with the keys and secrets it was given in it, up to ${a} ${a === 1 ? "hour" : "hours"}, where ${b === undefined ? "it was gone at once" : `it was up to ${b}`}. A GitHub App's token and a model relay's end as it pauses. Nothing runs in it meanwhile.` : null),
   // Issue #1321: a label no longer required lets its jobs, credentials and all, run on a machine without it. A job in line
   // keeps the labels it was queued with.
   requires: (b, a) => (added(a, b).length ? `Where it runs: new jobs may run on a machine without ${listed(added(a, b))}.` : null),
@@ -161,6 +164,8 @@ const WIDENS = Object.freeze({
   // Issue #1317: what a person adopted reaches its jobs, and its jobs may say something back, which reaches nobody but you.
   knowledge: (b, a) => (a === true && b !== true ? "Reads: its jobs get what the project knows, the answers a person adopted, in a file. No run of a pull request from another repository does." : null),
   proposeNotes: (b, a) => (a === true && b !== true ? "Notes: its jobs may each propose up to 3 notes for the project. Only a person adopts one. They need a job image that has the tool; an older image refuses its jobs until it is rebuilt." : null),
+  // Issue #1626: a schedule without its condition, or with another, runs on days it was left out.
+  onlyWhenOff: (b, a) => (plain(b) && !same(a, b) ? `Spend: it no longer ends free on a day the health target ${b.target} is met${plain(a) ? `, and does on a day ${a.target} is` : ", so it runs at every hour of its schedule"}.` : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
   review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),
 });
@@ -427,10 +432,28 @@ function workflowBoundOf(id, entry, doc) {
   if (!plain(entry) || entry.mode !== "workflow") return null;
   try {
     const rules = new Set((Array.isArray(doc.triggers) ? doc.triggers : []).filter((t) => t?.on?.type === "watch" && typeof t.on.id === "string").map((t) => t.on.id));
-    return workflowConfigDigest(validateDispatchers({ [id]: entry }, "triggers.json", { watchRules: rules })[id]);
+    // What it may start and propose is no part of what a workflow is bound to (issue #1268), and is judged against the whole file elsewhere.
+    const { starts: _starts, proposes: _proposes, ...workflow } = plain(entry.workflow) ? entry.workflow : {};
+    return workflowConfigDigest(validateDispatchers({ [id]: { ...entry, workflow } }, "triggers.json", { watchRules: rules })[id]);
   } catch {
     return `unread:${fileFormValueDigest(entry)}`;
   }
+}
+
+/** What a learning automation may start (issue #1268), by the names its list has: `{ looks, codes }`. */
+function startsOf(d) {
+  const list = d?.mode === "workflow" && Array.isArray(d.workflow?.starts) ? d.workflow.starts : [];
+  const named = (key) => list.map((s) => s?.[key]).filter((x) => typeof x === "string");
+  return { looks: named("watchRule"), codes: named("automation") };
+}
+/** A dispatcher's lines on what it may start and propose, one for each kind; none where it may do neither. */
+function startsSaid(d) {
+  const { looks, codes } = startsOf(d);
+  return [
+    ...(looks.length > 0 ? [`A step may start the read-only investigation of ${listed(looks)} on its event, inside the run's own dollar limit`] : []),
+    ...(codes.length > 0 ? [`A step may ask for ${listed(codes)}, which changes code, on the issue its watch rule keeps: in shadow until 9 of its last 10 were right and a person lets it start`] : []),
+    ...(d?.mode === "workflow" && d.workflow?.proposes === true ? ["A step may propose a schedule, which a person adopts or not"] : []),
+  ];
 }
 
 /** A dispatcher's line in words: its mode, what it reads and what it may spend. */
@@ -454,6 +477,10 @@ function dispatcherWidenings(id, current, next) {
     return [next.mode === "workflow" ? `Starts: ${id} starts paid steps on the events its watch rules admit, up to $${w.step?.maxCostUsd ?? "?"} a step and $${w.limits?.maxUsdPerWorkflow ?? "?"} a run, ${w.limits?.maxActive ?? 4} at once.` : `Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`];
   }
   const lines = [];
+  // Issue #1268: each name its list gains. One that changes code still starts nothing by this.
+  const [had, has] = [startsOf(current), startsOf(next)];
+  for (const name of has.looks.filter((x) => !had.looks.includes(x))) lines.push(`Starts: a step of ${id} may start the investigation of ${name}, which reads and is paid.`);
+  for (const name of has.codes.filter((x) => !had.codes.includes(x))) lines.push(`Asks for: a step of ${id} may ask for ${name}, which changes code. It starts in shadow.`);
   // Issue #1359 row 6: out of steps, it asks a paid decision of every event again, as a new one in shadow does.
   if (current.mode === "workflow" && next.mode !== "workflow") lines.push(`Spend: ${id} makes a paid decision of each event its watch rules admit, up to $${next.decide?.maxCostUsd ?? "?"} each and $${next.limits?.maxUsdPerDay ?? "?"} a day.`);
   if ((current.mode ?? "shadow") !== "workflow" && next.mode === "workflow") lines.push(`Starts: ${id} follows events in paid steps instead of writing down, in shadow, what it would do.`);
@@ -963,7 +990,7 @@ const PLANNERS = {
       lines: [
         ...(next === undefined
           ? [`Learning automation ${id} is removed: its journal and its workflows are kept until they expire, and no new event reaches it`]
-          : [`Learning automation ${id}: ${dispatcherSaid(next)}`, ...(next.mode === "workflow" ? ["Each step is a fresh read-only job of at most 30 minutes; between steps nothing runs"] : ["It writes down what it would have done, and starts no job"])]),
+          : [`Learning automation ${id}: ${dispatcherSaid(next)}`, ...(next.mode === "workflow" ? ["Each step is a fresh read-only job of at most 30 minutes; between steps nothing runs"] : ["It writes down what it would have done, and starts no job"]), ...startsSaid(next)]),
         ...(stopsWorkflows ? [WORKFLOWS_STOP_LINE] : []),
       ],
       stopsWorkflows,

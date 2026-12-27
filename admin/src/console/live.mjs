@@ -133,7 +133,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * worker looks for an ask every 2 s, so 3 s. A project's council (issue #1240) is a snapshot, its record and, for an
  * operator, its private half; its worker counts the votes that are in every 2 s, so 2 s. The Projects list and a project's
  * Overview (issue #1363) read a snapshot, every roadmap or one, and the kept counts of what was paid, delivered and measured, none of
- * which moves faster than a worker's turn of 30 s, so 5 s. The Retire page (issue #1361) counts what
+ * which moves faster than a worker's turn of 30 s, so 5 s; one that draws a custom view is read at every check (`eachCheck`). The Retire page (issue #1361) counts what
  * is bound to a machine, over its queues, and its reader keeps that 5 s; Add a machine waits for a row a worker writes every 15 s, and
  * Upgrade for a driver that looks every 5 s, so 2 s. Between loads the last data is
  * rendered again (cheap), so a new view of the
@@ -240,6 +240,8 @@ export function makeLiveHub({
    * Never a load the page's deadline cut (issue #988): what it could not read in time is not the page's data.
    */
   const loaded = new Map();
+  /** The loads whose page drew a custom view (`eachCheck`): kept apart, since a page without a pace of its own keeps no load. */
+  const quickLoads = new Set();
   /**
    * dataKey -> the hub clock at which the key's page TURNED partly unread (issue #988): its load answered, with a part
    * of the page unread, after a load that was whole, a load Valkey did not answer, or none. A page that has been so
@@ -473,6 +475,7 @@ export function makeLiveHub({
     const shown = new Set(["tokens", ...[...subs].flatMap((sub) => (isPage(sub) ? [`data\n${dataKeyOfSub(sub)}`, `view\n${viewKeyOf(sub)}`] : [`transcript\n${sub.jobId}`]))]);
     for (const sub of subs) if (isPage(sub) && sub.jobId && !sub.transcriptDone) shown.add(`transcript\n${sub.jobId}`);
     for (const key of [...failing]) if (!shown.has(key)) failing.delete(key);
+    for (const dk of quickLoads) if (!shown.has(`data\n${dk}`)) quickLoads.delete(dk);
     for (const dk of [...loaded.keys()]) if (!shown.has(`data\n${dk}`)) loaded.delete(dk);
     for (const dk of [...partSince.keys()]) if (!shown.has(`data\n${dk}`)) partSince.delete(dk);
     // The keep-alive, so a proxy or the browser does not take a quiet stream for a dead one.
@@ -509,9 +512,12 @@ export function makeLiveHub({
       if (refresh) loaded.delete(dk);
       const held = minMs > 0 ? loaded.get(dk) : undefined;
       const viewersOnly = !group.some((sub) => sub.session.role === "operator");
-      const kept = Boolean(held && t - held.at < minMs && (viewersOnly || !held.viewersOnly));
+      // A page that draws a custom view (issue #1329, `eachCheck`) is read at every check, and its load (`quick`) keeps the
+      // tasks' lanes a second and not fifteen: a change of a task is in its numbers within 2 s.
+      const quick = quickLoads.has(dk);
+      const kept = Boolean(held && !quick && t - held.at < minMs && (viewersOnly || !held.viewersOnly));
       // Called inside an async function: a load that throws as it is called is a load that rejected, its key's alone.
-      const load = kept ? null : (async () => loadPageData(page, query, group.every((sub) => sub.session.role === "agent") ? { role: "agent", readOnly, live: true } : viewersOnly ? { role: "viewer", readOnly, live: true } : { readOnly, live: true }))();
+      const load = kept ? null : (async () => loadPageData(page, query, group.every((sub) => sub.session.role === "agent") ? { role: "agent", readOnly, live: true } : { ...(viewersOnly ? { role: "viewer" } : {}), readOnly, live: true, ...(quick ? { quick: true } : {}) }))();
       // A rejection is its key's to take in its turn below. While an earlier key is drawn it must not be one that
       // nobody handles, which would end the process.
       load?.catch(() => {});
@@ -524,6 +530,8 @@ export function makeLiveHub({
         if (load === null) data = held.data;
         else {
           data = await load;
+          if (data?.eachCheck === true) quickLoads.add(dk);
+          else if (data?.readFailed !== true) quickLoads.delete(dk);
           // Which loads are kept for the page's `pageMinMs` (issue #988), by what the load says (`dataUnread`):
           //   - whole: kept, as always.
           //   - one Valkey did not answer (the page's deadline cut it, or its own read failed): never kept. It is this

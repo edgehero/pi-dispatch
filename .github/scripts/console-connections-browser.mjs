@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { readAgain } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs, measureSource, widthVerdict, EDGE_SLACK } from "./console-width-check.mjs";
 import { windowWas } from "../../admin/src/console/shell-geometry.mjs";
 import { startConnectionsBrowserFixture, CONNECTIONS_BROWSER_TOKENS, CONNECTIONS_SLICES } from "../../admin/test/helpers/connections-browser.mjs";
@@ -113,8 +114,8 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       await tab.send("Page.navigate", { url: fixture.origin + path }); await loaded;
       const headers = Object.fromEntries(Object.entries((await response).params.response.headers).map(([key, value]) => [key.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
-      await until("document.readyState==='complete'"); await evaluate("document.fonts.ready.then(()=>true)");
-      if (!scriptsDisabled) await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+      await until("document.readyState==='complete'"); await readAgain(evaluate, "document.fonts.ready.then(()=>true)");
+      if (!scriptsDisabled) await readAgain(evaluate, "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
     };
     const press = async (key, code, windowsVirtualKeyCode) => {
       await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}) });
@@ -210,7 +211,8 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     }
     stage = "native disclosure keyboard";
     await navigate(page);
-    const summary = slice === "hooks" ? '#p-wse-notify details>summary' : '#p-forges details>summary';
+    // The card's own "?" is a disclosure too, and the first one: the list of runs is meant.
+    const summary = slice === "hooks" ? '#p-wse-notify details:has(a[href^="/run?id="])>summary' : '#p-forges details>summary';
     await evaluate(`document.querySelector(${JSON.stringify(summary)}).focus()`);
     await press("Enter", "Enter", 13);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary)}).parentElement.open`), true);
@@ -231,7 +233,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     }
     if (slice === "hooks") {
       stage = "keyboard run navigation";
-      await evaluate("document.querySelector('#p-wse-notify details').open=true;document.querySelector('#p-wse-notify a[href=\"/run?id=gh-timeout-775\"]').focus()"); await press("Enter", "Enter", 13);
+      await evaluate("document.querySelector('#p-wse-notify a[href=\"/run?id=gh-timeout-775\"]').closest('details').open=true;document.querySelector('#p-wse-notify a[href=\"/run?id=gh-timeout-775\"]').focus()"); await press("Enter", "Enter", 13);
       await until("location.pathname==='/run'&&location.search==='?id=gh-timeout-775'"); await navigate(page);
     }
     stage = "theme keyboard interaction";

@@ -36,8 +36,9 @@ import cronParser from "cron-parser";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { roleEntriesFor } from "@edgehero/pi-dispatch/model-roles";
+import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
-import { STARTER_HALF_FILE_RE, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, readAppliedStarterFiles, readStarterFolder, resolveStarter, starterFileDigestOf, starterFilesDigestOf, starterFilesOf, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
+import { STARTER_HALF_FILE_RE, STARTER_HEALTH_KEY, STARTER_LEDGER_FILE, STARTER_LEDGER_VERSION, STARTER_NAME_RE, readAppliedStarterFiles, readStarterFolder, resolveStarter, starterFileDigestOf, starterFilesDigestOf, starterFilesOf, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { writeInputs, writeScopedLimits } from "./read-model.mjs";
@@ -70,6 +71,22 @@ const dollars = (s) => `$${Number(s).toFixed(2)}`;
 const PATH_RE = /^(starter\.json|README\.md|(skills|desk)\/[a-z][a-z0-9-]{0,63}\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,63})$/;
 const PART_RE = /^[a-z][a-z0-9-]{0,31}$/;
 
+/** Whether a trigger asks for a watch source by name: the rule on it, or a schedule that only runs while its target is off (issue #1626). */
+export const namesSource = (entry, name) => entry?.on?.source === name || entry?.run?.onlyWhenOff?.source === name;
+/** An entry without its health target, for where the target will not be there: it then runs at every hour of its schedule. */
+const everyDayOf = (entry) => {
+  if (!plain(entry?.run?.onlyWhenOff)) return entry;
+  const { onlyWhenOff: _off, ...run } = entry.run;
+  return { ...entry, run };
+};
+/** What a health source measures, in a sentence: its targets by id, where, and how often. */
+export function healthSays(source) {
+  const { targets, intervalMinutes } = source.health;
+  const ids = targets.map((t) => t.id);
+  const where = [...new Set(targets.map((t) => t.repo).filter((r) => typeof r === "string").map((r) => r.slice(r.indexOf(":") + 1)))];
+  return `Measures ${ids.length <= 1 ? ids.join("") : `${ids.slice(0, -1).join(", ")} and ${ids.at(-1)}`}${where.length > 0 ? ` of ${where.join(" and ")}` : ""} every ${intervalMinutes} minutes, without a model`;
+}
+
 /** A role entry's model: `"provider/model"`, `{ model }`, or the first of `{ candidates }` (the apply's `roleModelOf`). */
 function roleModelOf(entry) {
   if (typeof entry === "string") return entry;
@@ -100,13 +117,16 @@ export function limitRowAsWritten(row, digest) {
 export function writtenOf(ledger) {
   const entries = plain(ledger?.entries) ? new Map((Array.isArray(ledger.entries.triggers) ? ledger.entries.triggers : []).filter((e) => typeof e?.part === "string" && plain(e.entry)).map((e) => [e.part, e.entry])) : null;
   const desks = plain(ledger?.entries) ? new Map(Object.entries(plain(ledger.entries.residents) ? ledger.entries.residents : {}).filter(([, e]) => plain(e?.entry)).map(([name, e]) => [name, e.entry])) : null;
+  // What it measures (issue #1626): a source holds no tag of its starter, so it is the starter's by its ledger alone. A ledger
+  // from before has none.
+  const sources = new Map(Object.entries(plain(ledger?.entries?.sources) ? ledger.entries.sources : {}).filter(([, e]) => plain(e?.entry)).map(([name, e]) => [name, e.entry]));
   if (Array.isArray(ledger?.files)) {
     const files = ledger.files.filter((f) => typeof f?.path === "string" && typeof f?.sha256 === "string");
-    return { files: new Map(files.map((f) => [f.path, f.sha256])), filesDigest: typeof ledger.filesDigest === "string" ? ledger.filesDigest : starterFilesDigestOf(files), entries, desks };
+    return { files: new Map(files.map((f) => [f.path, f.sha256])), filesDigest: typeof ledger.filesDigest === "string" ? ledger.filesDigest : starterFilesDigestOf(files), entries, desks, sources };
   }
   const frozen = ledger?.source === "builtin" && Number(ledger?.version) < 2 && Object.hasOwn(STARTER_V1_FILES, ledger?.name ?? "") ? STARTER_V1_FILES[ledger.name] : null;
-  if (frozen) return { files: new Map(frozen.files.map((f) => [f.path, f.sha256])), filesDigest: frozen.filesDigest, entries, desks };
-  return { files: null, filesDigest: null, entries, desks };
+  if (frozen) return { files: new Map(frozen.files.map((f) => [f.path, f.sha256])), filesDigest: frozen.filesDigest, entries, desks, sources };
+  return { files: null, filesDigest: null, entries, desks, sources };
 }
 
 /**
@@ -121,7 +141,7 @@ export function entriesOfStarter({ name, ledger, raw, docs = [] }) {
   const byDigest = new Map([...(written.entries ?? new Map())].map(([key, entry]) => [digestOf(entry), key]));
   const candidates = [
     ...[...(written.entries ?? new Map())].map(([key, entry]) => ({ key, type: entry?.on?.type, flow: entry?.run?.flow })),
-    ...docs.filter(Boolean).flatMap((doc) => doc.parts.map((p) => ({ key: p.key, type: p.trigger.on.type, flow: p.trigger.run.flow }))),
+    ...docs.filter(Boolean).flatMap((doc) => [...doc.parts.map((p) => ({ key: p.key, type: p.trigger.on.type, flow: p.trigger.run.flow })), ...(doc.health ? [{ key: STARTER_HEALTH_KEY, type: "watch", flow: undefined }] : [])]),
   ];
   const parts = new Map();
   const other = [];
@@ -146,7 +166,12 @@ export function entriesOfStarter({ name, ledger, raw, docs = [] }) {
     const asWritten = written.desks !== null ? written.desks.has(rname) && digestOf(written.desks.get(rname)) === d : ledger?.residents?.[rname] === d;
     desks.set(rname, { entry, asWritten });
   }
-  return { parts, other, desks };
+  const sources = new Map();
+  for (const [sname, entry] of written.sources) {
+    const now = plain(raw?.watchSources) && Object.hasOwn(raw.watchSources, sname) ? raw.watchSources[sname] : null;
+    if (now !== null) sources.set(sname, { entry: now, asWritten: digestOf(now) === digestOf(entry) });
+  }
+  return { parts, other, desks, sources };
 }
 
 /** A starter's document from its files, or null where they do not hold one that validates. */
@@ -190,8 +215,8 @@ export function appliedStateOf({ name, ledger, copy, builtin = null, raw = null,
       const paths = new Set([...written.files.keys(), ...target.keys()]);
       const files = [...paths].filter((p) => written.files.get(p) !== target.get(p)).length;
       const oldDoc = docOf(copy?.files?.some((f) => f.path === "starter.json" && starterFileDigestOf(f.text) === written.files.get("starter.json")) ? copy.files : null);
-      const keys = new Set([...(oldDoc?.parts ?? []).map((p) => p.key), ...(builtin.doc?.parts ?? []).map((p) => p.key), ...Object.keys(oldDoc?.residents ?? {}), ...Object.keys(builtin.doc?.residents ?? {})]);
-      const def = (doc, key) => JSON.stringify(canonical(doc?.parts?.find((p) => p.key === key) ?? doc?.residents?.[key] ?? null));
+      const keys = new Set([...(oldDoc?.parts ?? []).map((p) => p.key), ...(builtin.doc?.parts ?? []).map((p) => p.key), ...Object.keys(oldDoc?.residents ?? {}), ...Object.keys(builtin.doc?.residents ?? {}), ...(oldDoc?.health || builtin.doc?.health ? [STARTER_HEALTH_KEY] : [])]);
+      const def = (doc, key) => JSON.stringify(canonical(doc?.parts?.find((p) => p.key === key) ?? doc?.residents?.[key] ?? (key === STARTER_HEALTH_KEY ? doc?.health : null) ?? null));
       const parts = oldDoc === null ? null : [...keys].filter((k) => def(oldDoc, k) !== def(builtin.doc, k)).length;
       newer = { release: release ?? null, files, parts };
       states.push("newer");
@@ -207,6 +232,7 @@ export function appliedStateOf({ name, ledger, copy, builtin = null, raw = null,
     for (const [key, e] of mine.parts) if (!e.asWritten) edited.push(`the part ${key}`);
     for (const e of mine.other) if (!e.asWritten) edited.push(automationName(e.entry, e.index, () => `rule ${e.index + 1}`));
     for (const [rname, e] of mine.desks) if (!e.asWritten) edited.push(`the page ${rname} keeps`);
+    for (const [sname, e] of mine.sources) if (!e.asWritten) edited.push(`what ${sname} measures`);
   }
   if (edited.length > 0) states.push("edited");
   if (states.length === 0 || (states.length === 1 && states[0] === "differs")) states.push("current");
@@ -245,6 +271,9 @@ function wideningsOf({ label, steps, oldDoc, newDoc, limit }) {
     const before = Number(s.before?.run?.maxCostUsd);
     const after = Number(s.after?.run?.maxCostUsd);
     const cost = Number.isFinite(after) ? `, up to ${dollars(after)} a run` : "";
+    // Issue #1626: an issue it keeps by itself, and a schedule that no longer ends free on a day its target is met.
+    if (s.after?.run?.mode === "issue" && s.before === null) out.push(`It keeps an issue in ${s.after.run.issue.repo} for each health target that is off, and closes it once the target was met for ${s.after.run.issue.closeAfter}`);
+    if (s.act === "replace" && s.before?.run?.onlyWhenOff && !s.after?.run?.onlyWhenOff) out.push(`Spend: ${s.key} no longer ends free on a day the health target ${s.before.run.onlyWhenOff.target} is met, so it runs at every hour of its schedule${cost}`);
     // A schedule starts by itself, so a part that becomes one, or one that starts more often, may spend more (issue #1324).
     const cron = s.after?.on?.type === "cron";
     const wasCron = s.before?.on?.type === "cron";
@@ -283,7 +312,7 @@ function wideningsOf({ label, steps, oldDoc, newDoc, limit }) {
  * (`same`, `replace`, `add`, `remove`, `keep`) and why; `steps` a row per part and desk; `next` the triggers and residents as
  * they will be, and the record the ledger then holds.
  */
-export function planStarterChange({ kind, stopped = false, name, label, ledger, copy, raw, limitsRaw = [], target, answers, roleModels = {}, replace = [], include = [], newDesk, skillsDir, siblings = [], now }) {
+export function planStarterChange({ kind, stopped = false, name, label, ledger, copy, raw, limitsRaw = [], target, answers, roleModels = {}, replace = [], include = [], newDesk, skillsDir, siblings = [], repoInProject = true, now }) {
   if (!Array.isArray(copy?.files)) return refuse(`starters/${name}/ does not read as a starter's folder (${copy?.refused ?? "not read"}); copy it again, or Undo it, before changing it.`, 409);
   const written = writtenOf(ledger);
   const replaceAll = replace === true;
@@ -298,6 +327,7 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
   // ---- the entries the target writes, by part and by desk
   const wantParts = new Map();
   const wantDesks = new Map();
+  const wantSources = new Map();
   const leftOut = [];
   if (rollback) {
     // `.previous/` is a folder on the disk, so what its record says is taken only where it is what its own starter.json makes,
@@ -309,13 +339,19 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
     // record that lists an optional part nobody added is a record changed by hand (issue #1324).
     const r = resolveStarter(newDoc, { forge: answers.forge ?? null, repo: answers.repo ?? null, folder: answers.folder ?? null, skillsDir, project: answers.project ?? null, leaveOut: answers.leaveOut ?? [], include: answers.include ?? [], roleModels });
     r.triggers.forEach((t) => {
-      if (!roleModels[t.run.model.slice(5)] && t.run.model === "role:explorer" && roleModels.cheap) t.run.model = "role:cheap";
+      if (t.run.model !== undefined && !roleModels[t.run.model.slice(5)] && t.run.model === "role:explorer" && roleModels.cheap) t.run.model = "role:cheap";
     });
     const made = new Map(r.partKeys.map((key, i) => [key, r.triggers[i]]));
     const byHand = (what) => refuse(`Roll back is refused: what starters/${name}/.previous keeps of ${what} is not what its starter.json makes of it with the answers you gave, so it was changed by hand, or the roles were mapped to other models since. Nothing was written; Undo it, or upgrade it again.`, 409);
     for (const [key, entry] of prior.entries ?? []) {
-      if (!made.has(key) || digestOf(made.get(key)) !== digestOf(entry)) return byHand(key);
+      // A schedule whose target a person took away was written to run every day (issue #1626), which the record then says too.
+      if (!made.has(key) || ![digestOf(made.get(key)), digestOf(everyDayOf(made.get(key)))].includes(digestOf(entry))) return byHand(key);
       wantParts.set(key, entry);
+    }
+    for (const [sname, entry] of prior.sources) {
+      if (!Object.hasOwn(r.sources, sname)) continue;
+      if (digestOf(r.sources[sname]) !== digestOf(entry)) return byHand(`what ${sname} measures`);
+      wantSources.set(sname, entry);
     }
     // A page's own fields are its starter.json's; where it runs (its image, folder, worker and venue) is this host's, as the
     // ledger wrote it now, or as a new page's would be where the upgrade removed it.
@@ -332,11 +368,11 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
     }
   } else {
     const applied = [...mine.parts.keys()];
-    const r = resolveStarter(newDoc, { forge: answers.forge ?? null, repo: answers.repo ?? null, folder: answers.folder ?? null, skillsDir, project: answers.project ?? null, leaveOut: answers.leaveOut ?? [], include: [...new Set([...(answers.include ?? []), ...applied, ...include])], roleModels });
+    const r = resolveStarter(newDoc, { forge: answers.forge ?? null, repo: answers.repo ?? null, folder: answers.folder ?? null, skillsDir, project: answers.project ?? null, repoInProject, leaveOut: answers.leaveOut ?? [], include: [...new Set([...(answers.include ?? []), ...applied, ...include])], roleModels });
     const missing = new Set();
     r.triggers.forEach((t, i) => {
-      const role = t.run.model.slice(5);
-      if (!roleModels[role]) {
+      const role = t.run.model?.slice(5);
+      if (role !== undefined && !roleModels[role]) {
         if (role === "explorer" && roleModels.cheap) t.run.model = "role:cheap";
         else missing.add(role);
       }
@@ -350,6 +386,7 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
       if (made?.refusal) return made;
       wantDesks.set(rname, made);
     }
+    for (const [sname, entry] of Object.entries(r.sources)) wantSources.set(sname, entry);
     leftOut.push(...r.leftOut);
   }
   const oldKeys = new Set([...(oldDoc?.parts ?? []).map((p) => p.key), ...(written.entries ? written.entries.keys() : [])]);
@@ -360,9 +397,54 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
   const removedByPerson = (key, after) => (written.entries !== null ? written.entries.has(key) : v1Digests.has(digestOf(after)));
   const deskRemovedByPerson = (rname, after) => (written.desks !== null ? written.desks.has(rname) : ledger.residents?.[rname] === digestOf(after));
 
-  // ---- parts: replaced, kept with the new version beside, added, offered, removed, or left as the person left them
   const steps = [];
   const nextTriggers = (Array.isArray(raw.triggers) ? raw.triggers : []).map((t) => t);
+  // ---- what it measures (issue #1626), before the schedules that name it: only what the file will hold decides what they say.
+  // An automation that stays as it is (a person's own, or a part they changed) keeps the source it asks for, and its target.
+  const replaceable = new Set([...mine.parts.values()].filter((e) => e.asWritten).map((e) => e.index));
+  const stays = nextTriggers.filter((_, i) => !replaceable.has(i));
+  const asksFor = (sname, entry) => stays.some((t) => namesSource(t, sname) && (entry === null || (t.run?.onlyWhenOff !== undefined && !entry.health.targets.some((x) => x.id === t.run.onlyWhenOff.target))));
+  const nextSources = { ...(plain(raw.watchSources) ? raw.watchSources : {}) };
+  const stepOfSource = (sname, rest) => steps.push({ kind: "source", key: sname, ...rest });
+  for (const [sname, after] of wantSources) {
+    const cur = mine.sources.get(sname);
+    if (cur) {
+      if (digestOf(cur.entry) === digestOf(after)) stepOfSource(sname, { act: "same", before: cur.entry, after });
+      else if (!cur.asWritten) stepOfSource(sname, { act: "keep", why: "changed", before: cur.entry, after });
+      else if (asksFor(sname, after)) stepOfSource(sname, { act: "keep", why: "used", before: cur.entry, after: cur.entry });
+      else {
+        stepOfSource(sname, { act: "replace", before: cur.entry, after });
+        nextSources[sname] = after;
+      }
+    } else if (written.sources.has(sname)) stepOfSource(sname, { act: "keep", why: "removed", before: null, after });
+    else {
+      if (Object.hasOwn(nextSources, sname)) return refuse(`A watch source is named ${sname} already: rename it, then preview this again.`, 409);
+      stepOfSource(sname, { act: "add", before: null, after });
+      nextSources[sname] = after;
+    }
+  }
+  for (const [sname, cur] of mine.sources) {
+    if (wantSources.has(sname)) continue;
+    if (!cur.asWritten) stepOfSource(sname, { act: "keep", why: "changed-dropped", before: cur.entry, after: null, owned: written.sources.get(sname) });
+    else if (asksFor(sname, null)) stepOfSource(sname, { act: "keep", why: "used", before: cur.entry, after: cur.entry });
+    else {
+      stepOfSource(sname, { act: "remove", before: cur.entry, after: null });
+      delete nextSources[sname];
+    }
+  }
+  if (rollback && !stopped) {
+    for (const [sname, entry] of written.sources) if (!wantSources.has(sname) && !mine.sources.has(sname)) stepOfSource(sname, { act: "keep", why: "removed", memory: true, before: null, after: entry });
+  }
+  // A schedule whose target will not be there runs every day, as at an apply without the health part: never one that names nothing,
+  // which the file's loader would refuse whole.
+  for (const [key, entry] of wantParts) {
+    const cond = entry.run?.onlyWhenOff;
+    if (cond && !nextSources[cond.source]?.health?.targets?.some((t) => t.id === cond.target)) wantParts.set(key, everyDayOf(entry));
+  }
+  // The rule goes with its source: where a person took the source out, the rule would be refused, so it is left out as they left it.
+  for (const [key, entry] of wantParts) if (entry.on?.type === "watch" && !Object.hasOwn(nextSources, entry.on.source)) wantParts.delete(key);
+
+  // ---- parts: replaced, kept with the new version beside, added, offered, removed, or left as the person left them
   const removeIdx = new Set();
   const addTriggers = [];
   const replaceIdx = [];
@@ -399,6 +481,7 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
   for (const e of mine.other) steps.push({ kind: "trigger", key: null, act: "keep", why: "other", index: e.index, before: e.entry, after: null });
   if (!rollback) {
     for (const left of leftOut) {
+      if (left.key === STARTER_HEALTH_KEY && newDoc?.health && !oldDoc?.health) steps.push({ kind: "trigger", key: left.key, act: "left-out", why: left.why, before: null, after: null });
       if (wantParts.has(left.key) || mine.parts.has(left.key) || oldKeys.has(left.key) || !newDoc?.parts?.some((p) => p.key === left.key)) continue;
       const part = newDoc.parts.find((p) => p.key === left.key);
       steps.push({ kind: "trigger", key: left.key, act: part.optional === true && /optional/.test(left.why) ? "offer" : "left-out", why: left.why, before: null, after: null, part });
@@ -475,6 +558,8 @@ export function planStarterChange({ kind, stopped = false, name, label, ledger, 
   const keptRemoved = new Set(removeIdx);
   const next = { ...structuredClone(raw), triggers: [...nextTriggers.filter((_, i) => !keptRemoved.has(i)), ...addTriggers].map((t) => structuredClone(t)), residents: nextResidents };
   if (Object.keys(next.residents).length === 0) delete next.residents;
+  if (Object.keys(nextSources).length > 0) next.watchSources = structuredClone(nextSources);
+  else if (steps.some((s) => s.kind === "source" && s.act === "remove")) delete next.watchSources;
 
   const widenings = wideningsOf({ label, steps, oldDoc, newDoc, limit });
   const counts = {
@@ -512,6 +597,8 @@ export function previousRecordOf({ ledger, copy, mine, limitsRaw }) {
   for (const [part, entry] of written.entries ?? []) if (!mine.parts.has(part)) triggers.push({ part, entry });
   const residents = Object.fromEntries([...mine.desks].filter(([, e]) => e.asWritten).map(([rname, e]) => [rname, { desk: deskOf(rname), entry: written.desks?.get(rname) ?? e.entry }]));
   for (const [rname, entry] of written.desks ?? []) if (!mine.desks.has(rname)) residents[rname] = { desk: deskOf(rname), entry };
+  // What it measures, always as written: a source holds no tag, so one the record left out would read as a person's own.
+  const sources = Object.fromEntries([...written.sources].map(([sname, entry]) => [sname, { entry }]));
   // Its files as they were written, where they are known: never the copy on the disk, which holds what a person edited, and a
   // roll back would then call it written (issue #1324). An outside starter's version 1 ledger keeps none: still not known.
   const { files: _f, filesDigest: _d, next: _n, ...rest } = ledger;
@@ -521,7 +608,7 @@ export function previousRecordOf({ ledger, copy, mine, limitsRaw }) {
     state: "applied",
     version: STARTER_LEDGER_VERSION,
     ...(written.files ? { files: [...written.files].map(([path, sha256]) => ({ path, sha256 })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)), filesDigest: written.filesDigest } : {}),
-    entries: { triggers, residents },
+    entries: { triggers, residents, ...(Object.keys(sources).length > 0 ? { sources } : {}) },
     ...(ledger.limit ? { limit: { ...ledger.limit, ...(row ? { row } : {}) } } : {}),
   };
 }
@@ -579,6 +666,16 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
     const siblings = projectId === null ? [] : listApplied().filter((a) => a.name !== name && a.ledger?.projectId === projectId).map((a) => a.name);
     return { ledger, raw, triggersText: snap.text, limitsRaw, copy, ledgerText, roleModels, siblings, copyDigest: sha(`${Array.isArray(copy.files) ? starterFilesDigestOf(copy.files) : "unread"}\n${sha(ledgerText)}`) };
   }
+
+  /** Whether the project a starter runs in holds its repository now: what it measures is measured for a member alone (issue #1626). */
+  const isMember = ({ project, forge, repo }) => {
+    if (!project || !forge || !paths.projectsFile) return true;
+    try {
+      return parseProjects(fs.readFileSync(paths.projectsFile, "utf8"), paths.projectsFile).find((p) => p.id === project)?.members.includes(`${forge}:${repo}`) === true;
+    } catch {
+      return false;
+    }
+  };
 
   const bodyOf = (ledger) => (plain(ledger.body) ? ledger.body : {});
   const itemOf = (ledger) => (Array.isArray(bodyOf(ledger).starters) ? bodyOf(ledger).starters.find((s) => s?.name === ledger.name) ?? {} : {});
@@ -684,7 +781,7 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
       kind, stopped: kind === "rollback" && stopped, name: body.name, label, ledger, copy: state.copy, raw: state.raw, limitsRaw: state.limitsRaw, target, answers, roleModels: state.roleModels,
       replace: body.replace ?? [], include: body.include === true ? (doc?.parts ?? []).filter((p) => p.optional === true).map((p) => p.key) : (body.include ?? []),
       newDesk: (rname, entry) => (deskBase === null ? refuse("This console could not read its host for a new page's image.", 409) : deskBase.refusal ? { refusal: `${deskBase.refusal} ${kind === "rollback" ? "Roll back puts back" : "The new version adds"} the page ${rname} keeps.`, status: 409 } : { ...entry, image: deskBase.image, folder: defaultFolderOf(paths.triggersPath, rname), worker: deskBase.worker, venue: "local", ...defaultEgressOf(entry.models) }),
-      skillsDir: join(dirOf(body.name), "skills"), siblings: state.siblings, now: now(),
+      skillsDir: join(dirOf(body.name), "skills"), siblings: state.siblings, repoInProject: isMember(answers), now: now(),
     });
     if (plan.refusal) return plan;
     let nextText;
@@ -740,6 +837,7 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
         files: { write: plan.files.filter((f) => f.act === "replace" || f.act === "add").map((f) => ({ path: f.path, text: f.after })), remove: plan.files.filter((f) => f.act === "remove").map((f) => f.path) },
         triggers: { replace: plan.replaceIdx, remove: plan.removeIdx.map((index) => ({ index, before: digestOf(state.raw.triggers[index]) })), add: plan.addTriggers },
         residents: Object.fromEntries(plan.steps.filter((s) => s.kind === "desk" && ["replace", "add", "remove"].includes(s.act)).map((s) => [s.key, { act: s.act, before: s.before ? digestOf(s.before) : null, after: s.after }])),
+        sources: Object.fromEntries(plan.steps.filter((s) => s.kind === "source" && ["replace", "add", "remove"].includes(s.act)).map((s) => [s.key, { act: s.act, after: s.after }])),
         limit: plan.limit?.act === "replace" ? { scope: plan.limit.after.scope, before: digestOf(plan.limit.before), row: plan.limit.after } : null,
         keepsStep,
         ...(kind === "rollback" ? { from: target.from } : {}),
@@ -756,10 +854,12 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
       triggers: plan.steps.filter((s) => s.kind === "trigger" && s.after && s.act !== "offer" && s.act !== "left-out").map((s) => ({ part: s.key, entry: s.after })),
       residents: Object.fromEntries(plan.steps.filter((s) => s.kind === "desk" && s.after).map((s) => [s.key, { desk: s.key.startsWith(`${ledger.name}-`) ? s.key.slice(ledger.name.length + 1) : null, entry: s.after }])),
     };
+    const written = plan.steps.filter((s) => s.kind === "source" && (s.after ?? s.owned));
+    if (written.length > 0) entries.sources = Object.fromEntries(written.map((s) => [s.key, { entry: s.after ?? s.owned }]));
     const base = kind === "rollback" ? previousRecord : ledger;
     const includeNow = [...new Set([...(answers.include ?? []), ...plan.steps.filter((s) => s.kind === "trigger" && s.act === "add" && s.optional).map((s) => s.key)])];
     const ownBody = kind === "rollback" ? base.body : plain(ledger.body) && Array.isArray(ledger.body.starters) ? { ...ledger.body, ...(target.source !== "builtin" ? { source: body.source } : {}), starters: ledger.body.starters.map((s) => (s?.name === ledger.name ? { ...s, ...(includeNow.length > 0 ? { include: includeNow } : {}) } : s)) } : ledger.body;
-    const { release: _r, commit: _c, files: _f, filesDigest: _d, next: _n, limit: baseLimit, ...rest } = base;
+    const { release: _r, commit: _c, files: _f, filesDigest: _d, next: _n, limit: baseLimit, sources: _s, ...rest } = base;
     // The day cap is the ledger's own scope's, whatever a record names (issue #1324: a record edited to name another project's
     // cap would have its Undo remove that one).
     const limit = ledger.limit ? (kind === "rollback" && baseLimit?.scope === ledger.limit.scope ? baseLimit : ledger.limit) : null;
@@ -771,6 +871,7 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
       body: ownBody,
       triggers: entries.triggers.map((e) => digestOf(e.entry)),
       residents: Object.fromEntries(Object.entries(entries.residents).map(([n, e]) => [n, digestOf(e.entry)])),
+      ...(entries.sources ? { sources: Object.fromEntries(Object.entries(entries.sources).map(([n, e]) => [n, digestOf(e.entry)])) } : {}),
       ...(target.source === "builtin" && typeof target.release === "string" ? { release: target.release } : {}),
       ...(typeof target.commit === "string" ? { commit: target.commit } : {}),
       // A roll back records what was written before the upgrade, never the copy kept then, which holds what a person edited; where
@@ -959,6 +1060,13 @@ export function createStarterChanges({ paths, fs, now, startersDir, readLedger, 
           }
           if (Object.keys(residents).length > 0) next_.residents = residents;
           else delete next_.residents;
+          const sources = plain(doc.watchSources) ? { ...doc.watchSources } : {};
+          for (const [sname, s] of Object.entries(p.sources)) {
+            if (s.act === "remove") delete sources[sname];
+            else sources[sname] = structuredClone(s.after);
+          }
+          if (Object.keys(sources).length > 0) next_.watchSources = sources;
+          else if (Object.keys(p.sources).length > 0) delete next_.watchSources;
           return next_;
         },
         expect: (Array.isArray(entry.expect) ? entry.expect : []).filter((e) => e.path === paths.triggersPath),
@@ -1051,7 +1159,7 @@ function viewOfPreview(out) {
  */
 export function viewerPlanOf(view) {
   if (view === null || view.refusal || view.unchanged) return view;
-  const cost = (e) => (plain(e) ? { ...(plain(e.on) ? { on: { type: e.on.type, ...(typeof e.on.pattern === "string" ? { pattern: e.on.pattern } : {}) } } : {}), ...(plain(e.run) ? { run: { maxCostUsd: e.run.maxCostUsd ?? null } } : {}), ...(e.dayHoldUsd !== undefined ? { dayHoldUsd: e.dayHoldUsd } : {}) } : null);
+  const cost = (e) => (plain(e) ? { ...(plain(e.on) ? { on: { type: e.on.type, ...(typeof e.on.pattern === "string" ? { pattern: e.on.pattern } : {}) } } : {}), ...(plain(e.run) ? { run: { maxCostUsd: e.run.maxCostUsd ?? null, ...(e.run.mode === "issue" ? { mode: "issue" } : {}) } } : {}), ...(e.dayHoldUsd !== undefined ? { dayHoldUsd: e.dayHoldUsd } : {}) } : null);
   return {
     ...view,
     summary: [],

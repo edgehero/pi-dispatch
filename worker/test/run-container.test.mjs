@@ -27,6 +27,9 @@ const HOST = { ANTHROPIC_API_KEY: "sk-real" };
 const JOB = { kind: "local", provider: "anthropic", model: "m", maxTurns: 5 };
 const PREPARED = { workspace: "/host/folder", jobDir: "/host/jobs/j1" };
 
+// What the record says of a job on the host's own Anthropic key and nothing else (issue #1311).
+const HANDED = { model: [{ provider: "anthropic", held: "key" }], secrets: [], forwarded: [] };
+
 test("private question capture inherits provider and forwarded-value redaction even without live streaming", { skip }, async () => {
 	const prepared = { ...PREPARED };
 	const providerSecret = "opaque-provider-credential";
@@ -249,20 +252,20 @@ test("launches docker with the isolation argv and returns the container's exit c
 test("exit 1 (infra) is returned, not thrown -- it is retryable, not a spawn error", { skip }, async () => {
 	const runContainer = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawn({}, 1) });
 	const result = await runContainer({ job: JOB, prepared: PREPARED, name: "j1", signal: new AbortController().signal });
-	assert.deepEqual(result, { code: 1, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" } });
+	assert.deepEqual(result, { code: 1, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" }, credentials: HANDED });
 });
 
 test("close 137 while the worker aborted => {code:137, aborted:true} (our docker stop is POLICY)", { skip }, async () => {
 	const ac = new AbortController();
 	const runContainer = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawnAbortedThenClose(ac, 137) });
 	const result = await runContainer({ job: JOB, prepared: PREPARED, name: "j1", signal: ac.signal });
-	assert.deepEqual(result, { code: 137, aborted: true, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" } });
+	assert.deepEqual(result, { code: 137, aborted: true, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" }, credentials: HANDED });
 });
 
 test("close 137 with a signal that never aborted => {code:137, aborted:false} (kernel OOM stays infra)", { skip }, async () => {
 	const runContainer = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawn({}, 137) });
 	const result = await runContainer({ job: JOB, prepared: PREPARED, name: "j1", signal: new AbortController().signal });
-	assert.deepEqual(result, { code: 137, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" } });
+	assert.deepEqual(result, { code: 137, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" }, credentials: HANDED });
 });
 
 test("refuses before spawning if the provider is unconfigured (pre-spend guard)", { skip }, async () => {
@@ -609,7 +612,7 @@ test("hostile sink: a throwing write and a rejecting close neither hang nor cras
 		spawnFn: fakeSpawnWithData({}, { chunks: ["x"], exitCode: 0 }),
 	});
 	const result = await runContainer({ job: JOB, prepared: PREPARED, name: "j1", signal: new AbortController().signal });
-	assert.deepEqual(result, { code: 0, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" } }, "the swallowed sink faults leave code/aborted intact and turns/tokens/session/usage/context/exitReason null");
+	assert.deepEqual(result, { code: 0, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" }, credentials: HANDED }, "the swallowed sink faults leave code/aborted intact and turns/tokens/session/usage/context/exitReason null");
 });
 
 test("never-started: the sink is still closed (best-effort teardown) and the reject reason is unchanged", { skip }, async () => {
@@ -1457,7 +1460,7 @@ test("exitAuth: a sink that verified nothing (or predates the field) nulls every
 	for (const closed of [{ turns: 3, tokens: { total: 0 }, exitLineCode: 0, exitAuth: "unverified", ...refused }, { turns: 3, tokens: { total: 0 }, exitLineCode: 0, ...refused }]) {
 		const runContainer = mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, spawnFn: fakeSpawnStdin({}), mintExitKey: () => MINTED, openJobLog: () => ({ write() {}, close: async () => closed }) });
 		const result = await runContainer({ job: JOB, prepared: PREPARED, name: "j1", signal: new AbortController().signal, exitAuth: true });
-		assert.deepEqual(result, { code: 0, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, exitAuth: "unverified", mainCredentialSource: { source: "host-env" } }, JSON.stringify(closed));
+		assert.deepEqual(result, { code: 0, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, exitAuth: "unverified", mainCredentialSource: { source: "host-env" }, credentials: HANDED }, JSON.stringify(closed));
 	}
 });
 
@@ -1496,6 +1499,13 @@ test("issue #1106: the provider's message reaches the result off the signed line
 	const quota = await run({ code: 1, reason: "error", message: budget, providerFailure: { kind: "quota-exhausted" }, toolsStarted: false, replaySafe: true });
 	assert.equal(quota.providerMessage, budget);
 	assert.deepEqual(quota.providerFailure, { kind: "quota-exhausted" });
+	// Issue #1606: what was refused for certain, one closed word, on the two exits it belongs to and off a signed line only.
+	assert.equal((await run({ code: 1, reason: "error", providerRefusal: "balance-exhausted" })).providerRefusal, "balance-exhausted");
+	assert.equal((await run({ code: 2, reason: "provider-auth-refused", providerRefusal: "key-refused" })).providerRefusal, "key-refused");
+	for (const [fields, options] of [[{ code: 1, reason: "error", providerRefusal: "balance-exhausted" }, { exitAuth: false }], [{ code: 1, reason: "error", providerRefusal: "anything" }], [{ code: 2, reason: "cost-cap", providerRefusal: "key-refused" }], [{ code: 0, reason: "stop", providerRefusal: "key-refused" }]]) assert.equal("providerRefusal" in (await run(fields, options)), false, JSON.stringify(fields));
+	assert.equal((await run({ code: 1, reason: "error", refusedCalls: 3 })).refusedCalls, 3);
+	assert.equal((await run({ code: 2, reason: "provider-auth-refused", refusedCalls: 0 })).refusedCalls, 0);
+	for (const [fields, options] of [[{ code: 1, reason: "error", refusedCalls: 3 }, { exitAuth: false }], [{ code: 1, reason: "error", refusedCalls: "3" }], [{ code: 1, reason: "error", refusedCalls: -1 }], [{ code: 2, reason: "cost-cap", refusedCalls: 3 }], [{ code: 1, reason: "error" }]]) assert.equal("refusedCalls" in (await run(fields, options)), false, JSON.stringify(fields));
 	// No key issued: the tail is the job's own to write, so it says nothing. A completed run has nothing to say.
 	assert.equal("providerMessage" in (await run({ code: 1, reason: "error", message: budget }, { exitAuth: false })), false);
 	assert.equal("providerMessage" in (await run({ code: 0, reason: "stop" })), false);
@@ -1555,7 +1565,7 @@ test("exitAuth off (an image that does not declare it): stdin ignored, no -i, no
 	assert.equal(rec.args.some((a) => a.startsWith("PI_EXIT_AUTH=")), false);
 	assert.equal(minted, 0);
 	assert.deepEqual(opened, [{ exitKey: null }]);
-	assert.deepEqual(result, { code: 1, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" } });
+	assert.deepEqual(result, { code: 1, aborted: false, turns: null, tokens: null, session: null, usage: null, context: null, exitReason: null, exitLineCode: null, mainCredentialSource: { source: "host-env" }, credentials: HANDED });
 });
 
 test("exitAuth: the default key is 32 random bytes of hex, fresh per run", { skip }, async () => {

@@ -1,5 +1,8 @@
 import { HOST_FAULT_CAUSES } from "./host-lost.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
+import { FORGE_TOKEN_ENDS } from "./forge-token-end.mjs";
+import { recordedRelay } from "./model-relay-record.mjs";
+import { recordedCredentials } from "./job-credentials-record.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { validLocalEvent } from "./local-event-identity.mjs";
 import { CANARY_LOADS, recordedPackageCanary } from "./package-canary-record.mjs";
@@ -8,7 +11,7 @@ import { recordedKnowledge, recordedNotes } from "./knowledge-record.mjs";
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { readableActor } from "./decision-actor.mjs";
 import { ANSWER_ID_RE, ANSWER_RUN_RE } from "./answerer.mjs";
-import { MODEL_WHY, providerFailureOf } from "./model-failover-protocol.mjs";
+import { MODEL_WHY, providerFailureOf, providerRefusalOf } from "./model-failover-protocol.mjs";
 import { recordedModelSelection } from "./model-selection-record.mjs";
 import { FORK_THINKING_LEVELS, THINKING_SKIPPED_REASONS, forkArchiveFact, recordedFork } from "./fork-job.mjs";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -41,9 +44,12 @@ import { DETACH_STAYED_STATES, REATTACH_LOST_REASONS } from "./endpoint-grants.m
 import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
 import { FIX_DRAFT_KIND, isDraftJob, isFixDraft } from "./fix-draft-ref.mjs";
 import { TASK_DRAFT_KIND, isTaskDraft } from "./task-draft-ref.mjs";
+import { LOGIN_ID_RE } from "./login-choice.mjs";
+import { LOGIN_WHYS } from "./login-pins.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { recordedSkillSteps } from "./skill-steps.mjs";
 import { NEW_TASK_STARTED_BY, newTaskOfJob } from "./new-task-job.mjs";
+import { DISPATCHER_STARTED_BY, startOfRun } from "./dispatcher-start-job.mjs";
 
 export { EARLIER_MAX, recordedEarlier };
 
@@ -323,11 +329,14 @@ export const STEER_RUNNER_REASONS = Object.freeze(["steer-inbox-missing", "steer
  */
 export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
 /**
+ * `model-relay-refused` (issue #1311) is the stop of a run whose call the host's model relay would not pass on (outcome.mjs
+ * relayRefusal), named here because neither the provider's key nor a budget is its cause.
+ *
  * `provider-stop-refusal` (issue #950) is the runner's exit-2 stop of a run whose provider ended the reply with an explicit
  * refusal (image/runner/src/outcome.mjs providerStopRefused). It is named in the set itself, beside `provider-auth-refused`,
  * because the operator's fix is the request or the model, not a budget, and a retry would likely meet the same refusal.
  */
-export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...FIX_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
+export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-relay-refused", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...FIX_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
 
 /**
  * The runner's reasons that ride a COMPLETED exit (`code: 0`) and that the worker acts on, closed (issue #625). One so
@@ -438,6 +447,35 @@ export function modelRolesTelemetryOf(value) {
 	return { refusals };
 }
 /**
+ * The logins a run was started on (issue #1605), `[{ provider, id, why }]`: the ids and who chose each (`LOGIN_WHYS`), rebuilt. An id
+ * names a login in a host's own file; its name, its plan and its account are never here. Null for anything else.
+ */
+export function recordedLogins(value) {
+	if (!Array.isArray(value) || value.length === 0 || value.length > SUBSCRIPTION_ROUTE_PROVIDERS.length) return null;
+	const out = [];
+	for (const row of value) {
+		if (row === null || typeof row !== "object" || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) || typeof row.id !== "string" || !LOGIN_ID_RE.test(row.id) || !LOGIN_WHYS.includes(row.why)) return null;
+		if (out.some((one) => one.provider === row.provider)) return null;
+		out.push({ provider: row.provider, id: row.id, why: row.why });
+	}
+	return out;
+}
+
+/** How a run's part of a plan's credit was settled: by its meter, whole because the cost was not known, or given back whole. */
+export const PLAN_CREDIT_BASES = Object.freeze(["metered", "floor", "refunded"]);
+/**
+ * What a run took of the credit that comes with its login's plan (issue #1606, `REQ-PLAN-CREDIT`), rebuilt: the login, the credit's cycle by
+ * its first and its last instant, what was set aside and what it was settled at, in micro-dollars. This money is in no other field: `dollars`
+ * is absent of such a run, since the credit is no window's, and its `tokens.cost` is what the meter counted. Null for anything else.
+ */
+export function recordedPlanCredit(value) {
+	if (value === null || typeof value !== "object" || typeof value.login !== "string" || !LOGIN_ID_RE.test(value.login) || !PLAN_CREDIT_BASES.includes(value.basis)) return null;
+	const { login, start, end, reservedMicros, settledMicros, basis } = value;
+	if (![start, end, reservedMicros, settledMicros].every((n) => Number.isSafeInteger(n) && n >= 0) || end <= start) return null;
+	return { login, start, end, reservedMicros, settledMicros, basis };
+}
+
+/**
  * Issue #1233: which candidate each model role took on the host that ran the job (`resolveRoleCandidates`, issue #1193),
  * REBUILT, never copied: `main` the job's own model (`provider/model`, the requested role's pick or the model it named,
  * null when neither), `cls` the billing class that model settled on (`ROLE_CLASSES`, null with no main), `chosen` each
@@ -473,6 +511,19 @@ export function parseExitModelRoles(text) {
 export function parseExitProviderFailure(text) {
 	const parsed = decisiveExitLine(text);
 	return parsed?.code === 1 ? providerFailureOf(parsed.providerFailure) : null;
+}
+
+/** The exit line's `providerRefusal` (issue #1606), beside the two exits it may ride: a provider's error and a refused credential. */
+export function parseExitProviderRefusal(text) {
+	const parsed = decisiveExitLine(text);
+	return (parsed?.code === 1 && parsed.reason === "error") || (parsed?.code === 2 && parsed.reason === "provider-auth-refused") ? providerRefusalOf(parsed.providerRefusal) : null;
+}
+
+/** The exit line's `refusedCalls` (issue #1606), on the same two exits: how many of the run's calls the provider refused whole, or null from an image before it. */
+export function parseExitRefusedCalls(text) {
+	const parsed = decisiveExitLine(text);
+	const said = (parsed?.code === 1 && parsed.reason === "error") || (parsed?.code === 2 && parsed.reason === "provider-auth-refused") ? parsed.refusedCalls : null;
+	return Number.isSafeInteger(said) && said >= 0 ? said : null;
 }
 
 /**
@@ -1481,10 +1532,10 @@ function recordedNotionalProviders(value) {
 /**
  * Where a record's `mainCredential` may say its main model's credential came from (issue #998): the host's environment,
  * the host's pi login (`auth.json`), a subscription connection's access snapshot, a key the trigger declared in its
- * `run.secrets` (or an answer rule's or the zeroTouch block's `secrets`, issue #1013), or no key at all, a declared
- * keyless endpoint. The words `buildContainerEnvAndSource` (env-allowlist.mjs) answers, held to it by a test.
+ * `run.secrets` (or an answer rule's or the zeroTouch block's `secrets`, issue #1013), no key at all, a declared
+ * keyless endpoint, or the key of the credit that comes with a login's plan (issue #1606). The words `buildContainerEnvAndSource` (env-allowlist.mjs) answers, held to it by a test.
  */
-export const MAIN_CREDENTIAL_SOURCES = Object.freeze(["host-env", "pi-login", "subscription", "run-secret", "keyless"]);
+export const MAIN_CREDENTIAL_SOURCES = Object.freeze(["host-env", "pi-login", "subscription", "run-secret", "keyless", "plan-credit"]);
 
 /** Every variable pi reads for a provider, the only names a `run-secret` source's `variable` may be. */
 const PROVIDER_KEY_VARIABLES = new Set(Object.values(PROVIDER_KEY_NAMES).flat());
@@ -1568,6 +1619,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
 	if (bundle !== null && !Object.hasOwn(OPENSHELL_VENUE_MODES, backend)) delete bundle.placeholderNames;
+	// Issue #1311: what the container was handed besides. A name the bundle brought is said by `bundle`, and one its automation shadowed by both.
+	const credentials = recordedCredentials(source.credentials, { bundled: bundle === null ? [] : bundle.variables.filter((name) => !bundle.shadowed.includes(name)), layered: Object.hasOwn(OPENSHELL_VENUE_MODES, backend) });
 	const bundleSkipped = bundle === null && BUNDLE_SKIPPED_REASONS.includes(source.bundleSkipped) ? source.bundleSkipped : null;
 	const loaded = recordedLoaded(source.loaded);
 	const knowledge = recordedKnowledge(source.knowledge);
@@ -1609,6 +1662,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...(modelRolesTelemetryOf(source.modelRoles) ? { modelRoles: modelRolesTelemetryOf(source.modelRoles) } : {}),
 		// Issue #1233: which candidate each role took on this host, the class it settled on and the roles left out.
 		...(roleChoiceOf(source.roleChoice) ? { roleChoice: roleChoiceOf(source.roleChoice) } : {}),
+		...(recordedLogins(source.logins) ? { logins: recordedLogins(source.logins) } : {}),
 		budgetReserved: source.budgetReserved ?? null,
 		// The ATTEMPT NUMBER, 1-based: the first run of a job is 1, its retry 2 (ledger item, issue #464 round). Every
 		// record is written while the job is still processing, where BullMQ's `attemptsMade` counts the attempts FINISHED
@@ -1630,6 +1684,9 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// it, and which of the run's options they chose for it alone. The operator's own names; none of the task's words. Absent
 		// on every other run.
 		...(data.startedBy === NEW_TASK_STARTED_BY && newTaskOfJob(data.newTask) !== null && { startedBy: NEW_TASK_STARTED_BY, newTask: newTaskOfJob(data.newTask) }),
+		// Issue #1268: a run a learning automation started: which one, its workflow, the step that asked and the start's own record. An
+		// investigation says the same from the reference its watch job carries. Absent on every other run.
+		...(startOfRun(data) !== null && { startedBy: DISPATCHER_STARTED_BY, dispatcherStart: startOfRun(data) }),
 		// Issue #1241: a run that goes on by what its project's council settled, and no person: off the decision in the request's own store,
 		// which the processor read at the pickup. It may have been drive's run first, which its `roadmapDrive` then still says.
 		...(source.approval?.actorKind === "council" || source.question?.by === "council" ? { startedBy: "council" } : {}),
@@ -1969,6 +2026,23 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// waits for, one closed word (`HOST_FAULT_CAUSES`). CONDITIONAL, after `lacks`: gone from the record once the job ends
 		// without another run, and replaced with the record by that run. Additive, so `v` stays.
 		...(HOST_FAULT_CAUSES.includes(source.hostWait?.cause) ? { hostWait: source.hostWait.cause } : {}),
+		// How the forge tokens this attempt was handed ended (issue #1311, INT-RUN-HISTORY-FILE-CONTRACT): one closed word
+		// (`FORGE_TOKEN_ENDS`). CONDITIONAL, after `hostWait`: present only for an attempt that was handed one, so a refusal before the
+		// mint, a job without a forge token and every older record are byte-identical. Additive, so `v` stays.
+		...(FORGE_TOKEN_ENDS.includes(source.forgeTokenEnd) ? { forgeTokenEnd: source.forgeTokenEnd } : {}),
+		// What the model relay counted for this attempt, beside the meter's own count of the same calls (issue #1311,
+		// INT-RUN-HISTORY-FILE-CONTRACT), REBUILT (`recordedRelay`): closed words and whole numbers. CONDITIONAL, after
+		// `forgeTokenEnd`: present only for an attempt whose keys went through the relay, so every other record is
+		// byte-identical. Additive, so `v` stays.
+		...(recordedRelay(source.modelRelay, source.usage) !== null ? { relay: recordedRelay(source.modelRelay, source.usage) } : {}),
+		// What the attempt's container was handed (issue #1311, INT-RUN-HISTORY-FILE-CONTRACT), REBUILT (`recordedCredentials`): per provider
+		// a closed word, whose forge token, and the NAMES of its automation's secrets and of the forwarded variables. CONDITIONAL, after
+		// `relay`: present only for an attempt whose container started, so every refusal is byte-identical. Additive, so `v` stays.
+		...(credentials !== null ? { credentials } : {}),
+		// What the run took of the credit that comes with its login's plan (issue #1606, INT-RUN-HISTORY-FILE-CONTRACT), REBUILT
+		// (`recordedPlanCredit`): a login's id, two instants, two amounts and a closed word. CONDITIONAL, after `hostWait`: present only
+		// for a run a credit paid for, so every other record is byte-identical. Additive, so `v` stays.
+		...(recordedPlanCredit(source.planCredit) !== null ? { planCredit: recordedPlanCredit(source.planCredit) } : {}),
 		// The record's version (issue #761, `RUN_RECORD_VERSION`), the LAST key on every record and after every conditional
 		// key, so it stays last whatever a record carries and every earlier position is untouched. Unconditional: a reader
 		// asks one key, and a missing one reads as 1.
@@ -2328,6 +2402,8 @@ function exitFacts(exitText, keyed) {
 	const exitCostRefusal = parseExitCostRefusal(exitText);
 	const modelRoles = keyed && exitAuth === "verified" ? parseExitModelRoles(exitText) : null;
 	const providerFailure = keyed && exitAuth === "verified" ? parseExitProviderFailure(exitText) : null;
+	const providerRefusal = keyed && exitAuth === "verified" ? parseExitProviderRefusal(exitText) : null;
+	const refusedCalls = keyed && exitAuth === "verified" ? parseExitRefusedCalls(exitText) : null;
 	// Issue #1106: the provider's own words beside a provider error, off a signed line only (raw here; runContainer
 	// redacts and bounds it before it reaches the record or the log).
 	const providerMessage = keyed && exitAuth === "verified" ? parseExitProviderMessage(exitText) : null;
@@ -2357,7 +2433,7 @@ function exitFacts(exitText, keyed) {
 	// `resources` (issue #596) only when the line carried a block, and `exitOomKilled` only when true, for the same reason.
 	// `recovery` (issue #645) only when the line carried one, for the same reason, and `steer` (issue #646) the same.
 	// `providerMessage` (issue #1106) only beside a provider error on a signed line, for the same reason.
-	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
+	return { ...(canaryLoad !== null ? { canaryLoad } : {}), ...(loaded !== null ? { loaded } : {}), turns, tokens, session, usage, context, exitReason, exitLineCode, ...(answerDraftDigest ? { answerDraftDigest } : {}), ...(questionRefDigest ? { questionRefDigest } : {}), ...(councilDigest ? { councilDigest } : {}), ...(askDigest ? { askDigest } : {}), ...(approvalDigest ? { approvalDigest } : {}), ...(doneMeansDigest ? { doneMeansDigest } : {}), ...(mainVerdictDigest ? { mainVerdictDigest } : {}), ...(waitDigest ? { waitDigest } : {}), ...(modelRoles ? { modelRoles } : {}), ...(providerFailure ? { providerFailure } : {}), ...(providerRefusal ? { providerRefusal } : {}), ...(refusedCalls !== null ? { refusedCalls } : {}), ...(providerMessage !== null ? { providerMessage } : {}), ...(toolsStarted !== null ? { toolsStarted } : {}), ...(replaySafe !== null ? { replaySafe } : {}), ...(approval ? { approval } : {}), ...(exitWhy !== null ? { exitWhy } : {}), ...(exitCostRefusal !== null ? { exitCostRefusal } : {}), ...(resources !== null ? { resources } : {}), ...(oomKilled ? { exitOomKilled: true } : {}), ...(recovery !== null ? { recovery } : {}), ...(steer !== null ? { steer } : {}), ...(["other-calls", "calls-in-flight", "unmetered", "file-unwritten"].includes(pauseSkipped) ? { pauseSkipped } : {}), ...(thinkingLevel !== null ? { thinkingLevel } : {}), ...(keyed ? { exitAuth } : {}) };
 }
 
 /** The wait whose answer the first signed `answered` line in `text` says was read (issue #1567), or null. */

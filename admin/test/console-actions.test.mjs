@@ -45,6 +45,8 @@ import { buildRecord, makeRecordWriter, sanitizeJobId } from "@edgehero/pi-dispa
 import { closeInbox, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
 import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
+import { creditFixture, loginsFixture } from "./helpers/logins-fixture.mjs";
+import { LOGIN_ACTION_NAMES } from "../src/console/login-actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
 import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK, heldChangeLines, heldLabelText } from "../src/console/actions.mjs";
@@ -85,6 +87,7 @@ import { builtinStarters, starterFromFiles } from "@edgehero/pi-dispatch/starter
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { createMergeGrantModeActions } from "../src/merge-grant-mode.mjs";
 import { createMergeFloorActions } from "../src/merge-floor.mjs";
+import { createMergePersonActions } from "../src/merge-person.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
 import { heldOf, makeStates } from "./helpers/main-check-states.mjs";
@@ -120,6 +123,7 @@ import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
 
 const T0 = Date.UTC(2026, 9, 15, 12, 0, 0);
 const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+const digestOf = (v) => sha256(JSON.stringify(v));
 const OP_TOKEN = `pdc_${"o".repeat(43)}`;
 const VIEW_TOKEN = `pdc_${"v".repeat(43)}`;
 const AGENT_TOKEN = `pdc_${"a".repeat(43)}`;
@@ -445,6 +449,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-endpoint-set": "host-endpoint-set", "host-forge-connect": "host-forge-connect",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer",
+    "host-auth-add": "host-auth-add", "host-auth-edit": "host-auth-edit", "host-auth-default": "host-auth-default", "host-auth-next": "host-auth-next", "host-auth-credit": "host-auth-credit", "host-auth-credit-stop": "host-auth-credit-stop", "host-auth-credit-count": "host-auth-credit-count", "host-auth-remove": "host-auth-remove", "login-choose": "login-choose", "plan-credit-use": "plan-credit-use",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "setting-everywhere": "setting-everywhere", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -465,7 +470,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -479,7 +484,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "question-keep": "question-keep", "question-free": "question-free",
     // Issue #1580: one fault behind several stopped runs is tried now, or its jobs go on.
     "fault-try": "fault-try", "fault-go-on": "fault-go-on",
-    "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume", "merge-floor-add": "merge-floor-add",
+    "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume", "merge-floor-add": "merge-floor-add", "merge-grant-person": "merge-grant-person", "learned-later": "learned-later",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
     "list-add": "list-add", "list-edit": "list-edit", "list-delete": "list-delete", "list-move": "list-move", "list-pin": "list-pin", "list-unpin": "list-unpin",
@@ -524,6 +529,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "artifact-pin": "artifact-pin", "artifact-unpin": "artifact-unpin",
     "model-pool-check": "model-pool-check",
     "dispatcher-pause": "dispatcher-pause", "dispatcher-resume": "dispatcher-resume",
+    // Issue #1268: what a learning automation starts and proposes.
+    "dispatcher-start-mark": "dispatcher-start-mark", "dispatcher-start-on": "dispatcher-start-on", "dispatcher-start-off": "dispatcher-start-off", "dispatcher-starts-stop": "dispatcher-starts-stop", "dispatcher-starts-resume": "dispatcher-starts-resume", "dispatcher-proposal-dismiss": "dispatcher-proposal-dismiss",
     "workflow-pause": "workflow-pause", "workflow-resume": "workflow-resume", "workflow-cancel": "workflow-cancel",
     "resident-resume": "resident-resume",
     "resident-restart": "resident-restart",
@@ -561,7 +568,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "plan-create", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -585,6 +592,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
+    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-remove": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "was"], "plan-credit-use": ["index", "pageDigest", "on"],
     "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -610,12 +618,13 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
     "model-pool-check": ["index", "capUsd"],
     "dispatcher-pause": ["id"], "dispatcher-resume": ["id"],
+    "dispatcher-start-mark": ["id", "start", "word"], "dispatcher-start-on": ["id", "name"], "dispatcher-start-off": ["id", "name"], "dispatcher-starts-stop": [], "dispatcher-starts-resume": [], "dispatcher-proposal-dismiss": ["id", "proposal"],
     "merge-grant-on": ["index", "pageDigest", "class"], "merge-grant-shadow": ["index", "pageDigest", "grantDigest", "class"],
     "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "together", "keyOrder"], "trigger-arm": ["index", "pageDigest", "disarmed"], "watch-rule-set": ["id", "rule", "at", "expectedDigest"], "watch-source-set": ["id", "source", "expectedDigest"], "answer-rule-set": ["id", "rule", "at", "expectedDigest"], "envelope-rebase": ["to"],
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-fix-drafts": ["project", "on"], "merge-floor-add": ["path"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -667,7 +676,11 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1581: a test of main, the merges it holds back, and its setup.
   // Issue #1580: one fault tried now, and its jobs let go on.
   // Issue #1314: a drafted fix and its stop, what is kept and drafted from, and a project's opt-out, a person's.
-  assert.equal(ACTIONS.length, 268 + SETUP_ACTION_NAMES.length);
+  // Issue #1311: a project's jobs hold the model key themselves.
+  // Issue #1329: whether a project shows custom views.
+  // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
+  // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
+  assert.equal(ACTIONS.length, 289 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -679,7 +692,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-logout", "host-disk-clean", "host-forge-connect", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "merge-grant-on", "pause-window-delete", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-disk-clean", "host-forge-connect", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "merge-grant-on", "pause-window-delete", "plan-credit-use", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -797,8 +810,17 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
     ["decision-undo", { plan: { project: "web", decision: "D1" } }, twice("Decide it again: it waits on Home and on the project's Roadmap."), null, "Take it back", "D1 of web's goal is taken back"],
     ["merge-floor-add", { plan: { path: "infra/**" } }, twice("take it off by hand in the triggers file: the floor only adds here"), null, "Add to the floor", "infra/** is on this deployment's floor: a person merges every change to it"],
+    ["merge-grant-person", { plan: { folder: "db/migrations", row: "Fix api issues" } }, twice("take it off by hand in the triggers file: this only adds"), null, "Leave db/migrations to a person", "A person merges every change under db/migrations for Fix api issues"],
+    ["learned-later", { payload: { id: "0123456789abcdef", on: true } }, twice("Show it again"), { action: "learned-later", body: { id: "0123456789abcdef", on: false } }, "Not now", "Not shown for 30 days"],
+    ["learned-later", { payload: { id: "0123456789abcdef", on: false } }, twice("Not now"), { action: "learned-later", body: { id: "0123456789abcdef", on: true } }, "Show it again", "Shown again where it still stands"],
+    ["project-task-kinds", { plan: { project: "web", kind: "product", by: { label: "customer" }, was: null } }, twice("Take the rule out again"), { action: "project-task-kinds", body: { project: "web", label: "customer", kind: "none" } }, "Save the rule", "Saved the rule for web"],
+    ["project-task-kinds", { plan: { project: "web", kind: "none", by: { automation: "docs" }, was: { kind: "upkeep", at: 1 } } }, twice("Put the rule back as it was"), { action: "project-task-kinds", body: { project: "web", automation: "docs", kind: "upkeep", at: 1 } }, "Take the rule out", "Took the rule out for web"],
+    ["project-custom-views", { plan: { project: "web", on: false } }, twice("Turn custom views on again for web"), { action: "project-custom-views", body: { project: "web", on: true } }, "Turn custom views off", "Custom views are off for web"],
+    ["project-custom-views", { plan: { project: "web", on: true } }, twice("Turn them off again"), { action: "project-custom-views", body: { project: "web", on: false } }, "Turn custom views on", "Custom views are on for web"],
     ["project-merge-shadow", { plan: { project: "web", on: false } }, twice("Let agents put merging back in shadow again for web"), { action: "project-merge-shadow", body: { project: "web", on: true } }, "Keep it for a person", "Only a person puts merging back in shadow for web"],
     ["project-merge-shadow", { plan: { project: "web", on: true } }, twice("Keep Back to shadow for a person again for web"), { action: "project-merge-shadow", body: { project: "web", on: false } }, "Let agents do it", "Agents may put merging back in shadow for web"],
+    ["project-model-relay", { plan: { project: "web", on: false } }, twice("Use the model relay again for web; a job that already holds the key keeps it"), { action: "project-model-relay", body: { project: "web", on: true } }, "Put the key in its jobs", "Jobs of web hold the model key themselves from now on"],
+    ["project-model-relay", { plan: { project: "web", on: true } }, twice("Put the model key in the jobs of web again"), { action: "project-model-relay", body: { project: "web", on: false } }, "Use the model relay", "Jobs of web use the model relay from now on"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -885,6 +907,23 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["triggers-copy", { target: "build3", payload: { host: "build3", from: "mini1", before: null, input: { digest: "b".repeat(64) } } }, twice("build3 had no triggers file before: take it out on that machine to go back"), null, "Replace build3's file", "build3's worker wrote mini1's triggers file there; schedules install again once every machine agrees"],
     ["triggers-put-back", { target: "build3", payload: { host: "build3" } }, twice("Copy this console's triggers file to build3 again"), { action: "triggers-copy", body: { host: "build3" } }, "Put build3's file back", "build3's worker put its own triggers file back; schedules install again once every machine agrees"],
     ["resident-log-read", { target: "triage@build3", payload: { host: "build3", input: { name: "triage", segment: null } } }, twice("A read changes nothing to take back."), null, "Read the log", "Read the end of triage's log on build3; its History tab shows it for ten minutes"],
+    // Issue #1605: a machine's logins, and which one work runs on. A list that was there is written again by a person, never by one step.
+    ["host-auth-add", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Remove it again, signed out"), { action: "host-auth-remove", body: { host: "mini1", connection: "gpt-b" } }, "Add the login", "Added gpt-b on mini1; sign it in before work uses it"],
+    ["host-auth-edit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: { name: "Old", plan: null }, after: { name: "New", plan: "Plus" } } } }, twice("Put its name and plan back"), { action: "host-auth-edit", body: { host: "mini1", connection: "gpt-b", name: "Old", plan: "", was: digestOf({ name: "New", plan: "Plus" }) } }, "Change it", "Changed what people read of gpt-b on mini1"],
+    ["host-auth-default", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { defaultNow: "gpt-a" } } }, twice("Make gpt-a the default again"), { action: "host-auth-default", body: { host: "mini1", connection: "gpt-a", was: digestOf("gpt-b") } }, "Make it the default", "Work on mini1 that chose no login runs on gpt-b from now on"],
+    ["host-auth-default", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { defaultNow: null } } }, twice("No page takes a default away: do that in the connections file on that machine"), null, "Make it the default", "Work on mini1 that chose no login runs on gpt-b from now on"],
+    ["host-auth-next", { payload: { host: "mini1", input: { provider: "openai" }, plan: { provider: "openai", before: null, after: ["a", "b"] } } }, twice("Take the list away again"), { action: "host-auth-next", body: { host: "mini1", provider: "openai", logins: "", was: digestOf(["a", "b"]) } }, "Use the list", "New jobs on mini1 go on with the next login at a limit"],
+    ["host-auth-next", { payload: { host: "mini1", input: { provider: "openai" }, plan: { provider: "openai", before: ["a", "b"], after: null } } }, twice("Write the list again, and say again that the plans allow it"), null, "Take the list away", "Jobs on mini1 wait for their own login again"],
+    // Issue #1606: the credit that comes with a plan. A set-up that was there is written again by a person, who says again what it rests on.
+    ["host-auth-credit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: null, after: { usd: 5 } } } }, twice("Stop using it again"), { action: "host-auth-credit-stop", body: { host: "mini1", connection: "gpt-b", was: digestOf({ usd: 5 }) } }, "Use this credit", "Set the included credit of gpt-b on mini1"],
+    ["host-auth-credit", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: { before: { usd: 5 } } } }, twice("Set it as it was, and say again that no credits were bought"), null, "Use this credit", "Set the included credit of gpt-b on mini1"],
+    ["host-auth-credit-stop", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Set it up again, and say again that no credits were bought"), null, "Stop using it", "gpt-b on mini1 no longer uses its included credit"],
+    ["host-auth-credit-count", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Set the count again"), null, "Set the count", "Set what was spent of gpt-b's included credit on mini1"],
+    ["host-auth-remove", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Add it again and sign it in"), null, "Remove the login", "Removed gpt-b from mini1"],
+    ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "gpt-b", before: null } }, twice("Take the choice away again"), { action: "login-choose", body: { level: "project", project: "web", was: "gpt-b", provider: "openai", login: "" } }, "Use this login", "web runs on gpt-b"],
+    ["login-choose", { plan: { level: "automation", index: 2, row: "trigger row 3", after: "d".repeat(64), provider: "openai", login: null, before: "gpt-b" } }, twice("Choose gpt-b again"), { action: "login-choose", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), provider: "openai", login: "gpt-b" } }, "Take it away", "trigger row 3 chooses no ChatGPT login any more"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: true, before: false, after: "d".repeat(64) } }, twice("Stop using the credit"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Use the credit", "trigger row 3 may use the included credit when its plan is full"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, before: true, after: "d".repeat(64) } }, twice("Let it use the credit again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: true } }, "Stop using it", "trigger row 3 uses no credit that is for marked automations any more"],
     ["egress-allow", { plan: { level: "automation", index: 2, row: "trigger row 3", list: "allow", change: "add", names: ["pkg.example.com"], after: "d".repeat(64) } }, twice("Take pkg.example.com off the list again"), { action: "egress-remove", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), names: ["pkg.example.com"], list: "allow" } }, "Allow 1 host", "Allowed pkg.example.com for trigger row 3"],
     ["egress-block", { plan: { level: "everyone", list: "block", change: "add", names: ["a.example.com", ".b.example.com"] }, payload: { undo: { host: "mini1" } } }, twice("Take the 2 hosts off the list again"), { action: "egress-remove", body: { level: "everyone", host: "mini1", names: ["a.example.com", ".b.example.com"], list: "block" } }, "Block 2 hosts", "Blocked a.example.com and .b.example.com for everyone"],
     ["egress-remove", { plan: { level: "project", project: "web", list: "block", change: "remove", names: ["ads.example.com"] } }, twice("Block ads.example.com again"), { action: "egress-block", body: { level: "project", project: "web", names: ["ads.example.com"] } }, "Take 1 host off", "Took ads.example.com off the block list of web"],
@@ -1103,6 +1142,12 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["resident-resume", { payload: { name: "triage", expect: "{}" } }, twice("Pause triage again"), { action: "resident-pause", body: { name: "triage" } }, "Resume triage", "Resumed resident triage"],
     ["dispatcher-pause", { payload: { id: "infra-dispatch" } }, twice("Resume infra-dispatch, with Confirm"), { action: "dispatcher-resume", body: { id: "infra-dispatch" } }, "Pause infra-dispatch", "Paused dispatcher infra-dispatch"],
     ["dispatcher-resume", { payload: { id: "infra-dispatch", expect: "{}" } }, twice("Pause infra-dispatch again"), { action: "dispatcher-pause", body: { id: "infra-dispatch" } }, "Resume infra-dispatch", "Resumed dispatcher infra-dispatch"],
+    ["dispatcher-start-mark", { payload: { id: "release-watch", start: "b".repeat(32), word: "right", name: "upgrade", was: "wrong" } }, twice("Mark it wrong again"), { action: "dispatcher-start-mark", body: { id: "release-watch", start: "b".repeat(32), word: "wrong" } }, "Mark it right", "Marked a start of upgrade right"],
+    ["dispatcher-start-on", { payload: { id: "release-watch", name: "upgrade" } }, twice("Put upgrade back in shadow; a run it started keeps running"), { action: "dispatcher-start-off", body: { id: "release-watch", name: "upgrade" } }, "Let it start upgrade", "release-watch may start upgrade"],
+    ["dispatcher-start-off", { payload: { id: "release-watch", name: "upgrade" } }, twice("Let it start upgrade again, once its record in shadow meets its bar"), null, "Put upgrade back in shadow", "upgrade is in shadow for release-watch"],
+    ["dispatcher-starts-stop", { payload: {} }, twice("Let them start again, with Confirm"), { action: "dispatcher-starts-resume", body: {} }, "Stop every start", "Stopped every start of every learning automation"],
+    ["dispatcher-starts-resume", { payload: {} }, twice("Stop every start again"), { action: "dispatcher-starts-stop", body: {} }, "Let them start again", "Learning automations may start again"],
+    ["dispatcher-proposal-dismiss", { payload: { id: "release-watch", proposal: "c".repeat(32) } }, twice("it is not brought back; New automation makes one like it"), null, "Not now", "Put aside what release-watch proposed"],
     ["workflow-pause", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Resume workflow wf-aaaaaa, with Confirm"), { action: "workflow-resume", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Pause workflow wf-aaaaaa", "Paused workflow wf-aaaaaa of release-watch"],
     ["workflow-resume", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("Pause it again, until its step starts"), { action: "workflow-pause", body: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, "Resume workflow wf-aaaaaa", "Resumed workflow wf-aaaaaa of release-watch"],
     ["workflow-cancel", { payload: { id: "release-watch", wf: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }, twice("a cancelled workflow cannot be brought back: its checkpoint is gone. The next event its watch rules admit starts a new workflow."), null, "Cancel workflow wf-aaaaaa", "Cancelled workflow wf-aaaaaa of release-watch"],
@@ -2954,7 +2999,7 @@ test("a waiting job's line is the worker's own sentence filled from its row: tim
     const [text, bar] = said({ ...full, why, bucket });
     assert.ok(!/[{}]/.test(text) && !/[{}]/.test(bar), `${why}: ${text}`);
     assert.notEqual(text, DEFER_BUCKET_WORDS[bucket].title, `${why}: its own sentence`);
-    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), machineWords(sentence).replace(/\{[a-z]+\}/g, "{}") + (why === "subscription-quota" || why === "subscription-reserve" ? ". Reset time unknown." : ""), `${why}: the worker's words, a machine where it says host, plus the explicitly separate reset evidence`);
+    assert.equal(text.split(/build3|gh-parent|local-gpu|2026-10-15 12:12 UTC|\b[23]\b/).join("{}"), machineWords(sentence).replace(/\{[a-z]+\}/g, "{}") + (why === "subscription-quota" || why === "subscription-reserve" ? ". Reset time unknown" : ""), `${why}: the worker's words, a machine where it says host, plus the explicitly separate reset evidence`);
   }
 });
 
@@ -3175,10 +3220,13 @@ test("cooldown-clear: the preview names the model, when its cooldown would end a
   assert.equal((await c.act("cooldown-clear", { model: "openai/gpt-a" })).json().summary[2], "How many jobs wait on it could not be read.");
   const ok = await c.both("cooldown-clear", { model: "openai/gpt-a" });
   assert.equal(ok.confirm.status, 200, ok.confirm.text);
-  assert.deepEqual([cleared.at(-1).model, cleared.at(-1).expect], ["openai/gpt-a", { until: UNTIL }]);
+  assert.deepEqual([cleared.at(-1).model, cleared.at(-1).expect], ["openai/gpt-a", { until: UNTIL, rows: [{ login: null, until: UNTIL }] }]);
   assert.deepEqual([ok.confirm.json().model, ok.confirm.json().woken, ok.confirm.json().change.summary], ["openai/gpt-a", 2, "Cleared the cooldown of openai/gpt-a"]);
   const row = lastWrite(c);
   assert.deepEqual([row.kind, row.target, row.outcome], ["cooldown-clear", "openai/gpt-a", "ok"]);
+  // Issue #1605: a login's own is said by its id, an API key's beside it.
+  plan = { plan: { ...plan.plan, rows: [{ login: null, kind: "rate-limited", until: UNTIL }, { login: "claude-b", kind: "overloaded", until: UNTIL }] } };
+  assert.deepEqual((await c.act("cooldown-clear", { model: "openai/gpt-a" })).json().summary.slice(1, 3), ["For an API key it would end at 2026-10-15 12:12 UTC.", "On the login claude-b it would end at 2026-10-15 12:12 UTC."]);
   // A newer failure set a new cooldown since the preview: refused, a failed row.
   result = { invalid: "openai/gpt-a failed again since the preview and has a new cooldown; preview again; nothing was changed" };
   const again = await c.both("cooldown-clear", { model: "openai/gpt-a" });
@@ -7776,7 +7824,9 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
   // Issue #1363: and a project's goal.
   // Issue #1315: and what a project keeps from agents.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 32);
+  // Issue #1311: and whether a project's jobs hold the model key.
+  // Issue #1329: and whether it shows custom views.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 36);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -8511,6 +8561,24 @@ test("issue #1346: list-edit writes back every field of the stored declaration t
   assert.deepEqual(state.lists.launch.owner, { team: "ops" });
 });
 
+test("issue #1311: a person puts the model key in a project's jobs and takes it out again; the first is drawn as destructive, and no viewer, agent or read-only console may", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 6, projects: [{ id: "web", members: ["github:acme/web"], optOut: ["merge-shadow"] }] }, null, 2)}\n`);
+  const held = () => JSON.parse(read(paths.projectsFile)).projects[0].optOut;
+  const c = await start({ paths });
+  const off = { project: "web", on: false };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-model-relay", off, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await (await start({ paths, readOnly: true })).act("project-model-relay", off)).status, 403);
+  const { preview, confirm } = await c.both("project-model-relay", off);
+  assert.deepEqual([preview.danger, preview.paid, preview.confirmLabel], [true, false, "Put the key in its jobs"]);
+  assert.match(preview.summary.join(" "), /holds the model key itself, and anything that runs in the job can read it/);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.deepEqual(held(), ["merge-shadow", "model-relay"], "the other opt-out stays");
+  assert.match((await c.act("project-model-relay", off)).text, /already hold the model key themselves; nothing was changed/);
+  const back = await c.both("project-model-relay", confirm.json().change.inverse.body);
+  assert.deepEqual([back.preview.danger, back.confirm.status, held()], [false, 200, ["merge-shadow"]], "its Undo, which takes nothing away");
+});
+
 test("issue #1363: a person sets, changes and clears a project's goal through the real pipeline, with its Undo; no viewer, agent, page or read-only console does", async () => {
   const { paths } = deployment();
   const GOAL = { name: "Billing launch", date: "2027-01-15" };
@@ -8543,12 +8611,12 @@ test("issue #1363: a person sets, changes and clears a project's goal through th
   assert.doesNotMatch(changed.confirm.text, /picks none/, "the same day: nothing to say");
   assert.match((await c.act("project-goal", { ...set, date: "2027-02-01" })).text, /says this already/);
   // Every other writer keeps it: the project's own fields, its roadmap, its follow-ups.
-  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
+  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-custom-views", { project: "web", on: false }], ["project-task-kinds", { project: "web", kind: "product", label: "customer" }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
     const got = await c.both(name, body);
     assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
     assert.deepEqual([held().goal, held("docs").goal.date], [{ ...GOAL, date: "2027-02-01" }, "2027-02-01"], name);
   }
-  assert.equal(JSON.parse(read(paths.projectsFile)).version, 6, "what it keeps for a person needs 6 (issue #1315)");
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 7, "a project that shows no custom views needs 7 (issue #1329)");
   const cleared = await c.both("project-goal", { project: "web", clear: true });
   assert.deepEqual([cleared.preview.confirmLabel, Object.hasOwn(held(), "goal"), held().followUps, held().roadmap.nowLimit], ["Clear the goal", false, false, 3]);
   assert.equal((await c.both("project-goal", cleared.confirm.json().change.inverse.body)).confirm.status, 200);
@@ -9019,6 +9087,82 @@ test("issue #1315: a person adds a path to the deployment's floor through the re
   writeFileSync(paths.triggersPath, `${JSON.stringify({ ...doc, mergeFloor: ["infra/**", "db/**"] }, null, 2)}\n`);
   assert.notEqual((await c.confirm("merge-floor-add", late.json().ticket)).status, 200);
   assert.deepEqual(JSON.parse(read(paths.triggersPath)).mergeFloor, ["infra/**", "db/**"]);
+});
+
+test("#1327 a folder What it learned proposes goes on one grant's own list through the real pipeline: a person's alone, previewed, audited, and nothing else of the file moves", async () => {
+  const { paths } = deployment();
+  const entry = (name, more = {}) => ({ name, on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", mergeGrant: { mode: "merge", from: ["label"], paths: ["**"], maxFiles: 10, maxLines: 300, ...more } } });
+  const before = { version: 25, triggers: [entry("Fix api issues", { classes: { low: ["docs/**"], person: ["infra/**"] } }), entry("Fix web issues")] };
+  writeFileSync(paths.triggersPath, `${JSON.stringify(before, null, 2)}\n`);
+  const mergePerson = createMergePersonActions({ paths, now: () => T0 });
+  const c = await start({ paths, a: { mergePerson } });
+  const drawn = (i) => triggerEntryDigest(JSON.parse(read(paths.triggersPath)).triggers[i]);
+  const body = { index: 0, pageDigest: drawn(0), folder: "db/migrations" };
+  const bytes = read(paths.triggersPath);
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("merge-grant-person", body, await c.cookieFor(token))).status, 403);
+  assert.equal((await (await start({ paths, readOnly: true, a: { mergePerson } })).act("merge-grant-person", body)).status, 403);
+  for (const [bad, status] of [[{ folder: "../x" }, 400], [{ folder: "db/**" }, 400], [{ folder: ".github/workflows" }, 400], [{ folder: "" }, 400], [{ pageDigest: "b".repeat(64) }, 409], [{ index: 7 }, 404]]) assert.equal((await c.act("merge-grant-person", { ...body, ...bad })).status, status, JSON.stringify(bad));
+  const p = await c.act("merge-grant-person", body);
+  assert.equal(p.status, 200, p.text);
+  assert.equal(read(paths.triggersPath), bytes, "the preview writes nothing");
+  assert.match(p.json().html, /class="diff/);
+  assert.match(p.json().summary.join("\n"), /for Fix api issues \(trigger row 1\) alone[\s\S]*record starts again[^\n]*it merges nothing by itself until a person agreed with 9 of the last 10/);
+  const done = await c.both("merge-grant-person", body);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["merge-grant-person", "ok"]);
+  const after = structuredClone(before);
+  after.triggers[0].run.mergeGrant.classes.person.push("db/migrations/**");
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), after);
+  const again = await c.act("merge-grant-person", { ...body, pageDigest: drawn(0), folder: "db/migrations/2026" });
+  assert.equal(again.json().unchanged, true, "a folder inside it is a person's by then");
+  // The other automation has a grant and no classes yet; somebody writes the file between its preview and its confirm.
+  const late = await c.act("merge-grant-person", { index: 1, pageDigest: drawn(1), folder: "db" });
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...after, triggers: [after.triggers[1], after.triggers[0]] }, null, 2)}\n`);
+  assert.notEqual((await c.confirm("merge-grant-person", late.json().ticket)).status, 200);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).triggers[0].run.mergeGrant.classes, undefined, "nothing landed on the row that has its place now");
+});
+
+test("#1327 Not now is a person's, applies at once with its Undo, and says so where Valkey did not answer", async () => {
+  const { paths } = deployment();
+  const asked = [];
+  let down = false;
+  const weeks = { later: async (id, on) => { if (down) throw new Error("down"); asked.push([id, on]); return true; } };
+  const c = await start({ paths, a: { weeks } });
+  const body = { id: "0123456789abcdef", on: true };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("learned-later", body, await c.cookieFor(token))).status, 403);
+  for (const bad of [{ id: "x" }, { id: "../../../../etc/x" }, { on: "yes" }]) assert.equal((await c.act("learned-later", { ...body, ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await c.act("learned-later", body)).json().atOnce, true);
+  const done = await c.both("learned-later", body);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.deepEqual(done.confirm.json().change.inverse, { action: "learned-later", body: { id: body.id, on: false } });
+  assert.deepEqual(asked, [[body.id, true]]);
+  down = true;
+  const cut = await c.both("learned-later", body);
+  assert.notEqual(cut.confirm.status, 200);
+  assert.match(cut.confirm.text, /may or may not be kept/);
+});
+
+test("#1572 what a label means is a person's to say, one rule at a time through the real pipeline, and each Undo is the rule before", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths });
+  const rules = () => JSON.parse(read(paths.projectsFile)).projects.find((x) => x.id === "web").taskKinds;
+  const add = { project: "web", kind: "product", label: " Customer " };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-task-kinds", add, await c.cookieFor(token))).status, 403);
+  const one = await c.both("project-task-kinds", add);
+  assert.equal(one.confirm.status, 200, one.confirm.text);
+  assert.match(one.preview.summary.join("\n"), /Count a task with label Customer as product in web/);
+  assert.deepEqual([rules(), JSON.parse(read(paths.projectsFile)).version], [[{ kind: "product", label: "Customer" }], 7]);
+  await c.both("project-task-kinds", { project: "web", kind: "upkeep", label: "", automation: "docs" });
+  const moved = await c.both("project-task-kinds", { project: "web", kind: "self", label: "customer" });
+  assert.deepEqual(rules(), [{ kind: "self", label: "customer" }, { kind: "upkeep", automation: "docs" }], "the same label is the same rule, whatever its case");
+  assert.deepEqual(moved.confirm.json().change.inverse, { action: "project-task-kinds", body: { project: "web", label: "customer", kind: "product", at: 0 } });
+  const out = await c.both("project-task-kinds", { project: "web", kind: "none", label: "customer" });
+  assert.deepEqual(rules(), [{ kind: "upkeep", automation: "docs" }]);
+  await c.both("project-task-kinds", out.confirm.json().change.inverse.body);
+  assert.deepEqual(rules(), [{ kind: "self", label: "customer" }, { kind: "upkeep", automation: "docs" }], "back at the place it had");
+  assert.equal((await c.act("project-task-kinds", { project: "web", kind: "self", label: "customer" })).json().unchanged, true);
+  assert.equal((await c.act("project-task-kinds", { project: "web", kind: "none", label: "nobody" })).json().unchanged, true);
+  for (const bad of [{ kind: "feature", label: "a" }, { kind: "product" }, { kind: "product", label: "a", automation: "b" }, { kind: "product", label: "a\nb" }, { kind: "product", label: "x".repeat(256) }, { kind: "product", automation: "a\u200bb" }]) assert.equal((await c.act("project-task-kinds", { project: "web", ...bad })).status, 400, JSON.stringify(bad));
 });
 
 test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's, through the real pipeline: on is a paid confirm, off says it may apply at once, and each Undo is the other", async () => {
@@ -10399,6 +10543,356 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   const twin = { ...asking().asker, run: askerRunDigest({ run: parseTriggers(JSON.stringify({ version: 13, triggers: [fix] }), "t")[0].run }) };
   await says({ record: asking({ asker: twin }), triggers: [fix, { ...fix, name: "Its twin" }] }, 409, /Another automation asks the same way/);
   await says({ record: asking({ asker: twin }), triggers: [{ on: { type: "label", any: ["else"] }, run: { kind: "github", flow: "other" } }, fix] }, 409, /or it stands elsewhere in the file by now/);
+});
+
+/** A connections status as the console reads it: which machine has which login. */
+const loginStatus = (hosts) => async () => ({ connections: [], hosts: Object.fromEntries(Object.entries(hosts).map(([host, ids]) => [host, { bound: {}, logins: Object.fromEntries(ids.map((id) => [id, { provider: "openai", ownerHost: host }])) }])) });
+
+test("a person chooses the login of a project and of an automation, one provider at a time, and one Undo puts it back (#1605)", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }) } });
+  const pageDigest = triggerDigest(paths);
+  const mine = await c.both("login-choose", { level: "automation", index: 0, pageDigest, provider: "openai", login: "gpt-b" });
+  assert.equal(mine.confirm.status, 200, mine.confirm.text);
+  const entry = JSON.parse(read(paths.triggersPath)).triggers[0];
+  assert.deepEqual([entry.run.logins, JSON.parse(read(paths.triggersPath)).version, entry.run.secrets.TOKEN], [{ openai: "gpt-b" }, 24, "op://vault/secret-ref-canary"]);
+  assert.deepEqual([mine.preview.danger, mine.preview.agent.mode], [true, "person"]);
+  assert.ok(mine.preview.summary.some((l) => /its plan pays.*No API key takes its place/.test(l)), mine.preview.summary.join("\n"));
+  assert.ok(mine.preview.summary.includes("mini1 has this login, so the jobs run there"));
+  assert.ok(mine.preview.summary.some((l) => /A job that started stays on the login it has/.test(l)));
+  const undo = mine.confirm.json().change.inverse;
+  assert.deepEqual(undo, { action: "login-choose", body: { level: "automation", index: 0, pageDigest: triggerDigest(paths), provider: "openai", login: "" } });
+  assert.equal((await c.both("login-choose", undo.body)).confirm.status, 200);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.logins, undefined);
+  assert.equal((await c.act("login-choose", { level: "automation", index: 0, pageDigest: "0".repeat(64), provider: "openai", login: "gpt-b" })).status, 409, "a page drawn before another change");
+
+  for (const [provider, login] of [["openai", "gpt-b"], ["anthropic", "claude-a"]]) assert.equal((await c.both("login-choose", { level: "project", project: "web", provider, login })).confirm.status, 200);
+  const stored = JSON.parse(read(paths.projectsFile));
+  assert.deepEqual([stored.version, stored.projects.find((p) => p.id === "web").logins], [5, { openai: "gpt-b", anthropic: "claude-a" }], "the other provider's choice stays");
+  assert.match((await c.act("login-choose", { level: "project", project: "web", provider: "openai", login: "gpt-b" })).text, /web runs on gpt-b already; nothing was changed/);
+  for (const [body, why] of [[{ provider: "nobody", login: "a" }, /provider must be one of/], [{ provider: "openai", login: "../a" }, /login must be the id of a login/], [{ provider: "openai", login: { a: 1 } }, /login must be the id of a login/]]) assert.match((await c.act("login-choose", { level: "project", project: "web", ...body })).text, why);
+  assert.ok((await c.act("login-choose", { level: "project", project: "web", provider: "openai", login: "gpt-x" })).json().summary.some((l) => /^No machine that runs now says it has gpt-x/.test(l)));
+
+  const before = [read(paths.triggersPath), read(paths.projectsFile)];
+  for (const body of [{ provider: "nobody", login: "a" }, { provider: "openai", login: "../a" }, { provider: "openai", login: { a: 1 } }, { provider: "openai", login: "a", level: "host" }, { provider: "openai", login: "a", project: "nope" }]) assert.equal((await c.act("login-choose", { level: "project", project: "web", ...body })).status, 400, JSON.stringify(body));
+  assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+test("an Undo of a login's change puts nothing back over a later one: it says what stands there now, and changes nothing (#1605)", async () => {
+  const { paths } = deployment();
+  const chosen = () => JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web").logins;
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b", "gpt-c"] }) } });
+  const choose = (login) => c.both("login-choose", { level: "project", project: "web", provider: "openai", login });
+  const undo = (await choose("gpt-b")).confirm.json().change.inverse;
+  assert.equal(undo.body.was, "gpt-b");
+  assert.equal((await choose("gpt-c")).confirm.status, 200);
+  const late = await c.act(undo.action, undo.body);
+  assert.equal(late.status, 409, late.text);
+  assert.match(late.json().error, /web's ChatGPT login was changed again since: it is gpt-c now\. This Undo would take that away\. Nothing was changed\./);
+  assert.deepEqual(chosen(), { openai: "gpt-c" });
+  // Back on what the change made, the same Undo works; a digest or an id that is none is refused as asked wrong.
+  assert.equal((await choose("gpt-b")).confirm.status, 200);
+  for (const was of ["../x", 1, null, {}]) assert.equal((await c.act(undo.action, { ...undo.body, was })).status, 400, JSON.stringify(was));
+  assert.equal((await c.act("login-choose", { level: "automation", index: 0, provider: "openai", login: "gpt-b", was: "" })).status, 400, "an automation's is its pageDigest");
+  assert.equal((await c.both(undo.action, undo.body)).confirm.status, 200);
+  assert.equal(chosen(), undefined);
+
+  // The same of what a machine writes, where one step puts it back: its plan says what stands there now.
+  const credit = (usd) => ({ usd, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_A", usedBy: "marked" });
+  const base = { connection: "gpt-b", provider: "openai" }, end = Date.UTC(2027, 0, 10), list = { provider: "openai", away: [], credits: [] };
+  const cases = {
+    "the default": ["host-auth-default", { connection: "gpt-b" }, { ...base, defaultNow: "gpt-a", state: "connected" }, "host-auth-default", (now) => ({ connection: "gpt-a", provider: "openai", defaultNow: now, state: "connected" }), "gpt-b", "gpt-c", /The default was changed again since: it is gpt-c now/],
+    "the list": ["host-auth-next", { provider: "openai", logins: "gpt-a gpt-b", terms: "true" }, { ...list, before: null, after: ["gpt-a", "gpt-b"] }, "host-auth-next", (now) => ({ ...list, before: now, after: null }), ["gpt-a", "gpt-b"], ["gpt-b", "gpt-c"], /list of next logins was changed again since: it is gpt-b, gpt-c now/],
+    "the credit": ["host-auth-credit", { connection: "gpt-b", usd: "100", renews: "monthly", nextBilling: "2027-01-10", usedBy: "marked", confirmed: "on" }, { ...base, before: null, after: credit(100), spent: 0, counted: false, keyState: "ok", end }, "host-auth-credit-stop", (now) => ({ ...base, before: now }), credit(100), credit(200), /included credit of gpt-b was set up again since/],
+    "the name": ["host-auth-edit", { connection: "gpt-b", name: "Ada's" }, { ...base, before: { name: null, plan: null }, after: { name: "Ada's", plan: null } }, "host-auth-edit", (now) => ({ ...base, before: now, after: { name: null, plan: now.plan } }), { name: "Ada's", plan: null }, { name: "Bo's", plan: null }, /What people read of gpt-b was changed again since/],
+  };
+  for (const [what, [action, body, first, back, plan, made, later, words]] of Object.entries(cases)) {
+    let now = null;
+    const op = (name) => name.slice("host-".length), answer = (got) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { ...got, rewrites: false } });
+    const asks = elsewhereFake({ [`${op(back)}:plan`]: () => answer(now === null ? first : plan(now)), [`${op(action)}:plan`]: () => answer(now === null ? first : plan(now)), [`${op(action)}:apply`]: { state: "applied", reason: "ready" } });
+    const m = await start({ paths, a: { hostRequests: asks } });
+    const done = await m.both(action, { host: "mini1", ...body });
+    assert.equal(done.confirm.status, 200, `${what}: ${done.preview?.error ?? done.confirm.text}`);
+    const { inverse } = done.confirm.json().change;
+    assert.equal(inverse.action, back, what);
+    now = later;
+    const refused = await m.act(inverse.action, inverse.body);
+    assert.deepEqual([refused.status, words.test(refused.json().error), /Nothing was changed\.$/.test(refused.json().error)], [409, true, true], `${what}: ${refused.text}`);
+    now = made;
+    const ok = await m.act(inverse.action, inverse.body);
+    assert.equal(ok.status, 200, `${what}: ${ok.text}`);
+    assert.equal(asks.asked.some((r) => Object.hasOwn(r.input, "was")), false, `${what}: the machine is not asked with it`);
+    assert.equal((await m.act(inverse.action, { ...inverse.body, was: "x" })).status, 400, what);
+  }
+});
+
+test("a project's choice of a login names the automations that change, the ones that keep their own and the always-on ones, before anything is written (#1605)", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths, a: { env: { PI_PROVIDER: "openai", PI_MODEL: "gpt-5.2" }, readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }), fleet: { snapshot: async () => ({ waiting: { rows: [{ jobId: "gh-1", target: "acme/web#7", project: "web" }, { jobId: "gh-2", target: "acme/api#8", project: "api" }] } }) } } });
+  const web = JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web"), repo = web.members.find((m) => m.startsWith("github:")).slice(7);
+  const row = (name, run, on = {}) => ({ name, on: { type: "label", any: [name.toLowerCase().replaceAll(" ", "-")], ...on }, run: { kind: "github", flow: "fix", ...run } });
+  const model = { provider: "openai", model: "gpt-5.2" };
+  const nightly = (name, repository) => ({ name, on: { type: "cron", id: name.toLowerCase().replaceAll(" ", "-"), pattern: "0 3 * * *" }, run: { kind: "github", flow: "tests", task: "Run the tests", repository, ...model } });
+  const rows = [row("Wide fix", model), nightly("Web nightly", repo), row("Own login", { ...model, logins: { openai: "gpt-c" } }), row("On Claude", { provider: "anthropic", model: "claude-opus-4-8" }), nightly("Elsewhere", "acme/other-one")];
+  const desk = (over) => ({ purpose: "sorts new issues", image: `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`, command: "/triage", folder: "/srv/desk", worker: "mini1", venue: "local", project: "web", models: ["openai/gpt-5.2"], dayHoldUsd: "1", ...over });
+  const write = (triggers, residents = {}) => writeFileSync(paths.triggersPath, JSON.stringify({ version: 24, triggers, residents }));
+  const ask = (login = "gpt-b") => c.act("login-choose", { level: "project", project: "web", provider: "openai", login });
+  write(rows, { desk: desk({}), night: desk({ logins: { openai: "gpt-c" } }), other: desk({ project: "api" }) });
+  const before = [read(paths.triggersPath), read(paths.projectsFile)];
+  const got = await ask();
+  assert.equal(got.status, 200, got.text);
+  const said = got.json().summary;
+  assert.ok(said.includes("2 automations change: Wide fix and Web nightly"), said.join("\n"));
+  assert.ok(said.includes("Wide fix takes the events of every repository: only the jobs for web change"), said.join("\n"));
+  assert.ok(said.includes("Own login (gpt-c) and night (gpt-c) keep the logins they chose"), said.join("\n"));
+  assert.ok(said.includes("On Claude uses no model of ChatGPT now"), said.join("\n"));
+  assert.ok(said.includes("Its always-on automation desk takes it for ChatGPT the next time it starts"), said.join("\n"));
+  assert.ok(!/Elsewhere|other/.test(said.filter((l) => !l.startsWith("No other login")).join("\n")), said.join("\n"));
+  assert.ok(said.some((l) => /^1 job in line takes it when it starts, unless an attempt already ran: web#7 \(gh-1\)$/.test(l)), said.join("\n"));
+  assert.ok(said.includes("mini1 has this login, so the jobs run there"));
+  assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+  // Issue #1581: a test of main runs on it too, unless the repository's own checks prove it, and a command calls no model.
+  const mainTest = (name, main) => ({ name, on: { type: "after_merge", id: name.toLowerCase().replaceAll(" ", "-"), paths: ["src/**"] }, run: { kind: "github", repository: repo, main, ...(main.proof === "checks" ? {} : { flow: "smoke", task: "Test it.", ...model }) } });
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 25, triggers: [mainTest("Main works", {})] }));
+  assert.ok((await ask()).json().summary.includes("1 automation changes: Main works"));
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 25, triggers: [mainTest("Main checks", { proof: "checks" })] }));
+  assert.ok((await ask()).json().summary.includes("Main checks uses no model of ChatGPT now"), (await ask()).json().summary.join("\n"));
+  write([rows[0]]);
+  assert.ok((await ask()).json().summary.includes("It takes the events of every repository: only the jobs for web change"));
+  write([rows[2]]);
+  assert.ok((await ask()).json().summary.includes("No automation of it uses a model of ChatGPT without a login of its own now"));
+  // A file that does not load is said, and no number is given.
+  writeFileSync(paths.triggersPath, "{");
+  const unread = (await ask()).json().summary;
+  assert.ok(unread.includes("Which of its automations change could not be read") && unread.includes("An automation that chose a login of its own keeps it"), unread.join("\n"));
+  assert.ok(!unread.some((l) => /automations? changes?:|No automation/.test(l)));
+});
+
+/** A console whose line holds `rows`, all queued by the automation at row 0 as the skew read says. */
+const lineOf = (rows, more = {}) => ({ snapshot: async () => ({ waiting: { rows, ...more } }), triggerSkew: async () => ({ rows: [], queued: rows.map((row) => ({ jobId: row.jobId })), incomplete: false }) });
+
+test("a person marks an automation for its plan's included credit, only with dollars a run, and one Undo takes it off (#1606)", async () => {
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  const { paths } = deployment();
+  // The published status itself, so its keys are the real ones.
+  const credit = loginsFixture(T0).status;
+  const c = await start({ paths, a: { readSubscriptionStatus: async () => credit, fleet: lineOf([{ jobId: "gh-1", target: "acme/web#7", project: "web" }]) } });
+  const first = () => JSON.parse(read(paths.triggersPath)).triggers[0];
+  const ask = (on, more = {}) => ({ index: 0, pageDigest: triggerDigest(paths), on, ...more });
+  const before = read(paths.triggersPath);
+  const none = await c.act("plan-credit-use", ask(true));
+  assert.match(none.text, /Set dollars a run first/);
+  for (const on of [undefined, "yes", 1, null]) assert.equal((await c.act("plan-credit-use", ask(on))).status, 400, String(on));
+  assert.equal(read(paths.triggersPath), before);
+
+  const file = JSON.parse(before);
+  const write = (run) => writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, ...run } }] }, null, 2)}\n`);
+  write({ maxCostUsd: "none" });
+  assert.match((await c.act("plan-credit-use", ask(true))).text, /It has No limit, so it can't: set dollars a run first/);
+  write({ maxCostUsd: "2.00" });
+  const on = await c.both("plan-credit-use", ask("true"));
+  assert.equal(on.confirm.status, 200, on.confirm.text);
+  assert.deepEqual([first().run.planCredit, first().run.secrets.TOKEN], [true, "op://vault/secret-ref-canary"]);
+  assert.deepEqual([on.preview.danger, on.preview.agent.mode], [true, "person"]);
+  const said = on.preview.summary.join("\n");
+  assert.match(said, /\$2\.00 a run at most, its own limit/);
+  assert.match(said, /^It may then go on with the credit of claude-team$/m, "the default login of the deployment's model: no work of it runs on claude-own or on ChatGPT");
+  assert.match(said, /^It spends no other login's credit$/m);
+  assert.match(said, /1 job in line takes it when it starts, unless an attempt already ran: .*gh-1/);
+  const undo = on.confirm.json().change.inverse;
+  assert.deepEqual(undo, { action: "plan-credit-use", body: { index: 0, pageDigest: triggerDigest(paths), on: false } });
+  assert.equal((await c.both("plan-credit-use", undo.body)).confirm.status, 200);
+  assert.equal("planCredit" in first().run, false, "taken off, not written as false");
+  assert.equal((await c.act("plan-credit-use", ask(true, { pageDigest: "0".repeat(64) }))).status, 409, "a page drawn before another change");
+  assert.equal((await c.act("plan-credit-use", ask(true), await c.cookieFor(AGENT_TOKEN))).status, 403);
+  assert.ok(!PAGE_ASKABLE_ACTIONS.includes("plan-credit-use"));
+  assert.equal(actionAgentPolicy("plan-credit-use").mode, "person");
+});
+
+test("a credit switch's preview never takes a .env it could not read as the worker's default model (#1606)", async () => {
+  const { paths } = deployment(), file = JSON.parse(read(paths.triggersPath));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, maxCostUsd: "2.00" } }] }, null, 2)}\n`);
+  const said = async (more) => (await (await start({ paths, a: { readSubscriptionStatus: async () => loginsFixture(T0).status, ...more } })).act("plan-credit-use", { index: 0, pageDigest: triggerDigest(paths), on: true })).json().summary.join("\n");
+  // The environment this console started with is no answer where its own read of the file says it could not be read.
+  const unread = await said({ env: { PI_PROVIDER: "openai", PI_MODEL: "gpt-5" }, modelsEnv: () => null });
+  assert.match(unread, /^Which models it uses is not known: it takes this deployment's, and the \.env or the settings they stand in could not be read$/m);
+  assert.match(unread, /claude-team/);
+  assert.match(unread, /chatgpt-main/, "every login it may turn out to run on, not only the default provider's");
+  const known = await said({ env: {}, modelsEnv: () => ({ PI_PROVIDER: "openai", PI_MODEL: "gpt-5", PI_ALLOWED_MODELS: "openai/gpt-5" }) });
+  assert.doesNotMatch(known, /not known|claude-team/, "and the file as it is now, not as this console started with it");
+});
+
+test("a login's change names the jobs in line it reaches, and a line nobody could read is never none (#1605)", async () => {
+  const { paths } = deployment();
+  const rows = [{ jobId: "gh-1", target: "acme/web#7", project: "web" }, { jobId: "gh-2", target: "acme/docs#9", project: "docs" }];
+  const at = async (fleet, body) => (await (await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }), fleet } })).act("login-choose", { provider: "openai", login: "gpt-b", ...body })).json().summary.join("\n");
+  const project = await at(lineOf(rows), { level: "project", project: "web" });
+  assert.match(project, /1 job in line takes it.*gh-1/);
+  assert.doesNotMatch(project, /gh-2/, "another project's job");
+  assert.match(await at(lineOf([]), { level: "automation", index: 0 }), /None of its jobs is in line now/);
+  for (const fleet of [lineOf(rows, { truncated: true }), lineOf(rows, { unreachable: true }), { ...lineOf(rows), triggerSkew: async () => ({ rows: [], queued: [], incomplete: true }) }]) assert.match(await at(fleet, { level: "automation", index: 0 }), /could not be read just now, and each takes this as it starts/);
+});
+
+test("a machine's logins are changed by its own worker, as a person confirmed it, and by nobody else (#1605)", async () => {
+  const { paths } = deployment();
+  const plan = { connection: "gpt-b", provider: "openai", adapter: "openai-chatgpt", from: "built-in", after: { name: "Home of Ada", plan: null }, defaultNow: "gpt-a", alsoOn: [], rewrites: true };
+  const planned = (got) => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: got });
+  const uses = { connection: "gpt-b", provider: "openai", uses: [{ kind: "project", name: "web" }], usesMore: 0, unread: [] };
+  const asks = elsewhereFake({
+    "auth-add:plan": () => planned(plan), "auth-add:apply": { state: "applied", reason: "ready" },
+    "auth-remove:plan": () => ({ state: "refused", reason: "login-in-use", plan: uses }),
+    "auth-edit:plan": () => ({ state: "refused", reason: "unsupported", version: "5.8.1" }),
+    "auth-next:plan": () => planned({ provider: "openai", before: null, after: ["gpt-a", "gpt-b"], away: [], rewrites: false }), "auth-next:apply": { state: "refused", reason: "plan-stale" },
+    "auth-default:plan": (req) => planned({ connection: req.input.connection === "gpt-b" ? "somebody-else" : req.input.connection, provider: "openai", defaultNow: null, state: "connected", rewrites: false }),
+  });
+  const c = await start({ paths, a: { hostRequests: asks } });
+  const added = await c.both("host-auth-add", { host: "mini1", connection: "gpt-b", provider: "openai", name: "Home of Ada", plan: "" });
+  assert.equal(added.confirm.status, 200, added.confirm.text);
+  assert.deepEqual(asks.asked.map((r) => [r.host, r.op, r.phase, r.input, r.expected ?? null]), [["mini1", "auth-add", "plan", { connection: "gpt-b", provider: "openai", name: "Home of Ada" }, null], ["mini1", "auth-add", "apply", { connection: "gpt-b", provider: "openai", name: "Home of Ada" }, HOST_DIGEST]]);
+  assert.ok(added.preview.summary.some((l) => /gpt-a stays the default/.test(l)) && added.preview.summary.some((l) => /refuses it whole/.test(l)), added.preview.summary.join("\n"));
+  const row = lastWrite(c);
+  assert.deepEqual([row.kind, row.target], ["host-auth-add", "mini1/gpt-b"]);
+  assert.doesNotMatch(JSON.stringify(row), /Ada/, "the audit holds no name a person typed");
+  assert.match((await c.act("host-auth-remove", { host: "mini1", connection: "gpt-b" })).json().error, /gpt-b is used by project web/);
+  assert.match((await c.act("host-auth-edit", { host: "mini1", connection: "gpt-b", name: "" })).json().error, /5\.8\.1/);
+  assert.deepEqual(asks.asked.at(-1).input, { connection: "gpt-b", name: null }, "an empty name takes it away");
+  assert.equal((await c.act("host-auth-default", { host: "mini1", connection: "gpt-b" })).status, 409, "a plan of another login");
+  const moved = (await c.act("host-auth-default", { host: "mini1", connection: "gpt-c" })).json();
+  assert.deepEqual([moved.danger, moved.summary.some((l) => /An API key pays for that work today/.test(l))], [true, true], JSON.stringify(moved));
+  assert.equal((await c.act("host-auth-next", { host: "mini1", provider: "openai", logins: ["gpt-a", "gpt-b"], terms: true })).status, 200);
+  const list = await c.both("host-auth-next", { host: "mini1", provider: "openai", logins: "gpt-a, gpt-b", terms: "true" });
+  assert.deepEqual([list.preview.danger, asks.asked.at(-1).input], [true, { provider: "openai", logins: ["gpt-a", "gpt-b"], terms: true }]);
+  assert.match(list.confirm.json().error, /changed meanwhile/);
+
+  const count = asks.asked.length;
+  const { PAGE_ASKABLE_ACTIONS } = await import("../src/console/actions.mjs");
+  for (const body of [{ connection: "../x" }, { host: "a b" }, { provider: "nobody" }, { terms: "yes" }]) assert.equal((await c.act("host-auth-add", { host: "mini1", connection: "gpt-c", provider: "openai", ...body })).status, 400, JSON.stringify(body));
+  for (const terms of ["yes", "false", 1, "1"]) assert.equal((await c.act("host-auth-next", { host: "mini1", provider: "openai", logins: "gpt-a gpt-b", terms })).status, 400, `only a tick is a person's word: ${JSON.stringify(terms)}`);
+  assert.equal(asks.asked.length, count);
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  for (const name of LOGIN_ACTION_NAMES) {
+    assert.equal((await c.act(name, { host: "mini1", connection: "gpt-b", provider: "openai", logins: "", level: "project", project: "web", login: "gpt-b" }, agent)).status, 403, name);
+    assert.ok(!PAGE_ASKABLE_ACTIONS.includes(name), name);
+    assert.equal(actionAgentPolicy(name).mode, "person", name);
+  }
+  assert.equal(asks.asked.length, count, "nothing of these reached a machine");
+});
+
+test("a plan's included credit is set by a person who says no credits were bought, and no key passes this door (#1606)", async () => {
+  const { paths } = deployment();
+  const after = { usd: 20, renews: "monthly", nextBilling: "2027-01-10", key: "PI_PLAN_CREDIT_KEY_GPT_B", usedBy: "marked" };
+  const asks = elsewhereFake({ "auth-credit:plan": () => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { connection: "gpt-b", provider: "openai", before: null, after, spent: 0, counted: false, keyState: "missing", end: Date.parse("2027-02-10T00:00:00Z"), rewrites: true } }), "auth-credit:apply": { state: "applied", reason: "ready" }, "auth-credit-count:plan": () => ({ state: "refused", reason: "credit-missing" }) });
+  const c = await start({ paths, a: { hostRequests: asks } });
+  const form = { host: "mini1", connection: "gpt-b", usd: "20", renews: "monthly", nextBilling: "2027-01-10", usedBy: "", spent: "", key: "", confirmed: "true" };
+  const got = await c.both("host-auth-credit", form);
+  assert.equal(got.confirm.status, 200, got.confirm.text);
+  assert.deepEqual(asks.asked[0].input, { connection: "gpt-b", usd: "20", renews: "monthly", nextBilling: "2027-01-10", confirmed: true });
+  assert.ok(got.preview.danger && got.preview.summary.some((l) => /never past that amount/.test(l)), got.preview.summary.join("\n"));
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target], ["host-auth-credit", "mini1/gpt-b"]);
+  const count = asks.asked.length;
+  for (const body of [{ confirmed: "yes" }, { confirmed: 1 }, { usd: "0" }, { usd: "" }, { renews: "weekly" }, { nextBilling: "tomorrow" }, { usedBy: "all" }, { spent: "-1" }, { key: "OPENAI_API_KEY" }]) assert.equal((await c.act("host-auth-credit", { ...form, ...body })).status, 400, JSON.stringify(body));
+  assert.equal(asks.asked.length, count);
+  assert.match((await c.act("host-auth-credit-count", { host: "mini1", connection: "gpt-b", spent: "3" })).json().error, /no included credit set up on mini1/);
+  // Issue #1382 has one audit log of every machine, and the console's rows are copied to Valkey: none of them names the key's slot, holds a
+  // key a person pasted into the wrong field, or says anything of an account but the login's id.
+  const pasted = await c.act("host-auth-credit", { ...form, key: "sk-made-up-pasted" });
+  assert.deepEqual([pasted.status, pasted.text.includes("sk-made-up-pasted")], [400, false]);
+  const lost = await start({ paths, a: { hostRequests: elsewhereFake({ "auth-credit:plan": () => ({ state: "planned", reason: "ready", digest: HOST_DIGEST, plan: { connection: "gpt-b", provider: "openai", before: null, after, spent: 0, counted: false, keyState: "missing", end: Date.parse("2027-02-10T00:00:00Z"), rewrites: true } }), "auth-credit:apply": { state: "refused", reason: "credit-key-taken" } }) } });
+  await lost.both("host-auth-credit", { ...form, key: after.key });
+  const rows = [...c.audit.rows, ...lost.audit.rows].filter((row) => String(row.kind ?? "").startsWith("host-auth-credit"));
+  assert.ok(rows.some((row) => row.outcome === "failed") && rows.some((row) => row.action === "write-applied"));
+  assert.doesNotMatch(JSON.stringify([...c.audit.rows, ...lost.audit.rows]), /PI_PLAN_CREDIT|sk-made-up|@/);
+});
+
+/** A machine whose own planner answers over a real connections file, so no plan here has a shape made up by a test. */
+async function loginMachine({ path, connections, bindings, uses = {}, missing = [] }) {
+  const { makeLoginOperations } = await import("../../worker/src/host-logins.mjs");
+  const { acquireSetupLock } = await import("../../worker/src/setup-lock.mjs");
+  const { hostInputOf } = await import("../../worker/src/setup-contract.mjs");
+  writeFileSync(path, `${JSON.stringify({ version: 2, connections, bindings }, null, 2)}\n`, { mode: 0o600 });
+  const ops = makeLoginOperations({ host: "mini1", path, stagedAdapters: () => [], stateOf: async (id) => (missing.includes(id) ? "disconnected" : "connected"), alsoOn: async () => [], usesOf: async ({ id }) => ({ uses: uses[id] ?? [], unread: [] }), lock: () => acquireSetupLock(dirname(path)), keyState: () => "missing", now: () => Date.parse("2027-01-15T00:00:00Z"), counter: { kept: async () => null, setUp: async () => {}, set: async () => {} } });
+  return { asked: [], async askHost({ op, phase, input, expected }) { const got = hostInputOf(op, input); return got === null ? { state: "refused", reason: "unsupported" } : phase === "plan" ? ops.plan(op, got) : ops.apply(op, got, expected); } };
+}
+
+test("each preview and each refusal of a login and of a plan's credit that a person can meet, in the words they read (#1605, #1606)", async () => {
+  const { paths } = deployment();
+  const file = JSON.parse(read(paths.triggersPath));
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ ...file, triggers: [{ ...file.triggers[0], run: { ...file.triggers[0].run, maxCostUsd: "2.00" } }, { on: { type: "label", any: ["pi:two"] }, run: { ...file.triggers[0].run, maxCostUsd: "2.00", planCredit: true } },
+    { on: { type: "label", any: ["pi:both"] }, run: { ...file.triggers[0].run, maxCostUsd: "2.00", provider: "openai", model: "gpt-5", models: ["openai/gpt-5", "anthropic/claude-opus-4-1"] } }, { on: { type: "pull_request", action: ["labeled"], any: ["pi:pr"] }, run: { ...file.triggers[0].run, secrets: undefined, maxCostUsd: "2.00", resume: true } }] }, null, 2)}\n`);
+  const credit = { usd: "100", renews: "monthly", nextBilling: "2027-02-10", key: "PI_PLAN_CREDIT_KEY_GPT_A", usedBy: "marked", confirmsNoPaidCredits: true };
+  const machine = await loginMachine({ path: join(nodeFs.realpathSync(tempDir("pd-logins-")), "auth-connections.json"), uses: { "gpt-b": [{ kind: "project", name: "web" }] }, missing: ["gpt-c"], bindings: { openai: "gpt-a" },
+    connections: ["gpt-a", "gpt-b", "gpt-c"].map((id) => ({ id, name: `Name of ${id}`, provider: "openai", adapter: "openai-chatgpt", ownerHost: "mini1", plan: "ChatGPT Pro", ...(id === "gpt-a" ? { credit } : {}) })) });
+  // What mini1 publishes: its default is gpt-a, and each login's credit is for marked automations, for every one, or none.
+  const published = (a, b, next = null) => { const row = (id, usedBy) => ({ id, provider: "openai", ownerHost: "mini1", active: id === "gpt-a", state: "connected", credit: usedBy === null ? null : creditFixture(T0, { usedBy }) }); const at = { provider: "openai", ownerHost: "mini1" }; return { state: "ready", partial: false, connections: [row("gpt-a", a), row("gpt-b", b)], hosts: { mini1: { bound: { openai: { id: "gpt-a", ownerHost: "mini1" } }, logins: { "gpt-a": at, "gpt-b": at }, ...(next ? { next: { openai: next } } : {}) } } }; };
+  let status = null;
+  const c = await start({ paths, a: { env: { PI_PROVIDER: "openai", PI_MODEL: "gpt-5" }, hostRequests: machine, readSubscriptionStatus: async () => status, fleet: lineOf([{ jobId: "gh-1", target: "acme/web#7", project: "web" }]) } });
+  const row = { index: 0, pageDigest: triggerDigest(paths) }, marked = { index: 1 }, at = { host: "mini1" }, LIST = ["gpt-b", "gpt-a"];
+  const amount = { ...at, connection: "gpt-b", usd: "20", renews: "monthly", nextBilling: "2027-02-10", confirmed: "true" };
+  const asks = {
+    "add a login": ["host-auth-add", { ...at, connection: "gpt-night", provider: "openai", name: "Night", plan: "ChatGPT Pro" }],
+    "add one whose id is taken": ["host-auth-add", { ...at, connection: "gpt-a", provider: "openai" }],
+    "add one whose name is taken": ["host-auth-add", { ...at, connection: "gpt-night", provider: "openai", name: "Name of gpt-a" }],
+    "add Claude with no package": ["host-auth-add", { ...at, connection: "claude-a", provider: "anthropic" }],
+    "add Google without its terms": ["host-auth-add", { ...at, connection: "ultra-a", provider: "google-ai-ultra", client: "pi" }],
+    "change its name and take its plan away": ["host-auth-edit", { ...at, connection: "gpt-b", name: "Evening", plan: "" }],
+    "change nothing": ["host-auth-edit", { ...at, connection: "gpt-b", name: "Name of gpt-b" }],
+    "make it the default": ["host-auth-default", { ...at, connection: "gpt-b" }],
+    "make a signed-out one the default": ["host-auth-default", { ...at, connection: "gpt-c" }],
+    "remove one that work names": ["host-auth-remove", { ...at, connection: "gpt-b" }],
+    "remove one that is signed out": ["host-auth-remove", { ...at, connection: "gpt-c" }],
+    "remove one that is not there": ["host-auth-remove", { ...at, connection: "gpt-z" }],
+    "go on with the next": ["host-auth-next", { ...at, provider: "openai", logins: ["gpt-b", "gpt-a"], terms: "true" }],
+    "go on with the next, terms not read": ["host-auth-next", { ...at, provider: "openai", logins: ["gpt-b", "gpt-a"] }],
+    "go on with one": ["host-auth-next", { ...at, provider: "openai", logins: ["gpt-b"], terms: "true" }],
+    "add a credit": ["host-auth-credit", amount],
+    "add a credit, not confirmed": ["host-auth-credit", { ...amount, confirmed: undefined }],
+    "add a credit whose day has passed": ["host-auth-credit", { ...amount, nextBilling: "2026-01-10" }],
+    "set the count": ["host-auth-credit-count", { ...at, connection: "gpt-a", spent: "41.20" }],
+    "set the count of a login with no credit": ["host-auth-credit-count", { ...at, connection: "gpt-b", spent: "1" }],
+    "stop using the credit": ["host-auth-credit-stop", { ...at, connection: "gpt-a" }],
+    "an automation on a login": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-b" }],
+    "an automation on a login no machine has": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-x" }],
+    "an automation on everyone's already": ["login-choose", { level: "automation", ...row, provider: "openai", login: "" }],
+    "an automation on a login with a list of next logins": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
+    "an automation of two providers on a login with a list of next logins": ["login-choose", { level: "automation", index: 2, provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
+    "an automation whose job goes on with its pull request, on a login with a list of next logins": ["login-choose", { level: "automation", index: 3, provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
+    "a project on a login with a list of next logins": ["login-choose", { level: "project", project: "web", provider: "openai", login: "gpt-b" }, published("marked", "every", LIST)],
+    "an automation on a login, the machines unread": ["login-choose", { level: "automation", ...row, provider: "openai", login: "gpt-b" }, null],
+    "an automation may use the credit": ["plan-credit-use", { ...row, on: "true" }],
+    "an automation may use the credit, open to every one already": ["plan-credit-use", { ...row, on: "true" }, published("every", null)],
+    "an automation may use the credit, with a list of next logins": ["plan-credit-use", { ...row, on: "true" }, published("marked", "every", LIST)],
+    "an automation of two providers may use the credit": ["plan-credit-use", { index: 2, on: "true" }, published("marked", "every")],
+    "an automation may use the credit, and no login has one": ["plan-credit-use", { ...row, on: "true" }, published(null, null)],
+    "an automation may use the credit, the machines unread": ["plan-credit-use", { ...row, on: "true" }, null],
+    "an automation stops using the credit": ["plan-credit-use", { ...marked, on: "false" }],
+    "an automation stops using the credit, open to every one": ["plan-credit-use", { ...marked, on: "false" }, published("every", null)],
+    "an automation stops using the credit, with a list of next logins": ["plan-credit-use", { ...marked, on: "false" }, published("marked", "every", LIST)],
+    "an automation stops using the credit, the machines unread": ["plan-credit-use", { ...marked, on: "false" }, null],
+    "an automation that does not use it already": ["plan-credit-use", { ...row, on: "false" }],
+  };
+  const said = {};
+  for (const [name, [action, body, ...more]] of Object.entries(asks)) {
+    status = more.length > 0 ? more[0] : published("marked", null);
+    const got = await c.act(action, body), json = got.json();
+    said[name] = got.status === 200 ? { danger: json.danger === true, says: json.summary, undo: json.undo ?? null } : { refused: got.status, says: json.error };
+    assert.doesNotMatch(JSON.stringify(said[name]), /not a change the machine takes|undefined|null,|\[object/, name);
+  }
+  const fixture = new URL("./fixtures/console/login-previews.json", import.meta.url);
+  if (process.env.UPDATE_CONSOLE_FIXTURES) writeFileSync(fixture, `${JSON.stringify(said, null, 2)}\n`);
+  assert.deepEqual(said, JSON.parse(read(fixture)));
+});
+
+test("what a person calls a login and its plan are in the preview they read, and in no audit row and no log line (#1605)", async () => {
+  const { paths } = deployment();
+  const machine = await loginMachine({ path: join(nodeFs.realpathSync(tempDir("pd-logins-")), "auth-connections.json"), bindings: {}, connections: [{ id: "gpt-a", name: "Koper login", provider: "openai", adapter: "openai-chatgpt", ownerHost: "mini1", plan: "Groene plan" }] });
+  const c = await start({ paths, a: { hostRequests: machine } }), logged = seen.logs.length;
+  const done = await c.both("host-auth-edit", { host: "mini1", connection: "gpt-a", name: "Zilver login", plan: "Gouden plan" });
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.match(done.preview.summary.join("\n"), /Zilver login/, "the person who writes it reads it");
+  assert.equal((await c.act("host-auth-edit", { host: "mini1", connection: "gpt-a", name: "x".repeat(61) })).status, 409);
+  const rows = c.audit.rows.filter((row) => row.kind === "host-auth-edit");
+  assert.ok(rows.length >= 2 && rows.some((row) => row.target === "mini1/gpt-a"), JSON.stringify(rows));
+  assert.doesNotMatch(JSON.stringify([rows, seen.logs.slice(logged)]), /Zilver|Koper|Gouden|Groene|xxx/);
 });
 
 test("everyone's egress lists are asked of every machine, one that cannot is named, and a part that failed is said (#1416)", async () => {
@@ -12822,6 +13316,30 @@ test("issue #1359: a resident's add and change are paid confirms named for it, f
   assert.deepEqual([freeChange.paid, freeChange.confirmLabel], [false, "Change tidy"]);
   assert.ok(freeChange.summary.includes("Its worker restarts it in a new segment; it calls no model, so it spends nothing."), freeChange.summary.join("\n"));
   assert.deepEqual(["resident-add", "resident-edit", "resident-delete"].map((name) => [name, ACTIONS.find((a) => a.name === name).paid, ACTIONS.find((a) => a.name === name).mayBeFree === true]), [["resident-add", true, true], ["resident-edit", true, true], ["resident-delete", false, false]]);
+});
+
+test("issue #1605: a change of an always-on automation's logins says whose plan pays before and after, and whether its one machine has that login", async (t) => {
+  const { dir, paths } = deployment();
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  const digest = `ghcr.io/edgehero/pi-job@sha256:${"e".repeat(64)}`;
+  writeFileSync(paths.triggersPath, `${JSON.stringify({ version: 16, triggers: [], residents: {} }, null, 2)}\n`);
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [digest] }] }), workerName: "mini1" });
+  let status = { state: "ready", connections: [], hosts: { mini1: { bound: {}, logins: { "claude-own": { provider: "anthropic", ownerHost: "mini1" }, "claude-far": { provider: "anthropic", ownerHost: "mini2" } } } } };
+  const c = await start({ paths, a: { residentEntries, readSubscriptionStatus: async () => { if (status === null) throw new Error("ETIMEDOUT"); return status; } } });
+  const add = { name: "triage-desk", purpose: "sorts new issues", command: "/triage --since 1h", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
+  assert.equal((await c.both("resident-add", add)).confirm.status, 200);
+  const entry = () => JSON.parse(read(paths.triggersPath)).residents["triage-desk"];
+  const ask = async (body) => (await c.act("resident-edit", { name: "triage-desk", expectedDigest: residentEntryDigestOf(entry()), ...body })).json().summary;
+  const own = await ask({ logins: { anthropic: "claude-own" } });
+  assert.ok(own.some((line) => /^Whose plan pays/.test(line) && line.includes("its project's login or its machine's default") && line.includes("claude-own for anthropic")), own.join("\n"));
+  assert.ok(own.some((line) => /^mini1 has claude-own, so its .+ plan pays$/.test(line)), own.join("\n"));
+  // A login another machine keeps does not pay here, and nothing else takes its place.
+  const far = await ask({ logins: { anthropic: "claude-far" } });
+  assert.ok(far.includes("mini1 does not say it has claude-far: its models do not start there until it does, and no API key takes its place"), far.join("\n"));
+  status = null;
+  assert.ok((await ask({ logins: { anthropic: "claude-own" } })).includes("Whether mini1 has claude-own could not be read just now"));
+  // Any other change says nothing of a login.
+  assert.ok(!(await ask({ dayHoldUsd: "0.50" })).some((line) => /claude-own|Whose plan/.test(line)));
 });
 
 test("a resident's entry and the Assistant's switch through the ticket, audit and CAS pipeline: defaults filled, exact Undo, a refused clash, person-only for the switch (issue #1193)", async (t) => {
@@ -15778,6 +16296,56 @@ test("a delete's read of the line is whole or refused: a line cut, short of queu
   assert.equal(w.file().length, 1);
 });
 
+test("a custom view is made and adopted with the page a person saw: read again at the Confirm, kept by its hash, and refused where this console would not draw it (#1329)", live, async (t) => {
+  const { paths } = deployment();
+  const projects = (row = {}) => writeFileSync(paths.projectsFile, JSON.stringify({ version: 7, projects: [{ id: "web", members: ["github:acme/web"], ...row }] }));
+  projects();
+  const redis = makeRedisClient(URL13);
+  t.after(() => redis.disconnect());
+  await redis.flushdb();
+  const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
+  const settings = { renderHtml: true, scripts: true, customViews: true };
+  let text = "<!doctype html><button>Approve</button>";
+  const shaOf = (of) => createHash("sha256").update(of).digest("hex");
+  const c = await start({ paths, a: { projectViews: service, artifactSettings: () => settings, readViewPage: async (page, of) => (assert.deepEqual([page.name, of], ["cycle.html", { project: "web" }]), { text, sha256: shaOf(text), host: null }) } });
+  const spec = { id: "cycle", layout: "custom", source: "work", page: { run: "gh-1", name: "cycle.html" } };
+  await service.propose("web", spec, { by: { kind: "job", name: "gh-1" } });
+  const [proposal] = (await service.read("web")).proposals;
+  const adopt = { project: "web", proposal: proposal.key, digest: proposal.digest };
+  for (const [off, why] of [["scripts", /PI_ARTIFACTS_SCRIPTS are not both 1/], ["customViews", /PI_CUSTOM_VIEWS is 0/]]) {
+    settings[off] = false;
+    assert.match((await c.act("project-view-adopt", adopt)).json().error, why);
+    settings[off] = true;
+  }
+  projects({ optOut: ["custom-views"] });
+  assert.match((await c.act("project-view-adopt", adopt)).json().error, /off for this project/);
+  projects();
+  const first = await c.act("project-view-adopt", adopt);
+  const said = first.json().summary.join("\n");
+  for (const line of [/This exact page is kept with the view/, /never a title/, /It says Approve, as the console's own buttons do/]) assert.match(said, line);
+  text = "<!doctype html><p>another</p>";
+  assert.match((await c.confirm("project-view-adopt", first.json().ticket)).text, /the page changed since this preview/);
+  assert.equal((await service.read("web")).views.length, 0);
+  const done = await c.both("project-view-adopt", adopt);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  const [held] = (await service.read("web")).views;
+  assert.deepEqual(held.spec.page, { run: "gh-1", name: "cycle.html", sha256: shaOf(text) });
+  assert.deepEqual(await service.page("web", "cycle", shaOf(text)), { text });
+  // The run's file goes; what was adopted stays, and a change of the view's words asks for no file.
+  const kept = text;
+  text = "<!doctype html><p>gone</p>";
+  const renamed = await c.both("project-view-set", { project: "web", spec: { ...held.spec, title: "The cycle" }, digest: held.digest });
+  assert.equal(renamed.confirm.status, 200, renamed.confirm.text);
+  assert.deepEqual(await service.page("web", "cycle", shaOf(kept)), { text: kept });
+  // An always-on automation keeps its own page: nothing is copied, and the preview says that it may change.
+  text = "<!doctype html><p>mine</p>";
+  const own = { id: "scout", layout: "custom", source: "work", page: { resident: "scout", name: "cycle.html" } };
+  const resident = await c.both("project-view-set", { project: "web", spec: own, digest: "" });
+  assert.equal(resident.confirm.status, 200, resident.confirm.text);
+  assert.ok(resident.preview.summary.some((l) => /stays scout's: the view shows each later version/.test(l)));
+  assert.deepEqual((await service.read("web")).views.find((v) => v.id === "scout").spec.page, own.page);
+});
+
 test("a project's own views: a person makes, changes, deletes and adopts one, an agent's token proposes and chooses among those adopted, and no page a job wrote asks a person's act", live, async (t) => {
   const { paths } = deployment();
   writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "web", members: ["github:acme/web"] }] }));
@@ -15785,7 +16353,7 @@ test("a project's own views: a person makes, changes, deletes and adopts one, an
   t.after(() => redis.disconnect());
   await redis.flushdb();
   const service = makeProjectViewsService({ redis, logsDir: paths.logsDir });
-  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => `<p>drawn ${project} ${e.id}</p>` } });
+  const c = await start({ paths, a: { projectViews: service, drawProjectView: async (project, e) => html`<p>drawn ${project} ${e.id}</p>` } });
   const [agent, viewer] = [await c.cookieFor(AGENT_TOKEN), await c.cookieFor(VIEW_TOKEN)];
   const spec = { id: "lag", layout: "matrix", source: "work", rows: "repository", cols: "lane", title: "Which part lags" };
   for (const [name, body] of [["project-view-set", { project: "web", spec }], ["project-view-delete", { project: "web", view: "lag" }], ["project-view-adopt", { project: "web", proposal: "a".repeat(16) }], ["project-view-dismiss", { project: "web", proposal: "a".repeat(16) }], ["project-view-repository", { project: "web", repository: "github:acme/web" }]]) {
@@ -15812,7 +16380,7 @@ test("a project's own views: a person makes, changes, deletes and adopts one, an
   const mine = { id: "lag", layout: "counts", source: "work" };
   const made = await c.both("project-view-set", { project: "web", spec: JSON.stringify(mine), digest: "" });
   assert.equal(made.confirm.status, 200, made.confirm.text);
-  assert.equal(made.preview.drawnHtml, "<p>drawn web lag</p>");
+  assert.ok(made.preview.html.includes("<p>drawn web lag</p>"), "the preview's own bar draws the view");
   assert.match((await c.act("project-view-set", { project: "web", spec })).json().error, /has a view called lag/);
   assert.match((await c.act("project-view-adopt", { project: "web", proposal: proposal.key })).json().error, /has a view called lag, made by .*under another id, or say that it replaces it/);
   const beside = await c.act("project-view-adopt", { project: "web", proposal: proposal.key, digest: proposal.digest, as: "lag-2" });
@@ -15915,6 +16483,39 @@ test("every paid preview that holds dollars asked what the limits have left for 
   }, "whose limits each action asked for");
   assert.deepEqual([...seen.leftOf].filter((n) => !NO_JOB_OF_ITS_OWN.includes(n) && !seen.leftWhole.has(n)), []);
   assert.ok(["rerun", "run-fork", "parked-answer", "question-answer", "retry-failed", "trigger-fire", "task-create"].every((n) => seen.leftOf.has(n)), [...seen.leftOf].join(", "));
+});
+
+test("what a learning automation starts, over its routes: a person's word, the switch, one stop and Not now; an agent is refused each (#1268)", async () => {
+  const { paths } = deployment();
+  const [start1, proposal, digest] = ["a".repeat(32), "b".repeat(32), "c".repeat(64)];
+  const did = [];
+  let stop = null;
+  const entry = { id: "release-watch", mode: "workflow", inputs: [{ watchRule: "deploys" }], workflow: {} };
+  const row = { name: "upgrade", kind: "automation", state: "shadow", capUsd: "2.00", maxPerDay: 4, issues: ["deploys"], bar: { compared: 10, same: 9, met: true } };
+  const dispatchers = {
+    block: () => ({ entries: { "release-watch": entry } }),
+    startsRead: async () => ({ list: [row], recent: [{ id: start1, name: "upgrade", phase: "would", ref: "github:acme/web#7" }], stopped: stop, digestOf: () => digest }),
+    markStart: async (...args) => { did.push(["mark", ...args.slice(0, 3)]); return { ok: true }; },
+    switchStart: async (id, name, { on }) => { did.push([on ? "on" : "off", id, name]); row.state = on ? "on" : "shadow"; return { ok: true }; },
+    startsStop: async () => ({ row: stop }), stopStarts: async (on, by) => { did.push([on ? "stop" : "resume"]); stop = on ? { by, at: T0 } : null; return { ok: true }; },
+    proposed: async () => ({ rows: [{ dispatcher: "release-watch", id: proposal }] }), dismissProposal: async (...args) => { did.push(["dismiss", ...args.slice(0, 2)]); return { ok: true }; },
+  };
+  const c = await start({ paths, a: { dispatchers } });
+  const bodies = [
+    ["dispatcher-start-mark", { id: "release-watch", start: start1, word: "right" }], ["dispatcher-start-on", { id: "release-watch", name: "upgrade" }], ["dispatcher-start-off", { id: "release-watch", name: "upgrade" }],
+    ["dispatcher-starts-stop", {}], ["dispatcher-starts-resume", {}], ["dispatcher-proposal-dismiss", { id: "release-watch", proposal }],
+  ];
+  const agent = await c.cookieFor(AGENT_TOKEN);
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  for (const [name, body] of bodies) {
+    assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), `${name}: a page a job wrote never asks it`);
+    assert.equal((await c.act(name, body, agent)).status, 403, `${name}: an agent`);
+    const got = await c.both(name, body);
+    assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
+    assert.deepEqual([got.preview.agent.mode, got.preview.summary.at(-1), got.preview.atOnce === true, got.preview.paid], ["person", `Audited as ${name}`, name === "dispatcher-start-mark", ["dispatcher-start-on", "dispatcher-starts-resume"].includes(name)], name);
+    assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], [name, "ok"]);
+  }
+  assert.deepEqual(did, [["mark", "release-watch", start1, true], ["on", "release-watch", "upgrade"], ["off", "release-watch", "upgrade"], ["stop"], ["resume"], ["dismiss", "release-watch", proposal]]);
 });
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
@@ -16831,7 +17432,7 @@ test("issue #1567: New automation may stop and ask, keep its sandbox a while, an
   const p = await c.act("automation-add", label({ asksOn: true, pauseHours: 4, locks: ["web-test-stack", "turns"], giveBack: ["turns"] }));
   assert.equal(p.status, 200, p.text);
   const said = p.json().summary.join("\n");
-  assert.match(said, /keeps its container paused for up to 4 hours, with its forge token and its keys in it\. Nothing runs in it meanwhile\./);
+  assert.match(said, /keeps its container paused for up to 4 hours, with the keys and secrets it was given in it\. A GitHub App's token and a model relay's end as it pauses; any other goes on\. Nothing runs in it meanwhile\./);
   assert.match(said, /While it waits, another job may take turns\./);
   assert.equal((await c.confirm("automation-add", p.json().ticket)).status, 200);
   const doc = JSON.parse(read(paths.triggersPath));
@@ -16888,4 +17489,28 @@ test("a change made here drops what is kept for the sidebar, whatever made it: a
   assert.deepEqual(await go("project-add", { id: "kept-1449", members: ["github:acme/kept-1449"] }), ["lanes", "needs"], "and the lanes, whose tasks may be this project's now");
   assert.deepEqual(await go("project-delete", { id: "kept-1449" }), ["lanes", "needs"]);
   assert.deepEqual(await go("setting-set", { key: "maxTurns", value: "41" }), ["needs"], "a change to anything else");
+});
+
+test("#1606 a retry of a run that went on a plan's included credit holds that credit and no dollars, alone and in a list, on every button and in the audit", async () => {
+  const { paths } = deployment();
+  const rm = { ...RM, planFailedBulk: async () => ({ jobs: ["gh-credit", "gh-key", "gh-dark"].map((jobId, i) => ({ jobId, queue: "pi-jobs", attemptsMade: 1, finishedOn: i, queuedAt: 100 + i })), more: 0, examinedAll: true }), retryFailedJobs: async ({ jobs }) => ({ results: jobs.map(({ jobId }) => ({ jobId, ok: true, queue: "pi-jobs" })) }) };
+  const asked = [];
+  let paid = new Map([["gh-credit", { login: "claude-own" }], ["gh-key", null], ["gh-dark", { unread: true }]]);
+  const c = await start({ paths, a: { rm, env: {}, fleet: { supersededOf: async () => new Map() }, readCreditLogins: async ({ runs }) => (asked.push(runs), paid), readJobsData: async ({ jobs }) => new Map(jobs.map((j) => [j.jobId, { kind: "github", provider: "anthropic", model: "claude-opus-5-5", maxCostUsd: "1.5" }])) } });
+  const all = (await c.act("retry-all-failed", {})).json();
+  assert.deepEqual(asked[0], [{ runId: "gh-credit", queuedAt: 100 }, { runId: "gh-key", queuedAt: 101 }, { runId: "gh-dark", queuedAt: 102 }], "each by its own moment, so another job's pin is not taken for it");
+  assert.deepEqual(all.reserve, { bulk: true, slots: 3, dollarsMicros: 1_500_000, unknown: 1, creditMicros: 1_500_000 });
+  assert.match(all.html, /gh-credit on pi-jobs, 1 attempt, reserve up to \$1\.50 of the included credit of claude-own</);
+  assert.match(all.html, /gh-key on pi-jobs, 1 attempt, reserve \$1\.50</);
+  assert.match(all.html, /gh-dark on pi-jobs, 1 attempt, reserve unknown</);
+  assert.equal(all.confirmLabel, "Retry 3, at least $1.50 and $1.50 of included credit");
+  assert.equal((await c.confirm("retry-all-failed", all.ticket)).status, 200);
+  assert.deepEqual(c.audit.rows.filter((x) => x.kind === "failed-retry-all" && x.action === "write").map((x) => [x.target, x.reserve ?? null]), [["gh-credit", 0], ["gh-key", 1_500_000], ["gh-dark", null]]);
+  rm.planFailedBulk = async () => ({ jobs: [{ jobId: "gh-credit", queue: "pi-jobs", attemptsMade: 1, finishedOn: 1, queuedAt: 100 }], more: 0, examinedAll: true });
+  const one = (await c.act("retry-failed", { jobId: "gh-credit" })).json();
+  assert.equal(one.confirmLabel, "Retry, up to $1.50 of the included credit");
+  assert.match(one.html, /up to \$1\.50 of the included credit of claude-own, the credit it started on, and \$0\.00 in the dollar windows/);
+  assert.equal((await c.act("retry-all-failed", {})).json().confirmLabel, "Retry 1 for up to $1.50 of included credit");
+  paid = new Map([["gh-credit", { unread: true }]]);
+  assert.equal((await c.act("retry-failed", { jobId: "gh-credit" })).json().confirmLabel, "Retry (reserve unknown)");
 });

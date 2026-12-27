@@ -14,7 +14,7 @@ import { hrefOf } from "../src/console/addresses.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { HEALTH_REASON_WORDS, projectHealth } from "../src/console/panels/project-health.mjs";
 import { PROJECT_ROWS_SHOWN, sizeText } from "../src/console/panels/project-parts.mjs";
-import { projectAllocation, projectBundle, projectDelete, projectLimits, projectMembers, projectNetwork, projectRunsHere, projectSettingsHeadline, projectSkillsUsedRow, projectState } from "../src/console/panels/project-settings.mjs";
+import { projectAllocation, projectBundle, projectDefaults, projectDelete, projectKinds, projectLimits, projectMembers, projectNetwork, projectRunsHere, projectSettingsHeadline, projectSkillsUsedRow, projectState } from "../src/console/panels/project-settings.mjs";
 import { layoutProjectSizingChart, projectSizing, projectSizingChart, sizeCallText } from "../src/console/panels/project-size.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { projectNetworkOf } from "../src/project-network.mjs";
@@ -592,4 +592,24 @@ test("each read that failed costs its own panel, which says so, and none of them
   const one = await projectSettingsPage({ health: new Error("late") });
   assert.match(textOf(panel(one, "p-wps-health")), /could not be read/);
   assert.match(textOf(panel(one, "p-wps-network")), /12 requests/);
+});
+
+test("#1572 what tasks were for: the rules in their order, one taken out or added at a time, by an operator who may write", () => {
+  const v = view(fixture(), {}, { snapshot: { triggers: { triggers: [{ index: 0, name: "Repair main", forge: "github", type: "label" }] } } });
+  const markup = String(projectKinds(v));
+  const page = doc(markup);
+  assert.deepEqual([...markup.matchAll(/<li class="setr"><span><b>([^<]*)<\/b><small>([^<]*)<\/small><\/span><span>([^<]*)</g)].map((m) => m.slice(1)), [["customer", "a label", "Product"], ["dependencies", "a label", "Upkeep"], ["Repair main", "an automation", "The pipeline itself"]]);
+  const forms = page.querySelectorAll('form[data-action="project-task-kinds"]');
+  assert.equal(forms.length, 4, "one a rule, and one to add");
+  const field = (form, name) => form.querySelector(`[name="${name}"]`)?.getAttribute("value") ?? null;
+  assert.deepEqual([field(forms[0], "label"), field(forms[0], "kind"), field(forms[2], "automation"), field(forms[2], "kind")], ["customer", "none", "Repair main", "none"]);
+  for (const over of [{ role: "viewer" }, { readOnly: true }]) {
+    const read = String(projectKinds({ ...v, ...over }));
+    assert.ok(read.includes("customer") && !read.includes("<form"), JSON.stringify(over));
+  }
+  assert.equal(projectKinds({ ...v, role: "agent" }), null, "an agent reads none of it: a label is a repository's word");
+  assert.match(String(projectKinds(view({ ...fixture(), taskKinds: [] }))), /No rule yet, so no finished task is sorted/);
+  const off = String(projectDefaults(view({ ...fixture(), optOut: ["merge-shadow"] })));
+  const on = String(projectDefaults(view(fixture())));
+  assert.notEqual(off, on, "the switch says what the file says");
 });

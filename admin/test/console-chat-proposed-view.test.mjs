@@ -29,6 +29,11 @@ test("the card draws the proposal the project keeps, with the ordinary form that
   const over = await chatViewCard({ views: { ...CHAT_VIEWS, views: [{ ...CHAT_PROPOSAL, by: { kind: "person", name: "sam" }, digest: "f".repeat(16) }] } });
   assert.equal(hidden(over).replace, "yes");
   assert.match(textOf(over), new RegExp(`Replaces the view ${CHAT_PROPOSAL.id} the project has.*Replace ${CHAT_PROPOSAL.id}`));
+  // Issue #1329: a page of its own is named, with whose it is, and drawn by the preview alone.
+  const spec = { id: CHAT_PROPOSAL.id, layout: "custom", source: "work", limit: 20, page: { resident: "triage", name: "deps.html" } };
+  const custom = await chatViewCard({ views: { ...CHAT_VIEWS, proposals: CHAT_VIEWS.proposals.map((p) => (p.key === CHAT_PROPOSAL.key ? { ...p, spec } : p)) } });
+  assert.match(textOf(custom), /deps\.html, a page triage keeps\. Adopt shows it to you/);
+  assert.doesNotMatch(custom, /<iframe/);
 });
 
 test("one that changed, was adopted, went away or could not be read says so, and offers nothing to press but a link", async () => {

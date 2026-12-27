@@ -10,7 +10,7 @@ import { actionNamed, agentShortWord } from "./console/actions.mjs";
 import { switchAnsweredSentence, switchShortCauseSentence } from "./words.mjs";
 import { ACTION_AGENT_POLICIES, authorizeTransition, PERSON_MODES } from "./action-policy.mjs";
 import { agentActor, panelAudit, auditedWrite, AUDIT_REFUSAL } from "./audited-write.mjs";
-import { readJobsData } from "./console/job-data.mjs";
+import { readCreditLogins, readJobsData } from "./console/job-data.mjs";
 import { operatorLifecycleFeed } from "./console/lifecycle-api.mjs";
 import { allocRedis, allocNow, envelopeProblem } from "./insights-assembly.mjs";
 import { gateDialogs } from "./dialog-gate.mjs";
@@ -297,7 +297,7 @@ export async function executeToolAction(name, params, rawCtx, { paths, env, gran
       viewsRedis.on("error", () => {});
       projectViews = makeProjectViewsService({ redis: viewsRedis, logsDir: paths.logsDir, fs: files, now });
     }
-    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), ...(mergeGate ? { mergeGate } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(projectViews ? { projectViews } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
+    const ctx = { surface: "tool", interventionOrigin: interactive ? "human" : "agent", a: { interventionOrigin: interactive ? "human" : "agent", ...(roadmap ? { roadmap } : {}), ...(mergeGate ? { mergeGate } : {}), ...(mergeGrantMode ? { mergeGrantMode } : {}), ...(projectViews ? { projectViews } : {}), rm: allocationModel, plans: toolPlans, paths, env, grantsEnv, fleet, readJobsData, readCreditLogins, builtinModel, envelopeProblem, host: env.PI_WORKER_NAME || hostname(), killSwitchPlanFn: ({ paused }) => readModel.killSwitchPlan({ paused, env }), lifecycleFeed, residents, pins }, deps: { writePauseWindows: readModel.writePauseWindows }, fs: files, config: { pauseWindowsPath: paths.pauseWindowsPath, dir: deploymentDir }, now, session, ...(forPerson ? { forPerson } : {}), log: () => {} };
     // Tool-proof fields remain refused even when a person would confirm a tool call. The console's add
     // planner uses its own caller label, so validate the model's request through the tool planner first.
     if (name === "dispatch_trigger_add" || name === "dispatch_trigger_edit") {

@@ -6,10 +6,10 @@
  * Pure: records, registry rows and counters come in, no file, no Valkey and no clock of its own. `pricing` is the
  * injected facade (pricing.mjs), since that module loads pi's rate tables and most callers must not.
  */
-import { foldCosts, hasLedger, matchesGlob, meteredRunMicros, recordInProject, recordNotionalMicros, recordNotionalProviders, refusedBeforeSpend } from "./cost-fold.mjs";
+import { foldCosts, hasLedger, matchesGlob, meteredRunMicros, recordCreditMicros, recordInProject, recordNotionalMicros, recordNotionalProviders, refusedBeforeSpend } from "./cost-fold.mjs";
 import { deploymentWindowsAt, meteredMicros, reservedInOf } from "./dollar-budget.mjs";
 import { parseJobsMore, parseLiveJobs } from "./live-jobs.mjs";
-import { readableRecords } from "./run-history.mjs";
+import { readableRecords, recordedLogins } from "./run-history.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const safeAmount = (n) => Number.isSafeInteger(n) && n >= 0;
@@ -57,8 +57,13 @@ export function heldMoneyOf(hosts, { nowMs, project = null } = {}) {
  * in the sum below, and it comes back as `notionalMicros`, present only when above 0, so a page can say it apart. A
  * settled amount is already billed only. A `costNotional` above the cost names nothing: billed in full, as the worker's
  * floor settles it.
+ *
+ * Issue #1606: a run the credit of a plan paid for billed nothing and used no plan, whatever its meter saw. What it took of the credit comes
+ * back as `creditMicros`, present only when above 0.
  */
 export function recordSpendOf(record, { subscriptions = [], pricing } = {}) {
+	const credit = recordCreditMicros(record);
+	if (credit !== null) return { micros: 0, ledgerMicros: 0, floor: false, estimated: false, unknown: false, ...(credit > 0 ? { creditMicros: credit } : {}) };
 	const dollars = record?.dollars;
 	const usage = record?.usage;
 	// The fold's ledger rule (`hasLedger`): a damaged row is skipped, and a ledger with none left is the whole-run cost.
@@ -104,7 +109,8 @@ export function recordSpendOf(record, { subscriptions = [], pricing } = {}) {
 
 /**
  * What one run was PAID for, apart from what plans carried (issue #1361): `{ paidMicros, floor, estimated, onPlan,
- * listMicros, listUnknown }`. A call on a declared plan, or on a subscription the record names (`recordNotionalProviders`),
+ * listMicros, listUnknown }`, and `creditMicros` for a run that the credit of a plan paid for (issue #1606), which was billed nothing and
+ * is no plan's use, whatever plan is declared for its provider. A call on a declared plan, or on a subscription the record names (`recordNotionalProviders`),
  * was billed to nobody whatever price a rate table put on it, so its list price is `listMicros`, never part of `paidMicros`.
  * `recordSpendOf` keeps a plan's implied price in its amount, because the dollar caps count it; this is what was billed.
  *
@@ -114,6 +120,8 @@ export function recordSpendOf(record, { subscriptions = [], pricing } = {}) {
 export function recordPaidOf(record, { subscriptions = [], pricing } = {}) {
 	const amount = recordSpendOf(record, { subscriptions, pricing });
 	const none = { onPlan: false, listMicros: 0, listUnknown: false };
+	const credit = recordCreditMicros(record);
+	if (credit !== null) return { paidMicros: 0, floor: false, estimated: false, ...none, creditMicros: credit };
 	if (refusedBeforeSpend(record)) return { paidMicros: 0, floor: false, estimated: false, ...none };
 	const owned = subscriptions.filter((sub) => !sub.hypothetical);
 	const plan = (provider, model) => owned.find((sub) => sub.provider === provider && sub.models?.some((glob) => matchesGlob(model, glob)));
@@ -172,6 +180,12 @@ export function moneyByModel(record, micros, { notional = false } = {}) {
  * What one run was paid for by model and by plan (issue #1361): `{ models: [{ key, paidMicros, listMicros }], plans: [{ key,
  * listMicros }] }`. The parts add up to exactly `recordPaidOf`'s paid amount and list price. A plan's key is its id in
  * subscriptions.json, or the provider of a subscription only the record names. A run of unknown cost has null paid parts.
+ *
+ * A run on the credit that comes with a plan (issue #1606) is no plan's: `credits` is then `[{ key, host, creditMicros }]`, its login by
+ * id and the machine that keeps it, which is the one that ran it, and each model has its part of that amount as `creditMicros`.
+ *
+ * `logins` is there where the record names the logins it ran on (issue #1605) and a plan carried a call of one's provider: `[{ provider, key,
+ * host, listMicros }]`, that login's part of the list price. A run from before logins were recorded has none, and is on no login's row.
  */
 export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
 	const paid = recordPaidOf(record, { subscriptions, pricing });
@@ -179,9 +193,10 @@ export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
 	const owned = subscriptions.filter((sub) => !sub.hypothetical);
 	const nameOf = (provider, model) => (typeof provider === "string" && provider !== "" && typeof model === "string" && model !== "" ? `${provider}/${model}` : null);
 	const own = { provider: record?.provider, model: record?.model, cost: record?.tokens?.cost };
+	const credited = paid.creditMicros !== undefined;
 	const rows = (hasLedger(record) ? record.usage.models.filter((row) => row !== null && typeof row === "object" && !Array.isArray(row)) : [own]).map((row) => {
 		const sub = owned.find((s) => s.provider === row.provider && s.models?.some((glob) => matchesGlob(row.model, glob)));
-		return { key: nameOf(row.provider, row.model), micros: meteredMicros(row.cost) ?? 0, plan: sub?.id ?? (named?.has(row.provider) ? row.provider : null) };
+		return { provider: row.provider, key: nameOf(row.provider, row.model), micros: meteredMicros(row.cost) ?? 0, plan: credited ? null : sub?.id ?? (named?.has(row.provider) ? row.provider : null) };
 	});
 	const split = (total, among, keyOf, rest) => {
 		const parts = new Map();
@@ -196,12 +211,17 @@ export function paidPartsOf(record, { subscriptions = [], pricing } = {}) {
 	const paidBy = split(paid.paidMicros ?? 0, rows.filter((row) => row.plan === null), (row) => row.key, ownKey);
 	const listBy = split(paid.listMicros, onPlan, (row) => row.key, onPlan[0]?.key ?? ownKey);
 	const planBy = split(paid.listMicros, onPlan, (row) => row.plan, onPlan[0]?.plan ?? own.provider ?? null);
+	const creditBy = split(paid.creditMicros ?? 0, rows, (row) => row.key, ownKey);
+	const listOf = split(paid.listMicros, onPlan, (row) => row.provider, onPlan[0]?.provider ?? own.provider ?? null);
+	const logins = (recordedLogins(record?.logins) ?? []).filter((at) => onPlan.some((row) => row.provider === at.provider));
 	// A model that ran and cost nothing is still a row of it, and so is a plan whose calls had no price.
 	const models = new Set([...rows.map((row) => row.key), ...paidBy.keys(), ...listBy.keys()]);
 	const plans = new Set([...onPlan.map((row) => row.plan), ...planBy.keys()]);
 	return {
-		models: [...models].map((key) => ({ key, paidMicros: paid.paidMicros === null ? null : paidBy.get(key) ?? 0, listMicros: listBy.get(key) ?? 0 })),
+		models: [...models].map((key) => ({ key, paidMicros: paid.paidMicros === null ? null : paidBy.get(key) ?? 0, listMicros: listBy.get(key) ?? 0, ...(credited ? { creditMicros: creditBy.get(key) ?? 0 } : {}) })),
 		plans: [...plans].map((key) => ({ key, listMicros: planBy.get(key) ?? 0 })),
+		...(logins.length === 0 ? {} : { logins: logins.map((at) => ({ provider: at.provider, key: at.id, host: typeof record.host === "string" ? record.host : null, listMicros: listOf.get(at.provider) ?? 0 })) }),
+		...(credited ? { credits: [{ key: typeof record.planCredit.login === "string" ? record.planCredit.login : null, host: typeof record.host === "string" ? record.host : null, creditMicros: paid.creditMicros }] } : {}),
 	};
 }
 
@@ -218,11 +238,14 @@ function addPaid(sum, record, opts) {
 	if (paid.onPlan) sum.planRuns++;
 	sum.planListMicros += paid.listMicros;
 	if (paid.listUnknown) sum.planListUnknown++;
+	// Issue #1606: a third number beside the two, never in either; the keys only once a credit paid for a run.
+	if (paid.creditMicros !== undefined) { sum.creditRuns = (sum.creditRuns ?? 0) + 1; sum.creditMicros = (sum.creditMicros ?? 0) + paid.creditMicros; }
 }
 
 /**
  * What some runs were paid for and what plans carried (issue #1361): `{ runs, paidMicros, paidFloor, paidEstimated,
- * paidUnpriced, planRuns, planListMicros, planListUnknown }`, the sums Spend, its views, `/api/spend` and the metrics file
+ * paidUnpriced, planRuns, planListMicros, planListUnknown }`, with `creditRuns` and `creditMicros` where the credit of a plan paid for
+ * one (issue #1606), the sums Spend, its views, `/api/spend` and the metrics file
  * read. `paidMicros` is null where runs are there and none of them has a known cost. A newer release's record is left out:
  * the caller says how many.
  */
@@ -235,6 +258,7 @@ export function paidOf(records, opts = {}) {
 function finishPaid(sum, runs) {
 	if ((runs > 0 && sum.paidUnpriced === runs) || !safeAmount(sum.paidMicros)) sum.paidMicros = null;
 	if (!safeAmount(sum.planListMicros)) sum.planListMicros = null;
+	if (sum.creditMicros !== undefined && !safeAmount(sum.creditMicros)) sum.creditMicros = null;
 	return sum;
 }
 
@@ -318,7 +342,8 @@ export function spendSummaryOf({ records, hosts, budget, project = null, nowMs, 
 	const held = heldMoneyOf(hosts, { nowMs, project: scoped.some((r) => r.window === "day") ? project : null });
 	const remainder = today.usedMicros !== null && held.heldMicros !== null && settled.ledgerMicros !== null ? today.usedMicros - settled.ledgerMicros - held.heldMicros : null;
 	if (!counterConfigured) today.usedMicros = settled.settledMicros !== null && held.heldMicros !== null && safeAmount(settled.settledMicros + held.heldMicros) ? settled.settledMicros + held.heldMicros : null;
-	const micros = all.filter((r) => recordInstant(r) >= nowMs - DAY_MS && recordInstant(r) <= nowMs).map((r) => meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) })).filter((n) => n !== null);
+	// A run the credit of a plan paid for (issue #1606) is no paid run of $0: it is in no mean and no size of the paid ones.
+	const micros = all.filter((r) => recordCreditMicros(r) === null && recordInstant(r) >= nowMs - DAY_MS && recordInstant(r) <= nowMs).map((r) => meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) })).filter((n) => n !== null);
 	return {
 		basis: scoped.length > 0 ? `project:${project}` : "deployment",
 		projectFallback: Boolean(project && scoped.length === 0),
@@ -346,7 +371,7 @@ export function spendChartsOf({ records, sinceMs, nowMs, jobCapMicros, subscript
 		if (!(at >= sinceMs && at <= nowMs)) continue;
 		const day = days.get(new Date(at).toISOString().slice(0, 10));
 		if (day) addRecordSpend(day, r, { subscriptions, pricing });
-		const cost = meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) });
+		const cost = recordCreditMicros(r) !== null ? null : meteredRunMicros(r, { subscriptions, ...(pricing ? { pricing } : {}) });
 		if (cost !== null) costs.push(cost);
 	}
 	const histogram = safeAmount(jobCapMicros) && jobCapMicros > 0 ? Array.from({ length: 10 }, (_, i) => ({ fromMicros: i * jobCapMicros / 10, toMicros: (i + 1) * jobCapMicros / 10, runs: 0 })) : [];

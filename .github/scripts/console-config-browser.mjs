@@ -76,7 +76,7 @@ export async function checkConfigBrowser({
         async ({ evaluate }) => {
           ensure(
             await evaluate(
-              `(()=>{const nav=[...document.querySelectorAll('.st__nav a')],cards=[...document.querySelectorAll('main .wf-card')],btn=document.querySelector('main .wf-card .btn');const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return nav.length===9&&nav.filter(e=>e.getAttribute('aria-current')==='page').length===1&&cards.length>=4&&cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10&&e.getBoundingClientRect().width>=(${width}<760?inner*.8:260))&&btn&&getComputedStyle(btn).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+              `(()=>{const nav=[...document.querySelectorAll('.st__nav a')],cards=[...document.querySelectorAll('main .wf-card')],btn=document.querySelector('main .wf-card .btn');const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return nav.length===10&&nav.filter(e=>e.getAttribute('aria-current')==='page').length===1&&cards.length>=4&&cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10&&e.getBoundingClientRect().width>=(${width}<760?inner*.8:260))&&btn&&getComputedStyle(btn).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
             ),
             "The Settings sections, cards or responsive layout is absent",
           );

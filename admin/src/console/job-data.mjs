@@ -11,7 +11,8 @@
  * The data stays in the console process: only the reserve computed from it reaches a preview, never a field of it (a
  * forge job's data holds the issue's title and body).
  */
-import { parseConnection } from "@edgehero/pi-dispatch/connection";
+import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connection";
+import { creditLoginOf } from "@edgehero/pi-dispatch/login-pins";
 import { closeWithin, consoleQueueConnection, makeQueue } from "@edgehero/pi-dispatch/queue";
 
 /** How long a queue's close may wait for its answer before its connection is dropped (`closeWithin`). */
@@ -74,4 +75,25 @@ export async function readJobsData({ url, jobs, queueFn = makeQueue, parseConnec
     work.then(release, release);
   }
   return out;
+}
+
+/**
+ * The login whose included credit each of `runs` (`[{ runId, queuedAt }]`) goes on with (issue #1606): a `Map` of run id to `{ login }`, to
+ * null for none, or to `{ unread: true }` where that could not be read, which is no "none". One step and one bound for the list, as above.
+ */
+export async function readCreditLogins({ url, runs, redisFn = makeRedisClient, timeoutMs = 2500 }) {
+  const out = new Map();
+  let client = null, timer;
+  try {
+    client = redisFn(url, { disconnectTimeoutMs: 0 });
+    client.on?.("error", () => {});
+    const work = Promise.all(runs.map(async ({ runId, queuedAt = null }) => out.set(runId, await creditLoginOf(client, runId, { queuedAt }).catch(() => ({ unread: true })))));
+    await Promise.race([work, new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); timer.unref?.(); })]);
+  } catch {
+    // every run not read is said below
+  } finally {
+    clearTimeout(timer);
+    client?.disconnect?.();
+  }
+  return new Map(runs.map(({ runId }) => [runId, out.has(runId) ? out.get(runId) : { unread: true }]));
 }

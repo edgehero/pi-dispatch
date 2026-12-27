@@ -18,10 +18,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxTerminal: "#754 standalone gateway surface, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
-  WorkLogins: "Planned by #1605, in the one layout of #1352: several logins of one provider; a part of WorkConnectionsEdit, WorkProjectSettings and WorkAutomationEdit, whose ledgers take it.",
-  WorkPlanCredit: "Planned by #1606, in the one layout of #1352: the credit a plan includes; a part of WorkSpend and WorkConnectionsEdit, whose ledgers take it.",
-  WorkCredentials: "Planned by #1311: what jobs hold; its ledger arrives when it is built.",
-  WorkWeek: "Planned by #1572, with #1327: the week's result and what it learned, two panels of Runs > Outcomes that WorkOutcomes keeps a tile for; its ledger arrives when they are built.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
 });
 
@@ -95,15 +91,15 @@ test("every recorded page of the console stands in the one shell, draws nothing 
 });
 
 test("a future-card owner cannot drift to a prerequisite or disappear while the card inventory stays the same", () => {
-  // Issues #1580, #1581 and #1365 built the examples before this one: WorkWeek names #1327 beside its owner, #1572.
-  for (const [card, prerequisite] of [["WorkWeek", "#1327"]]) {
+  // Every screen is built, so the list of open issues is the one card left to try it on, its disposition here as if it needed another first.
+  for (const [card, prerequisite] of [["WorkIssues", "#1366"]]) {
+    const disposition = `${OUTSIDE_LEDGERS[card]} It needs ${prerequisite} first.`;
     const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
-    assertDispositionOwner(card, OUTSIDE_LEDGERS[card], preview);
-    assert.ok(OUTSIDE_LEDGERS[card].includes(prerequisite), "the prerequisite is a real counterexample to a substring check");
+    assertDispositionOwner(card, disposition, preview);
     for (const note of [`${prerequisite}, replacing the screen's issue`, "No owning issue yet."]) {
       const changed = preview.replace(/(<span class="ds-status__n">)[^<]*/, `$1${note}`);
       assert.notEqual(changed, preview, `${card}: the published ribbon actually changed`);
-      assert.throws(() => assertDispositionOwner(card, OUTSIDE_LEDGERS[card], changed), { code: "ERR_ASSERTION" });
+      assert.throws(() => assertDispositionOwner(card, disposition, changed), { code: "ERR_ASSERTION" });
     }
   }
 });
@@ -118,7 +114,9 @@ test("the cards that are one page each map to real routes and every README/previ
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
-    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline"].includes(id)).sort(),
+    // The logins' and the plan credit's panels are the WorkLogins and WorkPlanCredit cards', on Models, a project's Settings and Connections, whatever its
+    // own card names (issues #1605 and #1606).
+    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : []), ...(card === "WorkProjectSettings" ? ["p-wlg-set"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

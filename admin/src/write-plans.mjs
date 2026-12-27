@@ -26,12 +26,14 @@ import * as nodeFs from "node:fs";
 import { delimitedList } from "@edgehero/pi-dispatch/config";
 import { withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { councilMayAnswer } from "@edgehero/pi-dispatch/council-decide";
-import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
+import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss, excludeToolsNearMiss, isModelRolesField, isMcpNearMiss, isPlanCreditNearMiss, isPrivateEndpointsNearMiss, isResidentsNearMiss, isSecretFilesNearMiss, runModelFieldNearMiss, validateModelRef } from "@edgehero/pi-dispatch/triggers";
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
+import { TASK_KINDS, TASK_KIND_NONE, TASK_KIND_RULES_MAX, taskAutomationProblem, taskLabelProblem } from "@edgehero/pi-dispatch/task-kinds";
+import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
 import { RESERVED_PROJECT_IDS, ROADMAP_ALONE_DEFAULT, ROADMAP_DEFAULTS, optedOutOf, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { formatCpus, formatMemory, parseCpus, parseMemory } from "@edgehero/pi-dispatch/job-size";
 import {
@@ -62,6 +64,7 @@ import { sizeBits } from "./render.mjs";
 import { fieldNamed } from "./words.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { isEgressNearMiss } from "@edgehero/pi-dispatch/egress-names";
+import { isLoginsNearMiss } from "@edgehero/pi-dispatch/login-choice";
 import { backendRefusal, blessedBackends, changeText, confirmOf, optStr, planTriggerEditCore, progressRefusal, progressRun, recoverVenueRefusal, refusalOf, rowName, sizeChangeWords, sizeRefusal, sizeRun, triggerAt, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 
 // Every planner here and every caller of this module reads these where they always were. `planTriggerEditCore` is not among
@@ -410,6 +413,20 @@ export function wideningFieldRefusal(params, tool) {
   };
   const egressAt = egressPath(params);
   if (egressAt !== null) return `${tool} cannot set egress (sent as ${egressAt}): which hosts jobs may reach is a person's to say, on the console or in the reviewed files, never a tool's`;
+  // Issue #1605: which login pays for work, the same way.
+  const loginsSeen = new Set();
+  const loginsPath = (value, path = "") => {
+    if (!value || typeof value !== "object" || loginsSeen.has(value)) return null;
+    loginsSeen.add(value);
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "logins" || isLoginsNearMiss(key)) return path + key;
+      const nested = loginsPath(entry, path + key + ".");
+      if (nested !== null) return nested;
+    }
+    return null;
+  };
+  const loginsAt = loginsPath(params);
+  if (loginsAt !== null) return `${tool} cannot set logins (sent as ${loginsAt}): which login pays for work is a person's to say, on the console or in the reviewed files, never a tool's`;
   // Issue #1008: run.quotaReserve lets a trigger's jobs spend the subscription quota the deployment holds back, so no tool
   // call may carry it either, in its own spelling or one folded the same way (case, `_`, `-`, `.`, a space, a plural, a
   // leading `use`), at any depth. The edit tool spreads the entry's own run object, so a value written by hand survives.
@@ -424,6 +441,20 @@ export function wideningFieldRefusal(params, tool) {
     }
     return null;
   };
+  // Issue #1606: whether a full plan's jobs may go on with its included credit, which is money.
+  const creditSeen = new Set();
+  const creditPath = (value, path = "") => {
+    if (!value || typeof value !== "object" || creditSeen.has(value)) return null;
+    creditSeen.add(value);
+    for (const [key, entry] of Object.entries(value)) {
+      if (key === "planCredit" || isPlanCreditNearMiss(key)) return path + key;
+      const nested = creditPath(entry, path + key + ".");
+      if (nested !== null) return nested;
+    }
+    return null;
+  };
+  const creditAt = creditPath(params);
+  if (creditAt !== null) return `${tool} cannot set run.planCredit (sent as ${creditAt}): whether an automation's jobs may spend a plan's included credit is a person's to say, in the reviewed triggers file, never a tool's`;
   const reserveAt = reservePath(params);
   if (reserveAt !== null) return `${tool} cannot set run.quotaReserve (sent as ${reserveAt}): whether a trigger's jobs may use the subscription quota reserve is set by hand in the reviewed triggers file, never by a tool`;
   if (answerField === "run.mayMerge") return `${tool} cannot set run.mayMerge or its policy reference: merge permission is set by hand in the reviewed triggers file, never by a tool`;
@@ -1345,6 +1376,17 @@ function egressMoves(cur, joining, leaving) {
 }
 
 /**
+ * Issue #1605: what a change of a project's members does to who pays, where the project chose logins: a member that joins is paid by
+ * them, one that leaves by the machine's defaults. "" where it chose none. A person's plan, for the reason above (`evaluateAgentAction`).
+ */
+function loginMoves(cur, joining, leaving) {
+  const logins = Object.entries(cur.logins ?? {}).map(([provider, id]) => `${id} for ${provider}`);
+  if (logins.length === 0 || joining.length + leaving.length === 0) return "";
+  const shown = (members) => members.map((m) => escapeInterpreted(m)).join(", ");
+  return `${joining.length > 0 ? `\nThe next jobs of ${shown(joining)} run on ${cur.id}'s logins: ${logins.join(", ")}.` : ""}${leaving.length > 0 ? `\nThe next jobs of ${shown(leaving)} no longer run on ${cur.id}'s logins (${logins.join(", ")}), but on what their automation names, else on their machine's default.` : ""}`;
+}
+
+/**
  * Plan a project edit (`dispatch_project_edit`): `name` replaces (an empty string removes it), `members` replaces the
  * whole list. A member leaving a capped project is named in the confirm, because it WIDENS what it may spend; one leaving a
  * project that opted out of follow-ups gets them again, which the plan names in `optOutEnds`.
@@ -1370,6 +1412,10 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.egress ? { egress: cur.egress } : {}),
     // Issue #1315: nor what it keeps for a person, that a person alone switches.
     ...(cur.optOut ? { optOut: cur.optOut } : {}),
+    // Issue #1572: nor the rules that say what its tasks were for, an action of their own.
+    ...(cur.taskKinds ? { taskKinds: cur.taskKinds } : {}),
+    // Issue #1605: nor its logins, whose loss would have another plan pay for its work.
+    ...(cur.logins ? { logins: cur.logins } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);
@@ -1381,14 +1427,15 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
   const note = leaving.length > 0 ? `\n${leaving.map((m) => escapeInterpreted(m)).join(", ")} leave${leaving.length === 1 ? "s" : ""} the project: a project:${cur.id} row no longer counts ${leaving.length === 1 ? "it" : "them"}, which widens what ${leaving.length === 1 ? "it" : "they"} may spend.` : "";
   const history = joining.length > 0 || leaving.length > 0 ? "\nRecords already written keep the project id they were written with." : "";
   const moves = egressMoves(cur, joining, leaving);
+  const pays = loginMoves(cur, joining, leaving);
   return projectPlan({
     paths,
     env,
     mutate,
     planned: judged.planned,
     title: `Edit project ${cur.id}`,
-    message: `project ${cur.id}:\n${JSON.stringify(projectShown(cur))}\nto ${JSON.stringify(projectShown(after))}${joined}${note}${moves}${history}`,
-    extra: { before: cur, after, ...(moves !== "" && { egressMoves: true }) },
+    message: `project ${cur.id}:\n${JSON.stringify(projectShown(cur))}\nto ${JSON.stringify(projectShown(after))}${joined}${note}${moves}${pays}${history}`,
+    extra: { before: cur, after, ...(moves !== "" && { egressMoves: true }), ...(pays !== "" && { loginMoves: true }) },
     optOutEnds: judged.planned.optOutEnds,
     fs,
   });
@@ -1483,32 +1530,11 @@ export function planProjectFollowUps({ params, paths, env, fs = nodeFs }) {
   });
 }
 
-/**
- * Turn one of a project's defaults off, or on again, a person's switch in its Settings: off is its `word` in the project's `optOut`, and on takes it
- * out, since absent is on. Everything else the project holds stays as it is. `said` is `{ already, title, message, extra }`, for the way `on` goes.
- */
-function planOptOutWord({ params, paths, env, fs }, word, said) {
-  const at = projectAt(paths, params.id, fs);
-  if (at.refusal) return { refusal: at.refusal };
-  const cur = at.cur;
-  if (!optedOutOf(cur, word) === params.on) return { unchanged: `${said.already(cur.id)}; nothing was changed` };
-  const { optOut: was = [], ...kept } = cur;
-  const optOut = params.on ? was.filter((w) => w !== word) : [...was, word];
-  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(optOut.length > 0 && { optOut }) } : p));
-  const judged = projectsPlanned(paths, env, mutate, fs);
-  if (judged.refusal) return judged;
-  return projectPlan({
-    paths, env, mutate, planned: judged.planned,
-    title: said.title(cur.id), message: said.message,
-    extra: { project: cur.id, on: params.on, ...said.extra },
-    fs,
-  });
-}
-
 /** Issue #1314: a project's drafted fixes (`project-fix-drafts`, a person's alone). On starts nothing: each draft is a person's paid press. */
 export function planProjectFixDrafts({ params, paths, env, fs = nodeFs }) {
-  return planOptOutWord({ params, paths, env, fs }, "fix-drafts", {
-    already: (id) => `Drafted fixes are ${params.on ? "on" : "off"} for ${id} already`,
+  return planProjectOptOut({
+    word: "fix-drafts", params, paths, env, fs, extra: {},
+    same: (id) => `Drafted fixes are ${params.on ? "on" : "off"} for ${id} already; nothing was changed`,
     title: (id) => `Turn drafted fixes ${params.on ? "on" : "off"} for ${id}`,
     message: params.on
       ? "Zero touch offers Draft a fix for a question its runs keep asking: a paid run, which a person confirms each time"
@@ -1521,13 +1547,113 @@ export function planProjectFixDrafts({ params, paths, env, fs = nodeFs }) {
  * word of the project's `optOut`; on takes it out, since absent is on.
  */
 export function planProjectMergeShadow({ params, paths, env, fs = nodeFs }) {
-  return planOptOutWord({ params, paths, env, fs }, "merge-shadow", {
-    already: (id) => `An agent ${params.on ? "may already" : "already may not"} put merging back in shadow for ${id}`,
+  return planProjectOptOut({
+    word: "merge-shadow", params, paths, env, fs, extra: { shadow: true },
+    same: (id) => `An agent ${params.on ? "may already" : "already may not"} put merging back in shadow for ${id}; nothing was changed`,
     title: (id) => `${params.on ? "Let agents put merging back in shadow" : "Keep Back to shadow for a person"} for ${id}`,
     message: params.on
       ? "The Assistant and agent tokens may put a merge grant that serves this project back in shadow without asking. It only makes the gate merge less"
       : "Only a person puts a merge grant that serves this project back in shadow. Stop all merging stays open to an agent",
-    extra: { shadow: true },
+  });
+}
+
+/** Issue #1311: whether this project's jobs hold a token for the model relay (on, as for every project) or the model key itself. */
+export function planProjectModelRelay({ params, paths, env, fs = nodeFs }) {
+  return planProjectOptOut({
+    word: "model-relay", params, paths, env, fs, extra: {},
+    same: (id) => `The jobs of ${id} ${params.on ? "use the model relay" : "already hold the model key themselves"}${params.on ? " already" : ""}; nothing was changed`,
+    title: (id) => `${params.on ? "Use the model relay" : "Put the model key in the jobs"} for ${id}`,
+    message: params.on
+      ? "A job of this project that starts from now on holds a token of its own, where its machine has the model relay. The key stays on the machine"
+      : "A job of this project that starts from now on holds the model key itself, and anything that runs in the job can read it. The key does not end with the job\nThe model relay counts none of these jobs, and none of them waits for it",
+  });
+}
+
+/** One word of a project's `optOut`: `on` takes it out, since absent is on. */
+function planProjectOptOut({ word, params, paths, env, fs, extra, same, title, message }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  const has = cur.optOut ?? [];
+  if (!has.includes(word) === params.on) return { unchanged: same(cur.id) };
+  const { optOut: _was, ...kept } = cur;
+  const rest = has.filter((held) => held !== word);
+  const optOut = params.on ? rest : [...rest, word];
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(optOut.length > 0 && { optOut }) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned,
+    title: title(cur.id),
+    message,
+    extra: { project: cur.id, on: params.on, ...extra },
+    fs,
+  });
+}
+
+/**
+ * Issue #1329: whether a page somebody drew may show as a view of this project, with its numbers (`project-custom-views`, a person's alone). Off is
+ * one word of the project's `optOut`; on takes it out, since absent is on.
+ */
+export function planProjectCustomViews({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  const has = cur.optOut ?? [];
+  if (!has.includes("custom-views") === params.on) return { unchanged: `Custom views are ${params.on ? "on" : "off"} for ${cur.id} already; nothing was changed` };
+  const { optOut: _was, ...kept } = cur;
+  const rest = has.filter((word) => word !== "custom-views");
+  const optOut = params.on ? rest : [...rest, "custom-views"];
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(optOut.length > 0 && { optOut }) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned,
+    title: `Turn custom views ${params.on ? "on" : "off"} for ${cur.id}`,
+    message: params.on
+      ? "A page that an always-on automation, a run or the repository keeps may show as a view, once a person adopted it. It gets ids, numbers, fixed words and times, never a title"
+      : "A view that is a page draws nothing on any console, and no page gets this project's numbers. The views stay kept",
+    extra: { project: cur.id, on: params.on },
+    fs,
+  });
+}
+
+/**
+ * Issue #1572: one rule of what a project's tasks were for (`project-task-kinds`, a person's alone). `by` is `{ label }` or `{ automation }`, what the
+ * rule looks for, and names it: a second one for the same takes the first one's place. `kind` `none` takes it out. `at` is where a rule that was
+ * taken out stood, for its Undo; a new one goes last, since the first that fits wins.
+ */
+export function planProjectTaskKinds({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const cur = at.cur;
+  const [key, ...more] = Object.keys(params.by);
+  if (key === undefined || more.length > 0) return { refusal: "name a label or an automation, one of the two; nothing was changed" };
+  if (![...TASK_KINDS, TASK_KIND_NONE].includes(params.kind)) return { refusal: `kind must be ${TASK_KINDS.join(", ")}, or ${TASK_KIND_NONE} to take the rule out; nothing was changed` };
+  const problem = key === "label" ? taskLabelProblem(params.by.label) : taskAutomationProblem(params.by.automation);
+  if (problem !== null) return { refusal: `the ${key} ${problem}; nothing was changed` };
+  const by = { [key]: params.by[key].trim() };
+  const same = (rule) => (key === "label" ? rule.label !== undefined && workLabelOf(rule.label) === workLabelOf(by.label) : rule.automation === by.automation);
+  const rules = cur.taskKinds ?? [];
+  const place = rules.findIndex(same);
+  const was = place === -1 ? null : { kind: rules[place].kind, at: place };
+  if (params.kind === (was?.kind ?? TASK_KIND_NONE)) return { unchanged: was === null ? `${cur.id} has no rule for this ${key}; nothing was changed` : `This ${key} says that already for ${cur.id}; nothing was changed` };
+  if (was === null && rules.length >= TASK_KIND_RULES_MAX) return { refusal: `${cur.id} has ${TASK_KIND_RULES_MAX} rules, the most it may; nothing was changed` };
+  const rule = { kind: params.kind, ...by };
+  const next = params.kind === TASK_KIND_NONE ? rules.filter((_rule, i) => i !== place)
+    : was !== null ? rules.map((r, i) => (i === place ? rule : r))
+      : rules.toSpliced(Number.isSafeInteger(params.at) ? Math.min(Math.max(params.at, 0), rules.length) : rules.length, 0, rule);
+  const { taskKinds: _was, ...kept } = cur;
+  const mutate = (list) => list.map((p) => (p.id === cur.id ? { ...kept, ...(next.length > 0 && { taskKinds: next }) } : p));
+  const judged = projectsPlanned(paths, env, mutate, fs);
+  if (judged.refusal) return judged;
+  const means = { product: "product", upkeep: "upkeep", self: "the pipeline itself" };
+  return projectPlan({
+    paths, env, mutate, planned: judged.planned,
+    title: params.kind === TASK_KIND_NONE ? `Take out what ${key} ${by[key]} says for ${cur.id}` : `Count a task ${key === "label" ? `with label ${by[key]}` : `from ${by[key]}`} as ${means[params.kind]} in ${cur.id}`,
+    message: `The first rule that fits wins, in their order, and a task no rule fits is not sorted. It counts from this week on: a week that is closed keeps its numbers${key === "label" ? ". Labels are read on GitHub and Forgejo" : ""}`,
+    extra: { project: cur.id, kind: params.kind, by, was },
+    fs,
   });
 }
 
@@ -1541,6 +1667,7 @@ export function planProjectDelete({ id, paths, env, fs = nodeFs }) {
   const cur = at.cur;
   const mutate = (list) => list.filter((p) => p.id !== cur.id);
   const moves = egressMoves(cur, [], cur.members);
+  const pays = loginMoves(cur, [], cur.members);
   const judged = projectsPlanned(paths, env, mutate, fs);
   if (judged.refusal) return judged;
   return projectPlan({
@@ -1549,8 +1676,8 @@ export function planProjectDelete({ id, paths, env, fs = nodeFs }) {
     mutate,
     planned: judged.planned,
     title: `Delete project ${cur.id}`,
-    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id. Its answers, health targets and views are not removed: a project made again as ${cur.id} can get them back.${moves}`,
-    extra: { deleted: cur.id, ...(moves !== "" && { egressMoves: true }) },
+    message: `Remove project ${cur.id} (${cur.members.length} member${cur.members.length === 1 ? "" : "s"}). Its members' runs record no project from their next pickup; records already written keep the id. Its answers, health targets and views are not removed: a project made again as ${cur.id} can get them back.${moves}${pays}`,
+    extra: { deleted: cur.id, ...(moves !== "" && { egressMoves: true }), ...(pays !== "" && { loginMoves: true }) },
     optOutEnds: judged.planned.optOutEnds,
     fs,
   });

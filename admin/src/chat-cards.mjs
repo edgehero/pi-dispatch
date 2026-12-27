@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { COUNCIL_CHAT_ACTIONS } from "./council-chat.mjs";
+import { creditHeld } from "./console/reserve-words.mjs";
 
 const TEXT_MAX = 300;
 const LIST_MAX = 6;
@@ -43,8 +44,11 @@ function holds(out) {
   if (r.bulk === true) {
     const all = jobsOf(out).length;
     const known = jobsOf(out).filter((t) => Number.isSafeInteger(t?.reserve?.dollarsMicros) || t?.reserve?.zeroRated === true).length;
+    const credit = r.creditMicros > 0 ? `$${formatMicros(r.creditMicros)} of included credit` : null;
+    if (known === all && credit !== null) return `up to ${r.dollarsMicros > 0 ? `$${formatMicros(r.dollarsMicros)} and ` : ""}${credit}`;
     if (known < all || all === 0) return known === 0 ? `an amount not known here: no dollar limit of ${all === 1 ? "it" : "any of them"} could be read` : `at least $${formatMicros(r.dollarsMicros)}, and what ${all - known} more ${all - known === 1 ? "holds is" : "hold is"} not known here`;
   }
+  if (r.onCredit) return creditHeld(r);
   const micros = r.dollarsMicros ?? r.totalMicros;
   return Number.isSafeInteger(micros) && micros >= 0 ? `up to $${formatMicros(micros)}` : null;
 }
@@ -107,6 +111,8 @@ const viewRows = (s) => [
   ["View", [s.id, s.title].filter((v) => v !== undefined).map((v) => clip(v, 120)).join(": ")], ["Shows", `${clip(s.source ?? "")} as ${clip(s.layout ?? "")}`],
   ...filterRows(s.filter),
   ["Fields", (Array.isArray(s.columns) ? s.columns : []).map((c) => (isObject(c) ? `${clip(c.field, 40)} as ${clip(c.label ?? c.field, 80)}` : clip(c, 40))).join(", ")],
+  // Issue #1329: the page a custom view shows, and whose it is: which one is what the person agrees to.
+  ...(!isObject(s.page) ? [] : [["Page", [clip(s.page.name ?? s.page.file ?? ""), ...(s.page.resident === undefined ? [] : [`a page ${clip(s.page.resident)} keeps`]), ...(s.page.run === undefined ? [] : [`a file run ${clip(s.page.run)} kept`]), ...(s.page.host === undefined ? [] : [`on ${clip(s.page.host)}`])].join(", ")]]),
   ...[["Grouped by", s.groupBy], ["Rows", s.rows], ["Columns", s.cols], ["Sorted by", s.sort], ["At most", s.limit]].filter(([, v]) => v !== undefined).map(([k, v]) => [k, clip(v)]),
 ];
 

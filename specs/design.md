@@ -2888,7 +2888,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
     `forkReviews` needs the job's own token for the fork check, so its check and read come right AFTER the mint, both
     BEFORE branch protection, the clone, the token-cap read and every reserve. A refusal there leaves the minted token
     to expire, the unprotected-branch refusal's existing path: it is scoped and short-lived
-    (`CONST-TOKEN-SCOPED-PER-JOB`) and nothing in this project revokes one.
+    (`CONST-TOKEN-SCOPED-PER-JOB`). AMENDED 2026-12-26 (#1311): both refusals revoke it, as every end of an attempt does
+    (`DES-FORGE-TOKEN-END`).
   - **A profile this host lacks, on a multi-host worker's SHARED queue, is DEFERRED**, not refused
     (`SecretBundleProfileHold`, handed back for the never-fits gate's `NEVER_FITS_RECHECK_MS` without spending an
     attempt), because another host may declare it and routing does not steer the job there. A single host, and a
@@ -6352,6 +6353,11 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
 
 ## DES-COST-FOLD-BY-SCAN
 
+- **AMENDED 2026-12-25 (#1606)**: an eighth class, `plan-credit`, decided by the record's own `planCredit` block (`recordCreditMicros`) before a declared plan, a
+  notional provider or the meter is looked at: one payer a run, so every usage row is the credit's. It adds nothing to `usd`, takes no
+  part in a bucket's class, as a subscription row does not, puts no floor on what was billed, and rides as `credit` beside `notional`. The other
+  readers of a run's money ask the same function or the same block: `runCost`, `recordSpendOf`, the window sums of `read-model.mjs`, `runBilledMicros` and `outcomeCostOf`.
+
 - **AMENDED 2026-11-22 (#1008)**: a seventh class, `subscription`. `classifyRow` takes the record's notional providers (`recordNotionalProviders`: the record's `notionalProviders` AND a `tokens.costNotional` that is a number at or above 0 and not above the cost, the worker's `notionalMicros` rule, since the worker settles a larger one at the floor on the whole cost) and classes a usage row of one of them `subscription`, after a declared plan (which still wins) and before metered. A record with no ledger is split the worker's way (`classifiedRows`, `recordNotionalMicros`: the cost rounded up less `costNotional` rounded down is billed, what its settlement charged with no ledger), into a notional row on the host-effective provider when it is notional (else the first notional provider) and a billed row for the rest; the run page's cost reads the same rows. A subscription row adds nothing to a typed value's `usd`, which is now what was billed; its list price rides beside it as `notional`, present only where such rows are, and it takes no part in the value's class (`billedClasses`), because what it billed is an exact $0: a bucket of metered and subscription rows stays `metered`, one of subscription rows alone is class `subscription` at `usd` 0, and a plan-only bucket with subscription rows keeps `plan:<id>`. `fmtCost` draws `subscription` as its list price and ` notional`, and any other class with a positive `notional` as its own shape then ` + $X notional`; without `notional` every shape is unchanged. `meteredRunMicros` measures a run by its billed rows, a run on subscriptions alone at the exact $0 it billed. `recordSpendOf` takes `costNotional` off a recorded total the worker's way, plan-covered or not (a plan prices the plan cards, never a billed amount), leaves notional rows out of its row sum, and returns the list price as `notionalMicros`, which Today and the daily buckets carry only when above 0. Rejected: classing by the record's `notionalProviders` alone, which an image from before `costNotional` writes while its runner charged those calls to the cap and the worker settled them billed; keeping a no-ledger record billed whole, which the run page's Billed row and the windows' settlement did not; and classing the whole-run row whole by the host's provider.
 
 - **AMENDED 2026-10-29 (#749)**: Today’s holds are published actual worker reservations with timestamps, summed from live hosts; neither maxCostUsd nor counter minus settled records can reconstruct them. Unread/missing older telemetry and reconciliation differences are explicit. Spend’s run-set estimate is a sum of re-priced ledgers; Breakdown’s median flow estimate uses the selected window’s count. Enforcement `unreserved/0` records fall back to recorded metered prices, never zero paid spend; unknown/partial record costs keep their marks and the separately named counter ledger remains the reconciliation source.
@@ -7744,6 +7750,16 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CONTAINER-RUNTIME-CONTRACT`, `OQ-010`, `OQ-011`
 
 ## DES-DOLLAR-RESERVE-AND-SETTLE
+
+**The credit that comes with a plan is reserved apart (AMENDED 2026-12-25, #1606).** A run on it (`REQ-PLAN-CREDIT`) skips every ledger here and
+sets its cap aside in the credit's own count (`INT-PLAN-CREDIT-COUNTER`) at the same place in the order: last, after every gate that is
+free, right before the container. It is settled at the same place and by the same rule, `dollarSettlement`: the metered cost of a verified exit line, else the
+whole cap, and a cost above the cap is charged as it is. A run that waits in its sandbox settles what it cost and takes only the rest of its cap when it goes on. Where the plan's
+zero-rated models reserve nothing here, the credit refuses a model with no price (`no-price`): the provider charges for it all the same, and neither the count nor
+the runner's cap would see it. A worker that went away leaves its hold, which the next one counts as spent whole: this ledger has no recovery that could settle
+it better. Two copies, since Valkey alone may be emptied and nothing else knows what was spent. REJECTED: a day, week or month window of the
+credit's own (its cycle is the provider's, on a billing day); counting the provider's
+refusal as the bound (it comes after the money, and with paid credits behind the key it never comes).
 
 **A lifted cap reserves what an absent one does (AMENDED 2026-12-15, #1456).** `run.maxCostUsd: "none"` lifts the trigger's own
 cap and nothing else: `effectiveCostCapMicros` reads it as no cap of the trigger's, so the job's cap is the deployment's where one is
@@ -9778,7 +9794,8 @@ What became of a run's work is read from the forge in a few looks that a worker 
   of them) on a live page's tick; and one hash with a TTL per field, which the pinned Valkey does not have (`HEXPIRE`
   answers `ERR unknown command`, `DES-HOST-REGISTRY`).
 - **Kept 15 seconds in the reader** (`WORK_LANES_KEEP_MS`): a lane moves when a run starts or ends or a look writes,
-  minutes apart; a page's ticks need not list the queues each second.
+  minutes apart; a page's ticks need not list the queues each second. One second for a while after a change made on this console,
+  and for a page that draws a custom view (AMENDED 2026-12-27, #1329, `workQuick`), whose numbers follow a task within 2 s.
 - **Failed checks and a conflict go back to the job first (AMENDED 2026-12-13, #1309 part 3).** An open pull request whose
   checks failed, or that does not merge cleanly, with nothing running or waiting on it, is in In line while a follow-up
   waits to go back to its job (`followUp.word` `held`, while looks still come to the item), also where a merge-mode gate left it for those failed checks. It is
@@ -12798,6 +12815,62 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Code evidence**: worker/src/trust-paths.mjs (`resetTrustPaths`, `TRUST_ROOT_NAMES`, `isTrustRootName`);
   worker/src/processor.mjs; worker/test/trust-paths.test.mjs.
 
+## DES-FORGE-TOKEN-END
+
+A job's forge tokens end with it (issue #1311, 2026-12-26, `CONST-TOKEN-SCOPED-PER-JOB`).
+
+- **Decision**: the worker revokes every GitHub App installation token that one attempt of a job was handed, the first and each renewal, when
+  the attempt ends and when its sandbox goes to wait for an answer (`worker/src/forge-token-end.mjs`). The record says how that went, in
+  `forgeTokenEnd` (`INT-RUN-HISTORY-FILE-CONTRACT`).
+- **Why.** A token copied out of a job worked for up to an hour after it, on a repository nobody was watching any more. A resident's has been revoked at
+  every stop since #1136; a job's never was.
+- **Where.** Around the whole attempt, in `runJobInner`, and not in the container's teardown: a refusal after the mint, a clone that failed and a run that
+  completed all leave by it, after the teardown, which is the last thing that could use the token, and before the record is written. Comments,
+  labels, checks and merges are written with tokens of their own, so nothing the worker still has to say needs the job's.
+- **A wait is an end.** Nothing in a frozen container uses a token, for up to 48 hours. So the pause revokes, as the question is published, and the thaw and
+  the start after a sleep mint a new one before anything runs, which both did already. It is done only where the token can be renewed; a job whose token cannot
+  be does not wait at all.
+- **A renewal can arrive too late**: asked for before the end or the pause, answered after it. It is revoked as it arrives and never handed on.
+- **It holds nothing up.** All of an attempt's tokens at once, for at most 2 seconds, never a throw, and no outcome depends on it. One that could not be
+  revoked at a pause is tried again at the end. After that it dies on its own hour, as every token did before.
+- **What it does not reach.** A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's own and serve every job:
+  `not-revocable`. A worker that dies with its job revokes nothing: the token was in its memory alone, and is not written down for this.
+- REJECTED: **writing the tokens down so that the next start can revoke them.** That puts on the disk what the design keeps off it, for a case the hour already
+  bounds.
+- REJECTED: **revoking a token as its renewal replaces it.** A process the job started earlier still holds the old one, and would fail in the middle of its work.
+- **Traces to**: `CONST-TOKEN-SCOPED-PER-JOB`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CREDENTIAL-DROP`, `DES-QUESTION-PAUSE`.
+
+## DES-MODEL-RELAY
+
+A job's model calls go through a small process on its machine, which holds the provider key in its place (issue #1311, 2026-12-26, `CONST-EGRESS-POLICY-IN-THE-ARGV`).
+
+- **Decision**: `pi-dispatch relay` (`worker/src/model-relay-cli.mjs`, `model-relay-server.mjs`) runs beside the worker, as the same user. A job on `local` or `podman` with an `anthropic`, `openai` or `openrouter`
+  key gets a token of its own instead, and its runner sends that provider's calls to the relay (`image/runner/src/model-relay.mjs`), pi's children too. The contract is `INT-MODEL-RELAY`.
+- **Files and not Valkey.** The worker writes a grant per attempt and the relay writes that attempt's counts, in two folders only their user reads. So the relay holds no login to the store every job's state
+  is in, and a relay that restarts knows every live job again. It is `DES-PRIVATE-ENDPOINT-GRANTS`' way, with the key in the file.
+- **The way there is the egress proxy's.** The relay is an endpoint of the generated include, one host and one port, so no second way out of a job exists.
+- **Which jobs.** Everything the two venues run on one of those keys. What keeps its key says why (`RELAY_STAYS`): a subscription, whose token is short-lived and tied to its client, a provider
+  without a tested route, one that models.json sends elsewhere. Always-on automations and the Assistant keep theirs too: they have no end to withdraw at. OpenShell has its own layer (`CONST-VENUE-EGRESS-LAYER`).
+- **Installed, then used.** An upgrade must not stop a fleet whose service was never installed. So a job holds its key until the relay answered once on this host, which is written down; from then on a relay that does not
+  answer makes the job wait (`model-relay`, asked again every 30 seconds) and no job quietly gets the key back. The two that opt out are a person: `PI_MODEL_RELAY=off` on the host and the project's `model-relay`.
+- **Count, then enforce.** In `count` the relay refuses an unknown token, provider, model or route and no call for its cost. Its count and the meter's stand side by side in the record. After 50 jobs in a row within 1%,
+  with every call that pi did not make shown, the host is in `enforce` by itself: a call that could take the job past its cap is refused, and the proxy closes the provider's own address to the job.
+- **The cap in the relay is its own code.** `model-relay-cap.mjs` bounds a call from what the request says, as the meter does from pi's own objects; the two see different things, so they cannot be one function. A test holds the relay's bound
+  at or under the meter's for every model of the catalog, so the meter stops a run first and says why.
+- **The token ends with the attempt and with a wait**, as a forge token does (`DES-FORGE-TOKEN-END`). A sandbox that goes on gets a new one through its credential drop (`INT-CREDENTIAL-DROP`). A grant also has an end of its own, renewed
+  while the job lives, so a worker that died leaves none for longer than a day.
+- **What it does not do.** It limits no use inside the cap: an injected agent may spend what the job may. A retried job's grant counts from zero, as its meter does, and the attempts before it stand in the worker's own window. A sandbox started again after a question gets what is left of the cap. A program that
+  calls the provider's own address with the token gets a 401.
+- **What cannot be priced is refused, where there is a cap.** The bound reads a closed list of fields and takes any other for endless. The other way round, one new field of a provider would open the cap without anybody noticing.
+- **What the relay did not see is not small.** A few bytes can name another job's long answer, or hold a hundred pages. So a kind of content it does not know, and an answer it did not count itself, is priced as all the model can read.
+- **One process for every job reads bodies an agent wrote.** So it counts a body's parts in the bytes and parses none that would take its memory or hold the other jobs up.
+- **One folder, one relay.** Both sides name the folder's own id, so two deployments on one machine cannot take each other's relay for theirs and wait, or be answered, by the wrong one.
+- **The folder stays out of every job.** A task whose folder is, holds or lies in the relay's own is refused before anything is spent (`local-folder-holds-model-keys`).
+- REJECTED: **a relay in the worker.** Every restart of the worker would cut the model calls of jobs that go on over it.
+- REJECTED: **handing the key to a job while the relay is down.** That is the one moment an attacker would make.
+- REJECTED: **reading the counts to stop a run.** The meter stops one inside its turn and can say so; the relay's part is that the bound holds where the meter was not asked.
+- **Traces to**: `CONST-EGRESS-POLICY-IN-THE-ARGV`, `OQ-011`, `INT-MODEL-RELAY`, `REQ-EGRESS-ALLOWLIST`, `DES-FORGE-TOKEN-END`, `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`.
+
 ## DES-TODO-PHOTO
 
 What a photo in a To do's report is, and where it is kept (issue #1475, 2026-12-26, `REQ-QUESTION-LIFECYCLE`, `REQ-CONSOLE-SECURITY`). `worker/src/todo-photo.mjs`, `admin/src/console/todo-photo-api.mjs`.
@@ -12873,7 +12946,7 @@ A run that asked a person waits in its own frozen container, and goes on there w
   promise (`detachableJobs`, `worker/src/bullmq-internals.mjs`, pinned by a test on the exact BullMQ version), keeps its lock renewed, and is counted by the host budget
   from its wake. So the feature is off on a host without that budget: nothing would bound what wakes. The queue's own wait for what it runs knows nothing of such a job, so a restart that waits for the running jobs waits for it
   by the worker's own count (`rest`), and neither that restart nor `pi-dispatch service restart --drain` waits for one that is paused.
-- **Why 48 hours, from the first wait.** The owner's decision of 2026-12-24. The container keeps the job's forge token and keys, and nobody who set `pauseHours` agreed to hold those for a week. A bound on each wait, or on the time spent
+- **Why 48 hours, from the first wait.** The owner's decision of 2026-12-24. The container keeps the job's keys (its forge token too, until 2026-12-26, #1311: `DES-FORGE-TOKEN-END`), and nobody who set `pauseHours` agreed to hold those for a week. A bound on each wait, or on the time spent
   waiting alone, would move with every question back. So it is one instant, `PAUSE_TOTAL_MAX_MS` after the run first waited, which the worker keeps, and the page is told it (`most`) for its button and its words.
 - **Why something shared is closed and not slept.** A deploy that stopped half way would go on into a stack another job has used since. Fifteen minutes is the
   owner's number: long enough to answer a question one is looking at, short enough for a queue. It is one number for a run, over all its waits: five questions back would else hold a stack for an hour and more.
@@ -15590,7 +15663,7 @@ machine. A release now carries that work done once and reviewed (`worker/integra
 
 ## DES-SCRIPT-ROOTS
 
-**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`), its wait checks (`PI_WAIT_PROFILES`) and its health probes
+**Issue #1362.** A machine's failure script (`PI_ON_FAILURE`), its script for what waits for a person (`PI_ON_NEEDS_PERSON`, #1326), its wait checks (`PI_WAIT_PROFILES`) and its health probes
 (`PI_HEALTH_PROBES`, #1316) run on the host as the worker's own account, outside every sandbox. Who names one runs a program there, so
 each was changed on that machine alone. With
 several machines that kept a browser from finishing the job on any other.
@@ -15610,7 +15683,7 @@ several machines that kept a browser from finishing the job on any other.
 - **No job works there.** A local job whose folder is, holds or lies in one of the folders is refused before it is mounted
   (`local-folder-holds-scripts`), and a resident's folder the same way. What a job leaves behind outlives it, and no trigger may name the
   folder any more when somebody chooses the file.
-- **What a refusal does.** The failure script is not run and its detail is `unresolvable`; a wait check answers as a profile the
+- **What a refusal does.** The failure script, or the one for a person, is not run and its detail is `unresolvable`; a wait check answers as a profile the
   machine does not have, so the job is refused before it spends and is never let through; a health probe answers `probe-unknown`, so its target is not known and
   never met. Each logs `script_refused` with the reason
   and no path. Doctor fails with the script's name, never its path, and the way out, and says the folders are set (`scripts.folders`).
@@ -15779,6 +15852,9 @@ several machines that kept a browser from finishing the job on any other.
   The processor reads the label off the exit line through `parseExitReason` (the LAST exit event, its own
   `code` must be 2, its reason a member of the closed `RUNNER_POLICY_REASONS`), and only inside its exit-2
   branch, so every other runner reason still reads `runner-policy`.
+  **Issue #1311 adds one row, `model-relay-refused`**: a container exit 2 whose runner read the host's model relay's own refusal of a call
+  (`DES-MODEL-RELAY`), other than one over the cap, which is a `cost-cap` stop. Without a row of its own it read as `provider-auth-refused`,
+  whose sentence sends the operator to a key that is fine.
   **Issue #950 adds one row, `provider-stop-refusal`**: a container exit 2 whose runner read the provider's explicit
   refusal of the request (`INT-RUNNER-EXIT-CODE-PROTOCOL`). Its sentence ("Stopped: the AI model refused to continue
   this request, and its provider ended the reply with a refusal. The same request is likely to be refused again.
@@ -18533,8 +18609,8 @@ several machines that kept a browser from finishing the job on any other.
   others' links and `one`. A step's run is named from its attempt (`workflowStepJobId`), so the page links the job it was. An
   agent token's copy is rebuilt by `agentDispatchers` (ids, numbers, amounts, closed words) where the generic projection dropped an
   event's phase and rule as words it does not know and would have kept nothing safer; the fleet chat's dispatchers read is the
-  same copy. What #1268 brings (a dispatcher's proposals, as pi suggests, and waking a workflow by its own event) is a tile naming
-  it, as the owner decided for #1462. The preview bar takes a way out other than Cancel (`wayOut`) for an act that is itself a
+  same copy. What #1268 brought (what a step may start, what it started and what it proposes, as pi suggests) has panels of its own
+  (`panels/dispatcher-starts.mjs`), whose suggestions Home draws by the same function. The preview bar takes a way out other than Cancel (`wayOut`) for an act that is itself a
   cancel, so a workflow's Cancel reads Keep it beside Confirm. A workflow stopped for a person is Needs you's item
   (`workflowStoppedItem`, kind `workflow-stopped`), built once from the snapshot's `workflowsStopped` (the service's
   `stopped()`, each workflow dispatcher's open set, bounded beside the residents' read) and drawn by `needItemHtml` on Home,
@@ -21381,7 +21457,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     turn its slowness into a red required check. The lane's server
     holds the first rule: a page with no `data-live` that asks for `/api/events` fails its run with a sentence, and one
     opened by an interactive check, which has no run of its own, refuses the lane. The lanes are `BROWSER_LANES`,
-    three, and the worker tests derive every count from the constant. The time is told through the lane's log, never
+    four since #1605 (three from #966), and the worker tests derive every count from the constant. The time is told through the lane's log, never
     through `summarize`: each lane closes with one line (`laneTiming`: Chrome's start, the controls, the golden runs,
     the shell runs, the run without scripts and each interactive check by name, with runs and seconds, the total, and
     the runs that did not settle and the navigations tried again), says where it is about once a minute
@@ -25218,6 +25294,12 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-MODEL-FAILOVER
 
+- **The credit is a payer of the same login (2026-12-25, #1606)**: a pool, a fallback list and a role judge a candidate through the one
+  subscription check, which answers for a full plan's login with its credit where that could pay (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`). So the class a draw compares stays
+  `subscription`, with the login's own binding, and only what is stored once a container may start says `credit`. A candidate is judged by what it would take, the
+  job's whole limit, and not by a reserve: two draws may both find room and one of them is put back at its start. A cooldown of the model
+  on the credit's key is a payer's own (`credit:<id>`, `INT-MODEL-COOLDOWN-KEY`): the plan's says nothing of it, since the provider refuses an account and not a model.
+
 **Random selection (#922)** is a separate opt-in host policy. `model-selection.mjs` shuffles with injected Node `crypto.randomInt` and selects the first eligible member; this is uniform among a stable eligible set, not a fleet balancing promise. A pool with `weights` (AMENDED 2026-11-25, #996) takes a weighted shuffle without replacement over the same `randomInt` instead (`weightedModels`): each position draws `randomInt` of the remaining weights' sum and takes the candidate whose cumulative span holds the draw, so the first eligible member is each eligible candidate with its weight over the eligible weights, a passed-over candidate's weight leaves the draw, and a quota reselection, which passes over the other class's candidates, keeps its own class's shares. It draws once per position but the last, as the unweighted shuffle does, so a reselection makes as many draws weighted or not, and a pool without weights keeps the unweighted shuffle draw for draw. Weights stay out of the policy digest and the stored choice. REJECTED: a digest over them, which would refuse every queued job of a trigger whose weights alone changed, for no safety gained, since a weight decides only which reviewed, authorized candidate a draw lands on, never what may run or be spent; and objects in `candidates`, which about 30 readers take as strings. Whole-pool authorization and the billing classification of every candidate precede per-candidate readiness. Candidate checks are read-only until endpoint admission; only the winner retains leases and enters atomic budget reservation. The executable list narrows to its selected root plus explicit `auxiliaryModels`, including in-process children; absent that grant it remains a singleton. Outbox children inherit the authored pool and ceiling and are new draws.
 
 A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence, producer generation and reviewed policy to the selected reference. Execution is armed pessimistically before calling the runtime. Missing output proves nothing; only a positive host never-started verdict can disarm it. Quota replacement requires authoritative persisted exhaustion and, after execution was possible, signed matching exit-1 metadata with no tools and replay safety. This adds no retry or spend allowance. Scoped/shared subscription windows are not model-local cooldowns. Unknown resets remain unknown; polling deadlines are never described as resets. Sessions carry a host-written exact-model binding to their promoted transcript identity, so parked/approval continuations do not draw again. Fixed and ordered-fallback behavior is unchanged. Rejected alternatives: random sorting, modulo draws, round-robin/weights, choosing at trigger load, rerolling every pickup, API billing escape after the draw and quota replacement after tools. AMENDED 2026-12-08 (#1298, the pool picks up the slack): a choice still in phase `selected` (never armed, so no run can have started on it) whose drawn model is found cooling down, out of dollar-window room or without an endpoint slot at a later pickup moves to another candidate of the SAME billing class (`redrawModelSelection`, one compare-and-swap from that exact state, `modelWhy` "random" with the drawn model as `previous`, so the stored shape is one every build reads), drawn among those others in the pool's own way, weights included, and only once the drawn model is found limited, so a pickup whose choice is free makes no extra draw. A zero-rated candidate is its own class here (`candidateWindowReservation` of 0): a free model never moves to a paid key. What stays rejected is a reroll for anything else: never after arming, never for a recovery, a continuation or a locked model, never for a gate that is not the drawn model's own limit (a host slot, a scope, the host budget, the quota reserve, a credential refusal), which is what "rerolling every pickup" named. A model wait's record names each candidate the walk looked at (`INT-DEFER-REASON-KEY` `models`).
@@ -25330,7 +25412,15 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
 - **Decision (#716)**: choose a model at pickup, never inside a running agent. A reviewed ordered list is bounded by the effective allowed list. An opt-in attempt narrows its executable list to one root candidate plus explicit auxiliary routes, so unselected root candidates do not hold endpoint or dollar reservations. Every declared auxiliary remains subject to admission. Candidate checks are free and run before mint, clone, token-cap read and reservations. Candidate skip logs carry only validated model identities and fixed reasons. Unpriced APIs, including `pi-messages`, cannot become failover candidates.
 - **Retry safety**: a queue attempt is pessimistically marked unsafe before container spawn. Only verified matching exit-1 metadata may replace it with a safe marker. Root tool execution, secondary/child calls, unknown meter coverage, a missing exit line or a crash keep cross-model replay disabled. The failure can still cool its model for other jobs. A safe retry excludes its previous failed model even if the global cooldown expired during backoff. The unsafe marker never expires while a queued retry can still exist. Its life follows the job's (#812), the rule approval requests keep: no expiry while the queue may still retry the job, 32 days once the queue says the job finished (a day past the longest age the queue keeps a finished job for, so a console retry still finds it), and deleted when a cancel or the host-lost sweep removes the job; a console retry takes the expiry off again (a bounded, best-effort `PERSIST` once BullMQ has put the job back), so the retried job keeps its evidence however long it waits before its next selection, and a retry's write keeps none. Residuals, stated: a crash between the queue's acknowledgement and the listener, an expiry or a delete that fails, or a retried job that finishes before the console's `PERSIST` lands, leaves that one key without expiry; a console retry of a failed job that BullMQ removed late, past its key's expiry, or one whose `PERSIST` failed and that waits past it, finds the key gone and is refused `model-failover-no-candidate`, free. Existing queue attempts/backoff are not increased. Recovery restores its checkpoint provider/model before model gates and leases; it never chooses a fallback.
 - **Classification**: classify only the terminal failure after pi's own retries. Known quota/spend codes win over retry hints; a 429 with a usable reset is rate limited; one without it is quota exhausted. Overload/5xx and context overflow have distinct closed kinds. Parameter and authentication errors do not authorize switching, and neither does a request that got no HTTP answer: since pi 1.5.2 a connection failure's message carries its deepest cause (pi-ai `withCauseDetail`), which behind the egress proxy names the proxy's own CONNECT status (undici's `Proxy response (503) !== 200 when HTTP Tunneling`), so the classifier cuts that text on every api, and on an api whose fetch it observes a fetch that threw records no answer, which classifies as nothing (as pi 1.5.0's bare `Connection error.` did). Residual, older than pi 1.5.2: Bedrock's client goes through `https-proxy-agent`, which hands a refused CONNECT's answer to the SDK as the server's, so pi records the proxy's status in `bedrock_response_failure` and a proxy 5xx there still reads as overloaded; the classifier sees no header that would tell the two apart. Request-scoped transport observation preserves existing fetch/hooks; a provider path without verified reset visibility uses the documented no-reset policy. No global fetch interception is installed for this feature.
-- **Cooldown**: shared per exact provider/model; reset-derived TTL bounded to six hours, default six hours for quota and 60 seconds for rate limit/overload without a usable reset. Context overflow is job-specific and sets no global cooldown; only a known larger context candidate qualifies. Atomic updates cannot shorten another observation's later reset. All temporarily blocked candidates defer free for a bounded recheck; permanently invalid candidates return an actionable refusal. A window-room read is advisory: the later atomic reservation remains authoritative and can refuse after a concurrent pickup takes the room.
+- **Cooldown** (AMENDED 2026-12-24, #1605: of one payer, a login by its id or the API key, since a provider refuses the account and not the model; a job asks for its own payer's): shared per exact provider/model; reset-derived TTL bounded to six hours, default six hours for quota and 60 seconds for rate limit/overload without a usable reset. Context overflow is job-specific and sets no global cooldown; only a known larger context candidate qualifies. Atomic updates cannot shorten another observation's later reset. All temporarily blocked candidates defer free for a bounded recheck; permanently invalid candidates return an actionable refusal. A window-room read is advisory: the later atomic reservation remains authoritative and can refuse after a concurrent pickup takes the room.
+- **Why a login's cooldown is a field of one hash (2026-12-24, #1605).** The Models page, doctor and Clear start from a
+  model and must find every payer of it. REJECTED: a key for each model and login, which needs the list of logins, that
+  each host knows only for itself, or a scan of the keyspace; and the login in the plain key's value, which an earlier
+  release would read as everybody's. The Models page calls a model cooling down where the payer of work that chose no
+  login is (a provider's default on any host, else the API key), and lists every other login's by its id.
+  **Code evidence**: worker/src/model-cooldowns.mjs -> loginCooldownsKey, readModelCooldown, readModelCooldowns;
+  worker/src/model-failover.mjs -> markModelCooldown, LOGIN_COOLDOWN_LUA; worker/src/job-logins.mjs -> heldLogin;
+  worker/src/role-holds.mjs -> makeRoleLimited (`logins`); worker/test/login-cooldowns.test.mjs.
 - **A person clears a cooldown (AMENDED 2026-12-09, #1337).** A cooldown is the worker's own word on a provider's
   refusal, and a person may know better (an outage that ended, a key that was fixed). The console's `cooldown-clear`
   deletes one model's key (`INT-MODEL-COOLDOWN-KEY`) only while it holds the value the preview read, by a
@@ -25551,6 +25641,65 @@ read the row as invalid).
 
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
+- **The credit that comes with a plan (2026-12-25, #1606, `REQ-PLAN-CREDIT`)**:
+  - **One function decides**, `creditVerdict` (`plan-credit.mjs`, pure): `makePlanCredits` feeds it on the login's own host, `publishedCredits`
+    from what that host published, for a console and for another machine's list. The check asks it in one place, where admission found the plan
+    exhausted or where the run is held to the credit. Every other answer of the check, a sign-in that is needed, a reserve, an unread
+    usage, a due retest, comes before and stays as it was.
+  - **Who pays is on the job a worker hands its own steps**, `payers`, dropped from queued data as `logins` is. A caller that does not pass it gets no
+    credit: canaries, pool checks, residents and the chat spend nothing by saying nothing, and are refused besides: by a field of the job, and a resident, the chat being one, by its kind.
+  - **An attempt on the credit has no snapshot of a sign-in.** It runs as a job with a declared key of its own does (#967, #998): the key is
+    read when the money is set aside, joins the job's secret values, so that everything that keeps those out of a log, a page or a
+    checkpoint keeps it out too, and is handed to the one container by name.
+  - **The key reader is a module of its own** (`plan-credit-keys.mjs`), which nothing the console's read model loads reaches (`admin/test/insights-assembly.test.mjs` holds it).
+  - REJECTED: trying the plan again inside a run on the credit, or the other way (a run would have two payers, and a resumed conversation
+    would not know its own); a role class of its own for the credit (a role would then have to be written twice for one login);
+    sending each job where credit is left (which login pays is a person's choice); reading the balance from the provider's console with
+    a person's session (no documented read exists).
+  - **Code evidence**: worker/src/plan-credit.mjs; plan-credit-runtime.mjs; plan-credit-start.mjs; plan-credit-keys.mjs; plan-credit-counter.mjs;
+    billing-class.mjs; subscription-runtime.mjs -> check; processor.mjs -> takeCredit, withPlanCredit; index.mjs -> creditHold;
+    subscription-config.mjs -> overlayPriced.
+
+- **Every step follows the job's own login (2026-12-24, #1605)**: a login is a row of the connections file, named by its
+  `id`. A host kept several rows of one provider before this, and nothing but the bound one was ever used: every step asked
+  for "the login of this provider", so a default that moved while a job ran changed whose plan the job was renewed,
+  measured and settled on. Now an attempt's logins are decided once, before it is admitted, and every step after works from
+  the ids.
+  - `worker/src/job-logins.mjs` holds the one answer, `loginOf(job, provider)`: the id in the job's `logins` map, null where the run is
+    held to having none, else undefined, the host's default (`bindings`). The map is the worker's fact, from `DES-WORK-LOGINS`, and
+    `effectiveJobOf` drops one that arrives in queued data, since whoever writes the queue would choose who pays. A map that is
+    not a plain object, or an id that is not text, names a login no host has, never "none".
+  - The host's defaults are read once, at the pickup's start, so one that moves during it gives the job's steps one answer, also
+    while a model is picked. A provider with no default is left out and reads as unmanaged.
+  - A model's cooldown is kept by the payer (AMENDED 2026-12-24, #1605; it was by the model alone, so a refusal on one login
+    passed the model over for work on another login of the provider too): `INT-MODEL-COOLDOWN-KEY`, `DES-MODEL-FAILOVER`.
+  - A retest by hand (`pi-dispatch auth trial`, the console's `auth-trial`) takes any login the host keeps, the default or
+    not (AMENDED 2026-12-24, #1605): work may run on it, and until its retest it has no other way back.
+  - The admission's last check says which login it admitted for each provider, and the pickup writes those into the job
+    (`pinLogins`). So the image gate, the credential gate, the usage read, a retest's claim, the token and the staged
+    package are of that login, also when the default moves or goes away between them. One look at a job asks for a second
+    route of a provider by the id the first was answered with. What holds a snapshot (the last validation, a renewal, a
+    sibling's token, a refusal, a trial's settlement) goes by its `connectionId`. `prepare` names each login to its caller
+    just before it may claim that login's trial (`onLogin`), so a trial is given back on the login that claimed it.
+  - A run keeps its login while the row stands with the same signature. Before, a default that moved ended its renewals;
+    now removing the row, changing what signs it in or signing it out does.
+  - A named login that this host's file does not hold for the provider is `auth-connection-missing` and managed. REJECTED:
+    the default in its place, which is another person's plan, and an unmanaged provider, which an API key would pay for.
+  - `packageRootFor` takes the login, since two Claude logins may name one adapter with different roots. Two different
+    Claude adapter packages on one host stay refused (`auth-adapter-conflicting`).
+  - Residents do the same behind their hold: the lease is taken of the logins the check before the hold admitted.
+  - The three pickers of a model (`role-holds.mjs`, `model-selection.mjs`, `model-failover.mjs`) spread the job into each
+    candidate, so the map travels, held by a test for each. A run that goes on after a question or an approval does not
+    store the map: its own pickup decides.
+  - Two questions stay about the host and not about a job: the canary and the console's key editor refuse a provider that has a
+    default here. Doctor reads no job, so it speaks of the defaults, and caches by login.
+  - Whether two logins are one account is said only by the owner host (`sameAccount`,
+    `INT-AUTH-CONNECTIONS-FILE-CONTRACT`), and only as "the same" or "unknown". REJECTED: "different". OpenAI documents
+    `sub` as the account's identity and says that it does not name a workspace; it does not say that `sub` is one across
+    the clients that each sign-in registers. So one account may also hold two workspaces, each with a plan.
+  - **Code evidence**: worker/src/job-logins.mjs; auth-policy.mjs; auth-connections.mjs -> check, prepareSnapshot,
+    rowStillStands, sameAccountOf; subscription-runtime.mjs -> oneLoginEach, prepare; subscription-status.mjs;
+    subscription-config.mjs; index.mjs; start.mjs; resident-supervisor.mjs; worker/test/job-logins.test.mjs.
 - **The published status answers a connection check (2026-12-15, #1325)**: what applies to an automation's jobs asks the
   subscription runtime's own `check` over what the hosts publish, so the console has no second rule for a plan and still
   opens no credential file. `publishedConnection` (`worker/src/subscription-status.mjs`) reads a row as its host's `check`
@@ -26034,8 +26183,8 @@ read the row as invalid).
   and cost guards meter the union; no new runner bypass or wire capability is needed. A subscription-root
   auxiliary grant cannot authorize an API root fallback.
   Candidate selection skips an unbound API fallback for a subscription primary; reviewed fallback across two
-  explicitly bound subscription providers remains subject to the same gates, with one active connection per
-  provider. The admitted Claude runtime and its shared children are supported; independent legacy Anthropic
+  explicitly bound subscription providers remains subject to the same gates, with one login a provider for the
+  whole attempt (#1605). The admitted Claude runtime and its shared children are supported; independent legacy Anthropic
   compatibility dispatch and fresh unadapted runtimes refuse. Only the admitted runtime's own internal
   compatibility reentry bypasses that independent-call refusal. Child sessions sharing the admitted root runtime
   retain its guards; since issue #946 the job's role child on a subscription is such a session (`DES-MODEL-ROLES`,
@@ -26054,6 +26203,100 @@ read the row as invalid).
 - **Traces**: `REQ-SUBSCRIPTION-AUTHENTICATION`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
   `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `INT-SUBSCRIPTION-QUOTA-KEY`, `DES-MODEL-FAILOVER`,
   `DES-MODEL-POLICY-AT-THE-PROVIDER-WRAPPER`, `DES-OPERATOR-GLOBAL-OVERLAY`.
+
+## DES-WORK-LOGINS
+
+- **One place decides (2026-12-24, #1605)**: `worker/src/login-source.mjs`, asked once at a pickup. In order: the job's own pin; the
+  pin of the run it goes on with (`login-runs.mjs` `makeSourceOf`, from the approval, the question or the parked conversation, never
+  from the job's own word); else the choice, automation over project over default. AMENDED 2026-12-26 (#1581): the question about main is the worker's own and
+  names the run that tested main, so its answer goes on with no run (`goesOnFrom`, question-record.mjs): it is a new round of the automation that fixes main, and
+  the test's login would have paid for it. Each doubt has an answer of its own, listed at the
+  top of that module, and none is the default. `makeFindLogins` therefore answers `changed` or `unreadable` where the other live reads of
+  a trigger answer null. An automation that is gone from a file where nobody chooses a login chose none, so a deployment without the
+  field runs as it did.
+- **A store of its own** (`INT-JOB-LOGINS-KEY`). REJECTED: the model choice's (`model-selection-state.mjs`), which is written for a random
+  pool alone, has the queue's name in its key and so is lost by a move between machines, and is a closed shape an older worker
+  would refuse with a field more. REJECTED: the checkpoint and the parked session's folder, which are on one machine, and a
+  fresh run after an answer has neither.
+- **Written before the container, not at the pickup**: a job that waited, was refused or was handed back never ran on anything, so it takes
+  a change. It is written at every attempt's container, so its life starts again. The record names the logins too, which is the
+  second witness: a record that names one with no pin is a lost pin, and refused.
+- **A conversation known late**: a reply on a pull request finds its conversation only after the branch was read. `settleLogins` asks once
+  the workspace is there and before anything is spent. Where that conversation was on other logins the right ones are written down
+  and the job is taken up again a second later, at no attempt (`LoginsMovedHold`). A swap of the login under a job that was
+  admitted on another was REJECTED: its quota, its reserve and its image were judged for that one.
+- **The right machine** (`login-place.mjs`): producers place a job by `loginsAsked`; a project's choice, which no receiver can read, and one
+  changed since are met at the pickup, by the pattern of a secret bundle's profile and an MCP sign-in. The job is handed back for a
+  minute and names the machine. REJECTED: moving it to that machine's queue from here. The claims on a machine's queue say which queue
+  their job is on (`machine-claims.mjs`), so a job moved beside them is added a second time by the next delivery and paid for twice. For
+  that reason two machines cannot send one back and forth either: each only leaves it, and only the keeper starts it. On a machine's own
+  queue it waits there and says so.
+- **A pinned "none"** holds a run to a key. REJECTED: leaving it out, which reads as "the default" and moved a run from a key to a plan
+  somebody signed in to between two attempts.
+- **The next login** (`login-next.mjs`) is decided once, before the job's place, role or model, so every step after it is about one
+  login. REJECTED: asking for each model as the walk reaches it, which gave a pool's draw a binding on one login and its check another.
+  So a job whose own login still has room for one of the models it could start on stays on it. It is written down at the decision and
+  not at the container, the one exception to the rule above: a pool's draw is held to the login it was made on, and another
+  machine must find the decision made. It is no promise: until a container is asked for, the machine that keeps the job's own login decides again at each
+  look, from that one: room there and the job goes back, else the first of the list that stands, else its own, which it waits for and names. REJECTED: staying on it,
+  which left a job waiting six days for a next login while its own had room. What was held on the login it leaves goes first: the draw a pool made on it
+  (`giveUp`), which would refuse the job for a login that changed under it. Another machine moves nothing on. Where the next login is its own and
+  says no (`waits`: full, signed out, at its reserve, or only its retest left; never a reading that failed), it writes the own login back and hands the job over.
+  Only one machine ever moves a job on, and what the other found is in what it publishes, so the two do not send it back and forth. Nor does it outlive the list: until a container is asked for the pin says where the job came from
+  (`moved`), and each pickup asks the list of the machine that moved it, its own file or what it publishes, and decides afresh where that no
+  longer holds. What it says cannot be read: the job waits. It says nothing any more, being away, retired or renamed: the job is back on its own
+  login, since nobody would answer to that name again. REJECTED: holding to it once written, which kept a job on a login
+  a person had withdrawn.
+  **A job that resumes** is found only once its workspace is there. A pull request with `resume` is not moved to begin with, since its
+  branch has nearly always had a run. An issue is, and `settleLogins` puts it back, at the cost of one preparation and at no attempt.
+  **Inside the plan alone** (`planOnly`, on the worker's own copy of the job and never in its data): the admission of such a login ignores
+  its paid extra usage, at the decision and at every later start. A plan that fills up during the run may still bill, up to the job's
+  cost cap, as an own login's does: nothing stops a run between two calls for it.
+  Only the machine that keeps the job's own login decides, from its own store; of another machine's login it knows what that one
+  publishes (`publishedCheck`, the pickup's own rules over the published status, its reserve with them). A usage older than a start
+  allows is read here first; one that only another machine can read is taken as room, since that machine reads it before it starts the
+  job, and a job that finds it full there is put back. A job of more than one provider is not sent away, since its other login or key
+  is this machine's, nor is one on a machine's own queue, which no other machine reads. A login that is not on the list keeps its work:
+  the list says which logins stand in for each other, and work chosen for one outside it was chosen for that one. A limit first
+  read at the job's start (`SubscriptionWait`) brings the job back a second later instead of at the limit's end.
+  A resident takes no next login: its segment is one sitting, and what it is on is on its own entry.
+- **Changing the logins** (`login-file.mjs` the file, `host-logins.mjs` the plan and the apply, `login-uses.mjs` what names one,
+  `login-wiring.mjs` the same for the worker and the command line). The document is edited as it is written and judged by the
+  worker's parser, so a row's other fields and their order stay, and `quotaWindows` left out is not written in. REJECTED: writing the
+  parsed policy back, which fills the defaults in. The file goes back to version 1 with the last field that needs 2, so an older
+  release reads it again. A Google client is taken from a login the machine has: REJECTED, sending one from the console, a secret on
+  the queue for a case a person can write by hand once. A removal asks for a signed out login, since the row is what finds the
+  credential: without it the grant would stay on disk and at the provider. A run that sleeps on an answer or an approval is on no queue: it is
+  found through the open questions and requests, whose stores need Valkey alone, and its pin. The lock is the one beside the file: the
+  worker's folder and the one a command was typed in need not be the same, and with a lock each an applied change was written over. The command line cannot see which run a waiting job goes on
+  with, so it says the jobs were not read there and leaves the removal to the console.
+- **Signed out is a wait and not an end** (`login-signed-out`, `subscription-wait.mjs`). Only a person ends it, so there is nothing to
+  try again and nothing to refuse for good. It is met in four places, each with the same answer: the pickup's check, the credential gate, the
+  preparation, and the last check before the container, whose reservation goes back (`LoginSignedOutHold`). A retest of the plan the job had claimed goes back too:
+  kept, it held the job for hours after the sign-in it waited for. An uncertain renewal is the
+  same, since a sign-in is what repairs it. It never counts as full, so it never opens the next login. A resident keeps its refusal: it
+  is one long service with its own state on its page, and starts again by itself.
+  It ends after seven days (`signInHold`, `loginSignInHeldMs`), counted in looks as the wait for a usage is: a login nobody will sign in to again
+  would keep its jobs in line for ever. REJECTED: a date to end on, which a pause or a night without a worker would use up.
+- **Finding the automation**: a forge job names its row by place, and a place moves. So the job carries which row it was (`loginsRow`, a digest
+  of the row without its `logins`), and a row with that digest is its own, with the logins of now; of two alike the one that names what the job says
+  (`loginsAsked`). Without one the row was edited or deleted, and another that could have queued the job (`isForgeTriggerOf`) counts only where it names
+  what the job says: a row edited in both ways at once is refused rather than guessed at. A job without the digest, of an
+  older producer, takes the one such row at its own place too, so there a deleted row's place may still give it the next row's login. The other live reads of a
+  row (`rawEntryOfJob`) go by place until #1542. A schedule's, a listener's and a folder's job are found by their id, and a chained child has no row.
+- **A size that fits nowhere**: the size is judged before the login is, by each machine for itself, so the machine that keeps a chosen login said that
+  another may take the job, and every other one that it waits for that machine. `onlyLoginHere` looks for the login on that wait alone and names it where no
+  other live machine keeps it. Not a refusal: a machine that is away may keep it too.
+- **Members**: moving a repository in or out of a project that chose logins changes who pays, so it is a person's change
+  (`loginMoves`), as it is for egress lists.
+- **One read of a login, by its machine (2026-12-25, #1605)**: two machines may keep a login of one id, and before this a wait's words, Needs
+  you and Models took the first with that id. A waiting record needs no field for the machine: each reason but `subscription-owner` is written by
+  the machine that keeps the login, so the record's `host` is it, and `subscription-owner` says `owner`. Names a person gave are a read of
+  their own (`loginText`), asked for an operator's own page alone, so a viewer's, an agent's and the Assistant's never holds one to withhold.
+- **The event preview** reads the same choice: `readModelWorlds` is given the automation's and the project's logins, so "Before a run
+  starts" speaks of the login the run would be on. `notionalBoundProviders` no longer says that a provider's calls count under no cap
+  while any of its logins may bill extra.
+- **Traces to**: `REQ-WORK-LOGINS`, `REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MACHINE-LABELS`, `INT-JOB-LOGINS-KEY`, `INT-HOST-REGISTRY-CONTRACT`.
 
 ## DES-DISPATCHER-ADMISSION
 
@@ -26330,9 +26573,53 @@ read the row as invalid).
   judgeWaitFile, controlWorkflow, workflowConfigDigest; worker/src/queue.mjs -> enqueueWorkflowStepJob;
   worker/src/start.mjs; worker/src/processor.mjs; worker/test/dispatcher-workflow.integration.test.mjs.
 
+## DES-DISPATCHER-STARTS
+
+- **Status**: **LANDED** (2026-12-26, issue #1268). What a workflow dispatcher's step may start (`CONST-TRIGGER-AUTHOR-GATE`
+  "Dispatcher exception"): `worker/src/dispatcher-start.mjs`, `dispatcher-start-store.mjs`, `dispatcher-start-job.mjs`.
+- **The model chooses whether, never what on.** The step's one tool takes `start`, names of the reviewed list. Everything else
+  follows from the event the workflow has: the newest one that started or woke it, kept over a timer's wake. An investigation reads that
+  event under the listed rule's own run. A label automation works on the issue the event's rule keeps, looked up at the ask and
+  again before the start; one that moved since is refused.
+- **Three records, in an order a crash cannot break.** (1) The start, `asked`, under an id made of dispatcher, workflow, step and
+  name. (2) The workflow's own record, in the step's one compare-and-set: `children`, which refuses a target asked for before and
+  holds an investigation's cap. (3) The start moves to `starting` after its checks and its audit line, then the job is queued under
+  the start's id, then `started`. A sweep every two minutes goes on from where a stopped worker left one: an ask the workflow's
+  record never named does not happen, a `starting` one is asked for by its job's id: there, it was started, whatever
+  changed since; missing, it is judged whole again and queued under the same id; unread, it waits, and after a day ends with its cap
+  spent. And a `started` one whose job is gone ends
+  with its whole cap spent. A refusal is written only from the phase it was judged in, so a worker that finds the issue busy because
+  another just started this one writes nothing. An end and a refusal settle the money first; the workflow
+  settles a start once. An investigation whose rule may cost more now than its hold is refused.
+- **Shadow is the real path, stopped one line short**: `would` is written after every check held, so what a person judges is what
+  would have run. A start a check refused is no record of the model's judgment and counts for nothing.
+- **An investigation is a watch job with the phase `start`**: it reads the finding and never takes it, so its own rule's findings,
+  board, issue and decision are untouched and no dispatcher hears of it (no loop). A worker of an earlier release refuses the phase.
+- **Matched wakes** (`wake.sameFields`): a workflow keeps those fields of its first event, and wakes only for an event with the same
+  values; another starts a workflow of its own. A field that is missing matches nothing. The list, the proposals and the limits are
+  no part of what a workflow is bound to (`workflowConfigDigest`): they are read fresh. `sameFields` is.
+- **Rejected**: a target the model names from the event's facts (text would steer what gets changed); a model's own word, or the
+  outcome of a run, as the mark (nothing ran in shadow); one switch for a whole dispatcher; starting pull request or comment
+  automations, whose target nothing derives.
+- **Traces**: `CONST-TRIGGER-AUTHOR-GATE`, `OQ-057`, `REQ-DISPATCHERS`, `INT-DISPATCHER-STARTS`, `INT-DISPATCHERS-BLOCK`,
+  `INT-DISPATCHER-WAIT-FILE`, `CONST-BUDGET-BEFORE-TOKENS`, `CONST-MERGE-NEVER-AUTOMATIC`.
+- **Code evidence**: worker/src/dispatcher-start.mjs -> makeDispatcherStarter, startDigestOf, makeProposer;
+  worker/src/dispatcher-start-store.mjs -> makeStartStore, startBar; worker/src/dispatcher-workflow-runtime.mjs -> judgeWaitFile,
+  updateWorkflow; worker/src/watch-runtime.mjs; admin/src/console/dispatcher-actions.mjs;
+  worker/test/dispatcher-start.integration.test.mjs; worker/test/dispatcher-start.test.mjs;
+  admin/test/dispatcher-starts-console.test.mjs.
+
 ## DES-DISPATCHER-TRIGGER-PROPOSALS
 
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776). No proposal store or adoption action ships here.
+- **LANDED in part (2026-12-26, issue #1268)**: a schedule, proposed by a workflow's step where its block says `proposes: true`.
+  The step writes `{ title, why, schedule, task, maxTurns? }`, bounded by one rule the runner and the worker share
+  (`proposalProblem`); the worker takes out the secrets its run knew, refuses a character a reader does not see, and keeps it
+  30 days (`INT-DISPATCHER-STARTS`): at most 5 of one dispatcher wait, and past them a new one is refused. The same schedule, task
+  and turns are one proposal; one a person put aside is not made again for 30 days. Adopting is New automation's own `trigger-add`,
+  its form filled in from the proposal: folder, model, dollar limit and every other field stay the person's to give, and nothing is
+  made before they confirm. Not built: a proposed edit of an automation, a proposal from a classifier's template, and the
+  association of a hand-made change. The rest of this entry stays the obligation for those.
 - **Decision**: A separate capped private store retains inert trigger proposals, not active configuration.
   Content comes either from a reviewed classifier-selected template instantiated by the host with bounded
   validated substitutions, or from the inert output of a separately admitted LLM helper. Classifier answers
@@ -28542,6 +28829,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   driving the pickup from the list, which would turn a page's table into the money path and lose each gate's own reasons
   for where it stands; a number or a comment beside each gate, which nothing holds to the code; and a second hand-written
   order in the console, which is what the cards had drawn, and had wrong.
+- **A schedule's health target (AMENDED 2026-12-26, #1626)** is the row `health-target`, right after the off switch and before anything
+  is asked of a queue, a slot or money: a run it leaves out is no work, as one of an automation that is off is none.
 - **What holds it to the worker**: a job with every bound of its case in the way is put through the real processor
   (`makeProcessor` with `runJob`), which must be stopped by the row the list names; that one is opened and the job comes
   back, until it runs. Then every two bounds of a case alone, because a chain hides a pair whose order shows only with
@@ -28620,6 +28909,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1605, the width check's browsers) | **`DES-OPERATOR-CONSOLE` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: one reader, one list of words and one kit of numbers for every page that says what was delivered. `DES-OUTCOMES-FROM-FORGE-READS` UNCHANGED, checked. |
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Models in two pages, its panels' new names, and what a comparison counts. `DES-MODEL-FAILOVER` UNCHANGED, checked, but for the panel's name. |
 | 2026-12-24 (#1361, #1313, Models, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, Models in two pages: a mean that may lack a run is put against no other. `DES-MODEL-FAILOVER` UNCHANGED, checked. |
@@ -29339,6 +29629,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1604) | **`DES-SCOPED-PAUSE-VIA-MOVE-TO-DELAYED` AMENDED**: the pickup's gate asks the windows over everything for the four purposes of `EVERYTHING_PURPOSES`, after their resolve and before a slot, and keeps the window's end with the job (`pause-marks.mjs`) for the clocks that start there. |
 | 2026-12-26 (#1474, a folder's task asks a person) | **`DES-FOLDER-TASK` AMENDED**: a question belongs to the task, the copy is not kept, no job carries the answer. **`DES-QUESTION-RECORD-IS-THE-TRUTH` AMENDED**: an item with no forge. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: how a sandbox waits, sleeps and goes on is as it was; only where its hours come from is another. |
 | 2026-12-26 (#1475, a photo in a To do's report) | **NEW `DES-TODO-PHOTO`**: built again from the parts it needs, kept in Valkey beside its question. **`DES-DOLLAR-RESERVE-AND-SETTLE` AMENDED**: an image whose own header says it fits pi's box counts its pixels' ceiling and not a token a byte, only where a provider reads an image. |
+| 2026-12-26 (#1268, what a learning automation starts) | **NEW `DES-DISPATCHER-STARTS`**: names of a list, a host-derived target, shadow first, three records in order, and what was rejected. **`DES-DISPATCHER-TRIGGER-PROPOSALS` LANDED in part**: a schedule, adopted through New automation. |
 | 2026-12-26 (#1362, the settings pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Settings as one page with its sections beside it, one form at a time named by the address, and what was rejected. |
 | 2026-12-25 | Issue #1362, script folders. **NEW `DES-SCRIPT-ROOTS`**: `PI_SCRIPT_ROOTS`, how a machine judges its failure script and wait checks at the save and before each run, and what a refusal does. |
 | 2026-12-25 | Issue #1362, agent limits. **NEW `DES-AGENT-LIMITS`**: where the three limits live, what wins, who may change one and how a machine judges a folder. **AMENDED `DES-BROWSER-MANAGED-DEPLOYMENT`** and `DES-ADMIN-VIA-PI-EXTENSION` to match. |
@@ -29622,3 +29913,15 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-26 (#1365, Setup and the first run in the one layout) | **`DES-BROWSER-FIRST-RUN-SETUP` AMENDED**, NEW bullet "Two pages, one judgement". **`DES-OPERATOR-CONSOLE` UNCHANGED, checked**: the bullets of #737 that name the SetupScreen card and `p-setup` record what was built then; the six old Setup cards and the generators that drew only them are deleted. |
 | 2026-12-26 (#1356, a pin whose file is gone) | **`DES-OPERATOR-CONSOLE` AMENDED**, pins: the look at each pinned file beside the page. |
 | 2026-12-26 (#1366, the old layout's last code) | **`DES-OPERATOR-CONSOLE` AMENDED**: the panels, helpers and style rules only the old layout drew are deleted, and every recorded page is checked to stand in the one shell with none of them. **`DES-FLEET-CHAT` AMENDED**, "Two columns beside the open dock": one width and one named layout, since the wide side column and the other layouts are gone. |
+| 2026-12-26 (#1311, a job's forge tokens end with it) | **NEW `DES-FORGE-TOKEN-END`**. **`DES-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps its keys and no forge token. The secret bundles' gate order names the revocation where it said that nothing revokes a token. **`DES-RESIDENT-SUPERVISOR` UNCHANGED, checked**: a resident's withdrawal is as it was, and a job uses its call. |
+| 2026-12-26 (#1311, the model relay) | **NEW `DES-MODEL-RELAY`**. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the meter wraps the call before its address is changed and counts as it did. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: its files and rules are its own. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: one row, `model-relay-refused`. |
+| 2026-12-26 (#1626, the maintenance starter measures) | **`DES-PICKUP-ORDER-AS-DATA` AMENDED**: the row `health-target`. |
+| 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "One read of a login, by its machine". `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked: the class `plan-credit` is what Spend's third number, the metrics and `/api/spend` fold by. |
+| 2026-12-25 (#1606, the credit that comes with a plan) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `DES-MODEL-FAILOVER`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-COST-FOLD-BY-SCAN` AMENDED**, a part each. `DES-WORK-LOGINS` UNCHANGED, checked: the next login is found by room in a plan, and only where no plan has any does a credit count. |
+| 2026-12-24 (#1605, every step follows the job's own login) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW first bullet "Every step follows the job's own login": the one function that answers which login a job uses, where it is decided, what ends it, and what was rejected. **`DES-MODEL-FAILOVER`, `DES-MODEL-ROLES` UNCHANGED, checked**: a candidate is the job spread, so it carries the logins. |
+| 2026-12-25 (#1605, what its second review found) | **`DES-WORK-LOGINS` AMENDED**: a job a list moved is decided again at each look, by which machine, and what it gives up; why the wait for a sign-in ends; "Finding the automation" by a digest of the row; NEW bullet "A size that fits nowhere". |
+| 2026-12-24 (#1605, what its review found) | **`DES-WORK-LOGINS` AMENDED**: NEW bullets "Signed out is a wait and not an end" and "Finding the automation"; "The next login" gains `moved`, the jobs that resume and `planOnly`; "Changing the logins" finds a sleeping run and locks beside the file. `DES-HOST-OWNED-SUBSCRIPTION-AUTH` UNCHANGED, checked: the login's own work spends extra usage as its row says. |
+| 2026-12-24 (#1605, a person changes the logins) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "Changing the logins". `DES-BROWSER-MANAGED-DEPLOYMENT` UNCHANGED, checked: the operations follow its plan, digest and apply. |
+| 2026-12-24 (#1605, going on with the next login) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "The next login": where it is decided, what it knows of another machine, why it is written down at the decision, and the rejected walk. |
+| 2026-12-24 (#1605, a cooldown of one payer) | **`DES-MODEL-FAILOVER` AMENDED**: a cooldown is of the payer the provider refused, why a login's is a field of one hash a model, and what the Models page calls cooling down. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the bullet that a cooldown was not yet by login is replaced, and a retest by hand takes any login the host keeps. |
+| 2026-12-24 (#1605, which work runs on which login) | **NEW `DES-WORK-LOGINS`**. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the source of a job's logins is wired, and the exception for a random pool is gone. **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a pool's saved draw stays the model's store. |

@@ -13,6 +13,7 @@
  */
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
+import { PLAIN_SETTINGS } from "./plain-settings.mjs";
 import { deploymentServiceEnv } from "./service-env.mjs";
 
 export const RESTART_NEEDED_EVERY_MS = 60_000;
@@ -63,13 +64,13 @@ export function makeRestartNeededWatch({ read, intervalMs = RESTART_NEEDED_EVERY
 
 /**
  * The worker's boot read (`start.mjs`): the keys the service reads that doctor judges (`SERVICE_ENV_KEYS`), the receiver's
- * own left out, and `PI_HOST_REQUESTS`. Doctor's lists are imported when the worker starts, never its checks. Null where
+ * own left out, `PI_HOST_REQUESTS`, and the plain settings a row says (plain-settings.mjs), whose changed line it must name. Doctor's lists are imported when the worker starts, never its checks. Null where
  * they cannot be had: the row then says unknown for as long as the worker runs.
  */
 export async function bootRestartNeeded({ dir, fs = nodeFs, platform = process.platform, uid = process.geteuid?.(), intervalMs = RESTART_NEEDED_EVERY_MS } = {}) {
 	try {
 		const { SERVICE_ENV_KEYS, RECEIVER_SERVICE_KEYS } = await import("./doctor.mjs");
-		const keys = [...new Set([...SERVICE_ENV_KEYS.filter((key) => !RECEIVER_SERVICE_KEYS.includes(key)), "PI_HOST_REQUESTS"])];
+		const keys = [...new Set([...SERVICE_ENV_KEYS.filter((key) => !RECEIVER_SERVICE_KEYS.includes(key)), "PI_HOST_REQUESTS", ...Object.keys(PLAIN_SETTINGS)])];
 		return makeRestartNeededWatch({ read: () => readFileKeys({ dir, keys, fs, platform, uid }), intervalMs });
 	} catch {
 		return null;
