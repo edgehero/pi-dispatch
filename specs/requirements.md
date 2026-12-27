@@ -6264,7 +6264,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Given a navigation whose load event does not arrive within 20 s, then it is opened once more in a fresh tab before
     its lane fails, said and counted; a page that loaded is never opened again. And given a page with
     no `data-live` that opens the event stream, then its run fails, so the first rule cannot go stale in silence. The
-    check runs in three browser lanes (`BROWSER_LANES`) inside the same 20 minutes, with the same runs: the widths of
+    check runs in four browser lanes (`BROWSER_LANES`, three until #1605) inside its one deadline (`RUN_MS`), with the same runs: the widths of
     #751 and the four sign-ins of the shell sweep are untouched. And it says where its time goes: each lane ends with
     one timing line (Chrome's start, the controls, the golden runs, the shell runs, the run without scripts and each
     interactive check, the total, the runs that did not settle, the navigations tried again), says where it is about
@@ -17012,6 +17012,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1605, the width check's browsers) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
 | 2026-12-26 (#1605, #1606, a change stays on its machine) | **`REQ-WORK-LOGINS` AMENDED**: a run on a folder task's change is taken by the machine that keeps the change alone. |
 | 2026-12-26 (#1605, #1606, a run that ran and then waited its time out) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: a run of which an earlier try ran did begin, so it uses its round, whatever ended it but a fault. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: such a review uses its round too. |

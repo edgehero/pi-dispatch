@@ -1721,7 +1721,7 @@ test("the glue: passing controls in the other lanes cannot excuse one lane's mis
 		assert.equal(blind.code, 1, `lane ${lane}`);
 		assert.ok(blind.lines.some((line) => line.startsWith(`::error::the negative control (lane ${lane}) was not failed with:`)));
 	}
-	assert.equal(BROWSER_LANES, 3, "issue #966: three lanes, inside the same deadline");
+	assert.equal(BROWSER_LANES, 4, "issue #1605: four lanes, inside the same deadline");
 });
 
 test("the glue: the run without page scripts never made, or made with its scripts on, fails a run whose every page passed", async () => {

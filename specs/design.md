@@ -21383,7 +21383,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     turn its slowness into a red required check. The lane's server
     holds the first rule: a page with no `data-live` that asks for `/api/events` fails its run with a sentence, and one
     opened by an interactive check, which has no run of its own, refuses the lane. The lanes are `BROWSER_LANES`,
-    three, and the worker tests derive every count from the constant. The time is told through the lane's log, never
+    four since #1605 (three from #966), and the worker tests derive every count from the constant. The time is told through the lane's log, never
     through `summarize`: each lane closes with one line (`laneTiming`: Chrome's start, the controls, the golden runs,
     the shell runs, the run without scripts and each interactive check by name, with runs and seconds, the total, and
     the runs that did not settle and the navigations tried again), says where it is about once a minute
@@ -28771,6 +28771,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1605, the width check's browsers) | **`DES-OPERATOR-CONSOLE` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: one reader, one list of words and one kit of numbers for every page that says what was delivered. `DES-OUTCOMES-FROM-FORGE-READS` UNCHANGED, checked. |
 | 2026-12-24 (#1361, #1313, Models and its editors) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet: Models in two pages, its panels' new names, and what a comparison counts. `DES-MODEL-FAILOVER` UNCHANGED, checked, but for the panel's name. |
 | 2026-12-24 (#1361, #1313, Models, after its review) | **`DES-OPERATOR-CONSOLE` AMENDED**, Models in two pages: a mean that may lack a run is put against no other. `DES-MODEL-FAILOVER` UNCHANGED, checked. |
