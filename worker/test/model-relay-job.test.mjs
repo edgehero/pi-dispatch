@@ -3,8 +3,8 @@ import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { RELAY_TOKEN_RE, emptyRelayCounts } from "../src/model-relay-contract.mjs";
-import { makeRelayFolders, readRelayGrant, relayFolders, writeRelayCounts } from "../src/model-relay-files.mjs";
-import { RELAY_AFTER_LIMIT_MS, RELAY_LEASE_MS, RELAY_RENEW_MS, askRelay, clearRelayFiles, openRelayGrant, relayForJob, relayPlan } from "../src/model-relay-job.mjs";
+import { makeRelayFolders, readRelayCounts, readRelayGrant, relayFolders, relayPlace, writeRelayCounts } from "../src/model-relay-files.mjs";
+import { RELAY_AFTER_LIMIT_MS, RELAY_LEASE_MS, RELAY_RENEW_MS, askRelay, clearRelayFiles, makeModelRelayGate, openRelayGrant, relayForJob, relayPlan } from "../src/model-relay-job.mjs";
 import { relayProven, setRelayProven } from "../src/model-relay-files.mjs";
 import { RELAY_STAYS } from "../src/model-relay-record.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -88,7 +88,7 @@ test("a run that made no call counted nothing, counts nobody can read are not kn
 	const stuck = open(cwd);
 	writeRelayCounts(stuck.folders, { ...emptyRelayCounts(stuck.grant.id), calls: 1, open: 1 });
 	let slept = 0;
-	assert.equal((await stuck.grant.close({ sleep: async (ms) => { slept += ms; } })).open, 1);
+	assert.equal((await stuck.grant.close({ sleep: async (ms) => { slept += ms; } })).unread, 1, "a call that never ended is one nobody could read");
 	assert.equal(slept, 1_000);
 });
 
@@ -113,6 +113,9 @@ test("the relay is asked through the proxy the way a job would, and each way it 
 	assert.deepEqual(await ask("", 125), { up: false, why: "unread" });
 	assert.deepEqual(await ask(ok.replace(said, '{"relay":"pi-dispatch","version":2}'), 0), { up: false, why: "other" });
 	assert.deepEqual(await ask(ok.replace(said, "<html>"), 0), { up: false, why: "down" });
+	const from = (place, mine) => askRelay({ proxy: "p", port: 7791, place: mine, run: async () => ({ code: 0, stdout: ok.replace(said, JSON.stringify({ relay: "pi-dispatch", version: 1, place })) }) });
+	assert.deepEqual(await from("a", "a"), { up: true });
+	assert.deepEqual([await from("a", "b"), await from(undefined, "b"), await from("a", null)], Array(3).fill({ up: false, why: "other" }), "another folder's relay knows none of this one's grants");
 });
 
 test("an upgrade alone changes no job; once a job reached the relay here a silent one holds the jobs; and a machine that asked for it waits from the first", async () => {
@@ -144,4 +147,45 @@ test("a worker clears at its start what one that died left", () => {
 	assert.deepEqual(readdirSync(makeRelayFolders(cwd).grants), []);
 	assert.equal(logs.length, 1);
 	assert.deepEqual(clearRelayFiles(tempDir("pd-relay-none-")), { removed: 0, failed: 0 });
+});
+
+test("a relay of another folder holds the job, and proves nothing about this one", async () => {
+	const cwd = tempDir("pd-relay-job-");
+	const mine = relayPlace(makeRelayFolders(cwd));
+	assert.match(mine, /^[0-9a-f]{32}$/);
+	assert.equal(relayPlace(relayFolders(cwd)), mine, "it keeps its name");
+	assert.equal(relayPlace(relayFolders(tempDir("pd-relay-none-"))), null);
+	let answers = "another";
+	const gate = makeModelRelayGate({ cwd, setting: "count", port: 1, egress: true, proxy: "p", hostEnv: {}, binOf: () => "docker", build: () => ({ ANTHROPIC_API_KEY: KEY }), ask: async ({ place }) => (place === answers ? { up: true } : { up: false, why: "other" }) });
+	assert.deepEqual(await gate(job()), { wait: "other" });
+	assert.equal(relayProven(cwd), false);
+	answers = mine;
+	assert.deepEqual(await gate(job()), { relay: true, mode: "count" });
+});
+
+test("the question before a job reads the names that job would get: none for a kind that gets none", async () => {
+	const names = [];
+	const gate = makeModelRelayGate({ cwd: tempDir("pd-relay-job-"), setting: "count", port: 1, egress: true, proxy: "p", hostEnv: {}, forwardEnv: ["OTHER"], binOf: () => "docker", build: ({ forwardEnv }) => (names.push(forwardEnv), { ANTHROPIC_API_KEY: KEY, ...(forwardEnv.length > 0 ? { OTHER: KEY } : {}) }), ask: async () => ({ up: true }) });
+	assert.deepEqual((await gate(job())).stays, { anthropic: "given-twice" });
+	for (const more of [{ council: {} }, { watch: {} }, { answerDraft: {} }, { taskDraft: {} }, { purpose: "merge-review" }]) assert.equal((await gate(job(more))).relay, true, JSON.stringify(more));
+	assert.deepEqual(names, [["OTHER"], [], [], [], [], []]);
+});
+
+test("a grant is written again before it runs out, and its end is one answer however often it is asked", async () => {
+	const cwd = tempDir("pd-relay-job-");
+	let clock = 1_000_000;
+	let tick = null;
+	const env = { ANTHROPIC_API_KEY: KEY };
+	const grant = openRelayGrant({ cwd, env, plan: relayPlan({ env, job: job() }), job: "a", port: 1, mode: "count", now: () => clock, timers: { setInterval: (run, ms) => { assert.equal(ms, RELAY_RENEW_MS); tick = run; }, clearInterval: () => { tick = null; } } });
+	const ends = () => readRelayGrant(relayFolders(cwd), grant.tokens()[0])?.expiresAt;
+	const first = ends();
+	clock += RELAY_RENEW_MS;
+	tick();
+	assert.equal(ends(), first + RELAY_RENEW_MS);
+	assert.equal(grant.tokens().length, 1, "the same token");
+	writeRelayCounts(relayFolders(cwd), { ...emptyRelayCounts(grant.id), calls: 3, open: 1, unread: 1 });
+	const [one, two] = await Promise.all([grant.close({ settleMs: 0 }), grant.close()]);
+	assert.equal(one, two);
+	assert.deepEqual([one.calls, one.unread, one.open], [3, 2, 0], "a call that never ended did not say what it used");
+	assert.deepEqual([tick, ends(), readRelayCounts(relayFolders(cwd), grant.id)], [null, undefined, null]);
 });

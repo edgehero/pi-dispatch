@@ -339,13 +339,14 @@ Jobs are a **trigger × target** matrix, and the triggers do not share a threat 
 ## The model relay (#1311)
 
 Where [the model relay](docs/model-relay.md) is set up, a job on Docker or Podman does not hold the key of Anthropic, OpenAI or OpenRouter. It
-holds a random token (`pdr_`) that the relay alone takes, for that job's provider and models and the calls pi makes, until the attempt
+holds a random token (`pdr_`) that the relay alone takes, for that job's provider (and its list of models, where it has one) and the calls pi makes, until the attempt
 ends or its sandbox waits. An injected agent that sends the token elsewhere has sent something that dies with the job.
 
 What it does not take away:
 
 - **While the job runs, the token spends.** Anything in the job can make model calls with it. In `count` that is counted and shown, not
-  stopped; in `enforce` it stops at the job's cap. The cap starts anew when a job goes on after a question.
+  stopped; in `enforce` it stops at the job's cap, and a call whose cost cannot be told beforehand is refused. A router model such as
+  `openrouter/auto` can pass the cap by one call. A second attempt of a job has a cap of its own, as its meter has.
 - **The key is on the machine**, in one 0600 file for each running job, readable by the worker's own account. Another program of that account
   could read it, as it could read `.env`.
 - **The relay reads HTTP an agent wrote.** That is why it is a process of its own, with no Valkey login, no forge token and no key but those of jobs

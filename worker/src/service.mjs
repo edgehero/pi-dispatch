@@ -770,7 +770,7 @@ const RELAY_PLACE_KEYS = Object.freeze([...RELAY_RULE_ENV_KEYS, "PI_EGRESS", "PI
  * Whether the model relay has a place on this machine (issue #1311): `{ env }`, or `{ refusal }` in words. A job reaches it through
  * the egress proxy, so without that, or without a venue that uses it, a relay would hold nothing.
  */
-function relayPlace(ctx) {
+export function modelRelayFits(ctx) {
 	const read = cliDeploymentEnv(ctx.env, RELAY_PLACE_KEYS, { cwd: ctx.deployDir, platform: ctx.platform, readFile: (path) => ctx.fs.readFileSync(path) });
 	if (read.problem) return { refusal: read.problem };
 	try {
@@ -786,8 +786,18 @@ function relayPlace(ctx) {
 }
 
 async function installRelay(ctx) {
-	const place = relayPlace(ctx);
+	const place = modelRelayFits(ctx);
 	if (place.refusal) return fail(ctx.err, `${place.refusal}. Nothing was installed`);
+	// A system unit is installed by the person's own sudo, so the first run only prints how. What opens the proxy waits until it is there:
+	// a relay marked as set up and never started would hold up no job, and be reported as one that is broken.
+	if (ctx.scope === "system") {
+		if (ctx.force || !ctx.fs.existsSync(unitPaths(ctx).installPath)) {
+			const staged = await doInstall(ctx);
+			if (staged === 0) ctx.out("  pi-dispatch service install --system --relay\n\nThat last line is this command again: once the unit is there it lets jobs reach the relay. Until then they hold the model key themselves.\n");
+			return staged;
+		}
+		return ctx.relayRule(ctx, true, place.env);
+	}
 	const code = await doInstall(ctx);
 	return code === 0 ? ctx.relayRule(ctx, true, place.env) : code;
 }
@@ -796,9 +806,13 @@ async function uninstallRelay(ctx) {
 	const running = relayGrantCount(relayFolders(ctx.deployDir));
 	if (running > 0 && !ctx.force) return fail(ctx.err, `${running} running ${running === 1 ? "job uses" : "jobs use"} the model relay, and could make no more model calls without it. Wait for them to end, or pass --force`);
 	const code = await doUninstall(ctx);
-	if (code !== 0) return code;
+	// A system unit is taken out by the person's own sudo, as just printed, and one deleted by hand is gone already. Either way nothing of
+	// this account's runs it any more, so the mark goes too: with it, every later job would wait for a relay that never comes back.
+	const paths = unitPaths(ctx);
+	const ours = ctx.platform === "win32" || ctx.fs.existsSync(ctx.platform === "linux" ? paths.userPath : paths.installPath);
+	if (code !== 0 && (ours || !relayInstalled(ctx.deployDir))) return code;
 	const read = cliDeploymentEnv(ctx.env, RELAY_PLACE_KEYS, { cwd: ctx.deployDir, platform: ctx.platform, readFile: (path) => ctx.fs.readFileSync(path) });
-	return ctx.relayRule(ctx, false, read.env ?? ctx.env);
+	return (await ctx.relayRule(ctx, false, read.env ?? ctx.env)) || code;
 }
 
 /**
@@ -841,14 +855,22 @@ export async function runServiceCommand(argv = [], deps = {}) {
 	const code = await runService(argv, deps);
 	const verb = argv.find((word) => !word.startsWith("-"));
 	const { env = process.env, platform = process.platform, cwd = process.cwd(), fs = SERVICE_FS, out = (s) => process.stdout.write(s) } = deps;
-	if (code !== 0 || !["install", "uninstall"].includes(verb) || ["--receiver", "--console", "--relay", "--system"].some((flag) => argv.includes(flag))) return code;
+	if ((code !== 0 && !(verb === "uninstall" && argv.includes("--system"))) || !["install", "uninstall"].includes(verb) || ["--receiver", "--console", "--relay"].some((flag) => argv.includes(flag))) return code;
 	const there = relayInstalled(cwd);
+	if (argv.includes("--system")) {
+		if (verb === "install" ? !there && !modelRelayFits({ env, platform, fs, deployDir: cwd }).refusal : there) {
+			out(verb === "install"
+				? "\nThe model relay is a service of its own, which keeps the model key out of the jobs. For it, run:\n  pi-dispatch service install --system --relay\n"
+				: "\nThe model relay is a service of its own and is still set up. For it, run:\n  pi-dispatch service uninstall --system --relay\n");
+		}
+		return code;
+	}
 	if (verb === "uninstall") {
 		if (there && (await runService(["uninstall", "--relay", "--force"], deps)) !== 0) out("⚠ the worker is uninstalled and its model relay is not: see above\n");
 		return code;
 	}
 	const force = argv.includes("--force");
-	if ((there && !force) || relayPlace({ env, platform, fs, deployDir: cwd }).refusal) return code;
+	if ((there && !force) || modelRelayFits({ env, platform, fs, deployDir: cwd }).refusal) return code;
 	if ((await runService(["install", "--relay", ...(there ? ["--force"] : [])], deps)) !== 0) out("⚠ the worker is installed and its model relay is not: see above. Until it is, jobs hold the model key themselves. `pi-dispatch service install --relay` tries again\n");
 	return code;
 }

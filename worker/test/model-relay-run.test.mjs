@@ -195,6 +195,17 @@ test("a relay that reads another folder, or none, starts no container and leaves
 	}
 });
 
+test("a step between the grant and the container that fails leaves no key behind", async (t) => {
+	const cwd = tempDir("pd-relay-cwd-");
+	const relay = await relayAt(t, cwd);
+	const listed = Object.assign(new Error("the proxy could not be asked"), { code: "EAGAIN" });
+	let asked = 0;
+	const w = attempt({ cwd, port: relay.port, bag: { modelRelay: { mode: "enforce" } }, over: { egress: true, grantsDir: tempDir("pd-relay-lists-"), jobEgress: { listsOf: () => ({ allow: [], block: [] }), held: async () => { asked += 1; assert.equal(left(cwd)[0].length, 1); throw listed; }, opened: () => null } } });
+	await assert.rejects(w.result, listed);
+	assert.equal(asked, 1);
+	assert.deepEqual(left(cwd), [[], []]);
+});
+
 test("a job the relay has nothing for, or that was not told to use it, is started as it always was", async () => {
 	const cwd = tempDir("pd-relay-cwd-");
 	const same = async (more) => {

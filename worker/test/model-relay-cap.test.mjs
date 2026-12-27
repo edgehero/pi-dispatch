@@ -136,3 +136,43 @@ test("a call that ended counts what it cost, its bound where nobody can tell, an
 	assert.equal(charge({ found: null, answered: false }), 0);
 	assert.equal(charge({ price: () => null }), 900);
 });
+
+test("a request is bounded only where all it asks for has a price here", () => {
+	const at = (provider, usage, model) => (body) => relayCallBound({ provider, usage, model, body: { model, ...body }, bytes: 100 }).micros;
+	const claude = at("anthropic", "anthropic", "claude-opus-5-5");
+	const ask = (body) => claude({ max_tokens: 10, messages: [], ...body });
+	const plain = ask({});
+	assert.ok(plain > 0 && Number.isFinite(plain));
+	for (const body of [{ speed: "standard" }, { inference_geo: "global" }, { service_tier: "auto" }, { mcp_servers: null }, { tools: [{ name: "a", input_schema: {} }] }]) assert.equal(ask(body), plain, JSON.stringify(body));
+	for (const body of [
+		{ speed: "fast" }, { inference_geo: "us" }, { service_tier: "priority" }, { service_tier: "next-year" }, { container: "c" }, { a_key_of_next_year: 1 },
+		{ context_management: { edits: [{ type: "compact_20260112" }] } }, { fallbacks: [{ model: "claude-opus-4-8", speed: "fast" }] },
+		{ tools: [{ type: "web_search_20250305", name: "web_search" }] }, { tools: [{ type: "advisor_20260301", name: "advisor", model: "claude-opus-5-5" }] },
+		{ tools: [{ name: "a", input_schema: {}, model: "claude-opus-5-5" }] }, { messages: [{ role: "user", content: [{ type: "added", tools: [{ type: "next_year_1" }] }] }] },
+	]) assert.equal(ask(body), Infinity, JSON.stringify(body));
+	const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "" } };
+	const pictures = (more) => ask({ messages: [{ role: "user", content: [{ ...image, ...more }] }] });
+	assert.ok(pictures({ cache_control: { type: "ephemeral", ttl: "1h" } }) > 1.5 * pictures({}), "a picture kept for an hour is dearer, as words are");
+	assert.equal(ask({ messages: [{ role: "assistant", content: [{ type: "tool_use", id: "t", name: "a", input: { file_id: "f", tools: ["b"] } }] }] }), plain, "a tool's own arguments ask for nothing");
+
+	const chat = at("openai", "completions", "gpt-5.5");
+	assert.equal(chat({ max_completion_tokens: 10, service_tier: "priority" }), Math.ceil(2.5 * chat({ max_completion_tokens: 10 })));
+	for (const body of [{ web_search_options: {} }, { audio: { voice: "a" } }, { prediction: { type: "content", content: "a" } }]) assert.equal(chat(body), Infinity, JSON.stringify(body));
+	assert.equal(at("openai", "responses", "gpt-5.5")({ prompt: { id: "p" } }), Infinity);
+	assert.equal(at("openai", "responses", "gpt-5.5")({ max_output_tokens: 20, input: [{ type: "additional_tools", tools: [{ type: "web_search" }] }] }), Infinity);
+});
+
+test("at OpenRouter a free model costs nothing, and a name that picks a model has no price before its answer", () => {
+	const at = (model, more = {}) => relayCallBound({ provider: "openrouter", usage: "completions", model, body: { model, messages: [], max_tokens: 10, ...more.body }, bytes: 100, cost: more.cost ?? null });
+	const free = getBuiltinModels("openrouter").filter((model) => Object.values(model.cost).every((value) => value === 0));
+	const picks = free.filter((model) => at(model.id).alone === true).map((model) => model.id);
+	for (const id of ["auto", "openrouter/auto", "openrouter/fusion", "openrouter/pareto-code", "typesafe/jev-router"]) assert.ok(picks.includes(id), id);
+	assert.deepEqual(picks.filter((id) => id.endsWith(":free") || id === "openrouter/free"), []);
+	assert.deepEqual(at("openrouter/free"), { micros: 0, output: 0 });
+	assert.equal(at("openai/gpt-5.5", { body: { models: ["openrouter/auto"] } }).alone, true);
+	const priced = at("openrouter/auto", { cost: { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 } });
+	assert.ok(priced.alone === undefined && priced.micros > 0, "with a price of the operator's own it is a model like another");
+	const bound = { micros: 700, output: 0, alone: true };
+	const charge = (reported) => relayCharge({ bound, found: { usage: { output: 1 }, reported }, answered: true, cut: false, price: () => 0 });
+	assert.deepEqual([charge(null), charge({ cost: 0 })], [700, 0], "an answer without its cost keeps the room it took");
+});

@@ -5,14 +5,14 @@
  */
 import { get as httpGet, Agent } from "node:http";
 import { MODEL_RELAY_VERSION } from "./model-relay-contract.mjs";
-import { openRelayGrants, relayAgreement, relayInstalled, relayProven } from "./model-relay-files.mjs";
+import { openRelayGrants, relayAgreement, relayFolders, relayInstalled, relayPlace, relayProven } from "./model-relay-files.mjs";
 import { relayField } from "./model-relay-field.mjs";
 import { relayPlan } from "./model-relay-job.mjs";
 
 export const RELAY_ASK_MS = 60_000;
 
-/** What answers on the relay's port: `{ state: "up", release }`, `down` for nothing, `other` for anything that is not this version's relay. */
-export function askRelayHere({ port, get = httpGet, timeoutMs = 5_000 }) {
+/** What answers on the relay's port: `{ state: "up", release }`, `down` for nothing, `other` for anything that is not this version's relay in this very folder (`place`). */
+export function askRelayHere({ port, place, get = httpGet, timeoutMs = 5_000 }) {
 	return new Promise((resolve) => {
 		const req = get({ host: "127.0.0.1", port, path: "/health", agent: new Agent(), timeout: timeoutMs }, (res) => {
 			let text = "";
@@ -22,7 +22,7 @@ export function askRelayHere({ port, get = httpGet, timeoutMs = 5_000 }) {
 			res.on("end", () => {
 				try {
 					const said = JSON.parse(text);
-					resolve(said.relay === "pi-dispatch" && said.version === MODEL_RELAY_VERSION ? { state: "up", release: said.release ?? null } : { state: "other" });
+					resolve(said.relay === "pi-dispatch" && said.version === MODEL_RELAY_VERSION && (place === undefined || said.place === place) ? { state: "up", release: said.release ?? null } : { state: "other" });
 				} catch {
 					resolve({ state: "other" });
 				}
@@ -49,7 +49,7 @@ export function makeRelayTelemetry({ cwd, setting, port, serves, env, provider, 
 	const refresh = () => {
 		if (asking !== null || (askedAt !== null && now() - askedAt < RELAY_ASK_MS)) return;
 		askedAt = now();
-		asking = Promise.resolve().then(() => ask({ port })).then((said) => (answer = said), () => (answer = { state: "down" })).finally(() => (asking = null));
+		asking = Promise.resolve().then(() => ask({ port, place: relayPlace(relayFolders(cwd), files) })).then((said) => (answer = said), () => (answer = { state: "down" })).finally(() => (asking = null));
 	};
 	return () => {
 		try {

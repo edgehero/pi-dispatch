@@ -98,6 +98,8 @@ export function relayAgrees(relay) {
 	const calls = relay.calls - relay.failed - (relay.outside ?? 0);
 	if (calls <= 0) return null;
 	const cost = relay.costMicros - (relay.outsideMicros ?? 0);
+	// Two times nothing says nothing of how either counts.
+	if (cost <= 0 && relay.meterMicros === 0) return null;
 	// Each call is rounded up to a whole micro-dollar here, and the run as a whole there.
 	return calls <= relay.meterCalls && Math.abs(cost - relay.meterMicros) <= Math.max(relay.meterMicros * RELAY_AGREES_WITHIN, calls);
 }

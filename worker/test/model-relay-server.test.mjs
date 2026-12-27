@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 import { getBuiltinModel } from "@earendil-works/pi-ai/providers/all";
 import { relayCallBound } from "../src/model-relay-cap.mjs";
 import { RELAY_CALL_HEADER, RELAY_TOKEN_RE, emptyRelayCounts, newRelayId, newRelayToken, relayTokenDigest } from "../src/model-relay-contract.mjs";
-import { makeRelayFolders, readRelayCounts, readRelayGrant, removeRelayGrant, sweepRelayFiles, writeRelayCounts, writeRelayGrant } from "../src/model-relay-files.mjs";
+import { makeRelayFolders, readRelayCounts, readRelayGrant, relayPlace, removeRelayGrant, sweepRelayFiles, writeRelayCounts, writeRelayGrant } from "../src/model-relay-files.mjs";
 import { createModelRelay, makeFromThisHost } from "../src/model-relay-server.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -192,7 +192,7 @@ test("counting tokens is free and no call; a relay that starts again goes on wit
 test("the worker can ask whether it answers, and whether it reads the grant it wrote", async (t) => {
 	const r = await rig(t);
 	const token = r.grant();
-	assert.deepEqual(JSON.parse((await call(r.port, { method: "GET", path: "/health" })).text), { relay: "pi-dispatch", version: 1 });
+	assert.deepEqual(JSON.parse((await call(r.port, { method: "GET", path: "/health" })).text), { relay: "pi-dispatch", version: 1, place: relayPlace(r.folders) });
 	assert.deepEqual(JSON.parse((await call(r.port, { method: "GET", path: "/grant", token })).text), { id: r.id, providers: ["anthropic"] });
 	assert.equal((await call(r.port, { method: "GET", path: "/grant" })).status, 401);
 });
@@ -384,4 +384,111 @@ test("a call pi did not make is counted apart, with what it cost, and the mark t
 	const { calls, failed, outside, outsideMicros, costMicros } = r.counts();
 	assert.deepEqual({ calls, failed, outside, outsideMicros, costMicros }, { calls: 3, failed: 1, outside: 1, outsideMicros: ASKED_COST, costMicros: 2 * ASKED_COST });
 	assert.ok(r.seen.every((row) => row.headers[RELAY_CALL_HEADER] === undefined));
+});
+
+/** A request sent in parts: `more(text)` and `end(text)`, and `answered` for what came back, null where the connection was cut. */
+const slowCall = (port, token) => {
+	let resolve;
+	const answered = new Promise((done) => { resolve = done; });
+	const req = request({ host: "127.0.0.1", port, path: "/anthropic/v1/messages", method: "POST", headers: { "x-api-key": token, "content-type": "application/json" } }, (res) => {
+		res.resume();
+		resolve({ status: res.statusCode, word: res.headers["x-pi-dispatch-relay"] ?? null });
+	});
+	req.on("error", () => resolve(null));
+	req.flushHeaders();
+	return { more: (text) => req.write(text), end: (text) => req.end(text), answered };
+};
+
+test("a job that goes on sending after it was refused takes no room from another", async (t) => {
+	const r = await rig(t, { limits: { body: 2_000, jobHeld: 3_000, held: 4_000, jobRequests: 8, requests: 20 } });
+	const flood = r.grant({ id: newRelayId() });
+	const token = r.grant();
+	const sent = Array.from({ length: 6 }, () => slowCall(r.port, flood));
+	for (const one of sent) one.more("x".repeat(2_500));
+	const words = (await Promise.all(sent.map((one) => one.answered))).map((got) => got?.word ?? "cut");
+	assert.ok(words.includes("request-too-large") || words.includes("relay-busy"), words.join());
+	for (const one of sent) one.end("x".repeat(50_000));
+	for (let i = 0; i < 3; i += 1) assert.equal((await call(r.port, { token, body: { ...asked, metadata: { user_id: "x".repeat(1_500) } } })).status, 200);
+});
+
+test("a token that was taken back while its call was still being read, or waited for room, is not used any more", async (t) => {
+	const waiting = [];
+	const r = await rig(t, { provider: (req, res) => waiting.push(res) });
+	const text = JSON.stringify(asked);
+	const slow = r.grant();
+	const open = slowCall(r.port, slow);
+	open.more(text.slice(0, 10));
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	removeRelayGrant(r.folders, slow);
+	open.end(text.slice(10));
+	assert.deepEqual([await open.answered, r.seen.length], [{ status: 401, word: "token-unknown" }, 0]);
+
+	const token = r.grant({ capMicros: ASKED_BOUND });
+	const first = call(r.port, { token, body: asked });
+	await until(() => waiting.length === 1);
+	const second = call(r.port, { token, body: asked });
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	removeRelayGrant(r.folders, token);
+	waiting[0].writeHead(500);
+	waiting[0].end("{}");
+	assert.equal((await first).status, 500);
+	assert.deepEqual([(await second).word, r.seen.length, r.counts().chargedMicros], ["token-unknown", 1, 0]);
+});
+
+test("what was read is what is sent on: a name given twice, or a body said to be packed, brings no other model in", async (t) => {
+	const r = await rig(t);
+	const token = r.grant();
+	const text = JSON.stringify(asked);
+	const twice = text.replace("{", '{"model":"claude-opus-5-5",');
+	assert.equal((await call(r.port, { token, body: twice, headers: { "content-encoding": "gzip", "content-type": "text/plain" } })).status, 200);
+	assert.equal(r.seen[0].body, text);
+	assert.deepEqual([r.seen[0].headers["content-encoding"], r.seen[0].headers["content-type"], r.seen[0].headers["content-length"]], [undefined, "application/json", String(Buffer.byteLength(text))]);
+});
+
+test("a model that a tool or a setup kept elsewhere brings in is one the job may use, or the call is refused", async (t) => {
+	const r = await rig(t);
+	const token = r.grant({ providers: { anthropic: { key: KEY, models: [asked.model] }, openrouter: { key: "sk-or-real-key", models: ["openai/gpt-5.5"] } } });
+	const word = async (body, path) => (await call(r.port, { token, body, ...(path ? { path } : {}) })).word;
+	assert.equal(await word({ ...asked, tools: [{ type: "advisor_20260301", name: "advisor", model: "claude-fable-5-2" }] }), "model-not-granted");
+	const chat = { model: "openai/gpt-5.5", messages: [] };
+	const at = "/openrouter/api/v1/chat/completions";
+	assert.equal(await word({ ...chat, plugins: [{ id: "fusion", analysis_models: ["openai/gpt-5.5", "x/dear"] }] }, at), "model-not-granted");
+	assert.equal(await word({ ...chat, preset: "mine" }, at), "model-not-granted");
+	assert.equal(r.seen.length, 0);
+	const own = { name: "pick", input_schema: { type: "object", properties: { model: { type: "string" } } }, input_examples: [{ model: "a" }] };
+	assert.equal(await word({ ...asked, tools: [own] }), null, "a tool of the job's own may well take a model's name");
+});
+
+test("a call whose count cannot be written is not sent", async (t) => {
+	const r = await rig(t);
+	const token = r.grant();
+	assert.equal((await call(r.port, { token, body: asked })).status, 200);
+	chmodSync(r.folders.counts, 0o500);
+	assert.equal((await call(r.port, { token, body: asked })).word, "relay-busy");
+	chmodSync(r.folders.counts, 0o700);
+	assert.equal(r.seen.length, 1);
+	assert.equal((await call(r.port, { token, body: asked })).status, 200);
+	assert.deepEqual([r.counts().calls, r.counts().open], [2, 0]);
+});
+
+test("where OpenRouter picks the model a job's calls go one by one, each counts what its answer says it cost, and one past the cap is the last", async (t) => {
+	const waiting = [];
+	const r = await rig(t, { provider: (req, res) => waiting.push(res) });
+	const token = r.grant({ capMicros: 10_000, providers: { openrouter: { key: "sk-or-real-key", models: null } } });
+	const go = () => call(r.port, { token, path: "/openrouter/api/v1/chat/completions", body: { model: "openrouter/auto", messages: [] } });
+	const end = (usage) => {
+		const res = waiting.shift();
+		res.writeHead(200, { "content-type": "application/json" });
+		res.end(JSON.stringify({ model: "x/dear", usage: { prompt_tokens: 10, completion_tokens: 10, ...usage } }));
+	};
+	const all = [go(), go(), go()];
+	await until(() => waiting.length === 1);
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.equal(waiting.length, 1, "one at a time");
+	end({ cost: 0.004, is_byok: false });
+	await until(() => waiting.length === 1);
+	assert.equal(r.counts().chargedMicros, 10_000, "the second has all that is left");
+	end({ cost: 0.4, is_byok: false });
+	assert.deepEqual((await Promise.all(all)).map((got) => got.word).toSorted(), [null, null, "over-cap"].toSorted());
+	assert.deepEqual([r.seen.length, r.counts().chargedMicros], [2, 404_000]);
 });

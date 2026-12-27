@@ -148,7 +148,7 @@ import { JOBS_ONLY, durationText, milliText, notSharedWhy, percentText, shareTex
 import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey } from "./host-registry.mjs";
 import { CGROUP_PARENT, DOCTOR_HELPER_NAME_RE, DOCTOR_HELPER_PREFIX, HELPER_LABEL_KEY, RESERVE_STEP_TIMEOUT_MS, cgroupParentFor, guardHelperRun, helperName as cpuReserveHelperName, operatorQuotaCommand, readQuota, reservePlan, stepFailure, userQuotaCommand } from "./cpu-reserve.mjs";
 import { HOST_BUDGET_KEYS, budgetLessReservations, computeHostBudget, hostBudgetSettings, largestFit, neverFits, projectBudgetRow, publishedBudget, readUserServiceLimits, residentReservationsOf } from "./host-budget.mjs";
-import { makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
+import { MODEL_RELAY_CAPABILITY, makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
 import { isHealthSource, watchDurationMs, watchSecretsMissing } from "./watch-contract.mjs";
 import { parseHealthProbes } from "./health-profiles.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, JOB_USER_FIX, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
@@ -4007,7 +4007,7 @@ export async function collectChecks(shellVars, seams) {
 	// else ./triggers.json), and what the shared loader made of it above.
 	const reserveTriggers = { path: triggersPath(env, cwd), state: parseError !== null ? (triggersFileIsNewer ? "newer" : "refused") : triggersFilePath === null ? "absent" : "read", marked: quotaReserves };
 	checks.push(...(await quotaReserveChecks(env, { triggers: reserveTriggers, connections: () => subscriptionCredentials.status?.() ?? null, readQuota: (row) => (seams.readSubscriptionQuota ?? defaultReadSubscriptionQuota)(valkeyUsable ? valkeyTalkUrl : null, row, { now: seams.wallClock ?? Date.now }), now: seams.wallClock ?? Date.now })));
-	checks.push(...(await relayChecksOf(env, { cwd, provider, localUsed, podmanUsed, dockerCode, spawn, extra: service.extra, rows: () => subscriptionCredentials.status?.() ?? null, ask: seams.askRelay })));
+	checks.push(...(await relayChecksOf(env, { cwd, provider, image: jobImage, localUsed, podmanUsed, dockerCode, spawn, extra: service.extra, rows: () => subscriptionCredentials.status?.() ?? null, ask: seams.askRelay })));
 	// Issue #1057: each ChatGPT connection this host owns whose calls are notional for want of a declared credit.
 	checks.push(...(await notionalChatgptChecks(env, { connections: () => subscriptionCredentials.status?.() ?? null })));
 
@@ -7673,7 +7673,7 @@ export function deploymentLimitsOf(env, settingsFile, fileExists) {
 
 /** Subscription diagnostics use only local credential metadata, independently of forge validity or Valkey. */
 /** The model relay's lines (issue #1311). Its module asks pi which variables hold a key, so it is loaded only where pi loads. */
-async function relayChecksOf(env, { cwd, provider, localUsed, podmanUsed, dockerCode, spawn, extra, rows, ask }) {
+async function relayChecksOf(env, { cwd, provider, image, localUsed, podmanUsed, dockerCode, spawn, extra, rows, ask }) {
 	let relay;
 	let armed;
 	try {
@@ -7688,6 +7688,11 @@ async function relayChecksOf(env, { cwd, provider, localUsed, podmanUsed, docker
 	return relay.modelRelayChecks({
 		env, cwd, armed, bins, proxy: egressProxyName(env), provider, model: env.PI_MODEL ?? DEFAULT_MODEL, keys: extra(relay.relayKeyNames(env)).env, spawnFn: spawn,
 		subscriptions: Array.isArray(signedIn) ? signedIn.filter((row) => row?.active !== false).map((row) => row.provider) : [], ...(ask ? { ask } : {}),
+		imageKnows: async (bin) => {
+			const read = await makeImagePreflight({ image, spawnFn: spawn, bin })({ kind: "local" }).catch(() => ({}));
+			const declared = read.capabilities ?? read.declared;
+			return Array.isArray(declared) ? { image, knows: declared.includes(MODEL_RELAY_CAPABILITY) } : null;
+		},
 	});
 }
 

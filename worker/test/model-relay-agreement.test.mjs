@@ -18,6 +18,11 @@ test("two counts of one run agree within a hundredth, each call rounded up here 
 	assert.equal(relayAgrees(run({ meterCalls: 9 })), false, "a call of pi's own that the meter did not see is what this is here to find");
 });
 
+test("a run that cost nothing on either side says nothing of how the two count", () => {
+	assert.equal(relayAgrees(run({ costMicros: 0, meterMicros: 0 })), null);
+	assert.equal(relayAgrees(run({ costMicros: 50_000, meterMicros: 0 })), false);
+});
+
 test("another program's calls are told apart and compared on neither side, and a run that cannot tell says nothing", () => {
 	assert.equal(relayAgrees(run({ calls: 13, outside: 3, outsideMicros: 5_000, costMicros: 105_000 })), true);
 	assert.equal(relayAgrees(run({ calls: 13, outside: 2, outsideMicros: 5_000, costMicros: 105_000 })), false);

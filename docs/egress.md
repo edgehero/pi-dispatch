@@ -1,6 +1,6 @@
 # Egress: what a job container may reach
 
-A job container holds a provider key and a minted forge token and runs code from a repository anyone can
+A job container holds a forge token, and a provider key where no [model relay](model-relay.md) holds it back, and runs code from a repository anyone can
 open an issue against. For a year it also had the whole internet in front of it, and `SECURITY.md` said so
 plainly.
 

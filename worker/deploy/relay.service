@@ -1,7 +1,7 @@
 # UNTESTED EXAMPLE (DES-MODEL-RELAY) -- a starting point, not a shipped, verified unit. Adapt it.
 #
 # The model relay (`pi-dispatch relay`, issue #1311) as a service beside the worker: it holds the model keys of this
-# machine's jobs, so that a job gets a token of its own instead (docs/security.md, "The model relay").
+# machine's jobs, so that a job gets a token of its own instead (docs/model-relay.md).
 # `pi-dispatch service install --relay` renders this file for THIS host, writes the egress proxy's one rule for it and
 # reloads the proxy, so prefer that to adapting it by hand: without the rule no job can reach the relay.
 #

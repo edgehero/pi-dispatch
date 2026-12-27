@@ -37,7 +37,7 @@ import { checkSecretFileSources } from "./secret-files-placement.mjs";
 import { AUTH_RENEWABLE_MIN_RUNWAY_MS } from "./auth-connections.mjs";
 import { mcpGrantEnds } from "./mcp-grants.mjs";
 import { RELAY_PROVIDERS } from "./model-relay-contract.mjs";
-import { openRelayGrant, relayPlan } from "./model-relay-job.mjs";
+import { forwardedInto, openRelayGrant, relayPlan } from "./model-relay-job.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 
 /** A run nothing counts (issue #1023): what an attempt reports through when no `containerActivity` was handed in. */
@@ -311,7 +311,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, forgeTokenSource = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, forgeTokenSource = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED, opened = []) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -623,8 +623,7 @@ export function makeRunContainer({
 		// Issue #1238: the forge a request's fields are judged against, the same one the processor judges the handed-over
 		// files by (`prepared.requestForge`, below), so the runner and the worker hold the agent to one forge.
 		const requestForge = requestForgeOf(job, forgeHosts);
-		// The names the operator forwards into this job: none for the closed kinds, which run no tool that could want one.
-		const forwardedNames = job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft ? [] : forwardEnv;
+		const forwardedNames = forwardedInto(job, forwardEnv);
 		// Issue #998: `mainCredentialSource` is where the main model's credential came from, as the builder wrote it, for the
 		// run record: it rides on every answer of a container that was spawned (below), never on one stopped before.
 		const { env, mainCredentialSource } = beforeSpawn(() => buildContainerEnvAndSource({
@@ -770,6 +769,7 @@ export function makeRunContainer({
 					throw new InfraRetry("the model relay's grant could not be written", { reason: "container-never-started", cause });
 				}
 			});
+			if (relayGrant !== null) opened.push(relayGrant);
 			retainedSecrets.push(...(relayGrant?.tokens() ?? []));
 			if (relayGrant !== null && !(await relayGrant.known())) beforeSpawn(() => {
 				throw new InfraRetry("the model relay does not know the grant this worker wrote", { reason: "container-never-started" });
@@ -1923,11 +1923,19 @@ export function makeRunContainer({
 			await stopRelay();
 			removeInbox();
 			removeCredentials();
-			// A run that threw told nobody what was counted, and leaves no file of it either.
-			await relayGrant?.close();
 		}
 	};
-	if (containerActivity === null) return attempt;
+	// Issue #1311: a model relay's grant holds a provider's key, so it ends with the attempt whatever way that ends: the steps between
+	// the grant and the container are many, and one that throws would otherwise leave the key there for as long as this worker runs.
+	const closing = async (bag, counted) => {
+		const opened = [];
+		try {
+			return await attempt(bag, counted, opened);
+		} finally {
+			for (const grant of opened) await grant.close();
+		}
+	};
+	if (containerActivity === null) return closing;
 	// Issue #1023: counted from here, around the WHOLE attempt, so every exit ends the count by construction: the early
 	// returns (a job stopped before it began, a stage the stop cut short), every throw before the spawn (a network that
 	// would not build, a grant, a stage), the child's error and its close, the teardown after it. The attempt has many
@@ -1941,7 +1949,7 @@ export function makeRunContainer({
 			counted = containerActivity.enter();
 		} catch {}
 		try {
-			return await attempt(bag, counted);
+			return await closing(bag, counted);
 		} finally {
 			try {
 				counted.ended();

@@ -1595,6 +1595,14 @@ The local folder contains this host's private sign-ins to MCP servers. Mounting 
 
 What to do: keep the folder that holds them outside every local job's folder. See [backup.md](backup.md).
 
+### local-folder-holds-model-keys
+
+The local folder contains the deployment folder's `model-relay`, where [the model relay](model-relay.md) finds the model keys of the
+jobs that run. Mounting it would hand them to the job.
+
+What to do: keep the deployment folder outside every local job's folder, or set `PI_MODEL_RELAY=off` on this machine: its
+jobs then hold their key themselves.
+
 ### local-folder-holds-scripts
 
 The local folder is, holds or lies in a folder `PI_SCRIPT_ROOTS` names. The worker runs scripts from there itself, outside every

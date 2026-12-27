@@ -124,6 +124,14 @@ test("a fallback that answered is priced as itself, a long call as it is billed 
 	assert.equal(long({}), Math.ceil(250_000 * model.cost.input + 100 * model.cost.output));
 	assert.equal(long({ lift: true }), Math.ceil(2 * 250_000 * model.cost.input + 1.5 * 100 * model.cost.output));
 
+	// Both attempts are billed where the first declined on its way; pi, and so the counts, take the last alone.
+	const row = (type, id, output) => ({ type, model: id, input_tokens: 1000, output_tokens: output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 });
+	const twice = relayReads("anthropic", sse(anthropicEvents({ input_tokens: 1000, output_tokens: 1 }, { output_tokens: 100, iterations: [row("message", model.id, 40), row("fallback_message", other.model, 100)] }), true).replaceAll("claude-haiku-5-5", other.model));
+	const both = (more) => relayCostMicros({ provider: "anthropic", model: model.id, found: twice, ...more });
+	assert.equal(both({}), cost(other.model));
+	assert.equal(both({ lift: true }), Math.ceil(1000 * model.cost.input + 40 * model.cost.output) + cost(other.model));
+	assert.equal(relayCostMicros({ provider: "anthropic", model: model.id, lift: true, found: { ...twice, iterations: [{ usage: twice.usage, model: "nobody-knows" }, ...twice.iterations] } }), null);
+
 	const whole = text(model.id);
 	assert.equal(relayReads("anthropic", whole).whole, true);
 	assert.equal(relayReads("anthropic", whole.slice(0, whole.indexOf("event: message_stop"))).whole, false);

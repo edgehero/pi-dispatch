@@ -97,7 +97,7 @@ export const RELAY_REFUSAL_TEXT = Object.freeze({
 	"route-not-served": "The model relay passes on model calls only.",
 	"request-unreadable": "The model relay could not read this request.",
 	"request-too-large": "This request is too large for the model relay.",
-	"over-cap": "This call could take the job past its cost cap.",
+	"over-cap": "This call could take the job past its cost cap, or asks for something whose cost the relay cannot tell.",
 	"relay-busy": "The model relay has too many requests at once. Try again.",
 	"provider-unreachable": "The model relay could not reach the provider.",
 });

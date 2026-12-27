@@ -223,7 +223,7 @@ is ignored.
 **Your manager's credential is a host credential, and it never goes into a job container.** The container
 environment is a closed allowlist (`worker/src/env-allowlist.mjs`), and the only way to widen it is
 `PI_FORWARD_ENV`. Do not put `INFISICAL_TOKEN`, `VAULT_TOKEN` or their kin in there. A job container
-already holds a provider key and a forge token and the agent can read both (`SECURITY.md`); adding a
+already holds a forge token, and a provider key without the [model relay](model-relay.md), and the agent can read both (`SECURITY.md`); adding a
 credential that can read **every** secret in your project is strictly worse than the trade this project
 already discloses, and it converts one bounded exposure into an unbounded one.
 

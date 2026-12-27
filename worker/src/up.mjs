@@ -62,7 +62,8 @@ import { olderValkeyContainerFinding } from "./older-state.mjs";
 import { deploymentValkeyEnv, deploymentVenueEnv } from "./deployment-venue.mjs";
 import { resolveServiceEnv, serviceEnvFileOf, serviceEnvLoader } from "./service-env.mjs";
 import { operatorCount, readTokensFile } from "./console-tokens.mjs";
-import { consoleTokensPathFor, installedConsoleUnitPath } from "./service.mjs";
+import { relayInstalled } from "./model-relay-files.mjs";
+import { consoleTokensPathFor, installedConsoleUnitPath, installedUnitPaths, modelRelayFits } from "./service.mjs";
 import { PACKAGED_EGRESS_PROXY_CONF, judgeProxyConfCopy, packageCopyName, readPackagedGrantHelper, readPackagedProxyConf, replaceProxyConfCopy } from "./egress-conf-copy.mjs";
 import { BLOCKLIST_NAME, BLOCKLIST_TARGET, EGRESS_PROXY_IMAGE, GRANT_HELPER_NAME, GRANTS_DIR_NAME, GRANTS_TARGET, MODEL_ENDPOINTS_TARGET, PRIVATE_DIR_NAME, PRIVATE_DIR_TARGET, PROXY_STATE_FORMAT, jobNetworksOf, parseProxyState, residentNetworksOf, rulesIncludeEndpoints, rulesIncludePrivate, shippedProxyDrift, REFUSAL_LOG_TMPFS, rulesReadBlocklist } from "./egress-proxy-state.mjs";
 import { endpointsDeclaredIn, rulesFileIncludes, rulesPredateEndpointsLine } from "./egress-cli.mjs";
@@ -305,6 +306,11 @@ export async function runUp(argv = [], deps = {}) {
 		// Issue #708 (round 1 review): whether a console unit is already installed for this folder (service.mjs' own
 		// lookup), so the line is not offered twice. On win32 the service is nssm's and is not asked here (no spawn for a
 		// hint), so the line follows the tokens alone there.
+		// Issue #1311: whether the model relay fits here and is not set up yet, and whether the worker is a service already.
+		relayOffer = (dir, seen) => ({
+			fits: !modelRelayFits({ env: seen, platform, fs: { readFileSync }, deployDir: dir }).refusal && !relayInstalled(dir),
+			worker: installedUnitPaths(platform, home).some((unit) => unit.which === "worker" && existsSync(unit.path)),
+		}),
 		consoleUnitInstalled = (dir) => platform !== "win32" && installedConsoleUnitPath({ platform, home, cwd: dir }) !== null,
 	} = deps;
 	let { runInitFn, runDoctorFn } = deps;
@@ -1317,6 +1323,11 @@ Next:
 	try {
 		consoleReady = consoleOperators(cwd) > 0 && !consoleUnitInstalled(cwd);
 	} catch {}
+	// Issue #1311: `up` starts no service, so the one that keeps the model key out of the jobs is named here.
+	const relay = openshell.used ? { fits: false } : relayOffer(cwd, env);
+	if (relay.fits) {
+		nextOut(`  pi-dispatch service install${relay.worker ? " --relay" : ""}\n      ${relay.worker ? "add the model relay" : "keep the worker running as a service, with its model relay"}: jobs then get a token of their own instead of your model key\n`);
+	}
 	if (consoleReady) nextOut("  pi-dispatch service install --console\n      keep the operator console running as a service (open it with /dispatch console)\n");
 	// Issue #707: the openshell venues' own next step, said only where one is blessed.
 	if (openshell.used) {

@@ -16,6 +16,9 @@ pi-dispatch service install --relay
 Run it once on each machine that runs jobs, in the deployment folder. It installs one more service beside the worker and opens the way to it
 in the egress proxy. Installing the worker with `pi-dispatch service install` installs its relay too.
 
+As a system service on Linux, run `pi-dispatch service install --system --relay` twice: the first time prints the `sudo` commands for the unit, and the
+second time, once it runs, opens the way to it.
+
 **An upgrade alone changes nothing.** Until the relay has answered once on a machine, its jobs hold the key as they did before, and doctor
 and Fleet say so. From then on that machine's jobs need it:
 
@@ -27,7 +30,7 @@ and Fleet say so. From then on that machine's jobs need it:
 the job. `Settings > What jobs hold` in the console shows the same for every machine.
 
 The job image has to know the relay. A job on an older image is refused before it costs anything
-([job-image-model-relay-unsupported](reasons.md#job-image-model-relay-unsupported)): use the image of the same release.
+([job-image-model-relay-unsupported](reasons.md#job-image-model-relay-unsupported)), and doctor says so beforehand: use the image of the same release.
 
 ## Count, then enforce
 
@@ -40,10 +43,18 @@ The job image has to know the relay. A job on an older image is refused before i
 | `enforce` | Also refuses a call that could take a job past its cost cap, and closes the provider's own address to the job. |
 | `off` | No relay: jobs hold the key. |
 
-Restart the worker after a change in `.env`. `PI_MODEL_RELAY_PORT` moves the relay from port 7791.
+Restart the worker after a change in `.env`. **`count` and `enforce` ask for a relay from the first job**, so without one that answers every job whose
+key would go to it waits. Set the relay up first.
+
+`PI_MODEL_RELAY_PORT` moves the relay from port 7791. After a change, restart the relay and the worker, then run `pi-dispatch egress render` and the
+reload it prints: the proxy opens that one port.
 
 pi's own meter runs inside the job, so a program there can go around it. The relay counts outside the job. A run's page shows both counts, and
 which calls came from another program: a `curl` with the job's token is counted, priced and named there, although pi never saw it.
+
+**What `enforce` cannot price it refuses**, in a job with a cap: a tool the provider runs itself, such as its web search, a faster and dearer
+tier, and any setting the relay does not know. A model that picks another one per call, such as `openrouter/auto`, has no price beforehand. Its calls
+go one at a time, so the last one can take a job past its cap.
 
 **In `enforce`, a tool that needs the provider's own address** with a key of its own needs that host on the project's or the
 automation's list ([allow a host](egress.md#allow-and-block-a-host)).
@@ -59,11 +70,11 @@ The job's `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `OPENROUTER_API_KEY` holds a 
 relay by itself. A script of yours that calls the provider's address directly with that variable gets the provider's own "not authorised"
 answer, a 401. Give such a script a key of its own through [secrets](secrets.md).
 
-The relay takes the paths pi uses and refuses every other one, so the token opens no account page, file or batch. It also refuses a model the
-job was not started with.
+The relay takes the paths pi uses and refuses every other one, so the token opens no account page, file or batch. An automation with a
+[list of models](triggers.md) also holds the relay to that list. Without one the job may call each model of its provider, as pi may.
 
-A job that [waits for an answer](questions.md) has no working token while it waits. It gets a new one when it goes on, and its cap counts from
-there.
+A job that [waits for an answer](questions.md) has no working token while it waits. It gets a new one when it goes on, and the relay counts on from
+where it was. Where its sandbox was closed meanwhile, the new one starts with what is left of the cap.
 
 ## What it does not cover
 
@@ -73,11 +84,13 @@ there.
   gets under another name. Doctor and the machine's Settings page say which and why.
 - **Jobs on OpenShell** keep that venue's own placeholders ([backends](backends.md)).
 - **Always-on automations and the Assistant** hold their key as before.
+- **`pi-dispatch canary`** runs its trial of a pi package with the key in the sandbox, as before.
 - **`PI_EGRESS=0`**: a job that reaches any address goes around a relay, so there is none.
 
 ## Where the key is
 
 The worker writes one file for each job that runs, in `model-relay/grants` in the deployment folder: mode 0600, named after the token's hash,
-with the key in it and never the token. It is removed when the job ends, and what a stopped worker left is cleared when it starts again. The relay
+with the key in it and never the token. A job whose task folder holds that folder is refused
+([local-folder-holds-model-keys](reasons.md#local-folder-holds-model-keys)). The file is removed when the job ends, and what a stopped worker left is cleared when it starts again. The relay
 reads that file at every call and holds no key of its own. It has no Valkey login and no forge token, and logs no token, key or text of
 a call. What an attacker gets from a job, and what is left, is in [SECURITY.md](../SECURITY.md#the-model-relay-1311).

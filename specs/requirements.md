@@ -11092,7 +11092,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 ## REQ-EGRESS-ALLOWLIST
 
 - **AMENDED 2026-12-26 (#1311): a job whose key goes through the host's model relay reaches the relay's one port, and in `enforce` not the provider's own address.** The proxy shall let jobs reach the relay as an endpoint of its include and
-  open nothing else on the host. In `enforce` the provider's host leaves that job's list, whoever allowed it, and a refusal of it is counted as `model-relay`, which no Allow changes. Every other job reaches what it did.
+  open nothing else on the host. In `enforce` the provider's host leaves that job's list where everyone's list allows it; a project or an automation that allows it itself keeps it. A refusal of it is counted as `model-relay`. Every other job reaches what it did.
 - **AMENDED 2026-12-23 (#1416): what the proxy refused is recorded, and a person allows or blocks a host at three levels.**
   The Statement is UNCHANGED, and so is what a job reaches where no new list is written.
   - **Three levels, one union, and a block wins.** Everyone's hosts are `egress-allowlist.conf` and, NEW,

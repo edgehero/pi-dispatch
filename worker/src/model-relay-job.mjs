@@ -17,7 +17,7 @@ import { KEYLESS_ENV_NAME } from "./reserved-env.mjs";
 import { composedCost } from "./model-endpoints.mjs";
 import { runWithInput } from "./endpoint-grants.mjs";
 import { MODEL_RELAY_VERSION, RELAY_PROVIDERS, emptyRelayCounts, newRelayId } from "./model-relay-contract.mjs";
-import { makeRelayFolders, readRelayCounts, relayFolders, relayProven, removeRelayCounts, removeRelayGrant, setRelayProven, sweepRelayFiles, writeRelayGrant } from "./model-relay-files.mjs";
+import { makeRelayFolders, readRelayCounts, relayFolders, relayPlace, relayProven, removeRelayCounts, removeRelayGrant, setRelayProven, sweepRelayFiles, writeRelayGrant } from "./model-relay-files.mjs";
 import { relayModel } from "./model-relay-usage.mjs";
 
 /** The name each runtime's proxy knows this machine by (`HOST_ROUTES`), and so the address a job is given. */
@@ -95,6 +95,9 @@ export function relayPlan({ env, job, subscriptionAuth = [], overlayModels = nul
 	return { providers, stays };
 }
 
+/** The names the operator forwards into this job: none for the closed kinds, which run no tool that could want one. */
+export const forwardedInto = (job, names) => (job.answerDraft || job.watch || job.questionGrouping || job.modelPoolCheck || job.dispatcherDecision || job.council || job.purpose === "merge-review" || job.taskDraft ? [] : names);
+
 /** The bash the proxy's own container runs to ask the relay the way a job does: a tunnel through squid, then one small request. */
 const PROBE = `exec 3<>/dev/tcp/127.0.0.1/3128 || exit 7
 printf 'CONNECT %s HTTP/1.1\\r\\nHost: %s\\r\\n\\r\\n' "$1" "$1" >&3
@@ -107,10 +110,11 @@ timeout 5 head -c 2000 <&3`;
 
 /**
  * Whether a job on this runtime would reach the relay: `{ up: true }`, or `{ up: false, why }`. `why` is `rules` (the proxy refuses the
- * relay's address: its rules were made before the relay), `down` (nothing answers there), `other` (something that is not this relay does)
- * or `unread` (the question itself could not be asked).
+ * relay's address: its rules were made before the relay), `down` (nothing answers there), `other` (something that is not this relay does,
+ * or one that was started in another folder than `place` is the name of, and knows none of this one's grants) or `unread` (the question
+ * itself could not be asked).
  */
-export async function askRelay({ spawnFn, bin = "docker", proxy, port, run = runWithInput, timeoutMs = 15_000 }) {
+export async function askRelay({ spawnFn, bin = "docker", proxy, port, place, run = runWithInput, timeoutMs = 15_000 }) {
 	const target = `${RELAY_HOSTS[bin] ?? RELAY_HOSTS.docker}:${port}`;
 	const { code, stdout } = await run(spawnFn, bin, ["exec", proxy, "bash", "-c", PROBE, "probe", target], "", { timeoutMs });
 	const text = String(stdout ?? "");
@@ -119,7 +123,7 @@ export async function askRelay({ spawnFn, bin = "docker", proxy, port, run = run
 	if (status !== "200") return { up: false, why: status === "403" ? "rules" : "down" };
 	try {
 		const said = JSON.parse(text.slice(text.lastIndexOf("\r\n\r\n") + 4));
-		return code === 0 && said.relay === "pi-dispatch" && said.version === MODEL_RELAY_VERSION ? { up: true } : { up: false, why: "other" };
+		return code === 0 && said.relay === "pi-dispatch" && said.version === MODEL_RELAY_VERSION && (place === undefined || said.place === place) ? { up: true } : { up: false, why: "other" };
 	} catch {
 		return { up: false, why: "down" };
 	}
@@ -159,6 +163,7 @@ export function openRelayGrant({ cwd, env, plan, job, attempt = 0, bin = "docker
 	const id = newRelayId();
 	const secrets = [];
 	let token = null;
+	let closed = null;
 	const write = (same) => {
 		const left = leftMs();
 		const expiresAt = now() + (Number.isFinite(left) && left > 0 ? Math.ceil(left) + RELAY_AFTER_LIMIT_MS : RELAY_LEASE_MS);
@@ -232,7 +237,12 @@ export function openRelayGrant({ cwd, env, plan, job, attempt = 0, bin = "docker
 			timers.clearInterval(renew);
 			withdraw();
 		},
-		async close({ settleMs = RELAY_SETTLE_MS, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+		/** The end of the attempt, whatever way it ends. Asked again it gives the same answer. */
+		close(options) {
+			closed ??= this.count(options);
+			return closed;
+		},
+		async count({ settleMs = RELAY_SETTLE_MS, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
 			this.end();
 			let counts = readRelayCounts(folders, id, { fs });
 			for (let waited = 0; counts !== null && counts.open > 0 && waited < settleMs; waited += 50) {
@@ -241,7 +251,8 @@ export function openRelayGrant({ cwd, env, plan, job, attempt = 0, bin = "docker
 			}
 			const there = counts !== null || !fs.existsSync(join(folders.counts, `${id}.json`));
 			removeCounts();
-			return there ? (counts ?? emptyRelayCounts(id)) : null;
+			// A call that never ended, or whose end could not be written, was sent all the same.
+			return counts !== null ? { ...counts, unread: counts.unread + counts.open, open: 0 } : there ? emptyRelayCounts(id) : null;
 		},
 	};
 }
@@ -263,7 +274,7 @@ export function makeModelRelayGate({ cwd, setting, port, egress, proxy, hostEnv,
 		if (setting === "off") return { relay: false, why: "off" };
 		const env = (() => {
 			try {
-				return build({ provider: job.provider, secondaryProvider: roleModelOf(job)?.provider ?? null, model: job.model, hostEnv, forwardEnv, authFromPi, secrets, subscriptionAuth, modelEndpoints, mainCredential, secondaryCredential, auxiliaryModels: job.auxiliaryModels ?? null });
+				return build({ provider: job.provider, secondaryProvider: roleModelOf(job)?.provider ?? null, model: job.model, hostEnv, forwardEnv: forwardedInto(job, forwardEnv), authFromPi, secrets, subscriptionAuth, modelEndpoints, mainCredential, secondaryCredential, auxiliaryModels: job.auxiliaryModels ?? null });
 			} catch {
 				return {};
 			}
@@ -271,6 +282,6 @@ export function makeModelRelayGate({ cwd, setting, port, egress, proxy, hostEnv,
 		const { providers, stays } = relayPlan({ env, job, subscriptionAuth, overlayModels: modelEndpoints?.models ?? null });
 		if (Object.keys(providers).length === 0) return { relay: false, why: "keys", stays };
 		const bin = binOf(job);
-		return relayForJob({ setting, optedOut: optedOut(job) === true, bin, armed: egress === true, cwd, enforced, fs, ask: () => ask({ spawnFn, bin, proxy, port }) });
+		return relayForJob({ setting, optedOut: optedOut(job) === true, bin, armed: egress === true, cwd, enforced, fs, ask: () => ask({ spawnFn, bin, proxy, port, place: relayPlace(relayFolders(cwd), { fs }) }) });
 	};
 }

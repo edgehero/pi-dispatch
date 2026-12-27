@@ -1191,6 +1191,28 @@ test("issue #1567: a run that waits gives its unspent money back, reserves what 
 	assert.equal((await w.runtime.before({ ...w.enqueued[0].fields, id: w.enqueued[0].jobId }, {})).refused, "question-superseded", "the queued run finds nothing to go on with");
 });
 
+test("issue #1311: a run that slept asks the relay again before its next container, and gives the answer back where it is away", { skip }, async () => {
+	const sleeps = async (later) => {
+		const board = makePauseBoard();
+		const asked = [];
+		const w = await waiting({ board, during: async (at) => {
+			if ((await at.store.read(at.id)).record.state !== "open") return;
+			board.wanted({ memMiB: 1 });
+			if ((await at.view())?.state === "asleep") await at.answer();
+		}, over: {
+			modelRelay: async () => (asked.push(1), asked.length === 1 ? { relay: true, mode: "count" } : later),
+			imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause", "modelRelay"] }),
+		} });
+		return [w, await w.go(), asked.length];
+	};
+	const [w, out, asked] = await sleeps({ relay: true, mode: "count" });
+	assert.deepEqual([out.outcome, w.tokens.length, asked], ["completed", 2, 2]);
+	for (const later of [{ wait: "down" }, { relay: false, why: "not-set-up" }]) {
+		const [away, ended, times] = await sleeps(later);
+		assert.deepEqual([away.tokens.length, times, ended.outcome, (await away.store.read(away.id)).record.state, away.redis.month()], [1, 2, "completed", "answered", 0.2 * USD], "no container that would hold the key, and the answer waits for its own run");
+	}
+});
+
 test("issue #1361: at every moment a run's own account of the counter equals the counter, through a wait and a wake, or it says money is moving", { skip }, async () => {
 	const follow = async (opts) => {
 		let last = null;

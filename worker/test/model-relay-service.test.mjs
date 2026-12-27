@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { runEgress } from "../src/egress-cli.mjs";
 import { renderEndpointsInclude } from "../src/model-endpoints.mjs";
@@ -9,7 +9,7 @@ import { runModelRelay } from "../src/model-relay-cli.mjs";
 import { newRelayId } from "../src/model-relay-contract.mjs";
 import { modelRelayChecks, relayKeyNames } from "../src/model-relay-doctor.mjs";
 import { makeRelayFolders, noteRelayAgreement, relayInstalled, relayProven, relayRulePort, setRelayInstalled, setRelayProven, writeRelayGrant } from "../src/model-relay-files.mjs";
-import { applyRelayRule, installedUnitPaths, runService, runServiceCommand } from "../src/service.mjs";
+import { SERVICE_FS, applyRelayRule, installedUnitPaths, runService, runServiceCommand } from "../src/service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const RULE = [
@@ -122,9 +122,36 @@ test("the worker's install brings its relay, once, and its uninstall takes it al
 		await other.command(argv, { resolveReceiver: () => "/r/start.mjs", tmp: other.home });
 		assert.deepEqual(other.rules, [], argv.join(" "));
 	}
+	const system = machine();
+	assert.equal(await system.command(["install", "--system"], { tmp: system.home }), 0, system.text());
+	assert.match(system.text(), /The model relay is a service of its own.*\n {2}pi-dispatch service install --system --relay\n$/s);
 	const broken = machine({ answer: (cmd, args) => (args.includes("pi-dispatch-relay.service") ? 1 : 0) });
 	assert.equal(await broken.command(["install"]), 0, "the worker runs all the same");
 	assert.match(broken.text(), /its model relay is not: see above\. Until it is, jobs hold the model key themselves/);
+});
+
+test("a system unit is the person's own sudo: the first run prints how and marks nothing, the second one opens the proxy", async () => {
+	const m = machine();
+	assert.equal(await m.run(["install", "--relay", "--system"], { tmp: m.home }), 0, m.text());
+	assert.deepEqual([m.rules, relayInstalled(m.cwd), m.ran], [[], false, []], "a relay that was only printed holds nothing up");
+	assert.match(m.text(), /sudo systemctl enable --now pi-dispatch-relay\.service\n {2}pi-dispatch service install --system --relay\n/);
+	const there = { ...SERVICE_FS, existsSync: (path) => path === "/etc/systemd/system/pi-dispatch-relay.service" || existsSync(path) };
+	assert.equal(await m.run(["install", "--relay", "--system"], { tmp: m.home, fs: there }), 0, m.text());
+	assert.deepEqual([m.rules, m.ran], [[true], []]);
+	const gone = machine();
+	setRelayInstalled(gone.cwd, true);
+	const worker = { ...SERVICE_FS, existsSync: (path) => path === "/etc/systemd/system/pi-dispatch-worker.service" || existsSync(path) };
+	assert.equal(await gone.command(["uninstall", "--system"], { tmp: gone.home, fs: worker }), 1, "it prints the sudo commands and ran none");
+	assert.match(gone.text(), /still set up.*pi-dispatch service uninstall --system --relay/s);
+	assert.equal(await gone.run(["uninstall", "--relay", "--system"], { tmp: gone.home, fs: there }), 1);
+	assert.match(gone.text(), /sudo systemctl disable --now pi-dispatch-relay\.service/);
+	assert.deepEqual([gone.rules, relayInstalled(gone.cwd)], [[false], false], "no job waits for a relay a person took away");
+	const stuck = machine({ answer: () => 1 });
+	setRelayInstalled(stuck.cwd, true);
+	mkdirSync(dirname(stuck.unit), { recursive: true });
+	writeFileSync(stuck.unit, readFileSync(m.home + "/pi-dispatch-relay.service", "utf8"));
+	assert.deepEqual([await stuck.run(["uninstall", "--relay"]), existsSync(stuck.unit), relayInstalled(stuck.cwd)], [1, true, true], "a unit that is still there keeps its mark");
+	assert.deepEqual(stuck.rules, []);
 });
 
 test("the proxy's rule: written and loaded when the relay comes, taken out with it, and what cannot be done is said", async () => {
@@ -211,6 +238,9 @@ test("doctor says whether jobs reach it, what a relay that is away means here, a
 	const away = async (why, env = {}) => (await check({ env, ask: async () => ({ up: false, why }) }))[0];
 	assert.deepEqual([(await away("down")).warn, /Until it answers once, jobs hold their model key/.test((await away("down")).label)], [true, true]);
 	assert.deepEqual([(await away("down", { PI_MODEL_RELAY: "count" })).warn, /Jobs wait for it/.test((await away("down", { PI_MODEL_RELAY: "count" })).label)], [false, true]);
+	const image = async (knows) => words(await check({ imageKnows: async () => (knows === null ? null : { image: "my-job:1", knows }) })).filter(([, , label]) => /job image/.test(label));
+	assert.deepEqual([await image(null), await image(true)], [[], []]);
+	assert.deepEqual(await image(false), [[false, false, "Model relay: the job image my-job:1 is from before it, so each job whose key would go to the relay is refused"]]);
 	setRelayProven(cwd, true);
 	for (const why of ["rules", "down", "other", "unread"]) {
 		const row = await away(why);

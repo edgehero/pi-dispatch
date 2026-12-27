@@ -2281,6 +2281,37 @@ test("once wiring: with PI_TRIGGERS_FILE unset the fallback is <cwd>/triggers.js
 	}
 });
 
+test("the model relay's gate is asked with this deployment's projects and its own count of the jobs that agreed (#1311)", { skip }, async () => {
+	const { noteRelayAgreement, relayFolders, relayPlace, setRelayInstalled } = await import("../src/model-relay-files.mjs");
+	const dir = tempDir("pi-relay-gate-");
+	const prevCwd = process.cwd();
+	const prevPath = process.env.PATH;
+	try {
+		writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 6, projects: [{ id: "ops", members: ["github:acme/ops"], optOut: ["model-relay"] }] }));
+		process.chdir(dir);
+		const cwd = process.cwd();
+		setRelayInstalled(cwd, true);
+		// What the proxy container answers when a job's way to the relay is asked for.
+		mkdirSync(join(dir, "bin"));
+		const said = JSON.stringify({ relay: "pi-dispatch", version: 1, place: relayPlace(relayFolders(cwd)) });
+		writeFileSync(join(dir, "bin", "docker"), `#!/bin/sh\n[ "$1" = exec ] || exit 1\nprintf 'HTTP/1.1 200 OK\\r\\n\\r\\n%s' '${said}'\n`, { mode: 0o755 });
+		process.env.PATH = `${join(dir, "bin")}:${prevPath}`;
+		await runStart({
+			env: { PI_PROJECTS_FILE: join(dir, "projects.json"), ANTHROPIC_API_KEY: "sk-ant-api-x" },
+			whileRunning: async ({ deps }) => {
+				const ask = (repo) => deps.modelRelay({ kind: "github", repo, provider: "anthropic", model: "claude-haiku-5-5", target: { type: "issue", number: 7 } }, {});
+				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "count" });
+				assert.deepEqual(await ask("acme/ops"), { relay: false, why: "project" });
+				noteRelayAgreement(cwd, { agrees: true, relay: { calls: 1, meterCalls: 1, costMicros: 1, meterMicros: 1 }, wanted: 1, at: "2026-12-27T00:00:00.000Z" });
+				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "enforce" });
+			},
+		});
+	} finally {
+		process.env.PATH = prevPath;
+		process.chdir(prevCwd);
+	}
+});
+
 test("once wiring: writeRecord lands strictly BEFORE the disarm, for all three record shapes", { skip }, async () => {
 	// The crash direction is the chosen one: an armed one-shot WITH a record, never a disarm without
 	// one. The injected writeRecord reads the triggers file at the instant it runs -- its OWN job's mark

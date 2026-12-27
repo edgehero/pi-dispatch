@@ -11,7 +11,7 @@
 import * as nodeFs from "node:fs";
 import { constants } from "node:fs";
 import { join } from "node:path";
-import { MODEL_RELAY_DIR, MODEL_RELAY_VERSION, modelRelayPort, modelRelaySetting, RELAY_COUNTS_DIR, RELAY_GRANTS_DIR, RELAY_GRANT_NAME_RE, RELAY_ID_RE, newRelayToken, parseRelayCounts, parseRelayGrant, relayTokenDigest } from "./model-relay-contract.mjs";
+import { MODEL_RELAY_DIR, MODEL_RELAY_VERSION, modelRelayPort, modelRelaySetting, RELAY_COUNTS_DIR, RELAY_GRANTS_DIR, RELAY_GRANT_NAME_RE, RELAY_ID_RE, newRelayId, newRelayToken, parseRelayCounts, parseRelayGrant, relayTokenDigest } from "./model-relay-contract.mjs";
 import { ownerOfThisProcess, secretFileProcessIdentity } from "./secret-files.mjs";
 
 export const RELAY_GRANT_MAX_BYTES = 256 * 1024;
@@ -20,6 +20,12 @@ export const RELAY_COUNTS_MAX_BYTES = 16 * 1024;
 export function relayFolders(cwd) {
 	const root = join(cwd, MODEL_RELAY_DIR);
 	return { root, grants: join(root, RELAY_GRANTS_DIR), counts: join(root, RELAY_COUNTS_DIR) };
+}
+
+/** The relay's folder where there is one, for the check that no job's folder holds it: a machine without a relay keeps no key there. */
+export function heldRelayFolder(cwd, { fs = nodeFs } = {}) {
+	const { root, grants } = relayFolders(cwd);
+	return fs.existsSync(grants) ? root : null;
 }
 
 /** Make the folders, owner-only. A folder that is there keeps its contents and gets its mode back; a link in its place is refused. */
@@ -31,6 +37,31 @@ export function makeRelayFolders(cwd, { fs = nodeFs } = {}) {
 		fs.chmodSync(dir, 0o700);
 	}
 	return folders;
+}
+
+const PLACE_FILE = "place.json";
+/**
+ * A random name for this folder, made by whoever asks first: a relay says it, and a worker compares. So a relay that was started in
+ * another deployment's folder, and would know none of this one's grants, is told apart before a job counts on it.
+ */
+export function relayPlace(folders, { fs = nodeFs } = {}) {
+	const path = join(folders.counts, PLACE_FILE);
+	const read = () => {
+		try {
+			const { place } = JSON.parse(readSmall(path, 1_024, fs) ?? "null") ?? {};
+			return typeof place === "string" && RELAY_ID_RE.test(place) ? place : null;
+		} catch {
+			return null;
+		}
+	};
+	const there = read();
+	if (there !== null) return there;
+	try {
+		writeWhole(folders.counts, PLACE_FILE, { version: 1, place: newRelayId() }, fs);
+	} catch {
+		// Told apart below: a folder nobody can write in has no name.
+	}
+	return read();
 }
 
 /** A regular file's text, never through a link and never past `max`. Null where it is not there or is not such a file. */

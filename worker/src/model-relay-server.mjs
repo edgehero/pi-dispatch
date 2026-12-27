@@ -16,9 +16,9 @@ import { networkInterfaces } from "node:os";
 import { BlockList, isIPv4 } from "node:net";
 import { Agent, EnvHttpProxyAgent, request as undiciRequest } from "undici";
 import { MODEL_RELAY_VERSION, RELAY_BODY_MAX_BYTES, RELAY_CALL_HEADER, RELAY_HELD_MAX_BYTES, RELAY_JOB_HELD_MAX_BYTES, RELAY_JOB_REQUESTS_MAX, RELAY_PROVIDERS, RELAY_REFUSALS, RELAY_REFUSAL_TEXT, RELAY_REQUESTS_MAX, RELAY_TOKEN_RE, emptyRelayCounts, relayKeyHeader } from "./model-relay-contract.mjs";
-import { readRelayCounts, readRelayGrant, writeRelayCounts } from "./model-relay-files.mjs";
+import { readRelayCounts, readRelayGrant, relayPlace, writeRelayCounts } from "./model-relay-files.mjs";
 import { createRelayReader, grantCost, relayCostMicros } from "./model-relay-usage.mjs";
-import { relayCallBound, relayCharge } from "./model-relay-cap.mjs";
+import { modelsAsked, relayCallBound, relayCharge } from "./model-relay-cap.mjs";
 
 /** A provider may think for minutes before its first byte, and between two. */
 const ANSWER_SILENCE_MS = 15 * 60_000;
@@ -29,14 +29,14 @@ const REFUSAL_LOG_MS = 10_000;
 const RELAY_LIMITS = Object.freeze({ body: RELAY_BODY_MAX_BYTES, jobHeld: RELAY_JOB_HELD_MAX_BYTES, held: RELAY_HELD_MAX_BYTES, jobRequests: RELAY_JOB_REQUESTS_MAX, requests: RELAY_REQUESTS_MAX });
 
 /** Never passed on: what belongs to one connection, and everything that could name another key or account to a provider. */
-const DROPPED = new Set(["host", "connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade", "expect", RELAY_CALL_HEADER, "content-length", "accept-encoding", "authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "forwarded", "via", "x-real-ip"]);
+const DROPPED = new Set(["host", "connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade", "expect", RELAY_CALL_HEADER, "content-length", "content-type", "content-encoding", "accept-encoding", "authorization", "x-api-key", "api-key", "x-goog-api-key", "cookie", "forwarded", "via", "x-real-ip"]);
 const DROPPED_BACK = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "trailer", "set-cookie", "alt-svc"]);
 
 const headersOut = (req, provider, key) => {
 	const out = {};
 	for (const [name, value] of Object.entries(req.headers)) if (!DROPPED.has(name) && !name.startsWith("x-forwarded-") && value !== undefined) out[name] = value;
 	// Plain bytes, so that what an answer used can be read as it passes.
-	return { ...out, "accept-encoding": "identity", [RELAY_PROVIDERS[provider].header]: relayKeyHeader(provider, key) };
+	return { ...out, "content-type": "application/json", "accept-encoding": "identity", [RELAY_PROVIDERS[provider].header]: relayKeyHeader(provider, key) };
 };
 
 const say = (res, value) => {
@@ -102,60 +102,83 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 		}
 		return job;
 	};
+	/** A job can be refused as often as it likes, so a word is logged once in ten seconds, with how often it was since. */
+	const said = new Map();
+	const sayAtTimes = (event, key, fields) => {
+		const last = said.get(`${event} ${key}`) ?? { at: -Infinity, since: 0 };
+		last.since += 1;
+		if (now() - last.at >= REFUSAL_LOG_MS) {
+			log(event, { ...fields, times: last.since });
+			last.at = now();
+			last.since = 0;
+		}
+		said.set(`${event} ${key}`, last);
+	};
+	/** False where the job's file could not be written: a call that would then be lost to the record is not sent. */
 	const save = (job) => {
 		try {
 			writeRelayCounts(folders, job.counts);
+			return true;
 		} catch (error) {
-			log("model_relay_counts_unwritten", { code: error?.code ?? null });
+			sayAtTimes("model_relay_counts_unwritten", "", { code: error?.code ?? null });
+			return false;
 		}
 	};
-	/** A job can be refused as often as it likes, so a word is logged once in ten seconds, with how often it was since. */
-	const said = new Map();
 	const refuse = (res, word, job = null) => {
 		if (job !== null) {
 			job.counts.refused[word] = (job.counts.refused[word] ?? 0) + 1;
 			save(job);
 		}
-		const last = said.get(word) ?? { at: -Infinity, since: 0 };
-		last.since += 1;
-		if (now() - last.at >= REFUSAL_LOG_MS) {
-			log("model_relay_refused", { word, times: last.since });
-			last.at = now();
-			last.since = 0;
-		}
-		said.set(word, last);
+		sayAtTimes("model_relay_refused", word, { word });
 		if (res.headersSent) return void res.destroy();
 		const body = JSON.stringify({ type: "error", error: { type: `model-relay-${word}`, message: RELAY_REFUSAL_TEXT[word] } });
 		res.writeHead(RELAY_REFUSALS[word], { "content-type": "application/json", "content-length": Buffer.byteLength(body), "x-pi-dispatch-relay": word, connection: "close" });
 		res.end(body);
 	};
 
-	/** The whole body, or the word that refuses it. What it holds is counted while it is held. */
+	/**
+	 * The whole body, or the word that refuses it. What it holds is counted while it is held, and `size` is what is still to be given
+	 * back: nothing for a refused one, whose rest runs off unread and uncounted.
+	 */
 	const bodyOf = (req, job) => new Promise((resolve) => {
-		const chunks = [];
+		let chunks = [];
 		let size = 0;
+		const refused = (word) => {
+			req.off("data", onData);
+			job.held -= size;
+			held -= size;
+			size = 0;
+			chunks = [];
+			done({ word, size });
+			req.resume();
+		};
 		const done = (answer) => {
 			clearTimeout(timer);
+			for (const [event, on] of [["end", onEnd], ["close", onGone]]) req.off(event, on);
 			resolve(answer);
 		};
-		const timer = setTimeout(() => done({ word: "request-unreadable", size }), BODY_MS);
-		req.on("data", (chunk) => {
+		const onData = (chunk) => {
 			size += chunk.length;
 			job.held += chunk.length;
 			held += chunk.length;
-			if (size > limits.body) return done({ word: "request-too-large", size });
-			if (job.held > limits.jobHeld || held > limits.held) return done({ word: "relay-busy", size });
+			if (size > limits.body) return refused("request-too-large");
+			if (job.held > limits.jobHeld || held > limits.held) return refused("relay-busy");
 			chunks.push(chunk);
-		});
-		req.on("end", () => done({ body: Buffer.concat(chunks), size }));
-		req.on("error", () => done({ word: "request-unreadable", size }));
-		req.on("close", () => done({ word: "request-unreadable", size }));
+		};
+		const onEnd = () => done({ body: Buffer.concat(chunks), size });
+		const onGone = () => refused("request-unreadable");
+		const timer = setTimeout(onGone, BODY_MS);
+		req.on("data", onData);
+		req.on("end", onEnd);
+		// It stays: an error nobody listens to would end the process. `close` follows it.
+		req.on("error", () => {});
+		req.on("close", onGone);
 	});
 
 	const serve = async (req, res) => {
 		if (!fromThisHost(req.socket.remoteAddress)) return void req.socket.destroy();
 		if (req.method === "GET" && req.url === "/health") {
-			return say(res, { relay: "pi-dispatch", version: MODEL_RELAY_VERSION, ...(release === null ? {} : { release }) });
+			return say(res, { relay: "pi-dispatch", version: MODEL_RELAY_VERSION, place: relayPlace(folders), ...(release === null ? {} : { release }) });
 		}
 		const token = tokenOf(req.headers);
 		const grant = token === null ? null : readRelayGrant(folders, token);
@@ -188,12 +211,14 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 				return refuse(res, "request-unreadable", job);
 			}
 			const entry = grant.providers[name];
-			// OpenRouter and Anthropic take models to fall back on. Each is a model the job may be answered by.
-			const asked = [body?.model, ...(Array.isArray(body?.models) ? body.models : []), ...(Array.isArray(body?.fallbacks) ? body.fallbacks.map((row) => row?.model ?? null) : [])].filter((id) => id !== undefined);
-			if (asked.length === 0 || asked.some((id) => typeof id !== "string" || (entry.models !== null && !entry.models.includes(id)))) return refuse(res, "model-not-granted", job);
+			const asked = modelsAsked(body);
+			if (typeof body?.model !== "string" || asked.some((id) => typeof id !== "string" || (entry.models !== null && !entry.models.includes(id)))) return refuse(res, "model-not-granted", job);
+			// A setup kept at OpenRouter names models that are not in the request.
+			if (entry.models !== null && body.preset !== undefined) return refuse(res, "model-not-granted", job);
 			// An answer that is fetched later, or that another request asks for, would pass uncounted.
 			if (body.background === true) return refuse(res, "route-not-served", job);
-			await forward({ req, res, job, grant, name, provider, served, path, query, entry, model: asked[0], body, bytes: read.body });
+			// What was read is what is sent: of a name given twice the provider might take the other one.
+			await forward({ req, res, job, token, grant, name, provider, served, path, query, entry, model: body.model, body, bytes: Buffer.from(JSON.stringify(body)) });
 		} finally {
 			open -= 1;
 			job.requests -= 1;
@@ -202,14 +227,31 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 		}
 	};
 
-	const forward = async ({ req, res, job, grant, name, provider, served, path, query, entry, model, body, bytes }) => {
+	const forward = async ({ req, res, job, token, grant, name, provider, served, path, query, entry, model, body, bytes }) => {
 		const free = served.usage === "free";
 		const bound = free || grant.capMicros === null ? null : relayCallBound({ provider: name, usage: served.usage, model, body, bytes: bytes.length, cost: grantCost(entry, name, model, served.usage), largest: job.counts.largest });
-		if (bound !== null && !(await hold({ job, res, cap: grant.capMicros, micros: bound.micros }))) return res.destroyed ? undefined : refuse(res, "over-cap", job);
+		if (bound !== null && !(await hold({ job, res, cap: grant.capMicros, bound }))) return res.destroyed ? undefined : refuse(res, "over-cap", job);
+		const letGo = () => {
+			if (bound === null) return;
+			job.holding -= bound.micros;
+			job.counts.chargedMicros -= bound.micros;
+			job.ended.emit("call");
+		};
+		// Reading a slow request and waiting for room take time, and the job may have ended or its sandbox been put to wait since.
+		const still = readRelayGrant(folders, token);
+		if (still === null || still.expiresAt <= now()) {
+			letGo();
+			return refuse(res, still === null ? "token-unknown" : "token-expired", job);
+		}
 		if (!free) {
 			job.counts.calls += 1;
 			job.counts.open += 1;
-			save(job);
+			if (!save(job)) {
+				job.counts.calls -= 1;
+				job.counts.open -= 1;
+				letGo();
+				return refuse(res, "relay-busy", job);
+			}
 		}
 		let found = null;
 		let answered = false;
@@ -249,19 +291,25 @@ export function createModelRelay({ folders, now = () => Date.now(), log = () => 
 			} else res.destroy();
 		} finally {
 			res.off("close", onGone);
-			if (!free) settle({ job, name, served, model, entry, found, answered: answered || gone.signal.aborted, cut: !ended, bound, outside: req.headers[RELAY_CALL_HEADER] === undefined });
+			if (!free) settle({ job, name, served, model, entry, found: found === null ? null : { ...found, tier: found.tier ?? (typeof body.service_tier === "string" ? body.service_tier : null) }, answered: answered || gone.signal.aborted, cut: !ended, bound, outside: req.headers[RELAY_CALL_HEADER] === undefined });
 		}
 	};
 
-	/** Holds `micros` for a call where it fits under the cap, now or once a call under way ends. Looked at and held in one step, or two that wait would both take the same room. */
-	const hold = async ({ job, res, cap, micros }) => {
+	/**
+	 * Holds a call's bound where it fits under the cap, now or once a call under way ends. Looked at and held in one step, or two that wait
+	 * would both take the same room. A call that has to be alone takes what is left, and that becomes its bound: past the cap by one such call at most.
+	 */
+	const hold = async ({ job, res, cap, bound }) => {
 		for (;;) {
-			if (job.counts.chargedMicros + micros <= cap) {
-				job.holding += micros;
-				job.counts.chargedMicros += micros;
+			const { chargedMicros } = job.counts;
+			const { micros } = bound;
+			if (bound.alone ? job.holding === 0 && chargedMicros < cap : chargedMicros + micros <= cap) {
+				if (bound.alone) bound.micros = cap - chargedMicros;
+				job.holding += bound.micros;
+				job.counts.chargedMicros += bound.micros;
 				return true;
 			}
-			if (job.holding === 0 || job.counts.chargedMicros - job.holding + micros > cap) return false;
+			if (job.holding === 0 || chargedMicros - job.holding + micros > cap) return false;
 			const more = await new Promise((resolve) => {
 				const done = (answer) => () => {
 					clearTimeout(timer);

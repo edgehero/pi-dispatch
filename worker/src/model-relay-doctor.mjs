@@ -5,7 +5,7 @@
 
 import { providerKeyCandidates } from "./env-allowlist.mjs";
 import { RELAY_PROVIDERS, RELAY_PROVIDER_NAMES, modelRelayPort, modelRelaySetting } from "./model-relay-contract.mjs";
-import { relayAgreement, relayInstalled, relayProven } from "./model-relay-files.mjs";
+import { relayAgreement, relayFolders, relayInstalled, relayPlace, relayProven } from "./model-relay-files.mjs";
 import { askRelay, relayPlan } from "./model-relay-job.mjs";
 import { RELAY_AGREEING_RUNS, RELAY_STAYS } from "./model-relay-record.mjs";
 
@@ -13,13 +13,13 @@ const INSTALL = "`pi-dispatch service install --relay` in the deployment folder"
 const FIXES = {
 	rules: "`pi-dispatch egress render` in the deployment folder, then the reload it prints: the proxy's rules do not let a job reach the relay",
 	down: `start it: \`pi-dispatch service start --relay\`. Where it was never installed: ${INSTALL}`,
-	other: "something else answers on the relay's port, or a relay of another version: `pi-dispatch service restart --relay`, or give the relay another port (PI_MODEL_RELAY_PORT in .env, then restart the relay and the worker and run `pi-dispatch egress render`)",
+	other: "something else answers on the relay's port, or a relay of another deployment folder or version: `pi-dispatch service restart --relay`, or give the relay another port (PI_MODEL_RELAY_PORT in .env, then restart the relay and the worker and run `pi-dispatch egress render`)",
 	unread: "the egress proxy could not be asked: see the proxy's own line",
 };
 const WHY = {
 	rules: "the egress proxy refuses its address",
 	down: "it does not answer",
-	other: "something that is not this version's relay answers on its port",
+	other: "another program, or the relay of another folder or version, answers on its port",
 	unread: "the egress proxy could not be asked for it",
 };
 
@@ -44,9 +44,10 @@ export function relayKeyNames(env) {
 
 /**
  * `bins`: the runtimes whose proxy runs, `{ bin, prefix }`. `keys` is an environment with the provider keys as the service reads them;
- * no value of it is said. `subscriptions`: the providers this machine is signed in to.
+ * no value of it is said. `subscriptions`: the providers this machine is signed in to. `imageKnows(bin)`: the job image's name and whether
+ * its runner knows the relay, `{ image, knows }`, or null where it could not be read.
  */
-export async function modelRelayChecks({ env, cwd, armed, bins, proxy, provider, model, keys, subscriptions = [], overlayModels = null, spawnFn, ask = askRelay }) {
+export async function modelRelayChecks({ env, cwd, armed, bins, proxy, provider, model, keys, subscriptions = [], overlayModels = null, imageKnows = null, spawnFn, ask = askRelay }) {
 	let setting;
 	let port;
 	try {
@@ -64,12 +65,17 @@ export async function modelRelayChecks({ env, cwd, armed, bins, proxy, provider,
 	const out = [];
 	let up = false;
 	for (const { bin, prefix = "" } of bins) {
-		const answer = await ask({ spawnFn, bin, proxy, port });
+		const answer = await ask({ spawnFn, bin, proxy, port, place: relayPlace(relayFolders(cwd)) });
 		up ||= answer.up;
 		if (answer.up) out.push({ ok: true, label: `${prefix}Model relay: jobs reach it (port ${port}${setting === "auto" ? "" : `, PI_MODEL_RELAY=${setting}`})` });
 		else out.push({ ok: false, warn: !due, label: `${prefix}Model relay: jobs do not reach it: ${WHY[answer.why]}. ${due ? "Jobs wait for it" : "Until it answers once, jobs hold their model key themselves"}`, fix: FIXES[answer.why] });
 	}
 	if (!up) return out;
+	// A job that would go through the relay is refused on an image from before it.
+	for (const { bin, prefix = "" } of bins) {
+		const image = imageKnows === null ? null : await imageKnows(bin);
+		if (image?.knows === false) out.push({ ok: false, label: `${prefix}Model relay: the job image ${image.image} is from before it, so each job whose key would go to the relay is refused`, fix: `use the job image of this release (${"`pi-dispatch up`"} brings it, or build your own on it). Until then PI_MODEL_RELAY=off in .env gives jobs the key itself` });
+	}
 	const others = RELAY_PROVIDER_NAMES.filter((name) => name !== provider && providerKeyCandidates(name).some((variable) => keys[variable]));
 	const { providers, stays } = relayPlan({ env: keys, job: { provider, model, models: others.map((name) => `${name}/any`) }, subscriptionAuth: subscriptions.map((name) => ({ provider: name })), overlayModels });
 	const kept = Object.keys(providers);

@@ -74,6 +74,8 @@ export function createRelayReader(kind, { stream }) {
 		found = {
 			usage: read,
 			reported: typeof usage.cost === "number" ? { cost: usage.cost, is_byok: usage.is_byok, cost_details: object(usage.cost_details) ?? undefined } : (found?.reported ?? null),
+			// Each attempt by itself, where a model declined and another answered: `usage` is the last one's alone.
+			iterations: kind === "anthropic" && Array.isArray(usage.iterations) && usage.iterations.length > 1 ? usage.iterations.slice(0, 64).map((row) => ({ usage: foldAnthropic(null, object(row) ?? {}), model: typeof row?.model === "string" ? row.model : null })) : (found?.iterations ?? null),
 			tier: typeof holder.service_tier === "string" ? holder.service_tier : (found?.tier ?? null),
 			model: typeof holder.model === "string" ? holder.model : (found?.model ?? null),
 		};
@@ -137,9 +139,14 @@ export const longContextCost = (cost) => ({ ...cost, input: 2 * cost.input, outp
  * What a call cost, in whole micro-dollars rounded up, or null where the model has no known price. `cost` is the grant's price for
  * the model, where the operator's models.json sets one. OpenRouter says what it billed, and that is taken over the list price, as
  * pi does (on its image route it may say so without naming whose key it was). `lift` prices a long Anthropic call as it
- * is billed, which is what a cap is judged by: the counts stay at pi's own price, so that they can be held beside the meter's.
+ * is billed, and every attempt of a call that fell back, which is what a cap is judged by: the counts stay at pi's own price, so that
+ * they can be held beside the meter's.
  */
 export function relayCostMicros({ provider, model, found, cost = null, usage: kind = null, lift = false }) {
+	if (lift && provider === "anthropic" && (found.iterations ?? null) !== null) {
+		const parts = found.iterations.map((row) => relayCostMicros({ provider, model: row.model ?? model, found: { ...found, ...row, iterations: null, model: null }, cost: (row.model ?? model) === model ? cost : null, usage: kind, lift }));
+		return parts.includes(null) ? null : parts.reduce((sum, part) => sum + part, 0);
+	}
 	const listed = relayModel(provider, model, kind);
 	// Anthropic may answer with a model the request names as its fallback, and bills that one's price.
 	const fallback = found.model !== null && found.model !== model ? listed?.compat?.allowedFallbackModels?.find((row) => row.provider === provider && row.model === found.model) : undefined;
