@@ -116,6 +116,9 @@ test("what needs a person stays on Home while the first run stands, whatever its
   assert.equal(waits({ hostBudgets: firstRunChosen().hostBudgets.map((h) => ({ ...h, egressLists: [{ word: "unreadable" }] })) }), true, "a block list nobody can read");
   assert.equal(waits(failing(["sizing.disk"])), true, "a full disk");
   assert.equal(waits(failing(["egress.proxy", "provider.key"])), false, "the steps say these");
+  // The forge step says doctor's word only where an automation answers a forge's event; with a schedule alone nothing else says it.
+  assert.equal(waits(failing(["github.1"])), false, "a label automation: its step says it");
+  assert.equal(waits({ ...failing(["github.1"]), triggers: { triggers: [{ index: 0, type: "cron", forge: "github", name: "Nightly" }] } }), true, "a schedule: Needs you says it");
   assert.equal(waits(failing(["egress.proxy"], 2)), true, "one more failure than its record holds");
 });
 

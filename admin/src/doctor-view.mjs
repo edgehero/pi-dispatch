@@ -204,13 +204,15 @@ function worstCheck(rows, test) {
   return best;
 }
 
-/** The ids a step of the first run judges for itself: a machine whose doctor fails on these alone is said by its step. */
-const STEP_ID_RES = [EGRESS_ID_RE, PROVIDER_ID_RE, FORGE_ID_RE];
-/** Whether every failing check of a host's doctor is one a step of the first run says. */
-export function failsOnStepsAlone(row) {
+/**
+ * Whether every failing check of a host's doctor is one a step of the first run says. The forge step says doctor's word only once an automation
+ * answers a forge's event; until then it reads optional, and a forge's failing check (`forge` false) is one nothing else on the page says.
+ */
+export function failsOnStepsAlone(row, { forge = false } = {}) {
+  const said = forge ? [EGRESS_ID_RE, PROVIDER_ID_RE, FORGE_ID_RE] : [EGRESS_ID_RE, PROVIDER_ID_RE];
   const fails = doctorProblems(row).filter((c) => c.level === "fail");
   // A record holds its checks up to a bound: a failure it counts and does not hold is not known to be a step's.
-  return !(row?.counts?.fail > fails.length) && fails.every((c) => typeof c.id === "string" && STEP_ID_RES.some((re) => re.test(c.id)));
+  return !(row?.counts?.fail > fails.length) && fails.every((c) => typeof c.id === "string" && said.some((re) => re.test(c.id)));
 }
 
 /** Whether a machine's doctor found a forge's credentials in order. Doctor looks only once an automation uses that forge, so false is not "none". */
