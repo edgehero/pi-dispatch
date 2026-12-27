@@ -1007,8 +1007,8 @@ test("serve's stop waits for a confirm in flight, and one that never answers get
   assert.equal(typeof a.writes?.run, "function", "the server is handed the tracker");
   assert.equal(a.writes.stopping(), false);
   let abandoned = 0;
-  const write = a.writes.run(() => (abandoned += 1), () => new Promise((resolve) => setTimeout(() => resolve(order.push("the confirm answered")), 250)));
   const started = Date.now();
+  const write = a.writes.run(() => (abandoned += 1), () => new Promise((resolve) => setTimeout(() => resolve(order.push("the confirm answered")), 250)));
   a.stop();
   assert.equal(await a.running, 0);
   await write;
