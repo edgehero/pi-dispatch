@@ -972,6 +972,16 @@ worker's and the receiver's service, and the service file in the preview. `/setu
 one of the old cards by its anchor lands on what took its part. Only the console is needed: nothing is stored differently, and nothing needs doing. Uninstall and the service file need the worker
 package of the same release in the deployment's folder, as every setup action does.
 
+### Home stays Home after a month without work, and two answers on other pages (#1651, #1647, #1655)
+
+- **Home** no longer shows the first steps again once every run record has expired. Each worker of this release writes one small key,
+  `runs:ever`, after a run and, for a deployment that ran before, at its start. **It needs the workers and the console.** With an earlier
+  worker Home is as before, and an earlier console ignores the key. A deployment whose runs have all expired already and left nothing
+  else shows the first steps until its next run ends.
+- **Read its log on** another machine works for an [always-on automation](residents.md) that moved there. Before, it was always refused.
+  Only the console is needed.
+- **A run no automation started**, such as a task on a folder, no longer says that its trigger keeps no session. Only the console is needed.
+
 ### Home says what your always-on automations did, and which pins are gone
 
 **What pi did** also lists each start, stop and open question of your [always-on automations](residents.md), and a pin whose machine no longer

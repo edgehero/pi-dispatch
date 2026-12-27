@@ -1819,6 +1819,13 @@ test("createFleetReader: a readOnly snapshot issues no Valkey write, where the T
 
 // --- the overview's day and the registry's clock fields (issue #737) ---------------------------------------------------
 
+test("createFleetReader: whether a run ever ended here rides on the snapshot, where every record is gone too, and a read that failed is not known (#1651)", async () => {
+  const everRan = async (get) => (await fleetOf(tempDir("pd-1651-ever-"), Object.assign(emptyRedis(), { get })).snapshot()).everRan;
+  assert.equal(await everRan(async (key) => (key === "runs:ever" ? "2026-01-02T03:04:05.000Z" : null)), true);
+  assert.equal(await everRan(async () => null), false, "a new deployment, or a worker from before the key");
+  assert.equal(await everRan(async (key) => { if (key === "runs:ever") throw new Error("ECONNREFUSED"); return null; }), null);
+});
+
 test("createFleetReader: the day's runs, today's settled spend per UTC hour and today's soft-hold refusals, off the wide window, each value re-checked (#737)", async () => {
   const logsDir = tempDir("pd-737-day-");
   const HOUR = 60 * MIN;

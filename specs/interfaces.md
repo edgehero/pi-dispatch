@@ -9478,6 +9478,18 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   AMENDED 2026-12-25 (#1308, its review): a row and a group have `recorded`, false where the run's own record is gone. The outcome alone names a repository and a forge; project, trigger, flow and model are the run record's. So a report narrowed by one of those four gives `run-records-missing` where such a run ended in the window and passes the repository and forge asked for, and each split by one of them has these runs in a group of its own, `{ key: null, recorded: false }`, with that reason on every group of it.
 - **The console** answers it as `/api/run`'s `outcome` (`INT-CONSOLE-STATE-API`).
 
+## INT-RUNS-EVER
+
+**Worker → the console**, issue #1651 (`REQ-OPERATOR-CONSOLE-SCREENS`, the first run). **LANDED** 2026-12-27 in `worker/src/runs-ever.mjs`.
+
+- **Key**: `runs:ever`, a string with no expiry: the ISO instant the first run known here ended. Its presence is the fact; the instant is for a person, and no reader uses it.
+- **Written by every worker**, one without `PI_WORKER_NAME` too, with `SET NX`: after each run's record is on disk, and once at its start where there is a sign
+  of an earlier run: a run's record among its log files (looked at before the start's sweep of old ones), `runs:index` or `runs:horizon`, or a week of a project
+  it knows with a run in it (`INT-WEEK-RECORD`). Each command waits 2 s at most. A command that fails logs `runs_ever_unwritten` once an outage, touches neither the job nor the start, and is asked again each minute until it answers (`RUNS_EVER_RETRY_MS`), a start's with what its disk held then.
+- **Read by the console** as the snapshot's `everRan`: true, false (no key), or null (not read). It is on no state API. An agent's page data holds it too: it says only that a run ended, and its Home is judged by it.
+- **Lost** (an emptied Valkey), or on a deployment whose records had all expired before a worker of this release first started: false until its next run ends.
+  An older worker writes none, and an older console reads none.
+
 ## INT-WEEK-RECORD
 
 **Worker → the console**, issue #1572 (`REQ-WEEK-RESULT`). **LANDED** 2026-12-26 in `worker/src/week-record.mjs` (the record, pure) and `worker/src/week-store.mjs` (the keys, the reader and the closer).
@@ -25988,6 +26000,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-26 (#1314, a fix pi drafts) | **NEW `INT-FIX-DRAFTS`**: `zero-touch:drafts`, a draft's fields, states and times, its job, what the runner gets and gives back. **`INT-QUESTION-GROUPS` AMENDED**: `zeroTouch.fixDraft` at triggers file version 24. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: the word `fix-drafts` of `optOut`, version 7. **`INT-RUN-HISTORY-FILE-CONTRACT` and `INT-REASON-CATALOG` AMENDED**: the purpose `fix-draft` and three reasons. `JOB_DATA_VERSION` UNCHANGED, checked: `fixDraft` is at 28, which no release has written yet. |
 | 2026-12-26 (#1314, trying a drafted fix) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the second shape of `canary`. **`INT-ZERO-TOUCH-FIXES` AMENDED**: `draftRun`. |
 | 2026-12-27 (#1314, a draft's skill) | **`INT-FIX-DRAFTS` AMENDED**: the skill is a trigger's own too, not the repository's alone. |
+| 2026-12-27 (#1651, a first run that came back) | **NEW `INT-RUNS-EVER`**: one key with no expiry, that a run ever ended here. `INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked: the record, the mirror and its keys are as they were. `INT-HOST-REQUESTS` UNCHANGED, checked (#1647): the request to read a log is as it was; the console now asks the machine its page names. |
 | 2026-12-26 (#1365, Uninstall from the console) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: `setup-worker-uninstall`, `setup-receiver-uninstall`, and `unit` in the plan of an install and an uninstall. |
 | 2026-12-26 (#1366, the old layout's last code) | `INT-CONSOLE-EVENT-STREAM` is UNCHANGED, checked: an empty panel in the sidebar is hidden as before; the text no longer names the bar that is gone. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `forgeTokenEnd`, a closed word. **`INT-CREDENTIAL-DROP` AMENDED**: the token in a waiting job's drop is revoked; the file's shape and version UNCHANGED, checked. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: a thaw minted a new token already. |

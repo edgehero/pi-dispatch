@@ -2742,7 +2742,9 @@ Beside them are the six lanes a task moves through, and the Assistant, which can
 drafts, and nothing starts before you confirm. A viewer reads the steps without buttons. Home shows this while Valkey
 answers and until the first run is recorded. A deployment that keeps an [always-on automation](residents.md), or where a question, a goal's
 decision or a task further than its first steps waits, is in use already, so its Home is the usual one. Anything else that needs you, such as a failed job, stands beside the steps. A temporary outage never turns an
-established deployment into a new one.
+established deployment into a new one, and neither does a month without work: the workers keep in Valkey that a run ever ended here
+(`runs:ever`), and that stays when the run records expire. Only where that is gone too, after Valkey was emptied, does Home show the
+steps again, until the next run ends or a worker starts and finds a run's record.
 
 **Setup** (`/setup`) stays available after that:
 
@@ -4393,7 +4395,8 @@ What a person can say to a run depends on where it stands. The console and `pi-d
   **Withdraw**.
 - **It ended.** **What pi did** has **Go on in your own terminal**: the command `pi-dispatch chat <job id>`, to run on the
   host that keeps the sessions. It opens the run's conversation in your own pi, as a fork. Where no session was kept, or
-  the record cannot name it (a pull request's), it says why. Where a later run continued the session, it links that run and
+  the record cannot name it (a pull request's), it says why: a task on a folder never keeps one, so there you run it again or answer
+  it. Where a later run continued the session, it links that run and
   warns that its turns are in the session too.
 - **It is in line, was refused, or cannot be found.** There is nothing to chat with, and the card at the top of the page
   says where the run stands.

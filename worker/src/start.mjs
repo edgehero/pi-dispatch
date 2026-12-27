@@ -358,6 +358,7 @@ import { buildRecord, RUNNER_COMPLETED_REASONS, EXIT_OOM_KILLED, makeFindPreviou
 import { openRunSpent as makeRunSpent } from "./run-spent.mjs";
 import { keepStepTimes, withLastStepTimes } from "./step-times.mjs";
 import { makeRunMirror, mirrorWindowMs, readMirroredRecord } from "./run-mirror.mjs";
+import { holdsRunRecord, makeRunsEver } from "./runs-ever.mjs";
 import { makeLiveTranscriptOpener } from "./live-transcript.mjs";
 import { makeInboxRelay } from "./inbox-relay.mjs";
 import { isFinalOutcome, makeLateForge, settleInbox } from "./inbox-settle.mjs";
@@ -1227,6 +1228,8 @@ export async function startWorker(
 		startLocalEventReconciler: startLocalEventReconcilerFn = startLocalEventReconciler,
 		startFinishedJobSweep: startFinishedJobSweepFn = startFinishedJobSweep,
 		makeRunMirror: makeRunMirrorFn = makeRunMirror,
+		// Issue #1651: the writer of `runs:ever`, a seam so a wiring test sees who calls it and with what.
+		makeRunsEver: makeRunsEverFn = makeRunsEver,
 		// Issue #761: the portfolio snapshot's factory, a seam so a wiring test sees the run index cap it is handed.
 		makePortfolioSnapshot: makePortfolioSnapshotFn = makePortfolioSnapshot,
 		// The fleet copy's by-id read, seamed so a wiring test can answer it without a live mirror.
@@ -2052,6 +2055,8 @@ export async function startWorker(
 	// what keeps a throwing FACTORY from leaving the sweep holding `undefined` -- the guard below promises
 	// that no reaper failure blocks draining, and that promise now has to cover construction too.
 	let reapLogs = () => {};
+	// Issue #1651: looked at before the sweep, which may take the last record of a deployment that did nothing for a month.
+	const ranHere = holdsRunRecord(config.logsDir);
 	try {
 		reapLogs = makeLogReaperFn({ logsDir: config.logsDir, retentionDays: config.logRetentionDays, log });
 		await reapLogs();
@@ -2454,6 +2459,10 @@ export async function startWorker(
 	// Issue #761: trimmed to this host's `PI_RUN_MIRROR_MAX_RUNS`; every writer trims the shared index to its own cap, so a
 	// fleet's lowest wins, and each trim raises the horizon a reader sees the cut by.
 	const runMirror = config.workerNameDeclared ? makeRunMirrorFn({ redis, retentionDays: config.logRetentionDays, indexMax: config.runMirrorMaxRuns, log }) : null;
+	// Issue #1651: that a run ever ended here, which no expiry takes (runs-ever.mjs). On every deployment, one without a name too;
+	// a start writes it for one that ran before this key. Never awaited: it costs a job and a start nothing.
+	const runsEver = makeRunsEverFn({ redis, now, log });
+	void runsEver.seed({ onDisk: ranHere, projects: (projects.current ?? []).map((p) => p.id) });
 	// Issue #1309: every run on an issue or a pull request, listed on its item's work record (work-record.mjs). Armed on
 	// every deployment, a single host's too: the record is what `status --target` and the run page read an item's runs
 	// and spend from, and no file holds them together.
@@ -2717,6 +2726,8 @@ export async function startWorker(
 		// the job's own completion path: a slow Valkey may cost a row in a panel and must never hold up a
 		// job that has already finished and already been written to disk. `mirror` never rejects.
 		void runMirror?.mirror(record, sanitizeJobId(record.jobId));
+		// Issue #1651: and that a run ended here at all. Never rejects.
+		void runsEver.note(record);
 		// Issue #1603: how long each step of its skill took, for the next run of it. Not awaited, and it never rejects.
 		void keepStepTimes({ redis, job: job.data, record, log });
 		// Issue #1309: the run on its item's work record, after the file and not awaited, as the mirror is. Every record
@@ -4263,7 +4274,7 @@ export async function startWorker(
 	// not when it receives it, and so does the test harness at teardown. A refactor that COPIES it there --
 	// a spread, a freeze, a snapshot inside `createWorker` -- un-registers the watchers in SILENCE and puts
 	// issue #295 back. Append only: two tests pin `[0]` as the runtime queue and `[1]` as the registry.
-	const extraClosers = [runtimeQueue, registry, ...(cronQueue === runtimeQueue ? [] : [cronQueue]), egressLists.start()];
+	const extraClosers = [runtimeQueue, registry, ...(cronQueue === runtimeQueue ? [] : [cronQueue]), egressLists.start(), runsEver.start()];
 	// Archive reads are independent of paid jobs; a failed subscription must not delay worker boot. Issue #1096: nor may it
 	// end them for good. It is tried again on a bounded backoff for as long as the worker runs (keep-serving.mjs), each try
 	// with a reader of its own, since a failed one closes its reader; one closer stops the retries or closes what held.

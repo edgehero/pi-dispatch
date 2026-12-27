@@ -3173,7 +3173,7 @@ test("the live-edit watchers are CLOSED with the worker that armed them", { skip
 		// 7 since issue #499's projects watch, registered by the same rule; 8 since issue #712's doctor runs; one more since
 		// issue #978's sandbox follow-up passes, which hold deletion work too; and one more since issue #942's artifacts
 		// channel, a subscription like the history reader's that must not outlive the worker.
-		assert.equal(captured.extraClosers.length, 30 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+		assert.equal(captured.extraClosers.length, 31 + await sandboxControlClosers(captured), "what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + one closer per armed watch + the sandbox follow-ups + the retention sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 
 		// `runStart` has already drained every closer. An operator edit now reaches a worker that is gone.
 		const before = bootLines.length;
@@ -3627,7 +3627,7 @@ test("PI_SWEEP_INTERVAL_HOURS=0 does not CONSTRUCT the sweep, so nothing it coul
 	assert.equal(constructions.length, 0, "the factory is never called at all");
 	// No watch files in this env, so the list is just the runtime queue and the registry. The point is
 	// the DELTA against the twin test below: the sweep contributes exactly one closer, or none at 0.
-	assert.equal(captured.extraClosers.length, 26 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
+	assert.equal(captured.extraClosers.length, 27 + await sandboxControlClosers(captured), "what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the doctor runs (issue #712) + the sandbox follow-ups (issue #978, the boot sweep finishing) + the resident supervisor (issue #1136) + the disk keeping (issue #1422), and nothing from the sweep");
 	assert.equal(logs.filter((l) => l.event === "retention_sweep").length, 0);
 	const started = logs.find((l) => l.event === "worker_started");
 	assert.equal(started.sweepIntervalHours, 0, "the boot line still SAYS the sweep is off, which is the one visible difference");
@@ -3654,7 +3654,7 @@ test("the default arms one daily sweep and registers it as a closer", { skip }, 
 	// Issue #1136: the lifecycle feed's day files right after the allocation files, where boot reaps them, then the
 	// residents' records, audit files and feed copies.
 	assert.deepEqual(constructions[0].reapers.map((r) => r.name), ["log", "allocation_log", "lifecycle_feed", "resident_records", "resident_audit", "resident_feed", "console_audit", "touch_outbox", "zero_touch_outcomes", "dollars_taken", "sandbox", "artifacts", "resident_pages", "disk", "session", "recovery_host_lost", "held_index"], "boot's own order (issue #920: the artifacts store beside the sandbox store; issue #1162: the residents' pages in that store right after it; issue #1072: the zero touch outcome files beside the touch outbox), then the held index");
-	assert.equal(captured.extraClosers.length, 27 + await sandboxControlClosers(captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
+	assert.equal(captured.extraClosers.length, 28 + await sandboxControlClosers(captured), "what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the doctor runs + the resident supervisor (issue #1136) + the disk keeping (issue #1422) (no watch files in this env)");
 	assert.equal(logs.find((l) => l.event === "worker_started").sweepIntervalHours, 24);
 });
 
@@ -3838,7 +3838,7 @@ test("the default arms the doctor runs daily on the worker's own CLI and registe
 	const second = await runStart({ env: { PI_DOCTOR_INTERVAL_HOURS: "0", PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (off.push(args), { start() {}, close: async () => {} }) });
 	assert.equal(off.length, 0, "at 0, with host requests off, the factory is never called: no timer, no closer, no child");
 	assert.equal(second.captured.extraClosers.filter((c) => c.name === `pi-host-requests@${second.captured.name}`).length, 0, "PI_HOST_REQUESTS=0 starts no consumer");
-	assert.equal(second.captured.extraClosers.length, 26 + await sandboxControlClosers(second.captured), "the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
+	assert.equal(second.captured.extraClosers.length, 27 + await sandboxControlClosers(second.captured), "what asks again for the fact that a run ended here (issue #1651) + the week's closer (issue #1572) + the hold for one fault (issue #1580) + runtimeQueue + registry + the look at main after a merge (issue #1581) + the finished jobs' sweep (issue #1594) + the egress refusals' reader (issue #1416) + the switches' watch, with no PI_TRIGGERS_FILE (issue #1359) + history reader + artifacts channel + the receipt poster (issue #1522) + the skill asks (issue #1355) + a project's view files (issue #1328) + the new task asks and the folders' tasks and their channel (issue #1358) + watch recovery drainer + answer draft drainer + the health measurer (issue #1316) + the daily look at what answers rest on and the notes a resident proposes (issue #1317) + the updates reconcile + the sandbox follow-ups + the sweep + the resident supervisor (issue #1136) + the disk keeping (issue #1422)");
 	assert.equal(second.logs.find((l) => l.event === "worker_started").doctorIntervalHours, 0);
 	// Issue #1293: at 0 with host requests on, the spawner is built for a person's Run doctor alone: its interval is 0, so
 	// its start arms nothing, and the child is told --by-worker=0.
@@ -4139,6 +4139,28 @@ test("the sweep re-runs the audit reaper boot built on its own retention: a tick
 	}
 	await handed.reapers.find((r) => r.name === "console_audit").reap();
 	assert.deepEqual(readdirSync(join(logsDir, "console-audit")), ["2024-02.jsonl"]);
+});
+
+test("that a run ever ended here: asked before the start's sweep takes the last record, and noted for every record on a worker with no name too (#1651)", { skip }, async () => {
+	const logsDir = tempDir("pd-1651-logs-");
+	const old = join(logsDir, "gh-old.json");
+	writeFileSync(old, JSON.stringify({ jobId: "gh-old", outcome: "completed", endedAt: "2026-01-02T03:04:05.000Z" }));
+	utimesSync(old, 1_000_000_000, 1_000_000_000);
+	const seeded = [], noted = [], started = [], stopped = [];
+	const start = (whileRunning) => runStart({
+		whileRunning,
+		env: { PI_LOGS_DIR: logsDir, PI_LOG_RETENTION_DAYS: "30" },
+		makeLogReaper: () => async () => rmSync(old, { force: true }),
+		makeRunMirror: () => assert.fail("a worker with no name keeps no mirror"),
+		durable: { makeRunsEver: () => ({ seed: async (got) => seeded.push(got), note: async (record) => noted.push(record.jobId), start: () => (started.push(1), { close: async () => stopped.push(1) }) }) },
+	});
+	await start(({ captured }) => captured.recordRun({ job: { id: "gh-new", name: "github", data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } } }, result: { outcome: "completed" }, startedAt: "2026-02-02T03:04:05.000Z", endedAt: "2026-02-02T03:05:05.000Z" }));
+	assert.deepEqual([seeded.map((s) => s.onDisk), noted], [[true], ["gh-new"]]);
+	// And a start over a folder that holds none says so.
+	rmSync(join(logsDir, "gh-new.json"), { force: true });
+	await start();
+	assert.deepEqual(seeded.map((s) => s.onDisk), [true, false]);
+	assert.deepEqual([started.length, stopped.length], [2, 2], "what failed is asked again until the worker stops");
 });
 
 test("the run mirror writer and the portfolio snapshot are handed this host's PI_RUN_MIRROR_MAX_RUNS as indexMax (#761)", { skip }, async () => {

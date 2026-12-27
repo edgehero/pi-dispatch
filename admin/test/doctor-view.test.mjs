@@ -346,6 +346,10 @@ test("first run applies on a read snapshot until a run is on record, and not whe
   assert.equal(applies(firstRun({ ...both, ...lanes({}) })), true, "a first task on its way");
   for (const used of [lanes({ you: { count: 1 } }), lanes({ done: { count: 1 } }), { parked: [{}] }, { parkedUnreachable: "timeout" }, { goalDecisions: { rows: [{}] } }, { goalDecisions: { rows: [], unreadable: "timeout" } }, { residents: { rows: [{ name: "triage" }] } }]) assert.equal(applies(firstRun({ ...both, ...used })), false, JSON.stringify(used));
   assert.equal(applies(firstRun({ ...both, residents: { rows: [{ name: "pi", fleetChat: true }] } })), true, "the Assistant is no automation of its own");
+  // Issue #1651: records expire. One that ran before is no first run with none left, whatever else is there; where that was not read, a
+  // new deployment is not claimed. A snapshot that does not say (a worker or a file of before) is judged as it was.
+  assert.deepEqual([true, null, false, undefined].map((everRan) => applies(firstRun({ everRan }))), [false, false, true, true]);
+  assert.deepEqual([true, null, false].map((everRan) => applies(firstRun({ ...both, everRan }))), [false, false, true]);
   // Every worker gone on a deployment that has run jobs is the overview's "no worker online", never this checklist.
   assert.equal(applies(firstRun({ triggers: { triggers: [{ type: "cron" }] }, runs: [{ jobId: "gh-old" }] })), false);
 });
