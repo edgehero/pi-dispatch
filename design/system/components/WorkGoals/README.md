@@ -7,16 +7,18 @@ Goals: every goal, its subgoals, and which subgoal helps more than one goal.
 - **A subgoal** is its state, its name, its day or since when, and its project. **A goal** is its name, its day, its slack and how many subgoals are reached.
 - **A line has the state's colour**: what waits for you is the thickest, what has not started is dashed.
 - **On a phone** it is a list. A shared subgoal stands under each goal it helps and says which other one.
+- **What holds them up**: the requests and tasks that hold up a goal, the one that holds up the most goals first.
+- **Work without a goal**: how many tasks in each project have none, and Sort them. They are never guessed.
 - **New goal** asks for a name, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow.
 - **Three levels** at most: a goal, its subgoals and theirs. A subgoal with subgoals of its own opens them on its page. 8 subgoals under one goal at most.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wgl-map`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
+**Panels.** `p-wgl-map`, `p-wgl-holds`, `p-wgl-none`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
 
 **The server provides.** Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal.
 
 **Why it works this way.** The same work often serves two goals. Drawn once with two lines, one late subgoal shows at a glance what it holds up. A task belongs to one goal, and the goal is what helps several, so nothing is counted twice.
 
-It stays inside the bounds of a calm page: at most 4 panels and 120 words, one screen of 1440 by 900 and two of a phone. check.py measures it.
+It stays inside the bounds of a calm page: at most 6 panels and 200 words, a screen and a half of 1440 by 900 and three screens of a phone. check.py measures it.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

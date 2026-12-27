@@ -6,16 +6,18 @@ A project's Overview, calm: what is off, what waits for you, what it works towar
 - **What is off** is one line on top, and only then.
 - **Needs you**: the first request of this project, to answer here, and how many more.
 - **Its goal**: the one that waits for you or ends first, with its open tasks. Other goals are a line each.
-- **What works**: each part with its mark, on one line. Progress has the weeks (WorkProgress).
-- **Five tabs**: Overview, Board, Roadmap, Progress and More. More holds the timeline, knowledge, runs, skills, what it delivered and cost, its own views and settings.
+- **What works**: the newest picture, how many parts work, and each part with its mark. Progress has the weeks (WorkProgress).
+- **Next**: the next three items of its roadmap.
+- **Delivered**: merged, the cost of each and what was reverted in 30 days, and what was paid this week against its limit.
+- **Five tabs**: Overview, Board, Roadmap, Progress and More. More holds the timeline, knowledge, runs, skills, its own views and settings.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wprc-off`, `p-wprc-you`, `p-wprc-goal`, `p-wprc-works`, `p-wprc-more`, `p-wprc-states`.
+**Panels.** `p-wprc-off`, `p-wprc-you`, `p-wprc-goal`, `p-wprc-works`, `p-wprc-next`, `p-wprc-done`, `p-wprc-more`, `p-wprc-states`.
 
 **The server provides.** What a project's Overview has today, with the goals of #1674 and the parts of #1668.
 
-**Why it works this way.** The Overview had 13 panels, so nothing led. These four answer how the project is; the rest has pages of its own.
+**Why it works this way.** The Overview had 13 panels, so nothing led. These six answer how the project is; the rest has pages of its own.
 
-It stays inside the bounds of a calm page: at most 4 panels and 120 words, one screen of 1440 by 900 and two of a phone. check.py measures it.
+It stays inside the bounds of a calm page: at most 6 panels and 200 words, a screen and a half of 1440 by 900 and three screens of a phone. check.py measures it.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

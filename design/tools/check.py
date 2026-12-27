@@ -5,16 +5,17 @@ page (the console's CSP allows none of them); a page wider than the card at its 
 phone; a console error; or a marker height more than 60 px off the measured page. Prints one line per card and exits
 1 if any card fails. build.py runs it after every build.
 
-A page drawn calm (#1675: [data-calm], the part of a card that is the page itself) also fails past its bounds: at most 4
-panels and 120 words, and no longer than one screen of 1440 by 900, or two of a 390 px phone. Home had 12 panels and 1,650
-words over five screens; the first five calm pages have 46 to 105 words, so 120 leaves room for real names and no more."""
+A page drawn calm (#1675: [data-calm], the part of a card that is the page itself) also fails past its bounds: at most 6
+panels and 200 words, and no longer than a screen and a half of 1440 by 900, or three of a 390 px phone. Home had 12 panels
+and 1,650 words over five screens. Three panels and 105 words were too clean for the owner (27 Dec). The fullest calm page
+has 6 panels and about 185 words, so 200 leaves room for real names and no more."""
 import re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
 from paths import COMPONENTS
 from playwright.sync_api import sync_playwright
 
-CALM = {"words": 120, "panels": 4, "wide": 900, "phone": 1690}
+CALM = {"words": 200, "panels": 6, "wide": 1350, "phone": 2535}
 CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) return null;
   return [c.innerText.trim().split(/\\s+/).length, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom)]; })()"""
 
