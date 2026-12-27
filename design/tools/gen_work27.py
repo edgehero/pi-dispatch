@@ -4,40 +4,12 @@ Models answers one question: which models should do my work? It is drawn by the 
 work: each pool and role with its models, what each draws now, what it delivered there and what it cost. All that is known of one model
 stands together once it is opened, where today it stands in six tables."""
 from gen_work26 import *
-from poolmix import *
+from poolrows import *
 
 POOL1 = [  # state, model, plan or key, share set, share now, runs in 7 days, merged %, of, paid each, under it
     ("fix", "claude-sonnet-5-5", "Claude Max", 43, 0, 48, 81, "58 of 72", "$0.00", "$1.10 list price"), ("", "gpt-6.2-sol", "ChatGPT Pro", 29, 50, 31, 76, "29 of 38", "$0.00", "$0.96 list price"),
     ("", "gemini-4-neon", "Google AI Ultra", 14, 25, 15, 70, "14 of 20", "$0.00", "$0.84 list price"), ("", "qwen3-coder", "OpenRouter", 14, 25, 14, 58, "15 of 26", "$0.94", "")]
 POOL2 = [("fix", "claude-haiku-5-5", "Claude Max", 33, 0, 61), ("cool", "gpt-6-luna", "ChatGPT Pro", 17, 0, 22), ("", "gemini-3.5-flash-lite", "Google AI Ultra", 17, 33, 25), ("", "deepseek-v3.2", "OpenRouter", 33, 67, 60)]
-WHY = {"fix": "sign in again", "cool": "back at 15:40", "": ""}
-
-
-def bar_(pct, label, tone, at=None):
-    tick = f'<line class="mb__s" x1="{at}%" x2="{at}%" y1="0" y2="16"/>' if at is not None else ""
-    return f'<svg class="mb" height="16" role="img" aria-label="{label}"><rect class="mb__t" y="4" width="100%" height="8" rx="4"/>{f"<rect class=mb__f--{tone} y=4 width={pct}% height=8 rx=4 />" if pct else ""}{tick}</svg>'
-
-
-def state_(k):
-    return mark("fix") if k == "fix" else (sm("clock") if k == "cool" else sm("done"))
-
-
-def now_(now, k, runs):
-    """Why a model is left out now, and its runs of 7 days. Its share stands once, in the mix above the rows (poolmix.py)."""
-    return f'<span class="mr__d">{"" if now else f"<b>{WHY[k]}</b>"}<small>{runs} runs</small></span>'
-
-
-def pool_rows(rows):
-    """The models of a pool on the same work: what each draws now beside the share it was given, what it merged, and what each cost."""
-    out = "".join(f'<li><a href="#">{state_(k)}<span class="mr__n"><b><span class="mx-l">{"ABCD"[i]}</span>{m}</b><small>{p}</small></span>{now_(now, k, runs)}<span class="mr__c" data-l="Merged">{bar_(mg, f"merged {of}", "ok")}<b>{mg}%<small>{of.replace(" of ", "/")}</small></b></span>'
-                  f'<span class="mr__p"><b>{paid}</b>{f"<small>{lst.split()[0]}</small>" if lst else ""}</span></a></li>' for i, (k, m, p, set_, now, runs, mg, of, paid, lst) in enumerate(rows))
-    return f'<div class="mr mr--5"><p class="mr__h" aria-hidden="true"><span></span><span></span><span>7 days</span><span>Merged</span><span>Paid, list price</span></p><ul>{out}</ul></div>'
-
-
-def pool_short(rows):
-    return '<div class="mr mr--3"><ul>' + "".join(f'<li><a href="#">{state_(k)}<span class="mr__n"><b><span class="mx-l">{"ABCD"[i]}</span>{m}</b><small>{p}</small></span>{now_(now, k, runs)}</a></li>' for i, (k, m, p, set_, now, runs) in enumerate(rows)) + "</ul></div>"
-
-
 def models_calm():
     look = wcard("Needs a look", lines_act([
         (mark("fix"), "Claude Max needs signing in again<small>Its two models are left out, and 3 jobs wait.</small>", btn("Sign in")),
@@ -67,7 +39,7 @@ def models_calm():
     more = wcard("The rest of it, opened", says([(sm("plus"), "New pool", "on an automation: 2 models or more, on plans, on OpenRouter or both", ""), (sm("layers"), "Every model", "where it is used, its limit, and whether it can run", "10"), (sm("pie"), "Compare in full", "first pass, sent back, what stood, turns and time", ""), (sm("play"), "Try a model first", "it replays runs you kept, without a forge", ""), (sm("clock"), "Models that retire", "asks the providers, and warns 90 days before", "on")]), id_="p-wmdc-more")
     states = wcard("In every state", tile_row(
         state_tile("ready", "Nothing needs a look", "The first panel is gone, and pi suggests takes the row.", ""),
-        state_tile(None, "Too few to compare", "Under 10 pull requests a model has its count and no bar.", ""),
+        state_tile(None, "Too few to compare", "Under 10 pull requests a model has a dot for each, filled when it merged, and no percentage.", ""),
         state_tile(None, "Not the same work", "A role served different weeks. It says so, and draws no bars side by side.", ""),
         state_tile("fix", "It cools down", "Its line says until when, and has the button that ends it early.", btn("Clear cooldown", "")),
         state_tile("fix", "Its limit is used up", "Its week&#39;s $80.00 is gone. It says when it frees, and how many jobs wait.", btn("See the jobs", "")),
@@ -105,12 +77,6 @@ def mix_page():
 
 CSS27 = """
 .wf-comp { display: grid; gap: 18px; padding: 22px; background: var(--canvas); } .wf-comp .wf-card { padding: 24px; }
-.mr ul { display: grid; margin: 0; padding: 0; list-style: none; } .mr a, .mr__h { display: grid; align-items: center; gap: 18px; color: var(--ink); text-decoration: none; } .mr--5 a, .mr--5 .mr__h { grid-template-columns: 20px minmax(0, 1.2fr) 130px minmax(0, 1.4fr) 120px; } .mr--3 a { grid-template-columns: 20px minmax(0, 1fr) auto; } .mr--3 ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; } .mr--3 .mr__d { text-align: right; } .mx__k + .mr { margin-top: 14px; } .mr--3 li:nth-child(2) { border-top: 0; }
-.mr li + li { border-top: 1px solid var(--line); } .mr a { padding: 10px 0; font-size: 14.5px; line-height: 20px; } .mr__h { margin: 0 0 2px; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; } .mr small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; font-weight: 400; } .mr__n { min-width: 0; overflow-wrap: anywhere; }
-.mr__c { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 12px; align-items: center; } .mr--3 .mr__c { grid-template-columns: minmax(0, 1fr) 88px; } .mr__c b { font-size: 14px; } .mr__p { text-align: right; } .mr__h span:last-child { text-align: right; } .mr a > .ic { color: var(--ok-ink); }
-.mb { display: block; width: 100%; overflow: visible; } .mb__t { fill: var(--surface-3); } .mb__f--run { fill: var(--running); } .mb__f--ok { fill: var(--ok); } .mb__s { stroke: var(--ink); stroke-width: 2; }
-@media (max-width: 760px) { .mr__h { display: none; } .mr a { padding: 10px 0; } .mr--5 a { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 3px 10px; } .mr--5 .mr__d { grid-column: 3; grid-row: 2; } .mr__d { text-align: right; white-space: nowrap; } .mr__d b { font-size: 13px; } .mr--5 .mr__d b + small { display: none; } .mr--5 a { padding: 8px 0; } .mr--3 a { padding: 6px 0; } .mr--3 .mr__n small { display: none; } .mr--3 .mr__d { display: flex; gap: 8px; align-items: center; } #p-wmdc-pool .wf-card__h .wf-help, #p-wmdc-pool .wf-card__h button.wf-q { display: none; } .mr--3 a { gap: 10px; } .mr--3 ul { grid-template-columns: minmax(0, 1fr); } .mr--3 li:nth-child(2) { border-top: 1px solid var(--line); } #p-wmdc-pool .btn, #p-wmdc-talk .btn { padding: 0 11px; font-size: 12px; } #p-wmdc-pool .btn .ic, #p-wmdc-talk .btn .ic { display: none; } .mr--3 .mr__c--out.mr__c--out { grid-template-columns: auto; justify-content: end; } .mr--3 .mr__c--out .mb { display: none; }
-  .mr--5 .mr__c { grid-column: 2; grid-row: 2; grid-template-columns: auto auto; justify-content: start; gap: 6px; } .mr--5 .mr__c .mb { display: none; } .mr--5 .mr__c::before { content: attr(data-l); color: var(--ink-muted); font-size: 12.5px; } .mr__p { grid-row: 1; grid-column: 3; } .mr__c b small { display: inline; margin-left: 5px; } }
 """
 
 README27 = {
@@ -143,7 +109,7 @@ CARDS27 = [("WorkPoolMix", 1250, 1200, "The mix of a model pool: the share you g
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS27:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + MIX_CSS + CSS27)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + POOL_CSS + CSS27)
         if name in README27:
             readme(name, README27[name])
     print("work first, Models, calm, written")

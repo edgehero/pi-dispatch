@@ -6,11 +6,13 @@ phone; a console error; or a marker height more than 60 px off the measured page
 1 if any card fails. build.py runs it after every build.
 
 A page drawn calm (#1675: [data-calm], the part of a card that is the page itself) also fails past its bounds: at most 7
-panels and 260 words, and no longer than 2,000 px at 1440 (two screens of 900 and a bit) or 2,900 px on a phone (three and a bit). Home had 12 panels and
+panels and 330 words, and no longer than 2,000 px at 1440 (two screens of 900 and a bit) or 2,900 px on a phone (three and a bit). Home had 12 panels and
 1,650 words over five screens. Three panels and 105 words were too clean for the owner, six were right but for the pinned
 pages (27 Dec). The fullest calm page has 7 panels and about 205 words, so 220 left room for real names and no more. The same
 evening he found that much could not be reached: 33 functions hid behind a button More. They came back as a list in sight, of up to 9
-lines, and 260 words and the extra height are what that list takes.
+lines, and 260 words and the extra height are what that list took. On 27 Dec he missed what happened to a goal and when, and the models of an automation on its
+own page: 330 is what those take on the fullest page (325). And he said that text does not matter where something needs his full attention, so a
+request in full ([data-full]) counts for neither words nor height.
 
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one."""
 import re, sys, pathlib
@@ -20,10 +22,10 @@ from paths import COMPONENTS
 import reach
 from playwright.sync_api import sync_playwright
 
-CALM = {"words": 260, "panels": 7, "wide": 2000, "phone": 2900}
+CALM = {"words": 330, "panels": 7, "wide": 2000, "phone": 2900}
 CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) return null;
   const n = (e) => e.innerText.trim().split(/\\s+/).filter(Boolean).length, asks = [...c.querySelectorAll("[data-ask]")].reduce((a, e) => a + n(e), 0);
-  return [n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom)]; })()"""
+  return [n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom - [...c.querySelectorAll("[data-full]")].reduce((a, e) => a + e.getBoundingClientRect().height, 0))]; })()"""
 
 
 def main():

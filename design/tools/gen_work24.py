@@ -11,6 +11,7 @@ other states stand under it, outside the page, so nobody takes a note for a part
 from gen_work23 import *
 import progress as pg
 from goals import *
+from goals_time import *
 
 GOALS_NO, CALM_NO = "#1674", "#1675"
 PGOL = f"**Planned ({GOALS_NO}).** Not built. Today a project has one goal at most, a name and a day; projects share one by its name; no goal is part of another, and no task says which goal it is for."
@@ -158,7 +159,10 @@ def way():
 
 # ---------------------------------------------------------------- WorkGoals
 def goals_page():
-    the_map = f'<section class="wf-card" id="p-wgl-map" data-panel aria-label="The goals">{goal_map()}</section>'
+    pick = lambda names, on=0: '<div class="gl-pick" role="group" aria-label="Show">' + "".join(f'<button type="button" class="chip{" chip--on" if i == on else ""}" aria-pressed="{"true" if i == on else "false"}">{n}</button>' for i, n in enumerate(names)) + "</div>"
+    over = f'<section class="wf-card" id="p-wgl-time" data-panel aria-label="The goals over time"><div class="flt flt--in">{pick(["All 14", "Needs you 3", "Late 1", "On time 12", "No day 1", "Reached 5"])}<select class="wf-box wf-box--sm" aria-label="Project"><option>Every project</option></select></div>{goal_time()}<a class="cl-more" href="#">8 more</a></section>'
+    news = wcard("What happened", pick(["All", "Reached", "Days moved", "Went back", "Waited for you"]) + happened(EVENTS) + '<a class="cl-more" href="#">Earlier</a>', id_="p-wgl-news")
+    the_map = wcard("The tab Map: how they hang together", goal_map(), id_="p-wgl-map", sub="one goal, or the ones you picked")
     new = wcard("New goal", '<div class="ae-form">' + field("Name", "Customers can pay by invoice") + field("What it is for", "A customer without a card can still buy.", "One sentence. It stands on the goal&#39;s page and on the map.") + field("By", "1 Feb", "Leave it empty for a goal with no day.") + "</div>" +
                 '<p class="field__l">It helps</p><div class="gl-pick"><a class="chip chip--on" href="#" aria-pressed="true">Billing launch</a><a class="chip chip--on" href="#" aria-pressed="true">Customers help themselves</a><a class="chip" href="#" aria-pressed="false">Another goal</a></div>' +
                 say("<b>1 Feb is after the billing launch, 15 Jan.</b> The launch would wait for it.", "attention", "fix") + acts(btn("Preview the goal", "primary", "eye")), id_="p-wgl-new")
@@ -179,7 +183,7 @@ def goals_page():
         state_tile(None, "Slack not known", "A task of it has no forecast. The goal names that task and shows no number.", ""),
         state_tile(None, "Nothing to organise", "The panel pi suggests is gone, and What holds them up takes its place.", ""),
         state_tile(None, "A subgoal taken away", "It stays with the other goals it helps. With none left it stands alone.", ""),
-        state_tile(None, "As a viewer", "The map with states, days and counts. No goal&#39;s name.", "")), id_="p-wgl-states")
+        state_tile(None, "Many goals", "Closed goals are one row. What needs you, is late or ends first stands on top, 8 rows at most, then how many more.", ""), state_tile(None, "A shared subgoal", "It stands under each goal it helps, once each of them is open. Its row is the same.", ""), state_tile(None, "Older than the chart", "The chart starts with the oldest open goal. Earlier has all that happened, by month.", ""), state_tile(None, "As a viewer", "The rows with states, days and counts. No goal&#39;s name, and what happened without its words.", "")), id_="p-wgl-states")
     holds = wcard("What holds them up", lines([(gmark("you"), "Export limit: per API key or per account?", "2 goals", ""), (gmark("work"), "Usage metering for exports", "1 goal", "")]), id_="p-wgl-holds")
     tips = wcard("pi suggests", '<div class="ask1"><p class="ask1__s">Give 5 tasks without a goal a place</p>' + f'<p class="ask1__w">{ptag("api")}4 {ptag("ops")}1</p>' + f'<div class="tk__acts">{btn("Look at it")}{btn("Not now", "ghost")}</div></div>' +
                  lines([(sm("flag"), "New subgoal: Refunds are right", "", ""), (sm("clock"), "Invoices are right, 2 days earlier", "", "")]), id_="p-wgl-tips")
@@ -192,16 +196,17 @@ def goals_page():
         ["<b>Give a task a goal</b>", onoff("Give a task a goal, alone", True) + " alone, with Undo"], ["<b>Link a goal to another goal</b>", onoff("Link a goal, alone", False) + " asks you"], ["<b>Make, split or join goals</b>", onoff("Make goals, alone", False) + " asks you"],
         ["<b>Change a name or a day</b>", onoff("Change a day, alone", False) + " asks you"], ["<b>Say that a goal is reached</b>", "never: its parts show it"], ["<b>End a goal</b>", "only you"]]) +
         note("It looks once a day with the roadmap, after a new task, and when you ask. At most $0.40 a time."), id_="p-wgl-may")
-    return calm("Goals", "Goals", "", the_map + cols2_(holds, tips), end=btn("Organise with pi", "ghost", "layers", sm=False) + btn("New goal", "", "plus", sm=False), below=cols2_(proposal, may) + cols2_(new, when) + states)
+    return calm("Goals", "Goals", "", over + f'<div class="gl-2">{news}<div class="wf-stack">{holds}{tips}</div></div>', tabs=views(["Over time", "Map"], "Over time", "Goals views"), end=btn("Organise with pi", "ghost", "layers", sm=False) + btn("New goal", "", "plus", sm=False), below=the_map + cols2_(proposal, may) + cols2_(new, when) + states)
 
 
 # ---------------------------------------------------------------- WorkGoalPage
 def goal_page():
     ask = wcard("It waits for you", ask_first(project=False), id_="p-wgp-ask")
     need = wcard("What it still needs", way() + '<a class="cl-more" href="#">6 tasks are done</a>', id_="p-wgp-needs", sub="5 tasks", end='<a class="link" href="#">Roadmap</a>')
+    story = wcard("What happened", f'<div class="gl-2 gl-2--in"><div>{happened(EXPORTS)}</div><div><p class="sk-l">Days of slack</p>{slack_line()}</div></div>', id_="p-wgp-story", end='<a class="link" href="#">Everything</a>')
     looks = wcard("Its parts", f'<div class="wkp">{pg.docs_screen("This week")}<div>{pg.weeks_head(small=True).replace("pg-r--h", "pg-r--h pg-r--sm")}<ul class="pg-rs pg-rs--sm">{pg.lane("Exports", dict(pg.PARTS["api"])["Exports"], small=True)}{pg.lane("Webhooks", dict(pg.PARTS["api"])["Webhooks"], small=True)}</ul></div></div>', id_="p-wgp-works", end='<a class="link" href="#">Progress</a>')
     helps = wcard("It helps", f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>', id_="p-wgp-helps", sub="2 goals")
-    rest = ways("p-wgp-rest", [("done", "Reached when", "Exports of api is proven"), ("tag", "What belongs to it", "the part Exports, or a label"), ("spend", "What it cost", "$11.40 paid"), ("clock", "What changed", "its day, by sam"), ("plus", "Help another goal", ""), ("flag", "Say it is reached", "")])
+    rest = ways("p-wgp-rest", [("done", "Reached when", "Exports of api is proven"), ("tag", "What belongs to it", "the part Exports, or a label"), ("spend", "What it cost", "$11.40 paid"), ("plus", "Help another goal", ""), ("flag", "Say it is reached", "")])
     fold_ = wcard("The rest of it, opened", props([("Reached when", "the part Exports of api is proven"), ("A task belongs to it by", f'the part Exports, or the label {code("goal:exports")}'), ("Cost", "$11.40 paid, counted once for both goals"), ("Made", "by ops, 5 Oct"), ("Changed", "its day, from 5 Jan, by sam")]) +
                   acts(btn("Change it", "", "edit"), btn("Change it in words", "", "comment"), btn("Help another goal", "", "plus"), btn("Say it is reached", "ghost", "done")) + note("Each opens a preview, and has an Undo."), id_="p-wgp-more")
     parent = wcard("The page of a goal with subgoals", '<p class="pg-say">Billing launch</p>' + lines([(gmark(s[4]), s[1], s[5], "") for s in sorted(subs_of("launch"), key=lambda s: ("late", "you", "work", "no", "reached").index(s[4]))] + [(mark("decide"), "Decisions", "6 open, the first holds up the most", "")]) +
@@ -213,7 +218,7 @@ def goal_page():
         state_tile("fix", "Later than a goal it helps", "Its day is 20 Jan and the billing launch is on 15 Jan.", btn("Change its day", "")),
         state_tile(None, "No day", "It takes the day of the first goal it helps, and says whose day that is.", ""),
         state_tile(None, "It helps nothing", "It stands on the right of the map, beside the other goals.", "")), id_="p-wgp-states")
-    return calm("Goals", "Exports are stable", f'{ptag("api")} By 8 Jan, 2 days of slack', cols2_(ask, helps) + need + looks + rest, crumbs=("Goals",), end=btn("Change it", "", "edit", sm=False), below=cols2_(fold_, parent) + states, lead=WHAT["exports"])
+    return calm("Goals", "Exports are stable", f'{ptag("api")} By 8 Jan, 2 days of slack', cols2_(ask, helps) + need + story + looks + rest, crumbs=("Goals",), end=btn("Change it", "", "edit", sm=False), below=cols2_(fold_, parent) + states, lead=WHAT["exports"])
 
 
 # ---------------------------------------------------------------- Home, Projects, a project
@@ -380,8 +385,8 @@ CSS24 = """
 """
 
 CARDS24 = [
-    ("WorkGoals", 1500, 1440, "Goals: every goal, its subgoals, and which subgoal helps more than one goal", "Goals", goals_page),
-    ("WorkGoalPage", 1500, 1440, "One goal: what waits for you, what it still needs, what it helps", "Exports are stable, Goals", goal_page),
+    ("WorkGoals", 1500, 1440, "Goals over time: every goal with its subgoals, what happened to each and when, and how they hang together", "Goals", goals_page),
+    ("WorkGoalPage", 1500, 1440, "One goal: what waits for you, what it still needs, what happened until now, what it helps", "Exports are stable, Goals", goal_page),
     ("WorkHomeCalm", 1300, 1440, "Home, calm: what needs you, whether the goals are on time, and today", "Home, calm", home_calm),
     ("WorkProjectsCalm", 1100, 1440, "Projects, calm: one line for each project", "Projects, calm", projects_calm),
     ("WorkRoadmapCalm", 1600, 1440, "A project's Roadmap by goal: what each goal has in Now, Next and Later, and what a move does to the goals", "Project api, Roadmap by goal", roadmap_calm),
@@ -390,32 +395,38 @@ CARDS24 = [
 
 BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks."
 README24 = {
-    "WorkGoals": rd("Goals: every goal, its subgoals, and which subgoal helps more than one goal.",
-                    "- **The map**: subgoals on the left, the goals they help on the right, a line for each help. A subgoal that helps two goals stands once, with two lines.\n"
+    "WorkGoals": rd("Goals over time: every goal with its subgoals, what happened to each and when, and how they hang together.",
+                    "- **Over time** is the first tab: a row for each goal, with its projects, its state, its own day and its slack. It is made for many. What needs you, is late or ends first stands on top, 8 goals at most, then how many more. The filters are All, Needs you, Late, On time, No day and Reached, and one project.\n"
+                    "- **Subgoals** stand under their goal, once you open it, and theirs under them. The first goal is open. A closed one says how many it has. A subgoal that helps two goals has a row under each, and it is the same subgoal.\n"
+                    "- **The bar is the goal's life**: blue while it was worked on, purple while it waits for you, red while it was late, green since it is reached. From today on it is dashed until its own day. The line is today.\n"
+                    "- **The marks are what happened**: a part of it was reached, its day moved, it went back or got late. A mark opens the line that says it.\n"
+                    "- **What happened** says the same in words, the newest first: when, what, which goal, why, and what it did to the goal's slack. It can show one kind alone. The 6 latest stand here, Earlier has all of them by month. An event comes from the record, never from a sentence that pi makes up.\n"
+                    "- **The tab Map** shows how goals hang together: subgoals on the left, the goals they help on the right, a line for each help. A subgoal that helps two goals stands once, with two lines.\n"
                     "- **A subgoal** is its state, its name, its day or since when, how many of its items stand in Now on the roadmap, and its project. **A goal** is its name, what it is for, its day, its slack and how many subgoals are reached.\n"
                     "- **A line has the state's colour**: what waits for you is the thickest, what has not started is dashed.\n"
-                    "- **On a phone** it is a list. A shared subgoal stands under each goal it helps and says which other one.\n"
+                    "- **On a phone** a row has its bar under its name, and the map is a list. There a shared subgoal stands under each goal it helps and says which other one.\n"
                     "- **What holds them up**: the requests and tasks that hold up a goal, the one that holds up the most goals first.\n"
                     "- **pi suggests**: how the goals could be organised better, the first one to look at here: tasks without a goal, a new subgoal, a link, another day. **Organise with pi** asks for a look at all of it.\n"
                     "- **What pi proposes** is one set of changes, each to keep or leave out, with what it does to the goals' slack. One Confirm, one Undo. The same set comes from the Assistant.\n"
                     "- **What pi may do** is a person's to set, a kind of change at a time, as a roadmap's is. Giving a task a goal is on, since it starts nothing and has an Undo. pi never says that a goal is reached, and only a person ends one.\n"
                     "- **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow.\n"
-                    "- **Three levels** at most: a goal, its subgoals and theirs. A subgoal with subgoals of its own opens them on its page. 8 subgoals under one goal at most.\n"
+                    "- **Three levels** at most: a goal, its subgoals and theirs. 8 subgoals under one goal at most. There is no limit on goals.\n"
                     "- **Its other states** stand under the page on this card, never on it.",
-                    ["p-wgl-map", "p-wgl-holds", "p-wgl-tips", "p-wgl-proposal", "p-wgl-may", "p-wgl-new", "p-wgl-when", "p-wgl-states"],
-                    "Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal.",
-                    "The same work often serves two goals. Drawn once with two lines, one late subgoal shows at a glance what it holds up. A task belongs to one goal, and the goal is what helps several, so nothing is counted twice.\n\n" + BOUND, PGOL),
-    "WorkGoalPage": rd("One goal: what waits for you, what it still needs, and which goals it helps.",
+                    ["p-wgl-time", "p-wgl-news", "p-wgl-map", "p-wgl-holds", "p-wgl-tips", "p-wgl-proposal", "p-wgl-may", "p-wgl-new", "p-wgl-when", "p-wgl-states"],
+                    "Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal. What happened: each change of a goal's state, day or slack is kept with its time, who did it and the task behind it.",
+                    "The same work often serves two goals. Drawn once with two lines, one late subgoal shows at a glance what it holds up. A task belongs to one goal, and the goal is what helps several, so nothing is counted twice.\n\nThe map led until 27 Dec. With two goals it reads well, with fourteen it is a knot, and it never said what happened or when. The owner missed exactly that, so time leads and the map is a tab.\n\n" + BOUND, PGOL),
+    "WorkGoalPage": rd("One goal: what waits for you, what it still needs, what happened until now, and which goals it helps.",
                        "- **Its project** stands beside its day, under the name, and then what the goal is for, in the sentence of the person who made it.\n"
                        "- **It waits for you** leads, with what it is about, what pi suggests and why, and the answers. It is not there when nothing waits.\n"
                        "- **It helps**: each goal it helps, with its projects and one mark for each of that goal's subgoals.\n"
                        "- **What it still needs**: its open tasks as bars in time, by the lane of the roadmap they stand in, with today, the goal's own day, and how many are done. Roadmap opens its row. A goal with subgoals has those here instead. A task without a forecast has no bar and says so.\n"
+                       "- **What happened**: a line for each thing that changed the goal, the newest first, with its day, who or what did it, why, and what it did to the slack. Beside it the days of slack from the day it was made until today: a step down is where it lost time. On a phone the 4 newest stand here. Everything opens all of it, with the tasks that were merged.\n"
                        "- **Its parts**: the newest picture and the last 10 weeks of the parts it is about (WorkProgress).\n"
-                       "- **The rest of it** is a line each: when it is reached, what belongs to it, what it cost, what changed, helping another goal, and saying it is reached. Change it stands on top.\n"
+                       "- **The rest of it** is a line each: when it is reached, what belongs to it, what it cost, helping another goal, and saying it is reached. Change it stands on top.\n"
                        "- **Its other states** stand under the page on this card, never on it.",
-                       ["p-wgp-ask", "p-wgp-helps", "p-wgp-needs", "p-wgp-works", "p-wgp-more", "p-wgp-parent", "p-wgp-states"],
+                       ["p-wgp-ask", "p-wgp-helps", "p-wgp-needs", "p-wgp-story", "p-wgp-works", "p-wgp-more", "p-wgp-parent", "p-wgp-states"],
                        "The goal with its path and slack; its first request, as Needs you has it; its cost, counted once.",
-                       "A person opens a goal to see what it waits for. The rest is a line at the foot of the page.\n\n" + BOUND, PGOL),
+                       "A person opens a goal to see what it waits for. Whether to believe its day depends on how it went until now, so that stands here too. The rest is a line at the foot of the page.\n\n" + BOUND, PGOL),
     "WorkHomeCalm": rd("Home, calm: what needs you, whether the goals are on time, and today.",
                        "- **One sentence** under the greeting: the goal that ends first, and what it needs from you.\n"
                        "- **What should pi do next?** is one line to type in. It takes the sentence to New task, where you write the rest or let pi draft it.\n"
@@ -470,7 +481,7 @@ README24 = {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS24:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + (TIME_CSS if name.startswith("WorkGoal") else "") + CSS24)
         if name in README24:
             readme(name, README24[name])
     print("work first, goals and calmer pages, written")

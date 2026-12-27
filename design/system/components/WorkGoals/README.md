@@ -1,25 +1,32 @@
-Goals: every goal, its subgoals, and which subgoal helps more than one goal.
+Goals over time: every goal with its subgoals, what happened to each and when, and how they hang together.
 
 **Planned (#1674).** Not built. Today a project has one goal at most, a name and a day; projects share one by its name; no goal is part of another, and no task says which goal it is for.
 
 **How a person uses it.**
-- **The map**: subgoals on the left, the goals they help on the right, a line for each help. A subgoal that helps two goals stands once, with two lines.
+- **Over time** is the first tab: a row for each goal, with its projects, its state, its own day and its slack. It is made for many. What needs you, is late or ends first stands on top, 8 goals at most, then how many more. The filters are All, Needs you, Late, On time, No day and Reached, and one project.
+- **Subgoals** stand under their goal, once you open it, and theirs under them. The first goal is open. A closed one says how many it has. A subgoal that helps two goals has a row under each, and it is the same subgoal.
+- **The bar is the goal's life**: blue while it was worked on, purple while it waits for you, red while it was late, green since it is reached. From today on it is dashed until its own day. The line is today.
+- **The marks are what happened**: a part of it was reached, its day moved, it went back or got late. A mark opens the line that says it.
+- **What happened** says the same in words, the newest first: when, what, which goal, why, and what it did to the goal's slack. It can show one kind alone. The 6 latest stand here, Earlier has all of them by month. An event comes from the record, never from a sentence that pi makes up.
+- **The tab Map** shows how goals hang together: subgoals on the left, the goals they help on the right, a line for each help. A subgoal that helps two goals stands once, with two lines.
 - **A subgoal** is its state, its name, its day or since when, how many of its items stand in Now on the roadmap, and its project. **A goal** is its name, what it is for, its day, its slack and how many subgoals are reached.
 - **A line has the state's colour**: what waits for you is the thickest, what has not started is dashed.
-- **On a phone** it is a list. A shared subgoal stands under each goal it helps and says which other one.
+- **On a phone** a row has its bar under its name, and the map is a list. There a shared subgoal stands under each goal it helps and says which other one.
 - **What holds them up**: the requests and tasks that hold up a goal, the one that holds up the most goals first.
 - **pi suggests**: how the goals could be organised better, the first one to look at here: tasks without a goal, a new subgoal, a link, another day. **Organise with pi** asks for a look at all of it.
 - **What pi proposes** is one set of changes, each to keep or leave out, with what it does to the goals' slack. One Confirm, one Undo. The same set comes from the Assistant.
 - **What pi may do** is a person's to set, a kind of change at a time, as a roadmap's is. Giving a task a goal is on, since it starts nothing and has an Undo. pi never says that a goal is reached, and only a person ends one.
 - **New goal** asks for a name, what it is for in one sentence, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow.
-- **Three levels** at most: a goal, its subgoals and theirs. A subgoal with subgoals of its own opens them on its page. 8 subgoals under one goal at most.
+- **Three levels** at most: a goal, its subgoals and theirs. 8 subgoals under one goal at most. There is no limit on goals.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wgl-map`, `p-wgl-holds`, `p-wgl-tips`, `p-wgl-proposal`, `p-wgl-may`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
+**Panels.** `p-wgl-time`, `p-wgl-news`, `p-wgl-map`, `p-wgl-holds`, `p-wgl-tips`, `p-wgl-proposal`, `p-wgl-may`, `p-wgl-new`, `p-wgl-when`, `p-wgl-states`.
 
-**The server provides.** Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal.
+**The server provides.** Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal. What happened: each change of a goal's state, day or slack is kept with its time, who did it and the task behind it.
 
 **Why it works this way.** The same work often serves two goals. Drawn once with two lines, one late subgoal shows at a glance what it holds up. A task belongs to one goal, and the goal is what helps several, so nothing is counted twice.
+
+The map led until 27 Dec. With two goals it reads well, with fourteen it is a knot, and it never said what happened or when. The owner missed exactly that, so time leads and the map is a tab.
 
 It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
