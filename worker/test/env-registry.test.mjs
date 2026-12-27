@@ -20,7 +20,7 @@ test("the registry's keys are .env.example's, both ways, each once", () => {
 });
 
 test("the never list, pinned by name: no setting of the console writes these", () => {
-	assert.deepEqual(ENV_NEVER_KEYS, ["PI_CONSOLE_ALLOWED_HOSTS", "PI_CONSOLE_BIND_PUBLIC", "PI_CONSOLE_LAN", "PI_CONSOLE_LAN_PORT", "PI_CONSOLE_LISTEN", "PI_CONSOLE_READ_ONLY", "PI_CONSOLE_TOKENS_FILE", "PI_HOST_REQUESTS", "PI_VALKEY_LISTEN", "PI_VALKEY_PORT", "PI_VALKEY_SHARED", "PI_WORKER_NAME", "VALKEY_PASSWORD", "VALKEY_URL"]);
+	assert.deepEqual(ENV_NEVER_KEYS, ["PI_CONSOLE_ALLOWED_HOSTS", "PI_CONSOLE_BIND_PUBLIC", "PI_CONSOLE_LAN", "PI_CONSOLE_LAN_PORT", "PI_CONSOLE_LISTEN", "PI_CONSOLE_READ_ONLY", "PI_CONSOLE_TOKENS_FILE", "PI_HOST_REQUESTS", "PI_MODEL_RELAY_PORT", "PI_VALKEY_LISTEN", "PI_VALKEY_PORT", "PI_VALKEY_SHARED", "PI_WORKER_NAME", "VALKEY_PASSWORD", "VALKEY_URL"]);
 	// The design's minimum, by name, whatever else joins it.
 	for (const k of ["PI_CONSOLE_READ_ONLY", "VALKEY_URL", "VALKEY_PASSWORD", "PI_WORKER_NAME", "PI_HOST_REQUESTS"]) assert.equal(envKeyOf(k).class, "never", k);
 	for (const k of ["PI_SECRET_RESOLVER_ROOTS", "PI_SCRIPT_ROOTS", "PI_JOB_IMAGE", "PI_GLOBAL_PI_DIR", "PI_SECRET_PROFILES", "PI_ON_FAILURE", "PI_ARTIFACTS_RENDER_HTML", "PI_ARTIFACTS_SCRIPTS"]) assert.equal(envKeyOf(k).class, "local", k);
@@ -43,6 +43,13 @@ test("each entry holds to its shape: a class, its reason, a sentence, the restar
 	}
 	// The widening keys the design names, each with its own line.
 	for (const k of ["PI_EGRESS", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_ARTIFACTS_SCRIPTS", "PI_DAILY_CAP", "PI_CONCURRENCY", "PI_MAX_COST_USD", "PI_FORWARD_ENV", "MERGE_APP_ID", "PI_MERGE_GATE"]) assert.ok(envKeyOf(k).widens, `${k} widens`);
+});
+
+test("the model relay set to hold a job to less asks first, and to more does not (#1311)", () => {
+	const { widens } = envKeyOf("PI_MODEL_RELAY");
+	const asks = (before, after) => widens.when(before, after, "PI_MODEL_RELAY");
+	for (const [before, after] of [[null, "off"], ["auto", "off"], ["count", "off"], ["enforce", "off"], ["enforce", "count"], ["enforce", null], [null, "count"]]) assert.equal(asks(before, after), true, `${before} to ${after}`);
+	for (const [before, after] of [["off", null], ["off", "count"], [null, "auto"], ["auto", null], ["count", "enforce"], [null, "enforce"], ["enforce", "enforce"]]) assert.equal(asks(before, after), false, `${before} to ${after}`);
 });
 
 test("a change widens in its own direction: egress off, extensions and scripts on, a raised or lifted cap, a list that grows", () => {

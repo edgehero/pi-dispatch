@@ -49,6 +49,8 @@ const MIRRORED_DEPLOY = [
 	"pi-dispatch-valkey.container",
 	"pi-dispatch-valkey.network",
 	"receiver.service",
+	// The model relay's (issue #1311), rendered by `service install --relay` and with the worker's.
+	"relay.service",
 	"sandbox-gateway.service",
 	"worker-env-wrapper.cmd",
 	"worker-env-wrapper.sh",

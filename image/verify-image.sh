@@ -744,6 +744,15 @@ assert.deepEqual(thinkingExitField("xhigh", "high"), { thinkingLevel: "high" });
 				[ "$co_code" = 0 ] && echo "$co_out" | grep -q '^council capability holds$' \
 					|| fail "the image declares 'council' but a job of its baked runner does not hold the council it was given (exit $co_code): $co_out"
 				;;
+			modelRelay)
+				# Issue #1311. The claim is about a JOB: it holds a token under the provider's key variable, and a runner that does not
+				# send its model calls to the relay sends that token to the provider, which refuses it. So the baked run-job.mjs itself
+				# runs a whole job against a stand-in relay on the container's own loopback.
+				mr_relay_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/model-relay-smoke.mjs 2>&1) && mr_relay_code=0 || mr_relay_code=$?
+				[ "$mr_relay_code" = 0 ] && echo "$mr_relay_out" | grep -q '^model relay capability holds$' \
+					|| fail "the image declares 'modelRelay' but a job of its baked runner does not send its model calls to the relay (exit $mr_relay_code): $mr_relay_out"
+				;;
 			councilLooks)
 				# Issue #1241. The `council` proof above runs a whole job whose members are first asked what the request is, so this only
 				# checks that the label stands beside it, on a runner that reads `look`.

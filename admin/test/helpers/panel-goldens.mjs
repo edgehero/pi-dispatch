@@ -20,6 +20,7 @@ import { RUN_LIVE_DRAW } from "./run-live-goldens.mjs";
 import { LOGIN_WAITS_DRAW } from "./login-waits-goldens.mjs";
 import { ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, zeroTouchFixture } from "./zero-touch-goldens.mjs";
 import { CONFIGURATION_DRAW } from "./configuration-goldens.mjs";
+import { CREDENTIAL_PAGE_GOLDENS } from "./credentials-goldens.mjs";
 import { SETTINGS_DRAW } from "./settings-goldens.mjs";
 import { TRIGGER_LIST_DRAW } from "./trigger-list-goldens.mjs";
 import { EVENT_CHECK_DRAW } from "./event-check-goldens.mjs";
@@ -1975,6 +1976,7 @@ const DRAW = {
   ...ZERO_TOUCH_DRAW,
   ...CONFIGURATION_DRAW,
   ...SETTINGS_DRAW,
+  ...CREDENTIAL_PAGE_GOLDENS,
   ...TRIGGER_LIST_DRAW,
   ...EVENT_CHECK_DRAW,
   ...MAP_DRAW,

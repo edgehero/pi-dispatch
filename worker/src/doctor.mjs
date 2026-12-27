@@ -128,6 +128,7 @@ import { CONTAINER_ENV_NAMES } from "./reserved-env.mjs";
 import { PODMAN_SERVICE_TIMEOUT_MS, PODMAN_SERVICE_UNIT, makePodmanServiceReader, observeHost, observeRootfulConf, readRootfulService, rootfulConfFix, rootfulConfRetries, rootfulConfResidual, rootfulUnreadList } from "./runtime-observations.mjs";
 import { JOB_NAME_PREFIX, endpointShown, makeDockerEndpointResolver, quotedShown } from "./backend-local.mjs";
 import { grantOnAttach, grantsDirOf, removeGrantsOf } from "./endpoint-grants.mjs";
+import { RELAY_RULE_ENV_KEYS, relayRulePort } from "./model-relay-files.mjs";
 import { DEFAULT_EGRESS_PROXY, STOPPED_PROXY_STATES, EGRESS_CANARY_NET_PREFIX, EGRESS_CANARY_PROBE_PREFIX, EGRESS_ENDPOINT_PROBE_PREFIX, egressArmed, egressCanaryNetwork, egressCanaryProbe, egressEndpointProbe, egressEnv, egressProxyName, egressProxyUrl, networkEndpoints, removeNetworkOrSay } from "./egress.mjs";
 import { detachBlockedSentence, makeDetachGate, runtimeFromFacts } from "./netns-keeper.mjs";
 import { runLiveProbes } from "./live-probes.mjs";
@@ -148,7 +149,7 @@ import { JOBS_ONLY, durationText, milliText, notSharedWhy, percentText, shareTex
 import { HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey } from "./host-registry.mjs";
 import { CGROUP_PARENT, DOCTOR_HELPER_NAME_RE, DOCTOR_HELPER_PREFIX, HELPER_LABEL_KEY, RESERVE_STEP_TIMEOUT_MS, cgroupParentFor, guardHelperRun, helperName as cpuReserveHelperName, operatorQuotaCommand, readQuota, reservePlan, stepFailure, userQuotaCommand } from "./cpu-reserve.mjs";
 import { HOST_BUDGET_KEYS, budgetLessReservations, computeHostBudget, hostBudgetSettings, largestFit, neverFits, projectBudgetRow, publishedBudget, readUserServiceLimits, residentReservationsOf } from "./host-budget.mjs";
-import { makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
+import { MODEL_RELAY_CAPABILITY, makeImagePreflight, normalizeImageId } from "./image-preflight.mjs";
 import { isHealthSource, watchDurationMs, watchSecretsMissing } from "./watch-contract.mjs";
 import { parseHealthProbes } from "./health-profiles.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, JOB_USER_FIX, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
@@ -955,7 +956,7 @@ export const CLI_SERVICE_KEYS = Object.freeze({
 const CLI_KEY_NAMES = [...new Set(Object.values(CLI_SERVICE_KEYS).flat())];
 // A Set, since issue #707 made two of the worker's keys (PI_OPENSHELL_ENGINE, PI_OPENSHELL_GATEWAY) venue keys too: each
 // key once, in the order it is first named.
-export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
+export const SERVICE_ENV_KEYS = Object.freeze([...new Set([...STACK_KEYS, "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "VALKEY_URL", VALKEY_SHARED_KEY, VALKEY_PASSWORD_KEY, VALKEY_PORT_KEY, "PI_PROVIDER", "PI_MODEL", ...RELAY_RULE_ENV_KEYS, ...GITHUB_SERVICE_KEYS, "PI_JOBS_DIR", "PI_SANDBOX_DIR", "TMPDIR", "PI_WORKER_NAME", ...WORKER_SERVICE_KEYS, ...RECEIVER_SERVICE_KEYS, ...CLI_KEY_NAMES])]);
 
 /** Issue #471 (gate round 1): what a service manager gives every service itself, so a `.env` need not carry it. */
 const AMBIENT_SERVICE_KEYS = Object.freeze(["TMPDIR", "TEMP", "XDG_RUNTIME_DIR", "HOME"]);
@@ -1171,6 +1172,8 @@ export const EMPTY_READ_AS_UNSET = Object.freeze({
 	PI_BACKENDS: "blank",
 	PI_EGRESS: "empty",
 	PI_EGRESS_PROXY: "empty",
+	PI_MODEL_RELAY: "empty",
+	PI_MODEL_RELAY_PORT: "empty",
 	GITHUB_APP_PRIVATE_KEY: "blank",
 	// Issue #1248: the merge identity's keys, each trimmed by `loadMergeIdentity`, where empty is unset.
 	MERGE_APP_ID: "blank",
@@ -4005,6 +4008,7 @@ export async function collectChecks(shellVars, seams) {
 	// else ./triggers.json), and what the shared loader made of it above.
 	const reserveTriggers = { path: triggersPath(env, cwd), state: parseError !== null ? (triggersFileIsNewer ? "newer" : "refused") : triggersFilePath === null ? "absent" : "read", marked: quotaReserves };
 	checks.push(...(await quotaReserveChecks(env, { triggers: reserveTriggers, connections: () => subscriptionCredentials.status?.() ?? null, readQuota: (row) => (seams.readSubscriptionQuota ?? defaultReadSubscriptionQuota)(valkeyUsable ? valkeyTalkUrl : null, row, { now: seams.wallClock ?? Date.now }), now: seams.wallClock ?? Date.now })));
+	checks.push(...(await relayChecksOf(env, { cwd, provider, image: jobImage, localUsed, podmanUsed, dockerCode, spawn, extra: service.extra, rows: () => subscriptionCredentials.status?.() ?? null, ask: seams.askRelay })));
 	// Issue #1057: each ChatGPT connection this host owns whose calls are notional for want of a declared credit.
 	checks.push(...(await notionalChatgptChecks(env, { connections: () => subscriptionCredentials.status?.() ?? null })));
 
@@ -7669,6 +7673,30 @@ export function deploymentLimitsOf(env, settingsFile, fileExists) {
 }
 
 /** Subscription diagnostics use only local credential metadata, independently of forge validity or Valkey. */
+/** The model relay's lines (issue #1311). Its module asks pi which variables hold a key, so it is loaded only where pi loads. */
+async function relayChecksOf(env, { cwd, provider, image, localUsed, podmanUsed, dockerCode, spawn, extra, rows, ask }) {
+	let relay;
+	let armed;
+	try {
+		relay = await import("./model-relay-doctor.mjs");
+		armed = egressArmed(env);
+	} catch {
+		// The Node floor's line, or PI_EGRESS's, says it.
+		return [];
+	}
+	const bins = [...(localUsed && dockerCode === 0 ? [{ bin: "docker" }] : []), ...(podmanUsed ? [{ bin: "podman", prefix: "podman: " }] : [])];
+	const signedIn = await Promise.resolve(rows()).catch(() => null);
+	return relay.modelRelayChecks({
+		env, cwd, armed, bins, proxy: egressProxyName(env), provider, model: env.PI_MODEL ?? DEFAULT_MODEL, keys: extra(relay.relayKeyNames(env)).env, spawnFn: spawn,
+		subscriptions: Array.isArray(signedIn) ? signedIn.filter((row) => row?.active !== false).map((row) => row.provider) : [], ...(ask ? { ask } : {}),
+		imageKnows: async (bin) => {
+			const read = await makeImagePreflight({ image, spawnFn: spawn, bin })({ kind: "local" }).catch(() => ({}));
+			const declared = read.capabilities ?? read.declared;
+			return Array.isArray(declared) ? { image, knows: declared.includes(MODEL_RELAY_CAPABILITY) } : null;
+		},
+	});
+}
+
 export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), home = safeHomeDir(), now = Date.now, configure } = {}) {
 	if (!env.PI_AUTH_CONNECTIONS_FILE) return { check: async () => ({ ok: true, managed: false }) };
 	let auth;
@@ -9486,12 +9514,13 @@ async function egressChecks(env, seams, { dockerCode, imageCode, jobImage, endpo
 	// docs/egress.md's own method, promoted from prose to a check.
 	// Issue #503: the include as the running proxy sees it. Not for a shipped proxy already judged stale above: its mounts
 	// are that line's to name, and a two-mount proxy has no include to read.
-	if (endpoints.length > 0 && !(!custom && judged.drift.length > 0)) {
+	const relayPort = !custom && inFolder && !needs.rulesInclude ? null : relayPortOf(seams.cwd, env);
+	if ((endpoints.length > 0 || relayPort !== null) && !(!custom && judged.drift.length > 0)) {
 		const inside = await runCmdCapture(spawn, "docker", ["exec", proxy, "cat", ENDPOINTS_INCLUDE_IN_PROXY], { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS });
 		// The file the proxy ACTUALLY mounts there, by its bind source from the inspect above, for the shipped proxy and
 		// an operator's alike: never this folder's, which may not be the one mounted (gate round 2).
 		const mounted = readIncludeBindSource(parsed?.mounts);
-		checks.push(endpointsIncludeCheck({ answer: inside, endpoints, bin: "docker", proxy, prefix: "", mounted, recreate: custom ? `recreate ${proxy} so it mounts the file anew` : `\`docker rm -f -v ${proxy}\`, then \`pi-dispatch up\` starts it on the file anew (a restart cuts running jobs' tunnels)` }));
+		checks.push(endpointsIncludeCheck({ answer: inside, endpoints, relayPort, bin: "docker", proxy, prefix: "", mounted, recreate: custom ? `recreate ${proxy} so it mounts the file anew` : `\`docker rm -f -v ${proxy}\`, then \`pi-dispatch up\` starts it on the file anew (a restart cuts running jobs' tunnels)` }));
 	}
 	// Issue #918, part 3: the private endpoints' include in the running proxy's mounted folder, against what the
 	// declaration renders, and the grant helper answering inside it as squid's own user, when something is declared under
@@ -10227,6 +10256,15 @@ async function runPrivateEndpointProbes({ probe, bin, pid, network, proxy, image
 	return checks;
 }
 
+/** The port the include opens for the model relay (issue #1311), or null. A setting nobody can read has its own line. */
+function relayPortOf(cwd, env) {
+	try {
+		return relayRulePort(cwd, env);
+	} catch {
+		return null;
+	}
+}
+
 /**
  * The include as the RUNNING proxy sees it, against what the declaration renders (issue #503). Read inside the
  * container, never from this folder's file: a single-file bind mount holds the inode, so a file replaced by a rename
@@ -10234,7 +10272,7 @@ async function runPrivateEndpointProbes({ probe, bin, pid, network, proxy, image
  * Docker and Podman on Linux). `answer` is the `<bin> exec <proxy> cat` capture; `recreate` is the venue's way to start
  * the proxy on the file anew.
  */
-function endpointsIncludeCheck({ answer, endpoints, bin, proxy, prefix, recreate, mounted = null }) {
+function endpointsIncludeCheck({ answer, endpoints, relayPort = null, bin, proxy, prefix, recreate, mounted = null }) {
 	const read = `${bin} exec ${proxy} cat ${ENDPOINTS_INCLUDE_IN_PROXY}`;
 	if (answer?.code !== 0) {
 		return {
@@ -10244,7 +10282,7 @@ function endpointsIncludeCheck({ answer, endpoints, bin, proxy, prefix, recreate
 			fix: `the proxy must mount this deployment's model-endpoints.conf at ${ENDPOINTS_INCLUDE_IN_PROXY}, as the shipped proxy does; run the command yourself to see why it fails`,
 		};
 	}
-	const ids = endpointsById(endpoints).map((e) => e.id).join(", ");
+	const ids = [...endpointsById(endpoints).map((e) => e.id), ...(relayPort === null ? [] : ["the model relay"])].join(", ");
 	// The file the proxy mounts, by its bind source, against what the container holds, FIRST (issue #503, gate rounds 1
 	// and 2): a file replaced by a rename on the host leaves the container on the old inode, so the two differ, and no
 	// render or reload reaches the proxy until it is started on the file anew. Without this, a hand-replaced file whose
@@ -10256,7 +10294,7 @@ function endpointsIncludeCheck({ answer, endpoints, bin, proxy, prefix, recreate
 			fix: `recreate the proxy so it mounts the file anew: ${recreate}. From then on, change the file only with \`pi-dispatch egress render\`, which writes in place`,
 		};
 	}
-	if (String(answer.output) === renderEndpointsInclude(endpoints)) {
+	if (String(answer.output) === renderEndpointsInclude(endpoints, { relayPort })) {
 		return { ok: true, label: `${prefix}Model endpoints: the include inside the running proxy matches model-endpoints.json (${ids})` };
 	}
 	return {
@@ -12945,7 +12983,8 @@ export async function podmanChecks(env, seams, { jobImage, jobImageNote = "" }) 
 		// None declared, or rules that predate the include (the line above says it all), is nothing more.
 		const { declaredEndpoints = ({ env: e, cwd, platform: p }) => declaredEndpointsIn({ env: e, cwd, fs: { readFileSync, existsSync }, platform: p }), hostAddresses = () => lanIPv4Addresses(networkInterfaces()) } = seams;
 		const declaredList = declaredEndpoints({ env, cwd: seams.cwd, platform: seams.platform ?? process.platform });
-		if (declaredList.length > 0 && endpointRulesInclude) {
+		const relayPort = relayPortOf(seams.cwd, env);
+		if ((declaredList.length > 0 || relayPort !== null) && endpointRulesInclude) {
 			endpoints = declaredList;
 			mcpOnly = mcpOnlyEndpoints({ endpoints, ...overlayEndpointUsers(env, seams) });
 			// The helper as Podman 5 names it in `podman info` (`rootlessNetworkCmd`), else as this account's running rootless
@@ -12954,14 +12993,14 @@ export async function podmanChecks(env, seams, { jobImage, jobImageNote = "" }) 
 			const helper = info?.rootless === true ? (info.rootlessNetworkCmd ?? runningNetnsHelper({ fs: observationFs, euid: ids.euid, runRoot: info.runRoot })) : null;
 			const runtime = info ? { backend: "podman", version: info.version ?? "", ...(typeof info.rootless === "boolean" ? { rootless: info.rootless } : {}), ...(helper ? { helper } : {}) } : null;
 			const addresses = hostAddresses();
-			checks.push(...endpointRouteChecks({ runtime: runtime && addresses ? { ...runtime, hostAddresses: addresses } : runtime, endpoints, prefix: "podman: ", proof: seams.live === true ? "The endpoint probes in this --live run are the proof." : "`pi-dispatch doctor --live` probes it, which is the proof." }));
+			if (endpoints.length > 0) checks.push(...endpointRouteChecks({ runtime: runtime && addresses ? { ...runtime, hostAddresses: addresses } : runtime, endpoints, prefix: "podman: ", proof: seams.live === true ? "The endpoint probes in this --live run are the proof." : "`pi-dispatch doctor --live` probes it, which is the proof." }));
 			if (proxyRunning) {
 				const inside = await runCmdCapture(spawn, "podman", ["exec", proxy, "cat", ENDPOINTS_INCLUDE_IN_PROXY], { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS });
 				// The file the proxy actually mounts there, from its own inspect (the Quadlet unit mounts the deployment folder's,
 				// which need not be the folder doctor runs in). Podman gives the source as a plain host path (4.9.3, 5.8.1).
 				const mounts = await runCmdCapture(spawn, "podman", ["inspect", "--format", "{{json .Mounts}}", proxy], { stdoutOnly: true, timeoutMs: CANARY_STEP_TIMEOUT_MS });
 				const mounted = mounts.code === 0 ? readIncludeBindSource(mountsFromJson(mounts.output)) : null;
-				checks.push(endpointsIncludeCheck({ answer: inside, endpoints, bin: "podman", proxy, prefix: "podman: ", mounted, recreate: proxy === DEFAULT_EGRESS_PROXY ? "`systemctl --user restart pi-dispatch-egress-proxy.service` starts a new container on the file (a restart cuts running jobs' tunnels)" : `recreate ${proxy} so it mounts the file anew` }));
+				checks.push(endpointsIncludeCheck({ answer: inside, endpoints, relayPort, bin: "podman", proxy, prefix: "podman: ", mounted, recreate: proxy === DEFAULT_EGRESS_PROXY ? "`systemctl --user restart pi-dispatch-egress-proxy.service` starts a new container on the file (a restart cuts running jobs' tunnels)" : `recreate ${proxy} so it mounts the file anew` }));
 			}
 		}
 		const keeper = await netnsKeeperCheck(spawn, info?.version, { proxy, now: typeof seams.wallClock === "function" ? seams.wallClock : Date.now });

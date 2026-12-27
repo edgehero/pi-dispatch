@@ -1,6 +1,6 @@
 # Egress: what a job container may reach
 
-A job container holds a provider key and a minted forge token and runs code from a repository anyone can
+A job container holds a forge token, and a provider key where no [model relay](model-relay.md) holds it back, and runs code from a repository anyone can
 open an issue against. For a year it also had the whole internet in front of it, and `SECURITY.md` said so
 plainly.
 
@@ -196,6 +196,7 @@ and `/api/state` get counts.
 |---|---|---|
 | `unlisted` | no list allows it | yes |
 | `blocked-everyone`, `blocked-project` | that list blocks it | no: remove the block |
+| `model-relay` | the job's model calls go through this machine's model relay, so the provider's own address is closed to it | no: put the host on the project's or the automation's list, for a tool with a key of its own |
 | `port` | the host is allowed, the port is not | no: no list opens a port |
 | `proxy` | the proxy refused it for another reason, a name that is this machine say | no |
 
@@ -209,6 +210,11 @@ still allow the host for its project or for everyone.
 lives in the proxy's memory (8 MiB), so a proxy that is recreated loses what was not read yet. A read that was cut short is read
 again. Two workers on one host that share a proxy take each other's lines, or both count them, and each counts the other's as
 nobody's; a worker that restarts may count its last seconds a second time, as nobody's.
+
+### The way to the model relay
+
+On a machine with [the model relay](model-relay.md), the proxy lets jobs reach its port on this machine and no other. In `enforce` it also
+closes the provider's own address to a job whose key goes through the relay (`model-relay` above).
 
 ## Local model servers
 

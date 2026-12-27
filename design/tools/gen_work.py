@@ -2210,6 +2210,7 @@ MAP_PAGES = [
     ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsEdit"),
     ("Notifications", "/settings/notifications", [], "System &gt; Settings &gt; Notifications", "WorkSettings"),
     ("Integrations", "/settings/integrations", [], "System &gt; Settings &gt; Integrations", "WorkSettings, WorkIntegrations"),
+    ("What jobs hold", "/settings/credentials", [], "System &gt; Settings &gt; What jobs hold", "WorkCredentials"),
     ("Access", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkSecurity, WorkSignIn"),
     ("Audit log", "/settings/audit", ["/audit"], "System &gt; Settings &gt; Audit log", "WorkSecurity"),
     ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkSecurity"),

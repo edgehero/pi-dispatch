@@ -48,7 +48,7 @@ test("the review prepares its own folder, skips the folder project, runs read on
 	assert.match(processor, /const chain = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \|\| folderTaskOfJob\(job\) !== null \? \{ enqueued: 0, refused: 0 \} : await collectChain/, "a review's outbox queues no child");
 	assert.match(processor, /const plan = job\.answerDraft \|\| job\.council \|\| job\.purpose === "merge-review" \|\| job\.taskDraft \? null : await collectPlan/, "and nothing else in its outbox is applied");
 	const container = source("run-container.mjs");
-	for (const field of ["allowGlobalExtensions", "forwardEnv", "workspaceReadOnly"]) {
+	for (const field of ["allowGlobalExtensions", "workspaceReadOnly"]) {
 		const line = container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.dispatcherDecision"));
 		assert.ok(line?.includes('job.purpose === "merge-review"'), `${field} treats a review as the other internal jobs`);
 	}

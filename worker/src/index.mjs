@@ -50,6 +50,7 @@ import { concurrencyFor, dollarCapsFor, makeInFlight, modelDollarRows, projectDo
 import { memberScopeOf, projectOf } from "./projects.mjs";
 import { heldByEverything, pauseHolds } from "./pause-windows.mjs";
 import { resolveJobSize } from "./job-size.mjs";
+import { MODEL_RELAY_RECHECK_MS } from "./model-relay-contract.mjs";
 import { BUDGET_RECHECK_MS, HOST_BUDGET_TICK_MS, NEVER_FITS_RECHECK_MS, makeHostBudget, misfitOf } from "./host-budget.mjs";
 import { governedDollars } from "./allocation.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, WAIT_INTERVAL_FLOOR_MS, afterHolds, afterMs, unreadableConditions, waitArmed, waitBackoffMs, waitLabel, waitProfileNames } from "./wait-for.mjs";
@@ -3523,6 +3524,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			if (error?.mcpSignInHold === true) {
 				deps?.log?.("mcp_sign_in_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS });
 				await deferTo(job, token, now() + NEVER_FITS_RECHECK_MS, "mcp-sign-in-host", { project });
+			}
+			// Issue #1311: this host's model relay does not answer (`ModelRelayHold`), which its service manager mends in seconds or a person does.
+			if (error?.modelRelayHold === true) {
+				deps?.log?.("model_relay_hold", { jobId: job.id, delayMs: MODEL_RELAY_RECHECK_MS });
+				await deferTo(job, token, now() + MODEL_RELAY_RECHECK_MS, "model-relay", { project });
 			}
 			if (error?.bundleProfileHold === true) {
 				deps?.log?.("secret_bundle_profile_hold", { jobId: job.id, delayMs: NEVER_FITS_RECHECK_MS, reason: typeof error.reason === "string" ? error.reason : null });

@@ -119,6 +119,16 @@ export function machineProblems(view, h) {
   if (!last && sharedOnly(h)) {
     out.push({ kind: "name", mild: true, word: FLEET_WORDS.shared, say: "It has no name of its own, so it goes by its computer's: no job is sent to it by name or by label.", act: () => (view.data?.setupGranted === true && s.doctorSelf === h.name ? act(view, "host-name", "Set its name", [["host", h.name]], { icon: "edit" }) : null) });
   }
+  // Issue #1311: a relay its jobs wait for, one that was never set up, and a login of a person's own that every GitHub job is handed.
+  const relay = last ? null : h.modelRelay ?? null;
+  if (relay !== null && ["down", "other"].includes(relay.state) && relay.due) {
+    out.push({ kind: "relay", word: "Its model relay does not answer", say: "A job whose model key goes to the relay waits until it does. It never gets the key instead.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Its settings", href: `${hrefOf("host-settings", { name: h.name })}#p-whs-image` }) : null) });
+  } else if (relay?.state === "not-set-up" && Object.values(relay.providers).includes("relay")) {
+    out.push({ kind: "relay-setup", mild: true, word: "Its jobs hold the model key", say: "The model relay is not set up here. With it, a job gets a token of its own that ends with the job.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Set it up", href: `${hrefOf("host-settings", { name: h.name })}#p-whs-image` }) : null) });
+  }
+  if (!last && h.githubLogin === "gh" && list(s.triggers?.triggers).some((t) => t?.forge === "github" || t?.github === true)) {
+    out.push({ kind: "gh-login", mild: true, word: "Its GitHub jobs hold a person's own login", say: "They get the token of the gh login on this machine, for everything that person can reach, and it goes on after the job. A GitHub App's token is for one repository and ends with the job.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Use a GitHub App", href: hrefOf("connections") }) : null) });
+  }
   const unread = doctor !== null && doctor.unreadable;
   const stale = doctor !== null && !unread && doctorStale(doctor);
   if (s.doctor && !s.doctor.unreachable && !last && (doctor === null || unread || (stale && beating(h)))) {

@@ -196,6 +196,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "project-task-kinds": rule("person", "What a project's tasks were for is counted by a person's own rules, in its Settings."),
   "merge-floor-add": rule("person", "What no grant merges and no job changes by itself is a person's to say, on an automation's Merging tab."),
   "project-merge-shadow": rule("person", "Whether an agent may put a project's merging back in shadow is a person's to say, in its Settings."),
+  "project-model-relay": rule("person", "Whether a project's jobs hold the model key themselves is a person's to say, in its Settings."),
   "project-custom-views": rule("person", "Whether a page somebody drew is given a project's numbers is a person's to say, in its Settings."),
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
   // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.

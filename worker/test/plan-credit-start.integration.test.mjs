@@ -17,6 +17,7 @@ import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host
 import { boom, delivery, entry } from "./helpers/login-host.mjs";
 import { CHATGPT, HOUR, MODEL, NOW, refOf } from "./helpers/login-world.mjs";
 import { deploymentSecretValues, makeRedactor } from "../src/redact-secrets.mjs";
+import { makeModelRelayGate, relayPlan } from "../src/model-relay-job.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { buildRecord, makeLogSink } from "../src/run-history.mjs";
 import { isFinalOutcome } from "../src/inbox-settle.mjs";
@@ -59,6 +60,26 @@ for (const provider of ["openai", "anthropic"]) it(`a full ${provider} plan: the
 	const record = buildRecord(out.records.at(-1));
 	assert.deepEqual([record.planCredit, record.dollars], [{ login: w.id, ...CYCLE, reservedMicros: 3 * M, settledMicros: 1.25 * M, basis: "metered" }, null]);
 	assert.equal(JSON.stringify([out.records, out.logs, w.logs, out.said, [...w.redis.store]]).includes(w.key), false, "the key is in no record, log, comment or Valkey value");
+});
+
+it("the model relay is asked for the credit's key too, before that key is read, and the job then holds a token in its place (#1311)", async () => {
+	for (const provider of ["openai", "anthropic"]) {
+		const cwd = tempDir("pi-credit-relay-");
+		const gate = makeModelRelayGate({ cwd, setting: "count", port: 7791, egress: true, proxy: "p", hostEnv: {}, binOf: () => "docker", ask: async () => ({ up: true }) });
+		const answers = [];
+		const w = await credited({ provider });
+		const deps = {
+			modelRelay: async (...asked) => { answers.push(await gate(...asked)); return answers.at(-1); },
+			imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelRoles", "modelFailover", "subscriptionAuth", "costCap", "modelRelay"] }),
+		};
+		if (provider === "anthropic") await w.start();
+		const out = await w.start({ deps, container: ranFor(1) });
+		assert.equal(out.end?.outcome, "completed", JSON.stringify([out.end, out.logs]));
+		assert.deepEqual([answers, out.handed[0].modelRelay], [[{ relay: true, mode: "count" }], { mode: "count" }]);
+		// What the container's start makes of it: the key goes to the grant, and to nothing else.
+		const env = { ...out.handed[0].secrets };
+		assert.deepEqual(relayPlan({ env, job: { ...out.job.data, provider, model: MODEL[provider] } }).providers[provider].key, w.key);
+	}
 });
 
 /** The wait of a job the credit does not pay for: no attempt, no container, nothing set aside, no slot of the day kept. */

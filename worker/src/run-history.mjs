@@ -1,5 +1,8 @@
 import { HOST_FAULT_CAUSES } from "./host-lost.mjs";
 import { followUpOfJob } from "./follow-up.mjs";
+import { FORGE_TOKEN_ENDS } from "./forge-token-end.mjs";
+import { recordedRelay } from "./model-relay-record.mjs";
+import { recordedCredentials } from "./job-credentials-record.mjs";
 import { secretFileNameAllowed, secretFileNamesDistinct } from "./secret-file-names.mjs";
 import { validLocalEvent } from "./local-event-identity.mjs";
 import { CANARY_LOADS, recordedPackageCanary } from "./package-canary-record.mjs";
@@ -317,11 +320,14 @@ export const STEER_RUNNER_REASONS = Object.freeze(["steer-inbox-missing", "steer
  */
 export const ACTIVITY_RUNNER_REASONS = Object.freeze(["idle", "stalled"]);
 /**
+ * `model-relay-refused` (issue #1311) is the stop of a run whose call the host's model relay would not pass on (outcome.mjs
+ * relayRefusal), named here because neither the provider's key nor a budget is its cause.
+ *
  * `provider-stop-refusal` (issue #950) is the runner's exit-2 stop of a run whose provider ended the reply with an explicit
  * refusal (image/runner/src/outcome.mjs providerStopRefused). It is named in the set itself, beside `provider-auth-refused`,
  * because the operator's fix is the request or the model, not a budget, and a retry would likely meet the same refusal.
  */
-export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
+export const RUNNER_POLICY_REASONS = new Set(["secret-files-unusable", "provider-auth-refused", "provider-stop-refusal", "model-relay-refused", "model-pool-check-refused", "cost-cap", "model-not-allowed", "subscription-allowance", "model-roles-invalid", "model-roles-shadowed", "cost-cap-unenforceable", "model-policy-unenforceable", ...MCP_RUNNER_REASONS, ...EXCLUDE_RUNNER_REASONS, ...ANSWER_DRAFT_RUNNER_REASONS, ...COUNCIL_RUNNER_REASONS, ...TASK_DRAFT_RUNNER_REASONS, ...AWAIT_INPUT_RUNNER_REASONS, ...PROGRESS_RUNNER_REASONS, ...NOTES_RUNNER_REASONS, ...STEER_RUNNER_REASONS, ...ACTIVITY_RUNNER_REASONS, "question-group-refused", "question-group-unanswered", "approval-config-invalid", "approval-without-session", "approval-shadowed", "approval-decision-invalid"]);
 
 /**
  * The runner's reasons that ride a COMPLETED exit (`code: 0`) and that the worker acts on, closed (issue #625). One so
@@ -1604,6 +1610,8 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
 	if (bundle !== null && !Object.hasOwn(OPENSHELL_VENUE_MODES, backend)) delete bundle.placeholderNames;
+	// Issue #1311: what the container was handed besides. A name the bundle brought is said by `bundle`, and one its automation shadowed by both.
+	const credentials = recordedCredentials(source.credentials, { bundled: bundle === null ? [] : bundle.variables.filter((name) => !bundle.shadowed.includes(name)), layered: Object.hasOwn(OPENSHELL_VENUE_MODES, backend) });
 	const bundleSkipped = bundle === null && BUNDLE_SKIPPED_REASONS.includes(source.bundleSkipped) ? source.bundleSkipped : null;
 	const loaded = recordedLoaded(source.loaded);
 	const knowledge = recordedKnowledge(source.knowledge);
@@ -2007,6 +2015,19 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		// waits for, one closed word (`HOST_FAULT_CAUSES`). CONDITIONAL, after `lacks`: gone from the record once the job ends
 		// without another run, and replaced with the record by that run. Additive, so `v` stays.
 		...(HOST_FAULT_CAUSES.includes(source.hostWait?.cause) ? { hostWait: source.hostWait.cause } : {}),
+		// How the forge tokens this attempt was handed ended (issue #1311, INT-RUN-HISTORY-FILE-CONTRACT): one closed word
+		// (`FORGE_TOKEN_ENDS`). CONDITIONAL, after `hostWait`: present only for an attempt that was handed one, so a refusal before the
+		// mint, a job without a forge token and every older record are byte-identical. Additive, so `v` stays.
+		...(FORGE_TOKEN_ENDS.includes(source.forgeTokenEnd) ? { forgeTokenEnd: source.forgeTokenEnd } : {}),
+		// What the model relay counted for this attempt, beside the meter's own count of the same calls (issue #1311,
+		// INT-RUN-HISTORY-FILE-CONTRACT), REBUILT (`recordedRelay`): closed words and whole numbers. CONDITIONAL, after
+		// `forgeTokenEnd`: present only for an attempt whose keys went through the relay, so every other record is
+		// byte-identical. Additive, so `v` stays.
+		...(recordedRelay(source.modelRelay, source.usage) !== null ? { relay: recordedRelay(source.modelRelay, source.usage) } : {}),
+		// What the attempt's container was handed (issue #1311, INT-RUN-HISTORY-FILE-CONTRACT), REBUILT (`recordedCredentials`): per provider
+		// a closed word, whose forge token, and the NAMES of its automation's secrets and of the forwarded variables. CONDITIONAL, after
+		// `relay`: present only for an attempt whose container started, so every refusal is byte-identical. Additive, so `v` stays.
+		...(credentials !== null ? { credentials } : {}),
 		// What the run took of the credit that comes with its login's plan (issue #1606, INT-RUN-HISTORY-FILE-CONTRACT), REBUILT
 		// (`recordedPlanCredit`): a login's id, two instants, two amounts and a closed word. CONDITIONAL, after `hostWait`: present only
 		// for a run a credit paid for, so every other record is byte-identical. Additive, so `v` stays.

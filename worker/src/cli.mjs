@@ -110,9 +110,11 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            access blocked, under one experiment cap [--count 1..10] [--json]
 
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)
+  pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead
+                           (docs/model-relay.md); run it as a service beside the worker
   pi-dispatch-receiver     webhook receiver for forge triggers, its own bin (see docs/github.md)
-  pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console] [--user|--system] [--force]
-                           run the worker (or --receiver, or --console) as an OS service — the deploy/ templates
+  pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console|--relay] [--user|--system] [--force]
+                           run the worker (or --receiver, --console, --relay) as an OS service — the deploy/ templates
                            rendered with this host's real paths, installed user-level;
                            \`service restart --drain\` lets this host's running jobs finish first
   pi-dispatch backup <folder> [--drain] [--yes] [--with-sessions] [--deadline-ms <n>] [--report] | --check [--json]
@@ -348,9 +350,17 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		return 0; // the worker keeps the process alive until SIGTERM
 	}
 
+	if (cmd === "relay") {
+		// Issue #1311. Its settings alone: it needs no other line of `.env`, and holds none.
+		const { MODEL_RELAY_ENV_KEYS, runModelRelay } = await import("./model-relay-cli.mjs");
+		const deployment = cliDeploymentEnv(env, MODEL_RELAY_ENV_KEYS, { cwd });
+		if (deployment.problem) { writeErr(`${deployment.problem}\n`); return 2; }
+		return runModelRelay(argv.slice(1), { env: deployment.env, cwd, out: write, err: writeErr });
+	}
+
 	if (cmd === "service") {
-		const { runService } = await import("./service.mjs");
-		return runService(argv.slice(1), { env });
+		const { runServiceCommand } = await import("./service.mjs");
+		return runServiceCommand(argv.slice(1), { env });
 	}
 
 	if (cmd === "machine") {

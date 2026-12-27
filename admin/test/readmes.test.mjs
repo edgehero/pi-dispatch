@@ -208,7 +208,7 @@ test("Open the web page says what the console's commands do", () => {
   assert.ok(words.includes("Signing out in a browser also forgets it"));
   assert.match(read("admin/src/console/server.mjs"), /const done = deps\.devices\.end\(hash, "signed-out"\);/);
   assert.ok(section.includes("service start --console") && section.includes("service status --console"));
-  assert.match(read("worker/src/cli.mjs"), /service <render\|install\|uninstall\|status\|start\|stop\|restart> \[--receiver\|--console\]/);
+  assert.match(read("worker/src/cli.mjs"), /service <render\|install\|uninstall\|status\|start\|stop\|restart> \[--receiver\|--console\|--relay\]/);
   assert.match(read("docs/console.md"), /One-time links do not work on a Windows host/);
 });
 

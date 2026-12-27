@@ -49,7 +49,7 @@ request as too long (`container-infra-exit` with `context-overflow`) is not one 
 | `provider` | an AI provider, or the plan or key that pays for it | `container-infra-exit`, `provider-auth-refused`, `provider-unconfigured`, `credential-expired`, `subscription-usage-unread`, `auth-reauth-required`, `auth-refresh-uncertain`, `auth-store-unavailable`, `auth-usage-unavailable`, `auth-snapshot-too-short`, `auth-adapter-unavailable` |
 | `secrets` | the source of a secret, on a machine, or what one automation asks of it | `secret-unresolved`, `secret-resolver-unreachable` |
 | `forge` | a forge | none of its own, only where the worker knows it |
-| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
+| `setup` | the setup of a machine, for what one automation asks for; a broken settings file and a container runtime that may not be used, for every job there | `config-refused`, `model-relay-refused`, `settings-overlay-invalid`, `backend-unblessed`, `backend-floor-unobserved`, `job-user-unmappable`, `podman-conf-widens-job`, `egress-lists-unenforced`, `egress-helper-outdated`, `private-endpoint-unknown`, `private-endpoint-proxy-outdated`, `openshell-gateway-not-local`, `openshell-global-policy`, `openshell-landlock-missing`, `openshell-gateway-untested`, `openshell-bind-mounts-disabled`, `openshell-ptrace-scope-unprotected`, `openshell-ptrace-scope-too-strict`, `secret-profile-unknown`, `secret-profile-ambiguous`, `secret-bundle-profile-unknown`, `secret-bundle-profile-ambiguous`, `sessions-dir-unset`, `recover-store-unset`, `skills-dir-missing`, `skills-dir-unreadable`, `mcp-config-invalid`, `mcp-server-unknown`, `mcp-sign-in-needed`, `mcp-sign-in-ended`, `mcp-sign-in-changed`, `mcp-sign-in-unconfirmed`, `mcp-unavailable`, `mcp-command-missing`, `job-image-forge-unsupported`, `job-image-replicas-unsupported`, `job-image-commands-unsupported`, `job-image-exclude-tools-unsupported`, `job-image-load-exclusions-unsupported`, `job-image-model-policy-unsupported`, `job-image-model-failover-unsupported`, `job-image-model-roles-unsupported`, `job-image-merge-policy-unsupported`, `job-image-subscription-auth-unsupported`, `job-image-subscription-roles-unsupported`, `job-image-subscription-allowance-unsupported`, `job-image-cost-cap-unsupported`, `job-image-any-uid-unsupported`, `job-image-mcp-unsupported`, `job-image-mcp-sign-in-unsupported`, `job-image-forge-mcp-unsupported`, `job-image-notes-unsupported`, `job-image-view-propose-unsupported`, `job-image-await-input-unsupported`, `job-image-questions-unsupported`, `job-image-approval-gates-unsupported`, `job-image-approval-auth-unsupported`, `job-image-model-relay-unsupported`, `job-image-progress-unsupported`, `job-image-recover-unsupported`, `job-image-secret-files-unsupported`, `job-image-steer-unsupported`, `job-image-main-check-unsupported`, `job-image-run-thinking-level-unsupported`, `job-image-sandbox-layout-unsupported`, `job-image-observable-runner-unsupported` |
 | `unknown` | something the worker has no word for | `worker-error` |
 
 Where the worker knows more, the cause is a more exact one: a `worker-error` of a forge that did not answer is `forge`.
@@ -173,6 +173,16 @@ The same stop from another provider, a gateway included, is not read as this one
 
 What to do: review the provider decision and any work already performed before deciding whether to proceed. See
 [notifications.md](notifications.md).
+
+### model-relay-refused
+
+The [model relay](model-relay.md) on the worker's machine would not pass on one of the run's AI calls: it no longer knew the job's token, or
+the call was for a model or an address it does not serve. No provider was asked, so the provider's key is not the cause. The run's page and
+its record (`relay.refused`) say which refusals there were, and the job log's exit line has the relay's own sentence. A call refused because
+of the run's cost limit is a [cost-cap](#cost-cap) stop.
+
+What to do: run `pi-dispatch doctor` on the worker. If a job needs a call that the relay does not serve, opt its project out in its Settings
+or set the machine's relay to off, and run the job again.
 
 ### cost-cap
 
@@ -1107,6 +1117,13 @@ The image does not declare MCP support, so its runner would not connect the serv
 The image's runner cannot use the short-lived token of an MCP server the host is signed in to, so the job was refused
 before anything was spent. See [mcp.md](mcp.md#sign-in-to-a-server).
 
+### job-image-model-relay-unsupported
+
+This host's model relay keeps the provider key, and the image's runner does not know the relay, so its model calls would
+all fail. The job was refused before anything was spent. See [the model relay](model-relay.md).
+
+What to do: rebuild the job image from this release.
+
 ### job-image-forge-mcp-unsupported
 
 The image does not carry the forge's own MCP server, which `run.mcp` names as `forge`. See [mcp.md](mcp.md).
@@ -1601,6 +1618,14 @@ See [subscription-auth.md](subscription-auth.md).
 The local folder contains this host's private sign-ins to MCP servers. Mounting it would hand them to the job.
 
 What to do: keep the folder that holds them outside every local job's folder. See [backup.md](backup.md).
+
+### local-folder-holds-model-keys
+
+The local folder contains the deployment folder's `model-relay`, where [the model relay](model-relay.md) finds the model keys of the
+jobs that run. Mounting it would hand them to the job.
+
+What to do: keep the deployment folder outside every local job's folder, or take the relay away on this machine
+(`pi-dispatch service uninstall --relay`, or `PI_MODEL_RELAY=off`): its jobs then hold their key themselves.
 
 ### local-folder-holds-scripts
 

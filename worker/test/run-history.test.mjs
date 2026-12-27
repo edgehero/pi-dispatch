@@ -1,3 +1,5 @@
+import { countedCredentials } from "../src/job-credentials-record.mjs";
+import { relayOfRecord } from "../src/model-relay-record.mjs";
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";
 import { constants as fsConstants, lstatSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -2967,6 +2969,43 @@ test("issue #998: mainCredential is rebuilt from closed words, carries a variabl
 	for (const result of [{ outcome: "completed" }, { outcome: "completed", mainCredential: { source: "vault" } }]) assert.equal("mainCredential" in buildRecord({ job, result, ...at }), false);
 });
 
+// --- Issue #1311: how the attempt's forge tokens ended ---
+
+test("issue #1311: forgeTokenEnd is one closed word before v, on a result or a throw, and absent for anything else", () => {
+	const job = { id: "gh-1", data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } } };
+	const at = { startedAt: "2026-07-16T10:00:00.000Z", endedAt: "2026-07-16T10:01:00.000Z" };
+	for (const word of ["revoked", "rejected", "revoke-failed", "not-revocable"]) {
+		const record = buildRecord({ job, result: { outcome: "completed", forgeTokenEnd: word }, ...at });
+		assert.equal(record.forgeTokenEnd, word);
+		assert.deepEqual(Object.keys(record).slice(-2), ["forgeTokenEnd", "v"]);
+		assert.equal(buildRecord({ job, error: Object.assign(new Error("boom"), { forgeTokenEnd: word }), ...at }).forgeTokenEnd, word);
+	}
+	for (const word of [undefined, null, "ghs_a_token", "REVOKED", ["revoked"]]) assert.equal(Object.hasOwn(buildRecord({ job, result: { outcome: "completed", forgeTokenEnd: word }, ...at }), "forgeTokenEnd"), false, String(word));
+});
+
+// --- Issue #1311: the model relay's counts beside the meter's ---
+
+test("issue #1311: relay holds the relay's counts and the meter's of the same calls, rebuilt, and says what the meter did not see", () => {
+	const job = { id: "gh-1", data: { kind: "github", repo: "acme/web", target: { type: "issue", number: 1 } } };
+	const at = { startedAt: "2026-07-16T10:00:00.000Z", endedAt: "2026-07-16T10:01:00.000Z" };
+	const counts = { version: 1, id: "a".repeat(32), calls: 9, failed: 2, open: 0, unread: 1, unpriced: 0, cut: 0, outside: 0, outsideMicros: 0, input: 5, output: 6, cacheRead: 0, cacheWrite: 0, costMicros: 41_250, chargedMicros: 7, largest: 8, refused: { "route-not-served": 2, nonsense: 4, "over-cap": 0 } };
+	const row = (provider, calls, cost) => ({ provider, model: "m", calls, cost });
+	const relayOf = (modelRelay, models) => buildRecord({ job, result: { outcome: "completed", modelRelay, ...(models === undefined ? {} : { usage: { v: 1, models } }) }, ...at }).relay;
+	const whole = { mode: "count", providers: ["anthropic", "openai"], stays: { google: "not-served" }, counts };
+	const record = buildRecord({ job, result: { outcome: "completed", modelRelay: whole, usage: { v: 1, models: [row("anthropic", 4, 0.03), row("openai", 1, 0.01), row("google", 7, 1)] } }, ...at });
+	assert.deepEqual(record.relay, { mode: "count", providers: ["anthropic", "openai"], stays: { google: "not-served" }, calls: 9, failed: 2, unread: 1, unpriced: 0, costMicros: 41_250, meterCalls: 5, meterMicros: 40_000, unmetered: 2, refused: { "route-not-served": 2 } });
+	assert.deepEqual(Object.keys(record).slice(-2), ["relay", "v"]);
+	const outside = relayOf({ ...whole, counts: { ...counts, cut: 1, outside: 2, outsideMicros: 900 } });
+	assert.deepEqual([outside.cut, outside.outside, outside.outsideMicros], [1, 2, 900]);
+	const seen = (models) => { const { meterCalls, meterMicros, unmetered } = relayOf(whole, models); return [meterCalls, meterMicros, unmetered]; };
+	assert.deepEqual(seen([row("anthropic", 20, 1)]), [20, 1_000_000, 0], "more at the meter is no call the relay missed: a refused call is one to the meter");
+	assert.deepEqual(seen([row("anthropic", 4, 0.03), row("other", 3, 0.5)]), [7, undefined, 0], "a folded row may hold the relay's calls, and its cost is then not told apart");
+	assert.deepEqual(seen(undefined), [undefined, undefined, undefined], "a run that did not say what it used is not a run without calls");
+	assert.deepEqual(relayOf({ ...whole, counts: null }), { mode: "count", providers: ["anthropic", "openai"], stays: { google: "not-served" }, lost: true });
+	assert.deepEqual(relayOf({ mode: "count", providers: ["anthropic"], stays: { "../x": "not-served", google: "because" }, counts: { ...counts, calls: -1 } }), { mode: "count", providers: ["anthropic"], lost: true });
+	for (const nothing of [undefined, null, "count", { mode: "off", providers: ["anthropic"], counts }, { mode: "count", providers: ["sk-ant-key"], counts }, { mode: "count", providers: [], counts }]) assert.equal(relayOf(nothing), undefined);
+});
+
 // --- Issue #1106: the provider's own message beside a provider error ---
 
 test("issue #1106: the exit line's message is read beside a refused credential or a provider's error only, and the record keeps it bounded, after mainCredential", async () => {
@@ -3103,4 +3142,33 @@ test("issue #1617: dueInLineMs is when a job was due, off the job alone: its del
 	assert.equal(letThrough(at + hour, { recoveryOf: "r", recoveryOfCreatedAt: at - hour }), at + hour);
 	assert.equal(dueInLineMs({ ...job, data: { ...job.data, recoveryOf: "r", recoveryOfCreatedAt: at - hour } }), at - hour, "a recovery stands where its run stood");
 	for (const bad of [undefined, null, {}, { timestamp: "9" }, { timestamp: -1 }]) assert.equal(dueInLineMs(bad), null);
+});
+
+test("issue #1311: a record's relay reads back as it was written, and what no worker wrote is none", () => {
+	const job = { name: "x", id: "gh-1", attemptsMade: 0, data: { kind: "github", repo: "acme/widgets", number: 1 } };
+	const relayOf = (counts, usage) => buildRecord({ job, result: { outcome: "completed", usage, modelRelay: { mode: "enforce", providers: ["anthropic"], stays: { groq: "not-served" }, counts } }, startedAt: 1, endedAt: 2, defaultBackend: "local" }).relay;
+	const counts = { calls: 9, failed: 2, unread: 0, unpriced: 0, cut: 0, outside: 1, outsideMicros: 40, costMicros: 900, refused: { cap: 2 } };
+	for (const relay of [relayOf(counts, { v: 1, models: [{ provider: "anthropic", calls: 6, cost: 0.0009 }] }), relayOf(counts), relayOf(null)]) assert.deepEqual(relayOfRecord(relay), relay);
+	assert.deepEqual(relayOfRecord({ mode: "count", providers: ["openai"], calls: "9", note: "sk-ant" }), { mode: "count", providers: ["openai"], lost: true });
+	for (const nothing of [undefined, null, "count", [], { mode: "off", providers: ["openai"] }, { mode: "count", providers: ["evil"] }]) assert.equal(relayOfRecord(nothing), null);
+});
+
+test("issue #1311: credentials is closed words and names, before v, without what the bundle brought, and absent for anything else", () => {
+	const job = { name: "x", id: "gh-1", attemptsMade: 0, data: { kind: "github", repo: "acme/widgets", number: 1 } };
+	const at = { startedAt: 1, endedAt: 2, defaultBackend: "local" };
+	const of = (credentials, more = {}, meta = {}) => buildRecord({ job, result: { outcome: "completed", credentials, ...more }, ...at, ...meta });
+	const whole = { model: [{ provider: "anthropic", held: "relay" }, { provider: "groq", held: "key" }], forge: "app", secrets: ["B_URL", "A_TOKEN"], forwarded: ["NPM_TOKEN"] };
+	const record = of(whole);
+	assert.deepEqual(record.credentials, { ...whole, secrets: ["A_TOKEN", "B_URL"] });
+	assert.deepEqual(Object.keys(record).slice(-2), ["credentials", "v"]);
+	assert.deepEqual(buildRecord({ job, error: Object.assign(new Error("boom"), { credentials: whole }), ...at }).credentials, record.credentials, "a throw carries it too");
+	assert.deepEqual(of(whole, { bundle: { id: "web", variables: ["A_TOKEN", "B_URL"], shadowed: ["B_URL"] } }).credentials.secrets, ["B_URL"], "the bundle names its own, and a shadowed name is the automation's");
+	assert.deepEqual(of(whole, {}, { defaultBackend: "openshell" }).credentials.model.map((row) => row.held), ["relay", "placeholder"], "a venue whose layer keeps the values hands the agent placeholders");
+	assert.deepEqual(countedCredentials(whole), { model: whole.model, forge: "app", secrets: 2, forwarded: 1 }, "a viewer and an agent read how many, not which");
+	assert.deepEqual([countedCredentials({ mcp: ["sentry", "NO"], secrets: ["A"], more: { secrets: 6 } }), countedCredentials("x")], [{ mcp: 1, secrets: 7, forwarded: 0 }, null]);
+	const many = of({ secrets: Array.from({ length: 70 }, (_, i) => `S_${String(i).padStart(2, "0")}`) }).credentials;
+	assert.deepEqual([many.secrets.length, many.more], [64, { secrets: 6 }]);
+	assert.deepEqual(of(many).credentials, many, "a record read again is the same record");
+	assert.deepEqual(of({ model: [{ provider: "../x", held: "key" }, { provider: "openai", held: "sk-ant-1" }, null], forge: "ghs_token", secrets: ["A=b", "sk-ant-key", 4, "OK"], forwarded: "HOME", value: "x" }).credentials, { secrets: ["OK"] });
+	for (const nothing of [undefined, null, [], "key", {}, { model: [], secrets: [] }]) assert.equal(Object.hasOwn(of(nothing), "credentials"), false);
 });

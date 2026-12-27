@@ -595,6 +595,16 @@ passing, on the record — issue #80.)
   compromise story this paragraph asked for now exist as `CONST-VENUE-EGRESS-LAYER`, which admits such a layer on a
   venue that declares it and meets its four conditions. For the Docker and Podman venues, whose boxes the worker
   builds itself, this rejection stands as written, and their egress control stays squid, hostname-only.
+  **AMENDED 2026-12-26 (#1311, the owner's decision of 9 Dec): one narrower object is admitted on those two venues, a relay for
+  model calls** (`DES-MODEL-RELAY`, `INT-MODEL-RELAY`). It is not the proxy rejected above: it opens nobody's TLS, since a job's runner
+  addresses it as its provider; it serves a closed list of routes of three providers and nothing else; and squid stays the egress control, hostname-only.
+  What it gains: the provider key, which cannot be scoped, does not enter the container of a job it serves. Its four conditions:
+  - **Its own process on the host whose worker it serves**, with no Valkey client and no forge credential, listening where that host's jobs reach it.
+  - **It holds no more than the live jobs hold.** A key stands in one private file per attempt, from the start until the end or the pause, and in no store of the relay's.
+  - **It writes counts and closed words, never content**: no prompt, no answer, no key and no token, in a file, a log or an answer.
+  - **It fails closed.** A job whose key goes through it waits while it does not answer, and is never handed the key instead.
+  **Its own compromise** is the class the paragraph above names, and is called one: whoever controls the relay reads the model traffic of that host's running
+  jobs and holds the keys they run on. Before it the same keys stood in each container, one injected agent away. What bounds it is what bounds the worker, whose user it runs as.
 - **Evidence (upstream)**: pi README, verbatim: *"Pi does not include a built-in permission system for
   restricting filesystem, process, **network**, or credential access."* The same sentence
   `CONST-ISOLATION-CONTAINER-PER-JOB` cites for the filesystem and process halves names the network half,
@@ -1994,8 +2004,11 @@ passing, on the record — issue #80.)
   #888)**: since a job runs as long as it keeps working, the worker mints the job a new installation token before
   the old one's hour runs out and hands it in through a read-only mount (`INT-CREDENTIAL-DROP`). Each renewed token
   has every property above, the one repository and the hour included; what renewal changes is how long a JOB holds a
-  valid token, which is now as long as it runs. An injected agent that exfiltrates each token as it arrives therefore
-  holds a valid one until the job ends plus at most an hour, where before it was the job's 30 minutes plus an hour.
+  valid token, which is now as long as it runs. **AMENDED 2026-12-26 (#1311)**: and no longer than that. The worker revokes
+  every installation token an attempt was handed, the first and each renewed one, when the attempt ends and when its sandbox goes
+  to wait for an answer (`DES-FORGE-TOKEN-END`). An injected agent that exfiltrates each token as it arrives therefore holds a
+  valid one until the job ends, where before it was that plus at most an hour. The hour stays the bound for a revocation that
+  failed, which the record says, and for a worker that died with its job.
   The bound on the job itself is its limits (`REQ-JOB-ACTIVITY-LIMITS`): idle, stalled, and an operator's ceiling. **An MCP
   server's access token (AMENDED 2026-12-23, #1264)** is not the git credential and does not have all its properties: it is
   host-held, renewed the same way, handed only to a job whose trigger names that server and sent only there, but how far it
@@ -2433,3 +2446,5 @@ passing, on the record — issue #80.)
 | 2026-12-25 (#1581, main after a merge) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, one clause, "After a merge": what a merge may start, and the task that fixes the branch. **UNCHANGED, checked**: `CONST-MERGE-NEVER-AUTOMATIC` (it only holds merges back), `CONST-BUDGET-BEFORE-TOKENS` (each job reserves at its pickup), `CONST-TOKEN-SCOPED-PER-JOB` (the test's token reads; the worker's writes never enter a container). |
 | 2026-12-25 (#1363, pi 1.12.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.12.0 artifact, and both changed files were read again before their content pin moved), `CONST-BUDGET-BEFORE-TOKENS` (a removed catalog model is refused at pickup before anything is reserved), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`CONST-RETRY-INFRA-ONLY` AMENDED**: a run that one fault stopped with others may go again when that is over, a refusal about the setup too. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: a held job reserved nothing, and every try and every job that goes on is asked all bounds again. |
+| 2026-12-26 (#1311, a job's forge tokens end with it) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**, narrower and never wider: a GitHub App token lives as long as its attempt and not an hour past it. A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's, so nothing changes for them. **`CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: no gate moved, a retry mints its own token as it did, and a revocation decides no outcome. |
+| 2026-12-26 (#1311, the model relay) | **`CONST-EGRESS-POLICY-IN-THE-ARGV` AMENDED**: a relay for model calls is admitted on `local` and `podman` under four conditions, with its compromise story. The rejection of a TLS-terminating proxy stands. **`CONST-VENUE-EGRESS-LAYER` UNCHANGED, checked**: it is for venues that declare their own layer. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: every gate before the start is as it was, and the relay is a second bound after it. |

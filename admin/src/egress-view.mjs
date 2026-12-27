@@ -87,7 +87,7 @@ export function refusedFor(role, got, { entries = [], projects = [], machines = 
     // A block wins over every allow, so it is asked first.
     const since = row.hidden ? null : holds(everyone?.block) || holds(project?.egress?.block) ? "blocked" : holds(everyone?.allow) || holds(project?.egress?.allow) || holds(now === null ? [] : entries[now.index].run?.egress?.allow) ? "allowed" : null;
     const opens = !row.hidden && row.reason === "unlisted" && egressNameProblem(row.host) === null;
-    const shuts = !row.hidden && since !== "blocked" && !["blocked-everyone", "blocked-project"].includes(row.reason) && egressNameProblem(row.host, { list: "block" }) === null;
+    const shuts = !row.hidden && since !== "blocked" && !["blocked-everyone", "blocked-project", "model-relay"].includes(row.reason) && egressNameProblem(row.host, { list: "block" }) === null;
     return {
       ...row, index: now?.index ?? null, of: found.is, since, listedSince: since !== null,
       allow: now !== null && opens ? { level: "automation", index: now.index, pageDigest: now.pageDigest, names: [row.host] } : null,

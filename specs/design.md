@@ -2888,7 +2888,8 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
     `forkReviews` needs the job's own token for the fork check, so its check and read come right AFTER the mint, both
     BEFORE branch protection, the clone, the token-cap read and every reserve. A refusal there leaves the minted token
     to expire, the unprotected-branch refusal's existing path: it is scoped and short-lived
-    (`CONST-TOKEN-SCOPED-PER-JOB`) and nothing in this project revokes one.
+    (`CONST-TOKEN-SCOPED-PER-JOB`). AMENDED 2026-12-26 (#1311): both refusals revoke it, as every end of an attempt does
+    (`DES-FORGE-TOKEN-END`).
   - **A profile this host lacks, on a multi-host worker's SHARED queue, is DEFERRED**, not refused
     (`SecretBundleProfileHold`, handed back for the never-fits gate's `NEVER_FITS_RECHECK_MS` without spending an
     attempt), because another host may declare it and routing does not steer the job there. A single host, and a
@@ -12803,6 +12804,62 @@ What a person answered is kept on the task, handed to its runs as data, and held
 - **Code evidence**: worker/src/trust-paths.mjs (`resetTrustPaths`, `TRUST_ROOT_NAMES`, `isTrustRootName`);
   worker/src/processor.mjs; worker/test/trust-paths.test.mjs.
 
+## DES-FORGE-TOKEN-END
+
+A job's forge tokens end with it (issue #1311, 2026-12-26, `CONST-TOKEN-SCOPED-PER-JOB`).
+
+- **Decision**: the worker revokes every GitHub App installation token that one attempt of a job was handed, the first and each renewal, when
+  the attempt ends and when its sandbox goes to wait for an answer (`worker/src/forge-token-end.mjs`). The record says how that went, in
+  `forgeTokenEnd` (`INT-RUN-HISTORY-FILE-CONTRACT`).
+- **Why.** A token copied out of a job worked for up to an hour after it, on a repository nobody was watching any more. A resident's has been revoked at
+  every stop since #1136; a job's never was.
+- **Where.** Around the whole attempt, in `runJobInner`, and not in the container's teardown: a refusal after the mint, a clone that failed and a run that
+  completed all leave by it, after the teardown, which is the last thing that could use the token, and before the record is written. Comments,
+  labels, checks and merges are written with tokens of their own, so nothing the worker still has to say needs the job's.
+- **A wait is an end.** Nothing in a frozen container uses a token, for up to 48 hours. So the pause revokes, as the question is published, and the thaw and
+  the start after a sleep mint a new one before anything runs, which both did already. It is done only where the token can be renewed; a job whose token cannot
+  be does not wait at all.
+- **A renewal can arrive too late**: asked for before the end or the pause, answered after it. It is revoked as it arrives and never handed on.
+- **It holds nothing up.** All of an attempt's tokens at once, for at most 2 seconds, never a throw, and no outcome depends on it. One that could not be
+  revoked at a pause is tried again at the end. After that it dies on its own hour, as every token did before.
+- **What it does not reach.** A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's own and serve every job:
+  `not-revocable`. A worker that dies with its job revokes nothing: the token was in its memory alone, and is not written down for this.
+- REJECTED: **writing the tokens down so that the next start can revoke them.** That puts on the disk what the design keeps off it, for a case the hour already
+  bounds.
+- REJECTED: **revoking a token as its renewal replaces it.** A process the job started earlier still holds the old one, and would fail in the middle of its work.
+- **Traces to**: `CONST-TOKEN-SCOPED-PER-JOB`, `INT-RUN-HISTORY-FILE-CONTRACT`, `INT-CREDENTIAL-DROP`, `DES-QUESTION-PAUSE`.
+
+## DES-MODEL-RELAY
+
+A job's model calls go through a small process on its machine, which holds the provider key in its place (issue #1311, 2026-12-26, `CONST-EGRESS-POLICY-IN-THE-ARGV`).
+
+- **Decision**: `pi-dispatch relay` (`worker/src/model-relay-cli.mjs`, `model-relay-server.mjs`) runs beside the worker, as the same user. A job on `local` or `podman` with an `anthropic`, `openai` or `openrouter`
+  key gets a token of its own instead, and its runner sends that provider's calls to the relay (`image/runner/src/model-relay.mjs`), pi's children too. The contract is `INT-MODEL-RELAY`.
+- **Files and not Valkey.** The worker writes a grant per attempt and the relay writes that attempt's counts, in two folders only their user reads. So the relay holds no login to the store every job's state
+  is in, and a relay that restarts knows every live job again. It is `DES-PRIVATE-ENDPOINT-GRANTS`' way, with the key in the file.
+- **The way there is the egress proxy's.** The relay is an endpoint of the generated include, one host and one port, so no second way out of a job exists.
+- **Which jobs.** Everything the two venues run on one of those keys. What keeps its key says why (`RELAY_STAYS`): a subscription, whose token is short-lived and tied to its client, a provider
+  without a tested route, one that models.json sends elsewhere. Always-on automations and the Assistant keep theirs too: they have no end to withdraw at. OpenShell has its own layer (`CONST-VENUE-EGRESS-LAYER`).
+- **Installed, then used.** An upgrade must not stop a fleet whose service was never installed. So a job holds its key until the relay answered once on this host, which is written down; from then on a relay that does not
+  answer makes the job wait (`model-relay`, asked again every 30 seconds) and no job quietly gets the key back. The two that opt out are a person: `PI_MODEL_RELAY=off` on the host and the project's `model-relay`.
+- **Count, then enforce.** In `count` the relay refuses an unknown token, provider, model or route and no call for its cost. Its count and the meter's stand side by side in the record. After 50 jobs in a row within 1%,
+  with every call that pi did not make shown, the host is in `enforce` by itself: a call that could take the job past its cap is refused, and the proxy closes the provider's own address to the job.
+- **The cap in the relay is its own code.** `model-relay-cap.mjs` bounds a call from what the request says, as the meter does from pi's own objects; the two see different things, so they cannot be one function. A test holds the relay's bound
+  at or under the meter's for every model of the catalog, so the meter stops a run first and says why.
+- **The token ends with the attempt and with a wait**, as a forge token does (`DES-FORGE-TOKEN-END`). A sandbox that goes on gets a new one through its credential drop (`INT-CREDENTIAL-DROP`). A grant also has an end of its own, renewed
+  while the job lives, so a worker that died leaves none for longer than a day.
+- **What it does not do.** It limits no use inside the cap: an injected agent may spend what the job may. A retried job's grant counts from zero, as its meter does, and the attempts before it stand in the worker's own window. A sandbox started again after a question gets what is left of the cap. A program that
+  calls the provider's own address with the token gets a 401.
+- **What cannot be priced is refused, where there is a cap.** The bound reads a closed list of fields and takes any other for endless. The other way round, one new field of a provider would open the cap without anybody noticing.
+- **What the relay did not see is not small.** A few bytes can name another job's long answer, or hold a hundred pages. So a kind of content it does not know, and an answer it did not count itself, is priced as all the model can read.
+- **One process for every job reads bodies an agent wrote.** So it counts a body's parts in the bytes and parses none that would take its memory or hold the other jobs up.
+- **One folder, one relay.** Both sides name the folder's own id, so two deployments on one machine cannot take each other's relay for theirs and wait, or be answered, by the wrong one.
+- **The folder stays out of every job.** A task whose folder is, holds or lies in the relay's own is refused before anything is spent (`local-folder-holds-model-keys`).
+- REJECTED: **a relay in the worker.** Every restart of the worker would cut the model calls of jobs that go on over it.
+- REJECTED: **handing the key to a job while the relay is down.** That is the one moment an attacker would make.
+- REJECTED: **reading the counts to stop a run.** The meter stops one inside its turn and can say so; the relay's part is that the bound holds where the meter was not asked.
+- **Traces to**: `CONST-EGRESS-POLICY-IN-THE-ARGV`, `OQ-011`, `INT-MODEL-RELAY`, `REQ-EGRESS-ALLOWLIST`, `DES-FORGE-TOKEN-END`, `DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY`.
+
 ## DES-TODO-PHOTO
 
 What a photo in a To do's report is, and where it is kept (issue #1475, 2026-12-26, `REQ-QUESTION-LIFECYCLE`, `REQ-CONSOLE-SECURITY`). `worker/src/todo-photo.mjs`, `admin/src/console/todo-photo-api.mjs`.
@@ -12878,7 +12935,7 @@ A run that asked a person waits in its own frozen container, and goes on there w
   promise (`detachableJobs`, `worker/src/bullmq-internals.mjs`, pinned by a test on the exact BullMQ version), keeps its lock renewed, and is counted by the host budget
   from its wake. So the feature is off on a host without that budget: nothing would bound what wakes. The queue's own wait for what it runs knows nothing of such a job, so a restart that waits for the running jobs waits for it
   by the worker's own count (`rest`), and neither that restart nor `pi-dispatch service restart --drain` waits for one that is paused.
-- **Why 48 hours, from the first wait.** The owner's decision of 2026-12-24. The container keeps the job's forge token and keys, and nobody who set `pauseHours` agreed to hold those for a week. A bound on each wait, or on the time spent
+- **Why 48 hours, from the first wait.** The owner's decision of 2026-12-24. The container keeps the job's keys (its forge token too, until 2026-12-26, #1311: `DES-FORGE-TOKEN-END`), and nobody who set `pauseHours` agreed to hold those for a week. A bound on each wait, or on the time spent
   waiting alone, would move with every question back. So it is one instant, `PAUSE_TOTAL_MAX_MS` after the run first waited, which the worker keeps, and the page is told it (`most`) for its button and its words.
 - **Why something shared is closed and not slept.** A deploy that stopped half way would go on into a stack another job has used since. Fifteen minutes is the
   owner's number: long enough to answer a question one is looking at, short enough for a queue. It is one number for a run, over all its waits: five questions back would else hold a stack for an hour and more.
@@ -15784,6 +15841,9 @@ several machines that kept a browser from finishing the job on any other.
   The processor reads the label off the exit line through `parseExitReason` (the LAST exit event, its own
   `code` must be 2, its reason a member of the closed `RUNNER_POLICY_REASONS`), and only inside its exit-2
   branch, so every other runner reason still reads `runner-policy`.
+  **Issue #1311 adds one row, `model-relay-refused`**: a container exit 2 whose runner read the host's model relay's own refusal of a call
+  (`DES-MODEL-RELAY`), other than one over the cap, which is a `cost-cap` stop. Without a row of its own it read as `provider-auth-refused`,
+  whose sentence sends the operator to a key that is fine.
   **Issue #950 adds one row, `provider-stop-refusal`**: a container exit 2 whose runner read the provider's explicit
   refusal of the request (`INT-RUNNER-EXIT-CODE-PROTOCOL`). Its sentence ("Stopped: the AI model refused to continue
   this request, and its provider ended the reply with a refusal. The same request is likely to be refused again.
@@ -29816,6 +29876,9 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1622, an answer that went to the frozen run as a message) | **`DES-STEER-TARGET-POINTER-IS-LIVENESS-NOT-INDEX` AMENDED**: what a run says of itself from its freeze to its thaw, and why the receiver asks that first. **`DES-QUESTION-PAUSE` UNCHANGED, checked**: who takes an answer, and when, is as it was. |
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |
+| 2026-12-27 (#1366, CI time) | A test-harness change with no product behaviour change. The width check's own deadline goes from 36 to 44 minutes and its step from 37 to 45: two runs of one commit took 34 minutes and more than 36, the second cut off with no page failed. The job's 60 minutes stay, and the warning above 70 % still says when the next page brings it close. |
+| 2026-12-26 (#1311, a job's forge tokens end with it) | **NEW `DES-FORGE-TOKEN-END`**. **`DES-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps its keys and no forge token. The secret bundles' gate order names the revocation where it said that nothing revokes a token. **`DES-RESIDENT-SUPERVISOR` UNCHANGED, checked**: a resident's withdrawal is as it was, and a job uses its call. |
+| 2026-12-26 (#1311, the model relay) | **NEW `DES-MODEL-RELAY`**. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the meter wraps the call before its address is changed and counts as it did. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: its files and rules are its own. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: one row, `model-relay-refused`. |
 | 2026-12-26 (#1626, the maintenance starter measures) | **`DES-PICKUP-ORDER-AS-DATA` AMENDED**: the row `health-target`. |
 | 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "One read of a login, by its machine". `DES-COST-FOLD-BY-SCAN` UNCHANGED, checked: the class `plan-credit` is what Spend's third number, the metrics and `/api/spend` fold by. |
 | 2026-12-25 (#1606, the credit that comes with a plan) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `DES-MODEL-FAILOVER`, `DES-DOLLAR-RESERVE-AND-SETTLE` and `DES-COST-FOLD-BY-SCAN` AMENDED**, a part each. `DES-WORK-LOGINS` UNCHANGED, checked: the next login is found by room in a plan, and only where no plan has any does a credit count. |

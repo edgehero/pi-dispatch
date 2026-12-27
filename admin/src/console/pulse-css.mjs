@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1825cde3abf06d442237536fe3e07298fd78df68a5259429716e3bced69ceeec";
+export const PULSE_CSS_SHA256 = "eb5d936545de529a772db1a3b60cc3d85df46cb39db43ae518673c23f084c3e9";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2460,12 +2460,14 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .wt-wrap--st { container-type: inline-size; }
 .wt-wrap--st .code { white-space: normal; overflow-wrap: anywhere; }
 .wt-wrap--st td:first-child { min-width: 96px; overflow-wrap: anywhere; }  /* a machine may be named at length */
+.wt-wrap--st .wt--slot td:first-child { min-width: 0; }  /* a mark is no name */
 @container (max-width: 430px) {
   .wt-wrap--st thead { display: none; }
   .wt-wrap--st :is(.wt, tbody) { display: block; }
   .wt-wrap--st tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
   .wt-wrap--st tr:first-child { border-top: 0; }
   .wt-wrap--st td { display: block; grid-column: 1; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .wt-wrap--st .wt--slot td.num { text-align: start; }
   .wt-wrap--st td[data-l]::before { content: attr(data-l) ": "; color: var(--ink-muted); font-size: 12px; }
   .wt-wrap--st td.wt__go { grid-column: 2; grid-row: 1 / span 4; }
 }

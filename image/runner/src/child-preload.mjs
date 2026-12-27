@@ -236,14 +236,23 @@ export async function preload({
 	registerHooks = nodeModule.registerHooks,
 	isMain = isMainThread,
 	loadMeter = () => import(USAGE_METER_URL),
+	loadRelay = () => import("./model-relay.mjs"),
 	onExit = (listener) => process.on("exit", listener),
 } = {}) {
 	// env-internal PI_DISPATCH_CHILD_LEDGER: set by the runner in its own environment and inherited, never by the worker.
 	const dir = env.PI_DISPATCH_CHILD_LEDGER;
+	// Issue #1311: a pi child's model calls go through the host's relay too. Only pi's: every node process a job starts runs this
+	// preload, and one that is not pi keeps its `fetch` as it is. env-internal PI_JOB_MODEL_RELAY: read by model-relay.mjs.
+	const relayed = typeof env.PI_JOB_MODEL_RELAY === "string" && env.PI_JOB_MODEL_RELAY !== "";
 	if (typeof dir !== "string" || dir === "") return "none";
 	// A nested runner (child-route.mjs) takes a pi CLI's route: it is about to run as one.
 	const kind = entryKind(argv[1], { packageDir, realpath }) ?? nestedRunnerKind(argv[1], { env, pid, realpath });
 	if (kind !== null) {
+		try {
+			if (relayed) (await loadRelay()).installModelRelay({ env, target: global });
+		} catch {
+			// A value the worker did not write: the child is metered all the same, and the provider refuses the job's token.
+		}
 		const quick = exitsBeforeExtensions(argv.slice(2));
 		// Issue #1098: a subscription's staged adapter right after the meter, which admits it (child-route.mjs subscriptionAdapterRoots).
 		const subcommand = !injectChildMeter(argv, kind, CHILD_METER_PATH, subscriptionAdapterRoots(env));
@@ -275,7 +284,13 @@ export async function preload({
 		return subcommand ? "subcommand" : "entry";
 	}
 	const state = (global[HANDOFF] ??= { dir });
+	const relay = relayed ? await loadRelay().catch(() => null) : null;
 	state.library = ({ ModelRuntime, compat, providers, meter }) => {
+		try {
+			relay?.installModelRelay({ env, target: global, pin: false });
+		} catch {
+			// The provider then refuses the job's token, which the child says itself.
+		}
 		try {
 			state.meter ??= meter;
 			state.name ??= meter.childLedgerName(pid);

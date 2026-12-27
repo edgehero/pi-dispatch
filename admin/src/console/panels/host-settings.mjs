@@ -9,6 +9,7 @@
  * publish is said as that, with an empty field: a guess in the field would be sent as if the person had chosen it.
  * An older worker takes no request, and a read-only console sends none: every value, no button, and one line that says why.
  */
+import { RELAY_STAYS } from "@edgehero/pi-dispatch/model-relay-record";
 import { bytesWords, markWords } from "@edgehero/pi-dispatch/disk-doctor";
 import { HOST_DESCRIPTION_MAX, HOST_PERSON_TEXT_MAX } from "@edgehero/pi-dispatch/host-labels";
 import { loginReasonWords } from "@edgehero/pi-dispatch/login-words";
@@ -29,6 +30,7 @@ import { acts, doctorOf, list, note, tableOf } from "./fleet-parts.mjs";
 import { concurrencyAboveBudget, restartAsked } from "./host.mjs";
 import { budgetNowText } from "./host-room.mjs";
 import { ask, askBlocked, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullRelease, readOf, said, says } from "./machine-parts.mjs";
+import { relayModeText, relayStateText } from "./credentials.mjs";
 import { residentsOf } from "./residents.mjs";
 
 export const RESTART_DEADLINE_DEFAULT_MIN = 30;
@@ -338,6 +340,26 @@ function subscriptionsOf(view, host) {
   if (owned.length === 0) return told ? "none that it reports" : "not known: what it says of them was not read";
   return `${owned.join(", ")}${told ? "" : ", and maybe more: what it says of them was not read whole"}`;
 }
+const RELAY_CHOICES = Object.freeze([["auto", "on: count first, then keep to the cap"], ["count", "count only"], ["enforce", "keep each job to its cap"], ["off", "off: the key is in the job"]]);
+/** Its model relay (issue #1311): what it does now, which provider's key goes to it and why another's does not, and its setting. */
+function relayPart(view, h) {
+  const relay = h.modelRelay ?? null;
+  if (relay === null) return fold("Its model relay", "not published", note("Its worker is of an earlier release, so each job here holds the model key itself."));
+  const absent = relay.state === "not-set-up";
+  const mode = relayModeText(relay);
+  const providers = Object.entries(relay.providers);
+  const through = providers.filter(([, how]) => how === "relay").map(([name]) => name);
+  const why = [...new Set(providers.map(([, how]) => how).filter((how) => how !== "relay"))].map((how) => `${providers.filter(([, own]) => own === how).map(([name]) => name).join(", ")}: ${RELAY_STAYS[how]}`);
+  // With no relay here yet, a stricter setting would only make its jobs wait for one.
+  const options = absent ? RELAY_CHOICES.filter(([word]) => ["auto", "off", relay.setting].includes(word)) : RELAY_CHOICES;
+  return fold("Its model relay", relayStateText(relay), html`${props([
+    ["Through the relay", through.length === 0 ? "no provider" : through.join(", ")], ...(why.length > 0 ? [["In the job itself", why.join("; ")]] : []),
+    ...(mode === "" ? [] : [["What it does", mode]]), ...(relay.apart === null ? [] : [["Last apart from pi's own count", relay.apart]]),
+  ])}${settingsTable(view, `Model relay of ${h.name}`, [setRow(view, { words: "Jobs get a token, not the key", now: RELAY_CHOICES.find(([word]) => word === relay.setting)[1], key: "PI_MODEL_RELAY", value: relay.setting, options })])}${absent
+    ? html`${note("Set it up once on the machine. Until it has answered, jobs run as they did, with the key.")}${byHand(view, [["pi-dispatch", "service", "install", "--relay"]])}`
+    : ["down", "other"].includes(relay.state) ? byHand(view, [["pi-dispatch", "service", "restart", "--relay"]]) : null}${note(html`<a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`)}`);
+}
+
 export function settingsImage(view) {
   const h = machineOf(view);
   if (h === null) return html``;
@@ -353,7 +375,7 @@ export function settingsImage(view) {
       ["Model keys here", !Array.isArray(h.credProviders) ? "not published" : h.credProviders.length === 0 ? "none, so a job on a paid model is refused here" : `${h.credProviders.join(", ")}; a job on another provider is refused here`],
       ["Subscriptions it owns", subscriptionsOf(view, h.name)],
       ["Always-on here", here === null ? "not known" : here.length === 0 ? "none" : line(here.map((r, i) => html`${i > 0 ? ", " : null}<a class="link" href="${hrefOf("resident", { name: r.name })}">${r.name}</a>`))],
-    ])}${acts([html`<a class="link" href="${hrefOf("connections")}">Add a key</a>`])}${fold("Extensions of its own", now, html`${settingsTable(view, `Extensions of ${h.name}`, [setRow(view, { words: "Its overlay may load them", now, key: "PI_GLOBAL_ALLOW_EXTENSIONS", value: ext.next ?? "", options: onOff(ext.next) })])}${ext.now === null ? note(UNPUBLISHED) : null}${note("The overlay is this machine's own folder of pi settings. An extension in it runs inside every job here.")}`)}${blockedNote(view)}`,
+    ])}${acts([html`<a class="link" href="${hrefOf("connections")}">Add a key</a>`])}${relayPart(view, h)}${fold("Extensions of its own", now, html`${settingsTable(view, `Extensions of ${h.name}`, [setRow(view, { words: "Its overlay may load them", now, key: "PI_GLOBAL_ALLOW_EXTENSIONS", value: ext.next ?? "", options: onOff(ext.next) })])}${ext.now === null ? note(UNPUBLISHED) : null}${note("The overlay is this machine's own folder of pi settings. An extension in it runs inside every job here.")}`)}${blockedNote(view)}`,
   });
 }
 
