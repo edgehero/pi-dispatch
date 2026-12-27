@@ -113,10 +113,14 @@ test("the skill is the kept run's own copy, its head alone, and no link of an ag
 	writeFileSync(join(at, "SKILL.md"), `# Fix\n${"é".repeat(FIX_DRAFT_SKILL_BYTES)}`);
 	const head = keptSkill(dir, "frontend-fix");
 	assert.ok(head.startsWith("# Fix\né") && Buffer.byteLength(head) <= FIX_DRAFT_SKILL_BYTES && !head.includes("\ufffd"));
+	// A starter's skills are the trigger's own; the repository's comes before one of the same name, as in the run.
+	const own = join(dir, "trigger-skills"); for (const [name, text] of [["starter-fix", "# The starter's"], ["frontend-fix", "# Not this one"]]) { mkdirSync(join(own, name), { recursive: true }); writeFileSync(join(own, name, "SKILL.md"), text); }
+	assert.equal(keptSkill(dir, "starter-fix"), "# The starter's"); assert.equal(keptSkill(dir, "frontend-fix"), head);
+	mkdirSync(join(own, "trigger-linked")); symlinkSync("/etc/hosts", join(own, "trigger-linked", "SKILL.md"));
 	const link = join(dir, "pi", "skills", "linked");
 	mkdirSync(link);
 	symlinkSync("/etc/hosts", join(link, "SKILL.md"));
-	for (const flow of ["linked", "../frontend-fix", "", null]) assert.equal(keptSkill(dir, flow), null, String(flow));
+	for (const flow of ["linked", "trigger-linked", "../frontend-fix", "", null]) assert.equal(keptSkill(dir, flow), null, String(flow));
 });
 
 test("its model is the file's own, else the strong role where the project has one, else the deployment's default; a role gives it one model and no map", async () => {

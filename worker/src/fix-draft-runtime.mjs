@@ -27,6 +27,7 @@ import { roleEntriesFor } from "./model-roles.mjs";
 import { formatMicros } from "./money.mjs";
 import { optedOutOf } from "./projects.mjs";
 import { fixDraftTerms } from "./question-groups.mjs";
+import { TRIGGER_SKILLS_SUBDIR } from "./prepare.mjs";
 import { draftCostOf, draftNeverRan, draftWhyOf } from "./task-draft-runtime.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 import { redactAsRead } from "./unseen.mjs";
@@ -46,12 +47,19 @@ export function draftInput({ name, excerpts, instructions, flow, skill, room }) 
 	return { version: 1, name, room, flow, instructions: instructions ?? null, skill, excerpts: excerpts.map(({ excerpt }, i) => ({ key: `r${i + 1}`, text: excerpt })) };
 }
 
-/** A kept run's copy of its flow's SKILL.md, the head of it, or null: `dir` its kept job folder. Opened as no link, since the folder's workspace was an agent's. */
+/**
+ * A kept run's copy of its flow's SKILL.md, the head of it, or null: `dir` its kept job folder. The repository's own first, then the
+ * trigger's (`run.skillsDir`, where a starter's stand), as the run itself takes them.
+ */
 export function keptSkill(dir, flow, fs = nodeFs) {
 	if (!SKILL_NAME_RE.test(flow ?? "")) return null;
+	return headOfSkill(join(dir, "pi", "skills", flow, "SKILL.md"), fs) ?? headOfSkill(join(dir, TRIGGER_SKILLS_SUBDIR, flow, "SKILL.md"), fs);
+}
+/** The head of a kept file, or null. Opened as no link, since the folder's workspace was an agent's. */
+function headOfSkill(path, fs) {
 	let fd = null;
 	try {
-		fd = fs.openSync(join(dir, "pi", "skills", flow, "SKILL.md"), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
 		if (!fs.fstatSync(fd).isFile()) return null;
 		const head = Buffer.alloc(FIX_DRAFT_SKILL_BYTES);
 		return new TextDecoder().decode(head.subarray(0, fs.readSync(fd, head, 0, head.length, 0)), { stream: true }).trim() || null;
