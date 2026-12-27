@@ -32,13 +32,13 @@ export function draftTermsOf({ env = {}, overlay = {} } = {}) {
 /**
  * What one draft needs at least, as `(terms, input) => micros`: the most the call that writes it can cost on the deployment's model, from
  * the words and the automations it holds (`draftNeedsMicros`, held equal to the runner's own bound). Null where the model's price is not
- * known here, so nothing is said of it, and Infinity where no call to it can be bounded. `readOverlay()` the overlay's `models.json`.
+ * known here, so nothing is said of it (`input.request` stands for the bytes of a request that is no draft of a task), and Infinity where no call to it can be bounded. `readOverlay()` the overlay's `models.json`.
  */
 export function makeDraftNeeds({ readOverlay = () => null, builtinModel, builtinChatModels }) {
   return (terms, input = {}) => {
     try {
       const model = draftModelOf(terms, { overlay: readOverlay(), builtinModel, builtinChatModels });
-      return model === null ? null : draftNeedsMicros(model, draftRequestBytes(input));
+      return model === null ? null : draftNeedsMicros(model, input.request ?? draftRequestBytes(input));
     } catch {
       return null;
     }

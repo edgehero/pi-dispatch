@@ -107,6 +107,52 @@ export function planPartRemove({ params, paths, env, fs = nodeFs }) {
   });
 }
 
+/**
+ * Add several parts in one write (`parts-add`), as a person left them of what pi proposed: all of them, or none. `params` `{ id, parts }`, each the
+ * fields of `part-save`.
+ */
+export function planPartsAdd({ params, paths, env, fs = nodeFs, random }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const { cur } = at;
+  const parts = partsOf(cur);
+  if (params.parts.length === 0) return { refusal: "No part is ticked, so there is nothing to add" };
+  if (parts.length + params.parts.length > PARTS_MAX) return { refusal: `${cur.id} may have ${PARTS_MAX} parts and has ${parts.length}, so at most ${PARTS_MAX - parts.length} can be added; nothing was changed` };
+  const added = [];
+  for (const fields of params.parts) {
+    if (parts.some((p) => partNameKey(p.name) === partNameKey(fields.name))) return { refusal: `${cur.id} has a part named ${escapeInterpreted(fields.name)} already; nothing was changed` };
+    if (added.some((p) => partNameKey(p.name) === partNameKey(fields.name))) return { refusal: `Two of them are named ${escapeInterpreted(fields.name)}; nothing was changed` };
+    added.push({ id: partIdOf(fields.name, [...parts, ...added].map((p) => p.id), random), ...fields });
+  }
+  const alone = added.filter((p) => p.label === undefined).length;
+  return planned({
+    cur, change: { parts: [...parts, ...added] }, paths, env, fs,
+    title: added.length === 1 ? `Add the part ${escapeInterpreted(added[0].name)} to ${cur.id}` : `Add ${added.length} parts to ${cur.id}`,
+    lines: [
+      ...added.map((p) => `${escapeInterpreted(p.name)}: ${linesOf(p).join(". ")}`),
+      added.length === 1 ? "Its line starts this week: what it was before that is not known" : "Their lines start this week: what they were before that is not known",
+      ...(alone > 0 ? [added.length === 1 ? "With files alone it shows Not started until a pull request changes one of them" : "One with files alone shows Not started until a pull request changes one of them"] : []),
+      "It starts nothing and costs nothing",
+    ],
+    extra: { parts: added.map((p) => p.id), names: added.map((p) => p.name) },
+  });
+}
+
+/** Take out the parts one write added (`parts-remove`, its Undo). One that is gone already stays gone. */
+export function planPartsRemove({ params, paths, env, fs = nodeFs }) {
+  const at = projectAt(paths, params.id, fs);
+  if (at.refusal) return { refusal: at.refusal };
+  const { cur } = at;
+  const out = partsOf(cur).filter((p) => params.parts.includes(p.id));
+  if (out.length === 0) return { unchanged: `${cur.id} has none of them any more; nothing was changed` };
+  return planned({
+    cur, change: { parts: partsOf(cur).filter((p) => !params.parts.includes(p.id)) }, paths, env, fs,
+    title: `Take ${out.length === 1 ? "1 part" : `${out.length} parts`} out of ${cur.id}`,
+    lines: [`They are ${out.map((p) => escapeInterpreted(p.name)).join(", ")}`, "Weeks that are closed keep them. This week and every later one leave them out", "It starts nothing and costs nothing"],
+    extra: { parts: out.map((p) => p.id), names: out.map((p) => p.name) },
+  });
+}
+
 /** One label that says a task puts right what worked before (`project-repair`), `on` or taken off. */
 export function planRepairLabel({ params, paths, env, fs = nodeFs }) {
   const at = projectAt(paths, params.id, fs);

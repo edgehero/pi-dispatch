@@ -1,6 +1,6 @@
 Projects > a project > Progress: what works week by week, how it looked, where the work went and how often it asked you.
 
-**Built by #1668**, part of #1352: the tab at `/projects/<id>/progress`. A viewer and an agent's token read how many parts are in each state, week by week. Let pi propose parts, and its state here, is a small run of its own and comes after the page.
+**Built by #1668**, part of #1352: the tab at `/projects/<id>/progress`. A viewer and an agent's token read how many parts are in each state, week by week. Let pi propose parts is a small paid run a person asks for: what it hands back fills a form, and nothing is a part before a person confirmed it.
 
 **How a person uses it.**
 - **Where it stands** leads: the newest picture, one sentence, and three numbers: how many parts work, last week's tasks, how often it asked.

@@ -58,6 +58,7 @@
         "panels/project-council-read-only",
         "panels/project-knowledge-read-only",
         "panels/project-overview-read-only",
+        "panels/project-progress-proposal-read-only",
         "panels/project-progress-read-only",
         "panels/project-readonly",
         "panels/project-settings-login-read-only",

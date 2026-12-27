@@ -4,10 +4,14 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { hrefOf } from "../src/console/addresses.mjs";
 import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { PART_MOVES, PROJECT_PROGRESS_WORDS as W, picturesShown } from "../src/console/panels/project-progress.mjs";
+import { partsDraftTile } from "../src/console/panels/parts-draft.mjs";
+import { makePartsDraftService, partsDraftShown } from "../src/parts-draft-view.mjs";
 import { partsNowCounts, progressCounts, progressShown } from "../src/progress-view.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps, PROJECTS } from "./helpers/project-page-goldens.mjs";
-import { BROKEN, drawHomeParts, drawProgress } from "./helpers/project-progress-goldens.mjs";
+import { BROKEN, DONE, drawHomeParts, drawProgress, draftOf, PROPOSED } from "./helpers/project-progress-goldens.mjs";
+import { runConsoleScript } from "./helpers/script-dom.mjs";
 import { PROGRESS_OF, progressWorld } from "./helpers/progress-world.mjs";
 
 /** A project's Progress tab, and the same parts in short on Overview, Projects and Home (issue #1668, `REQ-PROJECT-PROGRESS`), each over the console's own load. */
@@ -16,7 +20,7 @@ const drawn = (html, id) => !new RegExp(`id="${id}" data-panel></`).test(html);
 const textOf = (html) => html.replace(/^[^>]*>/, "").replace(/<svg\b[^]*?<\/svg>/g, " ").replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const said = async (id, opts = {}) => textOf(panel((await drawProgress(opts)).html, id));
 const WEB = PROGRESS_OF.web.parts;
-const PRESSES = /data-action="(?:part-save|part-remove|part-mark|project-repair)"|data-week-photo=/;
+const PRESSES = /data-action="(?:part-save|part-remove|part-mark|parts-add|parts-draft|parts-draft-stop|project-repair)"|data-week-photo=/;
 
 test("the count of parts that work is one count: the same on Progress, the project's Overview, Projects and Home, for every reader and every state", async () => {
   const lines = (web) => ({ lines: { web, api: { keys: "4444444444", orders: "3444444444", webhooks: "1223444444", "rate-limits": "0000112223", exports: "0012222222" }, billing: { plans: "4444444444", payments: "3444444444", invoices: "0011222222", exports: "0000000111" } } });
@@ -237,4 +241,109 @@ test("a week an older worker closed keeps its own counts and says it knows no pa
 test("the ways a part moves are the page's and the docs', in the same words", () => {
   const docs = readFileSync(new URL("../../docs/progress.md", import.meta.url), "utf8");
   for (const [, words] of PART_MOVES) assert.ok(docs.includes(words), words);
+});
+
+test("what pi proposed reaches an operator who may change something and nobody else, on the page or in what was read for it", async () => {
+  const words = ["parts-draft", "pi proposes", "an order a person placed", "src/index/**", "claude-sonnet"];
+  for (const opts of [{ role: "viewer" }, { role: "agent" }]) for (const query of ["", "&open=proposed"]) {
+    const { html, data } = await drawProgress({ ...opts, web: null, query, proposal: { draft: DONE } });
+    assert.equal(data.partsDraft, undefined);
+    for (const word of words) assert.ok(!html.slice(html.indexOf('id="p-wpg-now"')).includes(word), `${opts.role}: ${word}`);
+  }
+  const { data } = await drawProgress({ web: null, proposal: { draft: DONE } });
+  assert.ok(JSON.stringify(data.partsDraft).includes("Orders") && !JSON.stringify(agentReadProjection(data)).includes("an order a person placed"));
+  // And the panel itself draws it for nobody else, whatever it is handed.
+  const project = { id: "web", members: ["github:acme/web"] };
+  const drawn = (role) => partsDraftTile({ role, data, query: {}, now: Date.now() }, project);
+  assert.ok(String(drawn("operator")).includes("pi proposes parts"));
+  assert.deepEqual([drawn("viewer"), drawn("agent")], [null, null]);
+  assert.doesNotMatch((await drawProgress({ web: null, readOnly: true, query: "&open=proposed", proposal: { draft: DONE } })).html, PRESSES);
+});
+
+test("the button stands where pi could propose something, with its cap, and not where drafts are off, no repository is on a forge or the list is full", async () => {
+  const asks = async (opts) => /data-action="parts-draft"/.test((await drawProgress({ proposal: {}, ...opts })).html);
+  assert.deepEqual([await asks({ web: null }), await asks({}), await asks({ proposal: undefined })], [true, true, false]);
+  assert.match((await drawProgress({ web: null, proposal: {} })).html, /name="project" value="web"[^]*?Let pi propose them, up to \$0\.05</);
+  for (const capMicros of [0, null]) assert.equal(await asks({ proposal: { terms: { capMicros, provider: "a", model: "b" } } }), false);
+  assert.equal(await asks({ web: null, members: ["/srv/web"] }), false);
+  assert.equal(await asks({ web: { parts: Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, label: "a" })), repair: [] } }), false);
+});
+
+test("a proposal fills a form that sends each part's own fields, ticked, and waits for a press; what a model wrote is text there", async () => {
+  const hostile = [{ name: '"><img src=x>', test: "</textarea><script>", label: "javascript:alert(1)", files: ["src/</textarea>/**"] }];
+  const { html } = await drawProgress({ web: null, query: "&open=proposed", proposal: { draft: { ...DONE, proposed: [...hostile, ...PROPOSED] } } });
+  const parts = panel(html, "p-wpg-parts");
+  assert.doesNotMatch(parts, /<img|<script|href="javascript/);
+  assert.match(parts, /<form class="act" data-action="parts-add"[^>]*data-lands="\/projects\/web\/progress"/);
+  for (const n of [1, 2, 3, 4, 5]) for (const key of ["add", "name", "test", "label", "files"]) assert.ok(parts.includes(`name="${key}${n}"`), `${key}${n}`);
+  assert.equal((parts.match(/type="checkbox"[^>]* checked/g) ?? []).length, 5);
+  assert.doesNotMatch(parts, /name="repo1"/, "one repository: nothing to pick");
+});
+
+test("a proposal goes on being of use for what the project does not have yet; an end that brought nothing goes with the project it was for", () => {
+  const project = { id: "web", members: ["github:acme/web"], progress: { parts: [], repair: [] } };
+  const now = (over, change = {}) => partsDraftShown(draftOf(project, over), { ...project, ...change });
+  const named = { progress: { parts: [{ id: "o", name: "orders", label: "o" }], repair: [] } };
+  assert.deepEqual([now(DONE).parts.map((p) => p.name), now(DONE).same], [["Orders", "Search", "Sign in", "Checkout"], true]);
+  assert.deepEqual([now(DONE, named).parts.map((p) => p.name), now(DONE, named).same], [["Search", "Sign in", "Checkout"], false]);
+  const only = (part) => now(DONE, { progress: { parts: [{ id: "o", ...part }], repair: [] } }).parts.map((p) => p.name).join();
+  assert.equal(only({ name: "Buying", label: "orders" }), "Search,Sign in,Checkout", "renamed in the form, known by its label");
+  assert.equal(only({ name: "Finding", files: ["docs/**", "src/index/**"] }), "Orders,Sign in,Checkout", "or by one of its paths");
+  const far = { ...DONE, proposed: [{ name: "Far", label: "a", repo: "github:acme/web" }] };
+  const two = (repo) => now(far, { members: ["github:acme/web", "github:acme/api"], progress: { parts: [{ id: "o", name: "Near", label: "a", repo }], repair: [] } });
+  assert.deepEqual([two("github:acme/api")?.parts.length, two("github:acme/web")], [1, null], "the same label in another repository is another part");
+  assert.deepEqual(now({ ...DONE, other: true, proposed: [{ name: "Far", label: "a", repo: "github:acme/gone" }] }), null, "a repository that left");
+  assert.equal(now(DONE, { progress: { parts: Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, name: `P${i}`, label: "a" })), repair: [] } }).parts.length, 2, "as many as there is room for");
+  assert.equal(now(DONE, { progress: { parts: PROPOSED.map((p, i) => ({ id: `p${i}`, ...p })), repair: [] } }), null);
+  const all = { ...project, progress: { parts: PROPOSED.map((p, i) => ({ id: `p${i}`, ...p })), repair: [] } };
+  assert.deepEqual([partsDraftShown(draftOf(all, DONE), all).parts, partsDraftShown(draftOf(all, DONE), all).same], [[], true], "nothing new is said, for a press of the same is told that it was asked");
+  for (const state of ["failed", "stopped", "expired", "lost"]) assert.deepEqual([now({ state }).state, now({ state }, named)], [state, null]);
+  for (const state of ["pending", "running"]) assert.equal(now({ state }, named).state, state, "one that may still spend is always there to stop");
+  assert.equal(partsDraftShown(null, project), null);
+});
+
+test("a proposal that names nothing new says so with the way to ask again, what was left of one can be asked anew, and an end nobody chose is not called a person's", async () => {
+  const { PROJECT_PROGRESS_DRAW: drawn } = await import("./helpers/project-progress-goldens.mjs");
+  const known = await drawn["project-progress-proposal-known.operator"]();
+  assert.match(known, /pi proposed nothing new[^]*?It cost <span[^>]*>\$0\.01<[^]*?name="again" value="0f1e2d3c4b5a6978"[^]*?Propose others, up to/);
+  assert.doesNotMatch(known, /Look at (?:them|it)</);
+  assert.doesNotMatch((await drawProgress({ query: "&open=proposed", proposal: { draft: { ...DONE, proposed: PROPOSED.slice(0, 2) } } })).html, /There is no proposal here/);
+  const left = await drawn["project-progress-proposal-left.operator"]();
+  assert.match(left, /pi proposed more parts[^]*?Propose others, up to/);
+  assert.doesNotMatch(left, /name="again"/, "of a project that is another by now, which is another ask");
+  const said = async (draft) => (await drawProgress({ web: null, proposal: { draft: { state: "failed", why: "stopped", costMicros: 0, ...draft } } })).html;
+  assert.match(await said({ reason: "operator-cancel" }), /It was stopped/);
+  for (const reason of ["worker-error", "max-minutes", "oom-killed", null]) assert.match(await said({ reason }), /The proposal did not finish/);
+});
+
+test("the page speaks of the proposal that a press would be told of: one that may still spend, else that of the project as it is", async () => {
+  const project = { id: "web", members: ["github:acme/web"] };
+  const [mine, other] = [draftOf(project, { ...DONE, id: "a".repeat(16) }), draftOf(project, { state: "failed", why: "stopped", other: true, id: "b".repeat(16) })];
+  const latest = async (...rows) => (await makePartsDraftService({ drafts: { all: async () => rows } }).latest(project)).draft?.id[0] ?? null;
+  assert.deepEqual([await latest(other, mine), await latest(other), await latest({ ...other, state: "running" }, mine), await latest({ ...mine, project: "api" })], ["a", "b", "b", null]);
+});
+
+test("while pi is at it the page looks again by itself, and never takes what a person writes", async () => {
+  const open = async (draft, query = "") => runConsoleScript(CONSOLE_SCRIPT, (await drawProgress({ query, proposal: { draft } })).html, { url: `/projects/web/progress${query.replace("&", "?")}` });
+  for (const [draft, reads] of [[{}, 1], [{ state: "running", startedAt: DONE.startedAt }, 1], [DONE, 0], [{ state: "expired" }, 0]]) {
+    const w = await open(draft);
+    w.tick(5_000);
+    assert.equal(w.location.reloads, reads, draft.state);
+  }
+  const w = await open({}, "&open=add");
+  const two = await runConsoleScript(CONSOLE_SCRIPT, (await drawProgress({ query: "&open=add", members: ["github:acme/web", "forgejo:acme/pay"], proposal: { draft: {} } })).html, { url: "/projects/web/progress?open=add" });
+  const choice = two.document.querySelector("#p-wpg-parts select[name=repo]");
+  choice.value = "forgejo:acme/pay";
+  two.tick(5_000);
+  assert.equal(two.location.reloads, 0, "nor over a choice");
+  choice.value = "";
+  two.tick(5_000);
+  assert.equal(two.location.reloads, 1);
+  const name = w.document.querySelector("#p-wpg-parts input[name=name]");
+  w.type(name, "Orders");
+  w.tick(5_000);
+  assert.equal(w.location.reloads, 0, "not over a person's words");
+  name.value = "";
+  w.tick(5_000);
+  assert.equal(w.location.reloads, 1);
 });

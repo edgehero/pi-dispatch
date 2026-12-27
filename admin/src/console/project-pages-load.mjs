@@ -18,6 +18,7 @@ import { councilDayOf, councilFacts, healthFacts, knowledgeFacts, splitFacts } f
 import { deliveredOf } from "../project-outcomes.mjs";
 import { lastWeekShown } from "../week-view.mjs";
 import { partsNowShown, PROGRESS_WEEKS, PROGRESS_YEAR, progressShown } from "../progress-view.mjs";
+import { partsDraftNot, partsDraftShown } from "../parts-draft-view.mjs";
 import { mainFacts, mainTriggersOf } from "../main-check-view.mjs";
 import { setFacts, setProjectsOf } from "../work-set-view.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
@@ -90,7 +91,14 @@ export async function loadPartWeeks(deps, { data, project, who, now, askedOr, we
 /** What a project's Progress tab reads: its weeks, and whether main is tested, which says why no part moves by itself. */
 export async function loadProjectProgress(deps, { data, query, who, now, askedOr }) {
   const project = projectsOf(data.snapshot).find((p) => p.id === query.id) ?? null;
-  await Promise.all([loadPartWeeks(deps, { data, project, who, now, askedOr, week: query.week ?? null, year: query.range === "year", full: true }), loadMainChecks(deps, { data, who, now, askedOr })]);
+  await Promise.all([loadPartWeeks(deps, { data, project, who, now, askedOr, week: query.week ?? null, year: query.range === "year", full: true }), loadMainChecks(deps, { data, who, now, askedOr }), loadPartsDraft(deps, { data, project, who, askedOr })]);
+}
+
+/** Pi's proposal of the parts, for a load an operator reads alone: `data.partsDraft` `{ terms, not, draft }`, or `{ terms, not, unread: true }`. Absent where this console asks for none. */
+async function loadPartsDraft(deps, { data, project, who, askedOr }) {
+  if (!wordsLoad(who) || project === null || typeof deps.partsDrafts?.latest !== "function") return;
+  const got = await quietly(askedOr)(() => deps.partsDrafts.latest(project), null);
+  data.partsDraft = { terms: deps.partsDrafts.terms(project), not: partsDraftNot(project), ...(got === null || got.unreadable ? { unread: true } : { draft: partsDraftShown(got.draft, project) }) };
 }
 
 /** The list's reads, side by side. */

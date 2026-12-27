@@ -120,7 +120,7 @@ STATUS = {
     "WorkProjectCouncilCalm": (PLANNED, "#1675. How far a project's council may go, how often it chose as you did, who is in it, and what it may decide. It takes the council's panel of WorkProjectSettings once it is built."),
     "WorkProjectsCalm": (PLANNED, "#1675. One line for each project, what comes up and what was merged. It replaces WorkProjects once it is built."),
     "WorkProjectCalm": (PLANNED, "#1675. A project's Overview in six panels. It replaces WorkProject once it is built."),
-    "WorkProgress": (BUILT, "Built by #1668, part of #1352: a project's Progress tab, with its parts in short on the project's Overview, on Projects and on Home. Let pi propose parts is a small run of its own, and comes after it (#1668)."),
+    "WorkProgress": (BUILT, "Built by #1668, part of #1352: a project's Progress tab, with its parts in short on the project's Overview, on Projects and on Home. Let pi propose parts is a small paid run whose answer fills a form (#1668)."),
     "WorkAfterMerge": (BUILT, "Built by #1581, part of #1352: whether main still works after a merge, what waits while it does not, and who fixes it, on GitHub and Forgejo."),
     "WorkApproveChange": (BUILT, "Built by #1571, part of #1352: a change to a protected file, approved under its lines and applied by a worker. It works on GitHub, and is off until an automation names the gate and the merge App has Workflows; other forges keep today's way."),
     "WorkQuestions": (BUILT, "Built by #1566, #1567 and #1568, part of #1352: the set of questions, the paused sandbox, what is settled, what a person keeps for the whole project, Done means and how a task ends, on a task's page."),

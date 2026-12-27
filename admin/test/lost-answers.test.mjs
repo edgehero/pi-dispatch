@@ -115,6 +115,7 @@ const SAYS_NOTHING = {
   "task-draft-actions.mjs": 1, // an add that never left, its record taken back
   "fault-actions.mjs": 1, // the confirm's own read of the fault, before its one write
   "file-form-actions.mjs": 1, // the preview's read of the split
+  "parts-draft-actions.mjs": 1, // an add that never left, its record taken back
   "fix-draft-actions.mjs": 1, // the stop's own read of the draft (issue #1314), before its one write; a write left unanswered says "may or may not be stopped"
 };
 test("no action file answers that nothing was changed at a place this list does not know (#1614)", () => {

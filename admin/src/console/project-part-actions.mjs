@@ -4,19 +4,24 @@
  *   part-save        add a part, change one, or put back one that was taken out: the whole part, so a field that is left out goes;
  *   part-remove      take one out. Its closed weeks keep it;
  *   part-mark        say that a part works, or take that back. A person's word goes no further than Works;
+ *   parts-add        add several at once, as a person left them of what pi proposed, and
+ *   parts-remove     take those out again, its Undo;
  *   project-repair   a label that says a task puts right what worked before.
  *
  * A PERSON'S ALONE (`action-policy.mjs`, `PAGE_UNASKABLE`): no tool, agent token, Assistant or kept page says what a project is measured by,
  * and nothing that does the work says that it works. All but the mark are writes of projects.json, audited as `project-edit`.
  */
-import { PART_CHECK_MAX, PART_ID_RE, PART_NAME_MAX, PART_TEST_MAX, partCheckProblem, partFilesProblem, partNameProblem, partsOf, partTestProblem } from "@edgehero/pi-dispatch/project-parts";
+import { PARTS_MAX, PART_CHECK_MAX, PART_ID_RE, PART_NAME_MAX, PART_TEST_MAX, partCheckProblem, partFilesProblem, partNameProblem, partsOf, partTestProblem } from "@edgehero/pi-dispatch/project-parts";
 import { taskLabelProblem } from "@edgehero/pi-dispatch/task-kinds";
-import { filesOf, planPartRemove, planPartSave, planRepairLabel } from "../project-parts-plan.mjs";
+import { filesOf, planPartRemove, planPartSave, planPartsAdd, planPartsRemove, planRepairLabel } from "../project-parts-plan.mjs";
 import { projectAt } from "../write-plans.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
-export const PART_ACTION_NAMES = Object.freeze(["part-save", "part-remove", "part-mark", "project-repair"]);
+export const PART_ACTION_NAMES = Object.freeze(["part-save", "part-remove", "part-mark", "parts-add", "parts-remove", "project-repair"]);
+/** The fields of one row of the form that adds several, each with its row's number behind it. A row that is not ticked (`add`) adds nothing. */
+export const PARTS_ADD_FIELDS = Object.freeze(["add", "name", "test", "label", "files", "repo"]);
+const ROWS = Object.freeze(Array.from({ length: PARTS_MAX }, (_, i) => i + 1));
 
 const refuse = (refusal, status = 409) => ({ refusal, status });
 const UNREAD = "What is kept of this part could not be read, so nothing was changed. Try again in a moment.";
@@ -44,6 +49,18 @@ function fieldsOfBody(body, { text, BadRequest }) {
   return fields;
 }
 
+/** The ticked rows of the form that adds several. A refusal says which row it is of. */
+function partsOfBody(body, { text, BadRequest }) {
+  const rows = ROWS.map((n) => ({ n, row: Object.fromEntries(PARTS_ADD_FIELDS.map((key) => [key, body[`${key}${n}`]]).filter(([, value]) => value !== undefined)) }));
+  return rows.filter(({ row }) => row.add !== undefined).map(({ n, row: { add, ...fields } }) => {
+    if (add !== true) throw new BadRequest(`add${n} must be true or left out`);
+    try { return fieldsOfBody(fields, { text, BadRequest }); } catch (error) {
+      if (error instanceof BadRequest) throw new BadRequest(`part ${n}: ${error.message}`);
+      throw error;
+    }
+  });
+}
+
 const partOfBody = (body, { text, BadRequest }, required = true) => {
   if (!required && (body.part === undefined || body.part === "")) return undefined;
   const part = text(body, "part", { required: true, max: 32 });
@@ -51,7 +68,7 @@ const partOfBody = (body, { text, BadRequest }, required = true) => {
   return part;
 };
 
-/** The four, `fileAction` and `write` the table's own, whose preview and write the three of the file keep. */
+/** Them all, `fileAction` and `write` the table's own, whose preview and write those of the file keep. */
 export function partActions({ fileAction, write, text, BadRequest }) {
   const tools = { text, BadRequest };
   const onFile = (name, build) => fileAction({ name, kind: "project-edit", build: (body, ctx) => build(body, { paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }), target: (ctx) => ctx.a.paths.projectsFile, write });
@@ -94,6 +111,13 @@ export function partActions({ fileAction, write, text, BadRequest }) {
         } catch { return { invalid: "Valkey did not answer the write, so this may or may not have happened: reload the page to see", partial: true }; }
       },
     },
+    onFile("parts-add", (body, at) => planPartsAdd({ params: { id: project(body), parts: partsOfBody(body, tools) }, ...at })),
+    onFile("parts-remove", (body, at) => {
+      const id = project(body);
+      const { parts } = body;
+      if (!Array.isArray(parts) || parts.length === 0 || parts.length > PARTS_MAX || !parts.every((id) => typeof id === "string" && PART_ID_RE.test(id))) throw new BadRequest("parts must be the ids of the parts");
+      return planPartsRemove({ params: { id, parts }, ...at });
+    }),
     onFile("project-repair", (body, at) => {
       const params = { id: project(body), label: text(body, "label", { required: true, max: 300 }), on: body.on };
       if (typeof params.on !== "boolean") throw new BadRequest("on must be true or false");
@@ -123,6 +147,20 @@ export const PART_WRITE_RULES = Object.freeze({
     inverse: (out) => ({ action: "part-mark", body: { project: out.payload.project, part: out.payload.part, on: !out.payload.on } }),
     confirmLabel: (out) => (out.payload.on ? "Mark as working" : "Take it back"),
     done: (out) => (out.payload.on ? `${out.payload.name} is marked as working` : `${out.payload.name} is not marked as working any more`),
+  },
+  "parts-add": {
+    fields: ["project", ...ROWS.flatMap((n) => PARTS_ADD_FIELDS.map((key) => `${key}${n}`))], danger: false,
+    undo: (out) => (out.plan.parts.length === 1 ? "Take the part out again" : `Take the ${out.plan.parts.length} parts out again`),
+    inverse: (out) => ({ action: "parts-remove", body: { project: out.plan.project, parts: out.plan.parts } }),
+    confirmLabel: (out) => (out.plan.parts.length === 1 ? "Add the part" : `Add the ${out.plan.parts.length} parts`),
+    done: (out) => `Added ${out.plan.parts.length === 1 ? out.plan.names[0] : `${out.plan.parts.length} parts`} to ${out.plan.project}`,
+  },
+  "parts-remove": {
+    fields: ["project", "parts"], danger: false,
+    undo: () => "Add them again, by hand or from what pi proposed: they start anew",
+    inverse: () => null,
+    confirmLabel: () => "Take them out",
+    done: (out) => `Took ${out.plan.parts.length === 1 ? out.plan.names[0] : `${out.plan.parts.length} parts`} out of ${out.plan.project}`,
   },
   "project-repair": {
     fields: ["project", "label", "on"], danger: false,

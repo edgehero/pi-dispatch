@@ -747,6 +747,7 @@ const PURPOSE_STARTERS = Object.freeze({
 });
 /** The same, for the runs whose record names no purpose and whose id does: the ids are the worker's own (`enqueueWorkflowStepJob`, `enqueueWatchJob`, `executeCanary`). */
 const ID_STARTERS = Object.freeze([
+  [/^parts-draft-[0-9a-f]{16}$/, "pi-dispatch: parts proposed for a project"],
   [/^dispatcher-step-[0-9a-f]{32}-[0-9]+-[0-9]+$/, "pi-dispatch: a step of a dispatcher's workflow"],
   [/^watch-(?:dispatch|action)-[0-9a-f]{64}$/, "a watch rule, for something it found"],
   [/^watch-start-[0-9a-f]{32}$/, "a learning automation, to look into what it found"],
@@ -755,8 +756,8 @@ const ID_STARTERS = Object.freeze([
 /** What pi-dispatch itself started this run for, or null for a run of anything else. */
 function ownStarter(r) {
   const purpose = typeof r.purpose === "string" ? r.purpose : r.kind;
-  if (Object.hasOwn(PURPOSE_STARTERS, purpose ?? "")) return PURPOSE_STARTERS[purpose];
-  return ID_STARTERS.find(([id]) => id.test(r.jobId ?? ""))?.[1] ?? null;
+  // The id first: proposed parts are a draft of a task by their purpose.
+  return ID_STARTERS.find(([id]) => id.test(r.jobId ?? ""))?.[1] ?? (Object.hasOwn(PURPOSE_STARTERS, purpose ?? "") ? PURPOSE_STARTERS[purpose] : null);
 }
 
 /**
