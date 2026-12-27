@@ -31,7 +31,7 @@ test("every setting is one form of its own, sent for this machine; one of its .e
   const markup = await drawFleetPage("host-settings", { machine: { self: "build3" }, snap: fleetSnapshot({ doctorSelf: "build3" }) });
   const all = forms(main(markup));
   const env = all.filter((f) => f.action === "host-env-set");
-  assert.deepEqual(env.map((f) => f.fields.key), ["PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_BACKENDS", "PI_BACKEND_FLOOR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS", "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "PI_BUILD_CACHE_KEEP_HOURS", "PI_EGRESS", "PI_GLOBAL_ALLOW_EXTENSIONS"]);
+  assert.deepEqual(env.map((f) => f.fields.key), ["PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_BACKENDS", "PI_BACKEND_FLOOR", "PI_SANDBOX_RETENTION_HOURS", "PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS", "PI_DISK_LOW_PERCENT", "PI_DISK_LOW_GB", "PI_DISK_CRITICAL_PERCENT", "PI_DISK_CRITICAL_GB", "PI_BUILD_CACHE_KEEP_HOURS", "PI_EGRESS", "PI_MODEL_RELAY", "PI_GLOBAL_ALLOW_EXTENSIONS"]);
   assert.ok(env.every((f) => f.fields.restart === "later" && f.fields.host === "build3"));
   assert.deepEqual(all.filter((f) => f.action === "host-setting-set").map((f) => f.fields.key), ["hostDescription", "hostLabels", "concurrency"]);
   for (const f of all.filter((x) => !["valkey-listen", "console-restart"].includes(x.action))) assert.equal(f.fields.host, "build3", f.action);

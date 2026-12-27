@@ -154,9 +154,9 @@ export function makeRefusalBook({ now = () => Date.now(), mono = now, keepMs = B
 		for (const entry of entries) if (entry.to !== null && now() - entry.to > keepMs) entries.delete(entry);
 	};
 	return {
-		open({ bin, network, job, jobId, project = null, mark = null, secrets = () => [] }) {
+		open({ bin, network, job, jobId, project = null, mark = null, relayed = [], secrets = () => [] }) {
 			look();
-			const entry = { bin, network, job, jobId, project, mark, secrets, addresses: new Map(), to: null, counted: new Map(), scrub: null, values: [] };
+			const entry = { bin, network, job, jobId, project, mark, relayed, secrets, addresses: new Map(), to: null, counted: new Map(), scrub: null, values: [] };
 			entries.add(entry);
 			return {
 				at(addresses) {
@@ -249,7 +249,7 @@ export function tieRefusals(lines, { bin, book, clock, everyone, listsOf = () =>
 			continue;
 		}
 		const { host, hidden } = clean;
-		const reason = refusalReasonOf(line, { everyone, lists: listsOf(entry.job) });
+		const reason = refusalReasonOf(line, { everyone, lists: listsOf(entry.job), relayed: entry.relayed });
 		const what = `${reason} ${host}`;
 		const minute = Math.floor(line.at / 60_000);
 		if (entry.counted.get(what) === minute) continue;
@@ -439,8 +439,8 @@ export function makeJobEgress({ projects, triggerEgress, heldBy, book, projectOf
 		},
 		held: heldBy,
 		helperOld,
-		opened({ spawnFn = nodeSpawn, bin, proxy, network, job, jobId, secrets, addresses = [] }) {
-			const page = book.open({ bin, network, job, jobId, project: projectOf(job), mark: triggerEgress(job).mark ?? null, secrets });
+		opened({ spawnFn = nodeSpawn, bin, proxy, network, job, jobId, secrets, addresses = [], relayed = [] }) {
+			const page = book.open({ bin, network, job, jobId, project: projectOf(job), mark: triggerEgress(job).mark ?? null, relayed, secrets });
 			page.at(addresses);
 			// A job with no grant had its proxy's address read by nobody. Asked beside the start, never before it.
 			if (addresses.length === 0) {

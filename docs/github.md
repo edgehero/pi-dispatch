@@ -26,7 +26,8 @@ flowchart LR
   the PR author being a collaborator. A fork PR from a stranger never auto-fires. A review trigger gates
   on the **reviewer** instead. This way a collaborator reviewing that same fork PR can fire it.
 - What bounds the per-job token depends on which auth source you run. The App creates one scoped to a
-  single repository. It expires in an hour. The default `gh` source forwards your own login into every
+  single repository. It expires in an hour, and the worker revokes it
+  [when the job ends](job-limits.md#a-github-app-token-ends-with-its-job). The default `gh` source forwards your own login into every
   token-carrying job. It has full scope and does not expire. This is what `pi-dispatch doctor` warns
   about. Under every source it *can* merge, because GitHub gates push and merge behind the same scope.
   **Branch protection on your default branch is the real control.** The worker refuses an unprotected

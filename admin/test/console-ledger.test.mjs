@@ -47,6 +47,7 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1362: Settings, its pages and forms, sign-in and the pages around it, which took the cards of the old Configuration, Secrets,
   // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage; and #1323's one Confirm for an integration.
+  WorkCredentials: 1311,
   WorkSettings: 1362, WorkSettingsEdit: 1362, WorkConnectionsEdit: 1362, WorkSecurity: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
   WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361, WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
   // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.

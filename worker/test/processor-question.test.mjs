@@ -1191,6 +1191,31 @@ test("issue #1567: a run that waits gives its unspent money back, reserves what 
 	assert.equal((await w.runtime.before({ ...w.enqueued[0].fields, id: w.enqueued[0].jobId }, {})).refused, "question-superseded", "the queued run finds nothing to go on with");
 });
 
+test("issue #1311: a run that slept asks the relay again before its next container, and gives the answer back where it is away", { skip }, async () => {
+	const sleeps = async (later) => {
+		const board = makePauseBoard();
+		const asked = [];
+		const w = await waiting({ board, during: async (at) => {
+			if ((await at.store.read(at.id)).record.state !== "open") return;
+			board.wanted({ memMiB: 1 });
+			if ((await at.view())?.state === "asleep") await at.answer();
+		}, over: {
+			modelRelay: async (job, held) => (asked.push(held), asked.length === 1 ? { relay: true, mode: "count" } : later),
+			imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause", "modelRelay"] }),
+		} });
+		const out = await w.go();
+		assert.deepEqual(asked[1], asked[0], "with the credentials it was asked with first");
+		assert.deepEqual(Object.keys(asked[0]).toSorted(), ["mainCredential", "modelEndpoints", "secondaryCredential", "secrets", "subscriptionAuth"]);
+		return [w, out, asked.length];
+	};
+	const [w, out, asked] = await sleeps({ relay: true, mode: "count" });
+	assert.deepEqual([out.outcome, w.tokens.length, asked], ["completed", 2, 2]);
+	for (const later of [{ wait: "down" }, { relay: false, why: "not-set-up" }]) {
+		const [away, ended, times] = await sleeps(later);
+		assert.deepEqual([away.tokens.length, times, ended.outcome, (await away.store.read(away.id)).record.state, away.redis.month()], [1, 2, "completed", "answered", 0.2 * USD], "no container that would hold the key, and the answer waits for its own run");
+	}
+});
+
 test("issue #1361: at every moment a run's own account of the counter equals the counter, through a wait and a wake, or it says money is moving", { skip }, async () => {
 	const follow = async (opts) => {
 		let last = null;
@@ -1237,9 +1262,14 @@ test("issue #1567: a day's token cap that was reached while it waited closes it 
 
 test("issue #1567: a run that slept past its token's hour goes on with a new one, and gives the answer back where none is to be had", { skip }, async () => {
 	const expiring = { activityLimits: { idleMinutes: 30, stallMinutes: 0 }, tokenExpiresAt: async () => Date.now() + 3_600_000, imagePreflight: async () => ({ ok: true, piVersion: "1.7.0", capabilities: ["exitAuth", "awaitInput", "questions", "questionPause", "idleWatch", "credentialRefresh"] }) };
+	const revoked = [];
+	const revokeForgeToken = async (_job, token) => (revoked.push(token), { ok: true, status: 204 });
 	const sleeps = async (refreshForgeToken) => {
 		const board = makePauseBoard();
-		const w = await waiting({ over: { ...expiring, refreshForgeToken }, board, during: async (at) => {
+		revoked.length = 0;
+		const w = await waiting({ over: { ...expiring, refreshForgeToken, revokeForgeToken }, board, during: async (at) => {
+			// Issue #1311: while it waits, the token it held is dead, and no other was made.
+			if (at.tokens.length === 1) assert.deepEqual(revoked, at.tokens);
 			if ((await at.store.read(at.id)).record.state !== "open") return;
 			board.wanted({ memMiB: 1 });
 			if ((await at.view())?.state === "asleep") await at.answer();
@@ -1251,8 +1281,10 @@ test("issue #1567: a run that slept past its token's hour goes on with a new one
 	assert.equal(w.tokens.length, 2);
 	assert.notEqual(w.tokens[0], "ghs_after_sleep");
 	assert.equal(w.tokens[1], "ghs_after_sleep");
+	assert.deepEqual([revoked, out.forgeTokenEnd], [w.tokens, "revoked"], "issue #1311: the new one ends with the job");
 	const [down, ended] = await sleeps(async () => { throw new Error("the forge is down"); });
 	assert.deepEqual([down.tokens.length, ended.outcome, (await down.store.read(down.id)).record.state, down.redis.month()], [1, "completed", "answered", 0.2 * USD], "no container, the money back, and the answer waits for its own run");
+	assert.deepEqual([revoked, ended.forgeTokenEnd], [down.tokens, "revoked"], "issue #1311: revoked at the pause, and nothing left at the end");
 });
 
 test("issue #1264: a run that slept starts its next container with an MCP server's token as the host holds it then, and gives the answer back once nobody is signed in", { skip }, async () => {

@@ -455,7 +455,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, `taskKinds` and `custom-views` in `optOut`, `logins` on a project, an automation or an always-on automation, a second login, a login's name or plan, a list of [next logins](subscription-auth.md#going-on-with-the-next-login) or an included credit ([several logins](#several-logins-of-one-provider-1605)), and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, a dispatcher's `starts`, `proposes` and `wake.sameFields`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5, 6 or 7, and holds a job with data version 28 or 29. It refuses a connections file of version 2 whole: a running worker then refuses every job, and one that starts does not start |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, `taskKinds`, and `custom-views` or `model-relay` in `optOut`, `logins` on a project, an automation or an always-on automation, a second login, a login's name or plan, a list of [next logins](subscription-auth.md#going-on-with-the-next-login) or an included credit ([several logins](#several-logins-of-one-provider-1605)), and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.onlyWhenOff`, a dispatcher's `starts`, `proposes` and `wake.sameFields`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24, 25 or 26 or `projects.json` version 5, 6 or 7, and holds a job with data version 28 or 29. It refuses a connections file of version 2 whole: a running worker then refuses every job, and one that starts does not start |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -755,7 +755,7 @@ This (#1567) is off until a person sets `run.pauseHours` on an automation
 - **Upgrade the job image and every worker first.** On an older image, or where another worker takes the job, the run ends at its question
   as before. The field alone needs no triggers file version. A lock written as an object (`whilePaused`) needs version 24, so a worker or
   a receiver of an earlier release holds that file's jobs or keeps its last good file.
-- **The forge token and the keys stay in the container for as long as it waits**: up to 24 hours, and up to 48 hours in all where a person presses Keep a day longer ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
+- **The keys stay in the container for as long as it waits** (a GitHub App token does not: [it ends](#a-jobs-github-app-token-ends-with-the-job-1311)): up to 24 hours, and up to 48 hours in all where a person presses Keep a day longer ([secrets](secrets.md#a-sandbox-that-waits-keeps-its-keys)).
 - **It needs the host memory budget** ([sizing](sizing.md)), which counts the memory of a waiting sandbox.
 - **Every stop of a worker closes the sandboxes that wait on it**, an upgrade's too. The questions stay open. Before you go back to an
   earlier release, stop the workers with this one: it closes them all.
@@ -767,6 +767,40 @@ This (#1567) is off until a person sets `run.pauseHours` on an automation
   reaches the waiting run all the same.
 
 What it stores is [below](#next-release).
+
+### A job's GitHub App token ends with the job (#1311)
+
+With `GITHUB_AUTH_SOURCE=app`, an upgraded worker revokes every token it made for a job when the job ends, and when its sandbox goes to wait for an
+answer ([job limits](job-limits.md#a-github-app-token-ends-with-its-job)). Until now such a token worked for up to an hour more. You set nothing.
+
+- **If something of yours used a job's token after the job**, it stops working: a program outside the job that the job handed its token to, for example.
+  Give it a credential of its own.
+- The worker calls `api.github.com/installation/token` once for each token. It already reaches that host.
+- NEW in a run's record: `forgeTokenEnd`. An earlier console passes over it.
+- A worker of 5.8.1 leaves the tokens of the jobs it runs to end within the hour, as before.
+
+### The model key can stay out of the job (#1311)
+
+NEW: [the model relay](model-relay.md), a second service beside the worker. With it, a job with an Anthropic, OpenAI or OpenRouter key gets a
+token of its own that ends with the job. **It is on for every machine that has the relay, and an upgrade alone does not install one.** Until
+then jobs hold the key as before.
+
+- **On each machine, once everything runs this release**: `pi-dispatch service install --relay`. Running `pi-dispatch service install` for the
+  worker again, `--force` too, does it as well. `PI_MODEL_RELAY=off` in `.env` first keeps it out.
+- **Upgrade the job image with the worker.** On a machine with the relay, a job on an older image is refused before it spends
+  (`job-image-model-relay-unsupported`). That holds for an image you built yourself: build it again on this release's.
+- **From its first answer on, jobs wait for the relay** when it is down. Doctor and Fleet say so.
+- **A local task may not work in the deployment folder, or in one that holds it, on a machine with the relay**: the keys of the running jobs
+  are in its `model-relay` folder. Such a task is refused before it spends (`local-folder-holds-model-keys`). Give the deployment a folder of its own, or
+  leave the relay out there.
+- **A script that calls the provider's own address with the job's key gets a 401.** Give it a key of its own
+  ([what a job sees](model-relay.md#what-a-job-sees)).
+- **After 50 jobs in a row that agree, a machine also holds each job to its cost cap from outside the job.** `PI_MODEL_RELAY=count` keeps it
+  from doing that.
+- `optOut` in `projects.json` takes the word `model-relay` too, and the file then needs version 7. Write the first one when every machine runs
+  this release.
+- **Before you go back to an earlier release**: `pi-dispatch service uninstall --relay` on each machine, while this release is still there.
+- NEW in a run's record: `credentials` and `relay`. NEW in a machine's row: `modelRelay` and `githubLogin`. An earlier console passes over them.
 
 ### Fleet has five views
 
@@ -5365,7 +5399,7 @@ refusal reasons are described [above](#533-trigger-merge-permission); no existin
    - a triggers file of version 25 is refused before the next release too: take out `mergeFloor`, `classes`, `together` and a mode for each class from every merge
      grant, each `after_merge` automation, and `run.followUp` where `run.resume` is not set
      ([merging and main](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569));
-   - projects.json of version 6 is refused before the next release: take `merge-shadow` out of each project's `optOut` and set it back to version 5, or lower;
+   - projects.json of version 6 or 7 is refused before the next release: take `optOut` and `taskKinds` out of each project and set it back to version 5, or lower;
    - projects.json of version 5 is refused before the next release: press **Back to shadow** where a council decides
      ([the council's notes](#a-council-that-decides-1241)), clear every goal and switch `into-now`, `out-of-now` and `drop` off
      ([a goal](#a-goal-with-a-day-and-two-more-things-a-roadmap-may-do-alone-1363)), and take out each project's `egress`

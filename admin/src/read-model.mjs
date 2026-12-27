@@ -85,6 +85,10 @@ import { askStands, makeQuestionStore, publicQuestion, QUESTION_FINISHED_TTL_MS,
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 import { questionCueWords } from "@edgehero/pi-dispatch/question-contract";
+import { FORGE_TOKEN_SOURCES, countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { parseRelayField } from "@edgehero/pi-dispatch/model-relay-field";
+import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
+import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
 import { lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, recordedLogins, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
@@ -4954,6 +4958,8 @@ function displayByKind(entry) {
         // the drill-in say so (issue #507). Cron only, as the loader allows it. Spread only when true, so every other cron
         // record keeps exactly its keys, and `dispatch_triggers` shows the boolean only on the trigger that carries it.
         ...(run.portfolio === true && { portfolio: true }),
+        // Issue #1311: a schedule on a folder that asks for a GitHub token too; absent on every other record.
+        ...(run.github === true && { github: true }),
         // Issue #1254: the project whose roadmap this schedule keeps, as its id; absent on every other record.
         ...(typeof run.roadmap?.project === "string" && { roadmap: run.roadmap.project }),
         // Issue #1626: the health target it only runs for while that is off, as its id.
@@ -5952,6 +5958,9 @@ function hostRowOf(h) {
     // Issue #1416: whether its egress proxy holds the allow and block lists and records what it refuses, a word a runtime: `[]` with
     // no policy, null where it does not say.
     egressLists: Array.isArray(h?.egressLists) ? h.egressLists.filter((l) => HELD_RUNTIMES.includes(l?.runtime) && HELD_WORDS.includes(l?.word)).map(({ runtime, word }) => ({ runtime, word })) : null,
+    // Issue #1311: its model relay and whose GitHub login its jobs get, through the worker's own rules again; null where it says neither.
+    modelRelay: parseRelayField(h?.modelRelay),
+    githubLogin: FORGE_TOKEN_SOURCES.includes(h?.githubLogin) ? h.githubLogin : null,
     // Issue #1264: its sign-ins to MCP servers, through the worker's own allowlist again; null for a worker that publishes
     // none, which cannot sign in to one yet.
     mcpSignIns: Array.isArray(h?.mcpSignIns) ? parseMcpSignIns(mcpSignInsField(h.mcpSignIns)) : null,
@@ -12612,7 +12621,9 @@ export function modelRunRecord(record, { list = false } = {}) {
   const hasSteps = Object.hasOwn(record, "skillSteps");
   // Issue #1321: what its job asked of a host, rebuilt from the tokens the worker knows.
   const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks");
-  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds && !hasLogins) return record;
+  // Issue #1311: what its container was handed, the relay's counts beside the meter's, and how its forge token ended.
+  const hasHanded = Object.hasOwn(record, "credentials") || Object.hasOwn(record, "relay") || Object.hasOwn(record, "forgeTokenEnd");
+  if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds && !hasLogins && !hasHanded) return record;
   const { secretFiles: _secretFiles, modelRole: _modelRole, modelRoles: _modelRoles, roleChoice: _roleChoice, logins: _logins, bundle: raw, loaded: _loaded, openshell: _openshell, secretsProfile: _profile, modelWhy: _modelWhy, providerFailure: _providerFailure, mainCredential: _credential, providerMessage: _providerMessage, skillSteps: _skillSteps, ...rest } = record;
   const out = { ...rest };
   if (hasSecretFiles) {
@@ -12620,6 +12631,13 @@ export function modelRunRecord(record, { list = false } = {}) {
     if (files !== null) out.secretFiles = files.length;
   }
   if (freeReason) out.reason = null;
+  if (hasHanded) {
+    // Closed words and counts: which variables it held is an operator's to read, as for `secretFiles`.
+    for (const [key, read] of [["credentials", countedCredentials(record.credentials)], ["relay", relayOfRecord(record.relay)], ["forgeTokenEnd", FORGE_TOKEN_ENDS.includes(record.forgeTokenEnd) ? record.forgeTokenEnd : null]]) {
+      delete out[key];
+      if (read !== null) out[key] = read;
+    }
+  }
   if (hasNeeds) {
     for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)]]) {
       delete out[key];

@@ -12,7 +12,7 @@ A machine's Settings: its name, labels and room, its venues, what it keeps, its 
 - **Requests**: each with who asked, when, and how it ended: done, refused with its reason, or no answer.
 - **Services**: worker, receiver, doctor, leftover containers, the metrics file, and the end of the worker's log, forgotten after 10 minutes.
 - **Network proxy**: Start, Reload the rules, Take the new rules, and whether jobs go through it at all.
-- **Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, and whether its own overlay may load extensions.
+- **Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, its model relay (#1311: whether it answers, which key goes to it, and off, count or enforce), and whether its own overlay may load extensions.
 - **Images it may remove** (#1422): the images a person built or pulled, to tick. The machine lists them when a person asks.
 - **Valkey's address**: only on Valkey's own machine, in a console that may set the machine up.
 - **This console**: on the machine it runs on.

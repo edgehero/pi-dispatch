@@ -154,7 +154,8 @@ import { currentResidentSegment, makeResidentAudit, makeResidentAuditReaper, mak
 import { fleetChatConsoleOf, makeFleetChatRelay } from "./fleet-chat-relay.mjs";
 import { tokensFilePath } from "./console-tokens.mjs";
 import { clearResidentPage, pushResidentSegment, readResidentPauses, readResidentRestarts, refuseResidentPage, setResidentPaused, takeResidentRestart, writeResidentElsewhereNote, writeResidentPage, writeResidentStatus } from "./resident-state.mjs";
-import { makeResidentCredentials } from "./resident-credentials.mjs";
+import { makeResidentCredentials, revokeInstallationToken } from "./resident-credentials.mjs";
+import { FORGE_TOKEN_REVOKE_MS } from "./forge-token-end.mjs";
 import { makeResidentSegments } from "./resident-segments.mjs";
 import { makeResidentEntriesReader, makeResidentSupervisor, residentKillSwitch } from "./resident-supervisor.mjs";
 import { residentFolderRefusal, residentStartRefusal } from "./residents.mjs";
@@ -241,7 +242,8 @@ import { makePauseMarks } from "./pause-marks.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, heldByEverything, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
 import { PAUSE_RELEASE_AGAIN_MS, releasePausedJobs } from "./pause-release.mjs";
 import { checkProjectRows, danglingProjectRows, dollarCapsFor, dollarRowsWithoutCap, makeInFlight, loadScopedLimits, modelDollarRows, projectDollarCapsFor, SCOPED_LIMITS_VERSION, scopeClaimRows } from "./scoped-limits.mjs";
-import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectsFingerprint } from "./projects.mjs";
+import { draftRepository } from "./task-draft-ref.mjs";
+import { escapeControls, followUpsOptedOut, loadProjects, projectOf, projectOptsOut, projectsFingerprint } from "./projects.mjs";
 import { envelopeDigest, envelopeInsideJobPaths, loadEnvelopeChecked } from "./envelope.mjs";
 import { NO_ENVELOPE_FINGERPRINT, makeAllocationAudit, makeAllocationLogReaper, makeAllocationState } from "./allocation.mjs";
 import { makeConsoleAudit, makeConsoleAuditReaper, mirrorRow } from "./console-audit.mjs";
@@ -341,6 +343,10 @@ import { declaredProviderKey, piProviders, providerKeyCandidates, resolveProvide
 import { isOAuthTokenValue } from "./provider-key.mjs";
 import { parseAllowlist } from "./egress-allowlist.mjs";
 import { mcpGrantsFor } from "./mcp-grants.mjs";
+import { heldRelayFolder, noteRelayAgreement, relayAgreement } from "./model-relay-files.mjs";
+import { makeRelayTelemetry } from "./model-relay-host.mjs";
+import { clearRelayFiles, makeModelRelayGate } from "./model-relay-job.mjs";
+import { RELAY_AGREEING_RUNS, relayAgrees } from "./model-relay-record.mjs";
 import { jobTakesMcpToken, makeMcpCheck, reservedJobNames } from "./mcp-preflight.mjs";
 import { makeSecretsResolver, realExecutable } from "./secrets.mjs";
 import { makeScriptGate, scriptJobPaths } from "./script-roots.mjs";
@@ -2033,6 +2039,8 @@ export async function startWorker(
 	// File secrets never wait for recovery or the ordinary job-directory age bound. A live owner on this host
 	// keeps its files, including a job staged by another worker before that worker has started its container.
 	await sweepSecretFilesFn({ jobsDir: config.jobsDir, reapedBackends: reapedSecretBackends, log });
+	// Issue #1311: and the model relay's grants, each with a provider's key in it, of a worker that is gone.
+	clearRelayFiles(process.cwd(), { log });
 
 	// REQ-LOCAL-JOB-VISIBILITY: sweep aged `.log`/`.json` history at boot so the logs directory stays
 	// bounded across restarts. Best-effort with the same double-wrap posture as the container reaper: the
@@ -2436,7 +2444,7 @@ export async function startWorker(
 	// and the subscription store. One list, handed to the job path (`localPlacement`) and to the residents' folder check,
 	// so a resident's read-write `/state` is held off every store a job's folder is. `mcpAuthStore` (issue #1264) is asked per
 	// job: that folder is protected once a sign-in is kept, or mcp.json asks this host for one.
-	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), scriptRoots: config.scriptRoots ?? [] };
+	const jobPlacementStores = { envelopeFile: config.envelopeFile ?? null, sandboxDir: config.sandboxDir, authStoreDir: subscriptions?.storeDir ?? null, mcpAuthStore: () => guardedMcpAuthStore(config), modelRelayFolder: () => heldRelayFolder(process.cwd(), { setting: config.modelRelay?.setting }), scriptRoots: config.scriptRoots ?? [] };
 	// The fleet-visible copy of the run history (issue #57, Gap 3). Armed only on a deployment that declared
 	// a worker name: an unnamed one is a single host, its own files ARE the whole history, and a mirror
 	// would be bytes nothing reads. That is also why a single-host deployment's jobs issue no Valkey command
@@ -2643,6 +2651,12 @@ export async function startWorker(
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
+		// Issue #1311: a machine that counts beside the meter moves on to `enforce` by itself once the two have agreed for long enough.
+		try {
+			if (record.relay && noteRelayAgreement(modelRelayHost.cwd, { agrees: relayAgrees(record.relay), relay: record.relay, wanted: RELAY_AGREEING_RUNS, at: record.endedAt ?? new Date(now()).toISOString() })) log("model_relay_agrees", { runs: RELAY_AGREEING_RUNS, enforces: config.modelRelay.setting === "auto" });
+		} catch (error) {
+			log("model_relay_agreement_unwritten", { code: error?.code ?? null });
+		}
 		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
 		if (!result && error && error.hostWait === undefined) void diskKeeping?.outage.note(job, error).catch(() => {});
 		afterRecord({ job, record, result, error, endedAt, projectId });
@@ -3559,8 +3573,11 @@ export async function startWorker(
 	// read above already asked, the floor its per-job observation preflight judges, the boot-built reaper, and the
 	// process's identity and host files, through the same seams local's decisions read. Built HERE rather than beside
 	// local's, because the boot image read just below asks the default venue's own preflight when that venue is podman.
+	// Issue #1311: the model relay's folders are the deployment's, as the grant folders above are, so the relay and this worker mean the same ones.
+	const modelRelayHost = { cwd: process.cwd(), port: config.modelRelay.port };
 	const podmanBackend = podmanBlessed
 		? makePodmanBackendFn({
+				modelRelayHost,
 				image: config.jobImage,
 				hostEnv: env,
 				egress: config.egress,
@@ -3797,6 +3814,8 @@ export async function startWorker(
 	// cannot decide just then (a transient read, a fault) keeps the last answer whole; before one there is none (""), never
 	// a guess.
 	let credProviders = null;
+	// Of those, the ones a subscription answers for (issue #1311: their login never goes to the model relay).
+	let managedProviders = [];
 	let credProvidersAt = null;
 	let credProvidersRun = null;
 	const refreshCredProviders = () => {
@@ -3806,8 +3825,13 @@ export async function startWorker(
 			const models = readOverlayModels(config.globalPiDir);
 			const snapshot = { endpoints: modelEndpoints.current ?? [], models };
 			const providers = [...new Set([...piProviders(), ...Object.keys(models?.providers !== null && typeof models?.providers === "object" ? models.providers : {})])];
-			const held = await heldProviders(providers, (provider) => checkProviderCredential({ provider }, { modelEndpoints: snapshot }));
-			if (held !== null) credProviders = held;
+			const managed = [];
+			const held = await heldProviders(providers, async (provider) => {
+				const answer = await checkProviderCredential({ provider }, { modelEndpoints: snapshot });
+				if (answer?.managed === true) managed.push(provider);
+				return answer;
+			});
+			if (held !== null) [credProviders, managedProviders] = [held, managed];
 		})()
 			.catch(() => {})
 			.finally(() => {
@@ -3815,6 +3839,10 @@ export async function startWorker(
 			});
 	};
 	refreshCredProviders();
+	const relayNow = makeRelayTelemetry({
+		...modelRelayHost, setting: config.modelRelay.setting, serves: config.egress && (localBlessed || podmanBlessed), env, provider: config.provider, model: config.model,
+		logins: () => ({ held: credProviders, managed: managedProviders }), overlayModels: () => readOverlayModels(config.globalPiDir),
+	});
 	// NOT awaited, and that is load-bearing rather than an optimisation. `makeRedisClient` sets
 	// `maxRetriesPerRequest: null` -- required for BullMQ's blocking connections -- which means a command
 	// issued against an unreachable server QUEUES FOREVER instead of rejecting. Awaiting the first beat
@@ -3965,6 +3993,9 @@ export async function startWorker(
 			if (typeof snap?.seeded !== "boolean") return "";
 			return snap.seeded ? "listed" : `unlisted:${(snap.unseeded ?? []).join(",")}`;
 		},
+		// Issue #1311: this machine's model relay (`model-relay-field.mjs`), and whose GitHub login its jobs get.
+		modelRelay: () => relayNow(),
+		githubLogin: () => forges.github?.auth?.source ?? "",
 		// Issue #1416: whether each runtime's proxy holds the egress lists and records what it refuses, in fixed words.
 		egressLists: () => egressLists.field(),
 		// Issue #712: the venues this host blesses (the first is its default), its floor and its OpenShell engine and
@@ -4121,6 +4152,7 @@ export async function startWorker(
 					// Unarmed it spawns nothing at all, so a deployment without a policy pays for none of this.
 					egressPreflight: makeEgressPreflightFn({ proxy: config.egressProxy, armed: config.egress, listsNeeded: egressLists.listsNeeded, held: egressLists.jobEgress.held, helperOld: egressLists.jobEgress.helperOld }),
 					runContainer: makeRunContainerFn({
+						modelRelayHost,
 						image: config.jobImage,
 						hostEnv: env,
 						egress: config.egress, // REQ-EGRESS-ALLOWLIST: the per-job network and the proxy variables
@@ -5740,6 +5772,14 @@ export async function startWorker(
 			// store, renewed there when it is due; a job is handed the token and nothing else of the sign-in.
 			takesMcpToken: (job) => jobTakesMcpToken(job, { globalPiDir: config.globalPiDir, host: config.workerName }),
 			keepsMcpSignIn: (host) => host === config.workerName,
+			modelRelay: makeModelRelayGate({
+				...modelRelayHost, setting: config.modelRelay.setting, egress: config.egress, proxy: config.egressProxy,
+				hostEnv: env, forwardEnv: config.forwardEnv, authFromPi: config.authFromPi,
+				binOf: (job) => ({ [DEFAULT_BACKEND]: "docker", [PODMAN_BACKEND]: "podman" })[resolveBackendName(job, config.backends[0])],
+				// The project the pickup counts the job under: a council's is the asking run's, a draft's the repository it reads.
+				enforced: () => relayAgreement(modelRelayHost.cwd).enforceSince !== null,
+				optedOut: (job) => projectOptsOut(job.council?.project ?? projectOf(draftRepository(job) ?? job, projects.current), "model-relay", projects.current),
+			}),
 			...(mcpAuth ? {
 				mcpGrants: (servers, options) => mcpGrantsFor(mcpAuth, servers, options),
 				currentMcpGrant: async (grant, { renew, signal } = {}) => {
@@ -5874,6 +5914,8 @@ export async function startWorker(
 					return assumed;
 				}
 			},
+			// Issue #1311: whose token that is, for the record: the App's own, one the operator made, or the host's `gh` login.
+			forgeTokenSource: async (job) => (await ensureAuth(job?.kind === "local" ? "github" : job?.kind))?.source ?? null,
 			// Issue #888, part 3: a new token for a running job, `{ token, expiresAt }`, from the App source only. Throws on any
 			// failure; the refresher tries again a minute later and stops the job only when its token is about to run out.
 			refreshForgeToken: async (job) => {
@@ -5881,6 +5923,12 @@ export async function startWorker(
 				const auth = await ensureAuth(kind);
 				if (auth?.source !== "app" || typeof auth.mintFresh !== "function") throw new Error("this forge's token is not renewed");
 				return await auth.mintFresh(job);
+			},
+			// Issue #1311: a job's forge token ends with the job (forge-token-end.mjs). Only a GitHub App's was minted for it; every other
+			// source hands out the operator's own, which is null here and stays theirs to end.
+			revokeForgeToken: async (job, token) => {
+				const auth = await ensureAuth(job?.kind === "local" ? "github" : job?.kind);
+				return auth?.source === "app" ? await revokeInstallationToken(token, { timeoutMs: FORGE_TOKEN_REVOKE_MS }) : null;
 			},
 			isDefaultBranchProtected: async (job, token) => {
 				const host = forgeFor(job)?.host;

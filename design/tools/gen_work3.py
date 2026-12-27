@@ -791,23 +791,27 @@ egress-allowlist.conf, every host
 
 # ---------------------------------------------------------------- WorkCredentials (#1311)
 def credentials_page():
-    relay = wcard("Model keys stay on the hosts", say("A job with an API key holds only a job token for the relay on its host, good while the job runs.") +
-                  props([("Subscription sign-in", "the job holds a lease the host renews, 30 minutes at most"), ("A provider the relay does not serve", "the key is in the job, and its run says so")]) +
-                  wt([("", False), ("Host", False), ("Relay", False), ("Jobs using it", True)], [
-                      [mark(None), "build3", "answers, 1.8.0", "1"], [mark(None), "mini1", "answers, 1.8.0", "2"], [mark(None), "mini2", "answers, 1.7.2", "1"]]), id_="p-wcr-relay")
-    forge = wcard("Forge tokens", wt([("Attempt", False), ("Repository", False), ("May", False), ("Ends", False)], [
-        [code("gh-8d14"), "acme/web", "push a branch, open a pull request", "with the job"],
-        [code("gh-3c90"), "acme/billing", "push a branch, open a pull request", "with the job"],
-        [code("gh-4c2e"), "acme/web", "push a branch, open a pull request", "revoked 14:47, when it ended"],
-        [code("gl-21a0"), "acme/infra, GitLab", "push a branch, open a merge request", "not revocable: ends at its set time"],
-        [code("gh-e9a0"), "acme/billing", "none: it never started", "never issued"]]) +
-        '<p class="wf-sys__l">A GitHub App token: one repository, one hour at most, revoked when the job ends. A personal token, gh, or a GitLab, Forgejo or Azure token cannot be revoked; the run says so.</p>', id_="p-wcr-forge")
-    autos = wcard("What each automation&#39;s jobs hold", wt([("Automation", False), ("Model", False), ("Forge", False), ("Secrets", False), ("Agent", False)], [
-        ["Fix frontend issues", "a relay token", "acme/web, 1h", code("web-e2e"), "pi 1.8.0"],
-        ["Fix billing issues", "a relay token", "acme/billing, 1h", code("billing-test"), "pi 1.8.0"],
-        ["Triage new api issues", "a relay token", "acme/api, read and label", "none", "pi 1.8.0"]]), id_="p-wcr-autos")
-    log = wcard("Revoked today", nexts([("done", "11 at the end of their job", "all within 5s"), ("cancel", "1 early", "gh-7b21, cancelled by ops at 12:40"),
-                                       ("info", "2 not revocable", "GitLab tokens; they end at their set time"), ("done", "0 revoke failed", "")]), id_="p-wcr-log")
+    host = lambda name: f'<a class="link" href="#">{name}</a>'
+    relay = wcard("Model keys stay on the machines", say("A job with an API key holds a token of its own for the relay on its machine, good while the job runs. The key stays on the machine.") +
+                  props([("A subscription", "the job holds a short-lived access token that the machine renews. The sign-in stays on the machine"), ("groq", "the key is in the job, and its run says so")]) +
+                  wt([("", False), ("Machine", False), ("Relay", False), ("What it does", False), ("Jobs using it", True)], [
+                      [mark(None), host("build3"), "answers, 5.9.0", "counts; 12 of 50 jobs in a row agreed with pi&#39;s own count", "1"],
+                      [mark(None), host("mini1"), "answers, 5.9.0", "counts, and keeps each job to its cap", "2"],
+                      [mark("fix"), host("mini2"), "does not answer, so jobs wait", "counts; 12 of 50 jobs in a row agreed with pi&#39;s own count", "0"],
+                      [mark(None), host("mini4"), "not published: its worker is of an earlier release", "", ""]]), id_="p-wcr-relay")
+    forge = wcard("Forge tokens", wt([("Attempt", False), ("For", False), ("Whose", False), ("Ends", False)], [
+        [code("gh-8d14"), "acme/web#517", "", "with the job, which runs"],
+        [code("gh-4c2e"), "acme/web#516", "the GitHub App&#39;s, for this repository", "revoked with the job, 14m ago"],
+        [code("gl-21a0"), "acme/infra#7", "the machine&#39;s access token", "goes on: pi-dispatch cannot end it"],
+        [code("gh-90aa"), "acme/billing#88", "the GitHub App&#39;s, for this repository", "could not be revoked: ended within the hour"]]) +
+        '<p class="wf-sys__l">A GitHub App&#39;s token is for one repository and an hour at most, and ends with the job. A personal token, a gh login, and a GitLab, Forgejo or Azure DevOps token cannot be ended by pi-dispatch: it goes on.</p>', id_="p-wcr-forge")
+    autos = wcard("What each automation&#39;s jobs hold", wt([("Automation", False), ("Model", False), ("Forge", False), ("Secrets", False)], [
+        ["Fix frontend issues", "a token of its own, for the model relay", "a token of the GitHub App, for one repository, which ends with the job", "2 secrets of its own, through web-e2e"],
+        ["Triage new api issues", "on build3 and mini1, a token of its own, for the model relay; on mini2, nothing yet: jobs wait until the model relay answers", "on build3 and mini1, a token of the GitHub App, for one repository, which ends with the job; on mini2, the machine&#39;s own gh login, which goes on after the job", "none"],
+        ["Nightly tidy", "the key itself: its project opted out of the model relay", "none", "none"]]) +
+        '<p class="wf-sys__l">What a job would hold if it started now. What a job did hold is on its run&#39;s page.</p>', id_="p-wcr-autos")
+    log = wcard("Ended in the last 24 hours", nexts([("done", "2 revoked with their job", ""), ("failed", "1 could not be revoked", "gh-90aa: each stopped working by itself within the hour"),
+                                       ("info", "1 goes on", "a token of the machine&#39;s own, which pi-dispatch cannot end"), ("spend", "12 calls through the model relay", "$1.01 in 2 runs. Some came from another program in the job: gh-7b21")]), id_="p-wcr-log")
     inner = (head("Settings", "What a job holds while it runs, and when it stops holding it.") +
              f'<div class="st">{setnav("What jobs hold")}<div class="wf-stack">{relay}{forge}{autos}{log}</div></div>')
     return wshell("Settings", ["System", "Settings", "What jobs hold"], inner)
@@ -1126,11 +1130,11 @@ README3 = {
                            ["p-wi2-dialog"],
                            "The catalogue of known tools, the console's own overlay file, the egress allowlist, secret names (#1323).",
                            "One Confirm with the whole change visible is safer than a page per file.", "**Built by #1323**, with #1362: `/settings/integrations`. As built, Sentry and Jira have a writing server of their own; Linear, Grafana and SonarQube are added for reading alone, Linear because its vendor publishes no list of the tools that write."),
-    "WorkCredentials": rd("Settings > What jobs hold: the model relay on each host, forge tokens with their scope and end, what each automation's jobs hold, and today's revocations.",
-                          "- **Model keys stay on the hosts**: each relay and its jobs; a subscription's lease; a provider the relay does not serve.\n- **Forge tokens**: per attempt, what it may do and when it ends; tokens that cannot be revoked say so.\n- **What each automation's jobs hold**, **Revoked today**.",
+    "WorkCredentials": rd("Settings > What jobs hold: the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day.",
+                          "- **Model keys stay on the machines**: each machine's relay, whether it answers, whether it counts alone or keeps to the cap too, and the jobs that use it; a subscription; a provider the relay does not serve.\n- **Forge tokens**: per attempt, whose it was and how it ended; one that pi-dispatch cannot end says so.\n- **What each automation's jobs hold**: what a job would hold if it started now, by machine where they differ. How many secrets, never which.\n- **Ended in the last 24 hours**: tokens revoked, not revoked and going on, and the calls through the relay, with those that did not come from pi.",
                           ["p-wcr-relay", "p-wcr-forge", "p-wcr-autos", "p-wcr-log"],
-                          "The host relay, job tokens, forge token issue and revoke records (#1311).",
-                          "A person can see at a glance that no job holds a key longer than it runs.", "**Planned (#1311).** Not built. Drawn in the one layout #1352 decided on 9 Dec."),
+                          "Each machine's relay and login in its registry row, and what each run's record says it was handed (#1311).",
+                          "A person can see at a glance that no job holds a key longer than it runs.", "**Built by #1311**: `/settings/credentials`. An agent's guarantees join with #1320."),
     "WorkGoal": rd("New task, as a goal: the goal in a person's words for one project, its tasks in order with each text to read, where each goes on the roadmap, the preview, what became of each, and the plan's record.",
                    "- **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTask). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.\n"
                    "- **The goal**: the person's words, up to 600 characters, and one project with a roadmap. **By** is a date, if it has one: Home's Coming up names the open plan with the nearest. The form says \"goal\" because that is what a person writes; what comes of it is a plan, on every card, since a project has goals of its own (a setting of its roadmap: here the billing launch, with its path and its slack). The preview says that those stay as they are. **Draft its tasks with the Assistant** opens the chat with these words; it answers with a card of its own, the same plan with each task's text, which a person confirms in their own session. There is no paid draft button, and writing the tasks by hand is free.\n"

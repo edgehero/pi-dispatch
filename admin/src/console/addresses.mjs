@@ -121,6 +121,7 @@ export const PAGE_PATHS = Object.freeze({
   // Issue #1362: three sections of Settings that were cards of other pages (the WorkSettings card).
   "settings-notifications": "/settings/notifications",
   "settings-integrations": "/settings/integrations",
+  "settings-credentials": "/settings/credentials",
   "settings-backup": "/settings/backup",
   chat: "/chat",
 });

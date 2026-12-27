@@ -179,6 +179,9 @@ def hostsettings_page():
                   note("Off: a job reaches any address it likes. It holds once the worker restarts."), id_="p-whs-proxy")
     image = wcard("Image and keys", props([("Job image", code("pi-job:5.6.1"))]) + acts(btn("Pull 5.9.0", "", "rerun")) +
                   props([("Model keys here", "anthropic; a job on openai is refused here"), ("Subscriptions it owns", "none"), ("Always-on here", "none")]) + acts('<a class="link" href="#">Add a key</a>') +
+                  fold("Its model relay", props([("Through the relay", "anthropic"), ("In the job itself", "groq: the relay does not serve this provider yet"), ("What it does", "counts; 12 of 50 jobs in a row agreed with pi&#39;s own count")]) +
+                       wt([("", False), ("Now", False), ("New", False)], [ask("Jobs get a token, not the key", "on: count first, then keep to the cap", '<span class="formrow"><span class="wf-box wf-box--sm">on: count first, then keep to the cap</span>' + btn("Preview", "", "eye") + "</span>")]) +
+                       note('<a class="link" href="#">What jobs hold</a>'), sub="answers, 5.9.0") +
                   fold("Extensions of its own", wt([("", False), ("Now", False), ("New", False)], [ask("Its overlay may load them", "off", '<span class="formrow"><span class="wf-box wf-box--sm">off</span>' + btn("Preview", "", "eye") + "</span>")]) +
                        note("The overlay is this machine&#39;s own folder of pi settings. An extension in it runs inside every job here."), sub="off"), id_="p-whs-image")
     images = wcard("Images it may remove", '<ul class="wf-checks">' + "".join(f'<li><label><input type="checkbox"{" checked" if on else ""}> <span>{code(n)}<small>{s}</small></span></label></li>' for n, s, on in [
@@ -228,7 +231,7 @@ README21 = {
                            "- **Requests**: each with who asked, when, and how it ended: done, refused with its reason, or no answer.\n"
                            "- **Services**: worker, receiver, doctor, leftover containers, the metrics file, and the end of the worker's log, forgotten after 10 minutes.\n"
                            "- **Network proxy**: Start, Reload the rules, Take the new rules, and whether jobs go through it at all.\n"
-                           "- **Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, and whether its own overlay may load extensions.\n"
+                           "- **Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, its model relay (#1311: whether it answers, which key goes to it, and off, count or enforce), and whether its own overlay may load extensions.\n"
                            "- **Images it may remove** (#1422): the images a person built or pulled, to tick. The machine lists them when a person asks.\n"
                            "- **Valkey's address**: only on Valkey's own machine, in a console that may set the machine up.\n"
                            "- **This console**: on the machine it runs on.",

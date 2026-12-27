@@ -147,6 +147,24 @@ Two things keep the old token: a process the job started before the renewal (a s
 and the forge's own MCP server ([MCP](mcp.md)), which reads its token when it starts. After the token's hour such a
 process's GitHub calls fail, while new commands keep working.
 
+### A GitHub App token ends with its job
+
+With `GITHUB_AUTH_SOURCE=app`, the worker revokes every token it made for a job, the first and each renewed one:
+
+- **when the job ends**, however it ends, a refusal included. A copy of the token stops working within seconds, not after an hour;
+- **when the job waits for an answer** in [its paused sandbox](questions.md#a-sandbox-that-waits). It gets a new token before it goes on.
+
+This never holds up a job's end for more than 2 seconds and never changes its result. The run's record says how it went, in `forgeTokenEnd`:
+
+| Word | What it means |
+|---|---|
+| `revoked` | GitHub ended the token |
+| `rejected` | GitHub no longer took the token: it had ended already |
+| `revoke-failed` | GitHub did not answer, or answered with an error. The token ends by itself, within an hour of when it was made. The worker log has `forge_token_revoke_failed` with GitHub's status |
+| `not-revocable` | The token is your own: a PAT, your `gh` login, or a GitLab, Forgejo or Azure DevOps token. It works until you end it |
+
+A worker that is killed, or whose machine loses power, revokes nothing. Those tokens end by themselves within the hour.
+
 ## Warnings before the limits
 
 A job that reaches its cost cap, its turn limit or its time limit is stopped, and what it had not pushed or reported by

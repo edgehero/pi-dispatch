@@ -214,7 +214,7 @@ test("issue #1567: how long a sandbox waits is a person's, 1 to 24 hours beside 
     return forms.preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(entry), key: "pauseHours", ...(value === undefined ? {} : { value }) }, who);
   };
   const widens = (preview) => preview.summary.filter((line) => line.startsWith("This widens"));
-  assert.match(widens(set({ awaitInput: true }, 4))[0], /with its forge token and its keys in it, up to 4 hours, where it was gone at once\. Nothing runs in it meanwhile\./);
+  assert.match(widens(set({ awaitInput: true }, 4))[0], /with the keys and secrets it was given in it, up to 4 hours, where it was gone at once\. A GitHub App's token and a model relay's end as it pauses\. Nothing runs in it meanwhile\./);
   assert.match(widens(set({ awaitInput: true, pauseHours: 4 }, 24))[0], /up to 24 hours, where it was up to 4\./);
   assert.deepEqual([widens(set({ awaitInput: true, pauseHours: 4 }, 1)), widens(set({ awaitInput: true, pauseHours: 4 }))], [[], []]);
   assert.match(set({}, 4).refusal, /needs run\.awaitInput: true/);

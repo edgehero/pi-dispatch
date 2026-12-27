@@ -708,8 +708,11 @@ export const ENDPOINTS_INCLUDE_HEADER = [
  * The host ACL is `dstdomain -n` for a name AND for an IP literal. Measured on squid 6.13, 2026-09-30: a `dst <ip>`
  * ACL makes squid resolve the name of every CONNECT that reaches the line, a DNS channel out of the job, and admits
  * any name that resolves to that address; `dstdomain -n <ip>` does neither.
+ *
+ * `relayPort` (issue #1311, `relayRulePort`) adds the model relay on this machine: a tunnel to that one port of the host, under the
+ * two names a runtime gives it, and to no other port. Null leaves the text byte for byte as it was before the relay.
  */
-export function renderEndpointsInclude(endpoints) {
+export function renderEndpointsInclude(endpoints, { relayPort = null } = {}) {
 	const sorted = [...(endpoints ?? [])].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 	const lines = [ENDPOINTS_INCLUDE_HEADER];
 	for (const e of sorted) {
@@ -727,6 +730,19 @@ export function renderEndpointsInclude(endpoints) {
 			`acl ${n}_local dst ${LOCAL_ADDRESSES}`,
 			`http_access deny CONNECT ${n}_host ${n}_port ${n}_local`,
 			`http_access allow CONNECT ${n}_host ${n}_port`,
+		);
+	}
+	if (relayPort !== null) {
+		if (!Number.isInteger(relayPort) || relayPort < 1 || relayPort > 65535) throw new Error(`renderEndpointsInclude: bad relay port ${JSON.stringify(relayPort)}`);
+		// `pdr_`, where an endpoint's are `pde_<id>`: no declared id can name these.
+		lines.push(
+			"",
+			"# the model relay on this machine",
+			"acl pdr_host dstdomain -n host.docker.internal host.containers.internal",
+			`acl pdr_port port ${relayPort}`,
+			`acl pdr_local dst ${LOCAL_ADDRESSES}`,
+			"http_access deny CONNECT pdr_host pdr_port pdr_local",
+			"http_access allow CONNECT pdr_host pdr_port",
 		);
 	}
 	return `${lines.join("\n")}\n`;

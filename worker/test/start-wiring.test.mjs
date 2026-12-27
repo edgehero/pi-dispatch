@@ -837,6 +837,23 @@ test("github configured: real mintToken and the host's isDefaultBranchProtected 
 	);
 });
 
+test("issue #1311: the worker revokes a GitHub App's token with GitHub, and never one that is the operator's own", { skip }, async (t) => {
+	const asked = [];
+	t.mock.method(globalThis, "fetch", async (url, init) => (asked.push([init.method, String(url), init.headers.authorization]), new Response(null, { status: 204 })));
+	const ghJob = { kind: "github", repo: "o/r" };
+	for (const source of ["gh", "pat"]) {
+		const { deps } = await runStart({ makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source }), makeHost: () => fakeHost() });
+		asked.length = 0;
+		assert.equal(await deps.revokeForgeToken(ghJob, "tok"), null, source);
+		assert.equal(await deps.revokeForgeToken({ kind: "gitlab", repo: "g/r" }, "tok"), null);
+		assert.deepEqual(asked, [], source);
+	}
+	const { deps } = await runStart({ makeAuth: async () => ({ mintToken: async () => "ghs_a", selfId: 1, source: "app" }), makeHost: () => fakeHost() });
+	asked.length = 0;
+	assert.deepEqual(await deps.revokeForgeToken(ghJob, "ghs_a"), { ok: true, status: 204 });
+	assert.deepEqual(asked, [["DELETE", "https://api.github.com/installation/token", "Bearer ghs_a"]]);
+});
+
 test("the worker opts its GitHub auth into the installation check, and its line reaches the worker's log (issue #876)", { skip }, async () => {
 	// Two halves, so that removing `checkPermissions: true` from start.mjs fails here: the deps the worker hands its
 	// auth factory, and the line the REAL makeGitHubAuth then writes through the worker's own logger for an App
@@ -1806,7 +1823,7 @@ test("the row publishes the default image's capability tokens and the providers 
 	for (let i = 0; i < 50 && !JSON.parse(fields.credProviders()).includes("anthropic"); i++) await new Promise((r) => setTimeout(r, 5));
 	assert.ok(JSON.parse(fields.credProviders()).includes("anthropic"), "a minute on, a key added to the environment shows");
 	// A gate that cannot decide keeps the last answer whole (`heldProviders` answers null, issue #1155's rule).
-	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const held = await heldProviders\(providers, \(provider\) => checkProviderCredential\(\{ provider \}, \{ modelEndpoints: snapshot \}\)\);\n\t+if \(held !== null\) credProviders = held;/);
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /const answer = await checkProviderCredential\(\{ provider \}, \{ modelEndpoints: snapshot \}\);[\s\S]{0,160}?if \(held !== null\) \[credProviders, managedProviders\] = \[held, managed\];/);
 });
 
 test("the free credential gate resolves against the SAME inputs buildContainerEnv will use", { skip }, async () => {
@@ -2303,6 +2320,45 @@ test("once wiring: with PI_TRIGGERS_FILE unset the fallback is <cwd>/triggers.js
 	} finally {
 		process.chdir(prevCwd);
 		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("the model relay's gate is asked with this deployment's projects and its own count of the jobs that agreed (#1311)", { skip }, async () => {
+	const { noteRelayAgreement, relayFolders, relayPlace, setRelayInstalled } = await import("../src/model-relay-files.mjs");
+	const dir = tempDir("pi-relay-gate-");
+	const prevCwd = process.cwd();
+	const prevPath = process.env.PATH;
+	try {
+		writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 7, projects: [{ id: "ops", members: ["github:acme/ops"], optOut: ["model-relay"] }] }));
+		process.chdir(dir);
+		const cwd = process.cwd();
+		setRelayInstalled(cwd, true);
+		// What the proxy container answers when a job's way to the relay is asked for.
+		mkdirSync(join(dir, "bin"));
+		const said = JSON.stringify({ relay: "pi-dispatch", version: 1, place: relayPlace(relayFolders(cwd)) });
+		writeFileSync(join(dir, "bin", "docker"), `#!/bin/sh\n[ "$1" = exec ] || exit 1\n[ "$2" = my-proxy ] || exit 1\nprintf 'HTTP/1.1 200 OK\\r\\n\\r\\n%s' '${said}'\n`, { mode: 0o755 });
+		process.env.PATH = `${join(dir, "bin")}:${prevPath}`;
+		await runStart({
+			env: { PI_PROJECTS_FILE: join(dir, "projects.json"), ANTHROPIC_API_KEY: "sk-ant-api-x", PI_EGRESS_PROXY: "my-proxy", OPENAI_API_KEY: "sk-openai-x", TWIN: "sk-openai-x", PI_FORWARD_ENV: "TWIN" },
+			whileRunning: async ({ deps }) => {
+				const ask = (repo) => deps.modelRelay({ kind: "github", repo, provider: "anthropic", model: "claude-haiku-5-5", target: { type: "issue", number: 7 } }, {});
+				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "count" });
+				assert.deepEqual(await ask("acme/ops"), { relay: false, why: "project" });
+				// A council counts under the project of the run that asked, and a draft under the repository it reads.
+				const job = { kind: "github", repo: "acme/web", provider: "anthropic", model: "claude-haiku-5-5", target: { type: "issue", number: 7 } };
+				assert.deepEqual(await deps.modelRelay({ ...job, council: { project: "ops" } }, {}), { relay: false, why: "project" });
+				assert.deepEqual(await deps.modelRelay({ kind: "local", purpose: "task-draft", folder: "/srv/x", provider: "anthropic", model: "claude-haiku-5-5", taskDraft: { input: { member: "github:acme/ops" } } }, {}), { relay: false, why: "project" });
+				assert.deepEqual(await deps.modelRelay({ ...job, provider: "openai", model: "gpt-5.5" }, {}), { relay: false, why: "keys", stays: { openai: "given-twice" } }, "what PI_FORWARD_ENV hands over is looked at too");
+				// The relay's folder is this deployment's own, so no local task gets it.
+				const prepared = await deps.prepareWorkspace({ kind: "local", folder: cwd, provider: "anthropic", model: "claude-haiku-5-5", task: "work" }, null);
+				assert.equal(prepared.reason, "local-folder-holds-model-keys");
+				noteRelayAgreement(cwd, { agrees: true, relay: { calls: 1, meterCalls: 1, costMicros: 1, meterMicros: 1 }, wanted: 1, at: "2026-12-27T00:00:00.000Z" });
+				assert.deepEqual(await ask("acme/web"), { relay: true, mode: "enforce" });
+			},
+		});
+	} finally {
+		process.env.PATH = prevPath;
+		process.chdir(prevCwd);
 	}
 });
 

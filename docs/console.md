@@ -994,6 +994,7 @@ opens the page it pointed at.
 | `/settings` | [Settings](#settings), General: this browser's times, three switches, every setting with where its value comes from and Change, the whole `.env` file with what each key does, of this machine or another (`?host=`), and this machine's pause windows and scoped limits. `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form beside the list. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
 | `/settings/notifications` | The script each machine runs when a job fails for good and the one it runs when something waits for you, with their last results, and a form that changes either ([Notifications](notifications.md)). A viewer reads which machines have one. |
 | `/settings/integrations` | The outside tools this release knows, each added in one Confirm (`?add=<tool>` opens one), and what is added already ([MCP servers](mcp.md)). |
+| `/settings/credentials` | [What jobs hold](#what-jobs-hold): the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day. |
 | `/settings/secrets` | Secret profiles and bundles by name, never a value, with a try of each bundle on a machine ([Secrets](#secrets)). |
 | `/settings/connections` | The forges and their receivers with a form that connects one, provider keys, model servers and what jobs reach, MCP servers of your own, the subscriptions, packages, a machine's folders and global files, and the import from its own pi ([Connections](#connections)). |
 | `/projects` | Every project as a card, as the WorkProjects card draws it (#1363): its goal with the day and the slack, its open tasks by lane, what it merged in 30 days and what each cost, its health, its council, how its roadmap is kept, how much of it needs a person, and this week's money against its share; then what spans projects, and New project ([The Projects list](#the-projects-list)). |
@@ -1141,7 +1142,8 @@ extensions load: the page says "not known" until that machine is upgraded.
   deadline or at once, and an upgrade to a release you type.
 - **Network proxy**: whether jobs go through it, **Start**, **Reload the rules**, and **Take the new rules**, which restarts it and cuts
   the tunnels of the jobs that run.
-- **Image and keys**: **Pull** the job image, and whether the machine's own extensions load.
+- **Image and keys**: **Pull** the job image, its [model relay](model-relay.md) (whether it answers, which provider's
+  key goes to it and why another's stays in the job, and off, count or enforce), and whether the machine's own extensions load.
 - **Images it may remove**: **Ask for its images** has the worker list them. Tick the ones pi-dispatch may remove when nothing uses
   them, and untick one to keep it. The images pi-dispatch pulled itself are ticked already.
 - **Valkey's address**: only in a console that runs on Valkey's own machine and was started with `--host-setup`; elsewhere the page
@@ -3199,13 +3201,15 @@ meanwhile turns into it by itself:
 - **Workspace**, an operator's: open what the run left in a terminal, before you merge ([the sandbox
   commands](#opening-a-sandbox)). **Recovery** says whether the run was lost and continued ([durable
   runs](durable-runs.md)), and **Merge gate** what the gate decided ([merge grants](merge-grant.md)).
-- **What the agent could read**, an operator's: where the model key came from, the variables of a secret bundle by name,
-  each its value or, on OpenShell, a placeholder where the record tells, the name the automation's own secret took from the bundle, and
+- **What the agent could read**, an operator's: where the model key came from and, for each provider, whether the job held the key
+  itself or a token for the [model relay](model-relay.md), with what the relay counted beside pi's own count; the variables of a secret bundle by name,
+  each its value or, on OpenShell, a placeholder where the record tells, the name the automation's own secret took from the bundle; the automation's own secrets and
+  what the machine gives every job, by name; whose forge token it was and how that ended; and
   folded under **Its sandbox** the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private
-  endpoints, and why the bundle, the live transcript or steering was skipped. What its forge token could reach is not recorded yet (#1311). A run on a folder gets
-  one only where its automation asks for it (`run.github`), and the page says that instead of claiming one.
-  The MCP servers its record holds are named; whether the job held an access token for one of them
-  ([Sign-in to a server](mcp.md#sign-in-to-a-server)) is not recorded, and the page says so.
+  endpoints, and why the bundle, the live transcript or steering was skipped. A run on a folder gets a forge token
+  only where its automation asks for it (`run.github`), and the page says that instead of claiming one.
+  The MCP servers its record holds are named, with those the job held an access token for
+  ([Sign-in to a server](mcp.md#sign-in-to-a-server)). A record an earlier release wrote says what it does not tell.
   A run refused before its container started could read nothing: it says so, and offers no workspace, shell or chat.
 - **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
 - **Run again** and **Fork**, an operator's: start new work from this run ([Re-running a run](#re-running-a-run),
@@ -5087,8 +5091,8 @@ Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: i
 
 ## Settings
 
-Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access, Updates, Audit
-log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
+Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access,
+What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
 opens the part that took its place.
 
 Every setting is a control. A change opens beside the list it belongs to, says what is there now, which machine it is for and what it
@@ -5107,6 +5111,23 @@ is possible. A viewer reads the values, never a path, and gets no form. A read-o
 - **Not set, and where settings live** names what has no value and which file each kind of setting is in.
 
 Triggers have their own section, [Automations](#the-automations-list), and projects theirs.
+
+### What jobs hold
+
+`/settings/credentials` says what a job has in hand while it runs, and when that stops (issue #1311). Every reader sees it; it names no secret,
+only how many there are. It changes nothing: each part is changed where it belongs.
+
+- **Model keys stay on the machines**, or **are in the jobs** where no machine uses the relay. Where every machine runs OpenShell alone it says that jobs hold a placeholder. Each machine's [model relay](model-relay.md): whether it answers and in which release, whether it only
+  counts or keeps each job to its cap too, and how many jobs use it now. Above it is what a job on a subscription holds, and which providers keep their
+  key in the job.
+- **Forge tokens** of the newest runs: whose it was, and whether it was revoked with the job, was over already, could not be revoked, or goes
+  on because it is a token of the machine's own.
+- **What each automation's jobs hold** if one started now: for its model, for its forge and how many secrets. Where machines differ it says so by
+  name. The automation's own page says the same, with what its last run held. A run's page names each secret, to an operator.
+- **Ended in the last 24 hours**: tokens revoked, tokens that could not be, tokens that go on, and the calls that went through the relay, with
+  the runs in which some came from a program other than pi.
+
+A machine whose worker is of an earlier release does not publish this, and the page says that for it.
 
 ## What an automation's page reads
 
@@ -5195,7 +5216,9 @@ The Overview, in order:
 - **Merging** in short: its grant's mode and how often a person agreed with the gate, linked to the Merging tab.
 - **Delivered, 30 days**: what its runs merged, the first pass, no touch, what was taken back, the runs that changed nothing
   and what they were paid, with a link to the runs behind them on [Outcomes](#outcomes). An automation on a folder opens no
-  pull request, so it says that and shows its spend. **When it holds a task** waits for #1311 and #1320, a tile that names them.
+  pull request, so it says that and shows its spend.
+- **What its jobs hold** if one started now: the model key or a token for the [model relay](model-relay.md), whose
+  forge token and how many secrets, by machine where they differ, and what its last run held. What its agent guarantees waits for #1320.
 
 #### What applies
 
@@ -6207,7 +6230,10 @@ The side column:
   triggers send them on the project's forges, and what each may cost. It is kept in projects.json (`followUps: false`), and a fleet
   whose hosts keep their own copies needs it on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
   and other agents may put a merge grant of this project back in shadow. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. **Custom views** too (issue #1329, `optOut: ["custom-views"]`): it says whether a [page somebody drew](project-views.md#a-page-of-your-own)
-  may show as a view here, with this project's numbers. Two more wait for their issues (#1311 and #1314) and have no switch. A viewer reads their state.
+  may show as a view here, with this project's numbers. **The model relay** (issue #1311,
+  `optOut: ["model-relay"]`) says whether the project's jobs hold a token of their own or the model key itself; turning it off puts the
+  key in its jobs, so both ways need a Confirm. One more waits for its issue (#1314) and has no switch. A viewer reads
+  their state.
 - **Settled for the whole project**, [below](#what-is-settled-for-a-project).
 - **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
   refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so

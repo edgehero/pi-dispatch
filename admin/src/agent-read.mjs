@@ -2,6 +2,9 @@ import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
 import { ROADMAP_PLACERS } from "@edgehero/pi-dispatch/roadmap-store";
 import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-record";
+import { countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
+import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
+import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
 import { LOGINS_ASKED, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
 import { recordedLogins, recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 /** Model-facing reads are rebuilt before rendering or caching. New prose fields are withheld by default (#766). */
@@ -518,6 +521,10 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "secretFiles") return Number.isSafeInteger(value) && value >= 0 && value <= 80 ? value : recordedSecretFiles(value)?.length;
   // Issue #998: where a run's main credential came from, as its closed word alone: never the declared variable's name,
   // as a model reads secret names as counts. `modelRunRecord` (dispatch_runs) keeps the same rule.
+  // Issue #1311: what the run's container was handed, on the same terms: closed words, and how many names, never which.
+  if (key === "credentials") return countedCredentials(value) ?? undefined;
+  if (key === "forgeTokenEnd") return FORGE_TOKEN_ENDS.includes(value) ? value : undefined;
+  if (key === "relay") return relayOfRecord(value) ?? undefined;
   if (key === "mainCredential") { const c = recordedMainCredential(value); return c === null ? undefined : { source: c.source }; }
   if (value === null || typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : null;

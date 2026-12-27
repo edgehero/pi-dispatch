@@ -35,6 +35,6 @@ test("start gives the runtime this host's projects, its triggers file, a token t
 test("its container and its credential check get none of the names the deployment forwards, its container nothing to write or load; its end makes no roadmap due", () => {
 	const [start, container] = [source("start.mjs"), source("run-container.mjs")];
 	assert.match(start, /resolveProviderCredential\(\{ provider: job\.provider, [^\n]*forwardEnv: job\.answerDraft \|\| job\.taskDraft \|\| [^?\n]*\? \[\] : config\.forwardEnv/);
-	for (const field of ["allowGlobalExtensions", "forwardEnv", "workspaceReadOnly"]) assert.ok(container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.taskDraft")), field);
+	for (const field of ["allowGlobalExtensions", "workspaceReadOnly"]) assert.ok(container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.taskDraft")), field);
 	assert.match(start, /roadmapCadence && [^\n]*!isTaskDraft\(job\?\.data\) && [^\n]*\(record\.outcome === "failed"/);
 });

@@ -468,7 +468,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-custom-views": "project-edit", "project-task-kinds": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -621,7 +621,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -671,11 +671,12 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1315: a path on this deployment's own floor, and what a project keeps from agents.
   // Issue #1581: a test of main, the merges it holds back, and its setup.
   // Issue #1580: one fault tried now, and its jobs let go on.
+  // Issue #1311: a project's jobs hold the model key themselves.
   // Issue #1329: whether a project shows custom views.
   // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
   // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
   // Issue #1640: paid extra usage, set and off. Issue #1642: a login of another machine, named and taken out.
-  assert.equal(ACTIONS.length, 288 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 289 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -811,6 +812,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["project-custom-views", { plan: { project: "web", on: true } }, twice("Turn them off again"), { action: "project-custom-views", body: { project: "web", on: false } }, "Turn custom views on", "Custom views are on for web"],
     ["project-merge-shadow", { plan: { project: "web", on: false } }, twice("Let agents put merging back in shadow again for web"), { action: "project-merge-shadow", body: { project: "web", on: true } }, "Keep it for a person", "Only a person puts merging back in shadow for web"],
     ["project-merge-shadow", { plan: { project: "web", on: true } }, twice("Keep Back to shadow for a person again for web"), { action: "project-merge-shadow", body: { project: "web", on: false } }, "Let agents do it", "Agents may put merging back in shadow for web"],
+    ["project-model-relay", { plan: { project: "web", on: false } }, twice("Use the model relay again for web; a job that already holds the key keeps it"), { action: "project-model-relay", body: { project: "web", on: true } }, "Put the key in its jobs", "Jobs of web hold the model key themselves from now on"],
+    ["project-model-relay", { plan: { project: "web", on: true } }, twice("Put the model key in the jobs of web again"), { action: "project-model-relay", body: { project: "web", on: false } }, "Use the model relay", "Jobs of web use the model relay from now on"],
     ["merge-gate-stop", {}, twice("Resume merging, a person's alone"), { action: "merge-gate-resume", body: {} }, "Stop all merging", "Stopped all merging, on every worker"],
     ["merge-gate-resume", {}, twice("Stop all merging again"), { action: "merge-gate-stop", body: {} }, "Resume merging", "Resumed merging, on every worker whose own switch allows it"],
     // Issue #1254: a person's changes to a roadmap.
@@ -7633,8 +7636,9 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
   // Issue #1363: and a project's goal.
   // Issue #1315: and what a project keeps from agents.
+  // Issue #1311: and whether a project's jobs hold the model key.
   // Issue #1329: and whether it shows custom views.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 34);
+  assert.equal(CONFIG_FIX_ACTIONS.length, 35);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -8367,6 +8371,24 @@ test("issue #1346: list-edit writes back every field of the stored declaration t
   assert.deepEqual(back, { action: "list-edit", body: { id: "launch", name: "Launch", projects: ["web"], goals: "", nowLimit: "", projectEdits: false } });
   assert.equal((await c.both("list-edit", back.body)).confirm.status, 200);
   assert.deepEqual(state.lists.launch.owner, { team: "ops" });
+});
+
+test("issue #1311: a person puts the model key in a project's jobs and takes it out again; the first is drawn as destructive, and no viewer, agent or read-only console may", async () => {
+  const { paths } = deployment();
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 6, projects: [{ id: "web", members: ["github:acme/web"], optOut: ["merge-shadow"] }] }, null, 2)}\n`);
+  const held = () => JSON.parse(read(paths.projectsFile)).projects[0].optOut;
+  const c = await start({ paths });
+  const off = { project: "web", on: false };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-model-relay", off, await c.cookieFor(token))).status, 403, "an operator alone");
+  assert.equal((await (await start({ paths, readOnly: true })).act("project-model-relay", off)).status, 403);
+  const { preview, confirm } = await c.both("project-model-relay", off);
+  assert.deepEqual([preview.danger, preview.paid, preview.confirmLabel], [true, false, "Put the key in its jobs"]);
+  assert.match(preview.summary.join(" "), /holds the model key itself, and anything that runs in the job can read it/);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.deepEqual(held(), ["merge-shadow", "model-relay"], "the other opt-out stays");
+  assert.match((await c.act("project-model-relay", off)).text, /already hold the model key themselves; nothing was changed/);
+  const back = await c.both("project-model-relay", confirm.json().change.inverse.body);
+  assert.deepEqual([back.preview.danger, back.confirm.status, held()], [false, 200, ["merge-shadow"]], "its Undo, which takes nothing away");
 });
 
 test("issue #1363: a person sets, changes and clears a project's goal through the real pipeline, with its Undo; no viewer, agent, page or read-only console does", async () => {
@@ -17237,7 +17259,7 @@ test("issue #1567: New automation may stop and ask, keep its sandbox a while, an
   const p = await c.act("automation-add", label({ asksOn: true, pauseHours: 4, locks: ["web-test-stack", "turns"], giveBack: ["turns"] }));
   assert.equal(p.status, 200, p.text);
   const said = p.json().summary.join("\n");
-  assert.match(said, /keeps its container paused for up to 4 hours, with its forge token and its keys in it\. Nothing runs in it meanwhile\./);
+  assert.match(said, /keeps its container paused for up to 4 hours, with the keys and secrets it was given in it\. A GitHub App's token and a model relay's end as it pauses; any other goes on\. Nothing runs in it meanwhile\./);
   assert.match(said, /While it waits, another job may take turns\./);
   assert.equal((await c.confirm("automation-add", p.json().ticket)).status, 200);
   const doc = JSON.parse(read(paths.triggersPath));

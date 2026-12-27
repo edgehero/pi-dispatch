@@ -536,6 +536,49 @@
     "l:gpu",
     "s:prod"
   ],
+  "forgeTokenEnd": "revoked",
+  "relay": {
+    "mode": "count",
+    "providers": [
+      "anthropic"
+    ],
+    "stays": {
+      "google": "not-served"
+    },
+    "calls": 9,
+    "failed": 1,
+    "unread": 1,
+    "unpriced": 0,
+    "cut": 1,
+    "outside": 2,
+    "outsideMicros": 900,
+    "costMicros": 41250,
+    "meterCalls": 31,
+    "meterMicros": 1860000,
+    "unmetered": 0,
+    "refused": {
+      "route-not-served": 2
+    }
+  },
+  "credentials": {
+    "model": [
+      {
+        "provider": "anthropic",
+        "held": "relay"
+      }
+    ],
+    "forge": "app",
+    "mcp": [
+      "sentry"
+    ],
+    "secrets": [
+      "PORTAL_TOKEN",
+      "PORTAL_URL"
+    ],
+    "forwarded": [
+      "NPM_CONFIG_REGISTRY"
+    ]
+  },
   "planCredit": {
     "login": "claude-a",
     "start": 1788998400000,

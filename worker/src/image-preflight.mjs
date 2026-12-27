@@ -617,6 +617,13 @@ export const IDLE_WATCH_CAPABILITY = "idleWatch";
  * gate: a job holding an expiring credential on an image without it keeps the 30-minute wall clock (`limits.why`).
  */
 export const CREDENTIAL_REFRESH_CAPABILITY = "credentialRefresh";
+/**
+ * Issue #1311: the runner sends a job's model calls to its host's relay, with the job's own token (image/runner/src/model-relay.mjs). A
+ * gate, by the processor beside the relay's own question: only a job whose key the relay keeps needs it.
+ */
+export const MODEL_RELAY_CAPABILITY = "modelRelay";
+/** What the refusal posts where the image has no `modelRelay`. */
+export const modelRelayImageComment = (image, declared) => `Refused: the job image "${image}" does not declare the model relay (\`dev.pi-dispatch.capabilities\` ${declared}), so its runner would send this job's token to the provider, which knows nothing of it. Rebuild the image from a version that has this feature. Not run.`;
 /** Issue #1264: the runner sends an MCP server's access token per request, and takes a renewed one from the drop. A gate, by its row. */
 export const MCP_SIGN_IN_CAPABILITY = "mcpSignIn";
 /**

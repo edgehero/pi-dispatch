@@ -21,6 +21,7 @@
  *
  * A value is a string here: what the file says (null for a key it does not set). Each parse takes the value and the key.
  */
+import { MODEL_RELAY_SETTINGS } from "./model-relay-contract.mjs";
 import {
 	allowedModelsFrom, backendFloorOf, backendSet, boundedInt, consolePublicUrlOf, delimitedList, egressEnabled, forwardEnvList,
 	githubIngestFrom, globalExtensionsEnabled, hostBudgetFrom, jobImageFrom, jobSizeFrom, lifecycleFeedEnabled, outcomesEnabled,
@@ -147,6 +148,9 @@ const SCRIPT_RUN = "names scripts this host runs; from another host it could mak
 const CONSOLE_OWN = "only the console reads it, from its own host's .env";
 const SECRET = { secret: true };
 
+/** How much each setting of the model relay holds a job to (issue #1311). */
+const RELAY_STRICTNESS = Object.freeze({ off: 0, count: 1, auto: 2, enforce: 3 });
+
 const capRaised = "a higher cap lets jobs spend more";
 
 const ENTRIES = {
@@ -178,6 +182,8 @@ const ENTRIES = {
 	VALKEY_URL: key([...WR, "console", "gateway", "cli"], "Where the queue is.", never("the way to the queue itself, which every request travels through; changed from a browser it could cut the host off")),
 	VALKEY_PASSWORD: key([...WR, "console", "cli"], "The queue's password, sent by every client.", { ...SECRET, ...never("the key to the queue itself, the trust boundary every request crosses") }),
 	PI_VALKEY_PORT: key(CLI, "The port the compose file publishes its Valkey on.", never("where the queue listens; changed from a browser it could cut every host off from it")),
+	PI_MODEL_RELAY: key(W, "Whether jobs get a token of their own instead of the model key: auto, count, enforce or off.", { parse: oneOf(...MODEL_RELAY_SETTINGS), exact: true, widens: { reason: "jobs hold the model key itself again, or nothing outside a job stops it past its cap", when: (before, after) => (RELAY_STRICTNESS[after ?? "auto"] ?? 0) < (RELAY_STRICTNESS[before ?? "auto"] ?? 3) } }),
+	PI_MODEL_RELAY_PORT: key([...W, "cli"], "The port the model relay listens on.", never("where every job hands in its model calls; changed from a browser, jobs could not reach it until the proxy's rules follow")),
 	PI_VALKEY_LISTEN: key(CLI, "The one address of this machine's own that its Valkey listens on besides 127.0.0.1.", never("opens the queue to a network; only the console on Valkey's own machine, started with --host-setup, changes it")),
 	PI_VALKEY_SHARED: key([...W, "cli"], "Whether a Valkey another account holds may be used on purpose.", never("lets other accounts read and drain this deployment's jobs, a decision made on the host")),
 	PI_WORKER_NAME: key([...WR, "gateway", "console"], "What this machine calls itself in the fleet.", never("the name every host request is addressed by; changed from a browser the host would stop answering its own queue")),

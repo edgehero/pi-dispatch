@@ -55,7 +55,7 @@ export function readCredentialRefreshWanted(env = process.env) {
 
 /**
  * A drop's contents held to their shape: `{ seq, forge: { token } | null, subscriptions: [{ provider, connectionId,
- * generation, expiresAt, deadlineAt, token }], mcp: [{ server, token }] }`, or null for anything else. Never a partial drop: one bad entry refuses
+ * generation, expiresAt, deadlineAt, token }], mcp: [{ server, token }], relay: { token } }`, or null for anything else. Never a partial drop: one bad entry refuses
  * the whole file, so a half-written or tampered one is never half applied. A row's provider is one the subscription route
  * table holds, and there are at most as many rows as it has providers (subscription-routes.mjs, issue #1397); two rows
  * of one provider are not refused here, as before.
@@ -89,7 +89,13 @@ export function parseCredentialDrop(text) {
 		mcp.push({ server: row.server, token: row.token });
 	}
 	if (mcp.length > MCP_MAX) return null;
-	return { seq: value.seq, forge, subscriptions, ...(value.mcp !== undefined ? { mcp } : {}) };
+	// Issue #1311: the job's newest token for the host's model relay (model-relay.mjs reads it at each call).
+	let relay = null;
+	if (value.relay !== undefined) {
+		if (!isRecord(value.relay) || typeof value.relay.token !== "string" || !/^pdr_[A-Za-z0-9_-]{43}$/.test(value.relay.token)) return null;
+		relay = { token: value.relay.token };
+	}
+	return { seq: value.seq, forge, subscriptions, ...(value.mcp !== undefined ? { mcp } : {}), ...(relay !== null ? { relay } : {}) };
 }
 
 /** Read the drop in `dir`, or null. The folder is read-only to the job, and the file is still read as untrusted bytes. */

@@ -880,7 +880,7 @@ export const EXPLAINERS = Object.freeze([
 		build: inAndOutOfTheBox,
 		claims: [
 			{ says: "Only addresses you allow", source: "README.md", needle: "A job sees only its own project, inside its box, and can reach only the internet addresses you allow" },
-			{ says: "The agent can read both keys", source: "README.md", needle: "Two secrets do go in, and the agent can read them" },
+			{ says: "The agent can read both keys", source: "README.md", needle: "Without it, or with another provider, the key goes in too" },
 			{ says: "Limit what each key can do", source: "README.md", needle: "a narrow token beats your whole login" },
 			{ says: "thrown away", source: "README.md", needle: "a sealed box that is thrown away afterwards" },
 			{ says: "so a leak does less harm", source: "README.md", needle: "The limit is on the damage, not on the leak" },

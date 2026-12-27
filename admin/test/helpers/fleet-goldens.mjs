@@ -1,4 +1,5 @@
 /** #748: exceptional Fleet, host and venue states, rendered by the production page table. */
+import { relayRow } from "./relay-row.mjs";
 import { ownProbes } from "../../src/health-view.mjs";
 import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
@@ -27,6 +28,8 @@ const host = (over = {}) => ({
   sandboxes: [{ id: "gh-9575", v: "podman", until: NOW + 6 * HOUR, pin: false }, { id: "gh-pinned", v: "local", until: NOW - HOUR, pin: true }, { id: "gh-no-shell", v: "openshell", until: NOW + HOUR, pin: false }], sandboxesMore: 0, sandboxRetentionHours: 24,
   // Issue #1293: a worker of this release answers host requests and runs the settings its `.env` says.
   hostRequests: 1, restartNeeded: [],
+  // Issue #1311: its model relay answers, and its GitHub jobs get the App's token.
+  modelRelay: relayRow(), githubLogin: "app",
   // Issue #1632: and says the four plain settings it runs with.
   plainSettings: { PI_SANDBOX_IDLE_MINUTES: 45, PI_LOG_RETENTION_DAYS: 30, PI_EGRESS: true, PI_GLOBAL_ALLOW_EXTENSIONS: true },
   ...over,
@@ -94,7 +97,10 @@ const STATES_SNAPSHOT = () => {
     hostBudgets: [
       host({ ...plain, name: "build3", staleMs: 3 * MIN, ttlAgeMs: 3 * MIN, caps: ["b:local", "l:arch:amd64"] }),
       host({ ...plain, name: "gpu1", caps: ["b:local", "l:gpu", "l:arch:arm64"], consumerHealth: { state: "healthy", rows: [], hold: { text: "Docker's disk /var/lib/docker has 9 GiB left and jobs start again at 15 GiB", since: NOW - 20 * MIN } } }),
-      host({ ...plain, name: "mini1", caps: ["b:local"] }),
+      // Issue #1311: its GitHub jobs are handed a person's own login; and one whose jobs wait for a relay that is away.
+      host({ ...plain, name: "mini1", caps: ["b:local"], githubLogin: "gh" }),
+      host({ ...plain, name: "mini5", caps: ["b:local"], githubLogin: "gh" }),
+      host({ ...plain, name: "mini6", caps: ["b:local"], modelRelay: relayRow({ state: "down", release: null }) }),
       host({ ...plain, name: "mini2", caps: ["b:local"], routes: "false" }),
       host({ ...plain, name: "mini3", caps: ["b:local", "l:gpu"], consumerHealth: { state: "failed", rows: [] } }),
     ],
@@ -103,9 +109,9 @@ const STATES_SNAPSHOT = () => {
     queue: { ...snapshot().queue, pausedPartial: true, queues: 5 },
     active: [],
     waiting: waiting([wait({ jobId: "gh-disk", queue: "pi-jobs@gpu1", host: "gpu1", why: "host-slot", project: "web" }), wait({ jobId: "gh-paused", queue: "pi-jobs@mini1", host: null, state: "paused", why: "queue-paused", bucket: "paused", project: "web" })]),
-    triggers: { triggers: [{ type: "label", index: 0, id: null, name: "Train the model", folder: "/srv/web", project: "web", requires: ["cuda", "arch:arm64"] }] },
+    triggers: { triggers: [{ type: "issue", index: 1, id: null, name: "Triage", project: "web", forge: "github" }, { type: "label", index: 0, id: null, name: "Train the model", folder: "/srv/web", project: "web", requires: ["cuda", "arch:arm64"] }] },
     doctorSelf: "mini2",
-    doctor: { hosts: [doctor({ ageMs: 72 * HOUR, counts: { ok: 43, warn: 0, fail: 0 }, checks: [] }), ...["gpu1", "mini1", "mini2", "mini3"].map(fine)], more: 0 },
+    doctor: { hosts: [doctor({ ageMs: 72 * HOUR, counts: { ok: 43, warn: 0, fail: 0 }, checks: [] }), ...["gpu1", "mini1", "mini2", "mini3", "mini5", "mini6"].map(fine)], more: 0 },
   });
 };
 /** Names as long as each field takes them, and more rows than a page shows at once. */
@@ -360,6 +366,8 @@ const states = {
   "fleet-changes-unread.operator": () => draw("fleet", { changes: { upgrade: { unread: true }, changes: { unread: true } } }),
   "host-settings-other.operator": () => draw("host-settings", { name: "mini1" }),
   "host-settings-read-only.operator": () => draw("host-settings", { readOnly: true, machine: { self: "build3", images: IMAGES() }, snap: snapshot({ doctorSelf: "build3" }) }),
+  "host-settings-relay-absent.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ modelRelay: relayRow({ state: "not-set-up", due: false, runs: 0, release: null }) })] }) }),
+  "host-relay-down.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ modelRelay: relayRow({ state: "down", release: null }), jobs: [], budgetOrphans: "0" })], doctor: { hosts: [doctor({ counts: { ok: 42, warn: 0, fail: 0 }, checks: [] })], more: 0 } }) }),
   "host-settings-no-requests.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ hostRequests: null, credProviders: undefined })] }) }),
   "host-settings-unread.operator": () => draw("host-settings", { machine: { down: true, self: "build3", unread: ["PI_EGRESS", "PI_VALKEY_LISTEN"] }, snap: snapshot({ doctorSelf: "build3", subscriptionAuth: { state: "unavailable", partial: true, connections: [] } }) }),
   "host-settings-console-only.operator": () => draw("host-settings", { name: "laptop", machine: { self: "laptop", disk: null, requests: { rows: [], more: false }, managed: false }, snap: snapshot({ doctorSelf: "laptop" }) }),
