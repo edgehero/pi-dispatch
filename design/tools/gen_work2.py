@@ -62,6 +62,7 @@ def project_card(d):
   <div class="pc__top">{mark(d["mark"])}{ptag(d["p"])}<span class="pc__r">{d["repos"]}</span></div>
   {goal}
   {bar}{said("off")}
+  {pg.parts_line(d["p"])}
   <dl class="pc__n"><div><dt>Merged, 30 days</dt><dd>{d["merged"]}</dd></div><div><dt>Per merged change</dt><dd>{d["cpm"]}</dd></div></dl>
   {meterrow("This week", f"of {cap}", pct, sp, cap)}{said("held")}
   <div class="pc__f">{health}{council}<span class="pc__c">{sm("flag")}{d["road"]}</span>{now}</div>
@@ -131,6 +132,8 @@ def project_page():
                  (f'<small class="cr__s">{sm("skill")}{src}</small>' if src else "") + "</span></li>" for n, w, st, src in chains)
     chains_card = wcard("How work runs in api", f'<ul class="cr">{cr}</ul><p class="wf-sys__l">An automation that names no repository starts work in any repository its forge sends events from, so it stands here too.</p><p class="wf-sys__l">The boxes are each automation&#39;s own fields. The steps inside a job are declared by its skill&#39;s SKILL.md in acme/api (#1355); another repository or folder declares others.</p>',
                         id_="p-wp-chains", end='<a class="link" href="#">Skills</a>')
+    progress = wcard("What works", f'<div class="pg-top">{pg.docs_screen("Its documentation, this week")}<div><p class="pg-say">{pg.works("api")} of {len(pg.PARTS["api"])} parts work. Exports is being built.</p>' +
+                     note("Nothing broke in 10 weeks.") + "</div></div>" + pg.weeks_head(small=True).replace("pg-r--h", "pg-r--h pg-r--sm") + pg.part_lines("api", small=True) + pg.legend(), id_="p-wp-progress", sub="10 weeks", end='<a class="link" href="#">Progress</a>')
     views_ = wcard("Views", f"""<ul class="vw">
   <li>{sm("layers")}<span><b>Board</b><small>the default: tasks by lane</small></span></li>
   <li>{sm("runs")}<span><b>Exports migration</b><small>a table of tasks, by repository; made by sam</small></span>{btn("Open with it", "ghost")}</li>
@@ -146,9 +149,9 @@ def project_page():
     spend = wcard("Spend this week", meterrow("api", f"of {cap}", pct + 1 / 40, sp, cap) + '<p class="wf-sys__l">$1.00 more is held for its runs that are going.</p><p class="wf-sys__l">Its floor is $10.00 and its weight is 3 in this week&#39;s split.</p>', id_="p-wp-spend", end='<a class="link" href="#">Spend</a>')
     settings = wcard("Settings in short", props([("Members", "acme/api, acme/api-docs"), ("Its runs load", "2 skills and 1 MCP server, on every machine"), ("Secrets", "bundle api, 3 names"), ("Limits", "1 of its own"), ("Automations", "4 can start work here")]),
                      id_="p-wp-settings", end=btn("Settings", "ghost", "config"))
-    tabs = views(["Overview", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Runs", "Skills", "Settings"], "Overview", "Project views")
+    tabs = views(["Overview", "Progress", "Board", "Roadmap", "Timeline", "Exports migration", "Knowledge", "Runs", "Skills", "Settings"], "Overview", "Project views")
     inner = (head("api", f'{ptag("api")} acme/api and acme/api-docs · 5 tasks · {paid_week("api", 40)[0]} of $40.00 this week', end=btn("New task", "primary", "plus", sm=False)) + tabs +
-             f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{you}{health}{knowledge}{council}{runs_}{spend}{settings}</div></div>')
+             f'<div class="wf-cols wf-cols--even"><div class="wf-stack">{goal}{progress}{board_}{chains_card}{delivered}{views_}</div><div class="wf-stack">{you}{health}{knowledge}{council}{runs_}{spend}{settings}</div></div>')
     return wshell("Projects", ["Projects", "api"], inner)
 
 
@@ -627,6 +630,7 @@ ISSUES = [
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
     (1605, "Several logins of one subscription provider, chosen per project or automation", "WorkLogins"),
     (1606, "Use the API credit a plan includes when the plan is full, and never more", "WorkPlanCredit"),
+    (1668, "Progress: what works in a project week by week, how it looked, and what it took", "WorkProgress, WorkProject, WorkProjects, WorkHome"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),
@@ -724,6 +728,7 @@ README2 = {
 
 **How a person uses it.**
 - **Each project's card**: the mark of what waits for a person there; its repositories; its goal, day and slack; its tasks by lane as one bar, with what waits for a person and the jobs in line that are no task on its board counted under it; what it merged in 30 days and what each merged change cost (#1308); what its runs on every machine paid in the split's window against its share (#1318), and what is held apart; its health targets (#1316), its council's mode (#1242), and how its roadmap is kept with how many of its items are blocked. Its name opens the project.
+- **What works in each** (#1668): a mark for each part by its state, how many of them work, and what moved last. One that broke comes first. A project without parts offers to name them.
 - **What its council looks at first** is counted apart from what waits for a person, on the card and across projects, as on the project's own page.
 - **Across projects**: how many requests wait for a person, the number the sidebar and Needs you say (questions, approvals, To dos, roadmaps, failed jobs and what else is to fix), what it is made of, how many of them each project has and how many roadmap items they hold up; each goal with a day and its slack; and what belongs to no project, with why.
 - **The cards and this number**: what the cards say and what belongs to no project add up to it. A card counts its tasks, so a task with two requests is one there, which is then said.
@@ -745,8 +750,9 @@ README2 = {
 **Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViews). The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
 
 **How a person uses it.**
-- **Tabs**: Overview, Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
+- **Tabs**: Overview, Progress (WorkProgress, planned by #1668), Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
 - **Goal**: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. An operator changes its name and day here.
+- **What works** (#1668): one line for each part of the project over the last 10 weeks, each with its state now, the newest picture and one sentence. Progress opens all of it (WorkProgress). Without parts it is one line that offers to name them.
 - **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles. A project that opens with another view has that view drawn here.
 - **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none. One that names no repository stands on every project it may start work in, and a line says so.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted, and what of it is not known.
@@ -760,7 +766,7 @@ README2 = {
 - **A viewer** reads references, lanes, counts and closed words: no title, no goal's name, no note, no form.
 - Each part says for itself when it could not be read. A part with nothing in it is one line and the one button that starts it.
 
-**Panels.** `p-wp-goal`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`. A view's own tab is the project's Views page (WorkViews).
+**Panels.** `p-wp-goal`, `p-wp-progress`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`. A view's own tab is the project's Views page (WorkViews).
 
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328), the skills of its places (#1355), the budget's split (#1318).
 
@@ -932,6 +938,6 @@ if __name__ == "__main__":
         extra = ""
         if isinstance(out, tuple):
             out, extra = out
-        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + extra)
+        write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + (pg.PROGRESS_CSS if name in ("WorkProject", "WorkProjects") else "") + extra)
         readme(name, README2[name])
     print("work first, the rest, written")
