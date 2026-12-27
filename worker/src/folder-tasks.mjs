@@ -56,6 +56,8 @@ export const FOLDER_NOTE_BYTES = 4096;
 /** The longest the sandbox of a run that asked waits for its answer, in whole hours; `run.pauseHours`' own range (triggers.mjs, whose module brings the whole trigger file with it). */
 export const FOLDER_PAUSE_HOURS_MAX = 24;
 
+/** The one machine that keeps what the task's run goes on from, or null for a run any machine with the folder may take. */
+export const changeHostOf = (t) => (t.run.on === "change" ? t.change?.host ?? null : null);
 /** A run of the task: `asked` until a machine that has the folder takes it, `queued` while its job waits or runs, `ended` after. */
 export const FOLDER_RUN_STATES = Object.freeze(["asked", "queued", "ended"]);
 /**
@@ -68,9 +70,11 @@ export const FOLDER_RUN_STATES = Object.freeze(["asked", "queued", "ended"]);
  *   not-allowed   the skill does not let itself be started from here (`ai-trigger: allow`)
  *   settings      the run does not read: an option its host refuses
  *   login         no machine that has the folder keeps the login the run is held to (issue #1605)
+ *   change        it goes on from a change, which one machine alone keeps, and that one did not take it in time
+ *   change-login  and that one does not keep the login the run is held to
  *   gone          its job was taken out of the line, or never came in it
  */
-export const FOLDER_TASK_WHY = Object.freeze(["no-host", "run-roots", "allowance", "no-repo", "no-skill", "not-allowed", "settings", "login", "gone"]);
+export const FOLDER_TASK_WHY = Object.freeze(["no-host", "run-roots", "allowance", "no-repo", "no-skill", "not-allowed", "settings", "login", "change", "change-login", "gone"]);
 /** The change of a run: `waiting` for a person, `asked` once one said Apply, `applying` while its host writes it, then `applied` or `dropped`. */
 export const FOLDER_CHANGE_STATES = Object.freeze(["waiting", "asked", "applying", "applied", "dropped"]);
 /** How long the host that has the folder is waited for once a person said Apply. After it nothing is written any more. */
@@ -350,7 +354,7 @@ export const folderTaskStands = (t, at) => {
 	t = keptStands(t, at);
 	if (t.closed) return t;
 	const askedTill = Date.parse(t.run.at) + FOLDER_TASK_ASK_MS;
-	if (t.run.state === "asked" && at > askedTill) return { ...t, run: { ...t.run, state: "ended", endedAt: iso(askedTill), why: "no-host" } };
+	if (t.run.state === "asked" && at > askedTill) return { ...t, run: { ...t.run, state: "ended", endedAt: iso(askedTill), why: changeHostOf(t) === null ? "no-host" : "change" } };
 	const late = lateOf(t.change, "applying", at);
 	return late === null ? t : undoneStep(t, { digest: t.change.digest, ...late });
 };

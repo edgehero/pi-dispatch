@@ -34,7 +34,7 @@ import { headOf } from "./folder-git.mjs";
 import { makeServesFolder } from "./folder-look.mjs";
 import { journalsOpen, sweepJournals } from "./folder-apply.mjs";
 import { sweepKept } from "./folder-kept.mjs";
-import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, answerBaseGone, answeredStep, endedStep, folderMember, folderTaskJobId, folderTaskPending, questionOverStep, questionStep, queuedStep } from "./folder-tasks.mjs";
+import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, answerBaseGone, answeredStep, changeHostOf, endedStep, folderMember, folderTaskJobId, folderTaskPending, questionOverStep, questionStep, queuedStep } from "./folder-tasks.mjs";
 import { localRepoProblem } from "./git-dirty.mjs";
 import { FOLDER_TASK_MOVED_REASON, localItemOf } from "./local-item.mjs";
 
@@ -93,11 +93,12 @@ export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, p
 	};
 
 	async function take(task, at) {
-		if (!(await has(task))) return;
+		const keeper = changeHostOf(task);
+		if ((keeper !== null && keeper !== host) || !(await has(task))) return;
 		const why = await refusal(task);
 		if (why !== null) return at - Date.parse(task.run.at) < FOLDER_TASK_AGREE_MS ? undefined : void (await end(task, { why }));
 		const jobId = folderTaskJobId(task.item, task.run.n);
-		if (!(await loginHere(folderTaskJobFields(task), jobId, { queuedAt: at }))) return at - Date.parse(task.run.at) < FOLDER_TASK_LOGIN_MS ? undefined : void (await end(task, { why: "login" }));
+		if (!(await loginHere(folderTaskJobFields(task), jobId, { queuedAt: at }))) return at - Date.parse(task.run.at) < FOLDER_TASK_LOGIN_MS ? undefined : void (await end(task, { why: keeper === null ? "login" : "change-login" }));
 		const mine = await tasks.step(task.item, (t, when) => (t.run.n === task.run.n ? queuedStep(t, { host, jobId, queue: queueName, at: when }) : undefined));
 		if (mine === null) return;
 		if ((await count(dispatchRunHourKey(now()), DISPATCH_RUN_TTL_SECONDS)) > perHour) return void (await end(mine, { why: "allowance" }));
@@ -158,7 +159,7 @@ export function makeFolderTaskTaker({ tasks, host = "worker", projects, roots, p
 			if (answerBaseGone(now, task.run.n, base)) why = "folder-change-misfit";
 		}
 		// The run that was to go on with it is over and never started, or can never be made. Its own end says so first, where it had one: of a login by the word its pickup has for it.
-		const ended = task.run.why === "login" ? "auth-connection-missing" : task.run.why ?? task.run.reason ?? "container-never-started";
+		const ended = ["login", "change-login"].includes(task.run.why) ? "auth-connection-missing" : task.run.why === "change" ? "no-host" : task.run.why ?? task.run.reason ?? "container-never-started";
 		const given = await store.giveBack({ questionContinuation: question }, continuation, continuation === task.run.jobId || continuation === folderTaskJobId(task.item, task.run.n) ? ended : why);
 		if (given.ok) log("folder_task_question_back", { item: task.item, n: task.run.n });
 	}

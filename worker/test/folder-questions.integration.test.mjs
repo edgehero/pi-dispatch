@@ -458,33 +458,75 @@ test("a task's question is answered after more than a month: the run goes on wit
 	});
 });
 
-test("where no machine has the folder and the login, the run that goes on is over with why, and its answer comes back", { skip }, async (t) => {
+test("a run that goes on from a change is its machine's alone: where that one has not the login, or is away, it is over with why, and an answer comes back", { skip }, async (t) => {
 	const w = await world(t);
+	w.projects = [{ id: "ops", members: [w.site.folder], logins: { openai: "gpt-b" } }];
+	const here = () => w.takerOf({ loginHere: loginsOf(w, "mini1", ["gpt-a"], [["mini2", ["gpt-b"]]]).loginHere });
+	const there = () => w.takerOf({ host: "mini2", loginHere: loginsOf(w, "mini2", ["gpt-b"], [["mini1", ["gpt-a"]]]).loginHere });
+	const runOf = async (item) => (({ n, state, why, ran }) => [n, state, why, ran])((await w.tasks.read(item)).run);
 	const { item, run } = await w.asked(SET);
 	await writeLoginPin(w.redis, { runId: run.job.id, queuedAt: w.at, logins: { openai: "gpt-b" }, host: "mini1", payers: { openai: "plan" } });
 	w.pins.push(loginPinKey(run.job.id));
 	assert.equal((await w.answer(item)).ok, true);
+	const both = async () => { await there().tick(); await here().tick(); };
+	await both();
+	await both();
+	w.at += FOLDER_TASK_LOGIN_MS - 1000;
+	await both();
+	assert.deepEqual(await runOf(item), [2, "asked", undefined, undefined], "the machine with the login has not the change, and one that restarts has the time any machine has");
+	w.at += 1000;
+	await both();
+	assert.deepEqual(await runOf(item), [2, "ended", "change-login", undefined]);
+	await there().tick();
+	const back = async () => { const task = await w.tasks.read(item); const { record } = await w.store.read(task.question.id); return [record.state, record.returned?.said.text, record.returned?.reason, folderTaskState(task)]; };
+	assert.deepEqual(await back(), ["open", "The left one", "auth-connection-missing", "question"]);
+	// Its machine is away: the other one takes it neither early nor late.
+	assert.equal((await w.answer(item)).ok, true);
+	await there().tick();
+	w.at += FOLDER_TASK_ASK_MS;
+	await there().tick();
+	assert.deepEqual(await runOf(item), [3, "asked", undefined, undefined]);
+	w.at += 1;
+	await there().tick();
+	assert.deepEqual([await runOf(item), await back()], [[3, "ended", "change", undefined], ["open", "The left one", "no-host", "question"]]);
+	// From the folder as it is, any machine with both may take it.
+	assert.equal((await w.answer(item, { base: { on: "folder", uncommitted: false } })).ok, true);
+	await there().tick();
+	await there().tick();
+	assert.deepEqual([await runOf(item), (await w.tasks.read(item)).host], [[4, "queued", undefined, undefined], "mini2"]);
+});
+
+test("a person's own next run from a change goes to its machine too, whichever looks first", { skip }, async (t) => {
+	const w = await world(t);
+	const item = await w.add();
+	await w.takerOf().tick();
+	const run = await w.start(item);
+	put(run.prepared.workspace, "index.html", "<h1>One</h1>\n");
+	await w.end(item, run);
+	assert.ok(await w.tasks.step(item, (x, at) => againStep(x, 1, { by: "kim", on: "change", at })));
+	await w.takerOf({ host: "mini2" }).tick();
+	assert.equal((await w.tasks.read(item)).run.state, "asked");
+	await w.takerOf().tick();
+	assert.deepEqual((({ host, run: { n, state } }) => [host, n, state])(await w.tasks.read(item)), ["mini1", 2, "queued"]);
+});
+
+test("where no machine has the folder and the login, new work is over with why, and what nobody chose goes to any machine", { skip }, async (t) => {
+	const w = await world(t);
 	const taker = w.takerOf({ host: "mini2", loginHere: loginsOf(w, "mini2", ["gpt-a"], [["mini1", ["gpt-b"]]]).loginHere });
-	await taker.tick();
-	await taker.tick();
+	w.projects = [{ id: "ops", members: [w.site.folder], logins: { openai: "gpt-b" } }];
+	const [chosen, other] = [await w.add(), await w.add()];
 	w.at += FOLDER_TASK_LOGIN_MS - 1000;
 	await taker.tick();
-	assert.equal((await w.tasks.read(item)).run.state, "asked", "a machine that restarts has the time any machine has");
-	w.at += 1000;
-	await taker.tick();
-	assert.deepEqual((({ state, why, ran }) => [state, why, ran])((await w.tasks.read(item)).run), ["ended", "login", undefined]);
-	await taker.tick();
-	const task = await w.tasks.read(item);
-	const { record } = await w.store.read(task.question.id);
-	assert.deepEqual([record.state, record.returned.said.text, record.returned.reason, folderTaskState(task)], ["open", "The left one", "auth-connection-missing", "question"]);
-	// New work is held to its project's choice in the same way, and what nobody chose goes to any machine.
-	w.projects = [{ id: "ops", members: [w.site.folder], logins: { openai: "gpt-b" } }];
-	const chosen = await w.add();
-	await taker.tick();
 	assert.equal((await w.tasks.read(chosen)).run.state, "asked");
+	w.at += 1000;
 	w.projects = [{ id: "ops", members: [w.site.folder] }];
 	await taker.tick();
-	assert.equal((await w.tasks.read(chosen)).run.state, "queued");
+	assert.equal((await w.tasks.read(other)).run.state, "queued");
+	w.projects = [{ id: "ops", members: [w.site.folder], logins: { openai: "gpt-b" } }];
+	const last = await w.add();
+	w.at += FOLDER_TASK_LOGIN_MS;
+	await taker.tick();
+	assert.deepEqual((({ state, why }) => [state, why])((await w.tasks.read(last)).run), ["ended", "login"]);
 });
 
 test("a run whose first try ran and whose second never started did start: its answer was read, and the task says it did not finish", { skip }, async (t) => {

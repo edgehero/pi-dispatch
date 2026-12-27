@@ -15695,7 +15695,7 @@ says so in its own words.
   Where every machine was read and none keeps the login for ten minutes of looking, the job is refused as `auth-connection-missing`.
   The same id on two hosts is one choice that either may serve. A job nobody chose a login for is placed as before.
 - **A task on a folder (2026-12-26, #1605, #1474).** Its run stays on the machine that takes it, so a machine that has the folder and not the
-  login leaves it to one that has both, and after four and a half minutes without one the run is over with that as why. The run that goes on with a
+  login leaves it to one that has both, and after four and a half minutes without one the run is over with that as why. A run that goes on from a change is taken by the machine that keeps that change alone, and says so where that one has not the login or is away. The run that goes on with a
   person's answer or report is held to the logins and the payers of the run that asked, whatever its project says now; where it cannot start, the
   answer goes back. A login such a question or its answer waits on is in use. The preview of the answer holds what that payer holds.
   Acceptance: `worker/test/folder-questions.integration.test.mjs`, `worker/test/login-choice-pickup.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
@@ -17013,6 +17013,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | Date | Change |
 |---|---|
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`REQ-MCP-OPERATOR-SERVERS` AMENDED**: integrations and a server of one's own, added and removed by a person in one Confirm (`integration-add`, `mcp-server-add`, `integration-remove`). **`REQ-WATCH-TRIGGER` AMENDED**: Alertmanager, Grafana and Sentry alerts as their vendors send them. |
+| 2026-12-26 (#1605, #1606, a change stays on its machine) | **`REQ-WORK-LOGINS` AMENDED**: a run on a folder task's change is taken by the machine that keeps the change alone. |
 | 2026-12-26 (#1605, #1606, a run that ran and then waited its time out) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: a run of which an earlier try ran did begin, so it uses its round, whatever ended it but a fault. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: such a review uses its round too. |
 | 2026-12-26 (#1605, #1606, a run that never began is no round) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: a run of the fix that ended `login-sign-in-expired` or `plan-credit-closed` before a container of it ran uses no round. **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a review that ended so uses none either, as one that was refused, and a start that ended so gives no new rounds. A follow-up that ended so keeps its round, as one that a full budget refused does. |
 | 2026-12-26 (#1605, #1606, an Undo of a login's change) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: the Undo of a project's `login-choose`, of `host-auth-edit`, `host-auth-default` and `host-auth-next`, and of a first `host-auth-credit` says what it replaces (`was`) and is refused where somebody changed that since. An automation's Undo has its entry's digest, as before. |

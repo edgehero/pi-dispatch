@@ -1038,7 +1038,7 @@ step took last time, and every paid preview says what is left of the tightest do
 Both (#1474, #1475) need the job image, every worker and every console of this release, and nothing has to be set.
 
 - **pi may ask on every new task on a folder**, and its sandbox waits an hour for you unless you pick another number with the task. A task from before this release waits none: its question ends the run, and your answer starts one more.
-- **The run after your answer keeps the login of the run that asked**, and what paid there. It starts on a machine that has the folder and that login; where no machine has both, it is over after about five minutes and your answer comes back.
+- **The run after your answer keeps the login of the run that asked**, and what paid there. It starts on a machine that has the folder and that login; where no machine has both, it is over after about five minutes and your answer comes back. What pi changed is on one machine, so a run that goes on from it starts there or not at all.
 - **A schedule's run on a folder still asks nothing.** The refusal of `run.awaitInput` there now says to add a task on the folder instead.
 - **A To do may ask for a photo.** Photos are kept in Valkey, at most 100 MB of them, so check its `maxmemory` if you set one, and know that they are in its backups.
 - **A proxy in front of the console** has to let `POST /api/todo-photo` through with a body of 3 MB. Many hold a body to 1 MB unless told otherwise, and then the page says that the photo could not be sent and that 3 MB has to get through.

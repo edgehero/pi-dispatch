@@ -155,6 +155,8 @@ export const FOLDER_WHY_WORDS = Object.freeze({
   "not-allowed": "The skill does not let itself be started from here: its committed SKILL.md needs ai-trigger: allow.",
   settings: "An option of it is not one its machine takes.",
   login: "No machine that has the folder keeps the login this run is held to, so nothing started: a login stays on its machine. Put the folder on that machine too.",
+  change: `The machine that keeps what this run goes on from did not take it within ${FOLDER_TASK_ASK_MS / 60_000} minutes, so nothing started. Run it again once that machine is back, or from the folder as it is.`,
+  "change-login": "The machine that keeps what this run goes on from does not keep the login the run is held to, so nothing started: a login and a change stay on their machine. Run it again from the folder as it is, or use a login that machine has.",
   gone: "Its job was taken out of the line before it ended.",
 });
 /** Why an Apply left the folder as it was (`FOLDER_UNDONE_WHY`), after the file's name where one is known. */
