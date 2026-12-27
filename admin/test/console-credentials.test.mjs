@@ -1,6 +1,7 @@
 /** Settings > What jobs hold (issue #1311), an automation's own prediction, and a machine's relay in Fleet and on its Settings. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { jobsHold, modelHeldOn } from "../src/console/held-by-jobs.mjs";
 import { credentialsForge, credentialsLog, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
 import { machineProblems } from "../src/console/panels/fleet.mjs";
@@ -29,6 +30,8 @@ test("a first machine, a viewer and a failed read each say so, and nothing is sa
   assert.match(first, /not set up: its jobs hold the key/);
   assert.match(first, /No automation yet/);
   assert.match(first, /0 revoked with their job/);
+  const unnamed = wordsOf(readFileSync(new URL("./fixtures/console/settings-credentials.operator.html", import.meta.url), "utf8"));
+  assert.match(unnamed, /\(row 1\)/, "an automation with no name is named by its skill and row");
   const unread = wordsOf(await CREDENTIAL_PAGE_GOLDENS["settings-credentials-unread.operator"]());
   assert.match(unread, /The machines could not be read/);
   assert.match(unread, /which tokens ended is not known/);

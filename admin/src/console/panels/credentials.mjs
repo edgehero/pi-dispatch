@@ -14,7 +14,8 @@ import { jobsHold } from "../held-by-jobs.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { count, deploymentUnread, hostsUnread, mirrorUnread, plural, runLink, timeHtml, triggerNameAt, usdText } from "./common.mjs";
+import { count, deploymentUnread, hostsUnread, mirrorUnread, plural, runLink, timeHtml, usdText } from "./common.mjs";
+import { automationNamed } from "./network-parts.mjs";
 import { hostHref, list, note, tableOf } from "./fleet-parts.mjs";
 import { says } from "./machine-parts.mjs";
 
@@ -101,7 +102,7 @@ export function credentialsAutomations(view) {
     const index = Number.isSafeInteger(t?.index) ? t.index : i;
     const holds = jobsHold({ ...t, index }, view.data.snapshot);
     const unknown = "not known: no live machine would run it";
-    return [html`<a class="link" href="${hrefOf("trigger", { index })}">${triggerNameAt(view, index)}</a>${t.off === true ? html` <small class="muted">off</small>` : null}`, holds.model ?? unknown, holds.forge ?? unknown, holds.secrets];
+    return [html`<a class="link" href="${hrefOf("trigger", { index })}">${automationNamed(view, { ...t, index })}</a>${t.off === true ? html` <small class="muted">off</small>` : null}`, holds.model ?? unknown, holds.forge ?? unknown, holds.secrets];
   });
   return wfCard({ title: "What each automation's jobs hold", body: html`${rows.length === 0 ? note(CREDENTIALS_WORDS.noAutomations) : html`${tableOf("What each automation's jobs hold", ["Automation", "Model", "Forge", "Secrets"], rows, { stack: true })}${note(CREDENTIALS_WORDS.autos)}`}` });
 }
