@@ -14,7 +14,7 @@
  * instructions field, and nothing but that action's own Confirm writes it. A group shows where its draft stands and, where it cannot be
  * used, why; one that is over is bought again only by another press.
  */
-import { trialText } from "../../fix-trial-view.mjs";
+import { TRIAL_STOP_WORDS, trialText } from "../../fix-trial-view.mjs";
 import { FIX_DRAFT_RUN_MS, FIX_DRAFT_WAIT_MS } from "@edgehero/pi-dispatch/fix-draft";
 import { FIX_VERDICT_RUNS } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { FIX_DRAFT_NOT } from "../../fix-draft-view.mjs";
@@ -315,7 +315,7 @@ const draftFailed = (d) => ({
 const draftCost = (d) => (d.costMicros === 0 ? "Nothing was spent." : d.costMicros === null ? html`Its whole cap, ${moneyHtml(d.capMicros ?? 0)}, counts as spent.` : html`It cost ${moneyHtml(d.costMicros)}.`);
 
 /** The command that tries a sentence on the trigger's kept runs, folded: a person runs it, on the machine that kept them. */
-const trialFold = (argv) => (argv === null ? null : fold(ZERO_TOUCH_WORDS.tryOn, null, html`${ui.cmd(argv, { host: ZERO_TOUCH_WORDS.tryHost })}${line(ZERO_TOUCH_WORDS.tryNote)}`));
+const trialFold = ({ trialArgv: argv, trialStop }) => (argv === null ? (trialStop === null ? null : line(TRIAL_STOP_WORDS[trialStop])) : fold(ZERO_TOUCH_WORDS.tryOn, null, html`${ui.cmd(argv, { host: ZERO_TOUCH_WORDS.tryHost })}${line(ZERO_TOUCH_WORDS.tryNote)}`));
 
 /** Where a group's fix by pi stands, and the one thing to do next: `{ body, over }`, `over` where Draft a fix is offered again. */
 function draftPart(g, index, view) {
@@ -333,7 +333,7 @@ function draftPart(g, index, view) {
   if (d.unusable !== null) return said("This draft is not usable", html`${d.unusable === "changed" ? "The trigger changed after pi drafted it, so its sentence may not fit any more." : "The instructions have no room for its sentence any more."} Run ${link(d.jobId)}. ${draftCost(d)} Nothing asks again by itself.`, { fix: true, again: "Draft again" });
   const add = acts(view) && g.runIds[0] ? html`<div class="tk__acts">${guardedForm("zero-touch-instruction", { hidden: [["runId", g.runIds[0]], ["groupId", g.id], ["index", g.triggerIndex, "int"], ["draft", d.id], ["sentence", d.sentence]], label: "Add to instructions", kind: ["sm", "primary"] })}</div>${instructionForm(g, index, { draft: d })}` : null;
   const from = `${plural(d.addresses, "question")} of the ${d.read} it read${d.skill ? "" : ", without the skill, which no kept run here still had"}`;
-  return html`<h4 class="wf-h4">Drafted by run ${link(d.jobId)}, for trigger ${g.triggerIndex + 1}'s instructions</h4><pre class="sk-yaml" aria-label="Drafted sentence"><code>${d.sentence}</code></pre>${d.because === null ? null : line(html`<b>Why:</b> ${d.because}`)}<dl class="wf-props"><div><dt>Room left</dt><dd>${g.room === null ? "not known" : roomText(g.room)}</dd></div>${g.trial === null ? null : html`<div><dt>Tried on</dt><dd>${trialText(g.trial)}</dd></div>`}<div><dt>Made from</dt><dd>${from}</dd></div></dl>${add}${acts(view) ? trialFold(g.trialArgv) : null}${line(html`The draft was a paid job. ${draftCost(d)}`)}`;
+  return html`<h4 class="wf-h4">Drafted by run ${link(d.jobId)}, for trigger ${g.triggerIndex + 1}'s instructions</h4><pre class="sk-yaml" aria-label="Drafted sentence"><code>${d.sentence}</code></pre>${d.because === null ? null : line(html`<b>Why:</b> ${d.because}`)}<dl class="wf-props"><div><dt>Room left</dt><dd>${g.room === null ? "not known" : roomText(g.room)}</dd></div>${g.trial === null ? null : html`<div><dt>Tried on</dt><dd>${trialText(g.trial)}</dd></div>`}<div><dt>Made from</dt><dd>${from}</dd></div></dl>${add}${acts(view) ? trialFold(g) : null}${line(html`The draft was a paid job. ${draftCost(d)}`)}`;
 }
 
 /** Whether a fixed group's fix was observed over whole spans with runs after it and no question since. */

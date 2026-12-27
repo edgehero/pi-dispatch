@@ -7,7 +7,7 @@ import { QUESTION_GROUP_STATUSES } from "@edgehero/pi-dispatch/question-groups";
 import { ZERO_TOUCH_CAUSES, ZERO_TOUCH_COVERAGE_WORDS, ZERO_TOUCH_PANELS, ZERO_TOUCH_SOURCE_WORDS, ZERO_TOUCH_WORDS, zeroTouchAsks, zeroTouchFixed, zeroTouchNumbers, zeroTouchProjects, zeroTouchRules } from "../src/console/panels/zero-touch.mjs";
 import { FIX_DRAFT_WHY } from "@edgehero/pi-dispatch/fix-draft";
 import { FIX_DRAFT_NOT } from "../src/fix-draft-view.mjs";
-import { argvShown, trialCapUsd, trialCommand, trialOf, trialShown, trialText } from "../src/fix-trial-view.mjs";
+import { TRIAL_STOP_WORDS, argvShown, trialCapUsd, trialCommand, trialOf, trialShown, trialStop, trialText } from "../src/fix-trial-view.mjs";
 import { decodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
 import { zeroTouchFixture, ZERO_TOUCH_DRAFT, ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, ZERO_TOUCH_SETTINGS } from "./helpers/zero-touch-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
@@ -703,4 +703,19 @@ test("trying a sentence: a ready draft offers the command to an operator who can
   assert.ok(!readOnly.includes("--candidate") && readOnly.includes("Tried on"));
   const viewer = String(zeroTouchAsks({ role: "viewer", data: { zeroTouch: zeroTouchFixture(NOW) } }));
   assert.ok(!viewer.includes("--candidate") && !viewer.includes("Tried on"));
+});
+
+test("a deployment or an automation the canary refuses gets the reason and no command", () => {
+  const at = (entry, env) => trialStop({ entry, env });
+  assert.equal(at({ run: { flow: "fix" } }, { VALKEY_URL: "redis://x", PI_SCOPED_LIMITS_FILE: "" }), null);
+  for (const name of ["PI_ENVELOPE_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_HOST_RESERVE_MEMORY", "PI_HOST_RESERVE_CPUS"]) assert.equal(at({ run: {} }, { [name]: "x" }), "limits", name);
+  assert.equal(at({ run: { flow: "fix", skillsDir: "starters/dev-light/skills" } }, {}), "skills");
+  // The canary's own list of the settings it refuses beside: a new one there is one this page has to say.
+  const refused = readFileSync(new URL("../../worker/src/canary-runtime.mjs", import.meta.url), "utf8").split("\n").find((l) => l.includes("canary cannot bypass envelope"));
+  assert.deepEqual([...refused.matchAll(/(?:config|env)\.(\w+)/g)].map((m) => m[1]), ["envelopeFile", "scopedLimitsFile", "pauseWindowsFile", "PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_HOST_RESERVE_MEMORY", "PI_HOST_RESERVE_CPUS"]);
+  for (const [stop, words] of Object.entries(TRIAL_STOP_WORDS)) {
+    const raw = zeroTouchFixture(NOW); raw.groups = raw.groups.map((g) => (g.trialArgv ? { ...g, trialArgv: null, trialStop: stop } : g));
+    const html = wordsOf(String(zeroTouchAsks({ role: "operator", data: { zeroTouch: raw } })));
+    assert.ok(html.includes(words) && !html.includes("canary --instructions"), stop);
+  }
 });

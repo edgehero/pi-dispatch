@@ -31,6 +31,21 @@ export function trialCommand({ entry, index, groupId = null, sentence, capUsd })
 }
 
 /**
+ * Why the canary would refuse to try a sentence on this trigger's runs, as far as this console can tell, or null: `limits`, a limit of the
+ * deployment that a replay does not go through (docs/canary.md), so it may not run beside one; `skills`, a skill a replay is not given,
+ * since it takes the kept repository's own alone. `env` is the deployment's; the machine that kept the runs has the last word.
+ */
+export function trialStop({ entry, env = {} }) {
+  if (["PI_ENVELOPE_FILE", "PI_SCOPED_LIMITS_FILE", "PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_HOST_RESERVE_MEMORY", "PI_HOST_RESERVE_CPUS"].some((name) => env[name]) || env.PI_PAUSE_WINDOWS_FILE !== undefined) return "limits";
+  return typeof entry?.run?.skillsDir === "string" ? "skills" : null;
+}
+/** The same in words, for a person who would else copy a command that refuses. */
+export const TRIAL_STOP_WORDS = Object.freeze({
+  limits: "It cannot be tried on kept runs here: a replay goes past the limits per project, the pause windows and the machine budgets this deployment sets, so the canary refuses.",
+  skills: "It cannot be tried on kept runs: this automation brings its own skills, and a replay has the repository's alone, so the canary refuses.",
+});
+
+/**
  * What the trials of `digest` on trigger `index` said, or null where none is kept: each kept run once, by its newest replay. `cost` and
  * `before` compare only the runs whose replay and original both have a known cost, `priced` of them.
  */

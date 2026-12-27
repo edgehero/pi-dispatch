@@ -116,8 +116,8 @@ why it is unavailable there. Undo restores the previous instructions only while 
 ### Let pi draft the fix
 
 **Draft a fix** on a question group asks a model for that sentence. The preview says which model, the most it can cost ($0.20 unless you change it) and what
-it reads: the kept questions of up to 8 of the group's runs, the instructions the automation has now, and the skill those runs followed, where a run's sandbox is
-still kept. It does not read your repository, it holds no forge token, and it is not told how often anything was asked. Confirm queues one ordinary budgeted job.
+it reads: the kept questions of up to 8 of the group's runs, the instructions the automation has now, and the skill those runs followed, the repository's or the
+automation's own, where a run's sandbox is still kept. It does not read your repository, it holds no forge token, and it is not told how often anything was asked. Confirm queues one ordinary budgeted job.
 
 The draft arrives in the **Add to instructions** field with why pi wrote it. Read it, change it and confirm it, or leave it: nothing is
 added without your Confirm. A draft is kept for a week. Once the automation changes, or its instructions have no room for the sentence, the
@@ -143,7 +143,8 @@ pi-dispatch canary --instructions --trigger 3 --group <id> --candidate <the sent
 
 Copy it and run it on the machine that kept the runs, while no job is running. The console never runs it. It replays up to five kept runs of the last seven days with the
 sentence added, one at a time, and stays under the one cap in the command, which you can change. It prints the sentence before it starts. What it does and refuses is in
-[Try an instruction](canary.md#try-an-instruction).
+[Try an instruction](canary.md#try-an-instruction). Where the canary would refuse, since the deployment sets limits a replay does not go through or the automation
+brings its own skills, the page says that and shows no command.
 
 Then reload the page or preview the sentence again. It says how many completed without asking, how many asked the same question or another one, and what they cost
 against the originals. Those numbers belong to exactly that text on exactly that automation: change either, and they are gone.
