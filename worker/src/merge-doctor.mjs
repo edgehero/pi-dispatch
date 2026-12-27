@@ -266,7 +266,7 @@ export async function gitlabMergeNetworkChecks({ env, grants, fetchFn = fetch, r
 			const branch = await read.defaultBranchOf({ request, repo });
 			if (branch === null) return { unread: true };
 			const rules = await read.branchRequirementsOf({ request, repo, branch, selfId: jobsId, mergerId: user.id });
-			return { branch, merges: rules?.mergerCanMerge ?? null, word: gitlabBranchWord(rules) };
+			return { branch, merges: rules?.mergerCanMerge ?? null, word: jobs?.is_admin === true ? "jobs-can-merge" : gitlabBranchWord(rules) };
 		} catch (error) {
 			return { unread: true, status: error?.status ?? null };
 		}
@@ -285,7 +285,7 @@ function gitlabLineOf(repo, outcome, deadlineMs) {
 	return { ok: false, label: `gitlab merge identity: ${where} ${GITLAB_BRANCH_LINE[outcome.word] ?? BRANCH_LINE.unknown}, so a merge-mode grant there merges nothing (branch-not-ready)`, fix: "protect the default branch so that only Maintainers merge and no one pushes, keep the jobs' account a Developer, and turn on Pipelines must succeed (Settings > Merge requests)" };
 }
 const GITLAB_BRANCH_LINE = Object.freeze({
-	"jobs-can-merge": "lets the jobs' account merge or push",
+	"jobs-can-merge": "lets the jobs' account merge or push, or that account administers this GitLab",
 	"no-checks": "takes a merge while its pipelines fail (Pipelines must succeed is off)",
 });
 

@@ -6904,7 +6904,7 @@ whose job drive starts for an issue in that project's Now, as the label would; i
 person's start is recognised and compared. A reviewed-file field: no tool and no panel key writes it.
 
 **A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub, Forgejo (#1231) or GitLab (#1250) cron run on a
-repository, label or issue entry may hold `run.mergeGrant` (GitLab's never with `method: "rebase"`), and an Azure
+repository, label or issue entry may hold `run.mergeGrant` (GitLab's with `method: "rebase"` in shadow mode alone), and an Azure
 DevOps cron entry in `shadow` mode only (#1253) (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
 `merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
@@ -9683,11 +9683,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   - `findWorkPullRequest`: `GET .../merge_requests?state=all&source_branch=<b>`. A fork's stands in the same list under the same branch
     name and is told by `source_project_id`. Two open ones of the project are `ambiguous`.
   - `lookPullRequestOf`: `merge_status` `can_be_merged` is `clean`; `cannot_be_merged` with `has_conflicts: true` is `conflict`; `unchecked`,
-    `checking` and `cannot_be_merged_recheck`, which stand for up to a second after the target moved, are `unknown`. Failing pipelines and
+    `checking` and `cannot_be_merged_recheck`, which stand for up to a second after the target moved, are read once more after
+    `GITLAB_SETTLE_MS` (1 s), and are `unknown` where they stand still. `head_pipeline` counts where its `sha` is the head, or it is a
+    merged-results one whose commit has the head as a parent, never an older commit's, which it stays until a new one exists. Failing pipelines and
     open threads leave it `can_be_merged`. A fast-forward merge names no merge commit: the head is it.
   - `reviewStateOf`: `approved_by` of `GET .../approvals`, kept over a push on the free edition, and `GET .../reviewers`, whose `state` is
     `requested_changes`.
-  - `checkCountsOf`: the newest pipeline of each `ref` and `source` at the head, `GET .../pipelines/:id/jobs` (retried jobs left out),
+  - `checkCountsOf`: the newest pipeline of each `ref` and `source` at the head (and that head pipeline), a newer one of another
+    `source` on the same `ref` in place of the older job by job; an outside status of a replaced pipeline stays until it is said again; `GET .../pipelines/:id/jobs` (retried jobs left out),
     each job by `<stage> / <name>`, and the commit's statuses that are none of them, by `name`. `failure_reason` `script_failure` is
     `failure` and `job_execution_timeout` `timed_out`; any other stays its own word, which no follow-up goes for. `allow_failure` passes; a
     blocking `manual` job is pending. A failed pipeline with no job at all: `GET .../ci/lint?content_ref=<head>` gives `errors` where the
@@ -26081,4 +26084,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |
 | 2026-12-27 (#1654, a review paid again on an older git) | **`INT-MERGE-GATE-STATE` AMENDED**: how `sameChange` asks git, from 2.38 on, and the log lines `merge_review_git_old` and `merge_review_same_change_unread`. Nothing stored changes. |
 | 2026-12-27 (#1634, a frozen job and what it left running) | **NEW `INT-RUN-NO-STEP-KEY`**. **`INT-JOB-ACTIVITY-FILE` AMENDED**: `by`, additive. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: when CPU and network traffic restart the idle limit, and `sinceRestartS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.keptAliveBy`, additive. |
-| 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a GitLab grant may be in `merge` mode, no GitLab grant takes `method: "rebase"`, and `run.followUp` acts on GitLab. No version moves: an earlier loader refuses the mode by name. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's reads as measured, the branch's own `protected`, and what its merging file calls. **`INT-WORK-RECORD` AMENDED**, NEW bullet "GitLab's reads", measured. **`INT-ENV-REGISTRY` AMENDED**: `GITLAB_MERGE_TOKEN` is a widening key. |
+| 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a GitLab grant may be in `merge` mode, no GitLab grant in it takes `method: "rebase"`, and `run.followUp` acts on GitLab. No version moves: an earlier loader refuses the mode by name. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's reads as measured, the branch's own `protected`, and what its merging file calls. **`INT-WORK-RECORD` AMENDED**, NEW bullet "GitLab's reads", measured. **`INT-ENV-REGISTRY` AMENDED**: `GITLAB_MERGE_TOKEN` is a widening key. |

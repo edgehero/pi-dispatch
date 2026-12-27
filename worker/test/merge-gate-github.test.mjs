@@ -7,7 +7,7 @@ import { classicProtectionOf, strictestRequirements } from "../src/merge-gate-re
 const HEAD = "a".repeat(40);
 const MERGED = "d".repeat(40);
 
-function github({ pr = { state: "open", merged: false, draft: false, head: { sha: HEAD } }, review = null, merge = null, get = null, dismiss = null } = {}) {
+function github({ pr = { state: "open", merged: false, draft: false, head: { sha: HEAD }, base: { ref: "main" } }, review = null, merge = null, get = null, dismiss = null } = {}) {
 	const calls = [];
 	const request = async (route, params) => {
 		calls.push({ route, params });
@@ -20,7 +20,7 @@ function github({ pr = { state: "open", merged: false, draft: false, head: { sha
 	};
 	return { calls, request };
 }
-const ask = (gh, over = {}) => mergeGrantedPullRequest({ request: gh.request, repo: "acme/web", number: 5, head: HEAD, method: "squash", stopped: () => false, ...over });
+const ask = (gh, over = {}) => mergeGrantedPullRequest({ request: gh.request, repo: "acme/web", number: 5, head: HEAD, base: "main", method: "squash", stopped: () => false, ...over });
 
 test("it reads the pull request, approves that commit, then merges at that commit with the grant's method", async () => {
 	const gh = github();
@@ -40,10 +40,13 @@ test("it reads the pull request, approves that commit, then merges at that commi
 
 test("it approves nothing where the pull request moved, closed, became a draft, or the switch was set since the gate looked", async () => {
 	for (const [over, pr, reason] of [
-		[{}, { state: "open", merged: false, draft: false, head: { sha: "b".repeat(40) } }, "head-moved"],
-		[{}, { state: "closed", merged: false, draft: false, head: { sha: HEAD } }, "no-pull-request"],
-		[{}, { state: "closed", merged: true, draft: false, head: { sha: HEAD } }, "no-pull-request"],
-		[{}, { state: "open", merged: false, draft: true, head: { sha: HEAD } }, "draft"],
+		[{}, { state: "open", merged: false, draft: false, head: { sha: "b".repeat(40) }, base: { ref: "main" } }, "head-moved"],
+		[{}, { state: "closed", merged: false, draft: false, head: { sha: HEAD }, base: { ref: "main" } }, "no-pull-request"],
+		[{}, { state: "closed", merged: true, draft: false, head: { sha: HEAD }, base: { ref: "main" } }, "no-pull-request"],
+		[{}, { state: "open", merged: false, draft: true, head: { sha: HEAD }, base: { ref: "main" } }, "draft"],
+		// The pull request was judged into main: one that goes into another branch by now is not what was judged.
+		[{}, { state: "open", merged: false, draft: false, head: { sha: HEAD }, base: { ref: "production" } }, "not-job-pull-request"],
+		[{}, { state: "open", merged: false, draft: false, head: { sha: HEAD } }, "not-job-pull-request"],
 		[{ stopped: () => true }, undefined, "stop-switch"],
 		[{ stopped: () => undefined }, undefined, "stop-switch"],
 		[{ stopped: async () => { throw new Error("Valkey down"); } }, undefined, "stop-switch"],
@@ -52,6 +55,14 @@ test("it approves nothing where the pull request moved, closed, became a draft, 
 		const gh = github(pr ? { pr } : {});
 		assert.deepEqual(await ask(gh, over), { merged: false, reason }, reason);
 		assert.deepEqual(gh.calls.map((c) => c.route.split(" ")[0]), ["GET"], `${reason}: nothing written`);
+	}
+});
+
+test("no judged branch, no merge: nothing is read or written", async () => {
+	for (const base of [undefined, null, ""]) {
+		const gh = github();
+		assert.deepEqual(await ask(gh, { base }), { merged: false, reason: "unknown" });
+		assert.equal(gh.calls.length, 0);
 	}
 });
 
@@ -68,7 +79,7 @@ test("GitHub's refusals read as the gate's words, it never throws, and it never 
 		const dismissal = gh.calls.find((c) => c.route.endsWith("/dismissals"));
 		if (writes === 3) assert.deepEqual([dismissal.params.review_id, dismissal.params.event], [31, "DISMISS"], "the approval the merge did not follow is taken back");
 	}
-	const odd = { calls: [], request: async (route) => (route.endsWith("/merge") ? { data: { merged: false } } : route.startsWith("GET ") ? { data: { state: "open", head: { sha: HEAD } } } : { data: { id: 31 } }) };
+	const odd = { calls: [], request: async (route) => (route.endsWith("/merge") ? { data: { merged: false } } : route.startsWith("GET ") ? { data: { state: "open", head: { sha: HEAD }, base: { ref: "main" } } } : { data: { id: 31 } }) };
 	assert.deepEqual(await ask(odd), { merged: false, reason: "unknown", approval: "dismissed" }, "an answer that does not say merged is no merge");
 	const deadlines = github();
 	await ask(deadlines);

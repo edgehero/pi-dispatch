@@ -24,7 +24,7 @@ the worker's own code at the pull request's exact head commit. No model decides 
 | `paths` | Required. 1 to 32 paths relative to the repository root. `*` stays inside one folder, `**` crosses folders and stands alone, and `?` is one character. |
 | `maxFiles`, `maxLines` | Required. At most this many changed files (1 to 200) and changed lines (1 to 5,000). |
 | `allowManifests` | `true` takes manifests and lockfiles off the floor (below). False when absent. |
-| `method` | `merge`, `squash` or `rebase`, in merge mode. The repository's default when absent. `rebase` is refused on GitLab. |
+| `method` | `merge`, `squash` or `rebase`, in merge mode. The repository's default when absent. `rebase` is refused in merge mode on GitLab. |
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
 | `classes` | Optional: `{ "low": [...], "person": [...] }`, 1 to 32 paths each, sorts a change by how risky it is ([below](#low-normal-and-person)). None when absent. |
 | `together` | Optional, for a label or issue trigger: `true` merges a change that spans repositories as one ([below](#merging-a-change-in-several-repositories-together)). `false` when absent. |
@@ -458,7 +458,8 @@ merged-results pipelines) were not.
   - it is protected, and GitLab says so of the branch itself. A rule removed and made again in the same moment can stand in
     GitLab's list while the branch is open, so the list alone is not believed;
   - no merge or push entry lets the jobs' account in, by its level or by name (an entry naming a group reads as not known);
-  - the jobs' account is below Maintainer, since a Maintainer can change the rules themselves;
+  - the jobs' account is below Maintainer, since a Maintainer can change the rules themselves, and no administrator of GitLab,
+    who may merge and push whatever a rule says;
   - the project requires pipelines to succeed (`only_allow_merge_if_pipeline_succeeds`).
 
   The run page says `The jobs' account may merge or push there` where it does: a job's token can land its own change on that
@@ -466,11 +467,12 @@ merged-results pipelines) were not.
 - **Merging,** in `worker/src/merge-gate-gitlab.mjs` and nothing else: it reads the merge request again (open, not a draft, at
   the judged head) and the stop, approves that commit (`sha`), and merges with `sha` set to it and the grant's `method`, or
   the way the project is set to merge. GitLab gives one answer, 405, for every refusal, and gives it too while it is still
-  working out whether the merge request can merge: only then is it asked again, up to 4 times, 3 seconds apart. Any other
+  working out whether the merge request can merge: only then is it asked again, up to 4 times, 3 seconds apart, and
+  the stop and the branch it goes into are read again before each. Any other
   refusal is `merge-refused` (an open thread the project wants resolved, a conflict, a rule), a moved head is `head-moved`,
   and the approval is taken back at once.
-- **No `"method": "rebase"`.** GitLab rebases in a call of its own, which makes commits nobody judged. The file is refused when it
-  loads. A project set to fast-forward merges works, and leaves a merge request that is behind to a person.
+- **No `"method": "rebase"` in merge mode.** GitLab rebases in a call of its own, which makes commits nobody judged. A file with both
+  is refused when it loads; in shadow mode it loads. A project set to fast-forward merges works, and leaves a merge request that is behind to a person.
 - **A second agent's review** fetches the head on the host with the jobs' `GITLAB_TOKEN`; it never enters the review's
   container.
 - **Doctor** fails a GitLab grant in merge mode with no `GITLAB_MERGE_TOKEN`, and reads GitLab with it: the account (never the

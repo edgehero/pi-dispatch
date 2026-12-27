@@ -72,7 +72,62 @@ test("GitLab measured: a pipeline run again takes the place of the one before it
 	const older = { ...now[0], id: 9, status: "failed" };
 	assert.equal((await countsOf(label, { [list]: [...now, older], ...broke })).state, "passed");
 	assert.equal((await countsOf(label, { [list]: [older, ...now], ...broke })).state, "passed", "whatever order they are listed in");
-	assert.deepEqual(said(await countsOf(label, { [list]: [...now, { ...older, source: "schedule" }], ...broke })), [["test / unit", "failure"]], "another kind of pipeline's failure stands");
+	assert.deepEqual(said(await countsOf(label, { [list]: [...now, { ...older, source: "schedule", ref: "pi/issue-36" }], ...broke })), [["test / unit", "failure"]], "a pipeline of another ref stands");
+	// A push's pipeline failed, and a person's Run pipeline on the same branch passed: that job is said by the newer, and one it did not run stands.
+	const pushed = { ...older, source: "push", ref: now[0].ref };
+	assert.equal((await countsOf(label, { [list]: [pushed, ...now], ...broke })).state, "passed");
+	const other = { ...broke, [`${P}/pipelines/9/jobs?per_page=100&page=1`]: [{ ...broke[`${P}/pipelines/9/jobs?per_page=100&page=1`][0], name: "slow" }] };
+	assert.deepEqual(said(await countsOf(label, { [list]: [pushed, ...now], ...other })), [["test / slow", "failure"]]);
+	// The older one failed without a job that says why: only a newer one that passed says that is over.
+	const nameless = { ...broke, [`${P}/pipelines/9/jobs?per_page=100&page=1`]: [] };
+	assert.equal((await countsOf(label, { [list]: [pushed, ...now], ...nameless })).state, "passed");
+	assert.deepEqual(said(await countsOf(label, { [list]: [{ ...pushed, ref: "pi/issue-36" }, ...now], ...nameless, [`${P}/ci/lint?content_ref=${shaOf(label)}`]: null })), [["pipeline", "unknown"]]);
+});
+
+test("GitLab: what an outside CI said stays when the pipeline it was said on is run again, and a job's own status does not", async () => {
+	const label = "checks: all passed";
+	const sha = shaOf(label);
+	const list = `${P}/pipelines?sha=${sha}&per_page=100&page=1`;
+	const now = answer(label, `/pipelines?sha=${sha}&per_page=100&page=1`);
+	const statuses = `${P}/repository/commits/${sha}/statuses?per_page=100&page=1`;
+	const older = { ...now[0], id: 9, status: "failed" };
+	const outside = { id: 901, pipeline_id: 9, name: "outside/scan", status: "failed", target_url: "https://ci.example.test/1", description: "2 findings", allow_failure: false };
+	const job = { id: 900, pipeline_id: 9, name: "unit", status: "failed", target_url: null, description: null, allow_failure: false };
+	const over = (more) => ({ [list]: [older, ...now], [statuses]: [...answer(label, "/statuses?per_page=100&page=1"), job, ...more], [`${P}/pipelines/9/jobs?per_page=100&page=1`]: [{ id: 900, stage: "test", name: "unit", status: "failed", allow_failure: false, failure_reason: "script_failure" }], [`${P}/pipelines/9/jobs?per_page=100&page=2`]: [] });
+	assert.equal((await countsOf(label, over([]))).state, "passed");
+	assert.deepEqual((await countsOf(label, over([outside]))).failing, [{ name: "outside/scan", conclusion: "failure", url: "https://ci.example.test/1", summary: "2 findings" }]);
+	assert.equal((await countsOf(label, over([outside, { ...outside, id: 902, pipeline_id: now[0].id, status: "success" }]))).state, "passed", "said again on the newer one");
+});
+
+test("GitLab: a merge request's own pipeline counts where no list by its head holds it, for the look and for a start alike", async () => {
+	const label = "checks: all passed";
+	const own = { id: 9, status: "failed", source: "merge_request_event", ref: "refs/merge-requests/36/merge", web_url: "http://x/9" };
+	const jobs = { [`${P}/pipelines/9/jobs?per_page=100&page=1`]: [{ id: 900, stage: "test", name: "unit", status: "failed", allow_failure: false, failure_reason: "script_failure", web_url: "http://x/j" }], [`${P}/pipelines/9/jobs?per_page=100&page=2`]: [] };
+	const counts = (pipeline) => gitlab.checkCountsOf({ request: lab(label, jobs), repo, sha: shaOf(label), pipeline });
+	assert.deepEqual(said(await counts(own)), [["test / unit", "failure"]]);
+	for (const none of [null, undefined, {}, { ...own, id: answer(label, `/pipelines?sha=${shaOf(label)}&per_page=100&page=1`)[0].id }]) assert.equal((await counts(none)).state, "passed", JSON.stringify(none));
+	// Only where it tested this head: GitLab keeps the commit before's until a new one exists, and a failure of that one is no failure of this.
+	const now = answer("look: merges");
+	const [head, older, made] = [now.sha, "e".repeat(40), "d".repeat(40)];
+	const look = async (head_pipeline, parents) => (await gitlab.lookPullRequestOf({ request: async (_m, path) => { if (!path.includes("/repository/commits/")) return { ...now, head_pipeline }; if (parents instanceof Error) throw parents; return { parent_ids: parents }; }, repo, number: 1 })).pipeline;
+	const ref = `refs/merge-requests/${now.iid}/merge`;
+	assert.deepEqual(await look({ ...own, sha: head, user: { id: 1 } }), own);
+	assert.equal(await look(null), null);
+	for (const at of [`refs/merge-requests/${now.iid}/head`, "pi/issue-36", undefined]) assert.equal(await look({ ...own, sha: older, ref: at }), null, String(at));
+	assert.deepEqual(await look({ ...own, ref, sha: made }, [older, head]), { ...own, ref });
+	assert.equal(await look({ ...own, ref, sha: made }, [older, "c".repeat(40)]), null, "merged results of the commit before");
+	assert.equal(await look({ ...own, ref: "refs/merge-requests/999/merge", sha: made }, [head]), null);
+	assert.equal(await look({ ...own, ref, sha: made }, Object.assign(new Error("gone"), { status: 404 })), null);
+	for (const file of ["pr-look.mjs", "follow-up-start.mjs"]) assert.match(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"), /checkCountsOf\(\{ request, repo, sha: [a-z.]+, \.\.\.\([a-z. !=]+ && \{ pipeline/, file);
+});
+
+test("GitLab: a merge request it has not settled on is read once more, a moment later, and is unknown where it still has not (issue #1443)", async () => {
+	const [unchecked, settled] = [answer("look: after main moved into a conflict, unchecked"), answer("look: after main moved into a conflict, cannot_be_merged")];
+	const look = async (...answers) => { const waits = []; let reads = 0; const got = await gitlab.lookPullRequestOf({ request: async () => answers[Math.min(reads++, answers.length - 1)], repo, number: 1, wait: async (ms) => void waits.push(ms) }); return [got.mergeable, reads, waits]; };
+	assert.deepEqual(await look(unchecked, settled), ["conflict", 2, [gitlab.GITLAB_SETTLE_MS]]);
+	assert.deepEqual(await look(unchecked, unchecked), ["unknown", 2, [gitlab.GITLAB_SETTLE_MS]]);
+	assert.deepEqual(await look(settled), ["conflict", 1, []]);
+	assert.deepEqual(await look({ ...unchecked, state: "closed" }), [null, 1, []]);
 });
 
 test("GitLab measured: a CI file it cannot read makes a failed pipeline with no job, and the reason is the file's own check at that commit", async () => {

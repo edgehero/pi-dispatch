@@ -2093,7 +2093,7 @@ Where a council's records could not be read, every request is in the first list 
 A task's own page, `/tasks/<item>` (issue #1357, the WorkTask card), is where everything of one task is, and where a
 person answers pi. Home, the board, Needs you and the run page lead to it. It is found by the item, so it stands before a
 first run ended, while the lanes could not be read and after the task left the board; a cron run and a local run are on
-no task, so they have none. Its head names the title and who opened it (an operator's, and for now GitHub's and Forgejo's:
+no task, so they have none. Its head names the title and who opened it (an operator's, and not Azure DevOps' for now:
 [work](work.md)), the project, the reference and how long pi has been on it, with **Open on GitHub** (or its forge) and, while its run takes a message, **Message pi**.
 
 **Where it is** stands first, in [five steps](#where-a-task-is).

@@ -43,7 +43,7 @@ test("classes and a mode for each load as written, and a grant without them load
 	refuse({ mode: { normal: "land" } }, "run.mergeGrant.mode.normal must be shadow or merge");
 	refuse({ mode: { low: "merge" } }, "needs run.mergeGrant.classes.low");
 	const gitlab = entryOf({ mode: { normal: "merge" } });
-	assert.throws(() => parseTriggers(text([{ ...gitlab, run: { ...gitlab.run, kind: "gitlab" } }]), "t"), /not offered on gitlab yet/);
+	assert.deepEqual(parseTriggers(text([{ ...gitlab, run: { ...gitlab.run, kind: "gitlab" } }]), "t")[0].run.mergeGrant.mode, { low: "shadow", normal: "merge" }, "GitLab too, class by class (issue #1250)");
 	assert.deepEqual([classMode({ mode: "merge" }, "person"), classMode({ mode: "merge" }, "low"), classMode({}, "normal"), classMode({ mode: { normal: "merge" } }, "low")], ["shadow", "merge", "shadow", "shadow"]);
 	assert.deepEqual([grantMerges({}), grantMerges({ mode: "merge" }), grantMerges({ mode: { low: "merge", normal: "shadow" } }), grantMerges(undefined)], [false, true, true, false]);
 	assert.deepEqual([modeClassesOf({}), modeClassesOf({ classes: { low: ["a"] } })], [["normal"], ["low", "normal"]]);

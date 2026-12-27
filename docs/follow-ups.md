@@ -183,10 +183,11 @@ account that administers the repository: the merge identity (`FORGEJO_MERGE_TOKE
 
 **On GitLab the jobs' own token reads all of it**, at the Developer role it has. What counts as a check there:
 
-- **Each job of the head's newest pipeline, by its stage and name** (`test / unit`), and each status another service put on
-  the commit. The same job that fails again in the next pipeline is the same failure, whatever its pipeline's number.
-- **Sent back:** a job whose own script failed or ran out of time, a pipeline another project's pipeline failed, and a
-  `.gitlab-ci.yml` GitLab cannot read, with GitLab's own words on it.
+- **Each job of the head's pipelines, by its stage and name** (`test / unit`), and each status another service put on the
+  commit. A pipeline that ran again takes the place of the one before it. One of another kind on the same branch, such as a
+  person's **Run pipeline** after a push, does so job by job: a job it did not run keeps its result. The same job that fails again in the next pipeline is the same failure, whatever its pipeline's number.
+- **Sent back:** a job whose own script failed or ran out of time, a job that starts another pipeline which
+  failed, and a `.gitlab-ci.yml` GitLab cannot read, with GitLab's own words on it.
 - **For a person:** a job someone canceled, one the runner could not run, and a pipeline that failed without saying where.
 - **Not a failure:** a job that may fail (`allow_failure`). A manual job that blocks the pipeline is still to run.
 - **Not told apart:** a job that could not fetch the repository. GitLab calls that a failed script too, so it goes back

@@ -37,6 +37,8 @@ const page = (path, query, n) => `GET ${P}${path}?${query === "" ? "" : `${query
 const mrs = (n) => page("/merge_requests", "state=opened&source_branch=pi%2Fissue-cron-docs", n);
 const mr = (over = {}) => ({ iid: 7, state: "opened", sha: SHA, source_branch: "pi/issue-cron-docs", target_branch: "main", source_project_id: 11, target_project_id: 11, author: { id: 2 }, draft: false, ...over });
 
+const rule = (merge, push = [{ access_level: 40 }], name = "main") => ({ name, merge_access_levels: merge, push_access_levels: push });
+
 // -- the reads -------------------------------------------------------------------------------------------------------------
 
 test("the run's merge request is the project's own open one from its branch, its whole path the project's id", async () => {
@@ -100,13 +102,28 @@ test("checks: every pipeline of the head, the worst holding; anything still to r
 });
 
 test("the merge request's own head pipeline counts too: a merged-results pipeline runs on the merge ref, never listed by the head", async () => {
-	const at = (head, over = {}) => fakeRequest({ [page("/pipelines", `sha=${SHA}`, 1)]: [{ id: 1, status: "success" }], [page("/pipelines", `sha=${SHA}`, 2)]: [], [`GET ${P}/merge_requests/7`]: mr({ head_pipeline: head, ...over }) });
-	assert.deepEqual(await checksStateOf({ request: at({ id: 9, status: "failed" }), repo: REPO, sha: SHA, pullRequest: 7 }), { state: "failed", names: ["pipeline 1", "pipeline 9"] });
-	assert.equal((await checksStateOf({ request: at({ id: 9, status: "running" }), repo: REPO, sha: SHA, pullRequest: 7 })).state, "pending");
-	assert.deepEqual(await checksStateOf({ request: at({ id: 1, status: "success" }), repo: REPO, sha: SHA, pullRequest: 7 }), { state: "passed", names: ["pipeline 1"] }, "one pipeline counted once");
+	const at = (head, over = {}, answers = {}) => fakeRequest({ [page("/pipelines", `sha=${SHA}`, 1)]: [{ id: 1, status: "success" }], [page("/pipelines", `sha=${SHA}`, 2)]: [], [`GET ${P}/merge_requests/7`]: mr({ head_pipeline: head, ...over }), ...answers });
+	assert.deepEqual(await checksStateOf({ request: at({ id: 9, sha: SHA, status: "failed" }), repo: REPO, sha: SHA, pullRequest: 7 }), { state: "failed", names: ["pipeline 1", "pipeline 9"] });
+	assert.equal((await checksStateOf({ request: at({ id: 9, sha: SHA, status: "running" }), repo: REPO, sha: SHA, pullRequest: 7 })).state, "pending");
+	assert.deepEqual(await checksStateOf({ request: at({ id: 1, sha: SHA, status: "success" }), repo: REPO, sha: SHA, pullRequest: 7 }), { state: "passed", names: ["pipeline 1"] }, "one pipeline counted once");
 	assert.equal((await checksStateOf({ request: at(null), repo: REPO, sha: SHA, pullRequest: 7 })).state, "passed");
 	assert.equal((await checksStateOf({ request: at({ id: 9, status: "success" }, { sha: "e".repeat(40) }), repo: REPO, sha: SHA, pullRequest: 7 })).state, "unreadable", "a merge request moved since");
 	assert.equal((await checksStateOf({ request: at({ status: "success" }), repo: REPO, sha: SHA, pullRequest: 7 })).state, "unreadable");
+	// It stays the commit before's until a new one exists, which says nothing of this commit: neither that it failed, nor that it passed.
+	const older = "e".repeat(40);
+	const none = { [page("/pipelines", `sha=${SHA}`, 1)]: [] };
+	const state = async (head, answers) => (await checksStateOf({ request: at(head, {}, answers), repo: REPO, sha: SHA, pullRequest: 7 })).state;
+	for (const ref of ["refs/merge-requests/7/head", "pi/issue-cron-docs", undefined]) {
+		assert.equal(await state({ id: 9, sha: older, ref, status: "failed" }), "passed", String(ref));
+		assert.equal(await state({ id: 9, sha: older, ref, status: "success" }, none), "none", String(ref));
+	}
+	// A merged-results one runs on a commit of the target and the head: it counts for the head that commit was made of.
+	const merged = (status) => ({ id: 9, sha: MERGED, ref: "refs/merge-requests/7/merge", status });
+	const made = (...parent_ids) => ({ [`GET ${P}/repository/commits/${MERGED}`]: { id: MERGED, parent_ids } });
+	assert.equal(await state(merged("failed"), made(BASE, SHA)), "failed");
+	assert.equal(await state(merged("success"), { ...none, ...made(BASE, SHA) }), "passed");
+	assert.equal(await state(merged("success"), { ...none, ...made(BASE, older) }), "none", "made of the commit before");
+	assert.equal(await state(merged("success"), { ...none, [`GET ${P}/repository/commits/${MERGED}`]: refused(404) }), "unreadable");
 });
 
 test("an issue author may write as a Developer or above; no member is no write; an unread level is unknown", async () => {
@@ -126,7 +143,6 @@ test("readiness: protected so the jobs' account can neither merge nor push, and 
 		[`GET ${P}`]: project, [`GET ${P}/members/all/2`]: botLevel,
 	});
 	const word = async (...args) => gitlabBranchWord(await branchRequirementsOf({ request: at(...args), repo: REPO, branch: "main", selfId: 2 }));
-	const rule = (merge, push = [{ access_level: 40 }], name = "main") => ({ name, merge_access_levels: merge, push_access_levels: push });
 	assert.equal(await word([rule([{ access_level: 40 }])]), "ready");
 	assert.equal(await word([rule([{ access_level: 40 }], [{ access_level: 0 }])]), "ready", "no one pushes");
 	assert.equal(await word([]), "jobs-can-merge", "unprotected: the jobs' token pushes straight to it");
@@ -176,7 +192,7 @@ function merging({ now = mr(), approve = null, merges = { state: "merged", merge
 	const request = fakeRequest({ [`GET ${P}/merge_requests/7`]: now, [`POST ${P}/merge_requests/7/approve`]: approve, [`PUT ${P}/merge_requests/7/merge`]: merges, [`POST ${P}/merge_requests/7/unapprove`]: unapprove }, calls);
 	return { calls, request };
 }
-const ask = (m, over = {}) => mergeGrantedGitLabMergeRequest({ request: m.request, repo: REPO, number: 7, head: SHA, method: null, stopped: () => false, wait: async () => {}, ...over });
+const ask = (m, over = {}) => mergeGrantedGitLabMergeRequest({ request: m.request, repo: REPO, number: 7, head: SHA, base: "main", method: null, stopped: () => false, wait: async () => {}, ...over });
 
 test("GitLab's merging file approves the head and merges it at that head, squashing only when asked", async () => {
 	const m = merging();
@@ -237,11 +253,69 @@ test("a 405 is asked again only while GitLab says it is still checking, at the s
 		const got = await ask(m, { wait: async (ms) => void waits.push(ms) });
 		return [got.merged || got.reason, m.calls.filter((c) => c.path.endsWith("/merge")).length, waits];
 	};
+	const once = [GITLAB_MERGE_WAIT_MS];
 	assert.deepEqual(await tries(["unchecked", "checking"], [refused(405), refused(405)]), [true, 3, [GITLAB_MERGE_WAIT_MS, GITLAB_MERGE_WAIT_MS]]);
-	for (const word of ["ci_must_pass", "ci_still_running", "conflict", "draft_status", "discussions_not_resolved", "need_rebase", "not_open", undefined]) assert.deepEqual(await tries([word], [refused(405)]), ["merge-refused", 1, []], String(word));
-	assert.deepEqual(await tries(["checking"], Array(9).fill(refused(405))), ["merge-refused", GITLAB_MERGE_TRIES, Array(GITLAB_MERGE_TRIES - 1).fill(GITLAB_MERGE_WAIT_MS)]);
-	assert.deepEqual(await tries(["checking"], [refused(405)], { sha: "e".repeat(40) }), ["merge-refused", 1, []], "never at another head");
+	assert.deepEqual(await tries(["mergeable"], [refused(405)]), [true, 2, once], "it knows by now that it can");
+	for (const word of ["ci_must_pass", "ci_still_running", "conflict", "draft_status", "discussions_not_resolved", "need_rebase", "not_open", undefined]) assert.deepEqual(await tries([word], [refused(405)]), ["merge-refused", 1, once], String(word));
+	for (const word of ["checking", "mergeable"]) assert.deepEqual(await tries([word], Array(9).fill(refused(405))), ["merge-refused", GITLAB_MERGE_TRIES, Array(GITLAB_MERGE_TRIES - 1).fill(GITLAB_MERGE_WAIT_MS)], word);
+	assert.deepEqual(await tries(["checking"], [refused(405)], { sha: "e".repeat(40) }), ["head-moved", 1, once], "never at another head");
+	assert.deepEqual(await tries(["checking"], [refused(405)], { target_branch: "production" }), ["not-job-pull-request", 1, once], "nor into another branch");
+	assert.deepEqual(await tries(["checking"], [refused(405)], { state: "closed" }), ["no-pull-request", 1, once]);
 	assert.deepEqual(await tries(["checking"], [refused(422)]), ["merge-refused", 1, []], "only a 405");
+});
+
+test("it merges into the branch the gate judged and no other: GitLab's merge names the commit alone (issue #1250)", async () => {
+	// Measured: the jobs' account points its own merge request at another branch, and the merge at the same commit goes there.
+	assert.deepEqual([answered("the jobs' account points its merge request at another branch").status, answered("merge at the same commit, the target moved").answer.target_branch], [200, "production"]);
+	for (const target_branch of ["production", "Main", null, undefined]) {
+		const m = merging({ now: mr({ target_branch }) });
+		assert.deepEqual(await ask(m), { merged: false, reason: "not-job-pull-request" }, String(target_branch));
+		assert.ok(!m.calls.some((c) => c.method !== "GET"));
+	}
+	for (const base of [undefined, null, ""]) { const m = merging(); assert.deepEqual(await ask(m, { base }), { merged: false, reason: "unknown" }); assert.equal(m.calls.length, 0); }
+	assert.equal(answered("merge by an account that may not merge into the branch").status, 401);
+	assert.deepEqual(await ask(merging({ merges: refused(401) })), { merged: false, reason: "merge-refused", approval: "dismissed" }, "an account that may not merge there");
+});
+
+test("the stop is read again before each new attempt, and ends it with the approval taken back (issue #1250)", async () => {
+	for (const late of [async () => true, async () => null, async () => { throw new Error("valkey"); }]) {
+		let asked = 0;
+		const m = merging({ now: mr({ detailed_merge_status: "checking" }), merges: refused(405) });
+		assert.deepEqual(await ask(m, { stopped: async () => { asked += 1; return asked === 1 ? false : late(); } }), { merged: false, reason: "stop-switch", approval: "dismissed" });
+		assert.equal(m.calls.filter((c) => c.path.endsWith("/merge")).length, 1, "nothing is asked after it");
+	}
+});
+
+test("an answer that never came is never taken for a no: an approval is taken back, and a merge that went through is one (issue #1250)", async () => {
+	const lost = () => { throw new Error("timed out"); };
+	for (const [approve, unapprove, approval] of [[lost, null, "dismissed"], [refused(502), null, "dismissed"], [refused(408), null, "dismissed"], [lost, refused(404), "none"], [lost, refused(500), "standing"], [refused(401), lost, "standing"], [refused(401), refused(502), "standing"], [refused(401), refused(404), "none"]]) {
+		const m = merging({ approve, unapprove });
+		assert.deepEqual(await ask(m), { merged: false, reason: approve.status === 401 ? "merge-refused" : "unknown", approval });
+		assert.ok(!m.calls.some((c) => c.path.endsWith("/merge")));
+	}
+	const after = async (merges, ...states) => {
+		const left = [mr(), ...states];
+		const m = merging({ merges, now: () => { const at = left.length > 1 ? left.shift() : left[0]; if (at instanceof Error) throw at; return at; } });
+		return [await ask(m), m.calls.filter((c) => c.path.endsWith("/merge")).length];
+	};
+	const done = mr({ state: "merged", merge_commit_sha: MERGED });
+	for (const merges of [lost, refused(502), { state: "locked" }]) assert.deepEqual(await after(merges, done), [{ merged: true, mergeCommit: MERGED }, 1]);
+	assert.deepEqual(await after(lost, mr({ state: "locked" }), mr({ state: "locked" }), done), [{ merged: true, mergeCommit: MERGED }, 1], "GitLab still works on it");
+	for (const at of [mr(), mr({ state: "locked" }), refused(502), { ...done, sha: "e".repeat(40) }, { ...done, target_branch: "production" }]) assert.deepEqual(await after(lost, at), [{ merged: false, reason: "unknown", approval: "dismissed" }, 1], JSON.stringify(at));
+});
+
+test("a jobs' account that administers GitLab makes no branch ready, and neither does one nobody could ask (issue #1250)", async () => {
+	assert.equal(answered("the account of an administrator").answer.is_admin, true);
+	assert.equal("is_admin" in answered("the account of the jobs").answer, false);
+	const ready = {
+		[page("/protected_branches", "", 1)]: [rule([{ access_level: 40 }])], [page("/protected_branches", "", 2)]: [], [`GET ${P}`]: { only_allow_merge_if_pipeline_succeeds: true },
+		[`GET ${P}/repository/branches/main`]: { protected: true }, [`GET ${P}/members/all/2`]: { access_level: 30 },
+	};
+	const word = async (user) => (await gitlabGateAdapter({ reads: null, selfId: () => 2, remoteUrl: () => "" }).readiness({ request: fakeRequest({ ...ready, "GET /user": user }), repo: REPO, branch: "main" })).word;
+	assert.equal(await word(answered("the account of the jobs").answer), "ready");
+	assert.equal(await word({ ...answered("the account of an administrator").answer, id: 2 }), "jobs-can-merge");
+	for (const user of [{ id: 9 }, {}, refused(403)]) assert.equal(await word(user), "unknown");
+	await assert.rejects(word(refused(502)), "an outage is tried again");
 });
 
 test("a grant that names no method follows the project's own squash setting, and a fast-forward's merge commit is the head (issue #1250)", async () => {
@@ -283,7 +357,7 @@ test("a GitLab cron run in shadow mode would merge, read with the jobs' token al
 	const triggersPath = join(dir, "triggers.json");
 	writeFileSync(triggersPath, JSON.stringify({ version: 17, triggers: [CRON] }));
 	const calls = [];
-	let headPipeline = { id: 1, status: "success" };
+	let headPipeline = { id: 1, sha: SHA, status: "success" };
 	const jobs = fakeRequest({
 		[`GET ${P}`]: { default_branch: "main", only_allow_merge_if_pipeline_succeeds: true },
 		[mrs(1)]: [mr()], [mrs(2)]: [],
@@ -293,6 +367,7 @@ test("a GitLab cron run in shadow mode would merge, read with the jobs' token al
 		[page("/protected_branches", "", 1)]: [{ name: "main", merge_access_levels: [{ access_level: 40 }], push_access_levels: [{ access_level: 40 }] }], [page("/protected_branches", "", 2)]: [],
 		[`GET ${P}/members/all/2`]: { access_level: 30 },
 		[`GET ${P}/repository/branches/main`]: { protected: true },
+		"GET /user": { id: 2 },
 		[`GET ${P}/merge_requests/7`]: () => mr({ head_pipeline: headPipeline }),
 	}, calls);
 	const recorded = [];
@@ -313,6 +388,49 @@ test("a GitLab cron run in shadow mode would merge, read with the jobs' token al
 	assert.deepEqual(fetched.map((a) => [a.remoteUrl, a.base, a.head, a.token]), [["https://gitlab.test/acme/sub/web.git", BASE, SHA, "jobs-token"]]);
 	assert.ok(!calls.some((c) => c.method !== "GET"), "shadow writes nothing");
 	// The gate hands the merge request on: its failing merged-results pipeline, never listed by the head, leaves it.
-	headPipeline = { id: 9, status: "failed" };
+	headPipeline = { id: 9, sha: SHA, status: "failed" };
 	assert.deepEqual(await gate.check(queued.at(-1).subject, 2), { outcome: "left", reason: "checks-failed" });
+});
+
+test("the whole gate on GitLab in merge mode: it merges the judged head into the judged branch as the second account, and leaves what a rule or GitLab holds (issue #1250)", async () => {
+	const MERGE_CRON = { ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge" } } };
+	const look = async ({ user = { id: 2 }, identity = true, now = {}, merges = { state: "merged", merge_commit_sha: MERGED }, mainCheck = null, stops = [], pipeline = "success" } = {}) => {
+		const triggersPath = join(tempDir("pi-merge-gate-gitlab-"), "triggers.json");
+		writeFileSync(triggersPath, JSON.stringify({ version: 17, triggers: [MERGE_CRON] }));
+		const [read, wrote, recorded, queued] = [[], [], [], []];
+		const jobs = fakeRequest({
+			[`GET ${P}`]: { default_branch: "main", only_allow_merge_if_pipeline_succeeds: true }, [mrs(1)]: [mr()], [mrs(2)]: [],
+			[`GET ${P}/repository/branches/pi%2Fissue-cron-docs`]: { commit: { id: SHA } }, [`GET ${P}/repository/merge_base?refs[]=main&refs[]=${SHA}`]: { id: BASE },
+			[page("/pipelines", `sha=${SHA}`, 1)]: [{ id: 1, status: pipeline }], [page("/pipelines", `sha=${SHA}`, 2)]: [],
+			[page("/protected_branches", "", 1)]: [rule([{ access_level: 40 }])], [page("/protected_branches", "", 2)]: [],
+			[`GET ${P}/members/all/2`]: { access_level: 30 }, [`GET ${P}/repository/branches/main`]: { protected: true }, "GET /user": user, [`GET ${P}/merge_requests/7`]: mr(),
+		}, read);
+		const merger = fakeRequest({ [`GET ${P}/merge_requests/7`]: mr(now), [`POST ${P}/merge_requests/7/approve`]: null, [`POST ${P}/merge_requests/7/unapprove`]: null, [`PUT ${P}/merge_requests/7/merge`]: merges }, wrote);
+		const gate = makeMergeGate({
+			triggersPath, now: () => Date.parse("2026-12-05T03:12:00Z"), stopped: () => stops.shift() ?? false, mainCheck,
+			store: { ...barStandIn(), record: async (r) => (recorded.push(r), true), agreement: async () => {}, reviewOf: async () => null, decisionOf: async () => null },
+			enqueue: async (step, subject, opts) => queued.push({ step, subject, ...opts }),
+			forges: { gitlab: gitlabGateAdapter({
+				reads: async () => ({ request: jobs, token: "jobs-token" }), selfId: () => 2, remoteUrl: (repo) => `https://gitlab.test/${repo}.git`, mergeAccess: async () => (identity ? { request: merger } : null),
+				merge: (args) => mergeGrantedGitLabMergeRequest({ ...args, wait: async () => {} }),
+				read: { ...gitlabReads, readChangeSet: async () => ({ changes: [{ status: "M", srcMode: "100644", dstMode: "100644", path: "docs/a.md" }], lines: 3 }) },
+			}) },
+		});
+		assert.equal((await gate.afterRun({ job: cronJob, record })).queued, true);
+		let got = await gate.check(queued[0].subject);
+		if (got.outcome === "waiting") got = await gate.check(queued.at(-1).subject, 1);
+		assert.ok(!read.some((c) => c.method !== "GET"), "the jobs' token writes nothing");
+		return { got, facts: recorded.at(-1).decision.facts, writes: wrote.filter((c) => c.method !== "GET").map((c) => `${c.path.split("/").at(-1)} ${c.body?.sha ?? ""}`.trim()) };
+	};
+	const both = [`approve ${SHA}`, `merge ${SHA}`];
+	assert.deepEqual(await look().then((r) => [r.got, r.facts.merge, r.writes]), [{ outcome: "merged", reason: null }, "merged", both]);
+	for (const [world, reason, writes] of [
+		[{ pipeline: "failed" }, "checks-failed", []], [{ user: { id: 2, is_admin: true } }, "branch-not-ready", []], [{ identity: false }, "merge-identity-missing", []],
+		[{ now: { target_branch: "production" } }, "not-job-pull-request", []], [{ now: { sha: "e".repeat(40) } }, "head-moved", []], [{ merges: refused(401) }, "merge-refused", [...both, "unapprove"]], [{ merges: refused(409) }, "head-moved", [...both, "unapprove"]],
+	]) assert.deepEqual(await look(world).then((r) => [r.got, r.writes]), [{ outcome: "left", reason }, writes], reason);
+	// Main breaks between two attempts: the approval is taken back, and the merge waits for main as one does that was held before it.
+	const asked = [];
+	const mainCheck = { holds: async () => (asked.push(1), asked.length < 3 ? null : { id: "m", why: "main-fails" }), hold: async () => Date.parse("2026-12-05T03:12:00Z"), released: async () => {} };
+	const late = await look({ now: { detailed_merge_status: "checking" }, merges: refused(405), mainCheck });
+	assert.deepEqual([late.got.outcome, late.got.main, late.facts.main, late.facts.merge, late.writes], ["waiting", "fails", "fails", undefined, [...both, "unapprove"]]);
 });

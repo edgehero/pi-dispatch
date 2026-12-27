@@ -128,6 +128,8 @@ export async function lookAt({ record, forge, at }) {
 	let authorId = found !== null && pr !== null && found.number === pr.number ? found.authorId : null;
 	let headRepo = null;
 	let base = null;
+	// GitLab's: the merge request's own pipeline, which a list by the head may not hold (merged results).
+	let pipeline = null;
 	if (pr !== null) {
 		// Ownership is worked out while it is not known: a pull request new to the record, one whose base moved, or one
 		// judged before this worker's identity or the default branch could be read. That needs the author, which a 304
@@ -155,6 +157,7 @@ export async function lookAt({ record, forge, at }) {
 			authorId = got.authorId ?? authorId;
 			headRepo = got.headRepo;
 			base = got.base;
+			pipeline = got.pipeline ?? null;
 		}
 		// Ours: opened by this worker's identity, from the run's own repository, to the default branch: the merge gate's own
 		// test. A judgement that could not be made (no identity or no default branch read yet) stays null and is made again.
@@ -167,7 +170,7 @@ export async function lookAt({ record, forge, at }) {
 		if (pr.state === "open" && SHA.test(pr.head ?? "")) {
 			// A record whose failed checks were written by an earlier release names none of them: read in full, once.
 			const known = record.checks?.state !== "failed" || typeof record.checks.signature === "string" || read.measured === false;
-			const checks = await read.checkCountsOf({ request, repo, sha: pr.head, etags: known ? { runs: facts.etags.runs, statuses: facts.etags.statuses } : {} });
+			const checks = await read.checkCountsOf({ request, repo, sha: pr.head, ...(pipeline !== null && { pipeline }), etags: known ? { runs: facts.etags.runs, statuses: facts.etags.statuses } : {} });
 			if (!checks.notModified) {
 				facts.checks = { state: checks.state, unit: CHECK_UNITS[forge.kind] ?? "check", passed: checks.passed, failed: checks.failed, pending: checks.pending, names: boundedNames(checks.names), ...(checks.tooMany === true && { tooMany: true }), ...failedFacts(checks) };
 				facts.etags.runs = checks.etags?.runs ?? undefined;

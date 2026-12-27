@@ -56,7 +56,7 @@ const MODE_WORD = Object.freeze({ on: "On", shadow: "In shadow", off: "Off" });
 const rowOf = (v) => v.data?.triggerDetail?.trigger ?? v.data?.triggerGets?.trigger ?? null;
 /**
  * The labels of the presses that apply at once for settings `s`, the more it stops the later. On a forge that records and sends
- * nothing (GitLab, Azure DevOps) they are in shadow whatever the automation says, so Put in shadow would change nothing there.
+ * nothing (Azure DevOps) they are in shadow whatever the automation says, so Put in shadow would change nothing there.
  */
 const atOnceLabels = (s) => [s.said.mode === "on" && s.why !== "forge-not-measured" ? FOLLOW_WORDS.toShadow : null, s.said.mode === "off" ? null : FOLLOW_WORDS.turnOff].filter((label) => label !== null);
 /** The settings of the page's trigger, or null for one that can have no follow-ups, and for an agent's page. */

@@ -128,7 +128,10 @@ export function gitlabGateAdapter({ reads, read = gitlabReads, mergeAccess = asy
 	return Object.freeze({
 		kind: "gitlab", reads, read: forgeRead, mergeAccess, merge, selfId,
 		async readiness({ request, repo, branch }) {
-			return { word: gitlabBranchWord(await read.branchRequirementsOf({ request, repo, branch, selfId: selfId() })), requiredChecks: null };
+			const word = gitlabBranchWord(await read.branchRequirementsOf({ request, repo, branch, selfId: selfId() }));
+			if (word !== "ready") return { word, requiredChecks: null };
+			const administers = await read.administersOf({ request, selfId: selfId() });
+			return { word: administers === false ? "ready" : administers === true ? "jobs-can-merge" : "unknown", requiredChecks: null };
 		},
 	});
 }

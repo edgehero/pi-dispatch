@@ -144,9 +144,23 @@ const PIPELINE_STATE = Object.freeze({
 });
 
 /**
+ * A merge request's own head pipeline where it tested `sha`, its head, else null. GitLab keeps the one of the commit before until a new
+ * one exists, and says so nowhere but in the pipeline's own `sha`: an older commit's says nothing of this one. A merged-results pipeline
+ * (a paid edition's, not measured) runs on a commit GitLab makes of the target and the head, so there the head is one of its parents.
+ */
+async function headPipelineOf({ request, repo, mr, sha }) {
+	const p = mr?.head_pipeline;
+	if (p === null || p === undefined || !Number.isSafeInteger(p.id)) return null;
+	if (p.sha === sha) return p;
+	if (p.ref !== `refs/merge-requests/${mr.iid}/merge` || !SHA.test(p.sha ?? "")) return null;
+	const made = await request("GET", `${projectPath(repo)}/repository/commits/${p.sha}`);
+	return Array.isArray(made?.parent_ids) && made.parent_ids.includes(sha) ? p : null;
+}
+
+/**
  * The head commit's checks: `{ state, names }`, as GitHub's read gives them. Every pipeline of the commit, and with
- * `pullRequest` the merge request's own head pipeline (read only while the merge request stands at `sha`), counts by
- * its status, the worst holding (a failed branch pipeline is not hidden by a passing merge request pipeline); an unknown
+ * `pullRequest` the merge request's own head pipeline (read only while the merge request stands at `sha`, and counted
+ * only where it tested that commit: `headPipelineOf`), counts by its status, the worst holding (a failed branch pipeline is not hidden by a passing merge request pipeline); an unknown
  * status fails. GitLab names no required checks, so `required` is never given here.
  */
 export async function checksStateOf({ request, repo, sha, pullRequest = null }) {
@@ -158,11 +172,9 @@ export async function checksStateOf({ request, repo, sha, pullRequest = null }) 
 		if (Number.isSafeInteger(pullRequest)) {
 			const mr = await request("GET", `${projectPath(repo)}/merge_requests/${pullRequest}`);
 			if (mr?.sha !== sha) return { state: "unreadable", names: [] };
-			const head = mr?.head_pipeline;
-			if (head !== null && head !== undefined) {
-				if (!Number.isSafeInteger(head.id)) return { state: "unreadable", names: [] };
-				pipelines.set(head.id, head.status);
-			}
+			if (mr.head_pipeline && !Number.isSafeInteger(mr.head_pipeline.id)) return { state: "unreadable", names: [] };
+			const own = await headPipelineOf({ request, repo, mr, sha });
+			if (own !== null) pipelines.set(own.id, own.status);
 		}
 	} catch (error) {
 		if (unreadable(error)) return { state: "unreadable", names: [] };
@@ -258,6 +270,21 @@ export async function branchRequirementsOf({ request, repo, branch, selfId, merg
 	return { protected: true, jobsCanLand: admits([...merges, ...pushes], level, selfId), pipelines, ...merger };
 }
 
+/**
+ * Whether the account `request` signs for administers the whole GitLab, or null where it was not read or is not `selfId`. An administrator
+ * changes any project's rules whatever its level there says, so a jobs' account that is one can land anything. GitLab says `is_admin`
+ * only of one that is.
+ */
+export async function administersOf({ request, selfId }) {
+	try {
+		const me = await request("GET", "/user");
+		return Number.isSafeInteger(me?.id) && me.id === selfId ? me.is_admin === true : null;
+	} catch (error) {
+		if (unreadable(error)) return null;
+		throw error;
+	}
+}
+
 /** Whether a rule's entries let an account in, by its level or by name: null where an entry names a group, or the level is unread. */
 function admits(entries, level, userId) {
 	let may = false;
@@ -311,16 +338,27 @@ export async function findWorkPullRequest({ request, repo, branch, unread = null
 	return { number: mr.iid, state: stateOf(mr), draft: isDraft(mr), head: mr.sha, base: mr.target_branch ?? null, authorId: idOf(mr.author), ...lifeOf(mr) };
 }
 
+/** How long a merge request GitLab has not settled on is left before it is read once more, and the words that say so. */
+export const GITLAB_SETTLE_MS = 1_000;
+const SETTLING = Object.freeze(["unchecked", "checking", "cannot_be_merged_recheck"]);
+
 /**
  * One merge request as the look keeps it, in GitHub's read's shape. `mergeable` is `conflict` only where GitLab says both that it
  * cannot be merged and that it has conflicts: measured, 65 ms after main moved its `merge_status` was already `unchecked` or
- * `cannot_be_merged_recheck`, which is `unknown` here, and it settled within a second of being read. Failing pipelines and open
- * threads leave `merge_status` at `can_be_merged`. `headRepo` names a fork by its project's id, never null: null means nobody said.
+ * `cannot_be_merged_recheck`, and it settled within a second of being read, which is what makes GitLab work it out. So one that has not
+ * settled is read once more after `GITLAB_SETTLE_MS`, and is `unknown` where it still has not: on a repository whose main moves often
+ * every look would else come too early. Failing pipelines and open threads leave `merge_status` at `can_be_merged`. `headRepo` names a fork by its project's id, never null: null means nobody said.
+ * `pipeline` is the merge request's own head pipeline where it tested this head (`headPipelineOf`), for `checkCountsOf`: a
+ * merged-results one runs on a commit of its own, so no list by the head holds it.
  */
-export async function lookPullRequestOf({ request, repo, number }) {
+export async function lookPullRequestOf({ request, repo, number, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	let mr;
 	try {
 		mr = await request("GET", `${projectPath(repo)}/merge_requests/${number}`);
+		if (mr?.state === "opened" && SETTLING.includes(mr.merge_status)) {
+			await wait(GITLAB_SETTLE_MS);
+			mr = await request("GET", `${projectPath(repo)}/merge_requests/${number}`);
+		}
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;
@@ -329,7 +367,13 @@ export async function lookPullRequestOf({ request, repo, number }) {
 	if (state === null || !Number.isSafeInteger(mr.iid) || !SHA.test(mr.sha ?? "")) return null;
 	const mergeable = state !== "open" ? null : mr.merge_status === "can_be_merged" ? "clean" : mr.merge_status === "cannot_be_merged" && mr.has_conflicts === true ? "conflict" : "unknown";
 	const own = Number.isSafeInteger(mr.source_project_id) && mr.source_project_id === mr.target_project_id;
-	return { etag: null, number: mr.iid, state, draft: isDraft(mr), head: mr.sha, branch: typeof mr.source_branch === "string" ? mr.source_branch : null, base: mr.target_branch ?? null, authorId: idOf(mr.author), headRepo: own ? String(repo).toLowerCase() : `project ${mr.source_project_id ?? "unknown"}`, mergeable, closedAt: state === "open" ? null : timeOf(mr.merged_at) ?? timeOf(mr.closed_at), title: typeof mr.title === "string" ? mr.title : null, openedBy: workLoginOf(mr.author?.username), labels: workLabelsOf(mr.labels), ...lifeOf(mr) };
+	let run = null;
+	try {
+		run = state === "open" ? await headPipelineOf({ request, repo, mr, sha: mr.sha }) : null;
+	} catch (error) {
+		if (!unreadable(error)) throw error;
+	}
+	return { etag: null, number: mr.iid, state, draft: isDraft(mr), head: mr.sha, branch: typeof mr.source_branch === "string" ? mr.source_branch : null, base: mr.target_branch ?? null, authorId: idOf(mr.author), headRepo: own ? String(repo).toLowerCase() : `project ${mr.source_project_id ?? "unknown"}`, mergeable, closedAt: state === "open" ? null : timeOf(mr.merged_at) ?? timeOf(mr.closed_at), title: typeof mr.title === "string" ? mr.title : null, openedBy: workLoginOf(mr.author?.username), labels: workLabelsOf(mr.labels), ...lifeOf(mr), pipeline: Number.isSafeInteger(run?.id) ? { id: run.id, status: run.status, source: run.source, ref: run.ref, web_url: run.web_url } : null };
 }
 
 /**
@@ -370,16 +414,19 @@ function jobWordOf(job, failed) {
 
 /**
  * The head's checks with their counts and the failed ones, GitHub's tally over GitLab's jobs. The pipelines counted are the newest of
- * each ref and source: a pipeline somebody ran again replaces the one before it. A CHECK IS A JOB, NAMED BY ITS STAGE AND NAME
+ * each ref and source: a pipeline somebody ran again replaces the one before it. One of another source on the same ref (a person's Run
+ * pipeline after a push) replaces it job by job: a job it ran as well is said by the newer, and one it did not run stands. `pipeline`, the
+ * merge request's own (`lookPullRequestOf`), counts beside them where the list does not hold it. A CHECK IS A JOB, NAMED BY ITS STAGE AND NAME
  * (`test / unit`), which is the same from pipeline to pipeline; a pipeline's own number never is, and "never the same failures twice"
  * compares names. What the commit's statuses hold beside those jobs is an outside CI's, or a job that starts another pipeline: by its
- * name alone, since GitLab gives neither a stage there.
+ * name alone, since GitLab gives neither a stage there. An outside status belongs to the pipeline that stood when it was posted, and
+ * nobody posts it again for the next one, so it counts whichever pipeline it is on.
  *
  * A pipeline none of whose jobs says why it ended as it did is said as one check, `pipeline`. A failed one with no job at all is a CI
  * file GitLab could not read (measured: no job, and `yaml_errors` null), and its own check of the file at that commit has the reason in
  * words: `startup_failure`, GitHub's word for a workflow that did not start. Anything else is `unknown`, a person's.
  */
-export async function checkCountsOf({ request, repo, sha }) {
+export async function checkCountsOf({ request, repo, sha, pipeline = null }) {
 	const unread = { etags: {}, state: "unreadable", names: [], passed: 0, failed: 0, pending: 0, failing: [] };
 	const project = projectPath(repo);
 	const statuses = [];
@@ -392,20 +439,45 @@ export async function checkCountsOf({ request, repo, sha }) {
 			const of = `${p.source} ${p.ref}`;
 			if (!(newest.get(of)?.id > p.id)) newest.set(of, p);
 		}
-		const said = newest.size === 0 ? [] : await allPages(request, `${project}/repository/commits/${encodeURIComponent(sha)}/statuses`);
+		if (Number.isSafeInteger(pipeline?.id) && !list.some((p) => p.id === pipeline.id)) newest.set(`the merge request's own ${pipeline.id}`, pipeline);
+		const said = list.length === 0 ? [] : await allPages(request, `${project}/repository/commits/${encodeURIComponent(sha)}/statuses`);
 		if (!Array.isArray(said)) return { ...unread, tooMany: true };
-		for (const p of newest.values()) {
-			const jobs = await allPages(request, `${project}/pipelines/${p.id}/jobs`);
-			if (!Array.isArray(jobs)) return { ...unread, tooMany: true };
+		const jobsOf = (p) => allPages(request, `${project}/pipelines/${p.id}/jobs`);
+		const outsideOf = (p, jobs) => {
 			const known = new Set(jobs.map((j) => j?.id));
+			return said.filter((s) => s?.pipeline_id === p.id && !known.has(s.id)).map((s) => ({ context: String(s.name), state: jobWordOf(s, () => "failure"), target_url: s.target_url ?? p.web_url ?? null, description: s.description ?? null })).filter((s) => s.state !== null);
+		};
+		// What a newer pipeline of the same ref said already: the names of its jobs, and whether it passed as a whole.
+		const newer = new Map();
+		const outside = new Set();
+		for (const p of [...newest.values()].sort((a, b) => b.id - a.id)) {
+			const jobs = await jobsOf(p);
+			if (!Array.isArray(jobs)) return { ...unread, tooMany: true };
 			const own = [
-				...jobs.map((j) => ({ context: `${j?.stage} / ${j?.name}`, state: jobWordOf(j, (job) => FAILURE_WORD[job.failure_reason] ?? job.failure_reason ?? "unknown"), target_url: j?.web_url ?? null, description: null })),
-				...said.filter((s) => s?.pipeline_id === p.id && !known.has(s.id)).map((s) => ({ context: String(s.name), state: jobWordOf(s, () => "failure"), target_url: s.target_url ?? p.web_url ?? null, description: s.description ?? null })),
-			].filter((s) => s.state !== null);
+				...jobs.map((j) => ({ context: `${j?.stage} / ${j?.name}`, state: jobWordOf(j, (job) => FAILURE_WORD[job.failure_reason] ?? job.failure_reason ?? "unknown"), target_url: j?.web_url ?? null, description: null })).filter((s) => s.state !== null),
+				...outsideOf(p, jobs),
+			];
 			const word = Object.hasOwn(PIPELINE_STATE, p.status ?? "") ? PIPELINE_STATE[p.status] : "failed";
 			const explained = word === "passed" ? own.length > 0 : own.some((s) => (word === "pending" ? s.state === "pending" : s.state !== "pending" && s.state !== "success"));
-			if (!explained) own.push({ context: "pipeline", target_url: p.web_url ?? null, ...(await pipelineItself(p, word, jobs.length === 0 && own.length === 0)) });
-			statuses.push(...own);
+			const after = newer.get(p.ref) ?? { names: new Set(), passed: false };
+			if (!explained && !after.passed) own.push({ context: "pipeline", target_url: p.web_url ?? null, ...(await pipelineItself(p, word, jobs.length === 0 && own.length === 0)) });
+			for (const s of own) {
+				if (after.names.has(s.context)) continue;
+				statuses.push(s);
+				outside.add(s.context);
+			}
+			newer.set(p.ref, { names: new Set([...after.names, ...own.map((s) => s.context)]), passed: after.passed || word === "passed" });
+		}
+		const counted = new Set([...newest.values()].map((p) => p.id));
+		// What an outside CI said on a pipeline that was run again: asked only where something there did not pass.
+		for (const p of list.filter((p) => !counted.has(p.id) && said.some((s) => s?.pipeline_id === p.id && s.status !== "success")).sort((a, b) => b.id - a.id)) {
+			const jobs = await jobsOf(p);
+			if (!Array.isArray(jobs)) return { ...unread, tooMany: true };
+			for (const s of outsideOf(p, jobs)) {
+				if (outside.has(s.context)) continue;
+				statuses.push(s);
+				outside.add(s.context);
+			}
 		}
 	} catch (error) {
 		if (unreadable(error)) return unread;

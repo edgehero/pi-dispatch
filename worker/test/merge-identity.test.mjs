@@ -263,6 +263,7 @@ test("doctor reads GitLab with GITLAB_MERGE_TOKEN: its account, whether it may m
 	await fails("may not merge into acme/sub/web's main", { [`${W}/members/all/3`]: { access_level: 30 } });
 	await fails("lets the jobs' account merge or push", { [`${W}/protected_branches?per_page=100&page=1`]: rule(30) });
 	await fails("lets the jobs' account merge or push", { [`${W}/repository/branches/main`]: { protected: false } });
+	await fails("that account administers this GitLab", { "/user:jobs": { id: 2, username: "pibot", is_admin: true } });
 	await fails("Pipelines must succeed is off", { [W]: { default_branch: "main", only_allow_merge_if_pipeline_succeeds: false } });
 	await fails("could not be read (GET /user answered 403)", { "/user": 403 });
 	await fails("the jobs' own account", { "/user": { id: 2, username: "pibot" } });

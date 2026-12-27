@@ -76,15 +76,20 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
    `run.requires`, `run.egress`, `run.memory`, `run.cpus`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`. And plan to pause once, since each egress proxy is recreated
    ([what to do first](#next-release-fleet-spend-network-and-projects-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
-19. **Before the next release**, look for five names that are pi-dispatch's own from then on, and rename yours:
+19. **Before the next release**, look for six names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
      it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
    - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
      ([the notes](#a-sandbox-that-waits-for-its-answer-1567));
-   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264));
-   - a secret called `PI_PROPOSE_NOTES` or `PI_PROPOSE_VIEWS`, the same;
+   - a secret called `GITLAB_MERGE_TOKEN`, in a trigger's `run.secrets`, a secret profile, a project's secrets or a resident's environment: the
+     name is the worker's own. The worker and the receiver do not start on a triggers file that has it ([the notes](#merging-on-gitlab-1250));
+   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same as `PI_WAKE` ([the notes](#sign-in-to-an-mcp-server-1264));
+   - a secret called `PI_PROPOSE_NOTES` or `PI_PROPOSE_VIEWS`, the same as `PI_WAKE`;
    - a tool of an extension of yours called `note_propose` or `view_propose`, in `run.excludeExtensionTools`: the worker and the receiver do not start on
      that trigger ([the notes](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)).
+20. **Before the next release, if you use GitLab, decide about paid jobs.** Its label triggers with `"resume": true` start follow-ups by
+   themselves from then on, up to 3 for each merge request, also for ones that are red already ([how to turn them off
+   first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
 
 ## The order
 
@@ -446,7 +451,7 @@ thing has a part of its own under it.
 red already ([how to turn them off first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
 
 **Then look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
-19 in [Before you start](#before-you-start), of which two stop the worker and the receiver from starting. And whether you keep hosts out of
+19 in [Before you start](#before-you-start), of which three stop the worker and the receiver from starting. And whether you keep hosts out of
 everyone's list by a rule of your own, since [the lists](egress.md#allow-and-block-a-host) can do that now. Then back up.
 
 | | Step | What it gives | Until it is done |
@@ -512,7 +517,7 @@ Do the first two while this release still runs.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
    `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, `run.onlyWhenOff`, a
    dispatcher's `starts`, `proposes` and `wake.sameFields`, a
-   resident's `proposeNotes`, `zeroTouch.fixDraft`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
+   resident's `proposeNotes`, `zeroTouch.fixDraft`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, `"mode": "merge"` of each grant on GitLab (back to `"shadow"`), each `after_merge` automation, `run.followUp` where
    there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
    from `projects.json` each `egress`, each `optOut`, each `taskKinds`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
    `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5, 6 or 7 ([the
@@ -1007,7 +1012,8 @@ package of the same release in the deployment's folder, as every setup action do
 **After this upgrade up to 3 more paid jobs may start by themselves for each merge request your GitLab jobs open.** Until now they were
 only recorded there. Every GitLab label trigger with `"resume": true` that does not say otherwise now sends
 [follow-ups](follow-ups.md), as on GitHub and Forgejo: when a merge request its job opened goes red, or no longer merges into the default
-branch, the work goes back to that job. Each is a job like any other, within the per-job cap and every budget and limit.
+branch, the work goes back to that job. Each is a job like any other, inside its cap and every budget and limit. **A trigger with no
+`maxCostUsd`, on a deployment with no `PI_MAX_COST_USD`, has [no dollar cap](follow-ups.md#what-caps-one) on them either: set one first.**
 
 - **Merge requests that are red already count too.** One that is open, that no one else pushed to, and whose run ended on 5.7.0 or later can
   go back in the first minutes after the worker starts. On its page such a task reads that it *would* go back.
@@ -1025,7 +1031,9 @@ Grants in shadow mode need nothing.
 - **Upgrade every worker, receiver and poller before a GitLab grant says `"mode": "merge"`.** An earlier release refuses such a file: its worker does
   not start on it.
 - **A secret, a bundle or a resident's variable called `GITLAB_MERGE_TOKEN`** is refused from now on, since the name is the worker's own. Rename yours.
-- **Shadow records can change once**: a branch whose protection GitLab itself does not confirm no longer reads as ready.
+- **Shadow records can change once**: a branch whose protection GitLab itself does not confirm no longer reads as ready, and neither does
+  any branch while the jobs' account is an administrator of GitLab, who may merge and push whatever a rule says.
+- **`"method": "rebase"` on a GitLab grant** still loads in shadow mode. In merge mode it is refused, so take it out before you switch.
 
 ### Home says what your always-on automations did, and which pins are gone
 

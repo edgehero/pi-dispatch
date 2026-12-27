@@ -9625,7 +9625,19 @@ decision model is still refused under a cap as `unboundable`.
     One 405 stands for every refusal and for "still checking" alike, so only while `detailed_merge_status` says it is checking is the
     merge asked again, 4 times at most, 3 s apart. A grant that names no method squashes where the project says it would, since a
     project that always squashes answers 422 to a merge that asks for none. A refusal takes the approval back.
-  - `method: "rebase"` is refused at load on GitLab, in either mode: it rebases in a call of its own, into commits nobody judged.
+  - `method: "rebase"` is refused at load on GitLab in merge mode: it rebases in a call of its own, into commits nobody judged. In
+    shadow it loads, as it did before, since nothing merges there.
+  - GitLab's merge names the commit and not the branch it goes into (measured: the jobs' account points its merge request at another
+    branch, and the merge at the same commit goes there). So every forge's merging file is told the judged branch and reads the
+    target again right before it writes, and GitLab's and Forgejo's before each new attempt, with the stop. Between the last read
+    and the merge GitLab leaves a gap no call of its closes: in that moment the merge goes where the jobs' account pointed it, if the
+    merge identity may merge there.
+  - A merge request's `head_pipeline` stays the commit before's until a new one exists, so it counts only where its `sha` is the head,
+    or where it is a merged-results one whose commit has the head as a parent. Measured: it is the old one for up to a second after a
+    push, and the merge ref's commit has the target's tip and the head as its parents. A merged-results run itself is a paid edition's,
+    and was not measured.
+  - An answer that never came says nothing: an approval is taken back, and the merge request is read for whether it merged.
+  - An administrator's account merges past every rule, so a jobs' account with `is_admin` (said only of one) makes no branch ready.
   Rejected: the identity's token for the gate's reads (the jobs' Developer token reads every one of them, so shadow would need an account
   it does not use), and retrying every 405 (a conflict or an open thread would be asked four times, with an approval standing).
 - **Azure DevOps, the fourth adapter, in shadow mode on cron runs (#1231).** Its reads

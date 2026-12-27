@@ -159,7 +159,28 @@ function merging({ prNow = pr(), repo = { default_merge_style: "squash" }, revie
 	};
 	return { calls, request: fakeRequest(answers, calls) };
 }
-const ask = (m, over = {}) => mergeGrantedForgejoPullRequest({ request: m.request, repo: REPO, number: 5, head: SHA, method: "squash", stopped: () => false, wait: async () => {}, ...over });
+const ask = (m, over = {}) => mergeGrantedForgejoPullRequest({ request: m.request, repo: REPO, number: 5, head: SHA, base: "main", method: "squash", stopped: () => false, wait: async () => {}, ...over });
+
+test("Forgejo's merging file merges into the judged branch alone, and reads the stop again before each new attempt", async () => {
+	for (const base of ["production", undefined, null, ""]) {
+		const m = merging();
+		const got = await ask(m, { base });
+		assert.deepEqual(got, { merged: false, reason: base === "production" ? "not-job-pull-request" : "unknown" });
+		assert.ok(!m.calls.some((c) => c.method !== "GET"));
+	}
+	let asked = 0;
+	const m = merging({ merges: [refused(405, true), refused(405, true)] });
+	assert.deepEqual(await ask(m, { stopped: async () => (asked += 1) > 1 }), { merged: false, reason: "stop-switch", approval: "dismissed" });
+	assert.equal(m.calls.filter((c) => c.path.endsWith("/merge")).length, 1);
+	// Pointed at another branch, pushed to or closed while Forgejo still checked it: nothing more is asked.
+	for (const [now, reason] of [[pr({ base: { ref: "production" } }), "not-job-pull-request"], [pr({ head: { sha: "e".repeat(40) } }), "head-moved"], [pr({ state: "closed" }), "no-pull-request"]]) {
+		const calls = [];
+		const later = merging({ merges: [refused(405, true), null] });
+		const request = async (method, path, body) => { calls.push(path); return method === "GET" && path.endsWith("/pulls/5") && calls.some((c) => c.endsWith("/merge")) ? now : later.request(method, path, body); };
+		assert.deepEqual(await ask({ request }), { merged: false, reason, approval: "dismissed" });
+		assert.equal(calls.filter((c) => c.endsWith("/merge")).length, 1, reason);
+	}
+});
 
 test("Forgejo's merging file approves the head and merges it at that head, with the grant's method", async () => {
 	const m = merging();

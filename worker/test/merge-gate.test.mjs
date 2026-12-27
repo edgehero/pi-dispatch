@@ -49,7 +49,9 @@ test("a grant is refused where no person chose its run type, beside mayMerge, an
 	// GitLab loads in either mode since its lab (#1250), and never with a rebase, which its merging file does not make.
 	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web" } }]), "t")[0].run.mergeGrant.mode, "shadow");
 	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web", mergeGrant: { ...GRANT, mode: "merge", method: "squash" } } }]), "t")[0].run.mergeGrant.mode, "merge");
-	for (const mode of ["shadow", "merge"]) refuse({ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web", mergeGrant: { ...GRANT, mode, method: "rebase" } } }, "method rebase is not offered on gitlab");
+	const rebased = (mode) => ({ ...CRON, run: { ...CRON.run, kind: "gitlab", repository: "acme/web", mergeGrant: { ...GRANT, ...mode, method: "rebase" } } });
+	for (const mode of ["merge", { normal: "merge" }]) refuse(rebased({ mode }), "method rebase is not offered on gitlab in mode merge");
+	for (const mode of [{}, { mode: "shadow" }, { mode: { normal: "shadow" } }]) assert.equal(parseTriggers(fileOf([rebased(mode)]), "t")[0].run.mergeGrant.method, "rebase", "a file that loaded in shadow before still loads");
 	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, method: "rebase" } } }]), "t")[0].run.mergeGrant.method, "rebase", "GitHub's own");
 	// Azure DevOps: shadow mode on cron runs loads; merge mode, and label or issue runs, are refused until its lab (#1253).
 	assert.equal(parseTriggers(fileOf([{ ...CRON, run: { ...CRON.run, kind: "azure", repository: "Acme/web" } }]), "t")[0].run.mergeGrant.mode, "shadow");
