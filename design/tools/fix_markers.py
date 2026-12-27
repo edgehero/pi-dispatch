@@ -8,8 +8,8 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkConfirm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkChain", "WorkQuestions", "WorkApproveChange", "WorkFault", "WorkNewTask", "WorkGoal", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
-    "Projects": ["WorkProjects", "WorkProject", "WorkProgress", "WorkAfterMerge", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
+    "Work": ["WorkHome", "WorkRunTimeline", "WorkBoard", "WorkRequests", "WorkTask", "WorkChain", "WorkQuestions", "WorkApproveChange", "WorkFault", "WorkNewTask", "WorkGoal", "WorkHomeCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
+    "Projects": ["WorkGoals", "WorkGoalPage", "WorkProjectsCalm", "WorkProjectCalm", "WorkProjects", "WorkProject", "WorkProgress", "WorkAfterMerge", "WorkRoadmap", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists", "WorkViews", "WorkKnowledge", "WorkSkills", "WorkCouncil", "WorkProjectSettings"],
     "Automations": ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMerging", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomes", "WorkWeek", "WorkZeroTouch", "WorkKeptPages", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkNetwork", "WorkHost", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendDetail", "WorkPlanCredit", "WorkSpendViews", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkModels", "WorkModelsEdit"],
     "Settings": ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkLogins", "WorkMcpSignIn", "WorkSecurity", "WorkAuditLog", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
@@ -107,6 +107,11 @@ STATUS = {
     "WorkLogins": (BUILT, "Built by #1605, part of #1352: several logins of one subscription provider, on Connections, a project's Settings and an automation's Edit tab."),
     "WorkPlanCredit": (BUILT, "Built by #1606, part of #1352: the API credit a plan includes, a third number on Spend."),
     "WorkFault": (BUILT, "Built by #1580, part of #1352: one request when several runs stop for the same cause, what waits, what was tried and what changed just before, with three buttons. Its settings are each machine's own."),
+    "WorkGoals": (PLANNED, "#1674. Goals with subgoals, and a subgoal that helps several goals."),
+    "WorkGoalPage": (PLANNED, "#1674. One goal: what waits for you, what it still needs, what it helps."),
+    "WorkHomeCalm": (PLANNED, "#1675. Home with one question: what needs me, and are we getting there? It replaces WorkHome once it is built."),
+    "WorkProjectsCalm": (PLANNED, "#1675. One line for each project. It replaces WorkProjects once it is built."),
+    "WorkProjectCalm": (PLANNED, "#1675. A project's Overview in four panels. It replaces WorkProject once it is built."),
     "WorkProgress": (PLANNED, "#1668. What works in a project week by week, how it looked, where the work went and how often it asked you."),
     "WorkAfterMerge": (BUILT, "Built by #1581, part of #1352: whether main still works after a merge, what waits while it does not, and who fixes it, on GitHub and Forgejo."),
     "WorkApproveChange": (BUILT, "Built by #1571, part of #1352: a change to a protected file, approved under its lines and applied by a worker. It works on GitHub, and is off until an automation names the gate and the merge App has Workflows; other forges keep today's way."),

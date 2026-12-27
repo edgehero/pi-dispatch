@@ -1,0 +1,265 @@
+"""Work first (#1352): goals that help goals (#1674) and calmer pages (#1675), 27 Dec.
+
+Cards:
+- WorkGoals: Goals, a page of its own: every goal, its subgoals, and which subgoal helps more than one goal.
+- WorkGoalPage: one goal: what waits for you, what it still needs, what it helps.
+- WorkHomeCalm, WorkProjectsCalm, WorkProjectCalm: Home, Projects and a project's Overview drawn again with one question a page.
+
+A page that is drawn calm stands in calm(...): check.py counts its words, its panels and its height, and fails past the bounds. Its
+other states stand under it, outside the page, so nobody takes a note for a part of the screen."""
+from gen_work23 import *
+import progress as pg
+from goals import *
+
+GOALS_NO, CALM_NO = "#1674", "#1675"
+PGOL = f"**Planned ({GOALS_NO}).** Not built. Today a project has one goal at most, a name and a day; projects share one by its name; no goal is part of another, and no task says which goal it is for."
+PCLM = f"**Planned ({CALM_NO}).** Not built. It takes the place of {{old}} once it is, on the same address, and that card goes."
+
+
+def calm_side(active):
+    """The sidebar with the pages alone: a section's own pages open under it once you are in it. One count, one problem line."""
+    cur = lambda n: ' aria-current="page"' if n == active else ""
+    items = [("home", "Home", ""), ("flag", "Goals", ""), ("issue", "Tasks", f'<span class="wf-badge" aria-label="{NEEDS} need you">{NEEDS}</span>'), ("folder", "Projects", ""), ("bolt", "Automations", ""),
+             ("fleet", "System", '<span class="wf-health tone-attention cs-p" aria-label="3 problems"><span class="dot"></span>3</span>')]
+    nav = "".join(f'<a href="#"{cur(n)}>{ic(i)}<span>{n}</span>{x}</a>' for i, n, x in items)
+    return f"""<nav class="wf-side" aria-label="Console">
+  <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
+  <a class="btn btn--primary wf-new" href="#">{ic("plus", "ic ic--sm")}New task<kbd>N</kbd></a>
+  <div class="wf-nav">{nav}</div>
+  <div class="wf-foot">
+    <a class="wf-ask" href="#">{ic("comment")}<span>Ask pi</span><kbd>⌘K</kbd></a>
+    <span class="wf-me">{person("op")}<span><b>ops</b><small>Operator</small></span></span>
+  </div>
+</nav>"""
+
+
+def calm_tabbar(active):
+    items = [("home", "Home"), ("flag", "Goals"), ("issue", "Tasks"), ("comment", "Ask pi"), ("more", "More")]
+    return '<nav class="wf-tabbar" aria-label="Console, on a phone">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == active else ""}>{ic(i)}<span>{n}</span></a>' for i, n in items) + "</nav>"
+
+
+def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below=""):
+    cr = ('<nav class="wf-crumbs" aria-label="Where you are">' + "".join(f'<a href="#">{c}</a> <span aria-hidden="true">/</span> ' for c in crumbs) + f'<span aria-current="page">{title}</span></nav>') if crumbs else ""
+    return f"""<a class="skip" href="#main">Skip to content</a>
+<div class="wf">
+{calm_side(active)}
+<main id="main" class="wf-main">
+<div class="calm" data-calm>
+<div class="wf-top">{cr}<label class="wf-search">{ic("search", "ic ic--sm")}<input type="search" placeholder="Search" aria-label="Search"></label></div>
+{head(title, sub, end)}{tabs}
+{inner}
+</div>
+{f'<div class="offpage"><p class="offpage__h">Not on the page: its other parts and states</p>{below}</div>' if below else ""}
+</main>
+{calm_tabbar(active if active in ("Home", "Goals") else "More")}
+</div>"""
+
+
+MORE_TABS = ["Overview", "Board", "Roadmap", "Progress", "More"]
+
+
+def ask_first(where="", project=True):
+    """The one thing first: the question, what it holds up, the answers. Everything else about it is behind More."""
+    return (f'<div class="ask1">{f'<p class="ask1__w">{ptag("api")}{where}</p>' if project else ""}<p class="ask1__q">Export limit: per API key or per account?</p>'
+            f'<div class="tk__acts">{btn("Per API key", "answer")}{btn("Per account")}{btn("More", "ghost", "chev-r")}</div></div>')
+
+
+def lines(rows):
+    return '<ul class="cl">' + "".join(f'<li><a href="#">{m}<span>{t}</span>{f"<small>{s}</small>" if s else ""}{x}</a></li>' for m, t, s, x in rows) + "</ul>"
+
+
+# ---------------------------------------------------------------- WorkGoals
+def goals_page():
+    the_map = f'<section class="wf-card" id="p-wgl-map" data-panel aria-label="The goals">{goal_map()}</section>'
+    new = wcard("New goal", '<div class="ae-form">' + field("Name", "Customers can pay by invoice") + field("By", "1 Feb", "Leave it empty for a goal with no day.") + "</div>" +
+                '<p class="field__l">It helps</p><div class="gl-pick"><a class="chip chip--on" href="#" aria-pressed="true">Billing launch</a><a class="chip chip--on" href="#" aria-pressed="true">Customers help themselves</a><a class="chip" href="#" aria-pressed="false">Another goal</a></div>' +
+                say("<b>1 Feb is after the billing launch, 15 Jan.</b> The launch would wait for it.", "attention", "fix") + acts(btn("Preview the goal", "primary", "eye")), id_="p-wgl-new")
+    when = wcard("When a goal moves", wt([("It is", False), ("When", False)], [
+        [gmark("no") + " <b>Not started</b>", "no task of it has run"], [gmark("work") + " <b>Being worked on</b>", "a task or a subgoal of it is under way"],
+        [gmark("you") + " <b>Waits for you</b>", "a request holds up its next task"], [gmark("late") + " <b>Late</b>", "its last forecast ends after its day"],
+        [gmark("reached") + " <b>Reached</b>", "every subgoal is reached; without subgoals, its parts are proven, or you say so"]]) + note("It goes back when a part of it breaks."), id_="p-wgl-when")
+    states = wcard("In every state", tile_row(
+        state_tile(None, "No goals yet", "Say what everything works toward, in one line.", btn("New goal", "", "plus")),
+        state_tile("decide", "pi proposes subgoals", "3 subgoals for Billing launch, from its open tasks. Change them, then confirm.", btn("Look at them", "")),
+        state_tile("fix", "A circle", "Billing launch already helps Checkout works, so Checkout works can&#39;t help it. Nothing was saved.", ""),
+        state_tile("fix", "Too deep", "Goals go three levels deep. This would be the fourth.", ""),
+        state_tile("fix", "A shared subgoal is late", "Exports are stable is 3 days late. Both goals it helps say so, with the same link.", ""),
+        state_tile(None, "Slack not known", "A task of it has no forecast. The goal names that task and shows no number.", ""),
+        state_tile(None, "Tasks without a goal", "4 tasks in api have no goal. They are counted here and never guessed.", btn("Sort them", "")),
+        state_tile(None, "A subgoal taken away", "It stays with the other goals it helps. With none left it stands alone.", ""),
+        state_tile(None, "As a viewer", "The map with states, days and counts. No goal&#39;s name.", "")), id_="p-wgl-states")
+    return calm("Goals", "Goals", "", the_map, end=btn("New goal", "", "plus", sm=False), below=cols2_(new, when) + states)
+
+
+# ---------------------------------------------------------------- WorkGoalPage
+def goal_page():
+    ask = wcard("It waits for you", ask_first(project=False), id_="p-wgp-ask")
+    rows = [(gmark("work"), "Clear error for expired keys", "working", ""), (gmark("work"), "Export filters", "in review", ""), (gmark("you"), "Rate limit docs page", "waits for your answer", "")]
+    need = wcard("What it still needs", lines(rows) + '<a class="cl-more" href="#">6 tasks are done</a>', id_="p-wgp-needs", sub="3 tasks")
+    helps = wcard("It helps", f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>', id_="p-wgp-helps", sub="2 goals")
+    fold_ = wcard("Under More", props([("Reached when", "the part Exports of api is proven"), ("A task belongs to it by", f'the part Exports, or the label {code("goal:exports")}'), ("Cost", "$11.40 paid, counted once for both goals"), ("Made", "by ops, 5 Oct"), ("Changed", "its day, from 5 Jan, by sam")]) +
+                  acts(btn("Change it", "", "edit"), btn("Help another goal", "", "plus"), btn("Say it is reached", "ghost", "done")) + note("Each opens a preview, and has an Undo."), id_="p-wgp-more")
+    parent = wcard("The page of a goal with subgoals", '<p class="pg-say">Billing launch</p>' + lines([(gmark(s[4]), s[1], s[5], "") for s in sorted(subs_of("launch"), key=lambda s: ("late", "you", "work", "no", "reached").index(s[4]))]) +
+                   note("Its subgoals stand where a subgoal has its tasks. What waits for you in one of them stands on top here too."), id_="p-wgp-parent")
+    states = wcard("In every state", tile_row(
+        state_tile(None, "Nothing waits for you", "The first panel is gone, and what it still needs leads.", ""),
+        state_tile("ready", "Reached", "Reached on 7 Dec. Its parts, what it cost and what it helped stay to read.", ""),
+        state_tile("fix", "It went back", "Checkout broke on 17 Nov, so this goal is not reached any more. Both goals say so.", ""),
+        state_tile("fix", "Later than a goal it helps", "Its day is 20 Jan and the billing launch is on 15 Jan.", btn("Change its day", "")),
+        state_tile(None, "No day", "It takes the day of the first goal it helps, and says whose day that is.", ""),
+        state_tile(None, "It helps nothing", "It stands on the right of the map, beside the other goals.", "")), id_="p-wgp-states")
+    return calm("Goals", "Exports are stable", "By 8 Jan, 2 days of slack", ask + cols2_(need, helps), crumbs=("Goals",), end=btn("More", "", "chev", sm=False), below=cols2_(fold_, parent) + states)
+
+
+# ---------------------------------------------------------------- Home, Projects, a project
+def goals_card(id_, title="Goals"):
+    return wcard(title, f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>', id_=id_, end='<a class="link" href="#">All</a>')
+
+
+def home_calm():
+    you = wcard("Needs you", ask_first("Holds up two goals") + lines([(mark("decide"), "Raise a limit to $8.00?", "web", ""), (mark("todo"), "Buy the test phone", "docs", "")]) + '<a class="cl-more" href="#">7 more</a>', id_="p-whc-you")
+    chart = run_summary().split('<p class="rsum__sum">')[0]
+    today = wcard("Today", chart, id_="p-whc-today", sub="3 running, 3 in line, 6 done", help_="Today", end='<a class="link" href="#">Timeline</a>')
+    foot = '<p class="calm-f"><a href="#">3 suggestions from pi</a><a href="#">5 pinned pages</a><a href="#">Last week</a></p>'
+    states = wcard("In every state", tile_row(
+        state_tile("ready", "Nothing needs you", "The panel is one line, Nothing needs you, and Goals takes its place.", ""),
+        state_tile(None, "No goals yet", "One line in that panel: say what this works toward.", btn("New goal", "", "plus")),
+        state_tile("fix", "A goal is late", "The sentence under the greeting says it: The billing launch is 3 days late.", ""),
+        state_tile("fix", "Something could not be read", "The panel says what could not be read. It never says that nothing needs you.", ""),
+        state_tile("fix", "The page is not live", "Only then a line says so, on top: Not live since 15:20.", ""),
+        state_tile(None, "Nothing ran today", "Today is one line: nothing ran, and what is next.", ""),
+        state_tile(None, "As a viewer", "Counts and states, with no question, no answer and no goal&#39;s name.", ""),
+        state_tile(None, "Before the first task", "The first run stands here (WorkFirstRun).", "")), id_="p-whc-states")
+    return calm("Home", "Good afternoon, ops", "The billing launch is on time. One answer from you keeps it that way.", cols2_(you, goals_card("p-whc-goals")) + today + foot, below=states)
+
+
+def projects_calm():
+    row = lambda p, goal, parts, you, off="": [f'{ptag(p)}{f"<small class=pcx>{off}</small>" if off else ""}', goal, parts, f'<span class="wf-badge pcy">{you}</span>' if you else ""]
+    m = lambda p: f'{pg.marks(p)}'
+    none = '<span class="pcn">None yet</span>'
+    t = wt([("Project", False), ("Works toward", False), ("What works", False), ("Needs you", True)], [
+        row("api", "Billing launch, Customers help themselves", m("api"), 2, "Main is red for 6 hours"), row("web", "Billing launch, Customers help themselves", m("web"), 2), row("billing", "Billing launch", m("billing"), 1),
+        row("docs", "Customers help themselves", none, 2), row("ops", none, none, 0)], "pct")
+    states = wcard("In every state", tile_row(
+        state_tile(None, "No projects yet", "One line and New project.", btn("New project", "", "plus")),
+        state_tile("fix", "Something is off", "One line under the project&#39;s name, the worst first. What is fine says nothing.", ""),
+        state_tile(None, "None yet", "It opens the form that names a goal, or the parts.", ""),
+        state_tile(None, "New project", "It opens its own page. The form does not stand under the list.", ""),
+        state_tile(None, "Many projects", "What needs you first, then what is late, then by name.", "")), id_="p-wpc-states")
+    return calm("Projects", "Projects", "", f'<section class="wf-card" id="p-wpc-list" data-panel aria-label="Projects">{t}</section>', end=btn("New project", "", "plus", sm=False), below=states)
+
+
+def project_calm():
+    off = f'<p class="calm-off" id="p-wprc-off" data-panel>{ic("attention", "ic ic--sm")}<span><b>Main is red for 6 hours.</b> pi is on it.</span><a class="link" href="#">Open</a></p>'
+    toward = wcard("Exports are stable", lines([(gmark("work"), "Clear error for expired keys", "working", ""), (gmark("work"), "Export filters", "in review", ""), (gmark("you"), "Rate limit docs page", "waits for you", "")]), id_="p-wprc-goal", sub="by 8 Jan, helps two goals", end='<a class="link" href="#">Goal</a>')
+    you = wcard("Needs you", ask_first(project=False) + '<a class="cl-more" href="#">1 more</a>', id_="p-wprc-you")
+    order = sorted(pg.PARTS["api"], key=lambda x: "x43210".index(x[1][-1]))
+    chips = '<ul class="wk">' + "".join(f'<li><i class="pg-s pg-s--{s[-1]} tone-{pg.PST[s[-1]][1]}" role="img" aria-label="{pg.PST[s[-1]][2]}" title="{pg.PST[s[-1]][2]}">{ic(pg.PST[s[-1]][0], "ic ic--sm")}</i>{n}</li>' for n, s in order) + "</ul>"
+    parts = wcard("What works", chips, id_="p-wprc-works", end='<a class="link" href="#">Progress</a>')
+    more = wcard("Under More", lines([(sm(i), n, s, "") for i, n, s in [("clock", "Timeline", ""), ("info", "Knowledge", "14 answers"), ("runs", "Runs", ""), ("skill", "Skills", ""), ("pie", "What it delivered and cost", "$11.40 this week"), ("layers", "Exports migration", "its own view"), ("config", "Settings", "health, council, limits")]]), id_="p-wprc-more")
+    states = wcard("In every state", tile_row(
+        state_tile("ready", "Nothing is off", "The line on top is gone. All good is not said.", ""),
+        state_tile(None, "Several goals", "One panel for the goal that waits for you or ends first, and a line for each other goal.", ""),
+        state_tile(None, "No goal yet", "The panel lists what is in Now, with one line: say what this works toward.", btn("New goal", "", "plus")),
+        state_tile(None, "No parts yet", "What works is one line that offers to name them.", btn("Name the parts", "", "plus"))), id_="p-wprc-states")
+    return calm("Projects", "api", "", off + cols2_(you, toward) + parts, crumbs=("Projects",), tabs=views(MORE_TABS, "Overview", "Project views"), below=more + states)
+
+
+CSS24 = """
+.calm { display: grid; gap: 18px; min-width: 0; }
+.calm .wf-head { margin-bottom: 4px; }
+.calm .wf-sub { font-size: 16px; line-height: 24px; }
+.calm .wf-card { padding: 24px; }
+.calm .wf-cols { align-items: stretch; } .calm .wf-cols > .wf-stack { align-content: stretch; }
+.cs-p { margin-left: auto; font-size: 12px; }
+.offpage { display: grid; gap: 18px; margin-top: 34px; padding-top: 22px; border-top: 2px dashed var(--line); }
+.offpage__h { margin: 0; color: var(--ink-faint); font-size: 13px; line-height: 18px; font-weight: 650; }
+.ask1 { display: grid; gap: 12px; }
+.ask1 p { margin: 0; }
+.ask1__w { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.ask1__q { font-size: 21px; line-height: 28px; font-weight: 750; text-wrap: balance; }
+.cl { display: grid; margin: 0; padding: 0; list-style: none; }
+.cl li { border-top: 1px solid var(--line); } .wf-card__h + .cl li:first-child, .pg-say + .cl li:first-child { border-top: 0; }
+.cl a { display: flex; align-items: center; gap: 12px; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
+.cl a > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; } .cl small { color: var(--ink-muted); font-size: 13px; }
+.cl .mk { flex: none; }
+.cl-more { color: var(--ink-muted); font-size: 13.5px; line-height: 20px; }
+.calm-f { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0 4px; font-size: 13.5px; line-height: 20px; } .calm-f a { color: var(--ink-muted); text-decoration: none; }
+.calm-off { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 18px; border-radius: 14px; background: var(--attention-tint); color: var(--attention-ink); font-size: 14px; line-height: 20px; } .calm-off span { flex: 1; }
+.wk { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; font-weight: 600; } .wk li { display: inline-flex; align-items: center; gap: 8px; }
+.wk .pg-s { width: 24px; height: 24px; border-radius: 8px; }
+.pct td { padding-block: 16px; vertical-align: middle; font-size: 14.5px; } .pct .pcx { display: block; margin-top: 4px; color: var(--attention-ink); font-size: 12.5px; line-height: 17px; }
+.pct .wf-ptag { height: 24px; padding: 0 9px; font-size: 13px; } .pcn { color: var(--ink-faint); } .pcy { margin-left: 0; }
+.gl-pick { display: flex; flex-wrap: wrap; gap: 8px; } .chip--on { background: var(--primary); color: var(--on-primary); }
+#p-wgl-when td { white-space: normal; } #p-wgl-when td:first-child { white-space: nowrap; } #p-wprc-more { max-width: 640px; }
+#p-wgl-when .gl-m { width: 20px; height: 20px; border-radius: 6px; margin-right: 6px; vertical-align: middle; }
+@media (max-width: 760px) { .pct :is(th, td):nth-child(2) { display: none; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; } }
+"""
+
+CARDS24 = [
+    ("WorkGoals", 1500, 1440, "Goals: every goal, its subgoals, and which subgoal helps more than one goal", "Goals", goals_page),
+    ("WorkGoalPage", 1500, 1440, "One goal: what waits for you, what it still needs, what it helps", "Exports are stable, Goals", goal_page),
+    ("WorkHomeCalm", 1300, 1440, "Home, calm: what needs you, whether the goals are on time, and today", "Home, calm", home_calm),
+    ("WorkProjectsCalm", 1100, 1440, "Projects, calm: one line for each project", "Projects, calm", projects_calm),
+    ("WorkProjectCalm", 1500, 1440, "A project, calm: what is off, what waits for you, what it works toward, what works", "Project api, calm", project_calm),
+]
+
+BOUND = "It stays inside the bounds of a calm page: at most 4 panels and 120 words, one screen of 1440 by 900 and two of a phone. check.py measures it."
+README24 = {
+    "WorkGoals": rd("Goals: every goal, its subgoals, and which subgoal helps more than one goal.",
+                    "- **The map**: subgoals on the left, the goals they help on the right, a line for each help. A subgoal that helps two goals stands once, with two lines.\n"
+                    "- **A subgoal** is its state, its name, its day or since when, and its project. **A goal** is its name, its day, its slack and how many subgoals are reached.\n"
+                    "- **A line has the state's colour**: what waits for you is the thickest, what has not started is dashed.\n"
+                    "- **On a phone** it is a list. A shared subgoal stands under each goal it helps and says which other one.\n"
+                    "- **New goal** asks for a name, a day if there is one, and the goals it helps, more than one if you like. A preview and a Confirm follow.\n"
+                    "- **Three levels** at most: a goal, its subgoals and theirs. A subgoal with subgoals of its own opens them on its page. 8 subgoals under one goal at most.\n"
+                    "- **Its other states** stand under the page on this card, never on it.",
+                    ["p-wgl-map", "p-wgl-new", "p-wgl-when", "p-wgl-states"],
+                    "Each goal with its day and the goals it helps; each goal's state from its tasks, its parts (#1668) and its subgoals; its slack over that path; the tasks that have no goal.",
+                    "The same work often serves two goals. Drawn once with two lines, one late subgoal shows at a glance what it holds up. A task belongs to one goal, and the goal is what helps several, so nothing is counted twice.\n\n" + BOUND, PGOL),
+    "WorkGoalPage": rd("One goal: what waits for you, what it still needs, and which goals it helps.",
+                       "- **It waits for you** leads, with the answers on it. It is not there when nothing waits.\n"
+                       "- **What it still needs**: its open tasks, one line each, and how many are done. A goal with subgoals has those here instead.\n"
+                       "- **It helps**: each goal it helps, with one mark for each of that goal's subgoals.\n"
+                       "- **Under More**: when it is reached, how a task belongs to it, its cost, who made it, Change it, Help another goal, Say it is reached.\n"
+                       "- **Its other states** stand under the page on this card, never on it.",
+                       ["p-wgp-ask", "p-wgp-needs", "p-wgp-helps", "p-wgp-more", "p-wgp-parent", "p-wgp-states"],
+                       "The goal with its path and slack; its first request, as Needs you has it; its cost, counted once.",
+                       "A person opens a goal to see what it waits for. The rest is under More.\n\n" + BOUND, PGOL),
+    "WorkHomeCalm": rd("Home, calm: what needs you, whether the goals are on time, and today.",
+                       "- **One sentence** under the greeting: the goal that ends first, and what it needs from you.\n"
+                       "- **Needs you**: the first request, to answer here. What it holds up stands above it. More opens it whole. Two more are lines, the rest a number.\n"
+                       "- **Goals**: one line each, with its day, its slack and a mark for each subgoal. What waits for you comes first.\n"
+                       "- **Today**: what ran and what is next, as bars, with three numbers. The ? says what each colour is.\n"
+                       "- **Under the page**: suggestions from pi, pinned pages and last week, as links.\n"
+                       "- **Said once**: how many things need you stands in the sidebar, and the problems beside System. All that is fine says nothing.\n"
+                       "- **Its other states** stand under the page on this card, never on it.",
+                       ["p-whc-you", "p-whc-goals", "p-whc-today", "p-whc-states"],
+                       "What Home has today. The order of Needs you by how many goals a request holds up (#1674).",
+                       "Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. #1675 names where each panel goes, so nothing is lost.\n\n" + BOUND, PCLM.format(old="WorkHome")),
+    "WorkProjectsCalm": rd("Projects, calm: one line for each project.",
+                           "- **A line**: the project, the goals it works toward, a mark for each part, and how many things need you.\n"
+                           "- **What is off** is one line under its name, the worst only. A project where all is fine has none.\n"
+                           "- **The order**: what needs you first, then what is late, then by name.\n"
+                           "- **New project** opens a page of its own.\n"
+                           "- **On a phone** the goals leave the line; they stand on the project.\n"
+                           "- **Its other states** stand under the page on this card, never on it.",
+                           ["p-wpc-list", "p-wpc-states"], "What Projects has today, with the goals of #1674 and the parts of #1668.",
+                           "A card for each project had about eleven facts, most of them fine. A person looks here for the project to open.\n\n" + BOUND, PCLM.format(old="WorkProjects")),
+    "WorkProjectCalm": rd("A project's Overview, calm: what is off, what waits for you, what it works toward, and what works.",
+                          "- **What is off** is one line on top, and only then.\n"
+                          "- **Needs you**: the first request of this project, to answer here, and how many more.\n"
+                          "- **Its goal**: the one that waits for you or ends first, with its open tasks. Other goals are a line each.\n"
+                          "- **What works**: each part with its mark, on one line. Progress has the weeks (WorkProgress).\n"
+                          "- **Five tabs**: Overview, Board, Roadmap, Progress and More. More holds the timeline, knowledge, runs, skills, what it delivered and cost, its own views and settings.\n"
+                          "- **Its other states** stand under the page on this card, never on it.",
+                          ["p-wprc-off", "p-wprc-you", "p-wprc-goal", "p-wprc-works", "p-wprc-more", "p-wprc-states"], "What a project's Overview has today, with the goals of #1674 and the parts of #1668.",
+                          "The Overview had 13 panels, so nothing led. These four answer how the project is; the rest has pages of its own.\n\n" + BOUND, PCLM.format(old="WorkProject")),
+}
+
+if __name__ == "__main__":
+    for name, h, w, subtitle, title, page in CARDS24:
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24)
+        if name in README24:
+            readme(name, README24[name])
+    print("work first, goals and calmer pages, written")

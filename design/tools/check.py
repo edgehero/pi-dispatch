@@ -3,12 +3,21 @@
 A card fails on: an inline style= attribute, a <script>, a web font, an @import, a <link> or a url() that leaves the
 page (the console's CSP allows none of them); a page wider than the card at its own width, or wider than 390 px on a
 phone; a console error; or a marker height more than 60 px off the measured page. Prints one line per card and exits
-1 if any card fails. build.py runs it after every build."""
+1 if any card fails. build.py runs it after every build.
+
+A page drawn calm (#1675: [data-calm], the part of a card that is the page itself) also fails past its bounds: at most 4
+panels and 120 words, and no longer than one screen of 1440 by 900, or two of a 390 px phone. Home had 12 panels and 1,650
+words over five screens; the first five calm pages have 46 to 105 words, so 120 leaves room for real names and no more."""
 import re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
 from paths import COMPONENTS
 from playwright.sync_api import sync_playwright
+
+CALM = {"words": 120, "panels": 4, "wide": 900, "phone": 1690}
+CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) return null;
+  return [c.innerText.trim().split(/\\s+/).length, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom)]; })()"""
+
 
 def main():
     rows, failed = [], 0
@@ -36,7 +45,14 @@ def main():
                     pg.wait_for_timeout(60)
                     sw = pg.evaluate("document.documentElement.scrollWidth")
                     sh = pg.evaluate("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")
+                    calm = pg.evaluate(CALM_JS)
                     pg.close()
+                    if calm and theme == "light":
+                        words, panels, end = calm
+                        most = CALM["phone" if w == 390 else "wide"]
+                        if words > CALM["words"]: flags.append(f"calm {w}: {words} words")
+                        if panels > CALM["panels"]: flags.append(f"calm {w}: {panels} panels")
+                        if end > most: flags.append(f"calm {w}: ends at {end} of {most}")
                     if sw > w: flags.append(f"{theme} {w}: {sw} wide")
                     if errs: flags.append(f"{theme} {w}: {len(errs)} console errors")
                     if theme == "dark" and w == W and H and abs(sh - H) > 60: flags.append(f"height {H} vs {sh}")
