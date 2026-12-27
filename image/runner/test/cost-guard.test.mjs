@@ -997,9 +997,11 @@ test("samplingParams holding any key outside the safe list make the call unbound
 
 test("a failed call that STARTED is charged at least its bound; one that never started is metered and counted", async () => {
 	const guard = createCostGuard({ capMicros: 100_000_000, bound: () => 1000 });
-	const settleWith = async (msg) => {
+	const settleWith = async (msg, options = {}) => {
 		const stream = new FakeStream();
-		assert.equal(guard.admit(call()), null);
+		const asked = call();
+		assert.equal(guard.admit(asked), null);
+		guard.prepare({ ...asked, args: [{ messages: [] }, options], stop: () => {} });
 		guard.bind(stream);
 		stream.end(msg);
 		await flush();
@@ -1018,6 +1020,8 @@ test("a failed call that STARTED is charged at least its bound; one that never s
 	for (const [status, word] of [[403, "over-cap"], [429, "relay-busy"], [401, "token-expired"]]) snap = await settleWith(byRelay(status, word));
 	assert.deepEqual([guard.state.spent, snap.costUnanswered], [200, 3], "refused by the relay: nothing to bill");
 	assert.equal((await settleWith(byRelay(502, "provider-unreachable"))).costUnanswered, 4);
+	guard.state.unanswered = 3;
+	assert.equal((await settleWith(byRelay(403, "over-cap"), { maxRetries: 2 })).costUnanswered, 4, "a call that asks again by itself may have lost an answer first");
 	guard.state.unanswered = 3;
 	// Started: any content block. Usage counts do not decide it.
 	snap = await settleWith(failed({ content: [{ type: "text", text: "partial" }] }));

@@ -16096,7 +16096,7 @@ LM Studio) a job may reach through the egress proxy, each by one host and one po
   with no known factor. A router model the price list has at 0 goes alone, one call at a time, and may pass the cap by that call.
   One that broke off before it said its cost counts as the most it can have cost on the model that answered, or on any model of the list where it named none.
 - **What a request reads that it does not hold** counts as all its model can read: a part of a kind outside the closed list (`HOLDS`), so an answer kept at the provider, a file, a PDF or a film; a part that names no kind, or holds a file or film under a name the closed `FILE_KEYS` lists, whatever it or its message is called;
-  a picture that is not an `image/*` in the request itself; what a model thought, named by its id without `encrypted_content`. A request that goes on from an answer
+  a picture that is not an `image/*` in the request itself, but for one by its web address at Anthropic or OpenAI, who read nothing but a picture there; what a model thought, named by its id without `encrypted_content`. A request that goes on from an answer
   (`previous_response_id`, `thread`) counts what `replies` says of that one, and all its model can read where it says nothing.
 - **`GET /health`** says the release, `place`, a random id of its folder (`counts/place.json`), and nothing of a job. A worker takes a relay of another folder for one that is not there: it would know none of this worker's grants. The port is `PI_MODEL_RELAY_PORT` (7791).
 - **Versions**: `MODEL_RELAY_VERSION` 1 is in both files. A relay reads no other, so an upgrade restarts it: it leaves when it finds a newer release on the disk, once no call is open or after 15 minutes, and its service manager starts it again.

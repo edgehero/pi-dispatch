@@ -16,6 +16,7 @@ import { lackingCapability } from "../src/image-preflight.mjs";
 import { agreed, councilWorld, hex, NOW, outputOf, question, settingsOf } from "./helpers/council-world.mjs";
 import { withDeferRecords } from "./helpers/defer-redis.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { forwardedInto } from "../src/model-relay-job.mjs";
 
 let index = null;
 let importError;
@@ -191,7 +192,10 @@ test("a council's folder is its runtime's, whatever prepares the others, and a w
 
 test("the container gets no global extension, nothing forwarded and a read-only workspace", () => {
 	const container = source("run-container.mjs");
-	for (const field of ["allowGlobalExtensions", "forwardEnv", "workspaceReadOnly"]) assert.ok(container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.council")), field);
+	for (const field of ["allowGlobalExtensions", "workspaceReadOnly"]) assert.ok(container.split("\n").find((l) => l.trimStart().startsWith(`${field}:`) && l.includes("job.council")), field);
+	assert.match(container, /const forwardedNames = forwardedInto\(job, forwardEnv\);/, "the names a container gets are that rule's");
+	for (const job of [{ council: {} }, { answerDraft: {} }, { watch: {} }, { questionGrouping: {} }, { modelPoolCheck: {} }, { dispatcherDecision: {} }, { taskDraft: {} }, { fixDraft: {} }, { purpose: "merge-review" }]) assert.deepEqual(forwardedInto(job, ["TOOL_KEY"]), [], JSON.stringify(job));
+	assert.deepEqual(forwardedInto({ kind: "local" }, ["TOOL_KEY"]), ["TOOL_KEY"], "an ordinary job gets them");
 	assert.match(source("start.mjs"), /job\.modelPoolCheck \|\| job\.council \? \[\] : config\.forwardEnv/, "and its credentials are judged without it");
 	assert.match(source("start.mjs"), /const councilTicker = setInterval\(\(\) => \{ void councilRuntime\.tick\(\); \}, 60_000\);\n\tcouncilTicker\.unref\?\.\(\);/, "the sweep runs every minute and holds no process open");
 	assert.match(source("start.mjs"), /job\?\.data\?\.council === undefined && \(record\.outcome === "failed"/, "a council that failed is no failed run of its project: its roadmap is not made due by one");

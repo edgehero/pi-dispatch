@@ -149,10 +149,18 @@ test("what a request reads that is not in it counts as the most the model can re
 	]) assert.ok(says(message) >= read, JSON.stringify(message));
 	for (const message of [{ content: [png] }, { content: [{ type: "text", text: "a" }, png] }, { content: "a" }, { role: "assistant", content: null, tool_calls: [{ id: "c", type: "function", function: { name: "a", arguments: "{\"file\":\"a\"}" } }] }]) assert.ok(says(message) < read / 2, JSON.stringify(message));
 	assert.ok(at(content({ type: "image", source: { type: "base64", media_type: "application/pdf", data: "JVBERg==" } })) >= full);
-	assert.ok(at(content({ type: "image", source: { type: "url", url: "https://example.com/a" } })) >= full);
+	// Anthropic and OpenAI read a picture at an address and nothing else, so it counts as the most a picture can be.
+	const inline = at(content({ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } }));
+	assert.ok(inline < full / 5 && at(content({ type: "image", source: { type: "url", url: "https://example.com/a" } })) >= inline, "by its address no less than by its bytes");
+	assert.ok(at(content({ type: "image", source: { type: "url", url: "https://example.com/a" } })) < full / 5);
+	assert.ok(at(content({ type: "image", source: { type: "file", file_id: "file_1" } })) >= full);
+	const seen = (image_url) => responses({ input: [{ role: "user", content: [{ type: "input_image", image_url }] }] });
+	assert.ok(seen("https://example.com/a") >= seen("data:image/png;base64,iVBORw0KGgo=") && seen("https://example.com/a") < most / 2);
+	assert.ok(seen("ftp://example.com/a") >= most);
+	assert.ok(at(content({ type: "text", text: "a", citations: [{ type: "char_location", cited_text: "a", document_index: 0, start_char_index: 0, end_char_index: 1 }] })) < full / 10, "a citation is only its words");
 	assert.ok(at({ tools: [{ name: "a", input_schema: { properties: { file: { type: "a_word_of_its_own" } } }, input_examples: [{ file: "a" }] }] }) < full / 10, "what describes a tool is only its words");
 	// OpenAI bills what it kept of a model's thoughts, however little of it the request holds.
-	assert.ok(responses({ input: [{ type: "reasoning", id: "rs_1", summary: [] }] }) >= most);
+	for (const none of [undefined, null, "", false]) assert.ok(responses({ input: [{ type: "reasoning", id: "rs_1", summary: [], encrypted_content: none }] }) >= most, String(none));
 	assert.ok(responses({ input: [{ type: "reasoning", id: "rs_1", summary: [], encrypted_content: "gAAA" }] }) < most / 10);
 });
 

@@ -3268,7 +3268,8 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// rate-limited job as cost-cap at $0 spent, and the counter tells a settlement the cost may be a floor, because
 		// a provider that accepted the request and lost the answer may still bill it. One rule, every api. A call whose
 		// onPayload threw (`withheld`, issue #985) never sent its request: it is not counted. Nor is one the host's model relay turned away
-		// (`relayKeptIt`, issue #1311): no provider saw it.
+		// (`relayKeptIt`, issue #1311): no provider saw it. One that may ask again by itself (`maxRetries`) can have lost an answer before that,
+		// so it counts.
 		//
 		// Any other call whose usage is BROKEN is charged its bound too: the same predicate the meter counts
 		// `costUnreported` by (unreportedUsage, issue #571: no input, a failure after it started, or answer content with
@@ -3277,7 +3278,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		// not count it: the cap judges each call on its own worst case, and a router that answers itself after a failed
 		// forward must not run under the cap at $0.
 		const failed = message?.stopReason === "error" || message?.stopReason === "aborted";
-		const unanswered = failed && !started(message) && !ticket.withheld && !relayKeptIt(message);
+		const unanswered = failed && !started(message) && !ticket.withheld && !(relayKeptIt(message) && !ticket.asksAgain);
 		const catalogTiers = ticket.model?.cost?.tiers ?? [];
 		const inputSide = (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
 		// Issue #1056: a STARTED failed call on Anthropic's own API (anthropicInputTrusted) is charged the input it reported
@@ -3474,6 +3475,7 @@ export function createCostGuard({ capMicros, env = process.env, log = () => {}, 
 		const ticket = pending;
 		if (!ticket) return args;
 		const [context, given = {}] = args ?? [];
+		ticket.asksAgain = given?.maxRetries > 0;
 		const theirs = given.onPayload;
 		const onPayload = async function (payload, payloadModel) {
 			try {
