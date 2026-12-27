@@ -12121,12 +12121,14 @@ A task's rounds are one count, and past it a person ends the task with one answe
 - **Why the suggestion is a rule.** What a person is told to pick must be something a test can hold. The last round finding the same again is evidence that another will too, so the part it cannot do comes out.
 - **Why git decides that a change is the same.** `git merge-tree` of the reviewed head and the new base, over the base the review had, gives a tree; it is this head's tree or it is not. A patch id leaves out line numbers and whitespace, so a hunk put at another
   place with the same lines around it reads as the same change, and an approval must not be carried by that. A forge's own word (`synchronize`, a merge commit's parents) says how the head came to be and not what is in it.
+- **Why the merge base is not named to git (2026-12-27, #1654).** `--merge-base` came with git 2.40, and macOS 15 and Debian 12 have 2.39.5: there every such head was reviewed and paid again, and nothing said so. Two commits of the same files on the old base make git find that base by itself, on 2.38 too. Measured on 400 random
+  histories (merged and rebased, renames, modes, binary files, conflicts): the same tree or the same conflict as with the option on git 2.47.1, and the same again on 2.39.5. One route for every git, so no version is the one nobody tests.
 - **Why the verdict stores what it judged by.** An approval by other lines or before a person settled something is no approval by these. One sha256 over both (`reviewedBy`) is compared, and the lines of a last round differ by construction.
 - **Rejected**: a fourth choice of "keep going" (it is what the task already did); an answer pi writes for the person; closing by a label or a comment that a job could imitate; asking again after the last round, which makes the question another loop; a count that starts again with each answer; skipping the review whenever only
   a merge commit was added (a merge commit can hold any change); a patch id.
 - **Residuals**: the two closing calls and the opening of issues from this path are written from the forges' documented APIs and were not made against a live forge; two changes that merge cleanly may still not work together, which the head's own checks and no review say; a job told to change nothing else may do so all
-  the same, and its review, which looks at the findings alone, would call that `breaks` or not see it: a merge grant's floor, its paths and its checks still hold for that head; an older worker that writes the record drops `end`, and the task asks again; git before 2.40 has no
-  `--merge-base` there, and every head is reviewed.
+  the same, and its review, which looks at the findings alone, would call that `breaks` or not see it: a merge grant's floor, its paths and its checks still hold for that head; an older worker that writes the record drops `end`, and the task asks again; git before 2.38 cannot
+  merge without a work tree, and every head is reviewed there, which doctor warns of where an automation has a review and the worker's log says once (AMENDED 2026-12-27, #1654).
 - **Traces to**: `REQ-TASK-ROUNDS`, `DES-FOLLOW-UPS`, `DES-FINISH-LINE`, `DES-DELEGATED-MERGE`, `INT-WORK-RECORD`, `INT-MERGE-GATE-STATE`, `CONST-TRIGGER-AUTHOR-GATE`, `CONST-MERGE-NEVER-AUTOMATIC`
 
 ## DES-MAIN-AFTER-MERGE
@@ -25918,6 +25920,12 @@ read the row as invalid).
   (`CHILD_ROUTE_STORES`, the guard's `prepare`); worker/src/image-preflight.mjs (`subscriptionHeaderTokens`);
   worker/src/subscription-runtime.mjs; worker/src/subscription-catalog.mjs; worker/src/role-suggestions.mjs;
   image/runner/test/google-ai-ultra-auth.test.mjs; image/runner/test/fixtures/google-ai-ultra-auth-smoke.mjs.
+- **A usage read on a busy host (2026-12-27, #1639)**: the read held its token until one second from its own start, and the wait for the
+  store's lock came out of that second, so on a loaded machine a valid sign-in was refused as `auth-snapshot-too-short` and the attempt lost.
+  Now it holds the token for 15 seconds (`AUTH_USAGE_LEASE_MS`, what the read itself may take) from when the lock is held, and time that
+  passed never makes it too short: only the token's own end does, with the margin every snapshot keeps. A job's snapshot keeps its deadline,
+  which is a moment of its own. Rejected: a reason of its own for time that ran out while waiting, since a usage read no longer ends that way.
+  **Code evidence**: worker/src/auth-connections.mjs -> prepareSnapshotWithPolicy, usage; worker/test/auth-connections.test.mjs.
 - **A usage read that lost a write race (2026-12-01, #1172)**: admission reads usage (`prepare` calls `usage`) when
   the record is stale or asks for a probe, and writes that reading on the version it read before the fetch
   (`expectedVersion`). Any other write to the connection's record in between (a second admission's usage read, a trial
@@ -29931,3 +29939,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1605, going on with the next login) | **`DES-WORK-LOGINS` AMENDED**, NEW bullet "The next login": where it is decided, what it knows of another machine, why it is written down at the decision, and the rejected walk. |
 | 2026-12-24 (#1605, a cooldown of one payer) | **`DES-MODEL-FAILOVER` AMENDED**: a cooldown is of the payer the provider refused, why a login's is a field of one hash a model, and what the Models page calls cooling down. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the bullet that a cooldown was not yet by login is replaced, and a retest by hand takes any login the host keeps. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `DES-WORK-LOGINS`**. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the source of a job's logins is wired, and the exception for a random pool is gone. **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a pool's saved draw stays the model's store. |
+| 2026-12-27 (#1654, #1639, #1656) | **The bullets of #1568 on the same change AMENDED**: git 2.38 is enough, the merge base is found and not named, and an older git is said. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: a usage read holds its token for a length of time from the lock on, never until a moment from before it. No decision for #1656, a test-harness change: a test directory is removed on SIGINT and SIGTERM too, and the process still ends by that signal. |
