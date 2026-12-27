@@ -143,8 +143,8 @@ pi-dispatch canary --instructions --trigger 3 --group <id> --candidate <the sent
 
 Copy it and run it on the machine that kept the runs, while no job is running. The console never runs it. It replays up to five kept runs of the last seven days with the
 sentence added, one at a time, and stays under the one cap in the command, which you can change. It prints the sentence before it starts. What it does and refuses is in
-[Try an instruction](canary.md#try-an-instruction). Where the canary would refuse, since the deployment sets limits a replay does not go through or the automation
-brings its own skills, the page says that and shows no command.
+[Try an instruction](canary.md#try-an-instruction). Where the deployment sets something the canary refuses to run beside, such as limits per
+project, the page says that and shows no command. For an automation that brings its own skills it adds that the repository needs a skill of that name.
 
 Then reload the page or preview the sentence again. It says how many completed without asking, how many asked the same question or another one, and what they cost
 against the originals. Those numbers belong to exactly that text on exactly that automation: change either, and they are gone.

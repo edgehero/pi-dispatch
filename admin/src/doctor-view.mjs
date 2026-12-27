@@ -194,8 +194,11 @@ export function forgesAsked(triggers) {
   const on = (Array.isArray(triggers) ? triggers : []).filter((t) => t && t.type !== "cron").map((t) => (typeof t.forge === "string" ? t.forge : null));
   return { github: on.some((f) => f === "github" || f === null), other: on.some((f) => f !== "github") };
 }
-/** Whether a check is of a forge those automations are on: a warning of GitHub's says nothing to who works on Forgejo alone. */
-const askedForge = (asked) => (id) => (asked.github && id.startsWith("github.")) || (asked.other && id.startsWith("forges."));
+/**
+ * Whether a check is of a forge those automations are on: a warning of GitHub's login says nothing to who works on Forgejo alone. The `forges`
+ * section counts for each of them, since doctor says the receiver's own there, GitHub's webhook secret among it.
+ */
+const askedForge = (asked) => (id) => (asked.github && id.startsWith("github.")) || ((asked.github || asked.other) && id.startsWith("forges."));
 
 /**
  * The worst published level of the checks `test` picks, across the readable doctor rows: `{ level, host, ageMs, label }`
@@ -379,8 +382,8 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   const newest = newestDoctor(doctorRows);
   if (egress !== null) {
     steps.push(step("egress", stateOfLevel(egress.level), doctorSaid(egress, { ok: "found the egress proxy running, which decides what jobs reach on the internet", notOk: ["It decides what jobs reach on the internet, and no job starts until it runs."] }), { commands: egress.level === "ok" ? [] : [FIRST_RUN_COMMANDS.up] , host: egress.host }));
-  } else if (doctorRead && fresh.length > 0 && !readInPart && fresh.every((h) => h.plainSettings?.PI_EGRESS === false)) {
-    // Switched off on every machine whose worker beats, by those workers' own word: nothing is to be started, and a person should know what it means.
+  } else if (doctorRead && fresh.length > 0 && !s.queue?.fleetDegraded && fresh.every((h) => h.plainSettings?.PI_EGRESS === false) && !hosts.some((h) => h.plainSettings?.PI_EGRESS === true)) {
+    // Switched off on every machine whose worker beats, by those workers' own word, and on for none that is known, back soon or not: nothing is to be started, and a person should know what it means.
     steps.push(step("egress", "optional", ["The network policy is off on ", { b: fresh[0].name }, fresh.length === 1 ? "" : ` and ${fresh.length - 1} more`, ", so jobs reach the whole internet and need no proxy. ", { code: "PI_EGRESS=0" }, " in the worker's .env is what switched it off."], { host: fresh[0].name }));
   } else if (newest !== null) {
     steps.push(step("egress", "check", ["Doctor on ", { b: newest.host }, " names no egress proxy: egress may be off there, or its doctor predates the check."], { commands: [FIRST_RUN_COMMANDS.doctor] , host: newest.host }));

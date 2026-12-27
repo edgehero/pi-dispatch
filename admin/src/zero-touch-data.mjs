@@ -1,6 +1,6 @@
 /** Page-specific reads and console-only writes. Private question input has no path through this service. */
 import { candidateInstructions } from "@edgehero/pi-dispatch/canary-instructions";
-import { trialCapUsd, trialCommand, trialOf, trialStop } from "./fix-trial-view.mjs";
+import { trialCapUsd, trialCommand, trialEnvOf, trialOf, trialStop } from "./fix-trial-view.mjs";
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -129,12 +129,13 @@ export const causeOf = (err) => {
   return `${name}${code}${mark}${LOGGED_SENTENCES.includes(err?.message) ? `: ${err.message}` : ""}`;
 };
 
-/** What a page or a preview says of trying a sentence: `{ trialArgv, trialStop, trial }`, the command or null, why it would refuse or null, and what was seen of it or null. */
+export { trialEnvOf };
+/** What a page or a preview says of trying a sentence: `{ trialArgv, trialStop, trial }`, the command or null, what stands in its way or null, and what was seen of it or null. */
 function trialFor(records, { entry, index, groupId, sentence, config, env }) {
   const compareUsd = config?.capture === true && Number(config.maxCostUsd) > 0 ? Number(config.maxCostUsd) : 0;
   const { digest = null } = candidateInstructions(entry, sentence);
   const stop = trialStop({ entry, env });
-  return { trialArgv: stop !== null ? null : trialCommand({ entry, index, groupId, sentence, capUsd: trialCapUsd(records, index, { compareUsd }) }), trialStop: stop, trial: trialOf(records, { digest, index }) };
+  return { trialArgv: stop === "limits" ? null : trialCommand({ entry, index, groupId, sentence, capUsd: trialCapUsd(records, index, { compareUsd }) }), trialStop: stop, trial: trialOf(records, { digest, index }) };
 }
 
 /** The runs of `group` that `records` (by job id) holds and the questions they asked, the newest run first. */
@@ -153,7 +154,7 @@ export const fixesInPart = (fixes, partial) => (!partial ? fixes : fixes.map((f)
 /** What a read that ran out of time throws: its page says unavailable, its preview that it failed; nothing was written for it. */
 const READ_LATE = Symbol("read-late");
 
-export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.now, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, triggerBindingFn = checkTriggerFixSource, log = () => {}, readTimeoutMs = ZERO_TOUCH_READ_TIMEOUT_MS, stepTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
+export function makeZeroTouchService({ paths, env = {}, trialEnv = () => env, fs = nodeFs, now = Date.now, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, triggerBindingFn = checkTriggerFixSource, log = () => {}, readTimeoutMs = ZERO_TOUCH_READ_TIMEOUT_MS, stepTimeoutMs = CONFIRM_READ_TIMEOUT_MS } = {}) {
   const retentionDays = logRetentionDaysOf(env.PI_LOG_RETENTION_DAYS) ?? LOG_RETENTION_DAYS_DEFAULT;
   // The mirror's cap (PI_RUN_MIRROR_MAX_RUNS, issue #761), read as the capacity report reads it, so an index the workers
   // were allowed to grow past the built-in cap does not read as a history a trim cut short.
@@ -421,7 +422,7 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
         });
         if (role === "operator") {
           const projects = projectsNow();
-          const trial = ({ draft, id }) => (draft?.state !== "drafted" || draft.unusable !== null ? {} : trialFor(report.records, { entry: entries?.[draft.index] ?? null, index: draft.index, groupId: id, sentence: draft.sentence, config: cfg, env }));
+          const trial = ({ draft, id }) => (draft?.state !== "drafted" || draft.unusable !== null ? {} : trialFor(report.records, { entry: entries?.[draft.index] ?? null, index: draft.index, groupId: id, sentence: draft.sentence, config: cfg, env: trialEnv() }));
           report.groups = report.groups.map((group) => (group.id && group.status !== "fixed" ? { ...group, ...groupDraft({ group, drafts: drafted, config: cfg, entries, projects }) } : group)).map((group) => ({ ...group, ...trial(group) }));
           report.grouping.draftsUnread = drafted === null;
           report.grouping.settings = zeroTouchSettings(cfg);
@@ -445,7 +446,7 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
         const report = await this.read({ role: "viewer" }).catch(() => null);
         let entry = null, cfg = null;
         try { const doc = document(); entry = doc.entries[got.plan.index]; cfg = doc.zeroTouch; } catch { /* the confirm reads the file again and says so */ }
-        return { plan: { ...got.plan, ...trialFor(report?.records ?? [], { entry, index: got.plan.index, groupId: got.plan.groupId, sentence: got.plan.sentence, config: cfg, env }), trialsUnread: report === null || report.state === "unavailable" } };
+        return { plan: { ...got.plan, ...trialFor(report?.records ?? [], { entry, index: got.plan.index, groupId: got.plan.groupId, sentence: got.plan.sentence, config: cfg, env: trialEnv() }), trialsUnread: report === null || report.state === "unavailable" } };
       }
       if (name !== "zero-touch-undo" || !got.plan) return got;
       // What the fix did, beside what taking it out does (issue #1314): said again here, or that it could not be read. Never a refusal.

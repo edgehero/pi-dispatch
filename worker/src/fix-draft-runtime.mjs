@@ -53,12 +53,14 @@ export function draftInput({ name, excerpts, instructions, flow, skill, room }) 
  */
 export function keptSkill(dir, flow, fs = nodeFs) {
 	if (!SKILL_NAME_RE.test(flow ?? "")) return null;
-	return headOfSkill(join(dir, "pi", "skills", flow, "SKILL.md"), fs) ?? headOfSkill(join(dir, TRIGGER_SKILLS_SUBDIR, flow, "SKILL.md"), fs);
+	return headOfSkill(dir, ["pi", "skills", flow, "SKILL.md"], fs) ?? headOfSkill(dir, [TRIGGER_SKILLS_SUBDIR, flow, "SKILL.md"], fs);
 }
-/** The head of a kept file, or null. Opened as no link, since the folder's workspace was an agent's. */
-function headOfSkill(path, fs) {
+/** The head of a file in a kept folder, or null. Reached through no link, a folder's or the file's own: the folder beside it was an agent's. */
+function headOfSkill(dir, parts, fs) {
 	let fd = null;
 	try {
+		const path = join(fs.realpathSync(dir), ...parts);
+		if (fs.realpathSync(path) !== path) return null;
 		fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
 		if (!fs.fstatSync(fd).isFile()) return null;
 		const head = Buffer.alloc(FIX_DRAFT_SKILL_BYTES);

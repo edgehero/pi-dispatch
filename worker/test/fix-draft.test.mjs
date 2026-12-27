@@ -120,7 +120,8 @@ test("the skill is the kept run's own copy, its head alone, and no link of an ag
 	const link = join(dir, "pi", "skills", "linked");
 	mkdirSync(link);
 	symlinkSync("/etc/hosts", join(link, "SKILL.md"));
-	for (const flow of ["linked", "trigger-linked", "../frontend-fix", "", null]) assert.equal(keptSkill(dir, flow), null, String(flow));
+	symlinkSync(join(own, "starter-fix"), join(own, "linked-folder"));
+	for (const flow of ["linked", "trigger-linked", "linked-folder", "../frontend-fix", "", null]) assert.equal(keptSkill(dir, flow), null, String(flow));
 });
 
 test("its model is the file's own, else the strong role where the project has one, else the deployment's default; a role gives it one model and no map", async () => {

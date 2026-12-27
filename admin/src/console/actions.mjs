@@ -4520,8 +4520,9 @@ function zeroTouchSettingsOf(body) {
 /** Under an instruction's diff (issue #1314): what trying this exact text on kept runs said, and the command that tries it. */
 function trialHtml(p) {
   const seen = p.trial ? `Tried on ${trialText(p.trial)}.` : p.trialsUnread ? "Whether this was tried on kept runs could not be read." : "Not tried on kept runs yet.";
-  if (p.trialArgv === null) return html`<p class="card__sub">${seen}${p.trialStop ? ` ${TRIAL_STOP_WORDS[p.trialStop]}` : ""}</p>`;
-  return html`<p class="card__sub">${seen} This tries it, and changes nothing:</p>${ui.cmd(p.trialArgv, { host: "Run it on the machine that kept the runs, while no job is running. Then preview this again." })}`;
+  const stop = p.trialStop ? ` ${TRIAL_STOP_WORDS[p.trialStop]}` : "";
+  if (p.trialArgv === null) return html`<p class="card__sub">${seen}${stop}</p>`;
+  return html`<p class="card__sub">${seen}${stop} This tries it, and changes nothing:</p>${ui.cmd(p.trialArgv, { host: "Run it on the machine that kept the runs, while no job is running. Then preview this again." })}`;
 }
 
 /**

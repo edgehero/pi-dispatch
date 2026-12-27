@@ -70,6 +70,7 @@ import { LAN_LINE, makeGithubAppActions } from "../src/console/github-app-action
 import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { encodeCandidate, instructionsDigest } from "@edgehero/pi-dispatch/canary-instructions";
+import { TRIAL_STOP_WORDS } from "../src/fix-trial-view.mjs";
 import { FIX_STAGE_IN_PART, FIX_STAGE_UNCONFIRMED, SETTLE_IN_PART, SETTLE_NOTHING, UNDO_UNMARKED, causeOf, makeZeroTouchService } from "../src/zero-touch-data.mjs";
 import { zeroTouchLog } from "../src/console/cli.mjs";
 import { UNDO_ALREADY_WRITTEN } from "../src/zero-touch-actions.mjs";
@@ -7050,7 +7051,8 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
       const assigned = await questions.assign({ runId, digest: source.meta.digest, revision: source.revision, ...(groupId && { groupId }) });
       groupId ??= assigned.groupId;
     }
-    const service = makeZeroTouchService({ paths, now });
+    let trialEnv = {};
+    const service = makeZeroTouchService({ paths, now, trialEnv: () => trialEnv });
     const c = await start({ paths, a: { zeroTouch: service, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-haiku-4-5" } } });
     const drafts = makeFixDrafts({ redis: f.redis }); // on Valkey's clock, as the console and the workers are
     const ask = { groupId };
@@ -7112,6 +7114,13 @@ test("issue #1314: Draft a fix over the real stores: a paid preview, one job for
     const seen = await c.act("zero-touch-instruction", { ...add, sentence: "Use pnpm for every test command." });
     assert.match(seen.json().html, /Tried on 2 kept runs: 1 completed without asking, 1 asked the same question\./, seen.text);
     assert.deepEqual((await service.read({ windowDays: 30, role: "operator" })).groups.find((g) => g.id === groupId).trial.runs, 1, "the page says it of the sentence as drafted");
+    // In a deployment the canary refuses to run in, the page and the preview both say so in the command's place.
+    trialEnv = { PI_HOST_MEMORY_BUDGET: "8g" };
+    const refused = (await service.read({ windowDays: 30, role: "operator" })).groups.find((g) => g.id === groupId);
+    assert.deepEqual([refused.trialStop, refused.trialArgv], ["limits", null]);
+    const without = (await c.act("zero-touch-instruction", { ...add, sentence: "Use pnpm for every test command." })).json().html;
+    assert.ok(without.includes(TRIAL_STOP_WORDS.limits) && !without.includes("--candidate"), without);
+    trialEnv = {};
     const added = await c.confirm("zero-touch-instruction", preview.json().ticket);
     assert.equal(added.status, 200, added.text);
     assert.equal(instructions(), "Use pnpm for every test command.", "what the person read and changed, byte for byte");

@@ -413,6 +413,11 @@ test("first run: egress and provider take the worst any host published, repeats 
   assert.match(stepSentenceText(off({ PI_EGRESS: false }).sentence), /^The network policy is off on h0, so jobs reach the whole internet and need no proxy\. PI_EGRESS=0 /);
   assert.match(stepSentenceText(off({ PI_EGRESS: false }, { PI_EGRESS: false }).sentence), /off on h0 and 1 more, so/);
   for (const said of [[{ PI_EGRESS: true }], [null], [{ PI_EGRESS: false }, { PI_EGRESS: true }], [{ PI_EGRESS: false }, null]]) assert.equal(off(...said).state, "check", JSON.stringify(said));
+  const noProxy = (over) => stepOf(firstRunState({ ...firstRun({ doctor: rows(["a", M, [{ id: "node.1", level: "ok" }]]) }), ...over }), "egress").state;
+  const rowsOf = (...hs) => hs.map(([PI_EGRESS, ttlAgeMs], i) => ({ name: `h${i}`, ttlAgeMs, plainSettings: { PI_EGRESS } }));
+  assert.equal(noProxy({ hostBudgets: rowsOf([false, 1000], [false, 9e6]) }), "optional");
+  assert.equal(noProxy({ hostBudgets: rowsOf([false, 1000], [true, 9e6]) }), "check", "a machine that has it on may come back");
+  for (const queue of [{ counts: {}, workers: 0, fleetDegraded: "timeout" }, { counts: {}, workers: 0, fleetDegraded: "part", registryReadInPart: true }]) assert.equal(noProxy({ hostBudgets: rowsOf([false, 1000]), queue }), "check", "rows of a registry nobody read, or not whole");
   assert.equal(egressOf({ hosts: [], more: 0 }).state, "to-do");
   // An unread doctor is no verdict, and not "no result yet" either (issue #844): a check, marked unread, that says not known.
   const unreadEgress = egressOf({ unreachable: "build3.lan" });
@@ -482,7 +487,8 @@ test("first run: the forge step is optional without a forge trigger, else the wo
   assert.deepEqual(forgeOf([], []).commands, [FIRST_RUN_COMMANDS.github]);
   const label = [{ type: "label", forge: "github" }];
   assert.equal(forgeOf(label, [{ id: "github.1", level: "ok" }, { id: "forges.2", level: "ok" }]).state, "ready");
-  assert.equal(forgeOf(label, [{ id: "github.1", level: "ok" }, { id: "forges.2", level: "warn", label: "gitlab token expires soon" }]).state, "ready", "another forge's, which no automation of GitHub's needs");
+  assert.equal(forgeOf(label, [{ id: "github.1", level: "ok" }, { id: "forges.2", level: "warn", label: "gitlab token expires soon" }]).state, "check");
+  assert.equal(forgeOf(label, [{ id: "github.1", level: "ok" }, { id: "forges.2", level: "warn", label: "WEBHOOK_SECRET is unset" }]).state, "check", "GitHub's receiver is said among the forges");
   const both = [{ id: "github.1", level: "warn", label: "gh is not signed in" }, { id: "forges.2", level: "ok" }];
   assert.equal(forgeOf([{ type: "label", forge: "forgejo" }], both).state, "ready", "GitHub's says nothing to Forgejo");
   assert.equal(forgeOf([{ type: "label", forge: "forgejo" }, { type: "cron", forge: "github" }], both).state, "ready", "nor does a schedule on GitHub ask for it here");

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { builtinChatModels } from "../src/model-catalog.mjs";
 import { canaryBoundMs, canaryEnding } from "../src/host-operations.mjs";
 import { makePiUpdate, ownPi, piUpdateEnding, piUpdateEnv, piVersion } from "../src/pi-update.mjs";
-import { canaryVenueOk, makeCanaryRuns, recentRecords } from "../src/canary-host.mjs";
+import { CANARY_VENUE_KEYS, canaryVenueOfEnv, canaryVenueOk } from "../src/canary-instructions.mjs";
+import { makeCanaryRuns, recentRecords } from "../src/canary-host.mjs";
 import { CANARY_ENDINGS, CANARY_ENDING_REASONS, HOST_LIMITS, PI_UPDATE_ENDINGS } from "../src/setup-contract.mjs";
 import { PI_UPDATE_STATES, parsePiUpdate } from "../src/updates.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -137,6 +138,14 @@ test("a canary's venue: the local Docker venue alone, a non-root account, and no
 	assert.equal(canaryVenueOk({ config: { ...config, pauseWindowsFile: "/x" }, env: {}, uid: 501 }), false);
 	assert.equal(canaryVenueOk({ config, env: { PI_HOST_MEMORY_BUDGET: "8g" }, uid: 501 }), false);
 	assert.equal(canaryVenueOk({ config, env: { PI_MODEL_ENDPOINTS_FILE: "/x" }, uid: 501 }), false);
+	// The same from the settings as they are written, as the console asks it: each one of them alone refuses.
+	assert.equal(canaryVenueOfEnv({ PI_BACKENDS: "local", PI_SCOPED_LIMITS_FILE: "" }), true);
+	for (const key of CANARY_VENUE_KEYS) assert.equal(canaryVenueOfEnv({ [key]: key === "PI_BACKENDS" ? "podman" : "x" }), false, key);
+	for (const backends of ["local,podman", "nope"]) assert.equal(canaryVenueOfEnv({ PI_BACKENDS: backends }), false, backends);
+	// Every setting the runtime itself refuses beside is one of them.
+	const refuses = readFileSync(new URL("../src/canary-runtime.mjs", import.meta.url), "utf8").split("\n").filter((l) => /fail\("canary (?:cannot bypass|cannot use declared|currently requires the local)/.test(l)).join();
+	const names = { backends: "PI_BACKENDS", defaultBackend: "PI_BACKENDS", envelopeFile: "PI_ENVELOPE_FILE", scopedLimitsFile: "PI_SCOPED_LIMITS_FILE", pauseWindowsFile: "PI_PAUSE_WINDOWS_FILE" };
+	assert.deepEqual([...new Set([...refuses.matchAll(/(?:config|env)\.(\w+)/g)].map(([, n]) => names[n] ?? n))].sort(), [...CANARY_VENUE_KEYS].sort());
 });
 
 test("the plan reads the run records of the last eight days alone, regular, small and readable by this release", () => {

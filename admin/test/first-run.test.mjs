@@ -118,8 +118,8 @@ test("what needs a person stays on Home while the first run stands, whatever its
   assert.equal(waits(failing(["egress.proxy", "provider.key"])), false, "the steps say these");
   // The forge step says doctor's word only where an automation answers a forge's event; with a schedule alone nothing else says it.
   assert.equal(waits(failing(["github.1"])), false, "a label automation: its step says it");
-  assert.equal(waits(failing(["forges.1"])), true, "another forge's, which that step does not say");
-  assert.equal(waits({ ...failing(["forges.1"]), triggers: { triggers: [{ index: 0, type: "label", forge: "forgejo", name: "Fix" }] } }), false, "until an automation is on it");
+  assert.equal(waits(failing(["forges.1"])), false, "and the receiver's");
+  assert.equal(waits({ ...failing(["github.1"]), triggers: { triggers: [{ index: 0, type: "label", forge: "forgejo", name: "Fix" }] } }), true, "GitHub's, which the step of an automation on Forgejo does not say");
   assert.equal(waits({ ...failing(["github.1"]), triggers: { triggers: [{ index: 0, type: "cron", forge: "github", name: "Nightly" }] } }), true, "a schedule: Needs you says it");
   assert.equal(waits(failing(["egress.proxy"], 2)), true, "one more failure than its record holds");
 });
@@ -155,6 +155,15 @@ test("the live hub's load, which is no one person's, keeps the Assistant on Home
   [asked, read] = [0, 0];
   await panel("overview", { live: true }); assert.deepEqual([asked, read], [1, 0], "the models are kept between two live reads of Home");
   at += 5000; await panel("overview", { live: true }); assert.deepEqual([asked, read], [2, 1], "and read again after a few seconds");
+  // One update whose reads fail draws what the last one did; a page opened then says what it knows, which is nothing.
+  const { state } = deps.fleetChat, { setup } = deps, before = await panel("overview", { live: true });
+  at += 5000; deps.setup = async () => { throw new Error("no"); };
+  assert.equal(await panel("overview", { live: true }), before);
+  assert.ok((await loadPageData("overview", {}, deps, { live: true })).setup, "the models it knew a moment ago");
+  deps.fleetChat.state = async () => { throw new Error("no"); };
+  for (const name of ["overview", "setup"]) assert.match(await panel(name, { live: true }), /Rather talk it through\?/, name);
+  assert.equal(await panel("overview", { role: "operator", person: "rob" }), "");
+  Object.assign(deps, { setup }); deps.fleetChat.state = state; asked = 2;
   assert.equal((await loadPageData("overview", {}, deps, { role: "viewer", live: true })).fleetChat, undefined);
   assert.equal((await loadPageData("setup", {}, deps, { role: "viewer", live: true })).fleetChat?.state ?? null, null);
   assert.equal(asked, 2, "a load only viewers see asks for no state");

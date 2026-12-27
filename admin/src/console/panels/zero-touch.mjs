@@ -315,7 +315,7 @@ const draftFailed = (d) => ({
 const draftCost = (d) => (d.costMicros === 0 ? "Nothing was spent." : d.costMicros === null ? html`Its whole cap, ${moneyHtml(d.capMicros ?? 0)}, counts as spent.` : html`It cost ${moneyHtml(d.costMicros)}.`);
 
 /** The command that tries a sentence on the trigger's kept runs, folded: a person runs it, on the machine that kept them. */
-const trialFold = ({ trialArgv: argv, trialStop }) => (argv === null ? (trialStop === null ? null : line(TRIAL_STOP_WORDS[trialStop])) : fold(ZERO_TOUCH_WORDS.tryOn, null, html`${ui.cmd(argv, { host: ZERO_TOUCH_WORDS.tryHost })}${line(ZERO_TOUCH_WORDS.tryNote)}`));
+const trialFold = ({ trialArgv: argv, trialStop }) => (argv === null ? (trialStop === null ? null : line(TRIAL_STOP_WORDS[trialStop])) : fold(ZERO_TOUCH_WORDS.tryOn, null, html`${trialStop === null ? null : line(TRIAL_STOP_WORDS[trialStop])}${ui.cmd(argv, { host: ZERO_TOUCH_WORDS.tryHost })}${line(ZERO_TOUCH_WORDS.tryNote)}`));
 
 /** Where a group's fix by pi stands, and the one thing to do next: `{ body, over }`, `over` where Draft a fix is offered again. */
 function draftPart(g, index, view) {

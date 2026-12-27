@@ -7,6 +7,7 @@
  * the Zero touch page's preview holds its own change to.
  */
 import { createHash } from "node:crypto";
+import { parseBackendList } from "./backends.mjs";
 import { INSTRUCTIONS_MAX } from "./instructions-max.mjs";
 import { parseUsdMicros, optionalUsdMicros } from "./money.mjs";
 import { MERGE_PERMISSION_LINES } from "./forge-merge-prompt.mjs";
@@ -150,4 +151,21 @@ export function instructionCanaryText(report) {
 		"Workspaces are disposable; forge access is blocked.",
 		"",
 	].join("\n");
+}
+
+/** Whether this deployment is one a canary can run in, the runtime's own refusals that need no daemon, no file of a source and no network. */
+export function canaryVenueOk({ config, env = {}, uid = process.getuid?.() }) {
+	if (!Array.isArray(config?.backends) || config.backends.length !== 1 || config.defaultBackend !== "local") return false;
+	if (!uid) return false;
+	if (config.envelopeFile || config.scopedLimitsFile || (config.pauseWindowsFile !== null && config.pauseWindowsFile !== undefined)) return false;
+	if (env.PI_HOST_MEMORY_BUDGET || env.PI_HOST_CPU_BUDGET || env.PI_HOST_RESERVE_MEMORY || env.PI_HOST_RESERVE_CPUS || env.PI_MODEL_ENDPOINTS_FILE) return false;
+	return true;
+}
+/** The deployment's settings that rule reads, for one that has no config of its own at hand: the console, of the worker's `.env`. */
+export const CANARY_VENUE_KEYS = Object.freeze(["PI_BACKENDS", "PI_ENVELOPE_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_HOST_RESERVE_MEMORY", "PI_HOST_RESERVE_CPUS", "PI_MODEL_ENDPOINTS_FILE"]);
+/** `canaryVenueOk` from those settings as they are written. Which account the worker runs as is not among them. */
+export function canaryVenueOfEnv(env = {}) {
+	let backends;
+	try { backends = parseBackendList(env.PI_BACKENDS); } catch { return false; }
+	return canaryVenueOk({ config: { backends, defaultBackend: backends[0], envelopeFile: env.PI_ENVELOPE_FILE ?? null, scopedLimitsFile: env.PI_SCOPED_LIMITS_FILE ?? null, pauseWindowsFile: env.PI_PAUSE_WINDOWS_FILE ?? null }, env, uid: 1 });
 }

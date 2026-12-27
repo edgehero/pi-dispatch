@@ -3,7 +3,7 @@
  * that command said. THE CONSOLE NEVER RUNS IT, as Models never runs a canary's `Run more`. What a trial is belongs to the worker's
  * `canary-instructions.mjs`, and its numbers are read from run records alone, by the digest of the whole instructions that were tried.
  */
-import { INSTRUCTION_RUNS_MAX, candidateInstructions, decodeCandidate, encodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
+import { CANARY_VENUE_KEYS, INSTRUCTION_RUNS_MAX, candidateInstructions, canaryVenueOfEnv, decodeCandidate, encodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
 import { recordReadable, recordedCanary } from "@edgehero/pi-dispatch/run-history";
 import { meteredRunMicros } from "./costs.mjs";
 
@@ -30,19 +30,23 @@ export function trialCommand({ entry, index, groupId = null, sentence, capUsd })
   return ["pi-dispatch", "canary", "--instructions", "--trigger", String(index + 1), ...(groupId === null ? [] : ["--group", groupId]), "--candidate", encodeCandidate(sentence), "--cap-usd", capUsd];
 }
 
+/** The deployment's settings a trial is judged by, as this console can read them: its own, over what the worker's `.env` says (`readEnv(keys).env`). */
+export function trialEnvOf({ env = {}, readEnv }) {
+  try { return { ...readEnv(CANARY_VENUE_KEYS).env, ...env }; } catch { return env; }
+}
 /**
- * Why the canary would refuse to try a sentence on this trigger's runs, as far as this console can tell, or null: `limits`, a limit of the
- * deployment that a replay does not go through (docs/canary.md), so it may not run beside one; `skills`, a skill a replay is not given,
- * since it takes the kept repository's own alone. `env` is the deployment's; the machine that kept the runs has the last word.
+ * What stands in the way of trying a sentence on this trigger's runs, as far as this console can tell, or null: `limits`, a deployment the
+ * canary refuses to run in (its own rule, `canaryVenueOk`), so no command is shown; `skills`, a skill the automation brings itself, which a
+ * replay is not given, so the canary refuses unless the repository has one of that name. The machine that kept the runs has the last word.
  */
 export function trialStop({ entry, env = {} }) {
-  if (["PI_ENVELOPE_FILE", "PI_SCOPED_LIMITS_FILE", "PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_HOST_RESERVE_MEMORY", "PI_HOST_RESERVE_CPUS"].some((name) => env[name]) || env.PI_PAUSE_WINDOWS_FILE !== undefined) return "limits";
+  if (!canaryVenueOfEnv(env)) return "limits";
   return typeof entry?.run?.skillsDir === "string" ? "skills" : null;
 }
 /** The same in words, for a person who would else copy a command that refuses. */
 export const TRIAL_STOP_WORDS = Object.freeze({
-  limits: "It cannot be tried on kept runs here: a replay goes past the limits per project, the pause windows and the machine budgets this deployment sets, so the canary refuses.",
-  skills: "It cannot be tried on kept runs: this automation brings its own skills, and a replay has the repository's alone, so the canary refuses.",
+  limits: "It cannot be tried on kept runs here: a replay does not go through the limits, machine budgets, model endpoints or other venue this deployment sets, so the canary refuses.",
+  skills: "This automation brings its own skills, and a replay has the repository's alone: where the repository has no skill of that name, the canary refuses and spends nothing.",
 });
 
 /**
