@@ -35,7 +35,7 @@ export const GRANT_MODE_CLASSES = Object.freeze(["low", "normal"]);
 /** The forges a grant is built for (issue #1231): each has its gate adapter and its one merging file. */
 export const GRANT_FORGES = Object.freeze(["github", "forgejo", "gitlab", "azure"]);
 /** Forges whose merging file is built but not yet checked against a live forge: shadow mode only, each with its issue. */
-export const GRANT_SHADOW_ONLY = Object.freeze({ gitlab: "#1250", azure: "#1253" });
+export const GRANT_SHADOW_ONLY = Object.freeze({ azure: "#1253" });
 /** Forges whose grants cover cron runs only, each with its issue: an author's write access is not read there yet. */
 export const GRANT_CRON_ONLY = Object.freeze({ azure: "#1253" });
 export const GRANT_METHODS = Object.freeze(["merge", "squash", "rebase"]);
@@ -93,6 +93,7 @@ export function validateMergeGrant(run, onType) {
 	// The review is a stage of the granted run, inside its caps: a review cap above the trigger's own is a typo, not a raise.
 	if (review?.maxCostUsd !== undefined && run.maxCostUsd !== undefined && !isNoLimit(run.maxCostUsd) && parseUsdMicros(review.maxCostUsd, "run.mergeGrant.review.maxCostUsd") > parseUsdMicros(run.maxCostUsd, "run.maxCostUsd")) throw new Error("run.mergeGrant.review.maxCostUsd must be at most run.maxCostUsd");
 	if (grant.method !== undefined && !GRANT_METHODS.includes(grant.method)) throw new Error(`run.mergeGrant.method must be ${GRANT_METHODS.join(", ")}`);
+	if (grant.method === "rebase" && run.kind === "gitlab") throw new Error("run.mergeGrant.method rebase is not offered on gitlab: a rebase there makes new commits nobody judged. Leave method out to follow the project's own setting, or use merge or squash");
 	if (grant.together !== undefined && typeof grant.together !== "boolean") throw new Error("run.mergeGrant.together must be true or false");
 	if (grant.together === true && onType === "cron") throw new Error("run.mergeGrant.together is not accepted on a cron trigger: a set is made of issues, and a scheduled run has none");
 	const wait = grant.checksWaitMinutes ?? GRANT_LIMITS.checksWaitDefault;

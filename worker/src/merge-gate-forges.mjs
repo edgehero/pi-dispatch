@@ -15,9 +15,8 @@
  *
  * GitHub is the first adapter, today's code: its reads (merge-gate-reads.mjs), its readiness (rulesets, and a classic
  * rule read with the merge identity), and `mergeGrantedPullRequest` handed in by start.mjs. Forgejo is the second
- * (merge-gate-forgejo-reads.mjs, and `mergeGrantedForgejoPullRequest` handed in by start.mjs). GitLab is the third, in
- * shadow mode until its lab (#1250): merge-gate-gitlab-reads.mjs, and `mergeGrantedGitLabMergeRequest`, built and handed
- * in by start.mjs, which no grant reaches while the loader refuses merge mode there. Azure DevOps is the fourth, in
+ * (merge-gate-forgejo-reads.mjs, and `mergeGrantedForgejoPullRequest` handed in by start.mjs). GitLab is the third
+ * (merge-gate-gitlab-reads.mjs, and `mergeGrantedGitLabMergeRequest` handed in by start.mjs). Azure DevOps is the fourth, in
  * shadow mode on cron runs until its lab (#1253): merge-gate-azure-reads.mjs and `mergeGrantedAzurePullRequest`.
  */
 import * as forgejoReads from "./merge-gate-forgejo-reads.mjs";
@@ -25,6 +24,23 @@ import * as gitlabReads from "./merge-gate-gitlab-reads.mjs";
 import * as azureReads from "./merge-gate-azure-reads.mjs";
 import * as githubReads from "./merge-gate-reads.mjs";
 import { strictestRequirements } from "./merge-gate-reads.mjs";
+
+/**
+ * The merge identity of a forge where it is a second account with a token of its own (Forgejo's, GitLab's): a function that
+ * answers its `{ request }`, or null while its account cannot be read, is the jobs' own, or cannot be told from it. The account
+ * is read once (`GET /user`) and kept once it answered. `jobsId()` is the jobs' account's id, read at each call.
+ */
+export function secondAccount({ forge, request, jobsId, log = () => {} }) {
+	let self = null;
+	return async () => {
+		if (self === null) {
+			try { const user = await request("GET", "/user"); if (Number.isSafeInteger(user?.id)) self = user.id; }
+			catch (error) { log("merge_identity_unread", { forge, status: error?.status ?? null }); }
+		}
+		const jobs = jobsId() ?? null;
+		return self === null || jobs === null || self === jobs ? null : { request };
+	};
+}
 
 /** GitHub's readiness word for what a branch requires (rulesets and a classic rule, the stricter holding). */
 export function branchWord(requirements) {
@@ -101,15 +117,16 @@ export function gitlabBranchWord(requirements) {
 /**
  * GitLab's adapter. `selfId()` is the jobs' account, which readiness checks against the branch's rules. GitLab names
  * no required checks, so readiness gives none and every pipeline of the head counts. `remoteUrl(repo)` is the tokenless
- * clone URL the host's git reads the change set from. No merge identity is wired until the lab (#1250).
+ * clone URL the host's git reads the change set from. `mergeAccess(repo)` is the merge identity's `{ request }`, or null: it
+ * merges and reads nothing for the gate, since a Developer's token reads every rule there (measured, GitLab CE 19.6.2).
  */
-export function gitlabGateAdapter({ reads, read = gitlabReads, merge = async () => ({ merged: false, reason: "unknown" }), selfId = () => null, remoteUrl }) {
+export function gitlabGateAdapter({ reads, read = gitlabReads, mergeAccess = async () => null, merge = async () => ({ merged: false, reason: "unknown" }), selfId = () => null, remoteUrl }) {
 	const forgeRead = Object.freeze({
 		...read,
 		readChangeSet: (args) => read.readChangeSet({ ...args, remoteUrl: remoteUrl(args.repo) }),
 	});
 	return Object.freeze({
-		kind: "gitlab", reads, read: forgeRead, mergeAccess: async () => null, merge, selfId,
+		kind: "gitlab", reads, read: forgeRead, mergeAccess, merge, selfId,
 		async readiness({ request, repo, branch }) {
 			return { word: gitlabBranchWord(await read.branchRequirementsOf({ request, repo, branch, selfId: selfId() })), requiredChecks: null };
 		},

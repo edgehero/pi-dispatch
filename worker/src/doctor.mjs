@@ -100,7 +100,7 @@ import { readJournal as readMachineJournal } from "./machine-journal.mjs";
 import { mcpSignInChecks } from "./mcp-sign-in-doctor.mjs";
 import { namedLockChecks, readNamedLocks } from "./named-locks-doctor.mjs";
 import { mainCheckChecks, mainCheckNetworkChecks, mainChecksOf } from "./main-check-doctor.mjs";
-import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, mergeClassChecks, mergeTogetherChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf, sameChangeGitChecks } from "./merge-doctor.mjs";
+import { changeGateChecks, changeGatesOf, forgejoMergeNetworkChecks, gitlabMergeNetworkChecks, mergeClassChecks, mergeTogetherChecks, mergeGrantChecks, mergeGrantNetworkChecks, mergeGrantsOf, sameChangeGitChecks } from "./merge-doctor.mjs";
 import { reviewOfEntry } from "./review-stage.mjs";
 import { loadPauseWindows, parsePauseWindows, parseScopeString, pauseWindowsVersionFor } from "./pause-windows.mjs";
 import { WAIT_AFTER_MAX_DEFAULT_MS, afterInstantMs, parseWaitProfiles } from "./wait-for.mjs";
@@ -926,7 +926,7 @@ export const GITHUB_SERVICE_KEYS = Object.freeze(["GITHUB_AUTH_SOURCE", "GITHUB_
  *  `.env`. TEMP is TMPDIR's twin in the worker's temp root; PI_CODING_AGENT_DIR is where the worker reads auth.json.
  *  Issue #761: PI_CONSOLE_AUDIT_RETENTION_DAYS is here and not in `CONSOLE_ENV_KEYS` although it is named for the
  *  console: the worker reads it (it runs the audit reaper), and a console key set alone makes doctor judge a console. */
-export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_ON_FAILURE", "PI_ON_NEEDS_PERSON", "PI_HEALTH_PROBES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_FAULT_RUNS", "PI_FAULT_FIRST_TRY_MINUTES", "PI_FAULT_TRY_EVERY_MINUTES", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
+export const WORKER_SERVICE_KEYS = Object.freeze(["PI_JOB_IMAGE", "PI_JOB_MEMORY", "PI_JOB_CPUS", "PI_CONCURRENCY", "PI_MAX_TURNS", "PI_MAX_TOKENS", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", ...Object.values(HOST_BUDGET_KEYS), "PI_TRIGGERS_FILE", "PI_LOGS_DIR", "PI_ARTIFACTS_DIR", "PI_LOG_RETENTION_DAYS", "PI_CONSOLE_AUDIT_RETENTION_DAYS", "PI_RUN_MIRROR_MAX_RUNS", "PI_SETTINGS_FILE", "PI_SESSIONS_DIR", "PI_CHECKPOINTS_DIR", "PI_SESSIONS_TTL_DAYS", "PI_SESSION_MAX_AGE_DAYS", "PI_SESSION_MAX_CONTEXT_PCT", "PI_SESSION_MAX_RESUME_CHAIN", "PI_GLOBAL_PI_DIR", "PI_GLOBAL_ALLOW_EXTENSIONS", "PI_FORWARD_ENV", "PI_AUTH_FROM_PI", "PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_QUOTA_RESERVE_PERCENT", "PI_CODING_AGENT_DIR", "PI_BACKEND_FLOOR", "PI_OPENSHELL_ENGINE", "PI_OPENSHELL_GATEWAY", "PI_SECRET_PROFILES", "PI_SECRET_BUNDLES", "PI_SECRET_RESOLVER_ROOTS", "PI_SECRET_RESOLVE_TIMEOUT_MS", "PI_WAIT_PROFILES", "PI_SCRIPT_ROOTS", "PI_ON_FAILURE", "PI_ON_NEEDS_PERSON", "PI_HEALTH_PROBES", "PI_WAIT_AFTER_MAX_MS", "PI_DEFERRED_START_MAX_MS", "PI_LOCK_WAIT_MAX_MS", "PI_FAULT_RUNS", "PI_FAULT_FIRST_TRY_MINUTES", "PI_FAULT_TRY_EVERY_MINUTES", "PI_SANDBOX_RETENTION_HOURS", "PI_DOCTOR_INTERVAL_HOURS", "PI_ALLOWED_MODELS", "PI_DISPATCH_RUN_ROOTS", "GITHUB_PAT_VAR", "FORGEJO_MERGE_TOKEN", "GITLAB_MERGE_TOKEN", "MERGE_APP_ID", "MERGE_APP_INSTALLATION_ID", "MERGE_APP_PRIVATE_KEY_PATH", "MERGE_APP_PRIVATE_KEY", "TEMP", ...Object.values(DOLLAR_ENV_NAMES)]);
 /** Issue #471: the receiver's keys doctor judges its boot by (the receiver's unit reads the same `.env`). */
 export const RECEIVER_SERVICE_KEYS = Object.freeze(["WEBHOOK_SECRET", "GITHUB_INGEST", "POLL_REPOS", "RECEIVER_PORT", "RECEIVER_IDENTITY_RETRY_SECONDS", "GITLAB_TOKEN", "GITLAB_URL", "GITLAB_WEBHOOK_MODE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_URL", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_WEBHOOK_SECRET", "AZURE_ORG_URL", "AZURE_TOKEN", "AZURE_WEBHOOK_MODE", "AZURE_WEBHOOK_SECRET", "AZURE_WEBHOOK_HEADER"]);
 /**
@@ -1098,7 +1098,7 @@ export const DOCTOR_SHELL_KEYS = Object.freeze({
 
 /** Issue #471: the service keys whose values a disagreement line never prints (set or unset only); URLs print as
  *  `urlShown` does. Every other key's two values are shown, quoted. */
-const SECRET_SERVICE_KEYS = new Set([VALKEY_PASSWORD_KEY, "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_APP_PRIVATE_KEY", "WEBHOOK_SECRET", "GITLAB_TOKEN", "GITLAB_WEBHOOK_SECRET", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_MERGE_TOKEN", "MERGE_APP_PRIVATE_KEY", "FORGEJO_WEBHOOK_SECRET", "AZURE_TOKEN", "AZURE_WEBHOOK_SECRET"]);
+const SECRET_SERVICE_KEYS = new Set([VALKEY_PASSWORD_KEY, "GH_TOKEN", "GITHUB_TOKEN", "GITHUB_APP_PRIVATE_KEY", "WEBHOOK_SECRET", "GITLAB_TOKEN", "GITLAB_WEBHOOK_SECRET", "FORGEJO_TOKEN", "FORGEJO_PERMISSION_TOKEN", "FORGEJO_MERGE_TOKEN", "GITLAB_MERGE_TOKEN", "MERGE_APP_PRIVATE_KEY", "FORGEJO_WEBHOOK_SECRET", "AZURE_TOKEN", "AZURE_WEBHOOK_SECRET"]);
 const URL_SERVICE_KEYS = new Set(["VALKEY_URL", "GITLAB_URL", "FORGEJO_URL", "AZURE_ORG_URL"]);
 
 /** `keys` narrowed to `SERVICE_ENV_KEYS` plus the provider's own key variables. */
@@ -2703,6 +2703,8 @@ export async function collectChecks(shellVars, seams) {
 	checks.push(...(await (seams.changeGate ?? changeGateChecks)({ env, gates: parseError ? [] : changeGates, fileExists })));
 	// Issue #1231: a Forgejo grant's lines, read with FORGEJO_MERGE_TOKEN. `seams.forgejoMergeNetwork` replaces it in the tests.
 	checks.push(...(await (seams.forgejoMergeNetwork ?? forgejoMergeNetworkChecks)({ env, grants: parseError ? [] : mergeGrants })));
+	// Issue #1250: a GitLab grant's lines, read with GITLAB_MERGE_TOKEN. `seams.gitlabMergeNetwork` replaces it in the tests.
+	checks.push(...(await (seams.gitlabMergeNetwork ?? gitlabMergeNetworkChecks)({ env, grants: parseError ? [] : mergeGrants })));
 	// Issue #1581: whether what fixes main can start, and whether the jobs' App may write its word on open pull requests. `seams.mainNetwork` replaces the read in the tests.
 	if (!parseError && mainAutomations.length > 0) {
 		const facts = readProjectFacts(bootEnv, fileExists);

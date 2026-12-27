@@ -283,8 +283,8 @@ import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gate-forgejo.mjs";
 import * as forgejoWorkReads from "./merge-gate-forgejo-reads.mjs";
 import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
-import { mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
-import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
+import { gitlabMergeRequest, mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
+import * as gitlabWorkReads from "./merge-gate-gitlab-reads.mjs";
 import { mergeGrantedAzurePullRequest } from "./merge-gate-azure.mjs";
 import { makeAzureRequest } from "./merge-gate-azure-reads.mjs";
 import { forgejoRemoteUrl } from "./forgejo-host.mjs";
@@ -298,7 +298,7 @@ import { makeOutcomeStore } from "./outcome-store.mjs";
 import { OUTCOME_SWEEP_MS, makeOutcomeFollower } from "./outcome-follow.mjs";
 import { taskEnding } from "./follow-up.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy, makeItemOpen } from "./follow-up-start.mjs";
-import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
+import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter, secondAccount } from "./merge-gate-forges.mjs";
 import { makeMergeReview, makeReviewStart } from "./merge-review.mjs";
 import { commentTriggerOf, councilReplyWay, makeCouncilSwitches } from "./council-decide.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
@@ -2642,8 +2642,6 @@ export async function startWorker(
 	const folderSlots = makeInFlight();
 	// Issue #834: the merge identity's auth, made at the first merge-mode look that needs it.
 	let mergeAuth = null;
-	// Issue #1231: Forgejo's merge identity's own account id, read once it answers (null until then).
-	let forgejoMergeSelf = null;
 	// Issue #1254: the roadmap's cadence (`roadmap-cadence.mjs`), built with the roadmap store below; a run record that
 	// ends a project's run failed or parked makes its roadmap due 15 minutes later.
 	let roadmapCadence = null;
@@ -3008,31 +3006,23 @@ export async function startWorker(
 					return { request: makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token }), token };
 				},
 				selfId: () => forges.forgejo?.auth?.selfId ?? null,
-				admin: async () => {
-					if (config.forgejoMergeIdentity === null) return null;
-					const request = forgejoMergeRequest({ apiUrl: config.forgejo.apiUrl, token: config.forgejoMergeIdentity.token });
-					if (forgejoMergeSelf === null) {
-						try { const user = await request("GET", "/user"); if (Number.isSafeInteger(user?.id)) forgejoMergeSelf = user.id; }
-						catch (error) { log("merge_identity_unread", { forge: "forgejo", status: error?.status ?? null }); }
-					}
-					if (forgejoMergeSelf === null || forgejoMergeSelf === (forges.forgejo?.auth?.selfId ?? null)) return null;
-					return { request };
-				},
+				admin: config.forgejoMergeIdentity ? secondAccount({ forge: "forgejo", request: forgejoMergeRequest({ apiUrl: config.forgejo.apiUrl, token: config.forgejoMergeIdentity.token }), jobsId: () => forges.forgejo?.auth?.selfId, log }) : async () => null,
 				merge: mergeGrantedForgejoPullRequest,
 				remoteUrl: (repo) => forgejoRemoteUrl(config.forgejo.apiUrl, repo),
 			}),
 		}),
-		// GitLab's (issue #1231), shadow mode until its lab (#1250): the jobs' token for every read. The merging file is
-		// handed in, and no grant reaches it while the loader refuses merge mode on GitLab.
+		// GitLab's (issue #1231): the jobs' token for every read, and the merge identity, GITLAB_MERGE_TOKEN (issue #1250), a
+		// second account that may merge into the default branch, for the merging file alone. Refused as Forgejo's is.
 		...(config.gitlab && {
 			gitlab: gitlabGateAdapter({
 				reads: async (repo) => {
 					const auth = await ensureAuth("gitlab");
 					if (!auth) throw new InfraRetry("gitlab auth is unavailable for the merge gate");
 					const token = await auth.mintToken({ kind: "gitlab", repo });
-					return { request: makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token }), token };
+					return { request: gitlabWorkReads.makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token }), token };
 				},
 				selfId: () => forges.gitlab?.auth?.selfId ?? null,
+				mergeAccess: config.gitlabMergeIdentity ? secondAccount({ forge: "gitlab", request: gitlabMergeRequest({ apiUrl: config.gitlab.apiUrl, token: config.gitlabMergeIdentity.token }), jobsId: () => forges.gitlab?.auth?.selfId, log }) : async () => null,
 				merge: mergeGrantedGitLabMergeRequest,
 				remoteUrl: (repo) => gitlabRemoteUrl(config.gitlab.apiUrl, repo),
 			}),
@@ -3336,7 +3326,7 @@ export async function startWorker(
 			}
 			const token = await auth.mintToken({ kind, repo });
 			if (kind === "forgejo") return makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
-			if (kind === "gitlab") return makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+			if (kind === "gitlab") return gitlabWorkReads.makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
 			return makeAzureRequest({ orgUrl: config.azure.orgUrl, token, timeoutMs: ROADMAP_READ_MS });
 		} catch (error) {
 			throw Object.assign(new Error("the worker's forge identity is unavailable"), { notSent: true, code: typeof error?.code === "string" ? error.code : "no-auth" });

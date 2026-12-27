@@ -315,6 +315,7 @@ const ENTRIES = {
 	MERGE_APP_PRIVATE_KEY_PATH: key(W, "The file of the merge identity's private key.", { parse: path, ...local(PATH_READ) }),
 	MERGE_APP_PRIVATE_KEY: key(W, "The merge identity's private key itself.", { ...SECRET, widens: anySet("gives the worker the identity that approves and merges") }),
 	FORGEJO_MERGE_TOKEN: key(W, "The token of Forgejo's merge identity, held by the worker alone.", { ...SECRET, widens: anySet("gives the worker the identity that approves and merges") }),
+	GITLAB_MERGE_TOKEN: key(W, "The token of GitLab's merge identity, held by the worker alone.", { ...SECRET, widens: anySet("gives the worker the identity that approves and merges") }),
 	POLL_REPOS: key(R, "The repositories the poller watches, as owner/name.", { parse: (value, k) => (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)*$/.test(value) ? value : fail(k)) }),
 	POLL_INTERVAL_SECONDS: key(R, "How many seconds between the poller's cycles.", { parse: on((env) => positiveInt(env, "POLL_INTERVAL_SECONDS", 60)), exact: true }),
 	POLL_CATCHUP_MINUTES: key(R, "How many minutes a poller may have been away and still catch up.", { parse: on((env) => nonNegativeInt(env, "POLL_CATCHUP_MINUTES", 60)), exact: true }),

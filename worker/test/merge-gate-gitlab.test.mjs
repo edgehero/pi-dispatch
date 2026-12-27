@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gitlabBranchWord, gitlabGateAdapter } from "../src/merge-gate-forges.mjs";
+import { gitlabBranchWord, gitlabGateAdapter, secondAccount } from "../src/merge-gate-forges.mjs";
 import * as gitlabReads from "../src/merge-gate-gitlab-reads.mjs";
 import { accessLevelOf, branchRequirementsOf, branchTipOf, checksStateOf, findJobPullRequest, GITLAB_PAGES, issueAuthorCanWrite, makeGitLabRequest, mergeBaseOf, pullRequestStateOf } from "../src/merge-gate-gitlab-reads.mjs";
-import { mergeGrantedGitLabMergeRequest } from "../src/merge-gate-gitlab.mjs";
+import { GITLAB_MERGE_TRIES, GITLAB_MERGE_WAIT_MS, mergeGrantedGitLabMergeRequest } from "../src/merge-gate-gitlab.mjs";
 import { makeMergeGate } from "../src/merge-gate.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { barStandIn } from "./helpers/merge-bar.mjs";
 
-// Issue #1231: merge grants on GitLab, shadow mode until its lab (#1250). The answers faked here follow GitLab's
-// documented API v4; nothing here reaches a network.
+// Issues #1231 and #1250: merge grants on GitLab. The answers faked here are shaped as GitLab CE 19.6.2 gave them on 2026-12-27
+// (fixtures/merge-lab/gitlab.json); nothing here reaches a network.
+const LAB = JSON.parse(readFileSync(new URL("./fixtures/merge-lab/gitlab.json", import.meta.url), "utf8"));
+const answered = (label) => { const c = LAB.calls.find((x) => x.label === label); assert.ok(c, `the lab recorded "${label}"`); return c; };
 
 const SHA = "a".repeat(40);
 const BASE = "b".repeat(40);
@@ -118,7 +120,8 @@ test("an issue author may write as a Developer or above; no member is no write; 
 });
 
 test("readiness: protected so the jobs' account can neither merge nor push, and pipelines must succeed", async () => {
-	const at = (rules, project = { only_allow_merge_if_pipeline_succeeds: true }, botLevel = { access_level: 30 }) => fakeRequest({
+	const at = (rules, project = { only_allow_merge_if_pipeline_succeeds: true }, botLevel = { access_level: 30 }, now = { protected: true }) => fakeRequest({
+		[`GET ${P}/repository/branches/main`]: now,
 		[page("/protected_branches", "", 1)]: rules, [page("/protected_branches", "", 2)]: [],
 		[`GET ${P}`]: project, [`GET ${P}/members/all/2`]: botLevel,
 	});
@@ -139,6 +142,21 @@ test("readiness: protected so the jobs' account can neither merge nor push, and 
 	assert.equal(await word([rule([{ user_id: 77 }], [{ access_level: 0 }])], undefined, { access_level: 40 }), "jobs-can-merge", "a Maintainer can change the rules themselves");
 	assert.equal(await branchRequirementsOf({ request: fakeRequest({}), repo: REPO, branch: "main", selfId: 2 }), null);
 	assert.equal(gitlabBranchWord(null), "unknown");
+	// Measured (issue #1250): a rule removed and made again within a second is listed while GitLab goes by the branch having none.
+	const stale = answered("the branch under a stale rule, by the jobs' account").answer;
+	const listed = answered("the rules at the same moment").answer;
+	assert.deepEqual([stale.protected, listed.some((r) => r.name === "main")], [false, true]);
+	assert.equal(answered("merge by the jobs' account under a stale rule").answer.state, "merged", "a Developer, into a branch its rule keeps for Maintainers");
+	assert.equal(await word(listed, undefined, undefined, stale), "jobs-can-merge", "the branch's own word, not the rules'");
+	assert.equal(await word(listed, undefined, undefined, answered("the branch under its rule, by the jobs' account").answer), "ready");
+	assert.equal(await word(listed, undefined, undefined, {}), "unknown", "a branch that says neither");
+	// Doctor's question: may the merge identity merge there.
+	const may = async (rules, level) => (await branchRequirementsOf({ request: async (method, path, body) => (path === `${P}/members/all/3` ? level : at(rules)(method, path, body)), repo: REPO, branch: "main", selfId: 2, mergerId: 3 })).mergerCanMerge;
+	assert.equal(await may([rule([{ access_level: 40 }])], { access_level: 40 }), true);
+	assert.equal(await may([rule([{ access_level: 40 }])], { access_level: 30 }), false);
+	assert.equal(await may([rule([{ access_level: 0 }], [{ access_level: 40 }])], { access_level: 40 }), false, "who may push is not who may merge");
+	assert.equal(await may([rule([{ access_level: 40 }])], {}), null, "a level unread");
+	assert.equal((await branchRequirementsOf({ request: at([rule([{ access_level: 40 }])]), repo: REPO, branch: "main", selfId: 2 })).mergerCanMerge, undefined);
 });
 
 test("GitLab's request: its token in PRIVATE-TOKEN, no redirects, and a refusal carrying its status and nothing of its body", async () => {
@@ -151,14 +169,14 @@ test("GitLab's request: its token in PRIVATE-TOKEN, no redirects, and a refusal 
 	await assert.rejects(request("PUT", "/x", {}), (e) => e.status === 405 && !e.message.includes("secret"));
 });
 
-// -- the merging file (built; refused by the loader until #1250) ------------------------------------------------------
+// -- the merging file ---------------------------------------------------------------------------------------------------
 
 function merging({ now = mr(), approve = null, merges = { state: "merged", merge_commit_sha: MERGED }, unapprove = null } = {}) {
 	const calls = [];
 	const request = fakeRequest({ [`GET ${P}/merge_requests/7`]: now, [`POST ${P}/merge_requests/7/approve`]: approve, [`PUT ${P}/merge_requests/7/merge`]: merges, [`POST ${P}/merge_requests/7/unapprove`]: unapprove }, calls);
 	return { calls, request };
 }
-const ask = (m, over = {}) => mergeGrantedGitLabMergeRequest({ request: m.request, repo: REPO, number: 7, head: SHA, method: null, stopped: () => false, ...over });
+const ask = (m, over = {}) => mergeGrantedGitLabMergeRequest({ request: m.request, repo: REPO, number: 7, head: SHA, method: null, stopped: () => false, wait: async () => {}, ...over });
 
 test("GitLab's merging file approves the head and merges it at that head, squashing only when asked", async () => {
 	const m = merging();
@@ -195,6 +213,64 @@ test("a refused approval writes nothing more; a refused merge takes the approval
 	assert.deepEqual(await ask(merging({ merges: refused(405), unapprove: refused(403) })), { merged: false, reason: "merge-refused", approval: "standing" });
 });
 
+test("an approval it gave an earlier head is taken back and the head approved anew: GitLab keeps one over a push and refuses a second (issue #1250)", async () => {
+	assert.equal(answered("approve the new head, an older approval standing").status, 401);
+	const answers = [refused(401), null];
+	const m = merging({ approve: () => { const a = answers.shift(); if (a instanceof Error) throw a; return a; } });
+	assert.deepEqual(await ask(m), { merged: true, mergeCommit: MERGED });
+	assert.deepEqual(m.calls.filter((c) => c.method !== "GET").map((c) => [c.path.split("/").at(-1), c.body?.sha]), [["approve", SHA], ["unapprove", undefined], ["approve", SHA], ["merge", SHA]]);
+	const may = merging({ approve: refused(401), unapprove: refused(404) });
+	assert.deepEqual(await ask(may), { merged: false, reason: "merge-refused", approval: "none" }, "an account that may not approve");
+	assert.ok(!may.calls.some((c) => c.path.endsWith("/merge")), "nothing is merged unapproved");
+	const moved = [refused(401), refused(409)];
+	assert.deepEqual(await ask(merging({ approve: () => { throw moved.shift(); } })), { merged: false, reason: "head-moved", approval: "none" });
+});
+
+test("a 405 is asked again only while GitLab says it is still checking, at the same head, and a few times (issue #1250)", async () => {
+	assert.equal(answered("merge right after main moved").status, 405);
+	assert.equal(answered("a merge request right after main moved").answer.detailed_merge_status, "unchecked");
+	const tries = async (words, refusals, over = {}) => {
+		const waits = [];
+		const left = [...refusals];
+		let reads = 0;
+		const m = merging({ now: () => { reads += 1; return mr(reads === 1 ? {} : { detailed_merge_status: words[Math.min(reads - 2, words.length - 1)], ...over }); }, merges: () => { const e = left.shift(); if (e) throw e; return { state: "merged", merge_commit_sha: MERGED }; } });
+		const got = await ask(m, { wait: async (ms) => void waits.push(ms) });
+		return [got.merged || got.reason, m.calls.filter((c) => c.path.endsWith("/merge")).length, waits];
+	};
+	assert.deepEqual(await tries(["unchecked", "checking"], [refused(405), refused(405)]), [true, 3, [GITLAB_MERGE_WAIT_MS, GITLAB_MERGE_WAIT_MS]]);
+	for (const word of ["ci_must_pass", "ci_still_running", "conflict", "draft_status", "discussions_not_resolved", "need_rebase", "not_open", undefined]) assert.deepEqual(await tries([word], [refused(405)]), ["merge-refused", 1, []], String(word));
+	assert.deepEqual(await tries(["checking"], Array(9).fill(refused(405))), ["merge-refused", GITLAB_MERGE_TRIES, Array(GITLAB_MERGE_TRIES - 1).fill(GITLAB_MERGE_WAIT_MS)]);
+	assert.deepEqual(await tries(["checking"], [refused(405)], { sha: "e".repeat(40) }), ["merge-refused", 1, []], "never at another head");
+	assert.deepEqual(await tries(["checking"], [refused(422)]), ["merge-refused", 1, []], "only a 405");
+});
+
+test("a grant that names no method follows the project's own squash setting, and a fast-forward's merge commit is the head (issue #1250)", async () => {
+	const always = answered("merge naming no squash, the project always squashes");
+	assert.deepEqual([always.status, "squash" in always.body], [422, false], "why the setting is read");
+	const body = async (over, method) => { const m = merging({ now: mr(over) }); await ask(m, { method }); return m.calls.at(-1).body.squash; };
+	assert.equal(await body({ squash_on_merge: true }, null), true);
+	assert.equal(await body({ squash_on_merge: false }, null), false);
+	assert.equal(await body({}, null), false);
+	assert.equal(await body({ squash_on_merge: true }, "merge"), false, "a method the grant names is asked as it stands");
+	assert.deepEqual(await ask(merging({ merges: { state: "merged", sha: SHA, merge_commit_sha: null, squash_commit_sha: null } })), { merged: true, mergeCommit: SHA });
+	assert.equal(await gitlabReads.pullRequestStateOf({ request: fakeRequest({ [`GET ${P}/merge_requests/7`]: mr({ state: "merged", merge_commit_sha: null, squash_commit_sha: null }) }), repo: REPO, number: 7 }).then((s) => s.mergeCommit), SHA);
+});
+
+test("the merge identity is a second account: none while its account is unread, the jobs' own, or not to be told from it (issue #1250)", async () => {
+	const answers = [refused(502), { id: 3 }];
+	const logged = [];
+	let jobs = 2;
+	const request = async (method, path) => { assert.deepEqual([method, path], ["GET", "/user"]); const a = answers.shift(); if (a === undefined) throw new Error("read more than once it answered"); if (a instanceof Error) throw a; return a; };
+	const access = secondAccount({ forge: "gitlab", request, jobsId: () => jobs, log: (event, fields) => logged.push([event, fields]) });
+	assert.equal(await access(), null);
+	assert.deepEqual(logged, [["merge_identity_unread", { forge: "gitlab", status: 502 }]]);
+	assert.deepEqual(await access(), { request });
+	jobs = 3;
+	assert.equal(await access(), null, "the jobs' own account");
+	for (const none of [null, undefined]) { jobs = none; assert.equal(await access(), null, "the jobs' account not known"); }
+	assert.equal(await secondAccount({ forge: "gitlab", request: async () => ({}), jobsId: () => 2 })(), null, "an answer with no id");
+});
+
 // -- the gate on GitLab, end to end -----------------------------------------------------------------------------------
 
 const GRANT = { paths: ["docs/**"], maxFiles: 10, maxLines: 300 };
@@ -216,6 +292,7 @@ test("a GitLab cron run in shadow mode would merge, read with the jobs' token al
 		[page("/pipelines", `sha=${SHA}`, 1)]: [{ id: 1, status: "success" }], [page("/pipelines", `sha=${SHA}`, 2)]: [],
 		[page("/protected_branches", "", 1)]: [{ name: "main", merge_access_levels: [{ access_level: 40 }], push_access_levels: [{ access_level: 40 }] }], [page("/protected_branches", "", 2)]: [],
 		[`GET ${P}/members/all/2`]: { access_level: 30 },
+		[`GET ${P}/repository/branches/main`]: { protected: true },
 		[`GET ${P}/merge_requests/7`]: () => mr({ head_pipeline: headPipeline }),
 	}, calls);
 	const recorded = [];

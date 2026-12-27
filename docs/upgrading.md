@@ -998,6 +998,17 @@ package of the same release in the deployment's folder, as every setup action do
   Only the console is needed.
 - **A run no automation started**, such as a task on a folder, no longer says that its trigger keeps no session. Only the console is needed.
 
+### Merging on GitLab (#1250)
+
+A [merge grant](merge-grant.md#on-gitlab) may now be in merge mode on a GitLab trigger. **Nothing merges there until you set it up**: a second GitLab
+account in `GITLAB_MERGE_TOKEN`, and the grant put in merge mode by a person, class by class once [its record allows it](merge-grant.md#merging-for-real).
+Grants in shadow mode need nothing.
+
+- **Upgrade every worker, receiver and poller before a GitLab grant says `"mode": "merge"`.** An earlier release refuses such a file: its worker does
+  not start on it.
+- **A secret, a bundle or a resident's variable called `GITLAB_MERGE_TOKEN`** is refused from now on, since the name is the worker's own. Rename yours.
+- **Shadow records can change once**: a branch whose protection GitLab itself does not confirm no longer reads as ready.
+
 ### Home says what your always-on automations did, and which pins are gone
 
 **What pi did** also lists each start, stop and open question of your [always-on automations](residents.md), and a pin whose machine no longer

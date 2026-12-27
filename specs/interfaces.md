@@ -6903,8 +6903,8 @@ exceptions' alone, each with its own conditions (`CONST-MERGE-NEVER-AUTOMATIC`, 
 whose job drive starts for an issue in that project's Now, as the label would; in drive's shadow it is only how a
 person's start is recognised and compared. A reviewed-file field: no tool and no panel key writes it.
 
-**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub or Forgejo (#1231) cron run on a
-repository, label or issue entry may hold `run.mergeGrant`, a GitLab one in `shadow` mode only (#1250), and an Azure
+**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub, Forgejo (#1231) or GitLab (#1250) cron run on a
+repository, label or issue entry may hold `run.mergeGrant` (GitLab's never with `method: "rebase"`), and an Azure
 DevOps cron entry in `shadow` mode only (#1253) (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
 `merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
@@ -6936,7 +6936,7 @@ session each follow-up is a new run, and the field without its mode is refused. 
 `run.replicas`, and on every other entry type by name: issue (which fires on a close, after which no follow-up can go),
 comment, pull_request, cron, watch and a local command. ABSENT MEANS
 ON for an entry that resumes (and off for one that does not), so a near miss of the key (`followup`, `follow_ups`, any case and separators) refuses
-the file on every entry, as `run.waitFor`'s does. GitHub and Forgejo act, whose labs measured every field a start
+the file on every entry, as `run.waitFor`'s does. GitHub, Forgejo and (2026-12-27, #1443) GitLab act, whose labs measured every field a start
 stands on (`FOLLOW_UP_ACTS`); on another forge `on` is accepted and only recorded, with `forge-not-measured` as its why. No
 version row: an older loader drops the key and has no follow-ups to send, every writer carries an entry's raw `run` keys
 whole, and what an older worker must not touch is the job a follow-up queues, which is stamped (`followUp`, job data
@@ -9333,7 +9333,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `context.isExpired`); `GET {project}/_apis/policy/configurations` (`settings.minimumApproverCount`, `creatorVoteCounts`,
   `resetOnSourcePush`, `scope`). An answer with `x-ms-continuationtoken` holds more pages: not known. A new branch word,
   `creator-votes`.
-- **GitLab's reads** (issue #1231, API v4, not yet measured: #1250): the project as its URL-encoded path; open merge
+- **GitLab's reads** (issue #1231, API v4, measured on GitLab CE 19.6.2 on 2026-12-27, #1250): the project as its URL-encoded path; open merge
   requests `GET /projects/:id/merge_requests?state=opened&source_branch=<b>` with `source_project_id` equal to
   `target_project_id`, `iid`, `sha`, `target_branch`, `author.id`, `draft` or `work_in_progress`; the tip `commit.id` of
   `GET /repository/branches/:b`; the merge base `id` of `GET /repository/merge_base?refs[]=<base>&refs[]=<head>`; the
@@ -9342,7 +9342,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   member); `GET /protected_branches` (`name`, `merge_access_levels` and `push_access_levels` with `access_level`,
   `user_id` or `group_id`) and the project's `only_allow_merge_if_pipeline_succeeds`; a merge request's `state`, `sha`,
   `merge_commit_sha` or `squash_commit_sha`, and `draft` or `work_in_progress` (AMENDED 2026-12-18, #1520). Lists are read 100 a page to an empty page, at most 10. A new branch word,
-  `jobs-can-merge`.
+  `jobs-can-merge`. AMENDED 2026-12-27 (#1250): the branch's own `protected` beside the rules, and for doctor the merge identity's
+  `access_level` against the rules' merge entries. The merging file reads `detailed_merge_status` and `squash_on_merge` and writes `POST
+  .../approve` and `PUT .../merge`, each with `sha`, and `POST .../unapprove`.
 - **Forgejo's fields** (issue #1231, measured on Forgejo 14.0.5): the run's pull request from `GET
   /repos/{o}/{r}/pulls?state=open&limit=50&page=<n>` (read to an empty page, at most 10; more with none found is not
   known), filtered on
@@ -9560,7 +9562,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `spentMicros`, which are 0 for such a run; on the record it is of every run it had. Absent where no credit paid. `dispatch_work` says both.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
-- **The labels beside it (NEW 2026-12-26, #1572)**: `work:lb:<item>` (`workLabelsKey`), the labels a look read on the item and on its pull request on GitHub and Forgejo, a JSON list in
+- **The labels beside it (NEW 2026-12-26, #1572)**: `work:lb:<item>` (`workLabelsKey`), the labels a look read on the item and on its pull request on GitHub, Forgejo and GitLab, a JSON list in
   lower case, `WORK_KEPT_MS` after its last write. Read by the week's rules alone (`REQ-WEEK-RESULT`). The lane facts have `closedAs`, how the forge says an issue closed (`completed`, `closed`, `not-planned`).
 - **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
   pull request as its forge last gave it, `WORK_KEPT_MS` after its last write. It is a key of its own, never a field of
@@ -9580,7 +9582,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     look that read the item in full (`lookPullRequestOf`, `itemStateOf`). A look answered 304 has no title to write: it
     renews the key's time, and where there is none it drops the item's ETag, so the next look reads it whole. A pull
     request folded into its issue's record loses its own title. A write that did not land logs `work_title_skipped` with a
-    code, never the title. GitLab and Azure DevOps titles come from runs alone until their looks read the item.
+    code, never the title. Azure DevOps titles come from runs alone until its looks read the item.
   - **Readers** (`REQ-CONSOLE-SECURITY`): the console's `workTitles(items)`, at most `WORK_TITLES_READ` (800), for an
     operator's Tasks page and a task's own page, and New task over it (#1358). `work-view.mjs`, which every role, `/api/state` and `dispatch_work` read, never names the key.
 - **Who it was opened for (NEW 2026-12-13, #1358)**: `openedFor` `{ by, at, actor, labels?, jobId?, options?, begun?, again? }` on an issue the console opened for
@@ -9650,9 +9652,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   ownership is not yet judged the pull request is read without one, since a 304 carries no author. Measured too: the
   owner in `head=` and in the path is read without case. Neither a status nor a review moves
   `updated_at` at once, so nothing is skipped by it. A 403 or 404 is null, never passed; a 403 whose
-  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab
-  and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state (a draft too, since #1520) and checks,
-  with `review` and `mergeable` `unknown` and no counts, until each forge's lab (Forgejo's reads are the next bullet's).
+  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. Azure
+  DevOps reads through the gate's own reads (`limitedWorkReads`): the open pull request, its state (a draft too, since #1520) and checks,
+  with `review` and `mergeable` `unknown` and no counts, until its lab (Forgejo's and GitLab's reads are the next bullets').
 - **Forgejo's reads (NEW 2026-12-13, #1309 part 3)**, in `worker/src/merge-gate-forgejo-reads.mjs`, **MEASURED** on Forgejo
   14.0.5 (`worker/test/fixtures/work-lab/forgejo.json`). No route sent an ETag or a rate header, so every read is whole.
   - `findWorkPullRequest`: the open list first, then `GET .../pulls/{base}/{head}`, which answers a merged or closed pull
@@ -9676,6 +9678,24 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     opened it.
   - The permission of an issue's author answers 403 to an account that is no admin of the repository. REJECTED, measured:
     `GET .../assignees` in its place, which any reader reads and which holds an organisation's readers beside its writers.
+- **GitLab's reads (NEW 2026-12-27, #1443)**, in `worker/src/merge-gate-gitlab-reads.mjs`, **MEASURED** on GitLab CE 19.6.2 with a
+  Developer's token (`worker/test/fixtures/work-lab/gitlab.json`). Every read is whole.
+  - `findWorkPullRequest`: `GET .../merge_requests?state=all&source_branch=<b>`. A fork's stands in the same list under the same branch
+    name and is told by `source_project_id`. Two open ones of the project are `ambiguous`.
+  - `lookPullRequestOf`: `merge_status` `can_be_merged` is `clean`; `cannot_be_merged` with `has_conflicts: true` is `conflict`; `unchecked`,
+    `checking` and `cannot_be_merged_recheck`, which stand for up to a second after the target moved, are `unknown`. Failing pipelines and
+    open threads leave it `can_be_merged`. A fast-forward merge names no merge commit: the head is it.
+  - `reviewStateOf`: `approved_by` of `GET .../approvals`, kept over a push on the free edition, and `GET .../reviewers`, whose `state` is
+    `requested_changes`.
+  - `checkCountsOf`: the newest pipeline of each `ref` and `source` at the head, `GET .../pipelines/:id/jobs` (retried jobs left out),
+    each job by `<stage> / <name>`, and the commit's statuses that are none of them, by `name`. `failure_reason` `script_failure` is
+    `failure` and `job_execution_timeout` `timed_out`; any other stays its own word, which no follow-up goes for. `allow_failure` passes; a
+    blocking `manual` job is pending. A failed pipeline with no job at all: `GET .../ci/lint?content_ref=<head>` gives `errors` where the
+    file is not valid, `startup_failure`. A pipeline nothing explains is one check, `pipeline`.
+  - `pushedByOf`: `GET .../events?action=pushed`, newest first, at most 4 pages: the newest entry of the branch (`push_data.ref`) names the
+    pusher (`author_id`) and the commit it left (`commit_to`), forced pushes included, within half a second. One push that moves more
+    than a few branches names none of them: not known.
+  - `itemStateOf`: `state`, `closed_at`; GitLab keeps no reason for a close, so `closedAs` is `closed`.
 - **Each failed check, and the base commit (NEW 2026-12-13, #1309 part 3)**: `tallyChecks` answers `tooMany: true` beside
   `unreadable` where there are more checks than it was given, which the record's `checks` keeps, and `failing`, one entry per run
   or status that failed, `{ name, conclusion, url, summary }`: a check run's `conclusion`, `details_url` (else
@@ -20342,7 +20362,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   `PI_MONTHLY_CAP`, `PI_MAX_TOKENS`, `PI_DAILY_TOKEN_CAP`, the four dollar keys, `PI_CONCURRENCY`, `PI_JOB_MAX_MINUTES`,
   `PI_DISPATCH_RUN_PER_HOUR`, `PI_CHAIN_DEPTH_MAX`, `PI_CHAIN_MAX_PER_JOB`), a list that grows (`PI_ALLOWED_MODELS`,
   `PI_FORWARD_ENV`), a lower floor (`PI_BACKEND_FLOOR`), and the merge identity set (`MERGE_APP_ID`,
-  `MERGE_APP_INSTALLATION_ID`, `MERGE_APP_PRIVATE_KEY`, `FORGEJO_MERGE_TOKEN`) or `GITHUB_PAT_VAR` set.
+  `MERGE_APP_INSTALLATION_ID`, `MERGE_APP_PRIVATE_KEY`, `FORGEJO_MERGE_TOKEN`, `GITLAB_MERGE_TOKEN`) or `GITHUB_PAT_VAR` set.
 - **AMENDED 2026-12-10 (#1293, PR 5), secrets**: a `secret` key is written only sealed (`INT-HOST-SEAL-KEY`), as Add or
   Replace, its value up to 4,096 UTF-8 bytes (`envValueProblem(name, value, { secret: true })`); its `input` stays null,
   and the console draws a write-only form for it. `providerSlotOf` adds each provider's API key slot pi reads (its
@@ -26061,3 +26081,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |
 | 2026-12-27 (#1654, a review paid again on an older git) | **`INT-MERGE-GATE-STATE` AMENDED**: how `sameChange` asks git, from 2.38 on, and the log lines `merge_review_git_old` and `merge_review_same_change_unread`. Nothing stored changes. |
 | 2026-12-27 (#1634, a frozen job and what it left running) | **NEW `INT-RUN-NO-STEP-KEY`**. **`INT-JOB-ACTIVITY-FILE` AMENDED**: `by`, additive. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: when CPU and network traffic restart the idle limit, and `sinceRestartS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.keptAliveBy`, additive. |
+| 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a GitLab grant may be in `merge` mode, no GitLab grant takes `method: "rebase"`, and `run.followUp` acts on GitLab. No version moves: an earlier loader refuses the mode by name. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's reads as measured, the branch's own `protected`, and what its merging file calls. **`INT-WORK-RECORD` AMENDED**, NEW bullet "GitLab's reads", measured. **`INT-ENV-REGISTRY` AMENDED**: `GITLAB_MERGE_TOKEN` is a widening key. |

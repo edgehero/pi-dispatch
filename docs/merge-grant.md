@@ -24,14 +24,14 @@ the worker's own code at the pull request's exact head commit. No model decides 
 | `paths` | Required. 1 to 32 paths relative to the repository root. `*` stays inside one folder, `**` crosses folders and stands alone, and `?` is one character. |
 | `maxFiles`, `maxLines` | Required. At most this many changed files (1 to 200) and changed lines (1 to 5,000). |
 | `allowManifests` | `true` takes manifests and lockfiles off the floor (below). False when absent. |
-| `method` | `merge`, `squash` or `rebase`, in merge mode. The repository's default when absent. |
+| `method` | `merge`, `squash` or `rebase`, in merge mode. The repository's default when absent. `rebase` is refused on GitLab. |
 | `checksWaitMinutes` | How long the gate waits for the head commit's checks, 5 to 720. 120 when absent. |
 | `classes` | Optional: `{ "low": [...], "person": [...] }`, 1 to 32 paths each, sorts a change by how risky it is ([below](#low-normal-and-person)). None when absent. |
 | `together` | Optional, for a label or issue trigger: `true` merges a change that spans repositories as one ([below](#merging-a-change-in-several-repositories-together)). `false` when absent. |
 | `review` | Optional: `{ "flow": "review", "maxCostUsd": "0.30" }` has a second agent review the change ([below](#a-second-agents-review)). None when absent. |
 
-- **Where it is allowed.** GitHub and Forgejo ([below](#on-forgejo)), GitLab in shadow mode only
-  ([below](#on-gitlab)), and Azure DevOps in shadow mode on cron runs only ([below](#on-azure-devops)). A grant works on
+- **Where it is allowed.** GitHub, Forgejo ([below](#on-forgejo)) and GitLab ([below](#on-gitlab)), and Azure DevOps in
+  shadow mode on cron runs only ([below](#on-azure-devops)). A grant works on
   a [cron trigger on a repository](triggers.md#a-cron-trigger-on-a-repository), a label trigger or an issue trigger. It
   is refused on a comment or pull request trigger, beside `mayMerge`, and beside `command` or `replicas`.
 - **Who can write it.** Only a person, in the reviewed file. No `dispatch_*` tool and nothing in a repository can set
@@ -437,26 +437,49 @@ What differs is who reads what, measured on Forgejo 14.0.5:
 
 ## On GitLab
 
-A grant on a GitLab trigger (`"kind": "gitlab"`, issue #1231) runs in **shadow mode only**: the gate checks every
-condition and records whether it would merge. `"mode": "merge"` is refused when the file loads, until GitLab's merging
-has been checked against a live GitLab (#1250); its merging file is built, and nothing reaches it.
+A grant on a GitLab trigger (`"kind": "gitlab"`, issue #1231) is checked by the same gate, condition for condition. What
+differs was measured on GitLab CE 19.6.2, the free edition (issue #1250). The paid editions' own rules (required approvals,
+merged-results pipelines) were not.
 
-- **Every read is the jobs' token's,** following GitLab's API v4. The project is named by its whole path. The run's merge
-  request is the project's own open one from the run's branch (a fork's never counts). The merge base is GitLab's own
-  `repository/merge_base`, computed when asked.
+- **The merge identity is `GITLAB_MERGE_TOKEN`:** an `api` token of a second GitLab account, never the jobs' own. Make that
+  account a **Maintainer** of each project whose grants merge, and keep the jobs' account at Developer. The worker reads the
+  account (`GET /user`) at first use and refuses it while it cannot, or while it is the jobs' account. The token is the
+  worker's alone: it is refused in `PI_FORWARD_ENV`, a trigger's secrets and a resident's environment.
+- **Every read of the gate is the jobs' token's,** in shadow mode and in merge mode, so a grant in shadow mode needs no
+  identity. The project is named by its whole path. The run's merge request is the project's own open one from the run's
+  branch (a fork's never counts). The merge base is GitLab's own `repository/merge_base`, computed when asked.
 - **The checks are the head commit's pipelines and the merge request's own head pipeline** (a merged-results pipeline
   runs on the merge ref, so only the merge request names it), the worst counting: a failed, canceled or skipped
   pipeline fails, and one still to run (or blocked on a manual job) waits. GitLab names no required checks, so a pass counts only when two
   looks, 5 minutes apart, see the same pipelines passed.
 - **An issue's author may write** at Developer level or above, inherited membership included.
-- **What the default branch must hold,** recorded in shadow mode: GitLab Free has no required approvals, so a branch is
-  ready when only a merge identity could land a change there. It must be protected, with no merge or push entry the
-  jobs' account meets (by its level or by name; an entry naming a group reads as not known), the jobs' account must be
-  below Maintainer (a Maintainer can change the rules themselves), and the project must
-  require pipelines to succeed (`only_allow_merge_if_pipeline_succeeds`). The run page says `The jobs' account may merge
-  or push there` otherwise: a job's token can land its own change on that branch today, grant or not.
+- **What the default branch must hold.** GitLab Free has no required approvals, so a branch is ready when only the merge
+  identity could land a change there:
+  - it is protected, and GitLab says so of the branch itself. A rule removed and made again in the same moment can stand in
+    GitLab's list while the branch is open, so the list alone is not believed;
+  - no merge or push entry lets the jobs' account in, by its level or by name (an entry naming a group reads as not known);
+  - the jobs' account is below Maintainer, since a Maintainer can change the rules themselves;
+  - the project requires pipelines to succeed (`only_allow_merge_if_pipeline_succeeds`).
+
+  The run page says `The jobs' account may merge or push there` where it does: a job's token can land its own change on that
+  branch today, grant or not.
+- **Merging,** in `worker/src/merge-gate-gitlab.mjs` and nothing else: it reads the merge request again (open, not a draft, at
+  the judged head) and the stop, approves that commit (`sha`), and merges with `sha` set to it and the grant's `method`, or
+  the way the project is set to merge. GitLab gives one answer, 405, for every refusal, and gives it too while it is still
+  working out whether the merge request can merge: only then is it asked again, up to 4 times, 3 seconds apart. Any other
+  refusal is `merge-refused` (an open thread the project wants resolved, a conflict, a rule), a moved head is `head-moved`,
+  and the approval is taken back at once.
+- **No `"method": "rebase"`.** GitLab rebases in a call of its own, which makes commits nobody judged. The file is refused when it
+  loads. A project set to fast-forward merges works, and leaves a merge request that is behind to a person.
 - **A second agent's review** fetches the head on the host with the jobs' `GITLAB_TOKEN`; it never enters the review's
   container.
+- **Doctor** fails a GitLab grant in merge mode with no `GITLAB_MERGE_TOKEN`, and reads GitLab with it: the account (never the
+  jobs'), whether the rule lets it merge, and whether that default branch is ready, for each repository a merge-mode grant
+  names. It reads at most 5 repositories, 10 seconds each.
+
+To set it up: make the second account, add it to the project as Maintainer, protect the default branch with **Allowed to
+merge** at Maintainers and **Allowed to push** at No one or Maintainers, tick **Pipelines must succeed**, and put the
+account's token in the worker's `.env`. Then run `pi-dispatch doctor`.
 
 ## On Azure DevOps
 

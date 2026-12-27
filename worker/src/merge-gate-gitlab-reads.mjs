@@ -3,8 +3,8 @@
  * for GitHub, so the gate's rules stay written once. Reads only: no call here writes, approves or merges anything, and
  * the `no automatic merge` scan holds this file to that.
  *
- * GitLab grants run in shadow mode until a live lab (#1250): these reads follow GitLab's documented API v4, and the
- * loader refuses merge mode on a GitLab trigger until each answer has been measured, as Forgejo's were.
+ * Measured on GitLab CE 19.6.2 (the Free tier) on 2026-12-27 (issue #1250), as Forgejo's were; a Developer's token reads
+ * everything here, the protection rules among them.
  *   - A project is named by its whole path, URL-encoded once, which GitLab takes wherever it takes an id. It is never
  *     split: `group/sub/project` has no fixed segment count.
  *   - The run's merge request is found among the project's open ones by source branch, from the project itself (a
@@ -23,7 +23,8 @@
  * itself the answer, as for a user who is no member): anything else throws, and the gate's job retries.
  */
 import { matchesBranch } from "./gitlab-host.mjs";
-import { MERGE_GATE_READ_MS, readChangeSet as readGitChangeSet } from "./merge-gate-reads.mjs";
+import { MERGE_GATE_READ_MS, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks } from "./merge-gate-reads.mjs";
+import { workLabelsOf, workLoginOf } from "./work-record.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const unreadable = (error) => error?.status === 403 || error?.status === 404;
@@ -214,10 +215,9 @@ export async function pullRequestStateOf({ request, repo, number }) {
 		throw error;
 	}
 	const merged = data?.state === "merged";
-	const commit = [data?.merge_commit_sha, data?.squash_commit_sha].find((sha) => SHA.test(sha ?? "")) ?? null;
 	const draft = data?.draft === true || data?.work_in_progress === true ? true : typeof data?.draft === "boolean" || typeof data?.work_in_progress === "boolean" ? false : null;
 	// GitHub's merged pull request is also closed; a merged merge request reads the same here.
-	return { merged, closed: merged || data?.state === "closed", head: SHA.test(data?.sha ?? "") ? data.sha : null, mergeCommit: merged ? commit : null, draft };
+	return { merged, closed: merged || data?.state === "closed", head: SHA.test(data?.sha ?? "") ? data.sha : null, mergeCommit: mergeCommitOf(data), draft };
 }
 
 /**
@@ -225,13 +225,21 @@ export async function pullRequestStateOf({ request, repo, number }) {
  * unread. `jobsCanLand` says whether the jobs' account (`selfId`) may merge or push to the branch under the rules that
  * match it (GitLab applies the most permissive): true where any merge or push entry admits its access level or names
  * it, null where an entry names a group (whose members are not read here) or its level is unread.
+ *
+ * THE RULES ARE NOT TAKEN AT THEIR WORD. Measured (GitLab CE 19.6.2): after a rule was removed and made again within a second,
+ * `protected_branches` listed it while GitLab still went by the branch having none, and a Developer's merge into a branch for
+ * Maintainers went through. The branch's own `protected` says what GitLab goes by, so it is read last and must agree.
+ *
+ * With `mergerId`, `mergerCanMerge` says whether that account may merge under the same rules (doctor's question).
  */
-export async function branchRequirementsOf({ request, repo, branch, selfId }) {
+export async function branchRequirementsOf({ request, repo, branch, selfId, mergerId = null }) {
 	let rules;
 	let project;
+	let now;
 	try {
 		rules = await allPages(request, `${projectPath(repo)}/protected_branches`);
 		project = await request("GET", projectPath(repo));
+		now = await request("GET", `${projectPath(repo)}/repository/branches/${encodeURIComponent(branch)}`);
 	} catch (error) {
 		if (unreadable(error)) return null;
 		throw error;
@@ -239,20 +247,29 @@ export async function branchRequirementsOf({ request, repo, branch, selfId }) {
 	if (!Array.isArray(rules)) return null;
 	const pipelines = typeof project?.only_allow_merge_if_pipeline_succeeds === "boolean" ? project.only_allow_merge_if_pipeline_succeeds : null;
 	const matching = rules.filter((rule) => matchesBranch(rule?.name, branch));
-	if (matching.length === 0) return { protected: false, jobsCanLand: true, pipelines };
+	const entriesOf = (field) => matching.flatMap((rule) => (Array.isArray(rule[field]) ? rule[field] : []));
+	const [merges, pushes] = [entriesOf("merge_access_levels"), entriesOf("push_access_levels")];
+	const merger = mergerId === null ? {} : { mergerCanMerge: matching.length === 0 ? null : admits(merges, await accessLevelOf({ request, repo, userId: mergerId }), mergerId) };
+	if (matching.length === 0 || now?.protected === false) return { protected: false, jobsCanLand: true, pipelines, ...merger };
+	if (now?.protected !== true) return { protected: null, jobsCanLand: null, pipelines, ...merger };
 	const level = await accessLevelOf({ request, repo, userId: selfId });
-	if (level !== null && level >= GITLAB_MAINTAINER) return { protected: true, jobsCanLand: true, pipelines };
-	const entries = matching.flatMap((rule) => [...(Array.isArray(rule.merge_access_levels) ? rule.merge_access_levels : []), ...(Array.isArray(rule.push_access_levels) ? rule.push_access_levels : [])]);
-	let jobsCanLand = false;
+	// A Maintainer can change the rules themselves.
+	if (level !== null && level >= GITLAB_MAINTAINER) return { protected: true, jobsCanLand: true, pipelines, ...merger };
+	return { protected: true, jobsCanLand: admits([...merges, ...pushes], level, selfId), pipelines, ...merger };
+}
+
+/** Whether a rule's entries let an account in, by its level or by name: null where an entry names a group, or the level is unread. */
+function admits(entries, level, userId) {
+	let may = false;
 	for (const entry of entries) {
-		if (Number.isSafeInteger(entry?.user_id)) { if (entry.user_id === selfId) jobsCanLand = true; continue; }
-		if (Number.isSafeInteger(entry?.group_id)) { if (jobsCanLand !== true) jobsCanLand = null; continue; }
+		if (Number.isSafeInteger(entry?.user_id)) { if (entry.user_id === userId) return true; continue; }
+		if (Number.isSafeInteger(entry?.group_id)) { may = null; continue; }
 		const needed = entry?.access_level;
 		if (!Number.isSafeInteger(needed) || needed === 0) continue;
-		if (level === null) { if (jobsCanLand !== true) jobsCanLand = null; continue; }
-		if (level >= needed) jobsCanLand = true;
+		if (level === null) { may = null; continue; }
+		if (level >= needed) return true;
 	}
-	return { protected: true, jobsCanLand, pipelines };
+	return may;
 }
 
 /** The change set, read with the host's own git from the GitLab clone URL (`remoteUrl`), as on GitHub. */

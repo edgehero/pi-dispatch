@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { forwardEnvList, loadForgejoMergeIdentity, loadMergeIdentity, WORKER_ONLY_SECRET_VARS } from "../src/config.mjs";
+import { forwardEnvList, loadForgejoMergeIdentity, loadGitLabMergeIdentity, loadMergeIdentity, WORKER_ONLY_SECRET_VARS } from "../src/config.mjs";
 import { parseTriggers } from "../src/triggers.mjs";
 
 // Issue #834: the merge identity, a second GitHub App only the worker holds.
@@ -196,9 +196,87 @@ test("Forgejo's merge identity: FORGEJO_MERGE_TOKEN, never the jobs' token, neve
 	const { readFileSync } = await import("node:fs");
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.match(start, /\n\t+merge: mergeGrantedForgejoPullRequest,\n/, "Forgejo's adapter carries its one merging file");
-	assert.match(start, /\n\t+merge: mergeGrantedGitLabMergeRequest,\n/, "GitLab's adapter carries its one merging file, unreachable until #1250");
+	assert.match(start, /\n\t+merge: mergeGrantedGitLabMergeRequest,\n/, "GitLab's adapter carries its one merging file");
 	assert.match(start, /\n\t+merge: mergeGrantedAzurePullRequest,\n/, "Azure's adapter carries its one merging file, unreachable until #1253");
-	assert.match(start, /if \(forgejoMergeSelf === null \|\| forgejoMergeSelf === \(forges\.forgejo\?\.auth\?\.selfId \?\? null\)\) return null;/, "an account unread, or the jobs' own, is no identity");
+	// An account unread, or the jobs' own, is no identity: secondAccount's own tests (merge-gate-gitlab.test.mjs), wired on both.
+	assert.match(start, /admin: config\.forgejoMergeIdentity \? secondAccount\(\{ forge: "forgejo", request: forgejoMergeRequest\(\{ apiUrl: config\.forgejo\.apiUrl, token: config\.forgejoMergeIdentity\.token \}\), jobsId: \(\) => forges\.forgejo\?\.auth\?\.selfId, log \}\) : async \(\) => null,/);
+	assert.match(start, /mergeAccess: config\.gitlabMergeIdentity \? secondAccount\(\{ forge: "gitlab", request: gitlabMergeRequest\(\{ apiUrl: config\.gitlab\.apiUrl, token: config\.gitlabMergeIdentity\.token \}\), jobsId: \(\) => forges\.gitlab\?\.auth\?\.selfId, log \}\) : async \(\) => null,/);
+	assert.match(readFileSync(new URL("../src/config.mjs", import.meta.url), "utf8"), /gitlabMergeIdentity: loadGitLabMergeIdentity\(env\),/, "loaded at boot, so a broken identity refuses the worker's start");
+});
+
+// -- GitLab's merge identity (issue #1250) -------------------------------------------------------------------------------
+
+test("GitLab's merge identity: GITLAB_MERGE_TOKEN, never the jobs' token, never a job's", async () => {
+	assert.equal(loadGitLabMergeIdentity({}), null);
+	assert.equal(loadGitLabMergeIdentity({ GITLAB_MERGE_TOKEN: "  " }), null);
+	assert.deepEqual(loadGitLabMergeIdentity({ GITLAB_MERGE_TOKEN: " m3rge ", GITLAB_TOKEN: "j0bs" }), { token: "m3rge" });
+	assert.throws(() => loadGitLabMergeIdentity({ GITLAB_MERGE_TOKEN: "same", GITLAB_TOKEN: " same " }), (e) => e.piDispatchConfig === true && /must be a second GitLab account/.test(e.message) && !e.message.includes("same "));
+	assert.ok(WORKER_ONLY_SECRET_VARS.has("GITLAB_MERGE_TOKEN"));
+	assert.throws(() => forwardEnvList("GITLAB_MERGE_TOKEN"), /approves and merges merge requests/);
+	const file = JSON.stringify({ version: 17, triggers: [{ on: { type: "cron", id: "docs", pattern: "0 3 * * *" }, run: { kind: "gitlab", repository: "acme/sub/web", flow: "fix", task: "x", secrets: { GITLAB_MERGE_TOKEN: "op://v/i/f" } } }] });
+	assert.throws(() => parseTriggers(file, "t"), /GITLAB_MERGE_TOKEN/);
+	const { ownForgeVariables } = await import("../src/resident-credentials.mjs");
+	assert.ok(ownForgeVariables({}).has("GITLAB_MERGE_TOKEN"));
+});
+
+test("doctor: a GitLab merge-mode grant needs GITLAB_MERGE_TOKEN, and a grant in shadow needs none", async () => {
+	const { mergeGrantChecks } = await import("../src/merge-doctor.mjs");
+	const grant = (over) => ({ label: "cron \"docs\"", kind: "gitlab", mode: "merge", from: ["cron"], repo: "acme/sub/web", ...over });
+	const says = (env, grants = [grant()]) => mergeGrantChecks({ env, grants, fileExists: exists });
+	const none = says({ GITHUB_AUTH_SOURCE: "app" });
+	assert.ok(none.some((c) => c.ok === false && !c.warn && c.label.includes("GITLAB_MERGE_TOKEN is unset") && c.label.includes("merge-identity-missing") && c.fix.includes("Maintainer")), JSON.stringify(none));
+	assert.ok(!none.some((c) => c.label.includes("no merge identity is set up")), "GitHub's identity is not GitLab's");
+	assert.ok(says({ GITLAB_MERGE_TOKEN: "m", GITLAB_TOKEN: "j" }).every((c) => c.ok));
+	assert.ok(says({ GITLAB_MERGE_TOKEN: "j", GITLAB_TOKEN: "j" }).some((c) => c.ok === false && c.label.includes("refuses to start")));
+	assert.ok(says({}, [grant({ mode: "shadow", from: ["label"] })]).every((c) => c.ok), "a Developer's token reads an author's access there");
+});
+
+test("doctor reads GitLab with GITLAB_MERGE_TOKEN: its account, whether it may merge, the branch, bounded and never thrown", async () => {
+	const { gitlabMergeNetworkChecks } = await import("../src/merge-doctor.mjs");
+	const env = { GITLAB_URL: "http://gitlab.test", GITLAB_TOKEN: "j", GITLAB_MERGE_TOKEN: "m" };
+	const grant = (repo, mode = "merge") => ({ label: repo, kind: "gitlab", mode, from: ["cron"], repo });
+	const W = "/projects/acme%2Fsub%2Fweb";
+	const rule = (merge = 40, push = 0) => [{ name: "main", merge_access_levels: [{ access_level: merge }], push_access_levels: [{ access_level: push }] }];
+	const at = (over = {}) => {
+		const seen = [];
+		const answers = { "/user": { id: 3, username: "mergebot" }, "/user:jobs": { id: 2, username: "pibot" }, [W]: { default_branch: "main", only_allow_merge_if_pipeline_succeeds: true }, [`${W}/protected_branches?per_page=100&page=1`]: rule(), [`${W}/protected_branches?per_page=100&page=2`]: [], [`${W}/repository/branches/main`]: { protected: true }, [`${W}/members/all/2`]: { access_level: 30 }, [`${W}/members/all/3`]: { access_level: 40 }, ...over };
+		const fetchFn = async (url, init) => {
+			const path = url.replace("http://gitlab.test/api/v4", "");
+			const token = init.headers["PRIVATE-TOKEN"];
+			seen.push({ path, method: init.method, token });
+			const key = path === "/user" && token === "j" ? "/user:jobs" : path;
+			if (!Object.hasOwn(answers, key)) return { ok: false, status: 404, text: async () => "{}" };
+			const a = answers[key];
+			if (a === "hang") return new Promise(() => {});
+			return typeof a === "number" ? { ok: false, status: a, text: async () => "{}" } : { ok: true, status: 200, text: async () => JSON.stringify(a) };
+		};
+		return { fetchFn, seen };
+	};
+	const run = async (grants, over, more = {}) => { const f = at(over); return { lines: await gitlabMergeNetworkChecks({ env, grants, fetchFn: f.fetchFn, deadlineMs: 50, ...more }), seen: f.seen }; };
+	const web = [grant("acme/sub/web")];
+	const fails = async (words, over) => { const { lines } = await run(web, over); assert.ok(lines.some((c) => c.ok === false && !c.warn && c.label.includes(words)), `${words}: ${JSON.stringify(lines)}`); };
+	const good = await run(web);
+	assert.ok(good.lines.every((c) => c.ok), JSON.stringify(good.lines));
+	assert.ok(good.lines.some((c) => c.label.includes("may merge into acme/sub/web's main, which is ready")));
+	assert.ok(good.seen.every((c) => c.method === "GET" && (c.token === "m" || c.path === "/user")), "reads only, with the identity's token");
+	await fails("may not merge into acme/sub/web's main", { [`${W}/members/all/3`]: { access_level: 30 } });
+	await fails("lets the jobs' account merge or push", { [`${W}/protected_branches?per_page=100&page=1`]: rule(30) });
+	await fails("lets the jobs' account merge or push", { [`${W}/repository/branches/main`]: { protected: false } });
+	await fails("Pipelines must succeed is off", { [W]: { default_branch: "main", only_allow_merge_if_pipeline_succeeds: false } });
+	await fails("could not be read (GET /user answered 403)", { "/user": 403 });
+	await fails("the jobs' own account", { "/user": { id: 2, username: "pibot" } });
+	await fails("acme/sub/web could not be read", { [W]: 404 });
+	const unread = await run(web, { "/user:jobs": 403 });
+	assert.ok(unread.lines.some((c) => c.warn === true && c.label.includes("could not be read with GITLAB_TOKEN to tell them apart")), "never said to differ unread");
+	assert.ok(!unread.lines.some((c) => c.ok && c.label.includes("which is ready")), "and no branch is said ready for an account nobody read");
+	assert.ok((await run(web, { [`${W}/protected_branches?per_page=100&page=1`]: "hang" })).lines.some((c) => c.warn === true && c.label.includes("did not answer within")));
+	assert.ok((await run(web, { "/user": "hang" })).lines.some((c) => c.warn === true && c.label.includes("no project was checked")));
+	assert.deepEqual((await run([grant("acme/sub/web", "shadow")])).lines, [], "shadow grants are not read");
+	const many = await run(Array.from({ length: 7 }, (_, i) => grant(`acme/r${i}`)), {}, { limit: 5 });
+	assert.deepEqual([many.lines.length, many.lines.at(-1).label.includes("2 more projects not checked")], [1 + 5 + 1, true]);
+	const never = { fetchFn: async () => assert.fail("no read without an identity"), grants: web };
+	assert.deepEqual(await gitlabMergeNetworkChecks({ ...never, env: { ...env, GITLAB_MERGE_TOKEN: "" } }), []);
+	assert.deepEqual(await gitlabMergeNetworkChecks({ ...never, env: { ...env, GITLAB_MERGE_TOKEN: "j" } }), [], "the local line says it");
 });
 
 test("doctor: a Forgejo merge-mode grant needs FORGEJO_MERGE_TOKEN, and a Forgejo label grant needs it in shadow too", async () => {
