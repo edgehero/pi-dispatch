@@ -13,7 +13,8 @@ const project = { id: PROJECT, members: [`github:${REPO}`], taskKinds: RULES };
 
 async function world(t, week = 2) {
 	const redis = makeRedisClient(url, {});
-	await redis.select(10);
+	// No file starts a console on 11: a console says its own time zone, which is the week's (`week:zone`).
+	await redis.select(11);
 	const clear = await writeWeekWorld(redis, week);
 	t.after(async () => { await clear(); redis.disconnect(); });
 	const w = { redis, clock: NOW, logs: [], reads: 0, records: historyOf(), projects: [project], store: makeWeekStore({ redis }) };

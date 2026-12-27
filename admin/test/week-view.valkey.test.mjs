@@ -10,7 +10,8 @@ import { makeWeekService, sayZoneOnce } from "../src/week-view.mjs";
 import { WEEK_ROWS, weekKept } from "./helpers/outcome-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-const url = process.env.VALKEY_TEST_URL;
+// No file starts a console on database 15: a console says its own time zone, which is the week's (`week:zone`).
+const url = process.env.VALKEY_TEST_URL ? Object.assign(new URL(process.env.VALKEY_TEST_URL), { pathname: "/15" }).toString() : undefined;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the week view's tests REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "VALKEY_TEST_URL not set; the week view reads a real Valkey";
 const NOW = Date.parse("2026-12-08T10:00:00.000Z");
