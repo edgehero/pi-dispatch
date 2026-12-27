@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "96da5910b9fbbdaec6d4c425d474002bd2391e2a20f355739088d55b78ee34af";
+export const PULSE_CSS_SHA256 = "bebb4e0a200aaca6119c0733810955b16034672636f94efce11fab7d18e0728b";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2038,7 +2038,7 @@ input.cst-n { width: 76px; }
 #p-wo-by .wf-card__end { min-width: 0; max-width: 100%; }
 #p-wo-by .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 /* Its list: a long repository breaks in its own cell, and a short run id stands on one line. */
-#p-wo-by th { white-space: normal; }
+#p-wo-by th, #p-wse-notify th { white-space: normal; }
 #p-wo-list td:nth-child(2) { min-width: 160px; overflow-wrap: anywhere; }
 #p-wo-list td:nth-child(3) { min-width: 92px; }
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
