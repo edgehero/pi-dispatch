@@ -91,6 +91,16 @@ test("issue #1309: dispatch_work answers by reference for an agent and the Assis
   assert.match((await tool.read({ item: "nope" }, { fleet })).refusal, /reference/);
 });
 
+test("issue #1606: dispatch_work says what the credit of a plan paid, beside what was billed, on the runs it paid and on the item", async () => {
+  const record = RECORD();
+  const [run, ...rest] = record.runs;
+  const read = async (stored) => (await readWorkTool("github:acme/web#516", { fleet: { work: makeWorkService({ redis: { get: async (key) => (key === "work:i:github:acme/web#516" ? JSON.stringify(stored) : null) } }), dispose: async () => {} } })).work;
+  const paid = await read({ ...record, creditMicros: 650_000, runs: [{ ...run, creditMicros: 650_000 }, ...rest] });
+  assert.deepEqual([paid.creditMicros, paid.runs[0].creditMicros, "creditMicros" in paid.runs[1], paid.spentMicros], [650_000, 650_000, false, record.spentMicros]);
+  for (const odd of [undefined, 0, -1, "650000", HOSTILE]) assert.equal("creditMicros" in await read({ ...record, creditMicros: odd }), false, String(odd));
+  assert.match(CHAT_TOOLS.find((t) => t.name === "dispatch_work").description, /creditMicros where the API credit that comes with a plan paid/);
+});
+
 test("issue #1309 part 3: where an item's follow-ups stand is shown in closed words and numbers alone, to a page, a viewer and an agent alike", async () => {
   const { agentWorkRecord, workFollowUps } = await import("../src/work-view.mjs");
   const followUps = {

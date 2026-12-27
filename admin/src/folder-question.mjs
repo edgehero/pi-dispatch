@@ -35,7 +35,7 @@ export function folderAnswerRefusal(record, task) {
 /**
  * What an answer to the open question `record` starts, planned: `{ plan }` or `{ refusal, unread? }`. `answer` is what the shared planner judged
  * (`{ decision, choice, text }`, or `{ report }` of a To do), `folder` what came with it: the task service, and whether the next run starts from the
- * folder as it is (`fromFolder`), from an earlier change that was left out once (`fromEarlier`) and with its uncommitted work (`uncommitted`). `waits` whether the sandbox that asked still waits, `reserveOf` prices the run.
+ * folder as it is (`fromFolder`), from an earlier change that was left out once (`fromEarlier`) and with its uncommitted work (`uncommitted`). `waits` whether the sandbox that asked still waits, `reserveOf` prices the run, on the login and the payer of the one that asked (issue #1606).
  */
 export async function planFolderAnswer(record, { who, answer, folder, waits, decisionId, reserveOf }) {
   const item = localItemOfRecord(record);
@@ -59,7 +59,7 @@ export async function planFolderAnswer(record, { who, answer, folder, waits, dec
   const base = { on, ...(over && on === "change" ? { of: task.change.n } : {}), uncommitted: look !== null, ...(look === null ? {} : { work: look.work.digest }) };
   return { task, look, seen, plan: {
     folder: true, forge: "local", target: item, n: task.run.n, continuation: folderTaskJobId(item, task.run.n + 1), decisionId, by: who, base, over, lost: folderAskedEnd(task), ...(waits ? { waits: true } : {}), ...answer,
-    reserve: reserveOf({ ...task.options, kind: "local", folder: task.folder, flow: task.flow }),
+    reserve: await reserveOf({ ...task.options, kind: "local", folder: task.folder, flow: task.flow }),
   } };
 }
 

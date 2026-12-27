@@ -2,7 +2,9 @@
 import { readerOf } from "./draw-as.mjs";
 import { renderPage } from "../../src/console/pages.mjs";
 import { compareModels } from "../../src/model-comparison.mjs";
-import { modelsForAgent } from "../../src/models-view.mjs";
+import { modelsForAgent, modelsViewOf } from "../../src/models-view.mjs";
+import { subscriptionAuthView } from "../../src/subscription-auth-view.mjs";
+import { loginsFixture } from "./logins-fixture.mjs";
 import { modelChecksFacts } from "../../src/model-checks-file.mjs";
 import { comparisonWorld, OPUS, POOL_A, POOL_B } from "./comparison-fixture.mjs";
 import { consoleSubscriptionFixture } from "./subscription-auth-fixture.mjs";
@@ -99,7 +101,7 @@ export async function drawModels(name, { change = () => {}, role = "operator", r
   role = readerOf(name, role);
   const m = consoleModelsFixture(NOW); change(m);
   const agent = role === "agent";
-  const all = { now: NOW, models: agent ? modelsForAgent(m) : m, snapshot: agent ? null : modelsSnapshot(), ...(name === "models-edit" ? { modelChecks: checks === null ? null : modelChecksFacts(checks, { fields: role === "operator" }) } : {}), ...data };
+  const all = { now: NOW, models: agent ? modelsForAgent(m) : m, snapshot: agent ? null : modelsSnapshot(), ...(name === "models-edit" ? { modelChecks: checks === null ? null : modelChecksFacts(checks, { fields: role === "operator" }) } : {}), ...data, ...(agent ? { snapshot: null } : {}) };
   return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
 const draw = (over) => drawModels("models", over);
@@ -113,6 +115,19 @@ const LONG = `${"p".repeat(64)}/${"m".repeat(64)}`, LONG_TWO = `${"f".repeat(64)
 const longNames = (m) => { m.roles[0].role = "a".repeat(32); m.roles[0].model = LONG; m.roles[0].fallbackModels[0].ref = LONG_TWO; m.models[0].ref = LONG; m.cooldowns[0].ref = LONG; m.randomPools[0].candidates[0].ref = LONG; m.randomPools[0].candidates[1].ref = LONG_TWO; m.randomPools[0].weights = { [LONG]: 2 }; };
 /** The advice of `kind` as the fixture's comparison gives it, which an edit is opened from. */
 export const adviceOf = (kind) => modelsComparison(NOW).advice.find((a) => a.kind === kind);
+
+const SONNET = "anthropic/claude-sonnet-5-5", OWN_POOL = { strategy: "random", candidates: [SONNET, "openai/gpt-6.2-sol", "google-ai-ultra/gemini-4-neon", QWEN], weights: { [SONNET]: 3, "openai/gpt-6.2-sol": 2 } };
+/** Logins of their own in one pool, as the page's own reading of the triggers judges them (issue #1605): `runs` is what each automation's run says. */
+export function modelsLogins({ runs = [{}, { logins: { anthropic: "claude-own" } }], change, text = true, projects = [] } = {}) {
+  const { status, text: named } = loginsFixture(NOW, change);
+  const names = ["Fix frontend issues", "Nightly tests", "Fix api issues", "Fix billing issues", "Fix docs issues"];
+  const read = modelsViewOf({ now: NOW, deployment: { provider: "anthropic", model: "claude-haiku-4-5", maxCostUsd: "2" }, status: () => ({ known: true, priced: true, reason: null, api: "x" }), projects,
+    snapshot: { waiting: { rows: [] }, doctor: { hosts: [] }, settings: { overlay: {} }, subscriptionAuth: status },
+    entries: runs.map((run) => ({ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: OWN_POOL, ...run } })) });
+  return { change: (m) => { m.randomPools = read.randomPools; m.subscriptionAuth = subscriptionAuthView(status, { now: NOW }); },
+    data: { ...(text ? { loginText: named } : {}), snapshot: { ...modelsSnapshot(), subscriptionAuth: status, triggers: { count: runs.length, triggers: runs.map((run, index) => ({ index, type: "cron", name: names[index] ?? `Automation ${index + 1}`, ...(run.logins ? { logins: run.logins } : {}) })) } } } };
+}
+const CREDIT_RUNS = [{}, { logins: { anthropic: "claude-own" } }, { planCredit: true, maxCostUsd: 5 }, { planCredit: true, maxCostUsd: 5, auxiliaryModels: ["openai/gpt-5"] }];
 
 export const MODELS_DRAW = Object.freeze({
   "models-populated.operator": () => draw(),
@@ -134,6 +149,14 @@ export const MODELS_DRAW = Object.freeze({
   } }),
   "models-pool-cannot-run.operator": () => draw({ change: (m) => { m.banners = [poolCheckPools().banner]; } }),
   "models-pool-states.viewer": () => draw({ role: "viewer", change: (m) => { m.randomPools = poolCheckStates(); } }),
+  // Issues #1605 and #1606: one pool whose automations each run on a login of their own, one of them full.
+  "models-logins.operator": () => draw(modelsLogins()),
+  "models-logins.viewer": () => draw({ role: "viewer", ...modelsLogins({ text: false }) }),
+  "models-logins-agent.viewer": () => draw({ role: "agent", ...modelsLogins({ runs: CREDIT_RUNS, text: false }) }),
+  "models-logins-credit.operator": () => draw(modelsLogins({ runs: CREDIT_RUNS })),
+  "models-logins-credit-shut.viewer": () => draw({ role: "viewer", ...modelsLogins({ runs: CREDIT_RUNS, text: false, change: (v, { row }) => { Object.assign(row("claude-team").credit, { closed: "refused-for-now", opens: NOW + 20 * 60_000 }); } }) }),
+  "models-logins-unsaid.operator": () => draw(modelsLogins({ runs: CREDIT_RUNS, change: (v, { row }) => { delete row("claude-team").credit; } })),
+  "models-logins-next.operator": () => draw(modelsLogins({ change: (v) => { v.hosts.mini2.next = { anthropic: ["claude-own", "claude-team"] }; v.hosts.mini1.next = { anthropic: ["claude-team", "claude-spare"] }; v.hosts.mini1.logins["claude-spare"] = { provider: "anthropic", ownerHost: "mini1" }; } })),
   "models-pool-all-out.operator": () => draw({ change: (m) => { m.randomPools = [m.randomPools[0]]; for (const c of m.randomPools[0].candidates) { c.stoppedBy = c.stoppedBy ?? "Dollar window full"; c.shareNow = 0; } } }),
   "models-conflicts.operator": () => draw({ change: (m) => { m.banners = [{ kind: "role-conflict", reason: "model-role-provider-conflict", index: 1 }, { kind: "role-conflict", reason: "model-selection-policy-changed", index: 2 }, { kind: "radius-cost-cap", triggers: [0] }, { kind: "catalog-unavailable" }]; } }),
   // Issue #962: the page's snapshot could not be read. The roles and models are the files'; the waiting jobs and the doctor proposals
@@ -145,6 +168,7 @@ export const MODELS_DRAW = Object.freeze({
 export const MODELS_EDIT_DRAW = Object.freeze({
   "models-edit-populated.operator": () => edit(),
   "models-edit-populated.viewer": () => edit({ role: "viewer" }),
+  "models-edit-logins.operator": () => edit({ ...modelsLogins({ runs: CREDIT_RUNS }), query: { pool: "2" } }),
   "models-edit-readonly.operator": () => edit({ readOnly: true }),
   "models-edit-empty.operator": () => edit({ change: none, data: NOTHING, checks: { state: "missing", digest: "c".repeat(64), value: { version: 1, lifecycleProviders: [] } } }),
   "models-edit-empty.viewer": () => edit({ role: "viewer", change: none, data: NOTHING, checks: { state: "missing", digest: "c".repeat(64), value: { version: 1, lifecycleProviders: [] } } }),

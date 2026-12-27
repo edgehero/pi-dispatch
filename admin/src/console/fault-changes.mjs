@@ -10,6 +10,7 @@ export const FAULT_CHANGE_KINDS = Object.freeze({
     trigger-add trigger-edit trigger-delete trigger-off trigger-on trigger-run-set trigger-arm main-set triggers-copy triggers-put-back answer-rule-set watch-set watch-rule-set watch-source-set dispatcher-set
     setting-set setting-unset host-env-set host-env-unset host-setting-set host-setting-unset project-add project-edit project-delete project-bundle-set project-bundle-unset
     secret-profile-add secret-profile-remove secret-bundle-add secret-bundle-remove host-secret-add host-secret-replace host-webhook-secret setup-provider-key setup-provider-key-replace host-auth-login host-auth-logout host-mcp-login host-mcp-logout
+    host-auth-add host-auth-edit host-auth-remove host-auth-default host-auth-next host-auth-credit host-auth-credit-count host-auth-credit-stop login-choose plan-credit-use
     github-app-write github-app-installation github-app-share github-app-end package-canary package-adopt package-undo model-role-edit starter-apply starter-undo starter-upgrade starter-rollback
     sandbox-prepare sandbox-pin sandbox-host-set egress-allow egress-block egress-remove egress-answer egress-start host-proxy-reload host-proxy-rules setup-egress-start valkey-listen
     host-restart host-leftover-remove host-import-pi host-upgrade host-pi-update host-canary host-restore host-rename host-name host-retire host-image-pull host-image-adopt host-disk-clean

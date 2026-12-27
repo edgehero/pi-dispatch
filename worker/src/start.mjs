@@ -76,7 +76,7 @@ import { reconcileGated, reloadSchedules, removeSwitchedOff } from "./cron.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { ForgeRetry, InfraRetry, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, checkDraftAnswerSource } from "./processor.mjs";
 import { consoleDraftOf } from "./console-answer.mjs";
-import { FAULT_GOES_ON_COMMENT, FAULT_HELD_COMMENT, FAULT_LATER_RUN_COMMENT, FAULT_OVER_COMMENT, FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, SUBSCRIPTION_LIMIT_AFTER_TOOLS } from "./comment-tables.mjs";
+import { FAULT_GOES_ON_COMMENT, FAULT_HELD_COMMENT, FAULT_LATER_RUN_COMMENT, FAULT_OVER_COMMENT, FAILED_COMMENT, FAILED_COMMENT_BY_PROVIDER_FAILURE, FAILED_COMMENT_BY_REASON, HOST_FAULT_COMMENT, HOST_WAIT_COMMENTS, RECOVERY_HOST_LOST_COMMENT, ENDED_AFTER_TOOLS } from "./comment-tables.mjs";
 import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
@@ -114,6 +114,7 @@ import { cgroupParentFor, helperName as cpuReserveHelperName, makeCpuReserve, re
 import { declaredCapabilities, makeImagePreflight, missingCapabilities } from "./image-preflight.mjs";
 import { createWorker, JOB_TIMEOUT_MS, makeLiveProcessors, STALLED_FAILED_REASON } from "./index.mjs";
 import { BACKSTOP_GRACE_MS } from "./job-limits.mjs";
+import { loginOf } from "./job-logins.mjs";
 import { BOOT_REFUSING_JOB_USER_CAUSES, DAEMON_FACTS_TIMEOUT_MS, jobUserRefusal, makeDaemonFactsReader, makeJobUserResolver, relabelsPrivateMounts, resolveImageUser } from "./job-user.mjs";
 import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
@@ -222,7 +223,7 @@ import { makeReviewTodo } from "./review-todo.mjs";
 import { makeTaskEnds } from "./task-end.mjs";
 import { makeSettled } from "./settled.mjs";
 import { scrubCredentials } from "./redact.mjs";
-import { makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
+import { makeFindQuestionPause, makeCheckAutomationGone, makeCheckCouncilOff, makeCheckOnceSpent, makeCheckPortfolioFlag, makeCheckRoadmapFlag, makeCheckPrivateEndpoints, makeCheckQuotaReserve, makeFindPlanCredit, makeCheckRetainSandbox, makeCheckSwitchedOff, makeCheckWaitSkew, makeDisarmOnce, makeSwitchedOffSince, watchSwitches, makeFindThinkingLevel, makeFindRequires, makeFindTriggerSize, makeFindKnowledge, makeFindSecretBundle, makeFindLocks, declaredLocks, keptPutBack } from "./triggers-file.mjs";
 import { makePauseBoard } from "./question-pause.mjs";
 import { makeQuestionPauseStore } from "./question-pause-store.mjs";
 import { makeDefaultBranchLook, makeEndLostPause } from "./question-pause-ends.mjs";
@@ -366,6 +367,9 @@ import { isRecoveryArmed, makeHostLostSweep, makeRecoveryEnqueuer, makeSalvager,
 import { finishModelAttempt, keepModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { MODEL_SELECTION_FINISH } from "./model-selection-record.mjs";
 import { finishModelSelection, identityForModelSelection, keepModelSelection } from "./model-selection-state.mjs";
+import { finishLoginPin, keepLoginPin } from "./login-pins.mjs";
+import { makeFolderLoginHere, makeKeptLogins, makeLoginDeps, makeSourceOf } from "./login-runs.mjs";
+import { wireLoginOperations } from "./login-wiring.mjs";
 
 
 /** How long boot will wait for `docker image inspect` before shipping without a digest. */
@@ -2161,7 +2165,13 @@ export async function startWorker(
 	// Issue #1193: the deployment's starters folder, beside the file; a desk mounts its starter's desk/ folder from it.
 	const startersDir = startersDirOf(onceTriggersFile);
 	// Issue #1008: the quota reserve's trigger flag is read from that same file, by the owner host that holds the job.
-	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted: makeCheckQuotaReserve({ triggersPath: onceTriggersFile }) });
+	const reserveGranted = makeCheckQuotaReserve({ triggersPath: onceTriggersFile });
+	// Issue #1606: and so is an automation's mark for the credit that comes with its login's plan.
+	const creditMarked = makeFindPlanCredit({ triggersPath: onceTriggersFile });
+	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted, creditMarked, log });
+	// Issue #1605: the logins this host keeps, ids only, for its capability row: work on one of them is sent here.
+	const keptLogins = makeKeptLogins(subscriptions?.auth);
+	await keptLogins.read();
 	// Issue #1264: this host's sign-ins to MCP servers, read from its overlay's mcp.json at each use; null without an overlay.
 	const mcpAuth = configuredMcpAuth({ config, now: () => Number(now()) });
 	// Its errors as one message-only line (PR #475's review, round 2), like every Queue and Worker's: without a listener
@@ -2671,7 +2681,7 @@ export async function startWorker(
 				// a council's (issue #1240): the run that asked already ended parked, which is the event. A draft of a task (issue
 				// #1358) is a person's text being written, and nothing happened to the project.
 				if (projectId && roadmapCadence && job?.data?.roadmap === undefined && !isTaskDraft(job?.data) && job?.data?.council === undefined && (record.outcome === "failed" || RUNNER_COMPLETED_REASONS.has(record.reason))) void roadmapCadence.noteEvent(projectId, record.outcome === "failed" ? "run-failed" : "run-parked");
-				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
+				lifecycleFeed.write("ended", { jobId: record.jobId, outcome: record.outcome, reason: record.reason, budgetReservedMicros: record.dollars?.reservedMicros ?? null, costMicros: meteredMicros(record.tokens?.cost), settledMicros: record.planCredit ? 0 : record.dollars?.settledMicros ?? null, ...lifecycleJobFields(job?.data) });
 				markEnded(job);
 			}
 			// The commenters are registered by the RUN id (the opener is handed it), so a `.rN` record settles its run's.
@@ -3750,7 +3760,7 @@ export async function startWorker(
 			if (isOAuthTokenValue(job.provider, value)) return { ok: false, message: `the declared run secret ${declared} holds a subscription token, not an API key, for provider ${job.provider}` };
 			return { ok: true, declared };
 		};
-		return subscriptions ? subscriptions.auth.check(job.provider).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
+		return subscriptions ? subscriptions.auth.check(job.provider, { login: loginOf(job, job.provider) }).then((checked) => checked.managed ? checked : unmanaged()) : unmanaged();
 	};
 
 	// Issue #1155: the capability tokens of the default venue's job image as a preflight last read them, published for the
@@ -3846,7 +3856,7 @@ export async function startWorker(
 			const read = readOverlay(settingsFile);
 			const settings = resolveSettings(config, read);
 			const served = servableSecretProfiles({ envProfiles: config.secretProfiles, overlayProfiles: settings.invalid ? {} : (settings.secretProfiles ?? {}), roots: config.secretResolverRoots, realExecutablePath: realExecutable });
-			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }), healthProbes: config.healthProbes }));
+			return serializeCaps(capabilityTokens({ secretProfiles: served.ambiguous ? {} : served.profiles, waitProfiles: config.waitProfiles, backends: config.backends, labels: heldLabels({ labels: read.overlay?.hostLabels, arch: hostArch.current() }), healthProbes: config.healthProbes, logins: keptLogins.look() }));
 		},
 		// Issue #1321: the line a person wrote about this machine, "" for none: the one operator text the content rule admits.
 		description: () => readOverlay(settingsFile).overlay?.hostDescription ?? "",
@@ -4306,6 +4316,7 @@ export async function startWorker(
 		},
 		settleApply: folderApply.settle, resumeApply: folderApply.resume,
 		questions: () => ({ read: (id) => questionStore.read(id), giveBack: (...args) => questionRuntime.giveBack(...args) }),
+		loginHere: (...args) => folderLoginHere(...args),
 		drafts: makeTaskDrafts({ redis }), enqueueDraft: (queue, id) => enqueueTaskDraftJob(queueNamed(queue), { id }),
 	}).start());
 	extraClosers.push(keepServingFn({ start: () => serveFolderChanges({ redis, host: config.workerName ?? "worker", show: folderApply.show, showKept: folderApply.showKept, look: makeFolderLook({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour, scratchRoot: folderChangesDir }) }), log, unavailable: "folder_changes_unavailable", recovered: "folder_changes_recovered" }));
@@ -4501,6 +4512,11 @@ export async function startWorker(
 	// once per QUESTION_CHECK_INTERVAL_MS across the fleet (`claimChecks`), so a fleet with N open questions mints at most
 	// N tokens per interval for them, and none while there are none.
 	const questionStore = makeQuestionStore({ redis, now });
+	// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
+	// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
+	const loginDeps = makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log });
+	const readModelRoles = makeReadModelRoles({ triggersPath: onceTriggersFile, log });
+	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, projects: () => projects.current });
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
@@ -4524,6 +4540,7 @@ export async function startWorker(
 		checkPolicy: checkQuestionPolicy,
 		onAsked: (asked) => folderTasks.asked(asked),
 		onRead: (read) => folderTasks.read(read),
+		keepLogins: (runId) => keepLoginPin(redis, runId),
 		checkResidentPolicy: makeCheckResidentQuestionPolicy({ entries: () => residentBlockForQuestions(), workerName: config.workerName }),
 		now,
 		host: durableHost,
@@ -4624,7 +4641,7 @@ export async function startWorker(
 	// another recovery returns `failed`/`recovery-failed` (the processor posts its own sentence), so it reaches the
 	// completed listener and never the failed one: without this it would be a paid terminal that pages nobody.
 	// Issue #1592: and a job its subscription's limit ended after its tools ran, returned for the same reason.
-	const RETURNED_FAILURES = new Set(["recovery-failed", SUBSCRIPTION_LIMIT_AFTER_TOOLS]);
+	const RETURNED_FAILURES = new Set(["recovery-failed", ...ENDED_AFTER_TOOLS]);
 	const pagesAsReturnedFailure = (result) => Boolean(onFailure) && result?.outcome === "failed" && RETURNED_FAILURES.has(result.reason);
 	// The infra-terminal sentences (FAILED_COMMENT, FAILED_COMMENT_BY_REASON, issue #288) and the host-lost one
 	// (RECOVERY_HOST_LOST_COMMENT, issue #645) are module constants in comment-tables.mjs since issue #710, with why each is fixed.
@@ -4724,7 +4741,7 @@ export async function startWorker(
 		if (entry?.side !== "model" || !subscriptions?.auth) return [];
 		const providers = [...new Set((entry.models ?? []).map((ref) => splitModelEntry(ref)?.provider).filter((p) => typeof p === "string"))];
 		const out = [];
-		for (const provider of providers) if ((await subscriptions.auth.check(provider)).managed) out.push(provider);
+		for (const provider of providers) if ((await subscriptions.auth.check(provider, { login: loginOf(entry, provider) })).managed) out.push(provider);
 		return out;
 	};
 	// A resident on a subscription needs the image that reads its lease, its renewals and its allowance.
@@ -5079,6 +5096,8 @@ export async function startWorker(
 		spend: residentSegments,
 		models: residentModels,
 		credentials: residentCredentials,
+		// Issue #1605: the logins of a resident's project, for a provider its entry names none for.
+		projectLogins: (id) => (projects.current ?? []).find((row) => row.id === id)?.logins ?? null,
 		// Issue #1218: a model side on a subscription, through the jobs' own subscription runtime, and each Claude adapter's
 		// staged folder found on this host from the container path the snapshot names.
 		subscriptions: subscriptions?.runtime ? {
@@ -5121,7 +5140,11 @@ export async function startWorker(
 	// Issue #1422 (DES-DISK-CLEANS-ONLY-ITS-OWN, DES-HOST-FAULT-IS-NOT-THE-TASKS): this machine's disk and the jobs it lost.
 	// What it does with a job that ends is late bound: `failLost` is the failed listener's own path, below.
 	let failLost = () => {}, madeWorker = null;
-	const keepAttempt = (job) => (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id)));
+	// Issue #1605: what holds it to the login of its first attempt, too.
+	const keepAttempt = async (job) => {
+		void keepLoginPin(redis, job.id);
+		await (job.data?.modelSelection ? keepModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName })) : keepModelAttempt(redis, modelAttemptIdOf(job.queueName, job.id)));
+	};
 	diskKeeping = makeDiskKeepingFn({
 		config, redis, deployDir: process.cwd(), triggersPath: onceTriggersFile, now, log, dockerEnv: env, backends, containerGone: containerGoneFn ?? backends.containerGone,
 		podmanRoot: podmanInfo ? ((await podmanInfo().catch(() => null))?.info?.graphRoot ?? null) : null,
@@ -5285,7 +5308,7 @@ export async function startWorker(
 		name: config.workerName,
 		concurrency: bootConcurrency,
 		getSettings,
-		readModelRoles: makeReadModelRoles({ triggersPath: onceTriggersFile, log }),
+		readModelRoles,
 		redis,
 		recordRun,
 		settledRecord,
@@ -5458,10 +5481,12 @@ export async function startWorker(
 			// was, inside buildContainerEnv, so no live key is ever in scope in the processor.
 			// Issue #503: `modelEndpoints` is the pickup's snapshot, the same one runContainer hands buildContainerEnv.
 			subscriptionRuntime: subscriptions?.runtime ?? null,
+			planCredits: subscriptions?.credits ?? null, // issue #1606: what an attempt takes of the credit that comes with a plan
+			...loginDeps,
 			// Issue #1397: both from one reader of the bindings (`boundSubscriptionProviders`): whether any of the job's routes
 			// is bound, and which, for the image capability a route's token mode needs (a Google AI Ultra plan's).
-			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider))).length > 0 : false),
-			subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider)) : []),
+			subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),
+			subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, subscriptions.auth.check) : []),
 			// The gate above, defined before the registry's first beat, which asks it too (issue #1155).
 			checkProviderCredential,
 			// Issue #502. The model-exists gate: pi's builtin catalog, then the overlay models.json, read at most once per
@@ -5474,7 +5499,7 @@ export async function startWorker(
 					models, endpoints, egress, allowlist: egress ? egressLists.allowlist(job) : [],
 					credential: async (candidate, { modelEndpoints }) => {
 						if (subscriptions) {
-							const checked = await subscriptions.auth.check(candidate.provider);
+							const checked = await subscriptions.auth.check(candidate.provider, { login: loginOf(candidate, candidate.provider) });
 							if (checked.managed) return checked;
 						}
 						// Issue #967: a candidate whose provider key the trigger declares as a run secret is eligible on that
@@ -6063,6 +6088,15 @@ export async function startWorker(
 						}
 					},
 				}),
+				// Issue #1605: a person's changes to this host's logins, in its own connections file, read again at every use.
+				hostLogins: wireLoginOperations({
+					config, redis, auth: subscriptions?.auth ?? null, counter: subscriptions?.counter ?? null, queues: everyJobQueue, now: () => Number(now()),
+					sourceOf: makeSourceOf({ approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo }),
+					fleet: () => readLiveHosts(redis, { now, prune: false }),
+					by: "worker",
+					// What this machine keeps is on its row and in its published status, for the machines that place work by it.
+					changed: async () => { await keptLogins.read(); await Promise.all([registry.publish(), publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime)]); },
+				}),
 				// Issue #1416: everyone's egress lists in this deployment folder, and its proxies told to read them.
 				everyoneLists: egressLists.everyoneOps({ host: config.workerName, lock: () => acquireSetupLockNamingStale(deployDir, { by: "worker" }) }),
 				// Issue #1422: a person's Clean up of this machine, and the images they say may go.
@@ -6159,6 +6193,8 @@ export async function startWorker(
 		// bodies: an expiry that fails leaves the key as it was, without one, and the fixed line says so. The id is the
 		// processor's (index.mjs `modelAttemptId`); a job with no queue name to read names no key, so nothing is sent.
 		const finishAttempt = (w, job) => {
+			// Issue #1605: the run's logins with it, on the same word.
+			if (job?.id !== undefined && job?.id !== null) void Promise.resolve().then(() => finishLoginPin(redis, job)).catch(() => log("login_pin_finish_failed", { jobId: String(job.id) }));
 			const selectionFinish = job?.[MODEL_SELECTION_FINISH];
 			if (job?.data?.modelSelection && !selectionFinish) return;
 			const queueName = job?.queueName ?? w.name;

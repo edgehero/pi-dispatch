@@ -38,11 +38,12 @@ import { privateStoreExposed } from "./private-store-boundary.mjs";
 import { PROJECT_ID_RE } from "./project-id.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { deskCommandProblem, isDeskCommand } from "./starter-format.mjs";
+import { parseLogins } from "./login-choice.mjs";
 
 export { RESIDENT_NAME_RE, residentContainerName, residentNameProblem, residentNetworkName };
 
 /** Every field an entry may carry. Strict: any other key refuses the file, so a misspelt field never reads as set. */
-export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console", "starter", "messages", "forgeRead", "proposeNotes"]);
+export const RESIDENT_FIELDS = Object.freeze(["purpose", "image", "command", "folder", "worker", "venue", "memory", "cpus", "egress", "privateEndpoints", "reads", "heartbeat", "restart", "exchange", "models", "secrets", "secretsProfile", "dayHoldUsd", "forge", "secretFiles", "project", "pages", "console", "starter", "messages", "forgeRead", "proposeNotes", "logins"]);
 /**
  * `console` (issue #1191): `true` makes the entry the fleet chat, a model-side resident with a console side its worker
  * holds for it (a `fleet-chat` console token, never inside the container). Its command is `/fleet-chat`, built into the
@@ -187,6 +188,8 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	// Issue #1218: a model side on a ChatGPT or Claude subscription is refused by its subscription's own reasons, the job
 	// path's words (a quota or reserve wait is never a refusal: it shows `restarting` until the reset).
 	"auth-reauth-required",
+	// Issue #1605: a login its host's connections file does not hold.
+	"auth-connection-missing",
 	"auth-refresh-uncertain",
 	"auth-snapshot-too-short",
 	"auth-binding-changed",
@@ -204,6 +207,8 @@ export const RESIDENT_REFUSAL_REASONS = Object.freeze([
 	// Issue #1397: a Google AI Ultra row's own refusals, which fail the whole connections file and so every resident on it.
 	"auth-policy-google-client",
 	"auth-policy-unpaid-terms",
+	"auth-policy-next-terms",
+	"auth-policy-credit",
 	"auth-model-unverified",
 	"auth-capability-unsupported",
 	"auth-endpoint-unsupported",
@@ -423,6 +428,10 @@ function normalizeEntry(name, entry, path) {
 		if (pages === null) throw refuse("proposeNotes needs pages: a resident writes its notes into /pages, mounted only for an entry with pages");
 	}
 
+	// Issue #1605: the logins its models run on, before its project's and the host's default. Only a resident that calls models has any.
+	const logins = entry.logins === undefined ? undefined : parseLogins(entry.logins, `${at}: logins`, path);
+	if (logins !== undefined && models === null) throw refuse("logins needs models: a resident that calls no model uses no login");
+
 	return Object.freeze({
 		name,
 		purpose,
@@ -462,6 +471,8 @@ function normalizeEntry(name, entry, path) {
 		...(messages !== null ? { messages } : {}),
 		...(forgeRead ? { forgeRead: true } : {}),
 		...(proposeNotes ? { proposeNotes: true } : {}),
+		// Issue #1605: likewise only where it chooses one.
+		...(logins !== undefined ? { logins } : {}),
 	});
 }
 
@@ -653,7 +664,7 @@ export function isResidentsNearMiss(key) {
 /**
  * The triggers file version a RAW `residents` block needs beyond its row's 14 (`TRIGGERS_BLOCK_VALUE_VERSIONS.residents`
  * in triggers.mjs): 15 when any entry lists more than four models (issue #1163) or holds `pages` (issue #1162), which a
- * loader of issue #1136 refuses as broken, 16 for `console`, 17 for `starter` 18 for `messages` or `forgeRead`, and 24 for `proposeNotes`, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
+ * loader of issue #1136 refuses as broken, 16 for `console`, 17 for `starter`, 18 for `messages` or `forgeRead`, and 24 for `proposeNotes` or `logins`, else 1. Read off the value as written, before it is judged, so a malformed block answers 1 and is refused
  * by the loader for what it is.
  */
 export function residentsBlockVersion(block) {
@@ -663,7 +674,8 @@ export function residentsBlockVersion(block) {
 	// Issue #1191: an entry with `console`, a field a loader of 15 refuses by name, needs 16.
 	// Issue #1193: an entry with `starter`, a field a loader of 16 refuses by name, needs 17.
 	// Issue #1317: an entry with `proposeNotes`, a field every loader before 24 refuses by name, whatever it holds.
-	if (entries.some((entry) => Object.hasOwn(entry, "proposeNotes"))) return 24;
+	// Issue #1605: an entry with `logins`, the same.
+	if (entries.some((entry) => Object.hasOwn(entry, "proposeNotes") || Object.hasOwn(entry, "logins"))) return 24;
 	// Issue #1266 and #1263: an entry with `messages` or `forgeRead`, fields a loader of 17 refuses by name, needs 18,
 	// even one written `false`: that loader refuses the key, whatever it holds.
 	if (entries.some((entry) => Object.hasOwn(entry, "messages") || Object.hasOwn(entry, "forgeRead"))) return 18;

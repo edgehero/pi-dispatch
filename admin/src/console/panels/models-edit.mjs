@@ -12,7 +12,8 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, deploymentUnread, changesOffered, noChangeText, plural, runLink, settingHosts, triggerNameAt } from "./common.mjs";
 import { tableOf } from "./fleet-parts.mjs";
-import { canRun, code, comparisonDays, editHref, editOffered, list, modelsOf, MODELS_WORDS, roleModels, roleTitle, poolShares, roleUsers, weightsUnread } from "./models.mjs";
+import { loginsOf } from "./logins.mjs";
+import { canRun, code, comparisonDays, editHref, editOffered, list, modelsOf, MODELS_WORDS, onOf, roleModels, roleTitle, poolShares, roleUsers, weightsUnread } from "./models.mjs";
 import { NOT_KNOWN, acts, box, card, facts, field, fold, note, pick, say, send, stateTiles, tick, usd, when, wholeTime } from "./spend-parts.mjs";
 import { modelsSubscriptionQuota } from "./subscription-auth.mjs";
 
@@ -128,7 +129,7 @@ export function modelsEditPools(view) {
   const weight = (ref) => (offered
     ? html`<input class="wf-box wf-box--sm ae-n" type="text" inputmode="numeric" aria-label="Weight of ${ref}" data-gets-weight-for="${ref}" data-gets-word="weight of ${ref}" data-gets-was="${was(ref)}" value="${next(ref)}" placeholder="1">`
     : weightsUnread(pool) ? NOT_KNOWN : String(modelSelectionWeight({ weights: pool.weights ?? undefined }, ref)));
-  const table = tableOf(`Weights of ${triggerNameAt(view, pool.index, `Row ${pool.index + 1}`)}`, ["Model", "Weight", { words: "Share", num: true }, "Can it run"], items.map((c) => [small(c.ref, c.planOrKey ?? NOT_KNOWN), weight(c.ref), shares.get(c.ref) ?? NOT_KNOWN, canRun(c, m)]), { cls: "wt--refs" });
+  const table = tableOf(`Weights of ${triggerNameAt(view, pool.index, `Row ${pool.index + 1}`)}`, ["Model", "Weight", { words: "Share", num: true }, "Can it run"], items.map((c) => [small(c.ref, onOf(loginsOf(view), c)), weight(c.ref), shares.get(c.ref) ?? NOT_KNOWN, canRun(c, m)]), { cls: "wt--refs" });
   const where = html`Which models are in the pool is on <a class="link" href="${`${hrefOf("trigger-edit", { index: pool.index })}#p-wae-it`}">the automation's Edit tab</a>.`;
   if (!offered) return card("Pools", html`${nav}${table}${note(where)}`);
   // The pool is sent whole, as the automation's own Edit tab sends it: its models as they stand, and the weights as typed.

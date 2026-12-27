@@ -5,7 +5,8 @@ import * as bullmqInternals from "../src/bullmq-internals.mjs";
 import { AUTH_ID_RE } from "../src/auth-store.mjs";
 import { DISPATCHER_ID_RE } from "../src/dispatcher-contract.mjs";
 import { splitModelEntry } from "../src/model-ref.mjs";
-import { DEFER_BLOCKER_FIELDS, DEFER_FAULT_CAUSES, DEFER_LOCK_RE, DEFER_CPU_CENTI_MAX, DEFER_FIT_BY, DEFER_FIT_DIMS, DEFER_MEM_MIB_MAX, DEFER_NEWER_KINDS, DEFER_RELEASE_RE, DEFER_STORE_VERSION_MAX, DEFER_MODEL_BLOCKERS, DEFER_MODEL_REF_RE, DEFER_MODEL_STRATEGIES, DEFER_MODELS_MAX, DEFER_CONNECTION_RE, DEFER_DIGEST_RE, DEFER_DISPATCHER_RE, DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
+import { CREDIT_WHYS } from "../src/plan-credit.mjs";
+import { DEFER_BLOCKER_FIELDS, DEFER_FAULT_CAUSES, DEFER_CREDIT_WHYS, DEFER_LOCK_RE, DEFER_CPU_CENTI_MAX, DEFER_FIT_BY, DEFER_FIT_DIMS, DEFER_MEM_MIB_MAX, DEFER_NEWER_KINDS, DEFER_RELEASE_RE, DEFER_STORE_VERSION_MAX, DEFER_MODEL_BLOCKERS, DEFER_MODEL_REF_RE, DEFER_MODEL_STRATEGIES, DEFER_MODELS_MAX, DEFER_CONNECTION_RE, DEFER_DIGEST_RE, DEFER_DISPATCHER_RE, DEFER_BUCKETS, DEFER_BUCKET_WORDS, DEFER_DUE_SENTENCE, DEFER_ENDPOINT_RE, DEFER_FIELDS, DEFER_HOST_RE, DEFER_ID_RE, DEFER_KEY, DEFER_N_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, DEFER_TTL_SLACK_MS, DEFER_WHYS, DEFER_WHY_RE, DELAYED_SCORE_SHIFT, deferHsetArgs, deferKey, deferTtlMs, dueOfScore, isSchedulerNext, parseDefer } from "../src/defer-reasons.mjs";
 import { FAULT_CAUSES } from "../src/fault-reasons.mjs";
 import { MODEL_ENDPOINT_ID_RE } from "../src/model-endpoints.mjs";
 import { PROJECT_ID_RE } from "../src/project-id.mjs";
@@ -297,7 +298,9 @@ test("the blocker fields' rules are the owners' rules: a connection id is AUTH_I
 	assert.equal(DEFER_CONNECTION_RE.source, AUTH_ID_RE.source);
 	assert.equal(DEFER_DISPATCHER_RE.source, DISPATCHER_ID_RE.source);
 	assert.equal(DEFER_DIGEST_RE.source, "^[0-9a-f]{16}$");
-	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause"]);
+	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer"]);
+	// Issue #1606: the credit's words are the one decision's, each with something a page can say.
+	assert.deepEqual(Object.keys(DEFER_CREDIT_WHYS), [...CREDIT_WHYS]);
 	// Issue #1580: this leaf imports nothing, so the kinds are restated and held equal here.
 	assert.deepEqual([...DEFER_FAULT_CAUSES], Object.keys(FAULT_CAUSES));
 	// Issue #1394: a lock's name is the trigger loader's rule.
@@ -395,7 +398,7 @@ test("a newer-release record names what is newer, its versions and this host's r
 	const fields = written(deferHsetArgs({ ...GOOD, why: "newer-release", newer: "job-data", declared: 19, reads: 18, release: "5.6.1" }));
 	const parsed = parseDefer(reply(fields));
 	assert.deepEqual([parsed.newer, parsed.declared, parsed.reads, parsed.release], ["job-data", 19, 18, "5.6.1"]);
-	assert.deepEqual([...DEFER_NEWER_KINDS], ["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council"]);
+	assert.deepEqual([...DEFER_NEWER_KINDS], ["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council", "logins"]);
 	for (const release of ["5.6.0", "10.0.12", "5.7.0-rc.1"]) assert.ok(DEFER_RELEASE_RE.test(release), release);
 	const hostile = { newer: "the triggers file", declared: String(DEFER_STORE_VERSION_MAX + 1), reads: "0", release: "5.6.0; rm -rf /" };
 	const args = deferHsetArgs({ ...GOOD, why: "newer-release", ...hostile });

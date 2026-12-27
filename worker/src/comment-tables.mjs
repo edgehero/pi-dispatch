@@ -454,6 +454,21 @@ export const PODMAN_RESTART_HOLD_EXPIRED = "podman-service-restart-hold-expired"
  */
 export const SUBSCRIPTION_LIMIT_AFTER_TOOLS = "subscription-limit-after-tools";
 
+/**
+ * The same for a job that ran on the credit that comes with a plan and failed in any way (issue #1606): what it did is paid for from an
+ * amount that is counted, so it is not started again unless its image shows that no tool ran. RETURNED by the processor, or thrown at a
+ * later pickup where the worker was gone.
+ */
+export const PLAN_CREDIT_AFTER_TOOLS = "plan-credit-after-tools";
+/** The returned failures that end a job whose container ran, whatever attempts it has left. */
+export const ENDED_AFTER_TOOLS = Object.freeze([SUBSCRIPTION_LIMIT_AFTER_TOOLS, PLAN_CREDIT_AFTER_TOOLS]);
+
+/** The reason a job ends with when nobody signed in to its login for seven days of waiting (issue #1605, subscription-wait.mjs). */
+export const LOGIN_SIGN_IN_EXPIRED = "login-sign-in-expired";
+
+/** The reason a run ends with that started on the credit that comes with a plan and waited seven days for a person to open it again (issue #1606). */
+export const PLAN_CREDIT_CLOSED = "plan-credit-closed";
+
 /** The reason a job ends with when its subscription plan's usage could not be read for six hours (issue #1593). */
 export const SUBSCRIPTION_USAGE_UNREAD = "subscription-usage-unread";
 
@@ -490,6 +505,9 @@ export const FAILED_COMMENT_BY_REASON = Object.freeze({
 	// Issue #448 (gate round 2 of PR #473): the hold's own ending, so the comment names the cause and the fix.
 	[PODMAN_RESTART_HOLD_EXPIRED]: "Failed before it started: rootful Podman's service on this worker kept running with a containers.conf older than its files (or a file's change time stayed ahead of the host's clock) for an hour, so the job was held and never run. Nothing was spent. Ask the operator to restart it while no local job runs (`sudo systemctl restart podman.service`), then run the job again.",
 	[SUBSCRIPTION_LIMIT_AFTER_TOOLS]: "Failed: the subscription this job's AI model runs on refused it for a limit after the job had begun to work, so it is not started again from the beginning, which could do the same work twice. Partial work may exist. Look at what it left, then run the job again when the limit has reset.",
+	[PLAN_CREDIT_AFTER_TOOLS]: "Failed: this job ran on the included API credit of a subscription and did not finish, after it may have begun to work. It is not started again from the beginning, which could do the same work twice and spend the credit twice. Partial work may exist. Look at what it left, then run the job again.",
+	[LOGIN_SIGN_IN_EXPIRED]: "Failed: the login this job's AI model runs on was signed out, and nobody signed in to it for seven days, so the job was not started. Waiting for it cost nothing. If an earlier try of this job ran, look at what it left before you run the job again. Ask the operator to sign in to the login the run's record names, then run the job again.",
+	[PLAN_CREDIT_CLOSED]: "Failed: this run started on the included API credit of a subscription, which is closed since then, and nobody opened it for seven days, so it was not started again. Waiting for it cost nothing. An earlier try of this job ran: look at what it left before you run the job again. Ask the operator to look at the credit of the login the run's record names, then run the job again.",
 	[SUBSCRIPTION_USAGE_UNREAD]: "Failed: how much of the subscription this job's AI model runs on is used could not be read for six hours, so the job was not started. Waiting for it cost nothing. If an earlier try of this job ran, look at what it left before you run the job again. Ask the operator to run `pi-dispatch auth usage` on the worker that owns the connection, then run the job again.",
 });
 

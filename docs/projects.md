@@ -62,6 +62,9 @@ and the worker logs `projects_reload_invalid`.
   may not, at most 32 of each ([allow and block a host](egress.md#allow-and-block-a-host)). A block wins over every allow. The
   file then needs `"version": 5`. Only a person changes it. An edit of the project's name keeps it. A change of its members
   moves what those repositories' jobs reach, so its preview says so and a tool may not make it.
+- `logins`: optional, `{ "openai": "chatgpt-two" }`, the login this project's jobs run on for a provider, by its id
+  ([which work uses which login](subscription-auth.md#which-work-uses-which-login)). The file then needs `"version": 5`. Only a person
+  changes it, an edit of the project's name keeps it, and a change of its members changes who pays, so a tool may not make it.
 
 The file is refused when two projects share an id, when one scope is in two projects (both ids are named), when
 `members` is empty, and when `version` is newer than this build reads.

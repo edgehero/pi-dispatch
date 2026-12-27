@@ -28,8 +28,11 @@ import { fromNewerRelease, readableRecords } from "./run-history.mjs";
 
 /** Every class a typed dollar can carry. Note what is NOT here: "free". A $0 is always "zero-rated"
  * (a rate table said zero), "plan" (prepaid) or "subscription" (issue #1008: the record says a subscription with no
- * paid extra usage carried the call, so its list price is notional) -- the fold has no way to assert that anything is free. */
-export const COST_CLASSES = ["metered", "plan", "zero-rated", "estimated", "seeded", "unknown", "subscription"];
+ * paid extra usage carried the call, so its list price is notional) or "plan-credit" (issue #1606: the API credit that comes with a
+ * plan paid) -- the fold has no way to assert that anything is free. */
+export const COST_CLASSES = ["metered", "plan", "zero-rated", "estimated", "seeded", "unknown", "subscription", "plan-credit"];
+/** The classes nobody was billed for beside a plan: their amount rides apart, as `notional` and as `credit`, and never in `usd`. */
+const APART = ["subscription", "plan-credit"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -68,12 +71,22 @@ function utcDay(ms) {
 }
 
 /** Construct a typed dollar -- the only shape a number leaves this module in. */
-function typed(usd, cls, { floor = false, coverage, planId, notional } = {}) {
+function typed(usd, cls, { floor = false, coverage, planId, notional, credit } = {}) {
 	const value = { usd, class: cls, floor };
 	if (coverage !== undefined) value.coverage = coverage;
 	if (planId !== undefined) value.planId = planId;
 	if (notional !== undefined) value.notional = notional;
+	if (credit !== undefined) value.credit = credit;
 	return value;
+}
+
+/**
+ * What a run took of the credit that comes with its login's plan (issue #1606), in micro-dollars, or null for a run no credit paid for. The
+ * record's own block, whatever its other fields say: that money is on no bill and is no plan's use, so no total of either holds it.
+ */
+export function recordCreditMicros(record) {
+	const settled = record?.planCredit?.settledMicros;
+	return Number.isSafeInteger(settled) && settled >= 0 ? settled : null;
 }
 
 /**
@@ -316,6 +329,9 @@ function runContribution(record, subscriptions, pricing) {
 	// Before this it fell to the branch below and put a floor on every bucket it joined, so a lab of refusals read
 	// "≥$0.00" and counted as unmetered runs (REQ-COST-ANALYTICS (d)).
 	if (refusedBeforeSpend(record)) return { rows: [], usd: 0, classes: [], floor: false, refused: true };
+	// Issue #1606: the credit of a plan paid, so nothing was billed, exactly, whatever the meter saw of the run.
+	const credit = recordCreditMicros(record);
+	if (credit !== null) return { rows: classifiedRows(record, subscriptions, pricing).map((row) => ({ ...row, floor: false })), usd: 0, classes: ["plan-credit"], floor: false, credit: credit / 1e6 };
 	// Pre-#25: the run spent real money and recorded nothing. $0 of class "unknown", and a FLOOR -- any
 	// total containing it understates by construction.
 	if (!tokens) return { rows: [], usd: 0, classes: ["unknown"], floor: true };
@@ -328,7 +344,7 @@ function runContribution(record, subscriptions, pricing) {
 	// plan-covered rows contribute $0 metered to totals: the plan already paid, and their recorded cost
 	// is an all-zero rate table artifact anyway. Their api-equivalent surfaces separately. Subscription rows
 	// (issue #1008) contribute $0 too, nobody was billed for them, and their list price rides apart as `notional`.
-	const usd = rows.reduce((sum, row) => sum + (row.class === "plan" || row.class === "subscription" ? 0 : row.cost), 0);
+	const usd = rows.reduce((sum, row) => sum + (row.class === "plan" || APART.includes(row.class) ? 0 : row.cost), 0);
 	const classes = [...new Set(rows.map((row) => row.class))];
 	return { rows, usd, classes, floor, ...notionalPart(rows) };
 }
@@ -356,6 +372,8 @@ export function hasLedger(record) {
  */
 export function classifiedRows(record, subscriptions, pricing) {
 	const subs = Array.isArray(subscriptions) ? subscriptions : [];
+	// One payer a run (issue #1606): a credit's run called one provider, on the credit's key, so every row is the credit's, a declared plan or not.
+	if (recordCreditMicros(record) !== null) return attributionRows(record).map((row) => ({ ...row, class: "plan-credit", planId: null }));
 	const notional = recordNotionalProviders(record);
 	if (hasLedger(record) || notional === null) return attributionRows(record).map((row) => ({ ...row, ...classifyRow(row, subs, pricing, hasLedger(record) ? notional : null) }));
 	const [whole] = attributionRows(record);
@@ -370,25 +388,37 @@ export function classifiedRows(record, subscriptions, pricing) {
 	return rows;
 }
 
-/** `{ notional }`, the list price of the subscription rows among `rows` (issue #1008), or `{}` when there are none. */
+/**
+ * `{ notional }`, the list price of the subscription rows among `rows` (issue #1008), and `{ credit }`, what the rows a plan's credit paid
+ * for cost (issue #1606), each only where there are any.
+ */
 function notionalPart(rows) {
-	const subscription = rows.filter((row) => row.class === "subscription");
-	return subscription.length > 0 ? { notional: subscription.reduce((sum, row) => sum + (Number.isFinite(row.cost) && row.cost > 0 ? row.cost : 0), 0) } : {};
+	const part = (cls, key) => {
+		const own = rows.filter((row) => row.class === cls);
+		return own.length > 0 ? { [key]: own.reduce((sum, row) => sum + (Number.isFinite(row.cost) && row.cost > 0 ? row.cost : 0), 0) } : {};
+	};
+	return { ...part("subscription", "notional"), ...part("plan-credit", "credit") };
 }
+/** The class of a bucket nobody was billed for: a plan's credit where that alone is in it. */
+const apartClass = (parts) => (parts.notional === undefined && parts.credit !== undefined ? "plan-credit" : "subscription");
 
 /**
  * The classes that decide a typed dollar's own class (issue #1008): every class but "subscription". A subscription row is
  * an exact $0 of billed money (nobody was billed), so it never demotes a metered sum to an estimate; its list price is
- * said beside the sum as `notional`. A bucket holding nothing else is of class "subscription", an exact $0 billed.
+ * said beside the sum as `notional`. A bucket holding nothing else is of class "subscription", an exact $0 billed. A row a plan's credit
+ * paid for (issue #1606) is the same, with what it took of the credit as `credit`, and a bucket of those alone is "plan-credit".
  */
 function billedClasses(classes) {
-	return classes.filter((cls) => cls !== "subscription");
+	return classes.filter((cls) => !APART.includes(cls));
 }
 
-/** The `notional` option for `typed`: the sum over parts that carry one, or undefined when none does. */
+/** The `notional` and `credit` options for `typed`: each the sum over parts that carry one, or absent when none does. */
 function notionalSum(parts) {
-	const carrying = parts.filter((part) => part.notional !== undefined);
-	return carrying.length > 0 ? { notional: carrying.reduce((sum, part) => sum + part.notional, 0) } : {};
+	const sumOf = (key) => {
+		const carrying = parts.filter((part) => part[key] !== undefined);
+		return carrying.length > 0 ? { [key]: carrying.reduce((sum, part) => sum + part[key], 0) } : {};
+	};
+	return { ...sumOf("notional"), ...sumOf("credit") };
 }
 
 /**
@@ -415,7 +445,7 @@ function combineContributions(contribs) {
 	// Issue #1008: subscription rows take no part in the class (billedClasses), and their list price rides as `notional`.
 	const notional = notionalSum(measured);
 	const billed = measured.map((c) => billedClasses(c.classes));
-	if (notional.notional !== undefined && billed.every((classes) => classes.length === 0)) return typed(usd, "subscription", { floor, ...notional });
+	if ((notional.notional !== undefined || notional.credit !== undefined) && billed.every((classes) => classes.length === 0)) return typed(usd, apartClass(notional), { floor, ...notional });
 	const allMetered = billed.every((classes) => classes.length === 0 || (classes.length === 1 && classes[0] === "metered"));
 	if (allMetered) return typed(usd, "metered", { floor, ...notional });
 	const allPlan = !floor && measured.length > 0 && measured.every((c, i) => c.rows.length > 0 && billed[i].length === 1 && billed[i][0] === "plan");
@@ -873,14 +903,14 @@ function buildByModel(runs) {
  * runs) demotes to "estimated" with run-grain coverage.
  */
 function combineRowCosts(rows) {
-	const usd = rows.reduce((sum, row) => sum + (row.class === "plan" || row.class === "subscription" ? 0 : row.cost), 0);
+	const usd = rows.reduce((sum, row) => sum + (row.class === "plan" || APART.includes(row.class) ? 0 : row.cost), 0);
 	const floor = rows.some((row) => row.floor);
 	// Issue #1008: a model reached on a subscription in one run and on a key in another keeps the key's class, and
 	// says the subscription's list price beside it (billedClasses).
 	const notional = notionalPart(rows);
 	const classes = billedClasses([...new Set(rows.map((row) => row.class))]);
-	if (classes.length === 0) return typed(usd, "subscription", { floor, ...notional });
-	const priced = rows.filter((row) => row.class !== "subscription");
+	if (classes.length === 0) return typed(usd, apartClass(notional), { floor, ...notional });
+	const priced = rows.filter((row) => !APART.includes(row.class));
 	if (classes.length === 1) {
 		return typed(usd, classes[0], classes[0] === "plan" ? { floor, planId: priced[0].planId, ...notional } : { floor, ...notional });
 	}
@@ -1154,10 +1184,12 @@ export function whatIfRuns({ records, target, pricing, subscriptions = [] }) {
 /**
  * A metered-only run's cost, using the same row classification as every cost chart; mixed plan runs are excluded. A
  * run's subscription rows (issue #1008) count as the $0 they billed, so a run that called a subscription and a key is
- * measured by its billed part, which is all the job cap counted, and a run on subscriptions alone billed an exact $0.
+ * measured by its billed part, which is all the job cap counted, and a run on subscriptions alone billed an exact $0. So did a run
+ * that the credit of a plan paid for (issue #1606), whatever its meter could not finish: what it took of that credit is no bill.
  */
 export function meteredRunMicros(record, { subscriptions = [], pricing = { getPricedModel: () => null, isZeroRated: () => false } } = {}) {
 	if (fromNewerRelease(record)) return null; // a newer release's record: its cost is past the stable core (issue #761)
+	if (recordCreditMicros(record) !== null) return 0;
 	if (record?.tokens?.metered !== true) return null;
 	const contribution = runContribution(record, subscriptions, pricing);
 	const billedRows = contribution.rows.filter((r) => r.class !== "subscription");

@@ -250,6 +250,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, an answer with files, a review date or a folder, a trigger with `run.knowledge` or `run.proposeNotes`, or a resident with `proposeNotes` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. Nothing rides the queue | Upgrade every host before anyone adds an answer in the console or turns a switch on, and the job image, a resident's too, before `proposeNotes` ([the next release](#what-a-project-knows-1317)) |
 | An older worker, receiver, poller or console, a health source, `run.healthRepair` or `run.proposeViews` | `triggers.json` needs version 24 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A job of a trigger with `run.proposeViews` is queued at job data version 28, which an older worker holds (`newer-release`), and a newer worker refuses an older image before it spends | Upgrade every host, and the job image before `run.proposeViews`, before anyone writes one ([health targets](#health-targets-1316), [views](#a-projects-own-views-1328)) |
 | An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
+| An older worker, receiver or console, a login that a person chose, or a second login | A project's `logins` needs `projects.json` version 5, an automation's `logins` needs `triggers.json` version 24, and a login's `name`, `plan` or `credit`, or a list of `next` logins, needs version 2 of that machine's connections file. An older release refuses each file. A running worker with such a connections file refuses every job it takes (`auth-policy-invalid`), and it holds every job while it reads such a triggers file. With such a projects file it keeps the projects it last read, so **that project's jobs run on the default login** | Upgrade every host before a second login is added or a login is chosen ([several logins](#several-logins-of-one-provider-1605)) |
 | An older worker, receiver, poller or console, a grant with `classes`, `together` or a mode for each class, `mergeFloor`, an After a merge automation, or `run.followUp` without `run.resume` | `triggers.json` needs version 25 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A test of main and a follow-up without a session are job data version 29, which an older worker holds (`newer-release`) | Upgrade every host, and the job image before an After a merge automation with a skill, before anyone writes one ([the next release](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569)) |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
 | A newer worker, an egress proxy from before the lists | Refusals are not recorded there. A job with a list of its own, and every job once everyone's blocklist names a host, is refused before it spends (`egress-lists-unenforced`); every other job runs as before | `pi-dispatch up` on that host, which recreates the proxy once |
@@ -454,7 +455,7 @@ everyone's list by a rule of your own, since [the lists](egress.md#allow-and-blo
 | 5 | **Each machine's network proxy, made again** (`pi-dispatch up`, and yes to the new rules and the replacement) | Hosts of an automation or a project, everyone's blocklist, and the refused hosts on Fleet > Network | Jobs run as before. One with a list of its own is refused before it spends (`egress-lists-unenforced`), and so is every job there once everyone's blocklist names a host. Network says **Not recorded yet** |
 | 6 | **Every console and `/dispatch`** | The pages: Fleet, Spend, Models, Network, Outcomes, and Projects with every page of a project | An earlier console shows the earlier pages, and a set of questions as one question in words |
 | 7 | **`pi-dispatch doctor` on every machine, then resume** | | |
-| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24 or 25 or `projects.json` version 5 or 6, and holds a job with data version 28 or 29 |
+| 8 | **Only now use what is new in the files**: `run.requires`, `run.memory`, `run.cpus`, `run.egress`, a project's `egress`, `logins` on a project, an automation or an always-on automation, a second login, a login's name or plan, a list of [next logins](subscription-auth.md#going-on-with-the-next-login) or an included credit ([several logins](#several-logins-of-one-provider-1605)), and of [Projects](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328) a goal, the switches that let a flow fill Now, health targets, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, an answer added or adopted in the new console, and [merge classes, After a merge, `together` and follow-ups without a session](#merging-by-class-main-after-a-merge-a-change-in-several-repositories-and-follow-ups-beside-a-secret-1315-1581-1319-1569) | | An earlier release refuses such a file, triggers file version 24 or 25 or `projects.json` version 5 or 6, and holds a job with data version 28 or 29. It refuses a connections file of version 2 whole: a running worker then refuses every job, and one that starts does not start |
 
 Then, on a computer from which you open a sandbox with a port, install the opener again.
 
@@ -1071,6 +1072,7 @@ step took last time, and every paid preview says what is left of the tightest do
 Both (#1474, #1475) need the job image, every worker and every console of this release, and nothing has to be set.
 
 - **pi may ask on every new task on a folder**, and its sandbox waits an hour for you unless you pick another number with the task. A task from before this release waits none: its question ends the run, and your answer starts one more.
+- **The run after your answer keeps the login of the run that asked**, and what paid there. It starts on a machine that has the folder and that login; where no machine has both, it is over after about five minutes and your answer comes back. What pi changed is on one machine, so a run that goes on from it starts there or not at all.
 - **A schedule's run on a folder still asks nothing.** The refusal of `run.awaitInput` there now says to add a task on the folder instead.
 - **A To do may ask for a photo.** Photos are kept in Valkey, at most 100 MB of them, so check its `maxmemory` if you set one, and know that they are in its backups.
 - **A proxy in front of the console** has to let `POST /api/todo-photo` through with a body of 3 MB. Many hold a body to 1 MB unless told otherwise, and then the page says that the photo could not be sent and that 3 MB has to get through.
@@ -2220,6 +2222,78 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | Valkey keys | NEW: `wait:cleared:<jobId>`, 25 hours, that a job's own [wait](wait-for.md) conditions cleared ([backup](backup.md)). Nothing to move. An older worker neither writes nor reads it. |
 | Everything else | UNCHANGED, checked: job data, run records, `triggers.json`, `projects.json` and the questions. |
 
+#### Several logins of one provider (#1605)
+
+Nothing to do. A deployment with one login a provider works as before, and its connections file stays version 1.
+
+To use more than one login, or a plan's included credit, do it in this order. Each step is safe while the next one waits:
+
+1. Upgrade every receiver, worker and console, and the job image. Until the last one is done, change none of the files below.
+2. Add the second login on Connections, and sign in. With a name, a plan, a list or a credit, that machine's connections file becomes version 2, which an older release refuses.
+3. Choose which work uses it, on a project's Settings or an automation's Edit tab. This writes `logins`, and the file's new version with it.
+4. Only if you want it: turn on a list of next logins, or [add an included credit](subscription-auth.md#the-credit-that-comes-with-a-plan)
+   and say which automations may use it.
+
+To go back to an older release, undo these in the opposite order first.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| The connections file (`PI_AUTH_CONNECTIONS_FILE`) | Version 2 allows two optional fields on a login, `name` and `plan` ([several logins](subscription-auth.md#several-logins-of-one-provider)). The file stays version 1 until you give a login one of them, a list or a credit, in the console or by hand. Do that only when every worker and console that reads this file has this release. |
+| An older release with a version 2 file | It refuses the whole file as `auth-policy-invalid`. 5.8.1 does this: a worker that is running refuses **every** job it takes, also one on an API key, before it spends, because it can no longer tell which providers have a subscription. It logs `subscription_status_unavailable`, and its connections leave the console after 90 seconds. A worker that starts does not start. `pi-dispatch doctor` fails each provider with "has an unavailable or invalid connection policy", and Connections in the console cannot read the bindings. |
+| Rolling back | Take `name` and `plan` out and set `"version": 1` first. Sign-ins and usage stay as they are. |
+| Changing the default in `bindings` | A job that runs keeps the login it started with. Until now its access was not renewed after such a change. An older worker still does that. |
+| Valkey `dispatch:subscription-status:<host>` | A login's row may carry `name`, `plan` and `sameAccount`. An older console shows none of them. |
+| Run records | A new reason, [`auth-connection-missing`](reasons.md#auth-connection-missing). Additive, no version. |
+
+#### Which work runs on which login (#1605)
+
+Nothing to do. Work that names no login runs on the default, where it did before. Upgrade every worker before you use `logins`.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json`, a project's `logins` | Needs `"version": 5`. An older worker or console refuses the file. **A running worker keeps the last one it read, so it runs that project's jobs on the default login.** Upgrade all of them first. |
+| `triggers.json`, `run.logins` and a resident's `logins` | Needs `"version": 24`. An older worker holds the file's jobs as it does for every field of 24, and an older receiver does not start. |
+| Job data | A job whose automation names a login carries it (`loginsAsked`, version 28). An older worker leaves such a job in line. It does not know a login that only the project chose. A job that such a run chains carries it too, the project's choice with it. `loginsRow` beside it says which automation it was, so that one like it is not taken for it after an edit or a delete. |
+| Valkey `dispatch:job-logins:<hash>` | New: which logins each run was started on. Written by the workers, and in a backup of Valkey. A run an older worker started has none, and goes on as before. |
+| The second attempt of a job | Stays on the login, or the API key, of the first. Until now it took the default of that moment. On a fleet where one machine has a key and another a default login, a job that began on the key now ends as [`auth-binding-changed`](reasons.md#auth-binding-changed) on the other machine. |
+| A job of a random pool | Goes on when you move the default between two attempts. Until now it ended as `auth-binding-changed`. |
+| `auth-connections.json`, `next` | New and off: the logins that stand in for each other ([subscriptions](subscription-auth.md#going-on-with-the-next-login)). Needs version 2, which an older worker refuses whole, with every subscription on that host. |
+| Host requests | New operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`. An older worker answers that it does not take them, and the console says so. |
+| Audit log | New action names: `host-auth-add`, `host-auth-edit`, `host-auth-default`, `host-auth-next`, `host-auth-remove` and `login-choose`. |
+| The console's pages | New where a provider has a second login, or work names one: **Choose a login** on a project's Settings and on an automation's Edit tab, and which login on Tasks, Jobs, Runs, Spend and Models. With one login each, and no credit, these pages stay as they were, but for Connections. |
+| Renaming or retiring a machine | Refused while a login is there, as with one login before. The refusal and the page now name each login, what uses it and what its credit has left ([what to do](multi-host.md#a-machine-that-keeps-a-login)). |
+| The console's Connections page | Its Subscription authentication card is now **Subscriptions** (`#p-wce-subs`), one card for each login: its limits, credit, reserve, paid extra usage, when its sign-in ends, and its buttons. The rest of its facts and the commands are in a fold on it. A link to `#p-subscription-auth` still opens it. |
+| Valkey `dispatch:model-cooldown:logins:<hash>` | New: a model's cooldown on a login is kept by that login's id. An API key's keeps its key. An older worker writes and reads the plain key alone, so in a mixed fleet each release can meet a refusal once that the other already met. |
+| Valkey `host:h:<name>`, `caps` | Each machine says which logins it keeps, by id. An older worker says none, so no job is sent to it for a login. |
+| A login that is signed out | **You will see this with one login too.** A job whose login is signed out, or whose renewal was cut short, waits until a person signs in again, for up to seven days, and then starts by itself. After seven days it ends as [`login-sign-in-expired`](reasons.md#login-sign-in-expired); sign in and run it again. Until now it ended as `auth-reauth-required` or `auth-refresh-uncertain`. A sign-in that ends while the job runs still ends it. Cancel a waiting job you do not want any more. |
+| Valkey `defer:job:<id>` | New reasons `login-choice` and `login-signed-out`, the second with `connection` and with `giveUpAt`, when the job ends if nobody signs in. An older console shows its general words for them. `size-never-fits` has `connection` where only that machine has the job's login; an older console still says that another host may take it. |
+| Job data `loginMissingSinceMs`, `loginMissingLastMs`, `loginSignInHeldMs`, `loginSignInLastMs` | New: how long workers have looked for a machine with the job's login, and how long the job has waited for a sign-in. Written by the workers. |
+| `/api/run`, `/api/spend`, the metrics file | New: `run.logins`, the ids of the logins a run used; `byLogin`, runs for each login; `pidispatch_login_runs`. No name or plan you wrote is in them. |
+| Run records | `logins` on a run that used one, and the reasons [`login-automation-changed`](reasons.md#login-automation-changed), [`login-project-unknown`](reasons.md#login-project-unknown), [`login-pin-missing`](reasons.md#login-pin-missing) and [`auth-policy-next-terms`](reasons.md#auth-policy-next-terms). Additive, no version. |
+| Rolling back | Take `logins` out of the files and lower their versions first. |
+
+#### The API credit that comes with a plan (#1606)
+
+Nothing to do: it is off until a person sets it up ([subscriptions](subscription-auth.md#the-credit-that-comes-with-a-plan)). Upgrade every
+worker and console before you do.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `auth-connections.json`, a login's `credit` | New. Needs version 2, which an older worker refuses whole, with every subscription on that host. |
+| `.env`, `PI_PLAN_CREDIT_KEY_<NAME>` | New: the key of a login's credit. No job can be given such a variable, by `PI_FORWARD_ENV` or as a secret. |
+| `triggers.json`, `run.planCredit` | New and needs no version. An older worker ignores it, and its jobs wait for the plan as they did. A job that an older receiver queued does not say which automation it is of, so a mark does not count for it: update the receiver too. |
+| Valkey `dispatch:plan-credit:<hash>` and `plan-credit/` in the private store | New: what was spent of each credit, twice the same. An older worker reads neither. [Backups](backup.md) hold both. |
+| Valkey `dispatch:job-logins:<hash>`, `payers` and `ran` | New: which runs were started on the credit, and which of them may have used their tools. |
+| Valkey `work:i:<item>`, `creditMicros` | New: what credit paid for the runs on an issue or pull request, beside what was billed. An older console does not show it. |
+| Valkey `dispatch:model-selection:v1:<hash>`, checkpoints and parked sessions of a random pool | The class of what pays has a new word, `credit`. An older worker does not know it and refuses that run. It never goes on with an API key or the plan instead. |
+| Valkey `dispatch:subscription-status:<host>`, `defer:job:<id>` | New `credit`: how a login's credit stands (`null` where it has none, no field where its machine does not say), why it did not help a job that waits, and `payer` where a run is held to it, with `giveUpAt` where only a person can open it. An older console shows none of them. |
+| Run records | New `planCredit`, a new word `plan-credit` for where the key came from, and the reasons [`plan-credit-closed`](reasons.md#plan-credit-closed) and [`plan-credit-after-tools`](reasons.md#plan-credit-after-tools). Additive, no version. Worker and console go together: until the console is updated it shows such a run's money as paid, in Spend, in the project's total and in every limit it draws, says nothing of the credit on Models, and names neither reason. |
+| `/api/spend`, the metrics file | New: `byCredit` and `credits`; `pidispatch_credit_settled_usd`, `pidispatch_credit_usd`, `pidispatch_credit_per_merged_pr_usd` and the source `credit` of `pidispatch_evidence_complete`, only where a login has a credit. A dashboard that adds up Paid stays right: this money is not in it, and a run it paid for is in no mean. |
+| `portfolio.json` | New where a credit paid for work: `creditItems` and `creditPerMergedMicros`, beside the costs, which leave such work out. Additive, no version ([the portfolio](portfolio-manager.md)). |
+| Host requests and audit log | New operations `auth-credit`, `auth-credit-stop` and `auth-credit-count`, in the audit log as `host-auth-credit` and so on. An automation's switch is in it as `plan-credit-use`. |
+| The job image | Update it too. The new one says what a provider refused for certain. With an older one, a used-up credit and a wrong key both read as a refusal that may pass: the credit closes for 15 minutes and then longer, up to 6 hours, and the job waits, where the new image closes it until the next cycle or until there is another key. Nothing is spent past the credit with either. An image has to hold a dollar limit (`costCap`), as for every job with `run.maxCostUsd`; one that does not is refused before it starts. |
+| Rolling back | Let runs on the credit end first. Run `pi-dispatch auth credit-stop` for each login, and take the keys out of `.env`. A run on the credit that still waits would be started on the plan by an older worker. |
+
 #### Allow and block lists, and refused hosts (#1416)
 
 | Stored state | What changes and how to move it |
@@ -2279,7 +2353,7 @@ A trigger with `run.recover` goes on from its checkpoint instead ([a limit while
 | Stored state | What changes and how to move it |
 |---|---|
 | Host requests | Eight new operations: `rename`, `retire`, `image-pull`, `proxy-reload`, `proxy-rules`, `service-log`, `venue-check`, `metrics-timer`. An older worker answers that it does not know them, and the console says to upgrade it. |
-| Valkey keys | NEW: `fleet:upgrade`, `fleet:upgrade:lease` and `fleet:upgrade:reruns` (the fleet upgrade), `host:changing:<host>` and `host:name:<name>` (a rename or retirement, a day), and `host:retired:<host>` and `host:renamed:<host>`, 30 days ([backup](backup.md)). An earlier release does not read them. |
+| Valkey keys | NEW: `fleet:upgrade`, `fleet:upgrade:lease` and `fleet:upgrade:reruns` (the fleet upgrade), `host:changing:<host>` and `host:name:<name>` (a rename or retirement, a day), and `host:retired:<host>` and `host:renamed:<host>`, one small key for each machine that went, kept until a machine takes the name ([backup](backup.md)). An earlier release does not read them. |
 | `.pi-dispatch-machine.json`, `.pi-dispatch-fleet-upgrade.json`, `.pi-dispatch-valkey-listen.json` | NEW, in the deployment folder, only while a rename or a retirement, a fleet upgrade, or a change of Valkey's listen address is going on. |
 | Audit log | Seventeen new action names: `host-rename`, `host-name`, `valkey-listen`, `host-retire`, `host-retire-gone`, `host-image-pull`, `host-proxy-reload`, `host-proxy-rules`, `host-log-read`, `host-venue-check`, `host-metrics-timer`, `fleet-upgrade-start`, `fleet-upgrade-stop`, `fleet-upgrade-go-on`, `fleet-upgrade-end`, `fleet-upgrade-back`, `fleet-upgrade-rerun`. |
 | Job data, triggers file, `.env` | UNCHANGED, checked. A rename writes `PI_WORKER_NAME` in that machine's `.env`. |

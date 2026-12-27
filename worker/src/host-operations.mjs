@@ -94,11 +94,13 @@
  * own setup child never act at once.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_LOOKS, MACHINE_OPERATIONS, leftoverName } from "./setup-contract.mjs";
+import { DISK_OPERATIONS, ELSEWHERE_OPERATIONS, HOST_AUTH_OPERATIONS, HOST_ENV_OPERATIONS, HOST_LIMITS, HOST_LOGIN_OPERATIONS, HOST_MCP_OPERATIONS, HOST_OPERATIONS, HOST_OVERLAY_OPERATIONS, HOST_SECRET_MODES, MACHINE_LIMITS, MACHINE_LOOKS, MACHINE_OPERATIONS, leftoverName } from "./setup-contract.mjs";
 import { envDigestInputs, envFacts, planEnvChange, planOverlayChange, writeEnvChange, writeOverlayChange } from "./host-env-ops.mjs";
+import { creditSlotOf } from "./env-registry.mjs";
 import { EXIT_WORKER_RESTART } from "./exit-code.mjs";
 import { publishedJobId } from "./live-jobs.mjs";
 import { isNoLimit } from "./no-limit.mjs";
+import { makeCreditKeys } from "./plan-credit-keys.mjs";
 import { effectiveSettings } from "./runtime-settings.mjs";
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -147,6 +149,8 @@ export function makeHostOperations({
 	envFile = null,
 	settingsPath = null,
 	settingsUnder = null,
+	// Issue #1606: `(slot, value) => boolean`, whether another variable of that `.env` has the value already (plan-credit-runtime.mjs).
+	creditKeyHeld = (slot, value) => makeCreditKeys(envFile).holds(slot, value),
 	// Issue #1293 (PR 5, INT-HOST-SEAL-KEY): this host's seal key, `{ keyId, open(sealed, binding) }` (`host-seal.mjs`), null
 	// where it has none (a secret's set then answers `no-seal-key`); and its GitHub App's webhook secret, `{ held(),
 	// setHookSecret(value) }`, null where this host holds no App.
@@ -181,6 +185,8 @@ export function makeHostOperations({
 	// Issue #1359 (row 11): work on other machines, `{ "cron-fire", "triggers-copy", "resident-log", "triggers-restore" }`, each `{ plan(input),
 	// apply(input, expected) }` (`host-elsewhere.mjs`). One absent answers `unsupported`.
 	elsewhere = null,
+	// Issue #1605: a person's changes to this host's logins, `{ plan, apply }` (host-logins.mjs), which takes the setup lock itself.
+	hostLogins = null,
 	// Issue #1361: `{ plan() }`, what this machine's runs counted in the dollar windows (`counted-dollars.mjs`).
 	countedDollars = null,
 	// Issue #1416: everyone's egress lists on this host, `{ plan(input), apply(input, expected) }` (`egress-everyone.mjs`), which
@@ -308,6 +314,8 @@ export function makeHostOperations({
 		}
 		const planned = planEnvChange({ op: "env-set", key: input.key, value, ...envFile, origin: "queue", secret: true });
 		if (planned.refusal) return { refusal: planned.refusal, buffer: opened.value };
+		// Issue #1606: a key two logins have would be spent by both, each counting only its own.
+		if (creditSlotOf(input.key) !== null && creditKeyHeld(input.key, value)) return { refusal: "key-shared", buffer: opened.value };
 		// The file the value is written over is the one the plan (and its digest) read, or the apply is stale.
 		if (planned.read.digest !== got.planned.read.digest || hash(planned.read.identity) !== hash(got.planned.read.identity)) return { refusal: "plan-stale", buffer: opened.value };
 		return { planned, buffer: opened.value };
@@ -525,6 +533,7 @@ export function makeHostOperations({
 			}
 			// Issue #1359 (row 11): a Start now and a copy of the triggers file, each its module's plan.
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].plan(input) : refused("unsupported");
+			if (HOST_LOGIN_OPERATIONS.includes(op)) return hostLogins ? hostLogins.plan(op, input) : refused("unsupported");
 			if (op === "egress-lists") return everyoneLists ? everyoneLists.plan(input) : refused("unsupported");
 			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].plan(input) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return planOf[op](input);
@@ -553,6 +562,7 @@ export function makeHostOperations({
 				return beside ? refused(beside) : machine?.[op] ? machine[op].apply(asked, expected, meta) : refused("unsupported");
 			}
 			if (ELSEWHERE_OPERATIONS.includes(op)) return elsewhere?.[op] ? elsewhere[op].apply(input, expected) : refused("unsupported");
+			if (HOST_LOGIN_OPERATIONS.includes(op)) return hostLogins ? hostLogins.apply(op, input, expected) : refused("unsupported");
 			if (op === "egress-lists") return everyoneLists ? everyoneLists.apply(input, expected) : refused("unsupported");
 			if (DISK_OPERATIONS.includes(op)) return disk?.[op] ? disk[op].apply(input, expected) : refused("unsupported");
 			if (HOST_AUTH_OPERATIONS.includes(op) || HOST_MCP_OPERATIONS.includes(op)) return auth ? auth.apply(op, input, expected, meta) : refused("unsupported");

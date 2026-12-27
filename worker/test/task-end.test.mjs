@@ -37,6 +37,9 @@ test("after three rounds the task asks once how it ends, whatever was found each
 	const { runs } = w.record();
 	const later = (cause) => ({ ...w.record(), runs: [...runs, { runId: "x", cause, endedAt: w.at, outcome: "completed", final: true }] });
 	assert.deepEqual(["answer", "comment", "start", "drive"].map((cause) => lastRoundLines(later(cause), w.kept, w.record().pr.head) !== null), [true, false, false, false]);
+	// One that waited for its login and never began changed nothing.
+	const signedOut = (ran) => ({ ...w.record(), runs: [...runs, { runId: "x", cause: "start", endedAt: w.at, outcome: "failed", reason: "login-sign-in-expired", ran, final: true }] });
+	assert.deepEqual([false, true].map((ran) => lastRoundLines(signedOut(ran), w.kept, w.record().pr.head) !== null), [true, false]);
 });
 
 test("a last round that passes its review is ready like any other task", async () => {

@@ -102,6 +102,21 @@ test("issue #1593: a wait for a plan's usage says that the worker could not read
 	assert.ok(!JSON.stringify(agent).includes("claude-main"));
 });
 
+test("issue #1605: a job whose login is signed out waits for a person, says which login, and says so no more once somebody signed in", () => {
+	const r = row({ why: "login-signed-out", bucket: "check", connection: "chatgpt-two", strategy: "fixed", models: [{ ref: "openai/gpt-6.1-sol", blocker: "login-signed-out", freeAt: null }] });
+	assert.match(partsText(waitWhy(r)), /signed out\. It goes on by itself once a person signs in again/);
+	const out = { connections: [{ id: "chatgpt-two", state: "reauth-required" }], now: NOW };
+	const said = explainWait(r, { ...out, role: "operator" });
+	assert.equal(partsText(said.blocker), "Waits for a person to sign in to chatgpt-two");
+	assert.equal(partsText(explainWait({ ...r, giveUpAt: NOW + 7 * 86_400_000 }, out).blocker), "Waits for a person to sign in to chatgpt-two. If nobody does that, the job ends at 2026-12-15 09:00 UTC");
+	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [false, ["connections", "pi-dispatch auth login chatgpt-two"]]);
+	assert.deepEqual([waitNeedsPerson(r, out), waitNeedsPerson(r, {}), waitNeedsPerson({ ...r, connection: undefined }, out)], ["subscription-sign-in", "subscription-sign-in", null], "the worker looked, so no status is needed");
+	assert.equal(waitNeedsPerson(r, { connections: [{ id: "chatgpt-two", state: "connected" }] }), null, "signed in since: the next look starts it");
+	const agent = waitForAgent(r, out);
+	assert.equal(agent.needsPerson, "subscription-sign-in");
+	assert.equal(agent.holds, "Waits for a person to sign in to chatgpt-two", "an agent reads the login's id and nothing else of it");
+});
+
 test("levers: pages as links where the reader can open them, a command for an operator only, the row's own button never twice", () => {
 	const levers = [{ kind: "page", label: "Change the limit", page: "config", anchor: "p-wse2-limits" }, { kind: "page", label: "Gone", page: "no-such-page" }, { kind: "cli", label: "Let one job try it now", command: "pi-dispatch auth trial c" }];
 	const operator = String(leversHtml(levers, { href, operator: true }));
@@ -299,6 +314,13 @@ test("a size that fits no slot says the job's size and the host's limit it does 
 	assert.equal(partsText(share.blocker), "Needs 1.5 CPUs; its project's share of build3 gives at most 1 CPU");
 	assert.equal(share.levers[1].label, "Change its project's size or share");
 	assert.equal(partsText(explainWait(row({ why: "size-never-fits", memMiB: 1536, cpuCenti: 100, fit: "memory", fitBy: "host", fitLimit: 1024 })).blocker), "Needs 1536 MiB of memory; this machine's job budget gives at most 1 GiB");
+	// Issue #1605: only this host has the login a person chose for it, so no other can take it. An agent reads that and no name.
+	const alone = { why: "size-never-fits", host: "build3", connection: "far", memMiB: 8192, cpuCenti: 200, fit: "memory", fitBy: "host", fitLimit: 4096 };
+	const only = explainWait(row(alone), { role: "operator" });
+	assert.equal(partsText(only.why), "Its size fits no slot on build3, the only machine with the login it runs on");
+	assert.equal(partsText(only.blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB; login far is on this machine alone");
+	assert.deepEqual(only.levers.map((l) => l.label), ["Open build3", "Change its project's size", "See the subscription"]);
+	assert.equal(partsText(explainWait(row(alone), { role: "agent" }).blocker), "Needs 8 GiB of memory; build3's job budget gives at most 4 GiB; its login is on this machine alone");
 	// An older worker's record names none of the numbers: today's sentence alone, nothing guessed.
 	const older = explainWait(row({ why: "size-never-fits", host: "build3" }));
 	assert.equal(older.blocker, null);

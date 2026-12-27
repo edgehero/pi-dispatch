@@ -1,5 +1,6 @@
 /** Worker-owned random choice. The queue payload carries intent, never execution or replay authority. */
 import { createHash } from "node:crypto";
+import { billingValid, classOf } from "./billing-class.mjs";
 import { modelSelectionProblem, splitModelEntry } from "./model-ref.mjs";
 import { modelSelectionGenerationValid } from "./model-selection-generation.mjs";
 import { MODEL_ATTEMPT_FINISHED_TTL_MS } from "./retention.mjs";
@@ -28,7 +29,7 @@ function validState(row, id) {
 		&& modelSelectionProblem({ strategy: "random", candidates: row.candidates }) === null
 		&& row.policyDigest === modelSelectionPolicyDigest(row.candidates) && row.candidates.includes(row.ref)
 		&& ["random", "random-subscription-limit"].includes(row.modelWhy)
-		&& [null, "api", "subscription"].includes(row.billing) && (row.billing === "subscription" ? typeof row.binding === "string" && /^[a-f0-9]{64}$/.test(row.binding) : row.binding === null)
+		&& billingValid(row.billing, row.binding)
 		&& (row.previous === undefined || !!splitModelEntry(row.previous)) && positive(row.revision) && positive(row.attempt)
 		&& phases.includes(row.phase) && (row.phase === "finished" ? phases.slice(0, 3).includes(row.phaseBeforeFinish) : row.phaseBeforeFinish === undefined)
 		&& Number.isSafeInteger(row.selectedAt) && row.selectedAt >= 0;
@@ -75,9 +76,13 @@ export async function redrawModelSelection(redis, id, state, { ref, billing = st
 	return replace(redis, id, state, { ...state, ref, modelWhy: "random", previous: state.ref, revision: state.revision + 1, selectedAt: now(), billing, binding });
 }
 
-export async function armModelSelection(redis, id, state, { attempt = state?.attempt } = {}) {
-	if (!state || !["selected", "execution-possible"].includes(state.phase) || !positive(attempt) || attempt < state.attempt) return { ok: false };
-	return replace(redis, id, state, { ...state, revision: state.revision + 1, attempt, phase: "execution-possible" });
+/**
+ * `billing` (issue #1606) is what this attempt is paid by, written with the arming since its container may start from here on: a
+ * login's plan, or `credit` for the credit that comes with it, which only a build that knows the word goes on from.
+ */
+export async function armModelSelection(redis, id, state, { attempt = state?.attempt, billing = state?.billing ?? null } = {}) {
+	if (!state || !["selected", "execution-possible"].includes(state.phase) || !positive(attempt) || attempt < state.attempt || classOf(billing) !== classOf(state.billing)) return { ok: false };
+	return replace(redis, id, state, { ...state, revision: state.revision + 1, attempt, phase: "execution-possible", billing });
 }
 
 /** A queue retry claims its attempt without changing the physical choice or replay permission. */
@@ -97,10 +102,11 @@ export async function reuseModelSelection(redis, id, state, { attempt = state?.a
  * Issue #968: only a subscription choice has an allowance to run out, so a choice committed as "api" (a random pool may
  * draw an API-key candidate beside subscription ones) is never made reselectable, whatever proof arrives. Every caller
  * already asks only on a subscription's quota, so this holds the rule where the state lives: an API draw keeps its class
- * and its candidate for the whole run.
+ * and its candidate for the whole run. Nor is one a container started on the credit of a plan (issue #1606): what refused it was the
+ * credit, and a run never changes what pays for it.
  */
 export async function allowModelSelectionQuotaReselection(redis, id, state, { beforeStart = false, result = null, quotaConfirmed = false } = {}) {
-	if (!state || quotaConfirmed !== true || state.billing === "api") return { ok: false };
+	if (!state || quotaConfirmed !== true || ["api", "credit"].includes(state.billing)) return { ok: false };
 	const terminal = result?.code === 1 && result.exitLineCode === result.code && result.exitAuth === "verified" && result.aborted !== true && result.lingering !== true && result.toolsStarted === false && result.replaySafe === true && ["quota-exhausted", "rate-limited"].includes(result.providerFailure?.kind) && result.providerFailure?.subscriptionProvider === splitModelEntry(state.ref)?.provider;
 	if (!(beforeStart === true && state.phase === "selected") && !(beforeStart !== true && state.phase === "execution-possible" && terminal)) return { ok: false };
 	return replace(redis, id, state, { ...state, revision: state.revision + 1, phase: "quota-reselectable" });
@@ -109,7 +115,7 @@ export async function allowModelSelectionQuotaReselection(redis, id, state, { be
 /** Only the host boundary can prove that an armed attempt did not start a container. */
 export async function markModelSelectionNeverStarted(redis, id, state, { proven = false } = {}) {
 	if (proven !== true || state?.phase !== "execution-possible") return { ok: false };
-	return replace(redis, id, state, { ...state, revision: state.revision + 1, phase: "selected" });
+	return replace(redis, id, state, { ...state, revision: state.revision + 1, phase: "selected", billing: classOf(state.billing) });
 }
 
 export async function finishModelSelection(redis, id, { attempt, expectedRevision = null } = {}) {

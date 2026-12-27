@@ -737,6 +737,10 @@ test("what a job uses, and which jobs count", () => {
 	assert.equal(paid({}).payer, "m1|openrouter");
 	assert.match(paid({ secrets: { OPENROUTER_API_KEY: "vault:x" } }).payer, /^secret\|[0-9a-f]{16}$/);
 	assert.notEqual(paid({ secrets: { OPENROUTER_API_KEY: "vault:x" } }).payer, paid({ secrets: { OPENROUTER_API_KEY: "vault:y" } }).payer);
+	// Issue #1605, #1606: a login pays before any key, two logins of one provider are two payers, and so is the credit that one's plan includes.
+	const on = (logins, payers = {}) => paid({ logins, payers }).payer;
+	assert.deepEqual([on({ openrouter: "team" }), on({ openrouter: "own" }), on({ openrouter: "team" }, { openrouter: "credit" }), on({ openrouter: null }), on({ anthropic: "team" })], ["m1|openrouter|team", "m1|openrouter|own", "m1|openrouter|credit:team", "m1|openrouter", "m1|openrouter"]);
+	assert.equal(paid({ logins: { openrouter: "team" }, secrets: { OPENROUTER_API_KEY: "vault:x" } }).payer, "m1|openrouter|team");
 	assert.deepEqual([{}, { recoveryOf: "x" }, { questionContinuation: {} }, { approvalRequestId: "x" }].map(goesAgain), [true, false, false, false]);
 	assert.equal(findingOf([{ id: "egress.proxy", level: "warn", label: "l" }], "network"), null, "a warning is no finding");
 });

@@ -34,6 +34,7 @@ import { join } from "node:path";
 import { customJobIdAllowed } from "./bullmq-internals.mjs";
 import { dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
+import { dropLoginPin } from "./login-pins.mjs";
 import { QUEUE, hostQueueName as defaultHostQueueName } from "./queue.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
 import { FORGE_JOB_RETENTION_S } from "./retention.mjs";
@@ -76,7 +77,7 @@ export const RECOVERY_EXTEND_MS = 3600 * 1000;
  * key index.mjs writes through `updateData` and requires each to be stripped here or kept on purpose
  * (`RECOVERY_KEPT_HOLD_KEYS`), so a new hold field cannot leak in silence.
  */
-export const RECOVERY_STRIPPED_KEYS = Object.freeze(["faultAgain", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen", "subscriptionUsageHeldMs", "subscriptionUsageLastMs", "enqueueNonce"]);
+export const RECOVERY_STRIPPED_KEYS = Object.freeze(["faultAgain", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen", "loginSignInHeldMs", "loginSignInLastMs", "subscriptionUsageHeldMs", "loginMissingSinceMs", "loginMissingLastMs", "subscriptionUsageLastMs", "enqueueNonce"]);
 
 /** Keys index.mjs writes through `updateData` that a recovery deliberately KEEPS. None today; the test reads this list. */
 export const RECOVERY_KEPT_HOLD_KEYS = Object.freeze([]);
@@ -341,6 +342,7 @@ export function makeHostLostSweep({ redis, queues, now = () => Date.now(), log =
 				// Issue #812: a recovery that chose a model before it was deferred holds a model attempt key, which nothing
 				// would read again. Bounded, and it never throws, so the run is still told below.
 				await dropModelAttempt(redis, modelAttemptIdOf(m.q, m.id));
+				await dropLoginPin(redis, m.id);
 				if (job?.data?.modelSelection) await dropModelSelection(redis, identityForModelSelection(job, { queueName: m.q }));
 				log("job_recovery_host_lost", { jobId: m.id, runId: runIdOf(job), queue: m.q, state, reason: now() >= hard ? "max-wait" : "host-absent" });
 				try {

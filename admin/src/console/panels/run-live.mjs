@@ -24,7 +24,7 @@ import { PAUSE_WORDS, askEnded, pauseHtml, pauseLineHtml, pauseStandsAs, runPaus
 import { BUCKET_STATES, LIFE_STATES, PAUSE_STATE_OF, WAIT_STATES, familyOf } from "../run-states.mjs";
 import { sandboxBrowserLink, sandboxCopy, sandboxDriverLine, sandboxNativeLink } from "../sandbox-links.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
-import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, waitsForMachine, cancellable } from "./common.mjs";
+import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, runLoginsHtml, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, waitsForMachine, cancellable } from "./common.mjs";
 import { wfCard } from "./home.mjs";
 import { hrefTo } from "./overview.mjs";
 import { pausedRequestOf, requestOfRun } from "./request.mjs";
@@ -203,7 +203,7 @@ function waitOf(view) {
   const row = waitingRow(view);
   if (row === null) return null;
   // Issue #1340: with the subscriptions' state and the clock, so a sign-in only a person can renew is said as one.
-  const ex = explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions }, operatorOf(view) ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null));
+  const ex = explainWait(row, waitContextOf({ subscriptionAuth: view.data?.waitingSubscriptions, triggers: view.data?.waitingTriggers }, operatorOf(view) ? "operator" : "viewer", Number.isFinite(view.now) ? view.now : null, view.data?.loginText));
   const why = row.pausedUnknown !== true && row.goneHost === undefined && row.bucket !== "due" && row.known === true && Object.hasOwn(WAIT_STATES, row.why ?? "") ? WAIT_STATES[row.why] : null;
   const bucket = typeof row.goneHost === "string" ? "gone-host" : row.pausedUnknown === true ? "slot-or-pause" : Object.hasOwn(BUCKET_STATES, row.bucket ?? "") ? row.bucket : "none";
   return { row, state: why ?? BUCKET_STATES[bucket], ex };
@@ -513,7 +513,7 @@ function starterHtml(view, record, facts) {
 }
 /**
  * What a run at work has spent so far (issue #1603), an operator's: against its own cap, a plan's at list price, and "at least"
- * where it is not known whole. For reading alone: its worker settles it from its last line, and its container holds it to the cap.
+ * where it is not known whole. What the credit of its login's plan pays (issue #1606) is said as that, never as billed. For reading alone: its worker settles it from its last line, and its container holds it to the cap.
  */
 function spentSoFar(view) {
   const s = view.data?.runSpent ?? null;
@@ -521,6 +521,7 @@ function spentSoFar(view) {
   if (s.unreachable) return "could not be read now";
   if (s.absent) return html`not said so far <small class="muted">its record has the amount when it ends</small>`;
   const least = s.atLeast ? "at least " : "", cap = s.capMicros === null ? "" : ` of at most $${formatMicros(s.capMicros)}`;
+  if (s.credit === true) return html`${least}$${formatMicros(s.billedMicros)}${cap} so far, of the credit that comes with its login's plan, nothing billed <small class="muted">${timeHtml(s.at, view.now)}</small>`;
   // With every call of a plan so far at a price nobody knows there is no amount to say, only that.
   const unpriced = s.planMicros === 0 && s.planAtLeast && !s.atLeast;
   const plan = s.planMicros > 0 ? `${s.planAtLeast ? "at least " : ""}$${formatMicros(s.planMicros)} at list price on a plan` : null;
@@ -550,6 +551,7 @@ export function runLiveFacts(view) {
     ["Let go on by", letGoOnBy(view)],
     ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : r === null ? "not known yet" : "not known"],
     ["Its host needs", neededText(r)],
+    ["Its login", r === null ? null : runLoginsHtml(r, view)],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
     r === null ? ["Started", inLine ? (first ? "not yet" : "an earlier try did") : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],

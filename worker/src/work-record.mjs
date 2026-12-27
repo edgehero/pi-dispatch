@@ -242,15 +242,28 @@ export const WORK_REVIEW_ACTION = "review_submitted";
 
 /**
  * What one run record cost, in micro-dollars: what it settled against the dollar windows, else what its meter counted (a
- * deployment that sets no dollar window settles nothing), else null. The one rule for a run's spend on an item: the work
+ * deployment that sets no dollar window settles nothing), else null. A run the credit of a plan paid for (issue #1606) was billed nothing. The one rule for a run's spend on an item: the work
  * record's (`workRunOf`) and the portfolio snapshot's measured item cost (issue #1318) read it here, so the two agree.
  */
 export function runBilledMicros(record) {
+	if (record?.planCredit) return 0;
 	return record?.dollars?.settledMicros ?? meteredMicros(record?.tokens?.cost);
 }
 
+/** What the credit that comes with a plan paid for a run (issue #1606), in micro-dollars, 0 for any other: beside what was billed, never in it. */
+export function runCreditMicros(record) {
+	const micros = record?.planCredit?.settledMicros;
+	return Number.isSafeInteger(micros) && micros > 0 ? micros : 0;
+}
+
 /**
- * What a run record adds to its item, or null when it is on no item: `{ item, pullRequest, run, attempt, micros, final }`.
+ * Whether a container of the attempt `record` tells of ran (issue #1357): some reasons are said before a start and by the runner alike. It left an
+ * exit, or it failed and kept its place in the budget, which one that never started gives back: a time limit or a lost machine leaves no exit.
+ */
+const containerRan = (record) => record.reason !== "container-never-started" && (Number.isSafeInteger(record.exitCode) || (record.outcome === "failed" && record.budgetReserved === true));
+
+/**
+ * What a run record adds to its item, or null when it is on no item: `{ item, pullRequest, run, attempt, micros, creditMicros?, final }`.
  * `runId` is the run's, `runIdOf(job)`, so a recovery's `.rN` record lands on the run it continues.
  * `final` is the caller's (`isFinalOutcome`): an attempt the queue retries or a recovery continues is not, and adds its
  * spend without ending the run. A merge review is a local job; its item is the reviewed run's own, so its cost counts
@@ -287,6 +300,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 		pullRequest: data.target?.type === "pull_request" && data.purpose !== "merge-review" ? item : null,
 		attempt: attemptKeyOf(record, runId),
 		micros: Number.isSafeInteger(micros) && micros >= 0 ? micros : 0,
+		...(runCreditMicros(record) > 0 ? { creditMicros: runCreditMicros(record) } : {}),
 		final: final === true,
 		run: {
 			runId,
@@ -294,8 +308,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			triggerIndex: Number.isSafeInteger(record.triggerIndex) && record.triggerIndex >= 0 ? record.triggerIndex : null,
 			outcome: OUTCOMES.has(record.outcome) ? record.outcome : null,
 			reason: typeof record.reason === "string" && REASON_RE.test(record.reason) ? record.reason : null,
-			// Whether its container ran to an exit (issue #1357): some reasons are said before a start and by the runner alike.
-			ran: Number.isSafeInteger(record.exitCode),
+			ran: containerRan(record),
 			cause: record.startedBy === "council" ? "council" : causeOf(data),
 			...(reviewOf(data) !== null && { reviewOf: reviewOf(data) }),
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
@@ -328,7 +341,7 @@ export function emptyWorkRecord(item, at) {
  * `current` with one run record's facts merged in, or `current` itself when they add nothing (the same attempt of a run
  * already counted and already final). Pure, so the compare-and-set loop can run it again on a newer read.
  */
-export function mergeWorkRun(current, { run, attempt, micros, final }, at) {
+export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, final }, at) {
 	const runs = current.runs.map((r) => ({ ...r, attempts: [...r.attempts] }));
 	let entry = runs.find((r) => r.runId === run.runId);
 	if (entry === undefined) {
@@ -337,20 +350,30 @@ export function mergeWorkRun(current, { run, attempt, micros, final }, at) {
 	}
 	const counted = entry.attempts.includes(attempt);
 	if (counted && (entry.final || !final)) return current;
-	if (!counted && entry.attempts.length < WORK_ATTEMPTS_KEPT) {
+	const adds = !counted && entry.attempts.length < WORK_ATTEMPTS_KEPT;
+	if (adds) {
 		entry.attempts.push(attempt);
 		entry.settledMicros += micros;
+		if (creditMicros > 0) entry.creditMicros = (entry.creditMicros ?? 0) + creditMicros;
 	}
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
 	// run is never reopened by an attempt's record written after it (a lost lock's late copy), but a later attempt that is final too
 	// is how it stands now: the job went again after a fault (issue #1580), or a person retried it.
-	if (!entry.final || (final && !counted && run.endedAt > entry.endedAt)) Object.assign(entry, { outcome: run.outcome, reason: run.reason, ran: run.ran, endedAt: run.endedAt, final });
+	if (!entry.final || (final && !counted && run.endedAt > entry.endedAt)) {
+		// Issue #1605: `ran` is the run's, so it stays once an attempt ran: one that then waited for its login or its credit until its time was up did
+		// work and cost money. That the attempt it ended with started none is said beside it, for what is told by that attempt alone.
+		delete entry.endedUnstarted;
+		Object.assign(entry, { outcome: run.outcome, reason: run.reason, endedAt: run.endedAt, final, ran: entry.ran === true || run.ran, ...(entry.ran === true && !run.ran ? { endedUnstarted: true } : {}) });
+	} else if (run.ran) entry.ran = true;
 	runs.sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = current.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
 	const spentMicros = runs.reduce((sum, r) => sum + r.settledMicros, spentEarlierMicros);
-	return { ...current, runs, spentEarlierMicros, spentMicros, updatedAt: at };
+	return { ...current, runs, spentEarlierMicros, spentMicros, ...creditSum(current, adds ? creditMicros : 0), updatedAt: at };
 }
+
+/** The item's `creditMicros` with `more` added: every run it ever had, the ones past the newest 50 too, and no field where no credit paid. */
+const creditSum = (record, more) => (more > 0 ? { creditMicros: (record.creditMicros ?? 0) + more } : {});
 
 /**
  * A stored record, checked: null when it is not one this release can read. A newer version reads as `{ newer: true }`
@@ -933,7 +956,7 @@ export function workFactsOf(record) {
 		look: record.look ?? null,
 		runs: runs.length,
 		lastRunAt: last?.endedAt || null,
-		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: typeof last.ran === "boolean" ? last.ran : null },
+		last: last === null ? null : { runId: last.runId ?? null, flow: last.flow ?? null, triggerIndex: last.triggerIndex ?? null, cause: last.cause ?? null, outcome: last.outcome ?? null, reason: last.reason ?? null, final: last.final === true, ran: last.endedUnstarted === true ? false : typeof last.ran === "boolean" ? last.ran : null },
 		// Issue #1309 part 3: whether a failed check or a conflict goes back to its job or waits for a person (`laneOf`), and
 		// since issue #1357 for what and which round of how many, which the board says; how many went, what one task may cost, and
 		// when a person asked for one more. Closed words, numbers and a time, no signature and no check.
@@ -941,6 +964,8 @@ export function workFactsOf(record) {
 		verdict: Array.isArray(record.verdicts) && record.verdicts.length > 0 ? verdictFacts(record.verdicts.at(-1)) : null,
 		followUp: record.followUps?.state ? { word: record.followUps.state.word ?? null, why: record.followUps.state.why ?? null, cause: record.followUps.state.cause ?? null, try: record.followUps.state.try ?? null, of: record.followUps.state.of ?? null, ...(Number.isSafeInteger(record.followUps.state.limit) && { limit: record.followUps.state.limit }), ...(typeof record.followUps.state.machine === "string" && { machine: record.followUps.state.machine }), ...followUpNumbers(record.followUps), ...(Number.isSafeInteger(record.followUps.again?.at) && { asked: record.followUps.again.at }), ...endFacts(record) } : null,
 		spentMicros: record.spentMicros ?? 0,
+		// Issue #1606: what the credit that comes with a plan paid beside it.
+		...(Number.isSafeInteger(record.creditMicros) && record.creditMicros > 0 && { creditMicros: record.creditMicros }),
 		since: record.since ?? null,
 		lookedAt: record.lookedAt ?? null,
 	};
@@ -975,7 +1000,7 @@ export function foldWorkRuns(target, source, at) {
 	const runs = [...target.runs, ...added].sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
 	let spentEarlierMicros = target.spentEarlierMicros;
 	for (const dropped of runs.splice(WORK_RUNS_KEPT)) spentEarlierMicros += dropped.settledMicros;
-	return { ...target, runs, spentEarlierMicros, spentMicros: runs.reduce((sum, r) => sum + r.settledMicros, spentEarlierMicros), updatedAt: at };
+	return { ...target, runs, spentEarlierMicros, spentMicros: runs.reduce((sum, r) => sum + r.settledMicros, spentEarlierMicros), ...creditSum(target, added.reduce((sum, r) => sum + (r.creditMicros ?? 0), 0)), updatedAt: at };
 }
 
 /** The `gen` of a stored value this release cannot read as a record, so the compare-and-set can still replace it. */

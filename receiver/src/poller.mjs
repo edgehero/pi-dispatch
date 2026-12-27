@@ -175,6 +175,7 @@ import { lifecycleRetentionDays, makeTriggersFollower, triggersFilePath } from "
 import { retryIdentity } from "./boot-retry.mjs";
 import { hasLocalCloseListeners, localEventsWantCloserAuthority, makeLocalEventAdmission } from "./local-event-listeners.mjs";
 import { RECEIVER_VERSION } from "./version.mjs";
+import { withAskedLogins } from "./trigger-groups.mjs";
 
 const API_URL = "https://api.github.com";
 // In SECONDS (`EX`): strictly outlives the gh-* job retention (`FORGE_JOB_RETENTION_S`) by four days, derived so that
@@ -1431,7 +1432,7 @@ async function gate(ctx, eventName, payload, deliveryId, stats) {
 	const deduplicated = [];
 	for (let i = 1; i <= replicas; i++) {
 		const queued = replicas > 1 ? { ...job, replica: i } : job;
-		const r = await ctx.enqueue(queued);
+		const r = await ctx.enqueue(withAskedLogins(ctx.cfg.triggers, queued));
 		// Issue #289, the receiver arms' honesty rule at the poller's own seam: a semantic-window swallow
 		// gets its own line with the surviving id, `enqueued` counts only what was CREATED, and a bare-id
 		// return from an enqueue seam predating the shape counts as created -- the old behaviour exactly.

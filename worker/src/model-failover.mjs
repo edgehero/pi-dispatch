@@ -14,7 +14,9 @@ export function failoverEgressRequired(job, { egress = false, defaultBackend = "
 	return egress || ["openshell", "openshell-bind"].includes(resolveBackendName(job, defaultBackend));
 }
 
-import { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, modelCooldownKey, readModelCooldown, readModelCooldowns } from "./model-cooldowns.mjs";
+import { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, loginCooldownsKey, modelCooldownKey, readModelCooldown, readModelCooldowns } from "./model-cooldowns.mjs";
+import { heldLogin, pinLogins } from "./job-logins.mjs";
+import { paidByCredit } from "./reserve-estimate.mjs";
 import { FAILOVER_PRICED_APIS, failoverModelView, failoverPriceEligible } from "./model-status.mjs";
 export { MODEL_COOLDOWN_MAX_MS, MODEL_RECHECK_MS, modelCooldownKey, readModelCooldown, readModelCooldowns };
 export { FAILOVER_PRICED_APIS, failoverModelView };
@@ -22,13 +24,21 @@ export { FAILOVER_PRICED_APIS, failoverModelView };
 import { modelAttemptKey } from "./model-attempts.mjs";
 export { modelAttemptKey };
 
-export async function markModelCooldown(redis, ref, failure, { now = () => Date.now() } = {}) {
+/** A login's: the later end wins as for a key, what has passed is taken out, and the hash lives as long as its last field. */
+const LOGIN_COOLDOWN_LUA = `local at = tonumber(ARGV[5]); for _, id in ipairs(redis.call('HKEYS', KEYS[1])) do local ok, row = pcall(cjson.decode, redis.call('HGET', KEYS[1], id)); if ok and type(row) == 'table' and type(row['until']) == 'number' then if id == ARGV[4] and row['until'] > tonumber(ARGV[1]) then return 0 end; if row['until'] <= at then redis.call('HDEL', KEYS[1], id) end end end; redis.call('HSET', KEYS[1], ARGV[4], ARGV[2]); if redis.call('PTTL', KEYS[1]) < tonumber(ARGV[3]) then redis.call('PEXPIRE', KEYS[1], ARGV[3]) end; return 1`;
+
+/** Say that the provider refused `ref` for the payer: `login` the id of the login the call ran on, null for an API key (issue #1605). */
+export async function markModelCooldown(redis, ref, failure, { now = () => Date.now(), login = null } = {}) {
 	const signal = providerFailureOf(failure);
 	if (!signal || signal.kind === "context-overflow") return null;
 	const at = now();
 	const delay = signal.resetAt === undefined ? (signal.kind === "quota-exhausted" ? MODEL_COOLDOWN_MAX_MS : MODEL_RECHECK_MS) : Math.max(1000, signal.resetAt - at);
 	const ttl = Math.min(MODEL_COOLDOWN_MAX_MS, delay);
 	const row = { kind: signal.kind, until: at + ttl };
+	if (login !== null) {
+		await redis.eval(LOGIN_COOLDOWN_LUA, 1, loginCooldownsKey(ref), row.until, JSON.stringify(row), ttl, login, at);
+		return { ref, ...row, login };
+	}
 	// Concurrent observations must never shorten an already published provider reset. One atomic script also
 	// prevents two workers from both reading an old reset and then overwriting the longer one in reverse order.
 	await redis.eval(`local old = redis.call('GET', KEYS[1]); if old then local ok, row = pcall(cjson.decode, old); if ok and type(row['until']) == 'number' and row['until'] > tonumber(ARGV[1]) then return 0 end end; redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3]); return 1`, 1, modelCooldownKey(ref), row.until, JSON.stringify(row), ttl);
@@ -84,6 +94,9 @@ export async function modelWindowHasRoom(redis, ref, job, limits, at) {
 	return true;
 }
 
+/** The payer whose cooldown holds a candidate: its login's credit where `checked` let it start on that (issue #1606), else its login or key. */
+export const payerCooled = (candidate, checked) => heldLogin(paidByCredit(checked) ? pinLogins(candidate, checked.managed) : candidate, candidate.provider);
+
 /** Only opt-in jobs enter here. Every candidate keeps its root and declared auxiliaries beneath the reviewed ceiling. */
 export async function selectFailoverJob(job, { redis, id, retry = false, recoveryModel = null, retryNeverStarted = false, models = null, limits = [], now = () => Date.now(), checkCandidate, subscriptionCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, modelView = (ref) => failoverModelView(ref, { models }), log = () => {} } = {}) {
 	if (!failoverListUsable(job)) return { refused: "model-failover-no-candidate" };
@@ -96,6 +109,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 	let why = previous?.failure?.kind === "context-overflow" ? "fallback-context" : "fallback-unavailable";
 	let wait = null;
 	let connection = null;
+	let credit;
 	// The earliest known reset among the candidates a subscription wait blocked (an exhausted window's, or the quota
 	// reserve's holding windows', issue #1008), carried to the defer record as the random pool's `waiting` carries it.
 	// An alternative with no known reset may clear sooner, but cannot erase another's observed one.
@@ -127,7 +141,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 				const known = subscription.wait ? subscription.status?.until ?? subscription.resetAt : null;
 				if (Number.isSafeInteger(known) && known > now()) resets.push(known);
 				// Issue #1298: the connection of the subscription whose check names the wait, for the record.
-				if (subscription.wait && wait === null) connection = subscription.connection ?? null;
+				if (subscription.wait && wait === null) { connection = subscription.connection ?? null; credit = subscription.credit; }
 				if (subscription.wait) wait ??= subscription.wait;
 				held(ref, subscription.wait ?? "unavailable", subscription.wait ? known : null);
 				log("model_candidate_skipped", { model: ref, reason: subscription.wait ?? subscription.reason ?? "auth-unavailable" });
@@ -138,7 +152,7 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 		if (bad) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: bad }); continue; }
 		if (needsLarger && (!Number.isFinite(largerThan) || !(modelView(ref)?.contextWindow > largerThan))) { held(ref, "unavailable"); log("model_candidate_skipped", { model: ref, reason: "context-too-small" }); continue; }
 		if (!locked) {
-			const cooldown = await readModelCooldown(redis, ref, { now });
+			const cooldown = await readModelCooldown(redis, ref, { now, login: payerCooled(candidate, checked) });
 			const failedHere = previous?.safe === true && previous.ref === ref && previous.failure?.kind !== "context-overflow";
 			if (cooldown || failedHere) { if (ref === primary) why = "fallback-cooldown"; if (!failedHere) wait ??= "model-cooldown"; held(ref, cooldown ? "cooldown" : "unavailable", cooldown?.until ?? null); log("model_candidate_skipped", { model: ref, reason: failedHere ? "previous-attempt" : "cooldown" }); continue; }
 		}
@@ -148,5 +162,5 @@ export async function selectFailoverJob(job, { redis, id, retry = false, recover
 		if (!(await acquireEndpoints(candidate))) { wait ??= "endpoint"; held(ref, "endpoint"); log("model_candidate_skipped", { model: ref, reason: "endpoint-busy" }); continue; }
 		return { job: { ...candidate, modelWhy: ref === primary ? "primary" : locked ? previous?.modelWhy ?? "fallback-unavailable" : why }, ref };
 	}
-	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}) } : { refused: "model-failover-no-candidate" };
+	return wait ? { wait, until: now() + MODEL_RECHECK_MS, ...(resets.length ? { resetAt: Math.min(...resets) } : {}), strategy: "failover", models: states, ...(typeof connection === "string" ? { connection } : {}), ...(credit === undefined ? {} : { credit }) } : { refused: "model-failover-no-candidate" };
 }

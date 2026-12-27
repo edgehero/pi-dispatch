@@ -121,12 +121,14 @@ import * as nodeFs from "node:fs";
 import { residentContainerName, residentNameProblem } from "./container-names.mjs";
 import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
+import { pinLogins, withLogins } from "./job-logins.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
 import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
 import { judgeResidentPage, RESIDENT_PAGE_TOO_BIG, residentPageQuestions } from "./resident-page.mjs";
 import { RESIDENT_PAGES_READ_MS } from "./resident-pages.mjs";
 import { RESIDENT_HOLD_SPENT_REASON, residentDayOf } from "./resident-segments.mjs";
 import { residentEntryDigest, residentPaths } from "./residents.mjs";
+import { LOGIN_SIGNED_OUT_WAIT } from "./subscription-wait.mjs";
 import { parseTriggersDocument } from "./triggers.mjs";
 
 /** How often the supervisor ticks. */
@@ -329,7 +331,7 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, pages = null, questions = null, messages = null, pins = null, roadmap = null, notes = null, views = null, chat = null, forgeHosts = {}, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, projectLogins = () => null, pages = null, questions = null, messages = null, pins = null, roadmap = null, notes = null, views = null, chat = null, forgeHosts = {}, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -1303,30 +1305,46 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	/** A subscription runtime's answer as the supervisor acts on it: a wait, the owner host's refusal, or its own refusal. */
 	const subscriptionAnswer = (answer) => {
 		if (answer?.wait === "subscription-owner") return { refused: "auth-owner-host" };
+		// Issue #1605: a job waits for a person's sign-in. A resident says that it cannot start, as ever, and starts again by itself.
+		if (answer?.wait === LOGIN_SIGNED_OUT_WAIT) return { refused: answer.reason };
 		if (typeof answer?.wait === "string") return { wait: answer.wait, until: answer.until ?? null };
 		return { refused: typeof answer?.reason === "string" ? answer.reason : "auth-store-unavailable" };
 	};
-	/** The job-like request a resident's session is judged by, its day hold the bound of a paid connection's credit. */
-	const subscriptionJob = (entry, sessionModel, maxCostMicros) => ({ kind: "resident", provider: sessionModel.provider, model: sessionModel.model, models: [...(entry.models ?? [])], maxCostMicros, backend: entry.venue });
+	/** The logins a person chose for `entry` (issue #1605): its own, and its project's for a provider it names none for. */
+	const chosenLogins = (entry) => {
+		const chosen = { ...(entry.project ? projectLogins(entry.project) : null), ...entry.logins };
+		return Object.keys(chosen).length === 0 ? null : chosen;
+	};
+	/**
+	 * The job-like request a resident's session is judged by, its day hold the bound of a paid connection's credit. `logins`
+	 * (issue #1605) are the ones it uses, as a job's are: its entry's, and behind the hold the ones its check admitted.
+	 */
+	const subscriptionJob = (entry, sessionModel, maxCostMicros, logins = chosenLogins(entry)) => withLogins({ kind: "resident", provider: sessionModel.provider, model: sessionModel.model, models: [...(entry.models ?? [])], maxCostMicros, backend: entry.venue }, logins);
 
 	/**
 	 * Issue #1218, before the hold: whether the session model's provider is bound to a subscription here, judged as a job's
 	 * routes are (`subscriptions.check`: the binding, the quota windows, the reserve, the adapter). Null for a session on a
-	 * key (nothing bound), `{ managed: true, notional }` (notional: no paid extra usage on any of its connections), a wait,
+	 * key (nothing bound), `{ managed: true, notional, logins }` (notional: no paid extra usage on any of its connections;
+	 * logins: the ones it was admitted on, which its lease is taken of whatever the host's default does meanwhile), a wait,
 	 * or a refusal.
 	 */
 	const checkSubscription = async (slot, entry, sessionModel) => {
-		if (subscriptions === null || typeof subscriptions.check !== "function") return null;
+		if (subscriptions === null || typeof subscriptions.check !== "function") {
+			// A host with no logins: a session a login was chosen for does not run on its key instead.
+			const chosen = chosenLogins(entry) ?? {};
+			return [`${sessionModel.provider}/`, ...(entry.models ?? [])].some((ref) => Object.hasOwn(chosen, ref.slice(0, ref.indexOf("/")))) ? { refused: "auth-connection-missing" } : null;
+		}
+		const asked = subscriptionJob(entry, sessionModel, entry.dayHoldMicros ?? 0);
 		let checked;
 		try {
-			checked = await subscriptions.check(subscriptionJob(entry, sessionModel, entry.dayHoldMicros ?? 0));
+			checked = await subscriptions.check(asked);
 		} catch (err) {
 			log("resident_subscription_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 			return { refused: "auth-store-unavailable" };
 		}
 		if (!checked?.ok) return subscriptionAnswer(checked);
 		if (!Array.isArray(checked.managed) || checked.managed.length === 0) return null;
-		return { managed: true, notional: checked.managed.every((row) => !(Number.isSafeInteger(row?.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0)) };
+		return { managed: true, logins: pinLogins(asked, checked.managed).logins, notional: checked.managed.every((row) => !(Number.isSafeInteger(row?.extraUsageCreditMicros) && row.extraUsageCreditMicros > 0)) };
 	};
 
 	/**
@@ -1337,7 +1355,7 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	const leaseSubscription = async (slot, entry, money, t) => {
 		let prepared;
 		try {
-			prepared = await subscriptions.prepare(subscriptionJob(entry, money.sessionModel, money.cap), { deadlineAt: t + RESIDENT_SUBSCRIPTION_LEASE_MS, renewable: true, attemptId: `resident:${slot.name}:${t}`, trial: false });
+			prepared = await subscriptions.prepare(subscriptionJob(entry, money.sessionModel, money.cap, money.subscription.logins), { deadlineAt: t + RESIDENT_SUBSCRIPTION_LEASE_MS, renewable: true, attemptId: `resident:${slot.name}:${t}`, trial: false });
 		} catch (err) {
 			log("resident_subscription_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 			return { refused: "auth-store-unavailable" };

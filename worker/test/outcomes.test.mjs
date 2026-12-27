@@ -246,6 +246,18 @@ test("#1308 what a run cost: its settled dollars, else its meter's less what a s
 	assert.equal(twin.pulls.find((p) => p.key === "github:acme/web!1").billedMicros, null, "a review that may be of either forge's pull request is nobody's to add");
 });
 
+test("#1606 a run on the credit a plan comes with was paid nothing, and what it took is said beside that for the pull request and for each merged one", () => {
+	const onCredit = (record, settledMicros) => ({ ...record, dollars: null, planCredit: { login: "claude-a", start: NOW - DAY, end: NOW + DAY, reservedMicros: 5_000_000, settledMicros, basis: "metered" } });
+	// r4 (0.50) of web #3 ran on the credit in place of a key: 0.50 less billed over the 8 merged, and 0.50 of the credit.
+	const got = report({ records: RECORDS.map((r) => (r.jobId === "run-4" ? onCredit(r, 500_000) : r)) });
+	const pull = got.pulls.find((p) => p.key === "github:acme/web!3");
+	assert.deepEqual([pull.billedMicros, pull.creditMicros, pull.notionalMicros], [100_000, 500_000, 0]);
+	assert.deepEqual(got.totals, { ...HAND, mergedBilledMicros: 2_260_000, costPerMergedMicros: 282_500, creditPerMergedMicros: 62_500 });
+	const row = got.rows.find((r) => r.runId === "run-4");
+	assert.deepEqual([row.billedMicros, row.creditMicros], [0, 500_000]);
+	assert.equal(JSON.stringify(report()).includes("credit"), false, "and nothing is said of one where none paid");
+});
+
 test("#1308 a cost that may be too low is not known and says so: a retry under one id, a cut mirror, and a run nobody followed before the window", () => {
 	// A retry and a pickup after a stall replace the record: its tokens and its settled dollars are the last attempt's alone.
 	const earlier = [{ host: "alpha", startedAt: new Date(day(6, 8)).toISOString(), endedAt: new Date(day(6, 9)).toISOString(), memMiB: null, cpuCenti: null }];

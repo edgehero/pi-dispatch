@@ -5,6 +5,7 @@ import { faultOf, findingOf } from "./fault-reasons.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { folderTaskOfJob } from "./folder-tasks.mjs";
 import { isForgeKind } from "./forges.mjs";
+import { heldLogin } from "./job-logins.mjs";
 import { providerKeyCandidates } from "./env-allowlist.mjs";
 import { runIdOf } from "./recovery-queue.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
@@ -51,25 +52,31 @@ const automationOf = (d) => d.queuedBy?.digest ?? cronJobId(d) ?? null;
  */
 export const workOf = (d) => hash16(JSON.stringify([automationOf(d), d.flow ?? d.command ?? null, d.task ?? null, d.trigger?.comment?.body ?? null, d.trigger?.review?.body ?? null, d.trigger?.review?.state ?? null, d.followUp ?? null, d.newTask ?? null]));
 /** How long each wait of one attempt has lasted (index.mjs). A run that goes again waits anew, or it would end at once of what is over. */
-const WAITED = ["subscriptionUsageHeldMs", "subscriptionUsageLastMs", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen"];
+const WAITED = ["subscriptionUsageHeldMs", "subscriptionUsageLastMs", "podmanRestartHoldSinceMs", "podmanRestartHoldLastMs", "netnsKeeperHoldSinceMs", "netnsKeeperHoldLastMs", "netnsKeeperHoldStartedMs", "netnsKeeperLoopSeen",
+	"loginSignInHeldMs", "loginSignInLastMs", "loginMissingSinceMs", "loginMissingLastMs"];
 
 /**
  * What a job uses, as far as it is known: each value alone could be what is broken. The part before a bar is the machine, for what is one
  * machine's own: the same image may be sound on another. `effective` is the job once its model is chosen.
  *
- * WHO PAYS (`payer`) is said here alone: a secret the job itself names, by its reference, or else what this machine has for the provider.
+ * WHO PAYS (`payer`) is said here alone: the login the job is on at this machine (issue #1605), or the credit that login's plan includes where
+ * that pays, or a secret the job itself names, by its reference, or else the machine's own key for the provider. Two logins of one provider are
+ * two payers: one that is broken keeps no job of the other.
  */
 export function factsOf(job, { host, image, venue, bundle = null, effective = null }) {
 	const d = effective ?? job.data;
 	const provider = effective && typeof d.provider === "string" ? d.provider : undefined;
 	const key = provider === undefined ? undefined : providerKeyCandidates(provider).map((name) => d.secrets?.[name] ?? d.secretFiles?.[name]).find((ref) => ref !== undefined);
+	// A login pays before any key (subscription-runtime.mjs `check`), so it is asked first.
+	const login = provider === undefined ? null : heldLogin(d, provider);
+	const payer = login !== null ? `${host}|${provider}|${login}` : key === undefined ? `${host}|${provider}` : `secret|${hash16(JSON.stringify(key))}`;
 	const automation = automationOf(d) ?? undefined, forge = isForgeKind(d.kind) ? d.kind : undefined;
 	const here = (value) => (value === undefined || value === null ? undefined : `${host}|${value}`);
 	return {
 		machine: host, venue: here(d.backend ?? venue), image: here(d.image ?? image),
 		automation, automationHere: here(automation), forge, forgeHere: here(forge),
 		secrets: d.secrets || d.secretFiles ? here(d.secretsProfile ?? "default") : undefined, bundle: here(bundle),
-		provider, providerHere: here(provider), payer: provider === undefined ? undefined : key === undefined ? `${host}|${provider}` : `secret|${hash16(JSON.stringify(key))}`,
+		provider, providerHere: here(provider), payer: provider === undefined ? undefined : payer,
 	};
 }
 /** Whether a stopped run can go again by itself: one whose start used up a one-time word of a person, or that went on from another run, cannot. */

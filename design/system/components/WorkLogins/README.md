@@ -1,15 +1,17 @@
 Several logins of one subscription provider: which work uses which one, and what happens when one is full.
 
-**Planned (#1605).** Not built. Today one login of each provider is active, and every job on that provider shares its limits.
+**Built by #1605.** Its logins are the Subscriptions card of WorkConnectionsEdit (`panels/logins.mjs`, #1630), Which work uses which login and Go on with the next login stand beside it, and Choose a login is on a project's Settings (`panels/project-login.mjs`) and an automation's Edit tab (`panels/automation-login.mjs`). Models draws a pool's logins only where its automations run on different ones.
 
 **How a person uses it.**
-- **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider.
+- **Subscriptions** shows each login under the name a person gave it, with its plan, its own limits, the credit that plan includes (#1606), the machine that keeps it and the work that uses it. One is the default of its provider. It is `p-wce-subs` of WorkConnectionsEdit, which has the rest of its words.
 - **Which work uses which login** goes from everything, to a project, to an automation. The last one that is set wins, so two automations of one project can use two logins.
 - **In a pool** the model is drawn first, and the login follows from the automation and the model's provider. A full login leaves the draw only for the automations that use it.
 - **Choose a login** is a field on a project's Settings and on an automation's Edit tab. Its preview names what changes, and the machine the jobs then go to.
 - **When a login is full**, its jobs wait and name it. Jobs on the other login go on.
 - **Go on with the next login** is off from the start and its own second step. It asks for an order and for a person's word that the plans' terms allow it.
-- **Add a login** says when it is the account of another login, since the two then share one limit.
+- **Add a login** takes a name and, if you like, a plan: a person's own word for it, which chooses nothing. It says when it is the account of another login, since the two then share one limit.
+- **No use to show**: ChatGPT and Google AI Ultra report none, so their logins have no meter. A limit shows when it is met.
+- **Signed out**: its jobs wait at most 7 days for the sign-in. Then they end and say so.
 - **Every state**: one login, signed out, its machine is away, remove one that is used, every login is full, the reserve, an older machine, from the Assistant, a read-only console.
 
 **Panels.** `p-wlg-logins`, `p-wlg-who`, `p-wlg-pool`, `p-wlg-set`, `p-wlg-wait`, `p-wlg-add`, `p-wlg-next`, `p-wlg-shows`, `p-wlg-states`.

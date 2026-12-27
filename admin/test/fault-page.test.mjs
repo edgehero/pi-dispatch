@@ -5,12 +5,13 @@ import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { emptyFaults, noteEnd, takeTry } from "@edgehero/pi-dispatch/fault-judge";
 import { FAULTS_KEY, makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
+import { subscriptionStatusKey } from "@edgehero/pi-dispatch/subscription-status";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { parkedForChat } from "../src/chat-reads.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { FAULT_CHANGE_KINDS, FAULT_CHANGES_SHOWN, faultChangesOf } from "../src/console/fault-changes.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
-import { FAULT_OVER_SHOWN_MS, agentFaults, faultId, faultNoun, faultRows, faultSettingsOf, faultWaits } from "../src/faults-view.mjs";
+import { FAULT_OVER_SHOWN_MS, agentFaults, faultId, faultJobs, faultNoun, faultRows, faultSettingsOf, faultWaits } from "../src/faults-view.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { AUDIT, ENDS, FAULT_DRAW, FAULT_ID, WAITS, drawFault, faultOf, faultSnapshot } from "./helpers/fault-goldens.mjs";
 import { NOW } from "./helpers/overview-snapshot.mjs";
@@ -31,6 +32,20 @@ test("the rows: open ones first, the oldest first; what a run cost and tried is 
   assert.equal(both.elsewhere, 0, "a run that used one of the two says nothing about it");
   const here = only({ cause: "forge", group: "forge", shared: { forgeHere: "mini1|github", providerHere: "mini1|openrouter", bundle: "mini1|vault" } });
   assert.deepEqual([here.parts.host, here.parts.forge, here.parts.provider, here.parts.secrets], ["mini1", "github", "openrouter", "vault"], "one of a machine names both");
+});
+
+test("issue #1605: a fault of a login names it by its id only where the machine has several of that provider or where nobody could look, and the credit of a plan always", () => {
+  const rows = (payer, logins, shared = {}) => faultRows({ faults: [faultOf({ cause: "provider", group: "provider", shared: { payer, ...shared } })], ends: ENDS }, { logins })[0];
+  const row = (ownerHost, id, provider = "openai") => ({ ownerHost, provider, id });
+  const one = [row("mini1", "team"), row("mini2", "own"), row("mini1", "max", "anthropic")], two = [...one, row("mini1", "own")];
+  const said = (fault) => [faultNoun(fault), faultJobs(fault), fault.parts.host];
+  assert.deepEqual(said(rows("mini1|openai|team", one)), ["A fault with openai", "with openai on mini1", "mini1"], "the one login there needs no name");
+  for (const logins of [two, null]) assert.deepEqual(said(rows("mini1|openai|team", logins)), ["A fault with openai on the login team", "with openai on the login team on mini1", "mini1"]);
+  assert.deepEqual(said(rows("mini1|openai|credit:team", one)), ["A fault with openai on the included credit of the login team", "with openai on the included credit of the login team on mini1", "mini1"]);
+  assert.deepEqual(said(rows("mini1|openai", two)), ["A fault with openai", "with openai on mini1", "mini1"], "a key is no login");
+  assert.equal(rows("secret|0123456789abcdef", two).parts.login, undefined);
+  assert.equal(faultNoun(rows("mini1|openai|team", two), { viewer: true }), "A fault with a model provider");
+  assert.ok(!JSON.stringify(agentFaults({ rows: [rows("mini1|openai|team", two)] })).includes("team"), "an agent's copy has no login of it");
 });
 
 test("what waits is counted once a job: a stopped one tried again is one task, one that never started another, and one that is over or does not go again by itself none", () => {
@@ -188,7 +203,7 @@ test("the console's own reader over a real Valkey: none is no row, one is read, 
   const at = Object.assign(new URL(url), { pathname: "/1" }).href;
   const redis = makeRedisClient(at, {});
   const reader = createFleetReader({ valkeyUrl: at, logsDir: tempDir("pd-1580-") });
-  t.after(async () => { await redis.del(FAULTS_KEY); redis.disconnect(); await reader.dispose(); });
+  t.after(async () => { await redis.del(FAULTS_KEY, subscriptionStatusKey("mini1")); redis.disconnect(); await reader.dispose(); });
   await redis.del(FAULTS_KEY);
   assert.deepEqual((await reader.snapshot()).faults, { rows: [], settings: { runs: 3, first: 30, every: 60 } });
   // With no fault open the settings are still this deployment's, never the defaults.
@@ -208,6 +223,17 @@ test("the console's own reader over a real Valkey: none is no row, one is read, 
   assert.deepEqual(await reader.faults.letGo(row.id, "ops"), { ok: true });
   assert.deepEqual((await store.read()).faults[0].closedBy, { why: "person", by: "ops" });
   assert.deepEqual(await reader.faults.letGo(row.id, "ops"), { gone: true });
+
+  // Issue #1605: the machine of a login is asked how many it has of that provider.
+  const status = subscriptionStatusKey("mini1");
+  await redis.del(FAULTS_KEY);
+  for (const n of [1, 2, 3]) await store.ended({ at: now - MIN * (4 - n), startedAt: now, run: `gh-${n}-1`, job: `gh-${n}`, queue: "pi-jobs", task: `github:acme/web#${n}`, fault: { cause: "provider", group: "provider" }, reason: "auth-reauth-required", good: false, facts: { machine: "mini1", provider: "openai", providerHere: "mini1|openai", payer: "mini1|openai|team" } });
+  const loginOfFault = async () => (await reader.snapshot()).faults.rows[0].parts.login;
+  const logins = (...ids) => redis.set(status, JSON.stringify({ state: "ready", partial: false, connections: ids.map((id) => ({ id, provider: "openai", ownerHost: "mini1", active: id === ids[0], state: "connected", credit: null })) }));
+  await logins("team");
+  assert.equal(await loginOfFault(), undefined);
+  await logins("team", "own");
+  assert.deepEqual(await loginOfFault(), { id: "team", credit: false });
   await redis.hset(FAULTS_KEY, { n: "9", body: "{" });
   assert.equal((await reader.faults.read(row.id)).unread, true);
   assert.notEqual((await reader.snapshot()).faults.unreadable, undefined);

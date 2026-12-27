@@ -10,6 +10,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
+import { creditRan, creditText, loginRows, loginRuns } from "./spend-credit.mjs";
 import { NOT_KNOWN, acts, box, card, coverageNote, dayName, dayWords, daysChart, facts, field, fold, followedNote, key, link, listText, marked, mergedKey, modelParts, note, numbersOf, paidText, payload, pctOf, pick, ptag, rangeOf, rangeSaid, runsWord, say, send, stateTiles, stats, table, tick, usd, wholeTime } from "./spend-parts.mjs";
 
 const RECORDS_UNREAD = "The run records could not be read, so no money is drawn.";
@@ -39,9 +40,10 @@ export function breakdownTop(v) {
   return card("Breakdown", html`${stats([
     ["Paid", paidText(n.paid), n.paid.notPriced > 0 ? `${plural(n.paid.notPriced, "run")} could not be priced` : `in ${rangeSaid(v)}`],
     ["Runs", String(n.paid.runs), p ? `${Math.max(0, p.runsTotal - p.runsUnledgered - p.runsUnmetered)} with every call recorded` : null],
-    ["On plans", runsWord(n.paid.planRuns), n.paid.runs === 0 ? null : n.paid.planRuns === 0 ? "every run was paid" : `${listText(n.paid)} at list price, not paid`],
+    ["On plans", runsWord(n.paid.planRuns), n.paid.runs === 0 ? null : n.paid.planRuns === 0 ? (n.paid.creditRuns > 0 ? "no run was on a plan" : "every run was paid") : `${listText(n.paid)} at list price, not paid`],
+    ...(n.paid.creditRuns > 0 ? [["On included credit", runsWord(n.paid.creditRuns), "each login's own, below"]] : []),
     ["Most", top?.skill ?? (top === null ? "nothing paid" : "no skill"), top === null ? null : `${paidText(top)}, ${pctOf(top.paidMicros, n.paid.paidMicros)} of what was paid`],
-  ])}${rows.length === 0 ? null : table("The top of each", ["By", "Top", ["Paid", "num"], ["On plans, at list price", "num"]], rows.map(([by, cells]) => [by, ...cells]))}${coverageNote(v)}`);
+  ])}${rows.length === 0 ? null : table("The top of each", ["By", "Top", ["Paid", "num"], ["On plans, at list price", "num"]], rows.map(([by, cells]) => [by, ...cells]))}${loginRuns(v)}${coverageNote(v)}`);
 }
 
 /** The days added up, as a line of its own under the bars, its last sum in words. A day nobody could price adds nothing, and the sum says ≥. */
@@ -79,14 +81,15 @@ export function breakdownBySkill(v) {
 export function breakdownRows(v) {
   const n = numbersOf(v);
   if (n.paid === null) return card("Every row", say(RECORDS_UNREAD));
-  const money = [["Runs", "num"], ["Paid", "num"], ["On plans, at list price", "num"]];
-  const cells = (r) => [String(r.runs), paidText(r), listText(r)];
+  const credited = creditRan(n);
+  const money = [["Runs", "num"], ["Paid", "num"], ["On plans, at list price", "num"], ...(credited ? [["Included credit", "num"]] : [])];
+  const cells = (r) => [String(r.runs), paidText(r), listText(r), ...(credited ? [creditText(r)] : [])];
   const h3 = (words) => html`<h3 class="wf-h3">${words}</h3>`;
   const none = say(`No run in ${rangeSaid(v)}.`);
   const failed = new Map((foldOf(v)?.byTrigger ?? []).map((r) => [r.key, r.outcomes.failed]));
   const file = payload(v).fold?.triggersFile;
   const paths = v.role === "operator" ? html`<a class="link" href="${link(v, hrefOf("insights-breakdown"), { paths: v.query?.paths === "full" ? null : "full" })}">${v.query?.paths === "full" ? "Last folder" : "Full paths"}</a>` : null;
-  return card("Every row", html`${h3("By automation")}${n.byAutomation === null ? say(`The triggers file ${FILE_WORDS[file] ?? FILE_WORDS.unreadable}, so what each automation paid is not known.`) : n.byAutomation.length === 0 ? none : table("By automation", ["", ["Failed", "num"], ...money], n.byAutomation.map((r) => [automationCell(v, r), String(failed.get(r.key) ?? 0), ...cells(r)]))}${h3("By repository")}${n.byRepository.length === 0 ? none : table("By repository", ["", "Project", ...money], n.byRepository.map((r) => [placeCell(r), r.projects.length === 0 ? "no project" : html`${r.projects.map((id, i) => html`${i > 0 ? " " : null}${ptag(v, id)}`)}`, ...cells(r)]))}${h3("By model")}${n.byModel.length === 0 ? none : table("By model", ["", ...money], n.byModel.map((r) => [modelCell(r), ...cells(r)]))}${n.byModel.length > 1 ? note("A run that asked two models is in both of their rows, and its money is split between them.") : null}`, { end: paths });
+  return card("Every row", html`${h3("By automation")}${n.byAutomation === null ? say(`The triggers file ${FILE_WORDS[file] ?? FILE_WORDS.unreadable}, so what each automation paid is not known.`) : n.byAutomation.length === 0 ? none : table("By automation", ["", ["Failed", "num"], ...money], n.byAutomation.map((r) => [automationCell(v, r), String(failed.get(r.key) ?? 0), ...cells(r)]))}${h3("By repository")}${n.byRepository.length === 0 ? none : table("By repository", ["", "Project", ...money], n.byRepository.map((r) => [placeCell(r), r.projects.length === 0 ? "no project" : html`${r.projects.map((id, i) => html`${i > 0 ? " " : null}${ptag(v, id)}`)}`, ...cells(r)]))}${h3("By model")}${n.byModel.length === 0 ? none : table("By model", ["", ...money], n.byModel.map((r) => [modelCell(r), ...cells(r)]))}${n.byModel.length > 1 ? note("A run that asked two models is in both of their rows, and its money is split between them.") : null}${loginRows(v)}`, { end: paths });
 }
 
 // ---- plans -----------------------------------------------------------------------------------------------------------------------------
@@ -136,9 +139,9 @@ export function breakdownPlans(v) {
   return card("Plans", html`${rows.length === 0 && bare.length === 0 ? say(f === null ? RECORDS_UNREAD : "No plan is set up here. Add one to see what its runs would have cost at list price.") : html`${rows}${bare}`}${plans.length === 0 ? null : key(["sp-k", "This range's share of its price"], ["sp-k sp-k--list", "The same runs on the model it is compared with"])}${forms === null ? (canAct(v) ? say(noChangeText(v, "plans file")) : null) : fold("Add a plan", planForm(null))}${note("A plan here changes how runs are shown. It signs in to nothing and moves no cap.")}`, { sub: "subscriptions.json" });
 }
 
-export const breakdownLegend = () => card("How money is shown", table("How money is shown", ["Shown", "What it is"], [
+export const breakdownLegend = (v) => card("How money is shown", table("How money is shown", ["Shown", "What it is"], [
   ["$1.20", "What the provider bills, at pi's list prices"], ["~$1.20", "Estimated, for a provider that names no price, or from part of the calls"], ["≥$1.20", "At least this much: something could not be priced or read"],
-  ["$1.20 at list price", "What a plan's runs would have cost. Never added to what was paid"], ["$0.00", "Nothing was billed: a model without a price, or a run on a plan"], [NOT_KNOWN, "Nothing could be priced. Never counted as $0.00"],
+  ["$1.20 at list price", "What a plan's runs would have cost. Never added to what was paid"], ...(creditRan(numbersOf(v)) ? [["Included credit", "What the credit that comes with a plan paid. Neither paid nor on a plan, and never added to either"]] : []), ["$0.00", "Nothing was billed: a model without a price, or a run on a plan"], [NOT_KNOWN, "Nothing could be priced. Never counted as $0.00"],
 ]));
 export function breakdownProvenance(v) {
   const f = foldOf(v);

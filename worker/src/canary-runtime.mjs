@@ -108,7 +108,8 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		let policy;
 		try { policy = readAuthPolicy(config.authConnectionsFile); }
 		catch { fail("canary cannot validate the subscription connection policy; fix the reviewed file before retrying"); }
-		if (policy.bindings[splitModelEntry(options.model)?.provider]) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
+		// Issue #1605: any login of the provider here, the default or not: a replay on a key would not measure what its work runs on.
+		if (policy.connections.some((row) => row.provider === splitModelEntry(options.model)?.provider)) fail("canary does not support a bound subscription connection; it cannot substitute an environment API key");
 	}
 	const settings = resolveSettings(config, readOverlay(config.settingsFile));
 	if (settings.invalid) fail("canary settings overlay is invalid; run doctor");

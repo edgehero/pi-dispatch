@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { connectionsProviderKeys } from "../src/console/panels/provider-keys.mjs";
 import { modelConnections } from "../src/connections-view.mjs";
 import { DECLARED_KEY_NOTES } from "../src/provider-inventory.mjs";
-import { connectionsSubscriptionAuth } from "../src/console/panels/subscription-auth.mjs";
+import { connectionsSubscriptionAuth } from "../src/console/panels/logins.mjs";
 import { setupStart } from "../src/console/panels/setup.mjs";
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
 import { PRIMARY_PROVIDER_HELP, providerHelp } from "../src/provider-help.mjs";
@@ -130,7 +130,7 @@ test("the management destination survives an entirely Ready setup and subscripti
   // #1397: Google's link is to its terms, not to a provider's guidance, and says so; the others keep theirs.
   const terms = sub.querySelector('[data-subscription-help="google-ai-ultra"] a[href="https://ai.google.dev/gemini-api/terms#unpaid-services"]');
   assert.match(terms.textContent, /^Google('|&#39;)s Unpaid Services terms$/);
-  assert.match(sub.querySelector('[data-subscription-help="openai"] .pk-links').textContent, /Official provider guidance/);
+  assert.match(sub.querySelector('[data-subscription-help="openai"] .tk__acts').textContent, /Official provider guidance/);
   assert.doesNotMatch(subscription, /type="password"|<input|data-action=/);
 });
 

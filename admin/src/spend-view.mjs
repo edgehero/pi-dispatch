@@ -4,9 +4,12 @@
  *
  * THE MONEY RULE. Every sum of money carries `atLeast`, true where something that belongs in it is missing or could not be priced,
  * and `estimated`. Money nobody could price is null beside the count of its runs, never 0. What a plan carried at list price is a
- * field of its own and is in no paid sum.
+ * field of its own and is in no paid sum, and so is what the credit that comes with a plan paid (issue #1606): it is in neither, and one
+ * login's is never added to another's. A login is its id and its machine, never what a person called it.
  */
 import { basename } from "node:path";
+import { creditShut } from "@edgehero/pi-dispatch/plan-credit";
+import { creditOfRow } from "./login-reach.mjs";
 
 export const SPEND_API_VERSION = 1;
 export const ZERO_TOUCH_API_VERSION = 1;
@@ -20,7 +23,27 @@ export function moneyOf(row, short = false) {
   return {
     runs: count(row.runs), paidMicros: amount(row.paidMicros), atLeast: row.paidFloor === true || (row.paidUnpriced ?? 0) > 0 || short, estimated: row.paidEstimated === true, notPriced: count(row.paidUnpriced) ?? 0,
     planRuns: count(row.planRuns) ?? 0, planListMicros: amount(row.planListMicros) ?? 0, planListAtLeast: (row.planListUnknown ?? 0) > 0 || short,
+    // Only once a credit paid for one, as in `paidOf`.
+    ...(row.creditRuns > 0 ? { creditRuns: count(row.creditRuns), creditMicros: amount(row.creditMicros), creditAtLeast: short } : {}),
   };
+}
+
+/**
+ * The credit that comes with each login's plan, as its machine counts it now: `{ rows, unsaid }`, or null where that was not read. A count its
+ * machine could not read is null in every amount but the whole, and `closed` is the word for why nothing is spent of it. `unsaid` are the
+ * logins of which nobody can say whether they have one: their machine is "away" or does not say ("silent").
+ */
+export function creditsNow(status) {
+  if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
+  const rows = [], unsaid = [];
+  for (const row of status.connections) {
+    const said = creditOfRow(row, status.hosts), at = { login: row.id, machine: row.ownerHost, provider: row.provider };
+    if (said.unsaid !== null) unsaid.push({ ...at, why: said.unsaid });
+    if (said.credit === null) continue;
+    const { credit } = said;
+    rows.push({ ...at, amountMicros: credit.amount, spentMicros: credit.spent, setAsideMicros: credit.reserved, leftMicros: credit.left === null ? null : Math.max(0, credit.left), renews: credit.renews, fromMs: credit.start, renewsAtMs: credit.end, closed: creditShut(credit) });
+  }
+  return { rows, unsaid };
 }
 
 /** A run's place as a table names it: a repository by its name, a folder by its last part, or whole where `fullPaths` says so. */
@@ -75,12 +98,14 @@ export function spendNumbers(p, { fullPaths = false } = {}) {
     },
     week: week === null ? null : { usedMicros: amount(week.usedMicros), capMicros: amount(week.capMicros), ofProject: week.projectFallback !== true && typeof week.basis === "string" && week.basis.startsWith("project:") },
     days: Array.isArray(p?.paidDays?.days) ? p.paidDays.days.map((day) => ({ date: day.date, today: day.today === true, ...dayMoney(day), heldMicros: !day.today ? 0 : heldToday, ...mergedOn(day.date) })) : null,
-    delivered: d === null ? null : { state: d.state, merged: count(d.merged), priced: count(d.priced), costUnknown: count(d.costUnknown), costPerMergedMicros: amount(d.costPerMergedMicros), followedFromMs: d.followedFromMs ?? null, missedFromMs: d.missedFromMs ?? null, followedHere: d.followedHere !== false, costInPart: short || d.inDoubt === true, notKnown: count(d.notKnown), undated: count(d.undated), partial: d.partial === true, recordsGone: d.recordsGone === true, reasons: d.reasons ?? [] },
+    delivered: d === null ? null : { state: d.state, merged: count(d.merged), priced: count(d.priced), costUnknown: count(d.costUnknown), costPerMergedMicros: amount(d.costPerMergedMicros), ...(d.creditPerMergedMicros > 0 ? { creditPerMergedMicros: amount(d.creditPerMergedMicros) } : {}), followedFromMs: d.followedFromMs ?? null, missedFromMs: d.missedFromMs ?? null, followedHere: d.followedHere !== false, costInPart: short || d.inDoubt === true, notKnown: count(d.notKnown), undated: count(d.undated), partial: d.partial === true, recordsGone: d.recordsGone === true, reasons: d.reasons ?? [] },
     byAutomation: rows(paid?.trigger, (r) => ({ row: Number.isSafeInteger(r.index) ? r.index + 1 : null, kind: r.key === "manual" || r.type === null ? r.key : r.type, key: r.key, label: r.label ?? null })),
     byRepository: rows(paid?.repository, (r) => { const at = placeOf(r.key, fullPaths); return { name: at.name, folder: at.folder, projects: (p?.repoProjects?.[r.key ?? "(no target)"] ?? []).filter((id) => typeof id === "string" && ID.test(id)) }; }),
     byModel: rows(paid?.model, (r) => ({ model: r.key })),
     // A plan's own calls are paid to nobody: runs and their list price, and no paid number.
     byPlan: Array.isArray(paid?.plan) ? paid.plan.map((r) => ({ plan: r.key, runs: count(r.runs), planListMicros: amount(r.planListMicros), planListAtLeast: (r.planListUnknown ?? 0) > 0 || short })) : null,
+    byLogin: Array.isArray(paid?.login) ? paid.login.map((r) => ({ login: r.key, machine: r.host, provider: r.provider, runs: count(r.runs), planListMicros: amount(r.planListMicros), planListAtLeast: (r.planListUnknown ?? 0) > 0 || short })) : null,
+    byCredit: Array.isArray(paid?.credit) ? paid.credit.map((r) => ({ login: r.key, machine: r.host, runs: count(r.runs), creditMicros: amount(r.creditMicros), creditAtLeast: short })) : null,
     bySkill: rows(paid?.flow, (r) => ({ skill: r.key })),
     byProject: rows(paid?.project, (r) => ({ project: r.key })),
     skillDays: Array.isArray(p?.paidDays?.skills) ? p.paidDays.skills.map((s) => ({ skill: s.key, days: s.days.map((day) => ({ date: day.date, ...dayMoney(day) })) })) : null,
@@ -92,11 +117,12 @@ export function spendNumbers(p, { fullPaths = false } = {}) {
 
 /**
  * `GET /api/spend`'s body: the page's numbers under a version that only gains fields. An automation is its row and its kind, never
- * the words a person gave it, and a folder its last part, for every role: a dashboard's file is copied further than a page is.
+ * the words a person gave it, and a folder its last part, for every role: a dashboard's file is copied further than a page is. `credits` is
+ * `creditsNow`'s, over what the machines published (`status`), null where that was not read.
  */
-export function spendApi(p) {
+export function spendApi(p, status = null) {
   const { byAutomation, ...n } = spendNumbers(p);
-  return { version: SPEND_API_VERSION, asOf: new Date(p.nowMs).toISOString(), money: "millionths of a US dollar", ...n, byAutomation: byAutomation?.map(({ label: _label, key: _key, ...row }) => row) ?? null };
+  return { version: SPEND_API_VERSION, asOf: new Date(p.nowMs).toISOString(), money: "millionths of a US dollar", ...n, byAutomation: byAutomation?.map(({ label: _label, key: _key, ...row }) => row) ?? null, credits: creditsNow(status) };
 }
 
 /**

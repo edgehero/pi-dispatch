@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { answeredStep, changeSetAside, changeStep, dropStep, endedStep, FOLDER_TASKS_KEY, folderTaskAsks, folderTaskCountKey, folderTaskJobId, makeFolderTasks, questionStep, queuedStep } from "@edgehero/pi-dispatch/folder-tasks";
+import { loginPinKey, writeLoginPin } from "../../worker/src/login-pins.mjs";
 import { makeFolderQuestionPolicy } from "../../worker/src/folder-task-runtime.mjs";
 import { makeQuestionStore, publicQuestion, questionReturnedOf, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
 import { makeQuestionRuntime } from "../../worker/src/question-runtime.mjs";
@@ -33,11 +34,12 @@ async function world(t) {
   const project = `q${randomBytes(6).toString("hex")}`;
   const tasks = makeFolderTasks({ redis });
   const store = makeQuestionStore({ redis });
-  const w = { url, redis, project, tasks, store, ids: [], items: [], audited: [] };
+  const w = { url, redis, project, tasks, store, ids: [], items: [], audited: [], pins: [] };
   t.after(async () => {
     for (const id of w.ids) await store.withdraw({ id, cause: "operator", by: "test" }).catch(() => {});
     if (w.items.length > 0) await redis.hdel(FOLDER_TASKS_KEY, ...w.items);
     await redis.hdel(folderTaskCountKey(), project);
+    if (w.pins.length > 0) await redis.del(...w.pins);
     await redis.quit();
   });
   const runtime = makeQuestionRuntime({ store, host: "mini1", checkPolicy: makeFolderQuestionPolicy({ tasks }), log: () => {}, enqueueContinuation: async () => assert.fail("no queue"), readItem: async () => assert.fail("no forge"), comment: async () => assert.fail("no forge"),
@@ -101,6 +103,23 @@ test("a person answers a folder's task: the preview says where pi goes on and wh
   assert.match((await w.confirm("question-answer", again)).invalid, /answered already/);
   assert.equal((await w.store.read(id)).record.answer.choice, "left");
   assert.equal((await w.tasks.read(item)).run.n, 1, "its machine makes the run, never the console");
+});
+
+test("an answer and a report hold what the run that asked was paid by: nothing in the dollar windows where that was a plan's credit", { skip }, async (t) => {
+  const w = await world(t);
+  for (const [ask, name, body] of [[SET, "question-answer", { choice: "left" }], [TODO, "todo-report", { outcome: "done", reference: "4711" }]]) {
+    const { item, id, generation } = await w.asked(ask);
+    const runId = folderTaskJobId(item, 1);
+    w.pins.push(loginPinKey(runId));
+    const held = async (payers) => {
+      await writeLoginPin(w.redis, { runId, queuedAt: 1, logins: { openai: "gpt-b" }, payers });
+      return (await w.preview(name, { questionId: id, generation, ...body })).reserve;
+    };
+    assert.deepEqual((({ onCredit, dollarsMicros }) => [onCredit, dollarsMicros])(await held({ openai: "credit" })), ["gpt-b", 0], name);
+    assert.equal((await held({ openai: "plan" })).onCredit, undefined, name);
+    await w.redis.set(loginPinKey(runId), "{");
+    assert.equal((await w.preview(name, { questionId: id, generation, ...body })).reserve.unknown, true, `${name}: a note that cannot be read is not a plan`);
+  }
 });
 
 test("while pi asks, neither another run nor an Apply is taken; a drop is, and withdraws the question with the task", { skip }, async (t) => {

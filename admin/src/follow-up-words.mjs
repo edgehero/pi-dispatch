@@ -222,10 +222,12 @@ export function followAgainNowText(now, { on = [], full = false, live = null } =
 }
 
 /** What a task cost over its follow-ups: `$1.86 of its $3.00 limit, over 3 follow-ups`, or null where its cost is not known. */
-export function followUpSpentText(f, spentMicros) {
+export function followUpSpentText(f, spentMicros, creditMicros = 0) {
   if (!Number.isSafeInteger(spentMicros)) return null;
   const of = Number.isSafeInteger(f?.limit) ? ` of its ${usd(f.limit)} limit` : "";
-  return `${usd(spentMicros)}${of}${Number.isSafeInteger(f?.ran) && f.ran > 0 ? `, over ${f.ran} ${f.ran === 1 ? "follow-up" : "follow-ups"}` : ""}`;
+  // Issue #1606: the limit is of what is billed, so what a plan's included credit paid stands after it, never in it.
+  const credit = Number.isSafeInteger(creditMicros) && creditMicros > 0 ? `, and ${usd(creditMicros)} of included credit` : "";
+  return `${usd(spentMicros)}${of}${credit}${Number.isSafeInteger(f?.ran) && f.ran > 0 ? `, over ${f.ran} ${f.ran === 1 ? "follow-up" : "follow-ups"}` : ""}`;
 }
 
 /** What sends this task back to pi once it stopped, each stop's own: for a person who reads that nothing goes by itself. */

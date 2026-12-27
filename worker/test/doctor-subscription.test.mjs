@@ -41,6 +41,17 @@ test("doctor builds only the local auth subset despite broken forge config, with
 	assert.doesNotMatch(JSON.stringify(line), /never-print/);
 });
 
+test("doctor keeps one answer a login, so a named one is never answered with the default's (issue #1605)", async () => {
+	const root = tempDir("doctor-sub-logins-");
+	const asked = [];
+	const metadata = await doctorSubscriptionCredentials(env, { cwd: root, home: root, now, configure: () => ({ auth: { async check(provider, options) { asked.push([provider, options]); return { ok: true, managed: true, id: options.login ?? "default" }; } } }) });
+	const answers = [];
+	for (const login of [undefined, "two", undefined, "two"]) answers.push((await metadata.check("openai", login === undefined ? undefined : { login })).id);
+	assert.deepEqual(answers, ["default", "two", "default", "two"]);
+	assert.deepEqual(asked, [["openai", { login: undefined, readOnly: true }], ["openai", { login: "two", readOnly: true }]], "each once, and read-only");
+	assert.match(subscriptionCredentialCheck("openai", { ok: false, managed: true, reason: "auth-connection-missing" }).label, /is not in this host's connections file for that provider/);
+});
+
 test("doctor reports closed subscription states and never recommends an API key for a selected binding", () => {
 	for (const reason of ["auth-reauth-required", "auth-refresh-uncertain", "auth-adapter-unpinned", "auth-owner-host", "provider-secret-and-path"]) {
 		const line = subscriptionCredentialCheck("openai", { ...ready, ok: false, reason });
@@ -54,6 +65,7 @@ test("doctor reports closed subscription states and never recommends an API key 
 test("issue #1397: doctor names a Google AI Ultra row's two refusals by their fields, and a selected connection as any other's", () => {
 	for (const [reason, label, fix] of [
 		["auth-policy-google-client", /Google AI Ultra connection whose `client` is missing or malformed/, /"pi".*own Google Desktop client/],
+		["auth-policy-next-terms", /list of next logins without `acceptsNextLoginTerms: true`/, /terms of the plans.*acceptsNextLoginTerms: true/],
 		["auth-policy-unpaid-terms", /without `acceptsGoogleUnpaidServicesTerms: true`/, /Unpaid Services terms.*acceptsGoogleUnpaidServicesTerms: true/],
 	]) {
 		const line = subscriptionCredentialCheck("google-ai-ultra", { ...ready, provider: "google-ai-ultra", ok: false, reason });

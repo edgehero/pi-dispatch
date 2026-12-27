@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
+import { readAgain } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs, measureSource, widthVerdict, EDGE_SLACK } from "./console-width-check.mjs";
 import { windowWas } from "../../admin/src/console/shell-geometry.mjs";
 import { startConnectionsBrowserFixture, CONNECTIONS_BROWSER_TOKENS, CONNECTIONS_SLICES } from "../../admin/test/helpers/connections-browser.mjs";
@@ -113,8 +114,8 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
       await tab.send("Page.navigate", { url: fixture.origin + path }); await loaded;
       const headers = Object.fromEntries(Object.entries((await response).params.response.headers).map(([key, value]) => [key.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
-      await until("document.readyState==='complete'"); await evaluate("document.fonts.ready.then(()=>true)");
-      if (!scriptsDisabled) await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
+      await until("document.readyState==='complete'"); await readAgain(evaluate, "document.fonts.ready.then(()=>true)");
+      if (!scriptsDisabled) await readAgain(evaluate, "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))");
     };
     const press = async (key, code, windowsVirtualKeyCode) => {
       await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode, ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}) });

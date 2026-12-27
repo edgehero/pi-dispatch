@@ -36,7 +36,7 @@ export function deliveredOf(report) {
   const state = deliveredState(report);
   if (state !== "ready") return { state, partial: false, cutFromMs: null, projects: {} };
   const projects = {};
-  for (const g of report.groups.project) if (typeof g.key === "string") projects[g.key] = { ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, g[k]])), partial: outcomesShort(g.reasons) };
+  for (const g of report.groups.project) if (typeof g.key === "string") projects[g.key] = { ...Object.fromEntries(DELIVERED_NUMBERS.map((k) => [k, g[k]])), ...(g.creditPerMergedMicros > 0 ? { creditPerMergedMicros: g.creditPerMergedMicros } : {}), partial: outcomesShort(g.reasons) };
   return { state, partial: outcomesShort(report.coverage.reasons), cutFromMs: cutFromOf(report), projects };
 }
 

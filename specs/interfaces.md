@@ -757,7 +757,7 @@ Evidence convention as in `constitution.md`.
   scanned once, so a long line in small chunks costs linear time. The code is still never inferred from provider
   prose: a message that holds the sentence, or even the code, is no evidence. pi-ai's two retryable ChatGPT outages,
   `subscription_sharing_usage_unavailable` and `subscription_sharing_user_unavailable`, are not quota codes. The
-  longest code makes the worst-case line 8,367 characters (the issue #800 paragraph below). The test fixtures are
+  longest code makes the worst-case line 8,429 characters (the issue #800 paragraph below). The test fixtures are
   synthetic shapes verified against the pinned pi 1.5.2 (`image/runner/test/fixtures/chatgpt-usage-limit.mjs`). Exit
   codes, signing and supervisor precedence are UNCHANGED, checked.
 
@@ -792,6 +792,20 @@ Evidence convention as in `constitution.md`.
   `2`), and through the real `run-job.mjs` on both apis (`image/runner/test/provider-failure.test.mjs`). The shapes
   not admitted are named residuals of the credential row below. Exit codes, signing and supervisor precedence are
   UNCHANGED, checked.
+
+- **What a refusal is for certain (AMENDED 2026-12-25, #1606, unreleased)**: `providerRefusal`, one closed word beside `providerFailure`, whose own
+  shape a worker holds closed and does not change. `balance-exhausted`, on `1` / `error`: OpenAI's code `credit_balance_exhausted` in a 429's
+  body or a stream's error event, with or without a `retry-after`, which is then no reset (`providerFailure` is `quota-exhausted` alone); or, on
+  provider `anthropic`, an error whose own `error.message` begins with "Your credit balance is too low to access the Anthropic API", its documented
+  sentence, whatever its status (a 400 as a rule, which has no `providerFailure`). `key-refused` or `access-refused`, on `2` /
+  `provider-auth-refused`: a 401 or a 403, by the measured status, else the one at the start of pi's message. No other end has the
+  field. The worker reads it off a signed, code-matched line alone (`parseExitProviderRefusal`), and only a run on the credit of a plan
+  reads it (`REQ-PLAN-CREDIT`). A worker before it ignores the field. An image before it writes none, and the worker then takes the refusal for
+  one that may pass. The list is `PROVIDER_REFUSALS` in both packages, pinned equal. Beside it, on the same two exits,
+  `refusedCalls`: how many of the run's calls the provider refused whole (`callRefused`: every request of the call was answered 401, 402, 403 or 429, or it was one
+  request with Anthropic's sentence on a 400, and no content came), 0 where a call was not the session's own, as an auxiliary model's or a
+  compaction's is not. Only the settlement of a credit reads it (`refusedTokens`): equal to `calls`, the run was billed nothing. An image before it
+  writes none, and one refused call alone is then known to be free. Exit codes, signing and the byte limit are UNCHANGED.
 
 - **Google's own quota details (#1069)**: the observer wraps the per-call fetch of `google-generative-ai` and
   `google-vertex` too (`FETCH_APIS`), which pi takes since 1.6.0 and always hands @google/genai. Measured offline
@@ -1108,12 +1122,12 @@ refactor apart.
 
   **The whole line has a limit of its own (issue #800): `EXIT_LINE_MAX_BYTES`, 7680 bytes for the whole write**, its
   two newlines and its signature included. Every field above can ride one line, and measured at the pin that line is
-  8,367 characters before the writer fits it, `costNotional` and `allowanceMicros` (issue #1008) included at their
+  8,429 characters before the writer fits it, `providerRefusal` and `refusedCalls` (issue #1606) included, `costNotional` and `allowanceMicros` (issue #1008) included at their
   widest, 17 characters and 13 digits, and issue #1055's `turnsWarned` and `timeWarned`, issue #1058's
   `unpricedNotional` and `costUnreportedNotional` and issue #1136's `unansweredBoundMicros`, `inflightBoundMicros` and
   `keylessRefused` (a resident's only) at the width of every other counter (through the writer, its message held to
-  the 256-byte head, 6,917, and 7,410 with the supervisor's line); a supervisor's line after the unfitted one (493 at a
-  44-character job id) makes 8,860, past
+  the 256-byte head, 6,979, and 7,472 with the supervisor's line); a supervisor's line after the unfitted one (493 at a
+  44-character job id) makes 8,922, past
   the 8,192-character tail, so
   the MAC of a genuine line could already be lost and with it every field, the dollars settling at the floor. 7680
   is 8192 less those 493 less 19 to spare. A job id past 63 characters takes its excess off the limit
@@ -2476,11 +2490,12 @@ refactor apart.
                                  "waiting": 0, "blocked": 0 | null, "openPullRequests": 0 | null, "done14d": 0 | null } | null,
                     "roadmapWhy"?: "off|none|unread|not-a-project",
                     "itemCost": { "items": 5, "medianMicros": 0, "p80Micros": 0, "medianDays": 0, "p80Days": 0,
-                                  "complete": true } | null,
+                                  "creditItems"?: 0, "complete": true } | null,
                     "itemCostWhy"?: "too-few-items|unread|not-a-project",
                     "outcomes30d": { "pullRequests": 0, "merged": 0, "closedUnmerged": 0, "open": 0, "firstPass": 0,
                                      "reverted": 0, "noChange": 0, "mergedNoTouch": 0,
-                                     "costPerMergedMicros": 0 | null, "complete": true } | null,
+                                     "costPerMergedMicros": 0 | null,
+                                     "creditPerMergedMicros"?: 0, "complete": true } | null,
                     "outcomes30dWhy"?: "off|not-started|unread|not-a-project" } ],
     "fleet": { "runsComplete": true, "blocksOmitted"?: true, "outcomesOmitted"?: true } }
   ```
@@ -2544,7 +2559,10 @@ refactor apart.
       An item's cost is the sum of its runs' billed micro-dollars (`runBilledMicros`: `dollars.settledMicros`, else the
       metered `tokens.cost`, the work record's own rule); its days are whole days rounded up from its first run (the
       earlier of the first run read and its work record's `since`; with no work record, the first run read) to its close. `medianMicros`, `p80Micros`,
-      `medianDays` and `p80Days` are the nearest-rank median and 80th percentile; no item's own number is given. Null,
+      `medianDays` and `p80Days` are the nearest-rank median and 80th percentile; no item's own number is given. AMENDED 2026-12-26 (#1606): an
+      item that the credit of a plan paid any run of is in none of these numbers, since it was billed nothing and is no item of $0;
+      `creditItems` says how many there are, only where there are any, and `outcomes30d.creditPerMergedMicros` what credits paid of
+      a merged one beside `costPerMergedMicros`, over the same ones. Null,
       with `itemCostWhy`, below 5 items (`too-few-items`, `ITEM_COST_MIN_ITEMS`), when the roadmap's or the work records'
       reads failed (`unread`), and for `_other`. `complete` is false wherever the 90 days are cut (the owner's decision of
       9 Dec: bounded by retention and marked incomplete where it cuts): when the run history's reach is shorter than 90
@@ -8730,6 +8748,14 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `_`, `-`, `.`, a space, a plural, a leading `use`), at any depth, and an edit keeps an entry's existing value. It is
   reviewed trigger content: a person writes it in the file or with the trigger page's person-only form
   (`trigger-run-set`, AMENDED 2026-12-10, #1293 PR 7), whose preview says the endpoints it adds on a line of its own.
+- **`run.planCredit` (every trigger kind but a watch rule, optional boolean, AMENDED 2026-12-25, #1606, `REQ-PLAN-CREDIT`)**: `true` lets this
+  trigger's jobs go on with the credit that comes with their login's plan when the plan is full, where that credit is for marked
+  automations. A chained child and a fork, which still name its trigger, are no work of the automation: they take only a credit for every one.
+  Strictly boolean, and refused without the trigger's own positive `run.maxCostUsd` in the same `run`, as is a spelling folded the
+  same way. **Read by the worker, never carried**, as `run.quotaReserve` is, from its own triggers file and only when it decides. A forge job's row is
+  the one whose digest it carries (`loginsRow`), never the index alone; every doubt is no. The row's digest leaves the
+  field out, so marking an automation orphans no queued job. **No version**: an older loader drops it, and its job waits for the plan. **Not
+  model-callable**: a person writes it in the file, or with `plan-credit-use` on the automation's Edit tab.
 - **`run.retainSandbox` (a local command trigger only, optional boolean, NEW 2026-11-23, #1023,
   `REQ-RESURRECTABLE-SANDBOX`)**: `false` says this trigger's runs keep no sandbox. The worker then removes a run's job
   directory when the run ends, on every outcome, where it otherwise keeps it for `PI_SANDBOX_RETENTION_HOURS`
@@ -8972,6 +8998,10 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   project blocks), and so are an empty list and a near miss. It is read again at pickup and while the job runs, so job data carries
   nothing of it and its version is UNCHANGED at 28. An automation's page says how many hosts it names, for every role, and never which.
 
+- **`run.logins` (AMENDED 2026-12-24, #1605)**: the project's shape (`login-choice.mjs` `parseLogins`), on every kind of automation but a
+  watch rule, whose looks take its project's, and an after_merge trigger with the checks as its proof, which runs nothing (2026-12-26, #1581). Version 24, which is on main and not released. A resident's entry takes `logins` too,
+  beside `models`. The producers put it on a job as `loginsAsked` (`INT-JOB-LOGINS-KEY`), and the pickup reads the file again.
+
 ## INT-STARTER-FORMAT
 
 - **Status**: **LANDED** (2026-12-05, #1193). A starter is a folder: `starter.json`, `README.md`, `skills/<flow>/SKILL.md`
@@ -9101,6 +9131,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   | `secretFiles` | Writer side only, as `run.secretFiles` |
   | `project` | Optional, a project id (`INT-PROJECTS-FILE-CONTRACT`) |
   | `proposeNotes` | Optional (2026-12-24, #1317), `true` or left out, `false` dropped as absent (`REQ-PROJECT-KNOWLEDGE`, "A resident that proposes"): it may propose notes about its project (`INT-KNOWLEDGE-NOTES`, "A resident's"). It needs `project` and `pages`, and is refused beside `console`. Its image must declare `notePropose`. Only a person sets it (`RESIDENT_PERSON_ONLY_FIELDS`), and a starter's format has no such field. An entry with the key stamps the file 24, `false` included |
+  | `logins` | Model side, optional (2026-12-24, #1605): the logins its models run on, `{ "<provider>": "<login id>" }`, before its project's and the host's default. Needs file version 24 |
   | `pages` | Optional (2026-12-01, #1162), `{maxFiles?, maxFileMb?, questions?}`, strict, 1 to 200 and 1 to 1024, `{}` for the host's limits: mounts the pages outlet at `/pages` (`INT-RESIDENT-RUNTIME-CONTRACT`); the normalized entry carries it only when set, so an entry without it keeps its digest; an entry with it stamps the file 15 (below). AMENDED 2026-12-01 (#1166): `questions`, `true` or `false`, kept in the normalized entry only as `true` (so `false` keeps the digest): the page may ask questions, answered into a read-only `/inbox` (`INT-RESIDENT-RUNTIME-CONTRACT`, "Its questions"); under `pages`, so it needs no stamp of its own |
   | `console` | Optional (2026-12-04, #1191), `true` or left out: the fleet chat (`REQ-FLEET-CHAT`), a model side whose worker holds a console side for it (`INT-FLEET-CHAT-RELAY`). It needs `models` and `dayHoldUsd`, its `command` is `/fleet-chat` (built into the job image, capability `fleetChat`), and it is refused beside `exchange` or `pages`; one entry per file has it. The normalized entry carries it only as `true`, so no other entry's digest moves; an entry with it stamps the file 16 |
   | `messages` | Optional (2026-12-09, #1266), `{people?, to?, from?}`, strict, at least one of them (`REQ-RESIDENT-MESSAGES`): `people` `true` or `false`; `to` and `from` each 1 to 8 (`RESIDENT_MESSAGES_PEERS_MAX`) distinct resident names of this block, never the entry's own. `B` in `A`'s `to` exactly when `A` is in `B`'s `from`, the refusal naming the one-sided pair. It needs `pages` and is refused beside `console`. Normalized with only what it grants: `people: false` is dropped, and a `messages` that grants nothing leaves the entry without the field, so neither moves the digest; an entry with the key stamps the file 18 |
@@ -9458,7 +9489,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   record is attempt 1 again), `final` whether the run ended. A run that ended and then went again under
   its own id, after a fault (#1580) or a person's retry, stands as its later final attempt ended. `settledMicros` is the record's `dollars.settledMicros`, or its
   metered cost rounded up (`meteredMicros`) where no dollar window settled it. `spentMicros` is every kept run's plus
-  `spentEarlierMicros`, the runs past the newest 50.
+  `spentEarlierMicros`, the runs past the newest 50. AMENDED 2026-12-25 (#1606): `creditMicros`, on a run and on the record, is what the credit that
+  comes with a plan paid (the run record's `planCredit.settledMicros`), counted once an attempt as the spend is and never part of `settledMicros` or
+  `spentMicros`, which are 0 for such a run; on the record it is of every run it had. Absent where no credit paid. `dispatch_work` says both.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
 - **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
@@ -9647,7 +9680,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   lane facts (`workFactsOf`: `{ v, item, type, project, pr: { number, state, draft, ours, closedAt, movedAt }, checks:
   { state, unit, passed, failed, pending }, review, mergeable, measured, gate: { outcome, reason, mode, at }, itemState,
   closedAt, look, runs, last: { runId, flow, triggerIndex, cause, outcome, reason, final, ran }, lastRunAt, followUp: { word, why, cause, try, of }
-  or null (2026-12-13, part 3; `cause`, `try` and `of` since #1357), spentMicros, since, lookedAt }`; `unit`, `passed` and `last`, the newest run, AMENDED 2026-12-13, #1357: facts of an earlier release lack
+  or null (2026-12-13, part 3; `cause`, `try` and `of` since #1357), spentMicros, creditMicros (what the credit a plan includes paid, #1606, 2026-12-25), since, lookedAt }`; `unit`, `passed` and `last`, the newest run, AMENDED 2026-12-13, #1357: facts of an earlier release lack
   them and read as unknown), in the same script and with the same TTL, and a fold deletes the pull
   request's. The lane of an item is `worker/src/work-lanes.mjs` `laneOf(facts, live, now)`, one of `WORK_LANES` (`line`,
   `work`, `you`, `review`, `merge`, `done`) or none, in this order: `you` (a question or approval waits and no answer is
@@ -9667,7 +9700,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   open one is red (its checks failed or `mergeable` is `conflict`), whatever `followUp` says, and the one that ended did so
   before the refusal (`pr.closedAt`, `lastRunAt`) (`refusedBySetup`). `model-not-allowed` counts only with `last.ran` false: a
   run's entry gains `ran`, whether its container ran to an exit (its record's `exitCode`), null in facts for one that does
-  not say. A parked question or approval puts its item among those read, as a running or a waiting job does, so
+  not say. AMENDED 2026-12-26 (#1605): an entry's `ran` is the whole run's, true once a container of any attempt ran, with or without an exit; where the attempt that ended
+  it started none, the entry says `endedUnstarted` beside it and the facts' `last.ran` is false. A parked question or approval puts its item among those read, as a running or a waiting job does, so
   it stays in `you` past the 7 days the looks follow it. A first run not started yet is in line. The snapshot's waiting rows name their
   item (`item`, from the job's own target, null for a job on none), each such item is placed by the same `laneOf`, and a
   waiting list not read whole makes `read` partial; at most `WORK_LANES_ITEMS_READ` (800) items are placed. A snapshot
@@ -9872,12 +9906,12 @@ ended. `worker/src/folder-tasks.mjs`, the one module both sides read and write i
   model, maxTurns, image }`, each absent for the deployment's own, `maxTurns` a whole number or `"none"`. Such a task is written `v` 2 (#1456), and its job is version 26: a reader of 1 takes the word for an option it cannot read and the whole `options` for none, so it would run without the model and the image the person chose and drop them at its next write. Every other task stays 1. AMENDED 2026-12-26 (#1474): with `pauseHours` (1 to 24, how long the sandbox of a run that asked waits; absent for none), `question` (`{ id, generation, left? }`, the question the task waits on or had last, `left` the run whose change the asking run left out by beginning from the folder) or `run.question` (the same, the question whose answer that run goes on with) it is written `v` 3: a reader of 2 would drop them at its next write, and leave a question nobody answers. All three are read; `said` pi's words of the last run, at most 4096 bytes, this worker's secrets out of them. Every reader rebuilds it (`folderTaskOf`); one out of its
   shape, or of a newer `v`, is acted on by nobody.
 - **`run`**: `{ n, state, at, by, on, note?, jobId?, queue?, queuedAt?, endedAt?, outcome?, reason?, why?, ran?, changed?, unkept? }`. `state` `asked`, `queued` or `ended`; `on` `folder` or `change`; `note` the person's words for it, 4096 bytes;
-  `why` one of `FOLDER_TASK_WHY` (`no-host`, `run-roots`, `allowance`, `no-repo`, `no-skill`, `not-allowed`, `settings`, `gone`) for one that never started or whose job says nothing; `outcome` and `reason` the run record's.
+  `why` one of `FOLDER_TASK_WHY` (`no-host`, `run-roots`, `allowance`, `no-repo`, `no-skill`, `not-allowed`, `settings`, `login`, `change`, `change-login`, `gone`; `login`, ADDED 2026-12-26 (#1605): no machine that has the folder keeps the login the run is held to, said after `FOLDER_TASK_LOGIN_MS`, 4.5 minutes, and its answer goes back as `auth-connection-missing`; a run `on` the change is taken by `change.host` alone: `change-login`, as `login`, where that one has not the login, `change` where it did not take it in time, its answer back as `no-host`) for one that never started or whose job says nothing; `outcome` and `reason` the run record's; `ran` true once a container of any try of it ran.
 - **`change`**: `{ state, n, host, at, digest, files, added, removed, bytes, was, list, blocked, blockedMore?, partial?, by?, stateAt?, expected?, undone? }` or null. `state` `waiting`, `asked`, `applying`, `applied` or `dropped`; `digest` of the files (`changeDigest`);
   `list` the first 100 paths, `blocked` the first 20 that may never be written, each with why (`FOLDER_BLOCKED_WHY`); `expected` the digest the confirm carries; `undone` `{ at, why, path? }`, the last Apply that left the folder as it was (`FOLDER_UNDONE_WHY`).
 - **`closed`**: `{ how, at, by }`, `applied` or `dropped`, or null.
 - **`kept`**: `{ id, files, paths?, bytes?, added?, at, state, by?, stateAt?, expected?, undone?, stays? }`, what the Apply kept of the person's own: how many of their files, `paths` the first 12 of them (`FOLDER_KEPT_NAMED`), `bytes` of all that was copied, and how many new ones it added; `stays` `{ files, paths }`, once it is back, the new ones the person had gone on in, which stay. `state` `kept`, `asked`, `putting` or `back`, and `gone` for a reader past `FOLDER_KEPT_MS` (7 days). **`left`**: up to 5 of `{ id, files, at, paths, late? }`, kept as a set of its own, `paths` the first 20: what each file held before something newer took its place while one was written, or, `late`, what was saved in it through a program that still had it open after it was replaced. **`copies`**: up to 5 of `{ id, files, bytes, at }`, the copies an Apply made that did not go in, where they are over 100 MB (`FOLDER_SIZE_SAID_BYTES`), until their days are over. No reader but an operator's gets a name or a size.
-- **Times** (Valkey's own `TIME`), applied by every reader (`folderTaskStands`) and by every step before it: `asked` past `FOLDER_TASK_ASK_MS` (5 minutes) is `ended`, `no-host`; a change or a putting back `asked` past `FOLDER_APPLY_ASK_MS` (2 minutes) waits again, `no-answer`, and no host begins it any more; one begun and past `FOLDER_WRITING_MS` (15 minutes) waits again, `host-lost`, and its host puts the folder and the record right once it is back.
+- **Times** (Valkey's own `TIME`), applied by every reader (`folderTaskStands`) and by every step before it: `asked` past `FOLDER_TASK_ASK_MS` (5 minutes) is `ended`, `no-host`, or `change` for a run on a change; a change or a putting back `asked` past `FOLDER_APPLY_ASK_MS` (2 minutes) waits again, `no-answer`, and no host begins it any more; one begun and past `FOLDER_WRITING_MS` (15 minutes) waits again, `host-lost`, and its host puts the folder and the record right once it is back.
 - **The steps**: `asked` to `queued` by the host that takes it; `queued` to `ended` by its run's record, or by any worker whose look finds its job gone; another run only from `ended`, naming the run that was seen; the change of a run only while the last one waits; `waiting` to `asked` by a person, with both digests;
   `asked` to `applying` by the change's host; `applying` to `applied` (which closes the task) or back to `waiting`; `dropped` by a person, only while nothing of it runs or is applied. That host's word for `applied` holds from any state of the same change, since it goes by its own disk.
   `kept` to `asked` by a person, with the set's digest; `asked` to `putting` and `back` by the same host, or to `kept` again.
@@ -10434,6 +10468,10 @@ run with no candidates is byte for byte what it was. `RUN_RECORD_VERSION` stays 
 reason enum gains `auth-model-not-offered`, a job refused before it started for a model its host's ChatGPT sign-in
 does not offer.
 
+**Logins (AMENDED 2026-12-24, #1605).** A run that started on a login gains `logins`: `[{ provider, id, why }]`, one row for each
+provider the job may call that had one, `why` as in `INT-JOB-LOGINS-KEY`. Rebuilt by `recordedLogins` or left out whole. Additive,
+no version moves.
+
 **Resident segments (AMENDED 2026-11-29, #1136, LANDED 2026-11-29 but for `hold` and the renewal and withdrawal rows,
 LANDED 2026-11-30 with them: `closeSegment` in `worker/src/resident-supervisor.mjs`, `makeResidentCredentials` in
 `worker/src/resident-credentials.mjs`).** A resident (`REQ-RESIDENT-SERVICES`) writes no
@@ -10528,7 +10566,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "flow":    "<flow name>" | null,
     "startedAt": "<ISO-8601>", "endedAt": "<ISO-8601>",
     "outcome":   "completed" | "policy" | "failed",
-    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|main-check-not-needed|main-answered|job-image-main-check-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-holds-model-keys|local-folder-holds-scripts|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|model-relay-refused|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-gone|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-model-relay-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|subscription-usage-unread|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
+    "reason":    "<fixed enum: worker-abort|local-event-config-invalid|local-event-invalid|local-event-superseded|local-event-trigger-changed|local-event-unavailable|local-event-wrong-worker|local-folder-changed|merge-policy-invalid|merge-policy-unavailable|merge-policy-changed|job-image-merge-policy-unsupported|job-image-merge-review-unsupported|main-check-not-needed|main-answered|job-image-main-check-unsupported|job-image-task-draft-unsupported|task-draft-invalid|task-draft-not-needed|task-draft-repository-unread|folder-task-moved-on|folder-copy-too-large|folder-copy-unsettled|folder-work-changed|folder-change-misfit|private-endpoint-withdrawn|private-endpoint-unknown|private-endpoint-proxy-outdated|private-endpoint-venue-unsupported|egress-lists-unenforced|egress-helper-outdated|operator-cancel|agent-cancel|idle|stalled|max-minutes|credential-expired|package-canary-invalid|package-canary-packages-off|package-canary-excluded|exclude-tool-not-loaded|job-image-load-exclusions-unsupported|package-canary-resume|package-canary-not-staged|package-canary-adapter|package-canary-version-missing|package-canary-refused|job-image-package-canary-unsupported|answer-draft-refused|answer-draft-config-changed|answer-draft-unavailable|job-image-answer-draft-unsupported|over-budget|dollar-cap|allocation-cap|envelope-mismatch|portfolio-no-envelope|portfolio-snapshot-oversize|roadmap-no-project|roadmap-off|roadmap-snapshot-oversize|local-folder-escaped|local-folder-holds-envelope|local-folder-holds-subscription-auth|local-folder-holds-mcp-sign-ins|local-folder-holds-model-keys|local-folder-holds-scripts|local-folder-is-sandbox|resident-folder|local-folder-project-changed|unprotected-branch|branch-protection-unreadable|runner-policy|provider-auth-refused|provider-stop-refusal|model-relay-refused|cost-cap|model-not-allowed|subscription-allowance|cost-cap-unenforceable|model-policy-unenforceable|model-roles-invalid|model-roles-shadowed|model-role-unknown|model-role-provider-conflict|model-role-unheld|model-agents-invalid|job-image-model-roles-unsupported|job-image-subscription-roles-unsupported|container-never-started|container-detached|settings-overlay-invalid|job-image-missing|job-image-replicas-unsupported|job-image-forge-unsupported|job-image-commands-unsupported|job-image-exclude-tools-unsupported|job-image-model-policy-unsupported|job-image-model-failover-unsupported|job-image-cost-cap-unsupported|job-image-subscription-allowance-unsupported|model-unknown|model-failover-no-candidate|model-selection-no-candidate|model-selection-state-unavailable|model-selection-policy-changed|model-selection-continuation-unavailable|trigger-skew|thinking-level-unsupported|once-already-spent|automation-gone|automation-off|duplicate-request|scope-cap|project-cap|wait-skew|wait-unreadable|wait-profile-unknown|wait-superseded|wait-after-beyond-max|wait-refused|wait-unanswerable|wait-expired|lock-wait-expired|lock-invalid|deferred-start-invalid|deferred-start-beyond-max|deferred-start-duplicate|deferred-start-replaced|deferred-start-pending|deferred-start-label-removed|deferred-start-cancelled|deferred-start-item-gone|deferred-start-unreadable|deferred-start-joined|deferred-start-trigger-gone|daily-token-cap|soft-hold|sessions-dir-unset|job-image-secret-files-unsupported|secret-files-placement-unsafe|secret-file-name-invalid|secret-file-name-conflict|secret-file-endpoint-conflict|secret-files-unusable|secret-profile-unknown|secret-profile-ambiguous|secret-name-reserved|secret-unresolved|secret-resolver-unreachable|secret-bundle-profile-unknown|secret-bundle-profile-ambiguous|secret-bundle-resume|secret-bundle-trigger-changed|openshell-bundle-endpoint-not-allowed|openshell-bundle-endpoint-shared|openshell-bundle-endpoint-unknown|openshell-bundle-name-taken|openshell-bundle-unpassable|openshell-bundle-image-too-old|sha-gone|local-folder-not-a-repo|local-folder-no-commit|local-folder-unreadable-repo|repository-altered|pi-too-many-files|pi-file-too-large|pi-too-large|pi-path-collision|skills-dir-missing|skills-dir-empty|skills-dir-too-large|skills-dir-too-many-files|skills-dir-too-deep|skills-dir-unreadable|egress-proxy-missing|egress-proxy-stopped|netns-keeper-not-holding|provider-unconfigured|config-refused|backend-unblessed|host-requirement-unmet|backend-floor-unobserved|job-user-unmappable|job-image-any-uid-unsupported|podman-conf-widens-job|podman-service-restart-hold-expired|netns-keeper-crash-loop|oom-killed|job-size-exceeds-host|job-size-exceeds-share|job-image-mcp-unsupported|job-image-mcp-sign-in-unsupported|job-image-model-relay-unsupported|job-image-forge-mcp-unsupported|mcp-list-invalid|mcp-config-invalid|mcp-server-unknown|mcp-secret-unmapped|mcp-secret-reserved|mcp-excluded|mcp-egress-unreachable|mcp-package-runner|mcp-sign-in-needed|mcp-sign-in-ended|mcp-sign-in-changed|mcp-sign-in-unconfirmed|mcp-sign-in-other-host|mcp-sign-in-split|mcp-sign-in-venue|mcp-unavailable|mcp-config-mismatch|mcp-secret-missing|mcp-command-missing|mcp-shadowed|await-input-shadowed|await-input-without-session|job-image-await-input-unsupported|awaiting-input|not-parked|question-answered|question-already-answered|question-superseded|question-policy-changed|question-state-unavailable|job-image-questions-unsupported|report-progress-shadowed|note-propose-shadowed|steer-inbox-missing|steer-no-exit-key|job-image-progress-unsupported|job-image-notes-unsupported|job-image-view-propose-unsupported|job-image-recover-unsupported|job-image-steer-unsupported|job-image-run-thinking-level-unsupported|job-image-sandbox-layout-unsupported|job-image-observable-runner-unsupported|venue-local-folders-unsupported|openshell-gateway-not-local|openshell-global-policy|openshell-landlock-missing|openshell-recover-unsupported|openshell-credential-reads-value|openshell-gateway-untested|openshell-egress-untranslatable|openshell-bind-mounts-disabled|openshell-ptrace-scope-unprotected|openshell-ptrace-scope-too-strict|openshell-bind-sandbox-lingering|recover-store-unset|recovery-enqueued|recovery-host-lost|recovery-cap|recovery-checkpoint-absent|recovery-superseded|recovery-unsafe-extensions|recovery-failed|container-infra-exit|subscription-limit-after-tools|plan-credit-after-tools|subscription-usage-unread|login-sign-in-expired|plan-credit-closed|container-exit-unknown|worker-error|awaiting-approval|approval-config-invalid|approval-without-session|approval-shadowed|approval-decision-invalid|approval-author-missing|approval-expired|approval-expiry-invalid|approval-host-mismatch|approval-job-id-missing|approval-park-invalid|approval-pending|approval-policy-changed|approval-policy-unavailable|approval-request-conflict|approval-request-stale|approval-request-unbound|approval-target-pending|approval-change-console|protected-change-refused|approval-state-conflict|approval-state-unavailable|approval-store-unavailable|approval-finish-unavailable|approval-session-not-saved|approval-session-unavailable|job-image-approval-gates-unsupported|job-image-approval-auth-unsupported|...|question-group-unavailable|question-group-config-changed|question-group-source-expired|question-group-source-unavailable|question-group-source-oversize|question-group-candidates-expired|question-group-limit|question-group-stale|question-group-refused|question-group-unanswered|question-group-output-invalid|job-image-question-grouping-unsupported|model-pool-check-unavailable|model-pool-check-stale|model-pool-check-refused|council-unavailable|council-not-needed|council-taken-over|council-decided|council-overruled|council-word-late|council-uncapped|council-request-changed|council-trigger-changed|council-no-files|council-no-class|council-day-cap|council-late|council-refused|council-over-cap|job-image-council-unsupported|job-image-model-pool-check-unsupported|dispatcher-unavailable|dispatcher-config-changed|dispatcher-paused|dispatcher-day-limit|dispatcher-replay|dispatcher-reference-invalid|merge-review-invalid|merge-review-grant-changed|merge-review-not-needed|merge-review-same-change|dispatcher-backlog-full|workflow-replay|workflow-expired|workflow-steps-spent|workflow-spend-bound|workflow-wakes-bound|workflow-step-failed|workflow-wait-unproven|workflow-wait-invalid|workflow-cancelled|workflow-reference-invalid|workflow-job-lost|job-image-dispatcher-workflow-unsupported|watch-unavailable|watch-query-credential-missing|watch-cooldown|watch-cap|watch-unmatched|watch-ignored|decide-refused|decide-unanswered|watch-reference-invalid|watch-config-changed|watch-window-pending|watch-threshold|watch-evidence-expired|watch-issue-target-missing|watch-trace-unavailable|watch-output-unavailable|watch-project-mismatch|roadmap-drive-off|item-closed|task-already-started|task-not-started|follow-up-cap|follow-up-repeat|follow-up-item-spend|follow-up-head-taken|follow-up-off|follow-up-stale|watch-config-invalid|watch-issue-cap|watch-issue-uncertain|watch-issue-close-policy-changed|watch-issue-close-raced|watch-issue-close-uncertain|job-image-watch-unsupported|watch-board-invalid|watch-board-oversize|auth-policy-invalid|auth-policy-google-client|auth-policy-unpaid-terms|auth-policy-next-terms|auth-policy-credit|auth-adapter-unsupported|auth-adapter-unapproved|auth-owner-host|auth-adapter-unavailable|auth-adapter-conflicting|auth-capability-unsupported|auth-endpoint-unsupported|auth-model-not-offered|auth-reauth-required|auth-connection-missing|login-automation-changed|login-project-unknown|login-pin-missing|auth-refresh-uncertain|auth-store-unavailable|auth-snapshot-too-short|auth-route-unbounded|auth-venue-unsupported|auth-adapter-disabled|auth-credit-cap-required|auth-binding-changed|auth-mixed-billing|subscription-extra-usage|auth-model-unverified|auth-usage-unavailable|job-image-subscription-auth-unsupported|subscription-quota|subscription-stale-binding|subscription-observation-required>" | null,
     "exitCode":  <int> | null,
     "turns":     <int> | null,
     "tokens":    { "input": <int>, "output": <int>, "total": <int>, "cost": <number>,          // per-job usage totals; null when the container died before the exit line
@@ -10642,8 +10680,10 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     "costRefusal"?: { "spentMicros": <int>, "inflightMicros": <int>,                   // issue #985: CONDITIONAL, beside a cost-cap `why`,
                       "externalMicros": <int>, "boundMicros": <int> },                  // the first refusal's numbers; below
     "notionalProviders"?: ["anthropic" | "google-ai-ultra" | "openai", ...],          // issue #1008: CONDITIONAL, providers whose calls were notional; below
-    "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless",
+    "mainCredential"?: { "source": "host-env" | "pi-login" | "subscription" | "run-secret" | "keyless" | "plan-credit",
                          "variable"?: "<a provider key variable's name>" },             // issue #998: CONDITIONAL, where the main credential came from; below
+    "planCredit"?: { "login": "<id>", "start": <ms>, "end": <ms>, "reservedMicros": <int>,
+                     "settledMicros": <int>, "basis": "metered" | "floor" | "refunded" }, // issue #1606: CONDITIONAL, what the credit of a plan paid; below
     "providerMessage"?: "<the provider's own message, redacted, at most 500 characters>", // issue #1106: CONDITIONAL, beside a provider error; below
     "skillSteps"?: { "skill": "<flow>", "source": "repository" | "trigger" | "overlay" | "package",   // issue #1355: CONDITIONAL, only
                      "commit"?: "<hex>", "package"?: "<npm name>", "file"?: "<path>" | "?",         // when the run's skill declares steps;
@@ -10919,7 +10959,13 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   usage, the cost and `providerFailure`. `subscription-usage-unread` (outcome `failed`, thrown, `budgetReserved` false,
   #1593): the plan's usage could not be read for six hours before the job started (`subscription-usage` in
   `INT-DEFER-REASON-KEY`); this attempt asked for no container, an earlier one may have, and the comment is true of both;
-  never of a recovery; commented and paged. `recovery-host-lost` (outcome `failed`): a queued recovery's host was absent from a readable
+  never of a recovery; commented and paged. `login-sign-in-expired` (the same shape, #1605): nobody signed in to the job's login for seven days
+  of waiting (`login-signed-out`); the record's `logins` names it, the comment does not. `plan-credit-closed` (the same shape,
+  #1606): a run that started on the credit that comes with a plan, and so is held to it, found that credit closed for seven days of
+  waiting (`subscription-quota` with `credit`). `plan-credit-after-tools` (outcome `failed`, #1606): a run on that credit failed, and its image
+  does not show that no tool ran, so it is not started again on it. Returned with `budgetReserved` true where the container's end was
+  seen, as `subscription-limit-after-tools` is; thrown with `budgetReserved` false at the next pickup where it was not. A run with a
+  checkpoint is `recovery-enqueued` instead, in both. `recovery-host-lost` (outcome `failed`): a queued recovery's host was absent from a readable
   host registry at its deadline (six hours, extended an hour at a time while the host is alive, its queue paused or
   the registry unreadable), or the seven-day maximum passed; taken off the queue by the host-lost sweep, written with
   no start and no attempt; commented and paged. `recovery-unsafe-extensions` (outcome `policy`, pre-spend, commented):
@@ -11525,12 +11571,17 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   carry it too: that image counted those calls against the cap, and its exit line has no `tokens.costNotional`, so
   the settlement charged them. Adding it leaves `v` at 1 and `RECORD_CORE_FIELDS` does not name it. The shared cases'
   `next.maximal` carries it. It was the last key before `v` until `mainCredential` (issue #998).
+  **`planCredit` (issue #1606, AMENDED 2026-12-25) says what the run took of the credit that comes with its login's plan**
+  (`REQ-PLAN-CREDIT`): the login's id, the first and the last instant of the credit's cycle, what was set aside and what it was settled at in
+  micro-dollars, and how: `metered`, `floor` (the cost was not known, so the whole limit) or `refunded` (no container ran). Beside it `dollars` is empty,
+  since that money is in no window, `mainCredential.source` is `plan-credit` and `notionalProviders` is absent. Rebuilt by `recordedPlanCredit`; anything else drops the key. A CONDITIONAL
+  key, the last before `v`. A reader from before it counts the run's cost as paid.
   **`mainCredential` (issue #998, AMENDED 2026-11-25) says where the run's main model got its credential**:
   `{ source, variable? }`, `source` one word of the closed list `MAIN_CREDENTIAL_SOURCES`, in that order: `host-env` (a
   key in the worker's environment, a host-authenticated provider's variables included), `pi-login` (the host's pi
   `auth.json`), `subscription` (a subscription connection's access snapshot), `run-secret` (a key declared in the
   trigger's `run.secrets`, or since issue #1013 an answer rule's or the zeroTouch block's `secrets`) or `keyless` (a
-  declared keyless endpoint, `PI_DISPATCH_KEYLESS`). `variable`, only beside `run-secret`, is the declared variable's
+  declared keyless endpoint, `PI_DISPATCH_KEYLESS`), and since issue #1606 `plan-credit` (the key of a plan's credit). `variable`, only beside `run-secret`, is the declared variable's
   NAME, and only a name pi reads for some provider (the generated key table); never a value or a reference. The container
   builder decides it as it writes the credential (`buildContainerEnvAndSource`, with the resolver's branch from
   `resolveProviderCredentialAndSource`), runContainer hands it back on every answer of a container that was spawned and
@@ -11689,7 +11740,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
     The lost-lock settle check (`recordVerdict`) shares its id and attempt checks and judges a settling
     record's age by its `startedAt` alone, as before this release (the end fallback serves the stall listener's own
     `failed` record, and a `failed` record never settles, but for the processor's gate, where a readable
-    `subscription-limit-after-tools` one does, #1592). With no key (and fallback models set, no
+    `subscription-limit-after-tools` or `plan-credit-after-tools` one does, #1592, #1606). With no key (and fallback models set, no
     recovery model), a retry whose previous attempt's record passes that rule (the attempt BullMQ counted,
     `attemptsMade`, after a failure, or `attemptsMade + 1` after a scheduled job's stall, which raises only its stall
     count; judged on the record that passes the rule on either side, which the pickup's one read already is) is not
@@ -12389,7 +12440,8 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   about the one request.
 - **The causes** (`FAULT_CAUSES`) are closed: `runtime`, `network`, `image`, `provider`, `secrets`, `forge`, `setup`, `unknown`. Each names
   what it can be about, so that nothing is held for something that cannot be behind it: `machine`, `venue` (a venue on one machine), `image` (a tag on one machine),
-  `provider`, `payer` (a plan or a key), `secrets` (a profile on one machine), `bundle` (the profile its project gives it, on one machine), `forge` and
+  `provider`, `payer` (a login of a plan by its id, the credit that plan includes, or a key; AMENDED 2026-12-26, #1605: two logins of one
+  provider are two payers, so a fault of one holds no job of the other), `secrets` (a profile on one machine), `bundle` (the profile its project gives it, on one machine), `forge` and
   `automation`; and `automationHere`, `providerHere` and `forgeHere`, each of the three from one machine, so that a provider that works from another
   machine, on a machine that reaches another provider, is still told apart. `aboutFault(fault, facts)` answers those of a job, and none for a
   `provider` or `forge` fault where the job uses no provider or no forge: such a job is not held, and how it ends says nothing of it. A place that ends a run may give a
@@ -13701,7 +13753,7 @@ two Valkey keys that keep it to one per recovery number and bound its wait (issu
 - **Data**: the lost job's data less `RECOVERY_STRIPPED_KEYS` (the per-attempt hold marks index.mjs writes with
   `updateData`: `podmanRestartHoldSinceMs`, `podmanRestartHoldLastMs`, `netnsKeeperHoldSinceMs`,
   `netnsKeeperHoldLastMs`, `netnsKeeperHoldStartedMs`, `netnsKeeperLoopSeen`, `subscriptionUsageHeldMs`,
-  `subscriptionUsageLastMs` (issue #1593), and `enqueueNonce`; `recoveryDataOf`),
+  `subscriptionUsageLastMs` (issue #1593), `loginMissingSinceMs`, `loginMissingLastMs`, `loginSignInHeldMs`, `loginSignInLastMs` (issue #1605), and `enqueueNonce`; `recoveryDataOf`),
   plus `recoveryOf` (the run id, a string), `recovery` (n, an integer) and `recoverBy` (ms since epoch, the first
   host-lost deadline). The name is the lost job's. AMENDED 2026-11-04 (#811): and `recoveryOfCreatedAt` (ms since
   epoch), the base run's creation time, which the superseded check judges a record's age by (`recovery-superseded`,
@@ -14544,6 +14596,12 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   lowercased when read. A file that holds one needs `"version": 5`, and a writer stamps it only then. Any other key of the block, an
   empty list or block, a name twice and a near miss of `egress` refuse the file, since a dropped block is a host that opens again.
   A writer that does not change it carries it (`storedEgress`). A running worker keeps its last good projects over a bad edit.
+
+- **`logins` (AMENDED 2026-12-24, #1605)**: a project may hold `logins: { "<provider>": "<login id>" }`, one to three entries, the
+  providers those that have logins at all (`SUBSCRIPTION_ROUTE_PROVIDERS`), an id by `AUTH_ID_RE`. Version 5 too, which no release has
+  yet. An empty map, an unknown provider, an id that is not one and a near miss of `logins` refuse the file: a dropped choice is
+  another plan that pays. Every writer carries it, and a change of the members of a project that has it is a person's
+  (`LOGIN_MOVES_REASON`). It names an id only, so whether any machine keeps that login is judged where a job runs.
 
 ## INT-ENVELOPE-FILE-CONTRACT
 
@@ -16807,6 +16865,12 @@ host rows (`hostRowOf`, which also carries `caps` parsed by `parseCaps` and sort
 panel and hosts tables, and the panel's VENUES view (`DES-OPERATOR-CONSOLE`). NO DECISION READS IT, so deleting
 `host:*` still changes nothing: it is what a host says about itself, displayed.
 
+**`a:` in `caps` (ADDED 2026-12-24, #1605, `REQ-WORK-LOGINS`).** `a:<provider>:<login id>` for each login this host owns, signed in or
+not, from its connections file at each beat; none where the file cannot be read. An id alone: never what people call the login, its
+plan or its account. A job whose `loginsAsked` names a login needs its token, for the providers the job may call. `parseCaps` takes
+the class by its own rule, and a reader of an earlier release skips it. A host that publishes none is no place for such a job; a
+job that names no login has the needs it had, so it is routed as before.
+
 **`b:` and `l:` in `caps` (ADDED 2026-12-23, #1321, `REQ-MACHINE-LABELS`).** Two classes the routing rule reads beside `s:` and
 `w:` (`capabilities.mjs`: `jobNeeds`, `routeForgeJob`, `hostsPlacedOn`). `b:<venue>` says a job that names `run.backend` may be
 placed here. `l:<label>` is a label from this host's own settings (`hostLabels`, `INT-CONFIG-OVERLAY-CONTRACT`), at most 8, or the
@@ -18283,7 +18347,7 @@ this project never grows one.
   exit-`2` MCP refusals, `INT-RUNNER-EXIT-CODE-PROTOCOL`), or, since issue
   #596, `oom-killed` (a paid run killed for memory, which only the operator can fix by its size) at the
   completed event (policy RETURNS, so a failed-only mount would miss them), and the two failures a processor
-  returns, `recovery-failed` (#645) and `subscription-limit-after-tools` (#1592), at the same event.
+  returns, `recovery-failed` (#645) and `subscription-limit-after-tools` (#1592; `plan-credit-after-tools`, #1606, alike), at the same event.
   `provider-auth-refused` (issue #437) is a container exit `2` whose runner named a provider's refusal
   of the credential (a 401/403, or a Google or Bedrock refusal shape since issue #451): it would have
   paged as `runner-policy` anyway, and it gets its own token because a bad key needs the operator and
@@ -19190,12 +19254,13 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     process is gone (`removeDeadSetupLock`). A rename's has `on: true` from before its first start under the new name goes on, and it only goes forward from there
     (AMENDED 2026-12-24); `waits` beside it is what its worker waits for before it takes a job: `name-in-use`, `name-reserved`, `name-shadowed`, `setup-lock` or `env`.
     The last 8 of the 32 hex of any setup lock may be a mark of who took it (`worker`, `setup`, `console`) over the other 24; its shape is as it was.
-    **`host:retired:<host>`** (30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done, off? }`,
+    **`host:retired:<host>`** (AMENDED 2026-12-26: one that is `done` has no end and goes as a machine starts under that name; any other, 30 days): `{ v: 1, host, at, by, from: "machine" | "console", steps, done, off? }`,
     `off` why one that was called off is off: `deadline`, `machine-bound`, `bound-unread`, `job-interrupted`, `journal`.
-    **`host:renamed:<host>`** (AMENDED 2026-12-25, 30 days): `{ v: 1, went: [{ to, at }], taken? }`, the last 8 names that machines called so went to, the oldest
+    **`host:renamed:<host>`** (AMENDED 2026-12-25 and, no end, 2026-12-26): `{ v: 1, went: [{ to, at }], taken? }`, the last 8 names that machines called so went to, the oldest
     first. Written as a rename ends; `taken` is set by the worker that goes by that name next, at its start or as its own rename ends. A reader goes on from name to
     name only by an entry later than the one it came by, 16 at most, so it ends at the name that machine has and never at another's. Read for that name's page
-    alone and trusted for nothing else. A worker of an older release writes none.
+    and, with `host:retired`, for where the machine of a login went that a file or a run's pin names (`nameNowOf`, #1605): a file may name it at any time
+    later, so neither ends by itself, or a job would wait for a machine that is gone. A worker of an older release writes none.
   - **`host:changing:<host>`** (24 hours, `rename` or `retire`): set before that machine looks for a fleet upgrade, gone with the change.
     **`host:name:<name>`** (24 hours, a word only the rename's journal has): who takes the name, set only where nobody has, and held on at the start under it.
   - `upgrade` takes `stores: true` in a plan: its plan then has `stores: { triggers, settings, pauseWindows, projects }`, the version of each of that machine's
@@ -19382,6 +19447,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
       from the check's line, both absent where there is none, bound by the digest. **And the ones that are off there and could not
       be told for certain in the backup**: `offUnmatched` and `offUnmatchedMore`, the same shape, `row` counting in that machine's
       file. A row of `followUps` may hold `name` too.
+    - **AMENDED 2026-12-25 (#1606): and the included credits that close**: `planCredits`, how many logins' credit is closed until a person
+      sets its count (`INT-PLAN-CREDIT-COUNTER`), above 0, absent where there is none, bound by the digest. The names are on the host's own lines.
   - **AMENDED the same day (the PR 11 lab, on real systemd)**:
     - **A run that dies with no handler run** (a SIGKILL, a crash, a stop past its grace) is cleaned up by the worker, at
       its start and every minute, and only there: where the record's pid is dead and the record reads `running` or
@@ -19564,8 +19631,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     signed in only where its credentials live), `no-seal-key` (a sign-in's start or answer on a host with no seal key:
     what the provider asks could not be answered sealed), `login-busy` (a sign-in is under way on this host),
     `login-gone` (the session named is not this host's current one, or another connection's), `login-not-asking` (it
-    asks nothing now, or another question), `auth-connection-inactive` (a trial for a connection that is not its
-    provider's selected one), `trial-not-needed` (`unchanged`: the quota is not exhausted with an unknown reset, or a
+    asks nothing now, or another question), `auth-connection-inactive` (AMENDED 2026-12-24, #1605: answered by an earlier
+    release alone, for a trial of a login that is not its provider's default; a trial takes any login the host keeps), `trial-not-needed` (`unchanged`: the quota is not exhausted with an unknown reset, or a
     trial waits already), and `unavailable` (the host's own status read failed or took past `authCallMs`, 20 seconds).
   - **The plans**: a start's `{ step, connection, provider, state, boundSec, busy }` (`provider` `openai`, `anthropic` or
     null, `state` a closed `AUTH_STATES` word, `boundSec` 300), its digest binding the connection's id, provider, adapter
@@ -19633,6 +19700,34 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `login-gone`, `login-not-asking` and `worker-stopping`, the effects `start-login`, `send-login-answer`, `stop-login`, `sign-out`,
     `read-usage` and `grant-trial`, and the limits `loginBoundMs`, `loginKeepMs`, `loginAsksMax`, `loginAnswerMax`,
     `loginFramesMax`, `authCallMs` and `usageWindowsMax`.
+- **AMENDED 2026-12-24 (#1605), a person's changes to the logins of a host** (`HOST_LOGIN_OPERATIONS`, `login-contract.mjs`; done by
+  `host-logins.mjs`, and by `pi-dispatch auth add|edit|default|next|remove` on that host with the same plan and apply):
+  - **The inputs**: `auth-add` `{ connection, provider, name?, plan?, client?, terms? }`, the last two a Google login's alone (`client`
+    is `"pi"` or the id of a login of this host whose client it takes); `auth-edit` `{ connection, name?, plan? }`, at least one, null
+    taking it away; `auth-default` and `auth-remove` `{ connection }`; `auth-next` `{ provider, logins, terms? }`, the whole list in
+    order, an empty one taking it away. `terms` is exactly `true`. No path, digest, client or credential is an input.
+  - **The plans**: `auth-add` `{ connection, provider, adapter, from, after, defaultNow, alsoOn }`, `from` `built-in`, `login` or
+    `staged` (whose package or client it takes), `alsoOn` the other machines that keep that id or null where they were not read;
+    `auth-edit` `{ connection, provider, before, after }`; `auth-default` `{ connection, provider, defaultNow, state }`; `auth-next`
+    `{ provider, before, after, away, credits? }`, `away` the ids another machine keeps, `credits` those of this machine with an included credit; `auth-remove` `{ connection, provider, uses, usesMore,
+    unread, only? }`, at most 12 uses `{ kind, name }`, a run that waits for a person among them (`run`), `only` whether it is the provider's one login. Each says `rewrites` where version 1 becomes 2. The digest binds every byte of the
+    file and which file it is, the input and the document it becomes.
+  - **The write**: under the setup lock of the file's own folder (`login-wiring.mjs`), whatever folder the command was started in, planned again, a new file beside the old one with its mode, on disk before one
+    rename, the old one read again right before it. Only this account's own closed file, never through a link.
+  - **Refused**: `login-exists`, `login-name-taken`, `login-file-full`, `login-file-invalid`, `login-file-unsafe`,
+    `login-package-missing`, `login-package-unclear`, `login-client-missing`, `login-terms-missing`, `login-in-use`,
+    `login-use-unread`, `login-signed-in`, and `auth-unconfigured`, `auth-connection-unknown`, `auth-other-host`, `invalid-value`,
+    `setup-busy` and `plan-stale` as they are. The one effect is `write-logins`. A worker from before them answers `unsupported`.
+  - **What a person typed** (`name`, `plan`) is in the request, its answer and the file, for operators; in no log line and no audit row.
+- **AMENDED 2026-12-25 (#1606), the credit of a login**, three more of the same operations, by the same plan, lock and write:
+  - **The inputs**: `auth-credit` `{ connection, usd, renews, nextBilling, confirmed, usedBy?, spent?, key? }`, `confirmed` exactly `true`: that no
+    paid credit is behind the key. `auth-credit-stop` `{ connection }`, `auth-credit-count` `{ connection, spent }`. Never the key's value.
+  - **The plans**: `{ connection, provider, before, after, counted, spent, keyState, end }`, `before` and `after` the setting with its variable's name, `end` the coming billing day,
+    `counted` whether this host has a count of it already, which then stays; `{ connection, provider, before }`; and
+    `{ connection, provider, usd, before, after, previous, sure, end }`, amounts in micro-dollars, `previous` what the cycle before counts beside it until `sure`, 0 and null when it does not.
+  - **The order**: the count is written before the file, so no credit is in a file with no count beside it. A stopped credit's count stays.
+  - **Refused**: `credit-provider`, `credit-unconfirmed`, `credit-key-taken`, `credit-missing` and `credit-count-unwritten`. The operation that writes a
+    secret of the `.env` refuses a key that another variable there has as `key-shared`.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,
@@ -20033,6 +20128,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   and the console draws a write-only form for it. `providerSlotOf` adds each provider's API key slot pi reads (its
   canonical variable from the generated table, never an OAuth or bearer slot, never a provider that signs in on its host)
   as a `remote` worker secret, for a sealed value alone; `envKeyOrSlotOf` is the registry's entry, else that slot.
+- **AMENDED 2026-12-25 (#1606)**: `creditSlotOf` adds the slots `PI_PLAN_CREDIT_KEY_<NAME>`, the keys of the credits that come with plans, as a
+  `remote` worker secret for a sealed value alone, read `live`. Such a name is refused in `PI_FORWARD_ENV` and as a run secret, so no job has it.
 - **AMENDED 2026-12-15 (#1456)**: `PI_MAX_TURNS` takes a whole number of 1 or more or the word `none` (`maxTurnsFrom`, the worker's
   own parse), so its `input` is `text`. `none` is above every number for the widening rule: setting it is always said as one, and
   going from it to a number never is.
@@ -20049,7 +20146,11 @@ signed in with an agent token gets the viewer's body, byte for byte (decided 202
 that could not be put together are a 503, never a body of zeros; Zero touch and Outcomes say it in `state`.
 Each has `version` (1, which only gains fields) and `asOf`. Spend's: `money` ("millionths of a US dollar", so every `...Micros` is
 whole), `range`, `project`, `coverage`, `paid`, `today`, `week`, `days`, `delivered`, `byAutomation`, `byRepository`, `byModel`,
-`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`. Numbers put
+`byPlan`, `bySkill`, `byProject`, `skillDays`, `snapshot` and `lostCounters`, and (AMENDED 2026-12-25, #1605, #1606) `byLogin`
+(`login`, `machine`, `provider`, `runs`, `planListMicros`, `planListAtLeast`), `byCredit` (`login`, `machine`, `runs`, `creditMicros`,
+`creditAtLeast`), both null where the runs were not read, and `credits`, null where no status was read: `rows` (`amountMicros`,
+`spentMicros`, `setAsideMicros`, `leftMicros`, `renews`, `fromMs`, `renewsAtMs`, `closed`) and `unsaid` (`why`). A login is its id, for every
+role. What a credit paid is in no other sum of the body. Numbers put
 together are kept 30 seconds, and dropped by every change confirmed in this console, so none is from before it. Beside a sum `atLeast` says it may be too low
 and `estimated` that a part of it is; null is a number nobody knows. A day of `days` that began before `delivered.followedFromMs`,
 where the outcomes begin (null where they reach over the whole range), or that ended after `delivered.missedFromMs`, when the first run
@@ -20585,7 +20686,8 @@ script reads the console without scraping a page (issue #641, `DES-OPERATOR-CONS
     `TOKENS_UNUSABLE` while the tokens file cannot be used.
   - **What it never holds**: a record's free text (`why`, a failure reason), a Job's `.data`, transcript text, or a
     session key (it names a directory of unredacted transcript; a host-local fork re-derives it,
-    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-03 (#1201):
+    `sessionKeyOfRecord`). That is why a viewer may read it (`REQ-CONSOLE-SECURITY` (l)). AMENDED 2026-12-25 (#1605): `run.logins`,
+    `[{ provider, id, why }]` as `recordedLogins` accepts them, absent for none: no name, plan word or credit. AMENDED 2026-12-03 (#1201):
     an OPERATOR's document alone adds `toolLog`, the run's tool log (`INT-RUN-TOOL-LOG-KEY`): `{ "failed", "calls": [ {
     "tool", "line", "error", "at" } ], "skills": [ { "name", "tier", "count" } ], "skillsReported", "continues" }`, the
     lists empty when the key keeps none, `continues` true (and the lists empty) for an attempt whose run went on as a
@@ -21162,9 +21264,10 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
 **worker → Valkey → the console's run page.** What a run at work has spent so far (issue #1603, `worker/src/run-spent.mjs`).
 
 - **Key**: `run:spent:<sanitized run id>`, by the RUN's id, for `RUN_SPENT_TTL_MS` (8 days, longer than a run may sleep on a question).
-- **Value**: `{ "v": 1, "at", "billedMicros", "planMicros", "atLeast", "planAtLeast", "capMicros" }`: what counts against the run's cap, the list price of
+- **Value**: `{ "v": 1, "at", "billedMicros", "planMicros", "atLeast", "planAtLeast", "capMicros", "credit"? }`: what counts against the run's cap, the list price of
   what a subscription paid for, whether the amount is not the whole of it (any of the settlement's `FLOOR_COUNTERS` but a call under way,
-  for which it takes the whole hold), whether the plan's is not (a plan's call with no known price), and the cap the run began with (null for none). They are read off the
+  for which it takes the whole hold), whether the plan's is not (a plan's call with no known price), and the cap the run began with (null for none). `credit: true` (issue #1606) stands where the credit of the
+  login's plan pays: the first amount is then money of that credit, and a page never calls it billed. They are read off the
   spent lines this attempt's key signed (`INT-RUNNER-EXIT-CODE-PROTOCOL`), by the settlement's own rules. AN AMOUNT ONLY GROWS and `atLeast`
   stays once said: a tool can write an earlier signed line again, and it is passed over.
 - **One run, several containers**: a run that goes on after a sleep or a lost machine adds each container's amounts to what the key held. A
@@ -21390,7 +21493,7 @@ pi-dispatch ended this job without completing it. The label that started it stay
   - `stopped`: the same with `budgetReserved: true`, a paid stop (`cost-cap`, `max-minutes`, a cancel mid-run);
   - `failed`: the failed event's terminal branch (`finishedOn` set), for an attempt the queue will not retry; or, since
     2026-12-24 (#1592), the completed event's returned `outcome: "failed"` with the reason
-    `subscription-limit-after-tools`, which ends the job.
+    `subscription-limit-after-tools` or `plan-credit-after-tools` (#1606), which ends the job.
 
   The word names the reservation exactly as the run record's `budgetReserved` does, so a refusal whose refund failed
   reads `stopped`. A result whose reservation is neither `true` nor `false` (a lost-lock replay of a record a newer
@@ -21948,7 +22051,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     window      optional: `pauseWindowDigest` of the pause window that ends last among those holding the job
                 (`pause-window` from the processor's own pause gate)
     connection  optional: the subscription connection's id (`subscription-quota`, `subscription-reserve`,
-                `subscription-auth`, `subscription-usage`) where one connection's check made the job wait
+                `subscription-auth`, `subscription-usage`, `login-signed-out`) where one connection's check made the job wait;
+                on `size-never-fits` the login chosen for the job where no other live machine keeps it, and then none may take it
     streak      optional: how many wait checks in a row answered what the gate cannot read (`wait-unclear`), 1 to 1000
     dispatcher  optional: the dispatcher's id (`dispatcher-paused`)
     strategy    optional, on a model or subscription wait: how the job's model is chosen, `fixed`, `role`, `failover`
@@ -21956,7 +22060,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     models      optional, on a model or subscription wait: each model it looked at, in the order it looked, as
                 `ref|blocker|freeAt` joined by `;`, at most 16; `blocker` one of `DEFER_MODEL_BLOCKERS` (`cooldown`,
                 `window`, `endpoint`, `subscription-quota`, `subscription-reserve`, `subscription-auth`,
-                `subscription-owner`, `subscription-usage`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
+                `subscription-owner`, `subscription-usage`, `login-signed-out`, `other-class`, `unavailable`), `freeAt` an epoch ms or `-` where nothing says
                 when; the whole field is dropped when any entry fails its rule, and a reader gets `[{ ref, blocker, freeAt }]`
     memMiB      optional, on `size-never-fits` and `host-budget`: the job's memory in MiB, 1 to 16777216
     cpuCenti    optional, on `size-never-fits` and `host-budget`: the job's CPUs in hundredths, 1 to 102400
@@ -21966,7 +22070,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
     fitLimit    optional, on `size-never-fits`: that limit in the dimension's unit (MiB, or hundredths of a CPU), 0 to 16777216
     newer       optional, on `newer-release`: what a newer pi-dispatch wrote (`DEFER_NEWER_KINDS`): `job-data`,
                 `triggers`, `settings`, `pause-windows`, `question`, `checkpoint`, `run-record`, `model-policy`,
-                `local-event` or `council`
+                `local-event`, `council` or `logins`
     declared    optional, on `newer-release`: the store version that thing declares, where the gate knows it, 1 to 10000
     reads       optional, on `newer-release`: the highest version of that store this host reads, 1 to 10000
     release     optional, on `newer-release`: the pi-dispatch release this host runs (`DEFER_RELEASE_RE`)
@@ -21977,7 +22081,14 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 met the lock)
     fault       optional, on `fault`: the id of the fault it waits for (`INT-FAULTS-KEY`), 16 hex
     faultCause  optional, on `fault`: what kind of fault it is, one of `DEFER_FAULT_CAUSES`, the keys of `FAULT_CAUSES`
-                (`INT-FAULT-REASONS`)
+                (`INT-FAULT-REASONS`); on `login-signed-out`, and on a run held to a credit that only a person opens
+                (issues #1605 and #1606): when it ends at the earliest (`LOGIN_SIGN_IN_MAX_MS` of such waiting), absent for a recovery
+    owner       optional, on `subscription-owner` (issue #1605): the machine that keeps the login the job was given, where it is
+                known (`DEFER_HOST_RE`)
+    credit      optional, on `subscription-quota` (issue #1606): why the credit that comes with that plan does not pay for the
+                job now, a word of `DEFER_CREDIT_WHYS`; `none` where the login has none
+    payer       optional, on `subscription-quota` (issue #1606): `credit` where the run started on that credit and is held to it,
+                so that its plan having room again is not what ends the wait
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
 
@@ -22033,7 +22144,7 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   |---|---|---|
   | `pause-window` | pause | a scoped pause window, until its end; when the worker reloads a pause windows file whose windows changed, it promotes every job its queues hold under this reason whose record matches its delayed score (the latest due first, at most 5000 a queue, and again five seconds later), so an edited or deleted window lets them go at once (#1298, `releasePausedJobs`) |
   | `dispatcher-paused` | pause | a workflow dispatcher a person paused (#1298), its own pause and never a pause window; `dispatcher` is its id; asks again every five minutes |
-  | `size-never-fits` | slot | a job size that never fits this host, on a fleet's shared queue, which another host may take |
+  | `size-never-fits` | slot | a job size that never fits this host, on a fleet's shared queue, which another host may take; with `connection` none may, since only this one keeps the job's login (#1605) |
   | `fault` | check | one fault stopped several runs and the job uses what it broke (issue #1580, `DES-ONE-FAULT-ONE-REQUEST`); `fault` and `faultCause` say which, `until` is when it asks again, and it goes on by itself when the fault is over |
   | `canary` | run | the operator model experiment holds the exclusive admission lease |
   | `host-slot` | slot | this host's job slots across its queues, on a host without a host budget |
@@ -22048,8 +22159,10 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   | `model-selection` | check | another pickup is committing this run's model choice; asks again at `until` |
   | `model-window` | check | no candidate is available and the first transient blocker is a full model window; asks again at `until` |
   | `local-event-debounce` | check | a local event generation is collecting matching events until its current due instant |
-  | `subscription-quota` | check | a connection/application bucket is exhausted; waits for newer evidence, an observed reset, one person's trial or, for a provider's refusal with no reset, its automatic retest (`INT-SUBSCRIPTION-QUOTA-KEY`, #960), with `until` only a recheck time when reset is unknown |
+  | `subscription-quota` | check | a connection/application bucket is exhausted, and the credit that comes with the plan does not pay for the job (`credit` says why, #1606); waits for newer evidence, an observed reset, one person's trial or, for a provider's refusal with no reset, its automatic retest (`INT-SUBSCRIPTION-QUOTA-KEY`, #960), with `until` only a recheck time when reset is unknown |
   | `subscription-owner` | ready | this host does not own the selected connection; waits for its owning host |
+  | `login-signed-out` | check | the login the job runs on, a chosen one or its host's default, is signed out or its renewal is uncertain (issue #1605), before the job's container; `connection` names it. No attempt; asks again every minute and goes on after a person's sign-in; after seven days of it the job ends (`login-sign-in-expired`) |
+  | `login-choice` | check | which login the job runs on cannot be read here yet, or was just written down for a run that resumes a conversation (`INT-JOB-LOGINS-KEY`, issue #1605); never the default meanwhile; asks again at `until` |
   | `subscription-auth` | check | the credential cannot be renewed yet; waits until its measured earliest refresh instant without consuming an attempt |
   | `subscription-usage` | check | how much of the subscription's plan is used could not be read before the job started, for a passing reason (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, issue #1593); `connection` is the connection's id where known; asks again after a minute, slower as it lasts, at most every five minutes, and after six hours, counted as at most ten minutes between two looks, the job ends as `subscription-usage-unread`; a recovery keeps waiting to its own deadline |
   | `subscription-reserve` | check | a Claude connection this host owns stands at or above its quota reserve (`PI_QUOTA_RESERVE_PERCENT`, #1008) and the job's trigger does not set `run.quotaReserve`; `until` is the sooner of the holding windows' latest reset and five minutes, except when a random pool's or a fallback list's selection finds every candidate held: then its own recheck, a minute (a random pool's sooner if a known reset comes first); `resetAt` the latest reset of the holding windows when every one names one, or, where a random pool's or a fallback list's selection found every candidate held, the earliest reset any blocked candidate knows, the reason staying the first blocked candidate's |
@@ -22230,7 +22343,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   AMENDED 2026-12-24 (#1619): a job with `fork` carries no `modelSelection`, and of a pool its `models` are the one it runs on and the auxiliary ones; its trigger's pool is held by `forkPolicy` alone,
   and the check for a field that a job lost on its way (`makeCheckWaitSkew`, `trigger-skew`) does not count the pool as lost on a fork.
   A zero-rated preview becoming paid, or a current paid cap greater than the confirmed reservation, returns
-  `fork-reservation-changed` before minting rather than silently increasing the authorized spend. A trigger with
+  `fork-reservation-changed` before minting rather than silently increasing the authorized spend. A fork that goes on the credit of its login's
+  plan (AMENDED 2026-12-25, #1606) holds nothing in a dollar window and is not refused by it: its limit is the frozen ceiling. A trigger with
   `run.awaitInput: true` returns `fork-await-input-unsupported` before spend: parked replies do not yet preserve
   fork namespaces. Recovery of an already admitted managed fork instead restores that fork's own durable checkpoint;
   it does not reselect the original source entry. Recovery-attempt records remain unavailable as new fork sources.
@@ -22967,6 +23081,97 @@ project's council was asked about.
 - **`patch` (AMENDED 2026-12-23, #1571)**: `approval.json` of the action `protected-change` alone also holds `patch`, the bytes of the file the job named, at most 64 KB; the file as a whole keeps its bound. The worker takes it from a file whose digest it verified, never scrubs it (a patch that holds a
   secret is refused whole), and stores what it judged of it (`INT-PROTECTED-CHANGE-STATE`). A file of any other action that holds one is invalid.
 
+## INT-JOB-LOGINS-KEY
+
+**worker → worker (and the admin extension, which ends it).** Which logins a run was started on (issue #1605, `REQ-WORK-LOGINS`,
+`DES-WORK-LOGINS`): `dispatch:job-logins:<sha256(run id)>`, one JSON string value (`worker/src/login-pins.mjs`).
+
+```json
+{ "v": 1, "runId": "gh-1", "queuedAt": 1800000000000, "logins": { "openai": "chatgpt-two", "anthropic": null, "google-ai-ultra": null },
+  "why": { "openai": "project" }, "chosen": { "openai": "chatgpt-two" }, "host": "mini2" }
+```
+
+- `logins` has every provider with logins: an id, or null where the run had none and an API key pays. `why` says who chose each:
+  `automation`, `project`, `default`, or `next` for the list of next logins, whose pin is written at the pickup that decides it, before
+  the job is placed or its model is drawn. `chosen` is what a person had chosen, which a job it
+  chains starts from. `moved`, only from that pickup until the first container is asked for, says for each such provider the login it was
+  taken from and who had chosen that one, `{ "openai": { "from": "chatgpt-main", "why": "default" } }` (with `credit: true` where it moved for that login's credit, #1606): while it stands the job is
+  decided again at each look. Where `logins` has the same id as `from`, it was put back on its own. `host` is the machine that wrote it. Ids and closed words, never a name, a plan or an account.
+- `queuedAt` is BullMQ's `timestamp`, which a move between queues keeps. A pin of the same id with another one is of an earlier job.
+- **Written** by the worker alone, before each container it starts, for 400 days (`LOGIN_PIN_TTL_MS`). A write that fails starts
+  nothing. **Ends** 32 days after the job did (`LOGIN_PIN_FINISHED_TTL_MS`, the model attempt key's) where nothing can go on with it;
+  a job with `resume`, `awaitInput`, `gates` or `folderTask` keeps the 400 days, and so does the pin of a run whose review left a person a To do (`askForReview`, from then on). A console retry gives it its whole life again, a cancel deletes it.
+- **Read** whole or not at all: a value that is not this shape is `login-pin-missing`, a higher `v` waits (`newer-release`).
+- **Older versions**: an earlier release neither reads nor writes it, so a run it started has none and goes on as it did then.
+- **`loginsAsked`** in job data (version 28): what the automation named when the job was queued. It places the job and makes an older
+  worker leave it alone. It chooses nothing: the pickup reads the files, and a job whose files are not there waits. A chained child
+  carries what was chosen for its parent, the project's choice too, and a job that has the field and whose parent, or the run it goes on
+  with, has no pin is refused.
+- **`loginsRow`** in job data (no version: an older worker ignores it): `loginsRowDigest` of the row of the triggers file that queued a forge job,
+  64 hex, the row without `run.logins`. The receiver, the poller, a drive's start and the console's stamp it beside `loginsAsked`, on
+  every forge job a row queues, since a login may be chosen after that. The pickup finds the row by it. A value of another shape is none.
+- **`loginSignInHeldMs`, `loginSignInLastMs`** in job data: how long the job has waited for a sign-in, and the last look. Each look adds at most ten minutes
+  (`LOGIN_SIGN_IN_STEP_MS`). The worker's own, cleared once the login's plan was read or its token was handed out and at the end, and never copied into a recovery.
+- **`loginMissingSinceMs`, `loginMissingLastMs`** in job data: since when no live machine keeps the job's login, and the last look. Each look
+  adds at most two minutes (`LOGIN_MISSING_STEP_MS`), so the time a whole fleet was off does not count. The worker's own, cleared once
+  a machine does, and never copied into a recovery.
+
+- **`payers`** (AMENDED 2026-12-25, #1606, unreleased): `{ "openai": "credit" }`, what paid at each login a container was asked for on: `credit`, the credit
+  that comes with its plan (`REQ-PLAN-CREDIT`), or `plan`. A pin without the field is a run on the plan; a provider that is not in it is not decided. Written with the logins before the
+  container, taken out again where that container is proven never to have started, and copied by a run that goes on with this one.
+- **`ran`** (AMENDED 2026-12-25, #1606, unreleased): `true`, written with the pin where a container of this very job is asked for on a credit, and
+  taken away when it proves never to have started or its signed line says that no tool ran. A pickup of the job that finds it starts nothing
+  on the credit: the run goes on from its checkpoint or ends (`plan-credit-after-tools`), and that end takes the word away, so a person's Retry
+  starts it. No run that goes on with this one copies it.
+
+## INT-PLAN-CREDIT-COUNTER
+
+**worker → the same worker (and the person who sets it, through that worker).** What was spent of a login's credit (issue #1606,
+`REQ-PLAN-CREDIT`, `worker/src/plan-credit-counter.mjs`), one JSON document in two places: Valkey `dispatch:plan-credit:<sha256(login id)>`,
+for 400 days from its last change (`PLAN_CREDIT_TTL_MS`), and `plan-credit/` in the private store of the login's host, the journal, which has no end.
+
+```json
+{ "v": 1, "id": "claude-main", "host": "mini1", "epoch": 1799539300, "seq": 14, "at": 1800000000000,
+  "cycles": [{ "start": 1799539200000, "end": 1802217600000, "spent": 4250000, "late": null, "holds": { "<attempt>": 3000000 } }],
+  "settled": ["9f86d081884c7d65"],
+  "closed": { "why": "provider-closed", "at": 1800000000000, "end": 1802217600000, "counted": 4250000, "mark": null, "trial": null, "step": 0 } }
+```
+
+- Amounts are whole micro-dollars. A cycle is `[start, end)` in UTC. `holds` is what each attempt has set aside, which counts as spent until
+  its settlement. `closed` is null; `provider-closed` until `end`; `refused-for-now` until `end`, and then kept for its `step`,
+  which of `REFUSED_FOR_MS` it was, until a run is accepted; `count-unknown` after a restore, below; or `key-refused` with `mark`, 16 hex of a
+  hash of the login and the key, which tells another key from the one that was refused. The first attempt that sets some
+  aside after the `end` of a `refused-for-now` is its `trial`, 16 hex of a hash of its id: while its hold stands the credit is closed to every
+  other, which looks again after `TRIAL_LOOK_MS`, five minutes. No name, plan, account or key.
+- **A change**: the journal's lock, both copies read, the later taken (`epoch`, then `seq`; of the same step the
+  higher of each amount), Valkey by a compare-and-set of the whole document, then the journal, on disk before anything goes on. A reserve
+  that could not be written down in both is taken back and starts nothing. Every count a person states, the first one too, gets an `epoch` of at least the seconds of that moment (`statedEpoch`), so a copy
+  that was lost then and comes back later never wins from it.
+- **Never less by itself.** One copy lost or restored older: the other counts and is written back. Both gone, a document of a newer
+  release (`v`), one that is damaged, or one another host counts in: not known, and the credit is closed (`count-unknown`). Only the
+  operations that set a credit up or set its count make a first document. A clock set back stays in the cycle of the last change, but a person's count is of the clock
+  as it is: a cycle that a clock once ahead made goes, and what is at work in it moves to the current one.
+  Both copies restored from one backup would be the count of that day, so `pi-dispatch restore` writes `closed` `count-unknown` into the journal as it goes back
+  (`worker/src/plan-credit-restored.mjs`), where Valkey went back too or no readable journal is on this host: of the later of the two copies, with
+  an `epoch` as a person's count has, which no older copy in Valkey can pass. Such a count is not known to any reader, and only a person's count takes the
+  word away: no setting, no refusal of the provider. Without Valkey going back the later of the backup's journal and the one here stays. A login of this
+  host with a credit and a journal in neither gets one that says the same. A journal that cannot be written fails the restore. Residual: a backup put back by hand.
+- **Holds** are an attempt's own random id. Settling or releasing one a second time does nothing: `settled` has a mark of the last 256 that
+  are over, taken over ones too. A step that the client sent twice stands once. A settlement or release that fails is
+  kept in that process and written at the next look at the login's credit, its next reserve or a person's count, with what the attempt cost (its whole hold where that is
+  not known) and the moment it ended. A worker's first look at a login's credit counts every hold it finds there as spent, whole, since the process that made them is gone.
+- **A cycle's edge** (`creditCycle` `{ start, end, sure }`, `creditView`). `start` is 00:00 UTC of the day written, so that it is never after the provider's
+  renewal, and `sure` the moment by which that has come: 48 hours (`CYCLE_EDGE_MS`) after the latest day the written one can mean. From `start` to `sure` the view's
+  `spent` holds what the cycle before spent as well, `before` says how much that is, and `left` is less by it. A run that fits but for `before`
+  waits as `renewal-pending`, until `sure`. One function decides it for a look and the reserve (`creditRoom`). A written 28th, 29th or 30th that is not its
+  month's last day may be the day before a 29th, 30th or 31st, so in a month without the next day `start` is the day before its last; the last day of a month may be the day
+  before a 1st, so `sure` is counted from the last day of the month. A person's count is of the cycle that is current here. Until
+  `sure` what it takes off that one goes to the one before (`leftBefore`), since the provider may have taken it from the old credit.
+- A cycle that ends keeps its open holds, which settle in it: `late` is the part of its `spent` that was settled after its end, and when. Every
+  cycle counts the holds open in it and what was settled since it began, whichever cycle they are of, since the provider may have taken it
+  from the new credit. A cycle stays for 400 days, which a yearly one that lies over it needs. Another amount changes no count; another day or renewal moves the current count and
+  its holds into the cycle that is current by the new setting.
+
 ## INT-MODEL-COOLDOWN-KEY
 
 **Random pools (#922).** Configured random candidates also participate in bounded cooldown observations. Physical cooldowns retain their existing format; subscription allowance remains scoped to the bound account/application. Random selection stores no state in legacy `dispatch:model-attempt:*`.
@@ -22978,6 +23183,19 @@ project's council was asked about.
   deletes it by a compare-and-delete on the value it read (`EVAL`), never a plain `DEL`. It then promotes the delayed
   jobs whose `INT-DEFER-REASON-KEY` record names that model as `cooldown` in `models` (`releaseCooldownJobs`). The
   key's format, its TTL rules and every reader are unchanged; a key that is gone is no cooldown to every release.
+  AMENDED 2026-12-24 (#1605): it clears the model's cooldowns of every payer at once, each named in the preview (the id of
+  a login, or an API key), in one script that compares each value read and deletes nothing where one of them moved.
+- **One for each payer (AMENDED 2026-12-24, #1605).** A provider refuses an account, not a model, so a cooldown is of the
+  payer whose call it refused. An API key's keeps the key and the value below. A login's is a FIELD, its id, of the hash
+  `dispatch:model-cooldown:logins:<sha256(exact provider/model)>` (`loginCooldownsKey`, `worker/src/model-cooldowns.mjs`),
+  the same JSON as its value. One hash a model, so whoever knows the model finds every payer: the console's Clear, doctor
+  and the Models page scan nothing. `LOGIN_COOLDOWN_LUA` keeps a field's later end as the key's script does, takes out the
+  fields that have ended, and gives the hash the life of its last field, never past the six hours. A pickup reads the
+  field of the job's own login (`HGET`), or the plain key where no login is held; never another payer's. A field name with
+  a colon is no login's id: `credit:<id>` is the credit that comes with that login's plan (AMENDED 2026-12-25, #1606); a reader that does not know one skips it. An earlier
+  release reads and writes the plain key alone, so beside it each release passes over what its own workers saw refused:
+  at worst one more refused call for each model and login, and a cooldown an earlier release wrote for a login reads here
+  as an API key's until it ends.
 - `dispatch:model-cooldown:<sha256(exact provider/model)>` holds JSON `{ kind, until }`. `kind` is a closed provider-failure token except `context-overflow`; `until` is a nonnegative safe-integer epoch millisecond instant no later than 253402300799999. A missing/expired key means no cooldown. Malformed state throws as infrastructure for pickup; doctor publishes an unreadable warning.
 - A reset is capped to `MODEL_COOLDOWN_MAX_MS` (six hours); no reset uses six hours for quota, `MODEL_RECHECK_MS` (60 seconds) for rate limit/overload. A past reset gives a minimum one-second TTL. An atomic Lua update keeps the later existing reset rather than shortening it. The TTL expires the observation. Model identity is hashed in the key and never taken from provider error text.
 - `dispatch:model-attempt:<sha256(queueName:jobId)>` holds JSON `{ ref, safe, failure, modelWhy? }`. `ref` is a validated exact provider/model; `modelWhy`, when present, is the closed selection token; `safe` is boolean; `failure` is null or the closed signed failure object. The id is the processor's, the job's queue name and job id (`modelAttemptIdOf`). Retained keys are small worker-owned retry-safety state whose life follows the job's (#812): no expiry while the queue may still retry the job; `MODEL_ATTEMPT_FINISHED_TTL_MS` (`FORGE_JOB_RETENTION_MS` plus one day, 32 days, `worker/src/retention.mjs`) set by `PEXPIRE` when the queue says the job finished, which is the worker's `completed` event or `failed` with `finishedOn` set (`PEXPIRE` on an absent key creates nothing); deleted, bounded and best-effort, when `pi-dispatch cancel`, the console's cancel or the host-lost sweep removes the job; its expiry taken off again by `PERSIST` (`keepModelAttempt`, bounded and best-effort) when the console retries a failed job (`job.retry("failed")`, `admin/src/job-actions.mjs`), once BullMQ has put the job back, so the retried job keeps it however long it waits before its next selection. A retry's write is a plain `SET`, which clears the expiry too. A console retry of a failed job that BullMQ removed late, past the key's expiry, or one whose `PERSIST` failed and that waits past it, finds no key and is refused `model-failover-no-candidate`, before anything is spent. The expiry follows the queue's own word, never a run record written before the queue acknowledges completion; an expiry that fails is logged `model_attempt_finish_failed` and leaves the key without one. Written unsafe before spawn, then updated only from verified matching exit-1 metadata. Missing state on retry refuses unless a trusted previous run record proves the container never started; no transcript or queued field supplies that proof. This is worker state, not queued attacker input or a transcript inference.
@@ -22988,7 +23206,7 @@ project's council was asked about.
 
 **Recovery annotation.** A random checkpoint writes `cp-N/model-selection.json` under its existing snapshot lock, after the unchanged version-1 manifest and before publishing `CURRENT`. This separate version-1 annotation holds `manifestSha256`, exact `ref`, billing class and binding digest. A bounded regular-file read with no symlink following couples it to the exact manifest bytes; it never changes manifest versions or pointer formats. `readManifest` returns its validation separately. Random recovery requires this evidence before selection and checks it again before spend; missing/invalid annotation refuses, future version holds, and transient reads retry. Fixed checkpoints/readers are unaffected.
 
-`dispatch:model-selection:v1:<sha256(identity)>` holds worker-owned version-1 JSON. Identity is the JSON tuple `[queueName, jobId, modelSelectionGeneration, timestamp]`. Fields are `version`, `identityDigest`, `policyDigest` (order-independent candidate digest), `candidates`, `ref`, `modelWhy`, optional `previous`, positive `revision` and `attempt`, `phase`, `selectedAt`, `billing` (subscription, API or an unwired test seam: the drawn candidate's own class, since a pool may hold both, #968), `binding` (a subscription identity/policy digest, otherwise null), and `phaseBeforeFinish` only when finished. Shape and exact identifiers are checked on every read. Newer versions hold; corrupt state refuses, and missing retry state never authorizes an initial draw unless trusted host evidence proves no execution.
+`dispatch:model-selection:v1:<sha256(identity)>` holds worker-owned version-1 JSON. Identity is the JSON tuple `[queueName, jobId, modelSelectionGeneration, timestamp]`. Fields are `version`, `identityDigest`, `policyDigest` (order-independent candidate digest), `candidates`, `ref`, `modelWhy`, optional `previous`, positive `revision` and `attempt`, `phase`, `selectedAt`, `billing` (subscription, API or an unwired test seam: the drawn candidate's own class, since a pool may hold both, #968; AMENDED 2026-12-25, #1606: `credit` from the moment a container may have started on the credit that comes with the plan, `worker/src/billing-class.mjs`, here, in a checkpoint's annotation and in a parked session's; such a run has a login's `binding`; a release before it finds a class it does not know and refuses, never reading `api` or `subscription`), `binding` (a subscription identity/policy digest, otherwise null), and `phaseBeforeFinish` only when finished. Shape and exact identifiers are checked on every read. Newer versions hold; corrupt state refuses, and missing retry state never authorizes an initial draw unless trusted host evidence proves no execution.
 
 Phases are `selected`, `execution-possible`, `quota-reselectable`, and `finished`. Every transition compares the exact prior stored bytes atomically. AMENDED 2026-12-08 (#1298): a `selected` choice may move to another candidate of the same billing class (`redrawModelSelection`: `ref` the new candidate, `previous` the drawn one, `modelWhy` "random", `revision` plus one, `selectedAt` now, `billing` unchanged, `binding` the new candidate's), only from the exact `selected` state, never after `execution-possible`; the shape is unchanged, so every build reads it. A committed choice precedes spawn; arming immediately before the runtime makes a crash conservative. Reselection requires the bounded quota proof in `DES-MODEL-FAILOVER`; the saved selected model must still be authorized. A choice whose `billing` is `api` is never made `quota-reselectable`, and a reselection commits only a candidate of the stored class (#968). Reordering the pool does not change the choice; adding or removing any candidate changes its canonical policy digest and refuses this logical run. A pool's `weights` (AMENDED 2026-11-25, #996) are no part of the digest, of `candidates` here or of any other field: a weight-only edit changes neither, so it refuses no queued run, and a queued job draws with the weights it carried at enqueue (`INT-TRIGGERS-FILE-CONTRACT`). `MODEL_SELECTION_STATE_VERSION` stays 1, and the run record's pool (`recordedModelSelection`) carries no weights. A losing admission releases endpoint holds and retries bounded CAS passes, then defers `model-selection`.
 
@@ -23832,8 +24050,8 @@ its container for a person's answer. The runner's half is `image/runner/src/ques
 ## INT-AUTH-CONNECTIONS-FILE-CONTRACT
 
 **Operator to owning worker and terminal CLI (#781).** `PI_AUTH_CONNECTIONS_FILE` is opt-in. Its owned regular
-file is at most 65536 bytes and not group/other writable. Shape is version 1, `connections` (at most 32) and
-`bindings` (supported provider to a declared connection id). Each row has validated `id`, `provider`, `adapter`
+file is at most 65536 bytes and not group/other writable. Shape is version 1 or 2 (#1605), `connections` (at most 32) and
+`bindings` (supported provider to a declared connection id: that provider's default on this host). Each row has validated `id`, `provider`, `adapter`
 and `ownerHost`; community rows additionally name an absolute prepared `root` and lowercase SHA-256 `digest`.
 Optional `quotaWindows` selects the displayed five-hour/seven-day account-window monitoring focus, default both.
 Known exhausted windows remain visible and mandatory outside that focus; scoped and other windows remain
@@ -23880,6 +24098,37 @@ call counted at the Gemini API list price of the same model id since pi prices t
 the token; a policy that names another client than the one a stored grant was issued to is
 `auth-reauth-required`, said without a call to Google. Supported adapters gain `google-ai-ultra`.
 
+**AMENDED 2026-12-24 (#1605), several logins of a provider.** A row is a login, named by its `id`, and a host may keep
+several of one provider. `bindings` names the default: the login of a job that names none. An attempt uses at most one
+login a provider, decided before it is admitted (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`, "Every step follows the job's own
+login"). A login a job names is judged for itself: one this file does not hold, or holds for another provider, refuses as
+`auth-connection-missing`, and one another host owns as `auth-owner-host`; the default and an API key never take its place.
+Version 2 adds two optional fields to a row of any provider: `name`, 1 to 60 characters, what people call the login, and
+`plan`, 1 to 40 characters, which plan they say it is. Each is one line with no space around it and no character a reader does
+not see (`outOfSight`). Two rows never share a `name`, compared without case, in compatibility form, with any run of spaces as one and without the selectors U+FE0E and U+FE0F. Another value is
+`auth-policy-invalid`, as either field is in version 1. They choose nothing, and the binding signature leaves them out
+(`UNSIGNED_CONNECTION_FIELDS`); every other field is signed. A file that uses neither stays version 1 and parses, signs and
+publishes as before (goldens in `worker/test/auth-policy.test.mjs`). A version 2 file without them is valid. A release from
+before this refuses version 2 whole as `auth-policy-invalid` (`docs/upgrading.md`).
+**AMENDED 2026-12-24 (#1605), the lists of next logins.** Version 2 may hold `next`, `{ "<provider>": { "logins": [id, ...],
+"acceptsNextLoginTerms": true } }`: 2 to 16 different ids of this file's rows of that provider, in order, another host's among
+them, and the field in which a person says they read the terms of those plans and that they allow it. A list without that field
+exactly `true` refuses the file as `auth-policy-next-terms`; any other fault in it is `auth-policy-invalid`, as `next` is in version
+1. Absent, nothing ever goes on with another login. It signs nothing: no binding signature holds it. What it does is
+`REQ-WORK-LOGINS`. The published status says `next`, the ids alone, on a host that has one, for the machines that may ask
+(`readSubscriptionStatus` `hosts[host].next`); a reader from before it passes over it.
+
+**AMENDED 2026-12-25 (#1606), the credit that comes with a plan.** A Claude or a ChatGPT row of version 2 may hold `credit`,
+`{ "usd", "renews": "monthly" | "yearly", "nextBilling": "YYYY-MM-DD", "key": "PI_PLAN_CREDIT_KEY_<NAME>", "usedBy"?: "marked" | "every",
+"confirmsNoPaidCredits": true }` (`plan-credit.mjs` `creditOf`): the amount of one cycle, above 0 with at most six decimals; a billing day; the
+variable of the host's `.env` that holds its key, which no other row names; whose jobs may use it, absent `marked`; and the field in which a person says
+that no paid credit is behind that key. No other field, and no default for the amount, the renewal or the day. Any fault, and a `credit` on
+another provider's row, refuses the file as `auth-policy-credit`; in version 1 it is `auth-policy-invalid`. No binding signature holds it. What
+it does is `REQ-PLAN-CREDIT`. The published status of the login's own host says `credit` on its row: `usedBy`, `renews`, `amount`, `key` as
+`ok`, `missing` or `shared`, and of the current cycle `spent`, `reserved`, `left`, `start`, `end`, `closed`, `opens` (when a closed one opens by itself, else null), `counted`, and `before` and `sure`: how much
+of `spent` is the cycle before's, and until when that counts, else 0 and null; the amounts in micro-dollars and null where the count is not known. Never the variable's name. `credit: null` says that
+the login has none (Claude's and ChatGPT's alone); no field, that this host does not say: its worker is from before, or could not read it. A reader from before it passes over it.
+
 Competing reviewed Claude adapter packages visible in the staged manifest refuse as `auth-adapter-conflicting`
 before quota claims, renewal or token mint. Arbitrary trusted factory registration conflicts are checked inside
 the runner before provider dispatch. Final snapshot validation rechecks the stage root, digest and known
@@ -23903,7 +24152,8 @@ the trigger's positive `run.maxCostUsd` (or its explicit `"none"`, #1456, which 
 over the row's candidates (`auth-credit-cap-required`), so a mixed pool then runs on its API-key candidates, which
 doctor warns of. The file's shape is unchanged.
 Cross-provider fallback may use another explicitly bound subscription provider after all ordinary checks;
-there is still one active connection per provider and no account rotation within an attempt. Claude's admitted
+an attempt uses one login a provider from its admission to its end, whatever becomes of the default meanwhile, and no
+account rotates within it (AMENDED 2026-12-24, #1605). Claude's admitted
 root runtime and children sharing that runtime are supported. Independent legacy Anthropic compatibility calls
 and fresh runtimes without the admitted adapter refuse; only the root runtime's own internal reentry is allowed.
 Separate pi CLI and Node child processes do not inherit attested subscription admission; since issue #1098 a pi child
@@ -23932,6 +24182,14 @@ view (`subscriptionAuthView`) is `ready` for every status that was read, with it
 `client` object, client id, key, nonce or `grantStartedAt` field is published. Absent on other providers and non-owner
 rows. Missing or invalid facts in an older or partial observation cannot establish acceptance, client choice or a date.
 The estimate is not a lease deadline, a quota reset or a reason to block a job. Key, bounds and lifetime are unchanged.
+**AMENDED 2026-12-24 (#1605)**: `hosts` also answers `logins`, `{ <id>: { provider, ownerHost } }`, every login a host's own
+file holds, read off the rows it publishes. On a host that owns two or more logins of one provider, each of their rows adds
+`sameAccount`, a closed word: `same-as:<id>`, the first other of them in the file that is signed in to the same account, or
+`unknown`. Only equal validated subjects of two ChatGPT sign-ins give the first. Another account is never claimed: each
+sign-in registers its own client, and whether a provider keeps one subject for an account across clients is not
+documented. No subject, address or hash of one is published. An owner's row also carries `name` and `plan`, which are an
+operator's text: `readSubscriptionStatus` leaves them out for every reader that does not ask for them (`text: true`), so no
+viewer, agent or `/api/state` reads them. A row of a file that uses none of this is byte for byte what it was.
 Private binding digests and generations are removed before publication. Browser presentation may bound the
 combined host rows with an explicit partial/truncated indication. A Claude connection the publishing host owns carries
 `reservePercent`, that host's `PI_QUOTA_RESERVE_PERCENT`, when one is set (AMENDED 2026-11-22, #1008); a row without
@@ -23989,8 +24247,9 @@ generation, expiry, deadline and the access-only environment map. Legacy expiry 
 For a verified renewable path (#895), the host-private snapshot additionally carries `renewable: true` and
 `refreshAt` (the provider eligibility instant or null). Neither field enters job data or the drop. The deadline
 is at most the requested horizon and `expiresAt - 60_000 - 1`; admission and final validation require more
-than four minutes left. A future eligibility instant permits a usable bounded lease but never a refresh request. Its provider binding
-and generation are rechecked before use. The job's reserved `PI_SUBSCRIPTION_AUTH` contains profile/binding/expiry
+than four minutes left. A future eligibility instant permits a usable bounded lease but never a refresh request. Its login, by
+id: that its row still stands with the same signature (#1605: not that it is still the default), and its generation are
+rechecked before use. The job's reserved `PI_SUBSCRIPTION_AUTH` contains profile/binding/expiry
 metadata and prepared package root/digest, and `notional: true` for a connection with no paid extra usage (issue
 #1008: absent otherwise, so an unmarked entry is byte-identical to an older worker's, kept across a renewal, and
 ignored by an older runner, which accepts extra keys), never refresh grants; access values use only the selected provider's
@@ -24452,7 +24711,11 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   `flow`, `quantile`), `parked_runs` and `waiting_hours` (`window` `7d` or `30d`), `touch_rate` (`window`, `project`; 0 to 1),
   `settled_usd` and `notional_usd` (`window` `day`, `week` or `month`, `project`, `model`), `cap_usd` (`window`),
   `pull_requests` (`window`, `state`), `cost_per_merged_pr_usd` (`window`, `state` `merged`) and `evidence_complete`
-  (`source` `history`, `mirror`, `touch`, `spend`, `capacity` or `outcomes`; 1 or 0). A later release may add a metric, a
+  (`source` `history`, `mirror`, `touch`, `spend`, `capacity`, `outcomes` or, only where a login has a credit or nobody could say,
+  `credit`; 1 or 0). AMENDED 2026-12-25 (#1605, #1606): `login_runs` (`window`, `payer` `plan` or `credit`, `login`, `host`),
+  `credit_settled_usd` (`window` `day`, `week` or `month`, `login`, `host`), in neither `settled_usd` nor `notional_usd`, and `credit_usd`
+  (`login`, `host`, `part` `amount`, `spent`, `set-aside` or `left`, no `left` where the count is not known), and
+  `credit_per_merged_pr_usd` (`window`, `state` `merged`), over the merged ones of `cost_per_merged_pr_usd` and only where a credit paid any. `login` is an id, never a name or a plan. A later release may add a metric, a
   label value or a source; it never gives one of these another meaning.
 - **The numbers are the pages'**: the settled money by `recordSpendOf` and `todaysRecord` (`DES-COST-FOLD-BY-SCAN`), the waits
   by `computeCapacity` (`INT-CAPACITY-REPORT`), the touch metrics by `readZeroTouch`, the pull requests by `readOutcomes`
@@ -24461,7 +24724,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   no line, and `evidence_complete` is 0 for its source. Never a 0 that reads as none. One exception, said by `spend` 0: a
   settled sum with a run whose cost is not known is printed, since it is what was settled.
 - **Labels**: closed words, or names of the deployment's own configuration held to their own shapes; `~` for none on record;
-  at most 32 flows, 64 projects, 16 models, 20 reasons and 64 hosts a metric, the heaviest over all its windows, the rest
+  at most 32 flows, 64 projects, 16 models, 20 reasons, 64 hosts and 64 logins a metric, the heaviest over all its windows, the rest
   added into `other` (OQ-052). No repository, branch, target, title or text.
 - **Writing**: by rename beside the file, `0644`, whole or not at all. A registry, a queue discovery or a queue that did not
   answer whole is exit 1 with the old file left as it was. The command makes no folder and writes nothing to Valkey.
@@ -24543,6 +24806,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
   this host now and on in the backup, which the restore writes off, and `offUnmatched` and `offUnmatchedMore`, the ones that
   are off here and could not be told for certain in the backup. Each pair is absent where there is none. The manifest is
   UNCHANGED: what a restore leaves off is judged against the file that is here, never stored in a backup.
+- **AMENDED 2026-12-25 (#1606)**: a restore's check line gains `planCredits`, absent where it is none. The manifest is UNCHANGED.
 - **AMENDED 2026-12-10 (#1322, #1293 PR 11), the checks' `--json`**: `backup <folder> --check [--with-sessions] --json`
   prints one line `{ v, ok, op, scope, valkey, writers, entries, bytes, links, secret, sessions }` and changes nothing;
   `restore <folder> --check --json` one line `{ v, ok, op, manifestSha256, at, release, from, sameHost, scope, entries,
@@ -25485,3 +25749,23 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason `fault`, and the fields `fault` and `faultCause`. **`INT-FORGE-ENDED-RECEIPT` AMENDED**: the word `held` and its sentence. **`INT-FAULTS-KEY` AMENDED**: the venue, the doctor's look and what a run was told. **`INT-RUN-HISTORY-FILE-CONTRACT` UNCHANGED, checked**: a stopped run's record says how that attempt ended, and its job's state says that it waits. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `forgeTokenEnd`, a closed word. **`INT-CREDENTIAL-DROP` AMENDED**: the token in a waiting job's drop is revoked; the file's shape and version UNCHANGED, checked. `INT-QUESTION-WAIT-CONTRACT` UNCHANGED, checked: a thaw minted a new token already. |
 | 2026-12-26 (#1311, the model relay) | **NEW `INT-MODEL-RELAY`**. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional keys `credentials` and `relay`, and the reason `job-image-model-relay-unsupported`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the fields `modelRelay` and `githubLogin`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `model-relay`. **`INT-CONTAINER-RUNTIME-CONTRACT` AMENDED**: the image capability `modelRelay`. The projects file's `optOut` takes the word `model-relay`; its version UNCHANGED, checked. **`INT-CREDENTIAL-DROP` AMENDED**: `relay`, the token of a job that went on after a wait. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: the row of a call the relay refused, over the cap as `cost-cap` and otherwise as the new `model-relay-refused`. **`INT-ON-FAILURE-HOOK-CONTRACT` AMENDED**: that reason pages. |
+| 2026-12-26 (#1605, #1606, what the review of the logins' pages found) | **`INT-PROJECT-VIEW` AMENDED**: a view of `spend`, and a project's own spend beside it, says what a plan's included credit paid (`creditRuns`, `creditMicros`, there only where one did), for an agent too. **`INT-PLAN-CREDIT-COUNTER` AMENDED**: a credit with nothing left only since the last cycle counts too is closed as `renewal-pending`, where a page said `used-up`. The order of the plan, paid extra usage, a trial, the list and the credits on Spend, Models and an automation's page is `publishedAdmission`'s answer. No stored shape moves. |
+| 2026-12-26 (#1605, #1606, a change stays on its machine) | **`INT-FOLDER-TASKS` AMENDED**: a run on a change is taken by `change.host` alone, `why` gains `change` and `change-login`. |
+| 2026-12-26 (#1605, an answer given after more than a month) | **`INT-JOB-LOGINS-KEY` AMENDED**: the pin of a task on a folder, and of a run whose review left a To do, keeps its 400 days after that run ended. |
+| 2026-12-26 (#1605, #1606, a run that ran and then waited its time out) | **`INT-WORK-RECORD` AMENDED**: a run's `ran` stays true once an attempt ran, NEW `endedUnstarted`. **`INT-FOLDER-TASKS` AMENDED**: `run.ran` the same. |
+| 2026-12-26 (#1605, #1606, a folder's task goes on with an answer) | **`INT-FOLDER-TASKS` AMENDED**: `why` gains `login`. |
+| 2026-12-26 (#1605, #1606, work that starts by itself) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins` and `run.planCredit` on an after_merge trigger that a skill proves, at 24 in a file that the trigger itself puts at 25. **`INT-JOB-LOGINS-KEY` UNCHANGED, checked**: the answer to a question about main reads no other run's pin. `loginsAsked` stays at 28 in job data whose newest version is 29. |
+| 2026-12-26 (#1605, #1606, a fault of one login) | **`INT-FAULT-REASONS` AMENDED**: `payer` is the login the job is on, `<machine>\|<provider>\|<id>`, the credit its plan includes, `credit:<id>` in the same place, or a key as before; and every reason of a login and of a credit is said to be no fault, since such a job waits by its own hold and one person is asked. No version moves. A fault that was stored before, with `<machine>\|<provider>`, holds no job on a login any more, since no such job has that payer; a job on a key is held as before. |
+| 2026-12-26 (#1605, what is known of a machine that is gone) | **`INT-HOST-REQUESTS` AMENDED**: a done `host:retired:<host>` and every `host:renamed:<host>` have no end, where both ended after 30 days, unreleased; a start under the name deletes the first. |
+| 2026-12-26 (#1606, no mean holds a run on a credit as one of $0) | **`INT-CONTAINER-JOB-INPUTS` AMENDED**, the portfolio snapshot: `itemCost.creditItems` and `outcomes30d.creditPerMergedMicros`, optional and additive, `version` still 1; an earlier reader rebuilds the blocks without them. **The metrics file AMENDED**: NEW `credit_per_merged_pr_usd`. Spend's average of a paid run, its job sizes and a model's middle run leave such runs out. No stored key moves. |
+| 2026-12-25 (#1605, #1606, the logins and the credits on Spend, Models, a run and a job in line) | **`INT-DEFER-REASON-KEY` AMENDED**: `payer`, and `giveUpAt` on `login-signed-out` and on a wait for a credit only a person opens. **`INT-CONSOLE-STATE-API` AMENDED**: `run.logins` of `/api/run`, and `byLogin`, `byCredit` and `credits` of `/api/spend`. **`INT-METRICS-FILE` AMENDED**: `login_runs`, `credit_settled_usd`, `credit_usd` and the source `credit`. **`INT-WORK-RECORD` AMENDED**: a lane's facts carry `creditMicros`. |
+| 2026-12-25 (#1605, #1606, what the review of the pages found) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: a published row says `credit: null` where there is none, unreleased. **`INT-HOST-REQUESTS` AMENDED**: the plan of `auth-next` gains `credits`, the one of `auth-credit` `end`, unreleased. |
+| 2026-12-25 (#1606, a person marks an automation on its page) | `run.planCredit` is written by `plan-credit-use` too. No shape changes. |
+| 2026-12-25 (#1606, the credit that comes with a plan) | **NEW `INT-PLAN-CREDIT-COUNTER`**. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `credit`, unreleased, its refusal `auth-policy-credit` and the published row's `credit`. **`INT-JOB-LOGINS-KEY` AMENDED**: `payers`, unreleased. **`INT-MODEL-SELECTION-STATE` AMENDED**: the class `credit`. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit`, no version. **`INT-HOST-REQUESTS` AMENDED**: `auth-credit`, `auth-credit-stop`, `auth-credit-count` and the refusal `key-shared`. **`INT-ENV-REGISTRY` AMENDED**: the slots of the credits' keys. **`INT-DEFER-REASON-KEY` AMENDED**: `credit`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the conditional key `planCredit`, the source `plan-credit` and the reasons `plan-credit-closed` and `plan-credit-after-tools`; additive, `v` stays. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: NEW bullet "What a refusal is for certain", the additive fields `providerRefusal` and `refusedCalls`, and the worst-case line 8,429 characters, 6,979 as written, 7,472 and 8,922 with the supervisor's; codes and signing UNCHANGED. **`INT-JOB-LOGINS-KEY` AMENDED** also: `ran`, unreleased. **`INT-RUN-SPENT-KEY` AMENDED**: `credit`. **`INT-MANAGED-FORK-CONTRACT` AMENDED**: a fork's mark and payer are decided anew. **`INT-WORK-RECORD` AMENDED**: `creditMicros`. **`INT-BACKUP-MANIFEST`** UNCHANGED: a restore's check line gains `planCredits`. |
+| 2026-12-24 (#1605, every step follows the job's own login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**, NEW paragraph "several logins of a provider": version 2 with a login's optional `name` and `plan`, both outside its signature, a named login judged for itself, one login a provider for a whole attempt, and on the status key `logins` a host, `sameAccount` and who reads the two texts. A file without the new fields stays version 1, with the same signature and status. **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: a snapshot is rechecked by its login's row and no longer by the default. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `auth-connection-missing`, additive, no version moves. **`INT-SUBSCRIPTION-QUOTA-KEY` UNCHANGED, checked**: its record was one a connection already. Job data UNCHANGED, checked: no login is in it, and one that is there is not read. |
+| 2026-12-25 (#1605, what its second review found) | **`INT-JOB-LOGINS-KEY` AMENDED**: `loginsRow`, `loginSignInHeldMs`, `loginSignInLastMs`; what `moved` says of a job that was put back. **`INT-DEFER-REASON-KEY` AMENDED**: `connection` on `size-never-fits`; additive, an older console says what it did. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reason `login-sign-in-expired`. |
+| 2026-12-24 (#1605, what its review found) | **`INT-DEFER-REASON-KEY` AMENDED**: the reason and model blocker `login-signed-out`, with `connection`; additive, an older console shows its general words. **`INT-JOB-LOGINS-KEY` AMENDED**: `moved`, unreleased; a child's `loginsAsked`; `loginMissingLastMs`. **`INT-HOST-REQUESTS` AMENDED**: the use `run`, the unread word `runs`, `only`, and the lock of the file's own folder. |
+| 2026-12-24 (#1605, a person changes the logins) | **`INT-HOST-REQUESTS` AMENDED**: the operations `auth-add`, `auth-edit`, `auth-default`, `auth-next` and `auth-remove`, their inputs, plans, refusals and effect. `INT-AUTH-CONNECTIONS-FILE-CONTRACT` UNCHANGED, checked: they write what it already takes, at the lowest version that holds it. The record of why a job waits gains the `newer` word `logins` (`DEFER_NEWER_KINDS`): the login pin was written by a newer release. An older console says the wait without it. |
+| 2026-12-24 (#1605, going on with the next login) | **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: version 2's `next` and its refusal `auth-policy-next-terms`, which `INT-RUN-HISTORY-FILE-CONTRACT`'s reasons gain. **`INT-JOB-LOGINS-KEY` AMENDED**: when a pin that says `next` is written. |
+| 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |
+| 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |

@@ -75,7 +75,7 @@ test("a candidate answer is an ordinary comment-trigger job on an item, nothing 
 });
 
 test("the continuation's data is the asking job's, without what a queue or a pickup owns, under the record's own delivery id", () => {
-	const record = { id: "ab".repeat(32), kind: "github", generation: 3, continueJob: { kind: "github", repo: "o/r", flow: "review", id: "x", maxCostMicros: 5, dataVersion: 14, deferredStart: { at: 1 }, questionContinuation: { id: "old", generation: 1 }, console: { by: "rob" }, trigger: { deliveryId: "d-1", comment: { body: "old comment" }, matched: { index: 0, type: "pull_request" } } } };
+	const record = { id: "ab".repeat(32), kind: "github", generation: 3, continueJob: { kind: "github", repo: "o/r", flow: "review", id: "x", maxCostMicros: 5, logins: { openai: "two" }, dataVersion: 14, deferredStart: { at: 1 }, questionContinuation: { id: "old", generation: 1 }, console: { by: "rob" }, trigger: { deliveryId: "d-1", comment: { body: "old comment" }, matched: { index: 0, type: "pull_request" } } } };
 	const fields = continuationFields(record);
 	assert.deepEqual(fields, { kind: "github", repo: "o/r", flow: "review", trigger: { deliveryId: "question-abababababab-3", matched: { index: 0, type: "pull_request" } }, questionContinuation: { id: record.id, generation: 3 } });
 	assert.equal(questionContinuationJobId(record), "gh-question-abababababab-3");
@@ -300,13 +300,14 @@ const reply = (repo, body, over = {}) => ({ kind: "github", repo, target: { type
 
 test("a fresh ask opens one record with its continuation data; asking again updates it and opens nothing", { skip }, async () => {
 	const w = await world();
-	const first = await w.runtime.afterRun({ job: asker(w.repo), runId: "run-1", startedAt: AT - 60_000, handoff: handoff(), parked: true, verified: true, queue: "pi-jobs" });
+	const first = await w.runtime.afterRun({ job: asker(w.repo), rawJob: asker(w.repo, { logins: { anthropic: "two" } }), runId: "run-1", startedAt: AT - 60_000, handoff: handoff(), parked: true, verified: true, queue: "pi-jobs" });
 	assert.equal(first.failed, null);
 	assert.equal(first.question.role, "ask");
 	assert.equal(first.question.mode, "fresh");
 	assert.equal(first.opened.options, "approve-decline", "the caller posts the opening comment for this record");
 	const record = (await w.store.read(first.question.id)).record;
 	assert.equal(record.continueJob.flow, "review");
+	assert.equal(record.continueJob.logins, undefined, "the run that goes on has its logins decided at its own pickup (issue #1605)");
 	assert.equal(record.queue, "pi-jobs");
 	assert.equal(record.configDigest, questionConfigDigest({ type: "pull_request", kind: "github", flow: "review", mode: "fresh" }));
 	w.clock.set(AT + 1000);

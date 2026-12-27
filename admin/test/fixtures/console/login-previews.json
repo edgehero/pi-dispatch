@@ -1,0 +1,373 @@
+{
+  "add a login": {
+    "danger": false,
+    "says": [
+      "Add gpt-night (ChatGPT) on mini1, signed out",
+      "Its name becomes Night",
+      "Its plan becomes ChatGPT Pro",
+      "No work uses it yet: gpt-a stays the default"
+    ],
+    "undo": "Remove it again, signed out"
+  },
+  "add one whose id is taken": {
+    "refused": 409,
+    "says": "mini1 already has a login called gpt-a. Give the new one another id."
+  },
+  "add one whose name is taken": {
+    "refused": 409,
+    "says": "Another login on this machine has that name. Choose another one."
+  },
+  "add Claude with no package": {
+    "refused": 409,
+    "says": "mini1 has no reviewed Claude package to sign in with. Stage one there (docs/subscription-auth.md) and add the login again."
+  },
+  "add Google without its terms": {
+    "refused": 409,
+    "says": "Read the terms first, and say that you did and that they allow it."
+  },
+  "change its name and take its plan away": {
+    "danger": false,
+    "says": [
+      "Change what people read of gpt-b (ChatGPT) on mini1",
+      "Its name becomes Evening",
+      "Its plan is taken away",
+      "No job changes login by it"
+    ],
+    "undo": "Put its name and plan back"
+  },
+  "change nothing": {
+    "danger": false,
+    "says": [
+      "It is so already on mini1; nothing was changed"
+    ],
+    "undo": null
+  },
+  "make it the default": {
+    "danger": true,
+    "says": [
+      "Make gpt-b (ChatGPT) the default on mini1",
+      "Work that chose no login runs on it from now on, and not on gpt-a",
+      "Jobs that already started keep the login they are on"
+    ],
+    "undo": "Make gpt-a the default again"
+  },
+  "make a signed-out one the default": {
+    "danger": true,
+    "says": [
+      "Make gpt-c (ChatGPT) the default on mini1",
+      "Work that chose no login runs on it from now on, and not on gpt-a",
+      "It is not signed in, so that work waits until it is",
+      "Jobs that already started keep the login they are on"
+    ],
+    "undo": "Make gpt-a the default again"
+  },
+  "remove one that work names": {
+    "refused": 409,
+    "says": "gpt-b is used by project web. Give the work that names it another login, and let the jobs and runs on it end first."
+  },
+  "remove one that is signed out": {
+    "danger": true,
+    "says": [
+      "Take gpt-c (ChatGPT) off mini1",
+      "Nothing names it. To use it again, add it and sign it in"
+    ],
+    "undo": "Add it again and sign it in"
+  },
+  "remove one that is not there": {
+    "refused": 409,
+    "says": "mini1's connections file has no such login."
+  },
+  "go on with the next": {
+    "danger": true,
+    "says": [
+      "New jobs on mini1 go on with the next login of ChatGPT, in this order: gpt-b and gpt-a",
+      "They do when the login they would run on is one of these and is at its plan's limit",
+      "You say that you read the terms of these plans and that they allow it. A provider may close accounts that are used to get past a limit",
+      "Every plan in the list goes first. Then a job that may use it goes on with the included credit of gpt-a",
+      "Jobs that already started keep the login they are on"
+    ],
+    "undo": "Take the list away again"
+  },
+  "go on with the next, terms not read": {
+    "refused": 409,
+    "says": "Read the terms first, and say that you did and that they allow it."
+  },
+  "go on with one": {
+    "refused": 409,
+    "says": "A name is 1 to 60 characters on one line, a plan 1 to 40, and a list holds 2 to 16 different logins. Nothing was changed."
+  },
+  "add a credit": {
+    "danger": true,
+    "says": [
+      "Use the API credit that comes with gpt-b (ChatGPT) on mini1: $20.00 a month",
+      "It is spent only while the plan is full, and never past that amount",
+      "Only the automations you allow go on with it, each by the switch on its own Edit tab",
+      "It starts again on the billing day, next on 2027-02-10: the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC",
+      "In a cycle's first two days what was spent of the one before counts too, since the provider's new credit may not be there yet",
+      "$0.00 of it counts as spent this cycle so far",
+      "You say that auto-reload is off and that no credits were bought for that key: whatever else it could pay would be spent uncounted",
+      "It is not used until its key is in PI_PLAN_CREDIT_KEY_GPT_B in the .env of mini1"
+    ],
+    "undo": "Stop using it again"
+  },
+  "add a credit, not confirmed": {
+    "refused": 409,
+    "says": "Say first that auto-reload is off for that key and that no credits were bought: whatever else it could pay would be spent uncounted."
+  },
+  "add a credit whose day has passed": {
+    "danger": true,
+    "says": [
+      "Use the API credit that comes with gpt-b (ChatGPT) on mini1: $20.00 a month",
+      "It is spent only while the plan is full, and never past that amount",
+      "Only the automations you allow go on with it, each by the switch on its own Edit tab",
+      "It starts again on the billing day, next on 2027-02-10: the day the provider's page shows, and a day earlier only where your own clock is ahead of UTC",
+      "2026-01-10 has passed, so only its day of the month counts",
+      "In a cycle's first two days what was spent of the one before counts too, since the provider's new credit may not be there yet",
+      "$0.00 of it counts as spent this cycle so far",
+      "You say that auto-reload is off and that no credits were bought for that key: whatever else it could pay would be spent uncounted",
+      "It is not used until its key is in PI_PLAN_CREDIT_KEY_GPT_B in the .env of mini1"
+    ],
+    "undo": "Stop using it again"
+  },
+  "set the count": {
+    "danger": true,
+    "says": [
+      "Say that $41.20 of the included credit of gpt-a (ChatGPT) was spent this cycle",
+      "What was spent of it is not known now, so nothing uses it",
+      "What runs at work set aside stays set aside. The cycle ends on 2027-02-10",
+      "Take the number from the provider's own page: a number too low spends past the credit",
+      "It is of the cycle that has begun here. Say 0 as long as the credit has not renewed on that page: what it shows then is of the cycle before"
+    ],
+    "undo": "Set the count again"
+  },
+  "set the count of a login with no credit": {
+    "refused": 409,
+    "says": "gpt-b has no included credit set up on mini1."
+  },
+  "stop using the credit": {
+    "danger": true,
+    "says": [
+      "Stop using the included credit of gpt-a (ChatGPT) on mini1",
+      "A job on it now ends on it. New work waits until the plan has room again, or goes on with another login where a list of next logins is on",
+      "What was counted is kept, for when it is used again"
+    ],
+    "undo": "Set it up again, and say again that no credits were bought"
+  },
+  "an automation on a login": {
+    "danger": true,
+    "says": [
+      "Run trigger row 1 on gpt-b",
+      "The jobs of trigger row 1 run on gpt-b, and its plan pays, where they use ChatGPT. No API key takes its place: where it cannot be used they wait or are refused",
+      "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+      "No other login takes its place",
+      "mini1 has this login, so the jobs run there",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Take the choice away again"
+  },
+  "an automation on a login no machine has": {
+    "danger": true,
+    "says": [
+      "Run trigger row 1 on gpt-x",
+      "The jobs of trigger row 1 run on gpt-x, and its plan pays, where they use ChatGPT. No API key takes its place: where it cannot be used they wait or are refused",
+      "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+      "No other login takes its place, unless a list of next logins is on for it. Then every plan in the list goes first, then their included credits",
+      "No machine that runs now says it has gpt-x: until one does, these jobs wait, and are refused after ten minutes where none is known to have it",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Take the choice away again"
+  },
+  "an automation on everyone's already": {
+    "danger": false,
+    "says": [
+      "trigger row 1 chooses no ChatGPT login; nothing was changed"
+    ],
+    "undo": null
+  },
+  "an automation on a login with a list of next logins": {
+    "danger": true,
+    "says": [
+      "Run trigger row 1 on gpt-b",
+      "The jobs of trigger row 1 run on gpt-b, and its plan pays, where they use ChatGPT. No API key takes its place: where it cannot be used they wait or are refused",
+      "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+      "A list of next logins is on for it on mini1: when its plan is full, new jobs go on with gpt-a",
+      "Work that may use an included credit goes on with gpt-b and gpt-a's once every plan in the list is full, in this order",
+      "mini1 has this login, so the jobs run there",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Take the choice away again"
+  },
+  "an automation of two providers on a login with a list of next logins": {
+    "danger": true,
+    "says": [
+      "Run trigger row 3 on gpt-b",
+      "The jobs of trigger row 3 run on gpt-b, and its plan pays, where they use ChatGPT. No API key takes its place: where it cannot be used they wait or are refused",
+      "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+      "A list of next logins is on for it on mini1: when its plan is full, new jobs go on with gpt-a",
+      "It uses models of ChatGPT and Claude, and a credit pays for one provider alone. So its jobs spend none, and wait for a plan in its list with room",
+      "mini1 has this login, so the jobs run there",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Take the choice away again"
+  },
+  "an automation whose job goes on with its pull request, on a login with a list of next logins": {
+    "danger": true,
+    "says": [
+      "Run trigger row 4 on gpt-b",
+      "The jobs of trigger row 4 run on gpt-b, and its plan pays, where they use ChatGPT. No API key takes its place: where it cannot be used they wait or are refused",
+      "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+      "No other login takes its place, and no list does: a job on a pull request goes on with its conversation, so it stays on its login",
+      "Work that may use an included credit goes on with gpt-b's once the plan is full",
+      "mini1 has this login, so the jobs run there",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Take the choice away again"
+  },
+  "a project on a login with a list of next logins": {
+    "danger": true,
+    "says": [
+      "Run web on gpt-b",
+      "The jobs of web run on gpt-b, and its plan pays, where they use ChatGPT. No API key takes its place: where it cannot be used they wait or are refused",
+      "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+      "4 automations change: triage (Trigger 1), triage (Trigger 2), triage (Trigger 3) and triage (Trigger 4)",
+      "They take the events of every repository: only the jobs for web change",
+      "A list of next logins is on for it on mini1: when its plan is full, new jobs go on with gpt-a",
+      "Work that may use an included credit goes on with gpt-b and gpt-a's once every plan in the list is full, in this order",
+      "A job that resumes a pull request's conversation stays on its login all the same, and one with models of more than one provider goes on with that machine's logins alone",
+      "mini1 has this login, so the jobs run there",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Take the choice away again"
+  },
+  "an automation on a login, the machines unread": {
+    "danger": true,
+    "says": [
+      "Run trigger row 1 on gpt-b",
+      "The jobs of trigger row 1 run on gpt-b, and its plan pays, where they use ChatGPT. No API key takes its place: where it cannot be used they wait or are refused",
+      "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
+      "No other login takes its place, unless a list of next logins is on for it. Then every plan in the list goes first, then their included credits",
+      "Which machine has gpt-b could not be read just now",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Take the choice away again"
+  },
+  "an automation may use the credit": {
+    "danger": true,
+    "says": [
+      "Let trigger row 1 use the included credit when the plan is full",
+      "When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. $2.00 a run at most, its own limit: that much is set aside first",
+      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now",
+      "It may then go on with the credit of gpt-a",
+      "It spends no other login's credit",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Stop using the credit"
+  },
+  "an automation may use the credit, open to every one already": {
+    "danger": true,
+    "says": [
+      "Let trigger row 1 use the included credit when the plan is full",
+      "When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. $2.00 a run at most, its own limit: that much is set aside first",
+      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now",
+      "The credit of gpt-a is open to every automation, so its jobs use it already, and nothing changes now. Who may use a credit is changed on Connections",
+      "It spends no other login's credit",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Stop using the credit"
+  },
+  "an automation may use the credit, with a list of next logins": {
+    "danger": true,
+    "says": [
+      "Let trigger row 1 use the included credit when the plan is full",
+      "When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. $2.00 a run at most, its own limit: that much is set aside first",
+      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now",
+      "It may then go on with the credit of gpt-a",
+      "The credit of gpt-b is open to every automation, so its jobs use it already. Who may use a credit is changed on Connections",
+      "A list of next logins is on for ChatGPT on mini1: every plan in it goes first, then the credits of gpt-a and gpt-b, in this order",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Stop using the credit"
+  },
+  "an automation of two providers may use the credit": {
+    "danger": true,
+    "says": [
+      "Let trigger row 3 use the included credit when the plan is full",
+      "It uses models of ChatGPT and Claude, and a credit pays for one provider alone. So its jobs spend none, and wait for the plan",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Stop using the credit"
+  },
+  "an automation may use the credit, and no login has one": {
+    "danger": true,
+    "says": [
+      "Let trigger row 1 use the included credit when the plan is full",
+      "When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. $2.00 a run at most, its own limit: that much is set aside first",
+      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now",
+      "No login it can run on has an included credit, so nothing changes until one is set up on Connections",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Stop using the credit"
+  },
+  "an automation may use the credit, the machines unread": {
+    "danger": true,
+    "says": [
+      "Let trigger row 1 use the included credit when the plan is full",
+      "When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. $2.00 a run at most, its own limit: that much is set aside first",
+      "Where that does not fit in what is left, or the login has no credit set up, it waits for the plan as now",
+      "Which logins have an included credit could not be read just now",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Stop using the credit"
+  },
+  "an automation stops using the credit": {
+    "danger": true,
+    "says": [
+      "Stop trigger row 2 from using the included credit",
+      "Its jobs go on no more with the credit of gpt-a",
+      "When its login's plan is full, its jobs wait for the plan",
+      "A run at work on a credit goes on with it",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Let it use the credit again"
+  },
+  "an automation stops using the credit, open to every one": {
+    "danger": true,
+    "says": [
+      "Stop trigger row 2 from using the included credit",
+      "Its jobs still go on with the credit of gpt-a when the plan is full: it is open to every automation, whatever this says. Who may use a credit is changed on Connections",
+      "It spends no other login's credit",
+      "A run at work on a credit goes on with it",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Let it use the credit again"
+  },
+  "an automation stops using the credit, with a list of next logins": {
+    "danger": true,
+    "says": [
+      "Stop trigger row 2 from using the included credit",
+      "Its jobs go on no more with the credit of gpt-a",
+      "Its jobs still go on with the credit of gpt-b when the plan is full: it is open to every automation, whatever this says. Who may use a credit is changed on Connections",
+      "A list of next logins is on for ChatGPT on mini1: every plan in it goes first, then the credit of gpt-b",
+      "A run at work on a credit goes on with it",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Let it use the credit again"
+  },
+  "an automation stops using the credit, the machines unread": {
+    "danger": true,
+    "says": [
+      "Stop trigger row 2 from using the included credit",
+      "Which credits are open to every automation could not be read just now. Its jobs still go on with those",
+      "A run at work on a credit goes on with it",
+      "1 job in line takes it when it starts, unless an attempt already ran: web#7 (gh-1)"
+    ],
+    "undo": "Let it use the credit again"
+  },
+  "an automation that does not use it already": {
+    "danger": false,
+    "says": [
+      "trigger row 1 does not use the included credit already; nothing was changed"
+    ],
+    "undo": null
+  }
+}

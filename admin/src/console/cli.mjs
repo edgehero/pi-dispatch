@@ -1215,6 +1215,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       configLocations: () => m.readModel.configLocationsOf({ paths: side.paths, deploymentDir: config.dir }),
       secretsView: (snapshot, files = null) => m.secretsView.secretsView({ snapshot, files, env: side.env, fs }),
       updates: ({ within } = {}) => readUpdatesFacts({ within }),
+      // Issue #1605: the hosts' logins with the names and plans a person gave them, for an operator's page alone.
+      loginText: () => m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now, text: true }),
       // Issue #849: the remembered browsers, for their page. The listing carries each record's hash for the actions; the page needs none of them.
       // Issue #1362: who has a token here, by name and role, for an operator's Settings > Access. Never a digest.
       people: () => {
@@ -1447,6 +1449,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     plans: m.writePlans ?? null,
     paths: side.paths,
     env: side.env,
+    // Issue #1605: the models a job runs on that names none, from the `.env` as it is now; null where that could not be read.
+    modelsEnv: () => m.readModel.readModelsEnv({ env: side.env, deploymentDir: config.dir, platform: io.platform ?? process.platform, uid, fs }),
     // Issue #1136: where a job this console removes before it ran writes its job lifecycle feed lines (`writer` console):
     // this host's logs folder, the one `/api/lifecycle-feed` reads.
     lifecycleFeed: operatorLifecycleFeed({ logsDir: config.logsDir, env: side.env, writer: "console", now }),
@@ -1465,6 +1469,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     host: hostname(),
     // A retry's reserve reads the failed job's queue data (read-only); only the reserve reaches a page.
     readJobsData: m.jobData?.readJobsData,
+    readCreditLogins: m.jobData?.readCreditLogins,
     // Every reserve estimate's zero-rated inputs, the worker's: the endpoint snapshot and the builtin catalog's costs.
     modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs }),
     builtinModel: m.modelCatalog?.builtinModel,

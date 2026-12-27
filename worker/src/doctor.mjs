@@ -80,6 +80,7 @@ import { COMMUNITY_AUTH_ADAPTERS } from "./community-auth-metadata.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
 import { connectionRowFields } from "./auth-policy.mjs";
 import { subscriptionCatalogChecks } from "./subscription-catalog-doctor.mjs";
+import { LOGIN_ID_RE } from "./login-choice.mjs";
 import { resolveConfiguredModelRuns as resolveDoctorModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "./model-observation.mjs";
 import { ignoredOutputCapModels, outputCapView, outputUnboundable } from "./output-cap.mjs";
 import { GRANT_HELPER_TARGET, PRIVATE_DIR_TARGET, PRIVATE_ENDPOINTS_FILE_NAME, PRIVATE_INCLUDE_TARGET, endpointsOverlap, loadPrivateEndpoints, privateFolderInsideJobPathSentence, privateFoldersInsideJobPaths, renderPrivateInclude } from "./private-endpoints.mjs";
@@ -6876,8 +6877,8 @@ export function modelCooldownChecks(rows) {
 	return rows.filter((row) => splitModelEntry(row?.ref) && ["rate-limited", "quota-exhausted", "overloaded"].includes(row.kind) && Number.isSafeInteger(row.until) && row.until >= 0 && row.until <= 253402300799999).map((row) => ({
 		ok: false,
 		warn: true,
-		label: `Model ${row.ref} is cooling down until ${new Date(row.until).toISOString()} (${row.kind})`,
-		fix: "new failover jobs skip this model until then and use only the reviewed fallback list; recovery keeps its checkpoint model",
+		label: `Model ${row.ref} is cooling down${typeof row.login === "string" && LOGIN_ID_RE.test(row.login) ? ` on the login ${row.login}` : ""} until ${new Date(row.until).toISOString()} (${row.kind})`,
+		fix: `new failover jobs${row.login === undefined ? "" : " on that login"} skip this model until then and use only the reviewed fallback list; recovery keeps its checkpoint model`,
 	}));
 }
 
@@ -7707,9 +7708,12 @@ export async function doctorSubscriptionCredentials(env, { cwd = process.cwd(), 
 	} catch { return { check: async () => ({ ok: false, managed: true, reason: "auth-policy-invalid" }) }; }
 	const cache = new Map();
 	let rows = null;
-	return { check(provider) {
-		if (!cache.has(provider)) cache.set(provider, Promise.resolve().then(() => auth.check(provider, { readOnly: true })).catch(() => ({ ok: false, managed: true, reason: "auth-state-unavailable" })));
-		return cache.get(provider);
+	// Issue #1605: of one login each. Doctor reads no job, so it asks for the host's default, and for a login by its id
+	// (`login`) where something it reads names one.
+	return { check(provider, { login } = {}) {
+		const key = JSON.stringify([provider, login ?? null]);
+		if (!cache.has(key)) cache.set(key, Promise.resolve().then(() => auth.check(provider, { login, readOnly: true })).catch(() => ({ ok: false, managed: true, reason: "auth-state-unavailable" })));
+		return cache.get(key);
 	},
 	// Issue #1008: the connections' public rows (`auth.status`, read-only, no renewal), for the quota reserve's lines; null
 	// when they cannot be read.
@@ -7889,6 +7893,7 @@ export function subscriptionCredentialCheck(provider, row) {
 	const words = {
 		"auth-owner-host": "belongs to another owner host; this worker defers its subscription jobs",
 		"auth-reauth-required": "requires sign-in on its owner host",
+		"auth-connection-missing": "is not in this host's connections file for that provider",
 		"auth-refresh-uncertain": "requires reconnect after an uncertain token refresh",
 		"auth-adapter-unpinned": "requires reviewed adapter staging",
 		"auth-adapter-source-mismatch": "requires reviewed adapter staging",
@@ -7899,10 +7904,14 @@ export function subscriptionCredentialCheck(provider, row) {
 		"auth-policy-invalid": "has an unavailable or invalid connection policy",
 		// Issue #1397: a Google AI Ultra row's own two refusals, each naming its field.
 		"auth-policy-google-client": "has a Google AI Ultra connection whose `client` is missing or malformed",
+		"auth-policy-next-terms": "has a list of next logins without `acceptsNextLoginTerms: true`",
+		"auth-policy-credit": "has a login whose `credit` is not one",
 		"auth-policy-unpaid-terms": "has a Google AI Ultra connection without `acceptsGoogleUnpaidServicesTerms: true`",
 	};
 	const fix = row.reason === "auth-reauth-required" || row.reason === "auth-refresh-uncertain" ? `run \`pi-dispatch auth login${id}\` on the connection owner host`
 		: row.reason === "auth-policy-google-client" ? "set the row's `client` to \"pi\" or to your own Google Desktop client `{ \"id\", \"secret\" }` (docs/subscription-auth.md)"
+		: row.reason === "auth-policy-next-terms" ? "read the terms of the plans on the list, then set `acceptsNextLoginTerms: true` beside its `logins`, or take the list out of `next` (docs/subscription-auth.md)"
+		: row.reason === "auth-policy-credit" ? "give the login's `credit` its `usd`, `renews`, `nextBilling`, a `key` no other login names and `confirmsNoPaidCredits: true`, on a Claude or ChatGPT login, or take it out (docs/subscription-auth.md)"
 		: row.reason === "auth-policy-unpaid-terms" ? "read Google's Unpaid Services terms, then set `acceptsGoogleUnpaidServicesTerms: true` on the row (docs/subscription-auth.md)"
 		: "run `pi-dispatch auth status` on the connection owner host and correct its reviewed policy, adapter or private store";
 	const said = words[row.reason] ?? "has unavailable credential metadata";

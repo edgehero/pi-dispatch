@@ -66,11 +66,11 @@ function controls(view, row) {
   // A read-only console signs nobody in, and says how it is done on the host.
   if (view.readOnly) return fold;
   const why = blocked(view, row);
-  if (why !== null) return html`<p class="sa-note">${why}</p>${fold}`;
+  if (why !== null) return html`<p class="wf-sys__l">${why}</p>${fold}`;
   const hidden = [["host", row.host], ["server", row.server]];
   const sealed = hostRowOf(view, row.host)?.sealKeyId !== null;
-  const box = login && sealed ? html`<div class="sa-login" data-host-login-box data-login-op="mcp-login" data-host="${row.host}" data-connection="${row.server}">${ui.actForm({ action: "host-mcp-login", hidden, label: IN_USE.includes(row.state) || row.state === "changed" ? "Sign in again" : "Sign in", kind: IN_USE.includes(row.state) ? ["sm"] : ["sm", "primary"], icon: "plug" })}<div class="sa-login__live" data-host-login-live hidden aria-live="polite"></div></div>` : null;
-  const none = login && !sealed ? html`<p class="sa-note">${row.host}'s worker publishes no key to seal your answers to, so no sign-in starts from here. Its log says host_seal_key_refused, or it is from before sealed values.</p>` : null;
+  const box = login && sealed ? html`<div class="lgn-in" data-host-login-box data-login-op="mcp-login" data-host="${row.host}" data-connection="${row.server}">${ui.actForm({ action: "host-mcp-login", hidden, label: IN_USE.includes(row.state) || row.state === "changed" ? "Sign in again" : "Sign in", kind: IN_USE.includes(row.state) ? ["sm"] : ["sm", "primary"], icon: "plug" })}<div class="lgn-in__live" data-host-login-live hidden aria-live="polite"></div></div>` : null;
+  const none = login && !sealed ? html`<p class="wf-sys__l">${row.host}'s worker publishes no key to seal your answers to, so no sign-in starts from here. Its log says host_seal_key_refused, or it is from before sealed values.</p>` : null;
   return html`<div class="msi__acts">${box}${logout ? ui.actForm({ action: "host-mcp-logout", hidden, label: "Sign out", kind: login ? ["sm", "ghost"] : ["sm"] }) : null}</div>${none}${fold}`;
 }
 

@@ -95,9 +95,9 @@ test("every queue of one machine is in the table", () => {
 
 /** What a worker, a receiver or the command compares with this machine's own name: a file's field by its row in `NAME_FILES`, or what else it is. */
 const COMPARED = {
-	"auth-connections.json ownerHost": ["entry.ownerHost", "row.ownerHost"], "mcp.json mcpServers.*.signIn.host": ["server.signIn.host", "signIn.host"],
-	"triggers.json residents.*.worker": ["entry.worker", "e.worker"], "dollars/*.json host": ["t.host"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"],
-	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "job.data.worker", "known.host", "m.host", "opened.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "row.host", "status.host", "task.change.host", "task.host", "v.host"],
+	"auth-connections.json ownerHost": ["entry.ownerHost", "row.ownerHost", "one.ownerHost"], "mcp.json mcpServers.*.signIn.host": ["server.signIn.host", "signIn.host"],
+	"triggers.json residents.*.worker": ["entry.worker", "e.worker"], "dollars/*.json host": ["t.host"], "triggers.json run.worker": ["run.worker", "t.run.worker"], "backup manifests": ["manifest.host"], "plan-credit/*.json host": ["doc.host"],
+	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "h.name", "holder.host", "row.name", "source.host", "job.data.worker", "known.host", "m.host", "one.name", "opened.host", "pin.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "row.host", "status.host", "task.change.host", "task.host", "v.host"],
 	"the journal of the change itself, or its Confirm": ["journal.from", "journal.host", "journal.to", "planned.before", "confirm.name"],
 	"another host altogether: a proxy's list": ["b.allow", "b.block"], "the name itself": ["config.workerName"],
 };
@@ -116,13 +116,15 @@ test("every field of a file that a machine compares with its own name is in the 
 	assert.deepEqual(strange(src), [], "say in NAME_FILES what a rename and a retirement do with it, or here why it is no file's");
 	const there = comparedWithTheName(src);
 	assert.deepEqual([...known].filter((field) => !there.has(field)), [], "nothing is listed that is not there");
-	for (const file of ["auth-connections.json ownerHost", "mcp.json mcpServers.*.signIn.host", "triggers.json residents.*.worker", "triggers.json run.worker", "backup manifests", "dollars/*.json host"]) assert.ok(Object.hasOwn(NAME_FILES, file), file);
+	for (const file of ["auth-connections.json ownerHost", "mcp.json mcpServers.*.signIn.host", "triggers.json residents.*.worker", "triggers.json run.worker", "backup manifests", "dollars/*.json host", "plan-credit/*.json host"]) assert.ok(Object.hasOwn(NAME_FILES, file), file);
 	for (const text of ["if (server.keeper?.host !== config.workerName) return;", "rows.filter((x) => host === x.keptOn);", "entry.home === workerName(env)"]) assert.equal(strange([["next.mjs", text]]).length, 1, text);
 });
 
 test("whoever puts a job on one machine's queue is known here: a new one asks whether its work is bound to the machine", () => {
 	const senders = src.filter(([file, text]) => !file.startsWith("machine-") && file !== "queue.mjs" && /hostQueueName\(|pi-jobs@\$\{/.test(text.replace(/^import .*$/gm, ""))).map(([file]) => file).sort();
-	assert.deepEqual(senders, ["approval-state.mjs", "backup.mjs", "cli.mjs", "consumer-status.mjs", "job-placement.mjs", "model-pool-check-cli.mjs", "recovery-queue.mjs", "route.mjs", "service.mjs", "start.mjs"]);
+	// login-runs.mjs sends nothing either: it asks whether a name has a queue at all, so whether anything still goes by it (issue #1605).
+	// index.mjs sends nothing: it asks whether a job is on a machine's own queue, which bounds its next login (issue #1605).
+	assert.deepEqual(senders, ["approval-state.mjs", "backup.mjs", "cli.mjs", "consumer-status.mjs", "index.mjs", "job-placement.mjs", "login-runs.mjs", "model-pool-check-cli.mjs", "recovery-queue.mjs", "route.mjs", "service.mjs", "start.mjs"]);
 });
 
 test("what is bound in two places is said once, with the larger count, in the plan's order", () => {

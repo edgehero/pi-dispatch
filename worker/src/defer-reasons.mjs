@@ -75,6 +75,11 @@ export const DEFER_WHYS = Object.freeze({
 	"private-endpoint": Object.freeze({ bucket: "slot", sentence: "Every slot of the private endpoint {endpoint} is taken" }),
 	"subscription-quota": Object.freeze({ bucket: "check", sentence: "The subscription account is exhausted; waits for newer evidence, a known reset, an operator trial or, for a refusal that named no reset, the automatic retest six hours on. Asks again at {until}" }),
 	"subscription-owner": Object.freeze({ bucket: "ready", sentence: "Waits for the host that owns its subscription connection" }),
+	// Issue #1605: which login pays for it is a person's choice this worker cannot read just now, or has just written down for a run
+	// that resumes a conversation. Never the host's default instead.
+	"login-choice": Object.freeze({ bucket: "check", sentence: "The worker cannot say yet which login this job runs on, so it does not start. Asks again at {until}" }),
+	// Issue #1605: only a person's sign-in ends it, for the login the record names; the job then goes on by itself.
+	"login-signed-out": Object.freeze({ bucket: "check", sentence: "The login it runs on is signed out. It goes on by itself once a person signs in again. Asks again at {until}" }),
 	"subscription-auth": Object.freeze({ bucket: "check", sentence: "Waits until the subscription credential can be renewed at {until}" }),
 	// Issue #1008: the deployment's quota reserve, which only triggers marked run.quotaReserve may use.
 	"subscription-reserve": Object.freeze({ bucket: "check", sentence: "The subscription account is at or above its quota reserve, which only triggers marked run.quotaReserve may use. Asks again at {until}" }),
@@ -119,7 +124,10 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer", "n"]);
+
+/** `size-never-fits` on the only machine with the login chosen for the job (issue #1605): the record names it in `connection`. */
+export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the only machine with the login it runs on";
 
 /**
  * What blocks the job, beside its reason (issue #1298), so a page can name the blocker and what changes it. A reader
@@ -133,7 +141,14 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  *     on the processor's own pause gate's `pause-window`.
  *   - `connection`: the subscription connection's id, for `subscription-quota`, `subscription-reserve` and
  *     `subscription-auth`, where one connection's check made the job wait, and for `subscription-usage`, whose reading
- *     failed (absent where the reading named none).
+ *     failed (absent where the reading named none), and for `login-signed-out`, the login to sign in to. On `size-never-fits` the
+ *     login chosen for the job where only this host keeps it (issue #1605): then no other host may take it (`DEFER_SIZE_LOGIN_SENTENCE`).
+ *   - `credit`: on a `subscription-quota` wait, why the credit that comes with the plan does not help (`DEFER_CREDIT_WHYS`, issue #1606).
+ *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
+ *   - `payer`: `credit` where the run started on that credit and is held to it (issue #1606), so its plan having room again is not what
+ *     ends the wait. Absent for every other job.
+ *   - `giveUpAt`: also on `login-signed-out`, and on a run held to a credit that only a person opens, the day the job ends at the
+ *     earliest (`LOGIN_SIGN_IN_MAX_MS` of such waiting). Absent for a recovery, which its own deadline bounds.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
  *   - `dispatcher`: the dispatcher's id, for `dispatcher-paused`.
  *   - `strategy`: how the job's model is chosen (`DEFER_MODEL_STRATEGIES`): a fixed model, a role's candidate, a fallback
@@ -160,10 +175,33 @@ export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "hos
  * Issue #1580, on `fault`, the fault it waits for: `fault`, its id, and `faultCause`, what kind it is (`DEFER_FAULT_CAUSES`). `host` is the
  * machine that held the job, and the fault is that machine's own or not, as its own record says (INT-FAULTS-KEY).
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer"]);
 
 /** What a fault can be about. The keys of `FAULT_CAUSES` (fault-reasons.mjs), pinned equal by a test, since this leaf imports nothing. */
 export const DEFER_FAULT_CAUSES = Object.freeze(["runtime", "network", "image", "provider", "secrets", "forge", "setup", "unknown"]);
+
+/**
+ * Why a full plan's job does not go on with the credit that comes with the plan (issue #1606), each word with what a page says of it. The
+ * words are plan-credit.mjs' `CREDIT_WHYS`, copied because this leaf imports nothing and pinned to them by a test.
+ */
+export const DEFER_CREDIT_WHYS = Object.freeze({
+	"other-provider": "The job may call a model of another provider, so the plan's included credit cannot pay for all of it",
+	"not-for-this-work": "This kind of work never spends a plan's included credit",
+	"held-to-plan": "This run started on the plan, and a run never changes what pays for it",
+	none: "No included credit is set up for this login",
+	"not-marked": "The included credit is for automations that are marked for it, and this is none",
+	"no-limit": "The run has no dollar limit of its own, which the included credit needs",
+	"no-price": "A model of this job has no price on the login's machine, so what it spends of the included credit could not be counted",
+	"count-unknown": "What was spent of the included credit is not known, so it is closed until a person sets it",
+	"key-missing": "The included credit's key is not stored on the login's machine",
+	"key-shared": "The included credit's key is in another variable of that machine too",
+	"key-refused": "The provider refused the included credit's key",
+	"provider-closed": "The provider says the included credit is used up, sooner than was counted",
+	"refused-for-now": "The provider refused the included credit for something that may pass, so it is asked again a while later",
+	"renewal-pending": "The included credit's new cycle has just begun, and what was spent of the old one counts until the provider's new credit is there for certain",
+	"used-up": "The included credit is used up until its next cycle",
+	"too-little-left": "Less is left of the included credit than this run may spend",
+});
 
 /** The dimension of a job's size that does not fit (issue #1338). */
 export const DEFER_FIT_DIMS = Object.freeze(["memory", "cpu"]);
@@ -181,7 +219,7 @@ export const DEFER_CPU_CENTI_MAX = 102_400;
  * pause windows file, a question record, a run's checkpoint or a model binding kept with it, the previous attempt's run
  * record, the random model policy, and a local event's generation authority.
  */
-export const DEFER_NEWER_KINDS = Object.freeze(["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council"]);
+export const DEFER_NEWER_KINDS = Object.freeze(["job-data", "triggers", "settings", "pause-windows", "question", "checkpoint", "run-record", "model-policy", "local-event", "council", "logins"]);
 
 /** The highest store version a record names: far past any store's today. */
 export const DEFER_STORE_VERSION_MAX = 10_000;
@@ -195,10 +233,10 @@ export const DEFER_MODEL_STRATEGIES = Object.freeze(["fixed", "role", "failover"
 /**
  * What held one model a wait looked at (issue #1298): a cooldown after a provider's refusal, its full dollar window, every
  * slot of its endpoint taken, its subscription used up, at its quota reserve, renewing its sign-in, owned by another
- * host or its plan's usage not read (issue #1593), a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
+ * host or its plan's usage not read (issue #1593), its login signed out (issue #1605), a candidate of another billing class this job may not move to, or one this host cannot run at all (unknown,
  * unpriced, no credential, its host not on the egress list, no cost cap for its window).
  */
-export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "other-class", "unavailable"]);
+export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-signed-out", "other-class", "unavailable"]);
 
 /** The most models a record names: a pool or a fallback list holds at most 16. */
 export const DEFER_MODELS_MAX = 16;
@@ -299,6 +337,9 @@ const FIELD_RULES = Object.freeze({
 	limit: (v) => intIn(v, 1, 10000),
 	window: (v) => textOf(v, DEFER_DIGEST_RE),
 	connection: (v) => textOf(v, DEFER_CONNECTION_RE),
+	owner: (v) => textOf(v, DEFER_HOST_RE),
+	credit: (v) => (typeof v === "string" && Object.hasOwn(DEFER_CREDIT_WHYS, v) ? v : null),
+	payer: (v) => (v === "credit" ? v : null),
 	streak: (v) => intIn(v, 1, 1000),
 	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
 	strategy: (v) => (typeof v === "string" && DEFER_MODEL_STRATEGIES.includes(v) ? v : null),

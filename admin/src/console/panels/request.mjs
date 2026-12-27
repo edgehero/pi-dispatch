@@ -38,9 +38,9 @@ import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NEED_WHY, approvalEndForm, askerWord, byAgent, endWords, endsOf, foldHtml, heldHostsText, needItemHtml, requestDetailsOf } from "../needs-you.mjs";
 import { councilBeside, councilFold, councilHref, councilOutcomeText } from "../council-part.mjs";
-import { explainWait, waitContextOf } from "../wait-words.mjs";
+import { explainWait, waitContextOf, waitShort } from "../wait-words.mjs";
 import { ANSWERER_PASS_WORDS, draftDecidedHtml, draftFactsHtml, offeredAnswerDraft, standingAnswerEditor } from "./answerer.mjs";
-import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, clockHtml, exactTimeHtml } from "./common.mjs";
+import { RUN_ID_RE, canAct, changesOffered, count, moneyHtml, plural, clockHtml, exactTimeHtml, withCreditHtml } from "./common.mjs";
 import { COUNCILS_UNREAD_TEXT, hrefTo, needsItemsOf } from "./overview.mjs";
 import { expiryFromText } from "./parked.mjs";
 
@@ -438,9 +438,9 @@ export function answeredHtml(p, view) {
 function heldLine(id, view) {
   const s = view.data?.snapshot ?? null;
   const row = (Array.isArray(s?.waiting?.rows) ? s.waiting.rows : []).find((r) => r?.jobId === id) ?? null;
-  const ex = row === null ? null : explainWait(row, waitContextOf(s, view.role, view.now));
+  const ex = row === null ? null : explainWait(row, waitContextOf(s, view.role, view.now, view.data?.loginText));
   if (ex === null) return null;
-  return html`${ex.short}${Number.isFinite(ex.freeAt) ? html` until ${clockHtml(ex.freeAt, view.now)}` : null}`;
+  return html`${waitShort(ex)}${Number.isFinite(ex.freeAt) ? html` until ${clockHtml(ex.freeAt, view.now)}` : null}`;
 }
 
 
@@ -555,7 +555,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     shown.gate = guarded ? null : approval ? html`${code(p.approval?.action ?? "not recorded")}${p.approval?.action === "budget-raise" ? html`: ${Number.isSafeInteger(limits?.raiseMicros) ? html`${moneyHtml(limits.raiseMicros)} for the one run that goes on, the most its automation allows; ` : null}the worker enforces it` : ": advisory, the worker does not enforce it"}` : null;
     shown.suggest = item.suggest === null || item.suggest === undefined ? null : asked.change === null ? item.suggest : html`${item.suggestLead}${stop(asked.why)} It would change its mind if ${stop(asked.change)}`;
     const cap = Number.isSafeInteger(limits?.limitMicros) ? html` of its ${moneyHtml(limits.limitMicros)} limit` : null;
-    shown.spent = !Number.isSafeInteger(facts.spentMicros) ? null : html`${moneyHtml(facts.spentMicros, { spent: true })}${cap}; ${approval ? "each answer starts one more run, with a limit of its own" : "it holds no slot while it waits"}`;
+    shown.spent = !Number.isSafeInteger(facts.spentMicros) ? null : html`${withCreditHtml(facts.spentMicros, facts.creditMicros)}${cap !== null && facts.creditMicros > 0 ? "," : ""}${cap}; ${approval ? "each answer starts one more run, with a limit of its own" : "it holds no slot while it waits"}`;
     // What each choice does stands beside it, and what would change pi's mind beside its suggestion: no fold repeats them.
     shown.more = item.more === null ? null : { ...item.more, effects: [], change: null };
     shown.checked = checkedOf(p, view, facts);

@@ -9,7 +9,7 @@
  * can end with. `worker/test/setup-reasons.test.mjs` sorts the whole catalogue into this list or one of those, so a new
  * reason fails there until someone says which it is.
  *
- * A LEAF: it imports nothing, as `work-lanes.mjs`, its one reader in this package, imports nothing else.
+ * A LEAF: it imports nothing, as `work-lanes.mjs`, which reads it, imports nothing else.
  */
 export const SETUP_REASONS = Object.freeze([
 	// Its trigger, and the services that read it.
@@ -25,12 +25,12 @@ export const SETUP_REASONS = Object.freeze([
 	"model-selection-no-candidate", "model-selection-policy-changed", "model-role-unknown",
 	"model-role-provider-conflict", "model-role-unheld", "model-agents-invalid", "model-roles-invalid",
 	"model-roles-shadowed", "thinking-level-unsupported", "provider-unconfigured", "provider-auth-refused", "model-relay-refused",
-	"cost-cap-unenforceable", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms",
+	"cost-cap-unenforceable", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-policy-next-terms", "auth-policy-credit",
 	"auth-adapter-unsupported", "auth-adapter-unapproved", "auth-adapter-unavailable", "auth-adapter-conflicting",
 	"auth-adapter-disabled", "auth-owner-host", "auth-capability-unsupported", "auth-endpoint-unsupported",
-	"auth-model-not-offered", "auth-model-unverified", "auth-reauth-required", "auth-refresh-uncertain",
+	"auth-model-not-offered", "auth-model-unverified", "auth-reauth-required", "auth-connection-missing", "auth-refresh-uncertain",
 	"auth-store-unavailable", "auth-route-unbounded", "auth-venue-unsupported", "auth-credit-cap-required",
-	"auth-mixed-billing", "auth-binding-changed", "auth-usage-unavailable", "subscription-usage-unread", "subscription-extra-usage",
+	"auth-mixed-billing", "auth-binding-changed", "auth-usage-unavailable", "login-sign-in-expired", "plan-credit-closed", "subscription-usage-unread", "subscription-extra-usage",
 	// The job image: one to fetch, or one too old for what the trigger asks.
 	"job-image-missing", "job-image-forge-unsupported", "job-image-merge-policy-unsupported",
 	"job-image-replicas-unsupported", "job-image-commands-unsupported", "job-image-load-exclusions-unsupported",
@@ -72,7 +72,13 @@ export const SETUP_REASONS = Object.freeze([
  * The ones a host may mend by itself, so the job is tried again: its run ends `failed`, with the reason, once the retries are
  * spent or the hold is over. Every other one is refused once, `policy`.
  */
-export const SETUP_FAILED_REASONS = Object.freeze(["secret-resolver-unreachable", "netns-keeper-not-holding", "netns-keeper-crash-loop", "podman-service-restart-hold-expired", "subscription-usage-unread"]);
+export const SETUP_FAILED_REASONS = Object.freeze(["secret-resolver-unreachable", "netns-keeper-not-holding", "netns-keeper-crash-loop", "podman-service-restart-hold-expired", "subscription-usage-unread", "login-sign-in-expired", "plan-credit-closed"]);
+
+/**
+ * Whether a run that ended `failed` never began: it waited for its setup, a login or a credit until its time was up, and no container of it
+ * ran. As a refusal (`policy`) it did no work, so it is no try, no round and nobody's word where those are counted.
+ */
+export const neverBegan = (run) => run.ran !== true && SETUP_FAILED_REASONS.includes(run.reason);
 
 /**
  * The ones that may be over by now: the trigger or what it allows changed while the job waited, or an older service queued it.

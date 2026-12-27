@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
-import { connectionsSubscriptionAuth } from "../src/console/panels/subscription-auth.mjs";
+import { connectionsSubscriptionAuth } from "../src/console/panels/logins.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscription-auth-view.mjs";
 import { drawFleetPage, fleetSnapshot } from "./helpers/fleet-goldens.mjs";
@@ -18,7 +18,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 
 const NOW = Date.UTC(2026, 6, 19, 12, 0);
 const HOSTS = ["mini1", "build3", "gpu1"];
-const UNREAD = "What the plans have left could not be read.";
+const UNREAD = "What the plans have left could not be read."; const UNREAD_SPEND = "What the plans and the credit they include have left could not be read.";
 const MISSING = "What a machine says of its plans was not read whole, so one may be missing here.";
 const PLAN = Object.freeze({
   id: "claude-work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: true, compatibility: "verified", state: "connected", extraUsage: "disabled",
@@ -57,7 +57,7 @@ test("one machine of three has a plan: it is drawn with what it has left, and th
   assert.deepEqual([status.partial, status.missing, status.silent], [true, false, true]);
   const pages = await pagesOver(status);
   assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], [], []]);
-  assert.deepEqual(holds(pages, "41%"), ["spend", "models"]);
+  assert.deepEqual(holds(pages, "41%"), ["spend", "models", "connections"]);
   assert.deepEqual(holds(pages, "claude-work"), ["models", "connections", "settings"]);
   assert.match(pages.settings, /Subscriptions it owns claude-work (?!, and maybe)/);
 });
@@ -66,7 +66,7 @@ test("all three machines say what they hold: the plan alone, or that none is sig
   const all = await statusOf({ mini1: says(PLAN), build3: says(), gpu1: says() });
   assert.deepEqual([all.state, all.partial, all.missing, all.silent], ["ready", false, false, false]);
   const pages = await pagesOver(all);
-  assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "41%")], [[], [], ["spend", "models"]]);
+  assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "41%")], [[], [], ["spend", "models", "connections"]]);
   const none = await pagesOver(await statusOf({ mini1: says(), build3: says(), gpu1: says() }));
   assert.deepEqual(holds(none, "No plan is signed in"), ["spend", "models"]);
   assert.deepEqual(holds(none, "No subscription connection is configured."), ["connections"]);
@@ -84,7 +84,7 @@ test("a status that was damaged or cut may hide a plan, which is said beside wha
     assert.equal(status.missing, true, what);
     const pages = await pagesOver(status);
     assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], ["spend", "models"], ["connections"]], what);
-    if (what !== "its owner did not say") assert.deepEqual(holds(pages, "41%"), ["spend", "models"], what);
+    if (what !== "its owner did not say") assert.deepEqual(holds(pages, "41%"), ["spend", "models", "connections"], what);
   }
   const damaged = await statusOf({ build3: "{" });
   const alone = await pagesOver(damaged);
@@ -99,11 +99,12 @@ test("a status that was damaged or cut may hide a plan, which is said beside wha
 
 test("a status nobody read says so, and says nothing of what is signed in", async () => {
   const pages = await pagesOver({ state: "unavailable", partial: true, connections: [] });
-  assert.deepEqual(holds(pages, UNREAD), ["spend", "models"]);
+  // Spend says it of the credit too (issue #1606).
+  assert.deepEqual([holds(pages, UNREAD), holds(pages, UNREAD_SPEND)], [["models"], ["spend"]]);
   assert.deepEqual(holds(pages, "Subscription status not known"), ["connections"]);
   assert.match(pages.settings, /Subscriptions it owns not known/);
   assert.deepEqual([holds(pages, MISSING), holds(pages, "plan is signed in")], [[], []]);
-  assert.ok((wordsOf(await drawSpend("insights", { plans: null }))).includes(UNREAD));
+  assert.ok((wordsOf(await drawSpend("insights", { plans: null }))).includes(UNREAD_SPEND));
 });
 
 test("an agent's copy keeps what the status did not say", async () => {

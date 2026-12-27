@@ -5,6 +5,7 @@ import { makeMachineReads } from "../src/console/machine-read.mjs";
 import { HOST_SETTING_ACTIONS } from "../src/console/host-settings.mjs";
 import { REQUEST_WORDS } from "../src/console/panels/host-settings.mjs";
 import { HOST_OPERATIONS } from "@edgehero/pi-dispatch/setup-contract";
+import { LOGIN_REASONS } from "@edgehero/pi-dispatch/login-contract";
 import { drawFleetPage, doctorRow, fleetSnapshot, machineRow } from "./helpers/fleet-goldens.mjs";
 import { DISK, IMAGES, NO_IMAGE_DISK, OWN_ENV, machineReads } from "./helpers/machine-fixture.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
@@ -122,6 +123,12 @@ test("the last requests: every operation has words, a preview that was answered 
   assert.match(await spent({ phase: "apply", state: "refused", reason: "logs-unreadable", endedAt: NOW }), /could not read its run records/);
   assert.match(await spent({ phase: "apply", state: "refused", reason: "unavailable", endedAt: NOW }), /could not add up what its runs spent just now/);
   assert.match(got.text, /a-later-release ?nothing to change/);
+  // Issues #1605 and #1606: each no that a change of its logins has reads as words too, without the login's name.
+  for (const reason of LOGIN_REASONS) {
+    const said = (await card("p-whs-requests", { machine: { self: "build3", requests: { more: false, rows: [row({ op: "auth-credit", state: "refused", reason })] } } })).text;
+    assert.match(said, /A plan's included credit ?refused .*, asked by ops: (?:[A-Z]|build3 |build3's )/, reason);
+    assert.doesNotMatch(said, new RegExp(reason));
+  }
   assert.match((await card("p-whs-requests", { machine: { self: "build3", requests: { rows: [], more: false } } })).text, /No change was asked of it lately\./);
   assert.match((await card("p-whs-requests", { machine: { self: "build3", down: true } })).text, /Not known: the last requests could not be read\./);
 });

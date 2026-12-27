@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
-import { clickOn, loadPage } from "./browser-input.mjs";
+import { clickOn, loadPage, readAgain } from "./browser-input.mjs";
 import { findChrome, chromeLaunchArgs, measureSource, widthVerdict, EDGE_SLACK } from "./console-width-check.mjs";
 import { startSetupBrowserFixture, SETUP_BROWSER_TOKENS } from "../../admin/test/helpers/setup-browser.mjs";
 import { SECURITY_HEADERS } from "../../admin/src/console/headers.mjs";
@@ -43,7 +43,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       const headers = Object.fromEntries(Object.entries(got.headers).map(([key, value]) => [key.toLowerCase(), value]));
       assert.equal(headers["content-security-policy"], SECURITY_HEADERS["content-security-policy"]);
       await until("document.readyState==='complete'");
-      await evaluate("document.fonts.ready.then(()=>true)");
+      await readAgain(evaluate, "document.fonts.ready.then(()=>true)");
     };
     const click = selector => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.focus();el.select();})()`); await tab.send("Input.insertText", { text }); };
@@ -258,7 +258,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await click('[data-provider-help="deepseek"] summary');
       await capture(`provider-keys-guide-${theme}-${width}`, "#p-provider-keys");
       for (const provider of ["openai", "anthropic"]) await click(`[data-subscription-help="${provider}"] summary`);
-      await capture(`provider-subscription-guides-${theme}-${width}`, "#p-subscription-auth");
+      await capture(`provider-subscription-guides-${theme}-${width}`, "#p-wce-subs");
       stage = `special authentication guidance ${theme} ${width}`;
       await click('#p-provider-keys .pk-guide:not([data-provider-help]) > summary');
       for (const provider of ["amazon-bedrock", "google-ai-ultra", "google-vertex", "openai-codex"]) {

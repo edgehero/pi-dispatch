@@ -200,3 +200,18 @@ test("the lines Delete hands back are taken by New automation as they are, and s
   assert.equal(checks.refusal, undefined, checks.refusal);
   assert.doesNotMatch(checks.summary.join("\n"), /Starts: /);
 });
+
+test("an entry put back whole says who pays for its tests, and its form keeps the login and the mark (#1605, #1606)", async () => {
+  const chose = { ...MAIN, run: { ...MAIN.run, provider: "openai", model: "gpt-5.2", logins: { openai: "gpt-b" }, planCredit: true } };
+  assert.deepEqual(mainFromForm({ ...mainFormValues(chose), status: "yes" }, { triggers: [FIXER, chose] }, chose).entry.run.logins, { openai: "gpt-b" });
+  const said = async (from, to) => {
+    const w = world([FIXER, from]);
+    const got = await w.preview({ id: MAIN.on.id, entry: to, expectedDigest: fileFormValueDigest(from) });
+    assert.equal(got.refusal, undefined, got.refusal);
+    return got.summary.filter((line) => /Who pays|includes\./.test(line)).map((line) => line.replace(/^.*?(Who pays|Billing)/, "$1"));
+  };
+  assert.deepEqual(await said(MAIN, chose), ["Who pays: its jobs run on gpt-b for openai.", "Billing: when its login's plan is full, its jobs may use the credit that plan includes."]);
+  assert.deepEqual(await said(chose, MAIN), ["Who pays: its jobs run on their project's login, or their machine's default."]);
+  const checks = mainFromForm({ ...mainFormValues(chose), proof: "checks" }, { triggers: [FIXER, chose] }, chose).entry;
+  assert.deepEqual([checks.run.logins, checks.run.planCredit], [undefined, undefined], "nothing runs, so nothing pays");
+});
