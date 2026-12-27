@@ -177,8 +177,9 @@ test("a forge that hangs delays its own lane alone: the others are read, its cla
 	const until = async (what) => { for (let i = 0; i < 200 && !(await what()); i++) await new Promise((resolve) => setTimeout(resolve, 10)); assert.ok(await what(), String(what)); };
 	const sweep = slow.sweep();
 	await until(async () => (await rowOf(API)) === 1 && (await rowOf(SHOP)) === 1);
-	// The claim of the lane that hangs: about to end, and kept by its own worker.
-	await redis.pexpire(knowledgeClaimKey("github"), 60);
+	// The claim of the lane that hangs: about to end, and kept by its own worker. It ends within what `until` waits, and not before a busy machine
+	// comes round to the renewal.
+	await redis.pexpire(knowledgeClaimKey("github"), 1_000);
 	await until(async () => Number(await redis.pttl(knowledgeClaimKey("github"))) > KNOWLEDGE_CLAIM_MS - 5_000);
 	await new Promise((resolve) => setTimeout(resolve, 100));
 	const other = host("mini2");
@@ -206,6 +207,8 @@ test("a forge that hangs delays its own lane alone: the others are read, its cla
 		clock.now += DAY_MS;
 		void dead.sweep();
 		await until(async () => dead.reads.length === day);
+		// A read is counted before its lane gives the claim back: a next sweep that starts in between leaves the lane alone, and that day has no read.
+		await until(async () => (await redis.get(knowledgeClaimKey("github"))) === null);
 	}
 	assert.equal(asked, 1);
 });
