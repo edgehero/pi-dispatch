@@ -36,11 +36,18 @@ const HOLDS = new Set([
 	"text", "thinking", "redacted_thinking", "tool_result", "document", "content", "tool_addition", "tool_removal", "tool_definition", "tool_reference",
 	"message", "input_text", "output_text", "refusal", "reasoning", "summary_text", "reasoning_text", "reasoning.text", "reasoning.summary", "reasoning.encrypted", "function_call", "function_call_output",
 	"custom_tool_call", "custom_tool_call_output", "additional_tools", "configuration_update", "tool_search_call", "tool_search_output", "function", "custom", "grammar",
-	"image", "image_url", "input_image", "tool_use", "ephemeral", "adaptive", "enabled", "disabled", "create", "continue", "json_schema", "json_object", "auto", "any", "none", "tool",
+	"image", "image_url", "input_image", "tool_use", "char_location", "page_location", "content_block_location", "ephemeral", "adaptive", "enabled", "disabled", "create", "continue", "json_schema", "json_object", "auto", "any", "none", "tool",
 ]);
-/** The one field of a picture that holds it, and what makes it one here: its own bytes. An address may be anything, a PDF too. */
+/**
+ * The one field of a picture that holds it, and what makes it one here: its own bytes, or a web address on a route that reads a picture there and
+ * nothing else. Behind OpenRouter an address may be a PDF.
+ */
 const PICTURES = new Set(["image", "image_url", "input_image"]);
-const isPicture = (part) => /^data:image\//i.test(part.type === "image" ? (part.source?.type === "base64" ? `data:${part.source.media_type}` : "") : String(part.image_url?.url ?? part.image_url ?? ""));
+const isPicture = (part, provider) => {
+	const { source } = part;
+	const at = part.type !== "image" ? String(part.image_url?.url ?? part.image_url ?? "") : source?.type === "base64" ? `data:${source.media_type}` : source?.type === "url" ? String(source.url ?? "") : "";
+	return /^data:image\//i.test(at) || (provider !== "openrouter" && /^https?:\/\//i.test(at));
+};
 /** Names a file or a film stands under, whatever the part that holds it calls itself. */
 const FILE_KEYS = Object.freeze(["file_id", "file_url", "file_data", "file", "video_url", "input_audio"]);
 /** What only describes a tool, and is no more than its words. */
@@ -58,7 +65,7 @@ const positive = (value) => typeof value === "number" && Number.isFinite(value) 
  * What a request asks for, looked through whole: `known` where all of it has a price here, `elsewhere` where more is read than it
  * holds, `hour` where it writes a cache for an hour.
  */
-function looksIn(body, usage) {
+function looksIn(body, usage, provider) {
 	const found = { known: Object.keys(body).every((key) => absent(body[key]) || KNOWN[usage].has(key)), elsewhere: false, hour: false };
 	if (![undefined, null, "standard"].includes(body.speed) || ![undefined, null, "global"].includes(body.inference_geo)) found.known = false;
 	if (!absent(body.service_tier) && !PLAIN_TIERS.includes(body.service_tier) && !DEAR_TIERS.includes(body.service_tier)) found.known = false;
@@ -77,10 +84,10 @@ function looksIn(body, usage) {
 		// A picture counts by the most a picture can be (`imageAllowance`), and what a tool was called with is only its words. Only that one field is
 		// passed over: what stands beside it is read as any other part, or a word on the outside would hide a file on the inside.
 		const passed = PICTURES.has(value.type) ? (value.type === "image" ? "source" : "image_url") : value.type === "tool_use" ? "input" : null;
-		if (PICTURES.has(value.type) && !isPicture(value)) found.elsewhere = true;
+		if (PICTURES.has(value.type) && !isPicture(value, provider)) found.elsewhere = true;
 		if (FILE_KEYS.some((key) => key !== passed && !absent(value[key]))) found.elsewhere = true;
 		// OpenAI keeps what a model thought, and reads it back by its id where the request does not hold it.
-		if (usage === "responses" && value.type === "reasoning" && absent(value.encrypted_content)) found.elsewhere = true;
+		if (usage === "responses" && value.type === "reasoning" && !(typeof value.encrypted_content === "string" && value.encrypted_content !== "")) found.elsewhere = true;
 		if (typeof value.type === "string" && !HOLDS.has(value.type) && !OWN_TOOL.test(value.type)) found.elsewhere = true;
 		// Tools stand at the top, and in what a conversation adds later.
 		if (Array.isArray(value.tools) && value.tools.some((tool) => tool === null || typeof tool !== "object" || !(tool.type === undefined || OWN_TOOL.test(String(tool.type))) || tool.model !== undefined)) found.known = false;
@@ -152,7 +159,7 @@ export function relayCallBound({ provider, usage, model, body, bytes, cost = nul
 	const others = [...(Array.isArray(body.models) ? body.models : []), ...(Array.isArray(body.fallbacks) ? body.fallbacks.map((row) => row?.model) : [])].filter((id) => id !== model);
 	const tables = [cost ?? listed?.cost, ...others.map((id) => relayModel(provider, id, usage)?.cost)];
 	if (tables.some((table) => !table || ![table, ...(table.tiers ?? [])].every((row) => RATES.every((key) => rate(row[key]))) || (table.imageOutput !== undefined && !rate(table.imageOutput)))) return NONE;
-	const { known, elsewhere, hour } = looksIn(body, usage);
+	const { known, elsewhere, hour } = looksIn(body, usage, provider);
 	if (!known) return NONE;
 	if ([...(cost === null ? [model] : []), ...others].some((id) => picks(provider, id, relayModel(provider, id, usage).cost))) {
 		const as = (id) => {
