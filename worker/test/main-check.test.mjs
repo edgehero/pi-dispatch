@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
 	MAIN_FAILED_LINE_MAX, MAIN_FAILED_MAX, MAIN_MERGES_MAX, MAIN_RETRY_MS, MAIN_TRIES_MAX, MAIN_VERDICT_FILE, branchMoved, buildMainCheckPrompt, freshMain, holdsBack, inTested, mainTurn,
-	readMainVerdict, suspectsOf, testBegan, testDue, testEnded, testQueued, tokenAskOf, touchesMain,
+	MAIN_PART_RESULTS, resultOf, readMainVerdict, suspectsOf, testBegan, testDue, testEnded, testQueued, tokenAskOf, touchesMain,
 } from "../src/main-check.mjs";
 import * as runner from "../../image/runner/src/main-verdict.mjs";
 import { parseTriggersDocument } from "../src/triggers.mjs";
@@ -148,6 +148,21 @@ test("the runner's tool and the worker's reading hold the same bounds, and a fil
 	rmSync(join(dir, MAIN_VERDICT_FILE));
 	symlinkSync("/etc/hosts", join(dir, MAIN_VERDICT_FILE));
 	assert.deepEqual(readMainVerdict({ dir, digest: good, head: A }), { refused: "main-verdict-file-invalid" });
+});
+
+test("issue #1668: the words of the parts are read as they were asked, and by the runner's own words", () => {
+	const dir = tempDir("main-parts-");
+	const parts = [{ id: "checkout", name: "Checkout" }, { id: "exports", name: "Exports" }];
+	assert.deepEqual(MAIN_PART_RESULTS, runner.MAIN_PART_RESULTS);
+	const put = (doc) => { const text = JSON.stringify({ v: 1, head: A, result: "failed", what: ["x"], ...doc }); rmSync(join(dir, MAIN_VERDICT_FILE), { force: true }); writeFileSync(join(dir, MAIN_VERDICT_FILE), text); return createHash("sha256").update(text).digest("hex"); };
+	const read = (doc, asked = parts) => readMainVerdict({ dir, digest: put(doc), head: A, parts: asked, redact: (t) => t.replace("sk-123", "[secret]") });
+	const [broke, skipped] = [{ id: "checkout", result: "broke", what: "pay says sk-123" }, { id: "exports", result: "not-tested" }];
+	assert.deepEqual(read({ parts: [broke, skipped] }).parts, [{ ...broke, what: "pay says [secret]" }, skipped]);
+	for (const bad of [{}, { parts: [broke] }, { parts: [skipped, broke] }, { parts: [{ ...broke, what: undefined }, skipped] }, { parts: [{ ...broke, result: "merged" }, skipped] }, { parts: [broke, { ...skipped, what: "x" }] }, { result: "passed", what: [], parts: [broke, skipped] }]) {
+		assert.deepEqual(read(bad), { refused: "main-verdict-file-invalid" }, JSON.stringify(bad));
+	}
+	assert.deepEqual(read({ parts: [broke, skipped] }, []), { refused: "main-verdict-file-invalid" }, "words nobody asked for");
+	assert.deepEqual(resultOf(start(), { sha: A, covers: [], said: { ...PASSED, partless: true }, at: 5 }).tested.partless, true);
 });
 
 test("the prompt names the commit, asks for the word and forbids every change; the token only reads", () => {

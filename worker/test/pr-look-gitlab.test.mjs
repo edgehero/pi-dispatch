@@ -34,7 +34,7 @@ test("GitLab measured: each failed check is a job named by its stage and name, w
 		{ name: "test / unit", conclusion: "failure", url: "http://127.0.0.1:3703/lab/team/app/-/jobs/177", summary: null },
 		{ name: "outside/scan", conclusion: "failure", url: "https://ci.example.test/1", summary: "2 findings" },
 	]);
-	assert.deepEqual(Object.keys(got).sort(), ["etags", "failed", "failing", "names", "passed", "pending", "state"]);
+	assert.deepEqual(Object.keys(got).sort(), ["etags", "failed", "failing", "good", "names", "passed", "pending", "state"]);
 	for (const [label, state, failing] of [
 		["checks: all passed", "passed", []],
 		["checks: a job that may fail did", "passed", []],

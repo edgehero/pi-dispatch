@@ -148,8 +148,8 @@ test("#1308 whether the change touched CI or review rules: from one page of its 
 	}
 });
 
-const followedMerge = async (kind, { parents = 1, commits = [], checks = passing, mergeSha = MERGE, facts = {}, store = null } = {}) => {
-	const world = outcomeWorld({ kind, ...(store ? { store } : {}), facts: { tip: HEAD, pr: merged({ mergeCommit: mergeSha }), files: [], checks, commits: [...commits, { ...mergeCommit(parents), sha: mergeSha }], ...facts } });
+const followedMerge = async (kind, { parents = 1, commits = [], checks = passing, mergeSha = MERGE, facts = {}, store = null, onAfter } = {}) => {
+	const world = outcomeWorld({ kind, onAfter, ...(store ? { store } : {}), facts: { tip: HEAD, pr: merged({ mergeCommit: mergeSha }), files: [], checks, commits: [...commits, { ...mergeCommit(parents), sha: mergeSha }], ...facts } });
 	await finishedRun(world, { tipBefore: null });
 	return { world, got: await world.run(T0 + 14 * DAY) };
 };
@@ -181,6 +181,13 @@ test("#1308 a revert is a later commit naming the merge commit in full, wins ove
 	assert.equal(revertsCommit(`Do not revert ${MERGE}`, MERGE, "forgejo"), false);
 	const itself = await followedMerge("github", { facts: { commits: [{ ...mergeCommit(1), message: `This reverts commit ${MERGE}` }] } });
 	assert.equal(itself.got.after, "stable", "the merge commit never takes itself back");
+});
+
+test("#1668 what came after a merge is told with the run's subject and its record, so the parts it touched can go back; a listener that throws costs no look", async () => {
+	const told = [];
+	const { got } = await followedMerge("github", { commits: [{ sha: REVERT, parents: 1, message: `Revert "x"\n\nThis reverts commit ${MERGE}.`, at: T0 + 2 * 60 * MINUTE }], onAfter: async (one) => { told.push(one); throw new Error("away"); } });
+	const last = told.at(-1);
+	assert.deepEqual([got.after, last.runId, last.after, last.record.mergeCommit, last.subject.repo], ["reverted", "run-1", "reverted", MERGE, "acme/web"]);
 });
 
 test("#1308 the lab's own answers: every revert it made is matched, or is the one shape the switch leaves out", async () => {

@@ -477,7 +477,7 @@ export function makeOutcomeFollower({ store, forges, gates = null, work = null, 
 		// Issue #1315: what a merge came to, told to whoever counts it, as often as a look says so: the same answer changes nothing there.
 		// A failure is the step's own, tried again, and gone past on its last try, since the next look matters more.
 		if (AFTER_SETTLED.includes(record.after)) {
-			try { await onAfter({ runId: subject.runId, after: record.after }); }
+			try { await onAfter({ runId: subject.runId, after: record.after, subject, record }); }
 			catch (error) {
 				if (!last) throw error;
 				log("outcome_after_untold", { forge: subject.kind, step: name, reason: codeOf(error) });

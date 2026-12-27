@@ -1,7 +1,7 @@
 {
   "card": "WorkProjects",
   "pr": 1363,
-  "words": "f1d51ca35b3f0d56fe771e10bd242777c131987d3bcde7355e4ed5e9b7a25dd1",
+  "words": "fa3d227cd5683ea07a3a93e13ec1980089c28c92f9949cbfefdbf7b7ed66da8e",
   "elements": [
     {
       "el": "p-wps-grid",
@@ -74,8 +74,18 @@
     {
       "el": "What works in each: a mark for each part by its state, how many of them work, and what moved last; without parts, an offer to name them",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "#1668: a person names the parts, and the test of main moves them week by week; the console holds neither yet"
+      "status": "new",
+      "panel": "p-wps-grid",
+      "source": "admin/src/console/panels/progress-parts.mjs#projectPartsLine",
+      "golden": [
+        "panels/projects-cards.operator"
+      ],
+      "shows": [
+        "4 of 6 parts work",
+        "Checkout is proven since 6 Oct",
+        "No parts named yet.",
+        "Name them"
+      ]
     },
     {
       "el": "What its council looks at first is counted apart from what waits for a person, on the card and across projects, as on the project's own page",

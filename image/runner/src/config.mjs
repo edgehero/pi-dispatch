@@ -133,6 +133,7 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		doneMeans: parseDoneMeans(env, "PI_DONE_MEANS"),
 		// Issue #1581: the commit of the default branch this job tests after a merge, or null for every other job.
 		mainCheck: parseMainCheck(env, "PI_MAIN_CHECK"),
+		mainParts: parseMainParts(env, "PI_MAIN_PARTS"),
 		roadmapEdit: parseRoadmapEdit(env, "PI_ROADMAP_EDIT"),
 		roadmapBoard: parseRoadmapEdit(env, "PI_ROADMAP_BOARD"),
 		roadmapLists: parseRoadmapLists(env),
@@ -449,6 +450,20 @@ function parseMainCheck(env, name) {
 	if (raw === undefined || raw === "") return null;
 	if (/^[0-9a-f]{40}$/.test(raw)) return raw;
 	throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want the 40 characters of the commit this job tests, or leave it unset)`);
+}
+
+// env-internal PI_MAIN_PARTS: the worker's own per-job input (issue #1668), the parts of the project a test of main says a word of each, or absent.
+// Strict for the same reason: a part this runner dropped would read as one the test did not try.
+function parseMainParts(env, name) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return [];
+	let parts;
+	try { parts = JSON.parse(raw); } catch { parts = null; }
+	const ok = Array.isArray(parts) && parts.length > 0 && parts.length <= 10
+		&& parts.every((p) => p !== null && typeof p === "object" && Object.keys(p).sort().join() === "id,name" && /^[a-z0-9][a-z0-9-]{0,31}$/.test(p.id) && typeof p.name === "string" && p.name !== "" && p.name.length <= 40)
+		&& new Set(parts.map((p) => p.id)).size === parts.length && new Set(parts.map((p) => p.name)).size === parts.length;
+	if (!ok) throw configError(`invalid ${name} (want a list of at most 10 parts, each with its own id and name, or leave it unset)`);
+	return parts;
 }
 
 // env-internal PI_PROPOSE_VIEWS: the worker's own per-job input (issue #1328): "1", "only" (a forge job, whose outbox exists for

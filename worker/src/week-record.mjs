@@ -21,6 +21,7 @@ import { recordInProject } from "./cost-fold.mjs";
 import { automationIndex, automationOfRun } from "./run-automation.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { targetSeparator } from "./forges.mjs";
+import { parseProgress } from "./progress-record.mjs";
 import { paidOf, recordInstant } from "./spend-money.mjs";
 import { TASK_KINDS, TASK_KIND_NONE, taskKindOf } from "./task-kinds.mjs";
 import { WORK_ITEM_RE, WORK_RECORD_VERSION, runItemOf } from "./work-record.mjs";
@@ -239,12 +240,15 @@ export function parseWeek(raw) {
 		&& (w.goal === null || (plain(w.goal) && [w.goal.done, w.goal.of, w.goal.moved].every(count) && w.goal.moved <= w.goal.done && w.goal.done <= w.goal.of))
 		&& Array.isArray(w.short) && w.short.every((word) => WEEK_SHORT.includes(word)) && Array.isArray(w.days) && w.days.length <= 7 && w.days.every((d) => DATE_RE.test(d));
 	if (!ok) return null;
+	// Issue #1668: a part of its own, so one that does not read leaves the week what it was, with its parts not known.
+	const progress = parseProgress(w.progress);
 	return {
 		v: w.v, project: w.project, week: w.week, zone: w.zone, fromMs: w.fromMs, toMs: w.toMs, closedAt: w.closedAt,
 		finished: Object.fromEntries(WEEK_KINDS.map((kind) => [kind, w.finished[kind]])), selfFrom: w.selfFrom.map(({ automation, n }) => ({ automation, n })),
 		tasks: w.tasks.map(({ ref, kind }) => ({ ref, kind })), runs: w.runs,
 		paid: { micros: w.paid.micros, floor: w.paid.floor === true, estimated: w.paid.estimated === true }, plan: { micros: w.plan.micros, unknown: w.plan.unknown === true },
 		goal: w.goal === null ? null : { done: w.goal.done, of: w.goal.of, moved: w.goal.moved }, short: [...w.short], days: [...w.days],
+		...(progress !== null && { progress }),
 	};
 }
 

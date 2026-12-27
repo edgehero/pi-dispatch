@@ -293,6 +293,15 @@ else
 				[ "$mv_code" = 0 ] && echo "$mv_out" | grep -q '^main verdict capability holds$' \
 					|| fail "the image declares 'mainVerdict' but its offline proof failed (exit $mv_code): $mv_out"
 				;;
+			mainParts)
+				# Issue #1668. The claim is that the baked runner reads the parts a test of main is asked about, takes a word for each by its name, refuses
+				# a pass beside one that broke, and writes one it left out as not tested.
+				mp_out=$(docker run --rm --network none --cap-drop=ALL --security-opt no-new-privileges -e PI_MAIN_CHECK=0123456789abcdef0123456789abcdef01234567 \
+					-e 'PI_MAIN_PARTS=[{"id":"checkout","name":"Checkout"},{"id":"exports","name":"Exports"}]' \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/main-parts-smoke.mjs 2>&1) && mp_code=0 || mp_code=$?
+				[ "$mp_code" = 0 ] && echo "$mp_out" | grep -q '^main parts capability holds$' \
+					|| fail "the image declares 'mainParts' but its offline proof failed (exit $mp_code): $mp_out"
+				;;
 			taskDraft)
 				# Issue #1358. The claim is the whole job's: at the default model's real price and the five cents a draft ships with, the baked
 				# runner asks which files it wants, reads two and writes one draft with its digest signed, over a repository that tries every

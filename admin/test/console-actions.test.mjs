@@ -472,7 +472,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "part-save": "project-edit", "part-remove": "project-edit", "part-mark": "part-mark", "project-repair": "project-edit", "project-goal": "project-edit",
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -626,7 +626,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -683,7 +683,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
   // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
   // Issue #1640: paid extra usage, set and off. Issue #1642: a login of another machine, named and taken out.
-  assert.equal(ACTIONS.length, 293 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 297 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -816,6 +816,13 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["merge-grant-person", { plan: { folder: "db/migrations", row: "Fix api issues" } }, twice("take it off by hand in the triggers file: this only adds"), null, "Leave db/migrations to a person", "A person merges every change under db/migrations for Fix api issues"],
     ["learned-later", { payload: { id: "0123456789abcdef", on: true } }, twice("Show it again"), { action: "learned-later", body: { id: "0123456789abcdef", on: false } }, "Not now", "Not shown for 30 days"],
     ["learned-later", { payload: { id: "0123456789abcdef", on: false } }, twice("Not now"), { action: "learned-later", body: { id: "0123456789abcdef", on: true } }, "Show it again", "Shown again where it still stands"],
+    ["part-save", { plan: { project: "web", part: "checkout", name: "Checkout", was: null } }, twice("Take the part out again"), { action: "part-remove", body: { project: "web", part: "checkout" } }, "Add the part", "Added Checkout to web"],
+    ["part-save", { plan: { project: "web", part: "checkout", name: "Paying", was: { name: "Checkout", label: "checkout" } } }, twice("Put the part back as it was"), { action: "part-save", body: { project: "web", part: "checkout", name: "Checkout", label: "checkout" } }, "Save the part", "Saved Paying of web"],
+    ["part-remove", { plan: { project: "web", part: "checkout", at: 2, name: "Checkout", was: { name: "Checkout", label: "checkout" } } }, twice("Put the part back, with its history"), { action: "part-save", body: { project: "web", part: "checkout", at: 2, name: "Checkout", label: "checkout" } }, "Take the part out", "Took Checkout out of web"],
+    ["part-mark", { payload: { project: "web", part: "checkout", name: "Checkout", on: true } }, twice("Take the mark back"), { action: "part-mark", body: { project: "web", part: "checkout", on: false } }, "Mark as working", "Checkout is marked as working"],
+    ["part-mark", { payload: { project: "web", part: "checkout", name: "Checkout", on: false } }, twice("Mark it as working again"), { action: "part-mark", body: { project: "web", part: "checkout", on: true } }, "Take it back", "Checkout is not marked as working any more"],
+    ["project-repair", { plan: { project: "web", label: "bug", on: true } }, twice("Take the label off again"), { action: "project-repair", body: { project: "web", label: "bug", on: false } }, "Count it as repair", "Tasks with bug count as repair in web"],
+    ["project-repair", { plan: { project: "web", label: "bug", on: false } }, twice("Count the label as repair again"), { action: "project-repair", body: { project: "web", label: "bug", on: true } }, "Take the label off", "Tasks with bug do not count as repair in web"],
     ["project-task-kinds", { plan: { project: "web", kind: "product", by: { label: "customer" }, was: null } }, twice("Take the rule out again"), { action: "project-task-kinds", body: { project: "web", label: "customer", kind: "none" } }, "Save the rule", "Saved the rule for web"],
     ["project-task-kinds", { plan: { project: "web", kind: "none", by: { automation: "docs" }, was: { kind: "upkeep", at: 1 } } }, twice("Put the rule back as it was"), { action: "project-task-kinds", body: { project: "web", automation: "docs", kind: "upkeep", at: 1 } }, "Take the rule out", "Took the rule out for web"],
     ["project-custom-views", { plan: { project: "web", on: false } }, twice("Turn custom views on again for web"), { action: "project-custom-views", body: { project: "web", on: true } }, "Turn custom views off", "Custom views are off for web"],
@@ -7843,7 +7850,8 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   // Issue #1315: and what a project keeps from agents.
   // Issue #1311: and whether a project's jobs hold the model key.
   // Issue #1329: and whether it shows custom views.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 36);
+  // Issue #1668: and a project's parts, without the word of a person that one works, which Valkey keeps.
+  assert.equal(CONFIG_FIX_ACTIONS.length, 39);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -9180,6 +9188,79 @@ test("#1572 what a label means is a person's to say, one rule at a time through 
   assert.equal((await c.act("project-task-kinds", { project: "web", kind: "self", label: "customer" })).json().unchanged, true);
   assert.equal((await c.act("project-task-kinds", { project: "web", kind: "none", label: "nobody" })).json().unchanged, true);
   for (const bad of [{ kind: "feature", label: "a" }, { kind: "product" }, { kind: "product", label: "a", automation: "b" }, { kind: "product", label: "a\nb" }, { kind: "product", label: "x".repeat(256) }, { kind: "product", automation: "a\u200bb" }]) assert.equal((await c.act("project-task-kinds", { project: "web", ...bad })).status, 400, JSON.stringify(bad));
+});
+
+test("issue #1668: a person names a project's parts, changes one, takes one out and says what is repair, through the real pipeline, and each Undo brings back what was", async () => {
+  const { paths } = deployment();
+  const c = await start({ paths });
+  const file = () => JSON.parse(read(paths.projectsFile));
+  const web = () => file().projects.find((x) => x.id === "web");
+  const before = web();
+  const add = { project: "web", name: " Checkout ", test: "paying with a saved card", label: "", files: "src/checkout/**\nsrc/pay/**" };
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  for (const [name, body] of [["part-save", add], ["part-remove", { project: "web", part: "checkout" }], ["part-mark", { project: "web", part: "checkout", on: true }], ["project-repair", { project: "web", label: "bug", on: true }]]) {
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, name);
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: nor a page a job wrote`);
+  }
+  const one = await c.both("part-save", add);
+  assert.equal(one.confirm.status, 200, one.confirm.text);
+  assert.match(one.preview.summary.join("\n"), /A task belongs to it by files in src\/checkout\/\*\*, src\/pay\/\*\*[^]*The test of main checks: paying with a saved card[^]*With files alone it shows Not started until a pull request/);
+  const { id } = web().progress.parts[0];
+  assert.match(id, /^checkout-[0-9a-f]{6}$/);
+  assert.deepEqual([web().progress.parts, file().version, lastWrite(c).kind], [[{ id, name: "Checkout", test: "paying with a saved card", files: ["src/checkout/**", "src/pay/**"] }], 8, "project-edit"]);
+  await c.both("part-save", { project: "web", name: "Orders", label: "orders" });
+  // Another name is the same part: the id that its history hangs on stays.
+  const renamed = await c.both("part-save", { project: "web", part: id, name: "Paying", label: "pay" });
+  assert.deepEqual(web().progress.parts[0], { id, name: "Paying", label: "pay" }, "the whole part is sent, so what is left out goes");
+  await c.both("part-save", renamed.confirm.json().change.inverse.body);
+  assert.deepEqual(web().progress.parts[0], { id, name: "Checkout", test: "paying with a saved card", files: ["src/checkout/**", "src/pay/**"] });
+  const out = await c.both("part-remove", { project: "web", part: id });
+  assert.deepEqual(web().progress.parts.map((p) => p.name), ["Orders"]);
+  await c.both("part-save", out.confirm.json().change.inverse.body);
+  assert.deepEqual(web().progress.parts.map((p) => [p.name, p.id === id]), [["Checkout", true], ["Orders", false]], "back at its place, with the id it had");
+  await c.both("project-repair", { project: "web", label: " Bug ", on: true });
+  assert.deepEqual(web().progress.repair, ["Bug"]);
+  assert.equal((await c.act("project-repair", { project: "web", label: "bug", on: true })).json().unchanged, true, "the same label, whatever its case");
+  await c.both("project-repair", { project: "web", label: "bug", on: false });
+  assert.equal(web().progress.repair, undefined);
+  // What is no part is refused by its field, and nothing is written.
+  const held = read(paths.projectsFile);
+  for (const [bad, words] of [[{ name: "" }, /name/], [{ name: "Checkout" }, /name already/], [{ name: "a\nb", label: "a" }, /name/], [{ name: "x".repeat(41), label: "a" }, /name/], [{ name: "New" }, /name a label, files or both/], [{ name: "New", files: "../secret" }, /files/], [{ name: "New", label: "a\u200bb" }, /label/], [{ name: "New", label: "a", part: "gone" }, /no such part/], [{ name: "New", label: "a", part: "../x" }, /part must be/], [{ name: "New", label: "a", at: -1, part: "x" }, /at must be/], [{ name: "New", label: "a", repo: "github:acme/other" }, /repo/]]) {
+    const res = await c.act("part-save", { project: "web", ...(bad.name === "Checkout" && { label: "a" }), ...bad });
+    assert.ok(res.status >= 400 && res.status < 500, `${JSON.stringify(bad)}: ${res.status} ${res.text.slice(0, 200)}`);
+    assert.match(res.json().error, words, JSON.stringify(bad));
+  }
+  assert.equal(read(paths.projectsFile), held);
+  for (const p of web().progress.parts) await c.both("part-remove", { project: "web", part: p.id });
+  assert.deepEqual(web(), before, "the last one out leaves the project as it was");
+});
+
+test("issue #1668: Mark as working is a person's word, kept with who said it, and says so where Valkey did not answer", async () => {
+  const { paths } = deployment();
+  const said = [];
+  let marked = false, down = false, kept = {};
+  const progress = { part: async () => { if (down) throw new Error("down"); return { marked, ...kept }; }, mark: async (...asked) => { if (down) throw new Error("down"); said.push(asked); marked = asked[2]; return {}; } };
+  const c = await start({ paths, a: { fleet: { projectProgress: progress } } });
+  await c.both("part-save", { project: "web", name: "Checkout", label: "checkout" });
+  const { id } = JSON.parse(read(paths.projectsFile)).projects.find((x) => x.id === "web").progress.parts[0];
+  const on = { project: "web", part: id, on: true };
+  const done = await c.both("part-mark", on);
+  assert.equal(done.confirm.status, 200, done.confirm.text);
+  assert.match(done.preview.summary.join("\n"), /It never becomes Proven by your word/);
+  assert.deepEqual([said.length, said[0].slice(0, 3), typeof said[0][3], lastWrite(c).kind], [1, ["web", id, true], "string", "part-mark"]);
+  assert.equal((await c.act("part-mark", on)).json().unchanged, true);
+  await c.both("part-mark", done.confirm.json().change.inverse.body);
+  assert.deepEqual(said.at(-1).slice(0, 3), ["web", id, false]);
+  assert.equal((await c.act("part-mark", { ...on, part: "gone" })).status, 404);
+  assert.equal((await c.act("part-mark", { ...on, on: "yes" })).status, 400);
+  kept = { unread: true };
+  assert.match((await c.act("part-mark", on)).json().error, /A newer release/);
+  kept = {};
+  const late = await c.act("part-mark", on);
+  down = true;
+  assert.match((await c.confirm("part-mark", late.json().ticket)).text, /may or may not have happened/);
+  assert.equal((await c.act("part-mark", on)).status, 503);
+  assert.equal(said.length, 2);
 });
 
 test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's, through the real pipeline: on is a paid confirm, off says it may apply at once, and each Undo is the other", async () => {

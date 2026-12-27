@@ -45,6 +45,7 @@ import { mainCard, mainWaits } from "./main-check.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { lastWeekText } from "./week.mjs";
+import { overviewProgress } from "./project-progress.mjs";
 import { goalOf } from "./roadmap-tab.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { projectBoard, titleOf } from "./tasks.mjs";
@@ -549,7 +550,7 @@ export const overviewMain = (view) => mainCard(view, declaredOf(view)?.members ?
 
 /** The page's panels in the card's order, and how they stand: one view alone has the page to itself. */
 export const PROJECT_HOME_PANELS = Object.freeze([
-  ["p-wp-goal", overviewGoal], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews], ["p-wp-numbers", overviewNumbers],
+  ["p-wp-goal", overviewGoal], ["p-wp-progress", overviewProgress], ["p-wp-board", overviewBoard], ["p-wp-chains", overviewChains], ["p-wp-delivered", overviewDelivered], ["p-wp-views", overviewViews], ["p-wp-numbers", overviewNumbers],
   ["p-wp-you", overviewYou], ["p-wam-main", overviewMain], ["p-wp-health", overviewHealth], ["p-wp-knowledge", overviewKnowledge], ["p-wp-council", overviewCouncil], ["p-wp-runs", overviewRuns], ["p-wp-spend", overviewSpend], ["p-wp-settings", overviewSettings],
 ]);
-export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views", "p-wp-numbers"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wam-main", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);
+export const PROJECT_HOME_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wp-goal", "p-wp-progress", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views", "p-wp-numbers"] }, { cls: "wf-stack", items: ["p-wp-you", "p-wam-main", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"] }] }]);

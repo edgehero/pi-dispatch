@@ -285,9 +285,9 @@ export function projectNetwork(v) {
 /** Words of the project that the file holds with a character nobody sees in them (issue #1242): which, and that no reader is given it. */
 const unseenHtml = (unseen) => {
   if (!Array.isArray(unseen) || unseen.length === 0) return null;
-  const which = unseen.map((row) => (row.field === "name" ? "name" : row.field === "goal" ? "goal's name" : "roadmap's goals"));
+  const which = [...new Set(unseen.map((row) => (row.field === "name" ? "name" : row.field === "goal" ? "goal's name" : row.field === "part" ? "parts" : "roadmap's goals")))];
   const marks = [...new Set(unseen.map((row) => row.character))];
-  return say(`Its ${listed(which)} ${unseen.length > 1 || unseen[0].field === "goals" ? "hold" : "holds"} a character nobody sees (${listed(marks)}). It is left out wherever they are read; the next change of a project takes it out of the file.`, "attention", "fix");
+  return say(`Its ${listed(which)} ${unseen.length > 1 || ["goals", "part"].includes(unseen[0].field) ? "hold" : "holds"} a character nobody sees (${listed(marks)}). It is left out wherever they are read; the next change of a project takes it out of the file.`, "attention", "fix");
 };
 
 /** A member by its name, with where it is under it: a repository of a forge, or a folder. */

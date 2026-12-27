@@ -18,7 +18,7 @@ const NOW = Date.UTC(2026, 11, 25, 12);
 const [ASKED, NEWEST] = ["a".repeat(40), "b".repeat(40)];
 const JOB = { kind: "github", repo: "acme/web", cron: true, flow: "smoke", task: "Test the login.", trigger: { id: "works" }, mainCheck: { head: ASKED }, provider: "openai", model: "m", maxTurns: 30 };
 
-async function pickUp({ head = NEWEST, file = { v: 1, head: NEWEST, result: "failed", what: ["Export answers 500"] }, digest = undefined, code = 0 } = {}) {
+async function pickUp({ head = NEWEST, file = { v: 1, head: NEWEST, result: "failed", what: ["Export answers 500"] }, digest = undefined, code = 0, parts = null, capabilities = null } = {}) {
 	const jobDir = tempDir("pi-main-job-");
 	const seen = { ops: [], minted: [], said: [], logs: [], records: [], begun: [] };
 	const redis = { incr: async () => 1, decr: async () => 0, expire: async () => {}, get: async () => null, set: async () => "OK", del: async () => 1 };
@@ -29,14 +29,16 @@ async function pickUp({ head = NEWEST, file = { v: 1, head: NEWEST, result: "fai
 		deps: {
 			now: new Date(NOW), log: (event) => seen.logs.push(event), comment: async () => seen.ops.push("comment"), cleanup: async () => {}, isDefaultBranchProtected: async () => true,
 			mintToken: async (ask) => (seen.minted.push(ask.permissions), "tok"),
-			mainChecks: { begin: async (data, id) => (seen.begun.push([data.mainCheck.head, id]), head), said: async (word) => seen.said.push(word) },
+			mainChecks: { begin: async (data, id) => (seen.begun.push([data.mainCheck.head, id]), head), said: async (word) => seen.said.push(word), ...(parts !== null && { partsFor: () => parts }) },
+			...(capabilities !== null && { imagePreflight: async () => ({ ok: true, piVersion: "1.12.0", capabilities }) }),
 			prepareWorkspace: async (data) => {
 				const out = await mods.prepareGithubWorkspace(data, "tok", { jobDir, git: async () => "", resolveDefaultBranchSha: async () => assert.fail("the commit is the state's"), materialize: async () => ({ written: [], skipped: 0 }) });
 				mkdirSync(join(jobDir, "session"), { recursive: true });
 				return { ...out, live: { hostDir: join(jobDir, "session") } };
 			},
-			runContainer: async () => {
+			runContainer: async ({ prepared } = {}) => {
 				seen.ops.push("container");
+				seen.parts = prepared?.mainParts;
 				const text = `${JSON.stringify(file)}\n`;
 				if (file !== null) writeFileSync(join(jobDir, "session", "main-verdict.json"), text);
 				return { code, aborted: false, turns: 1, exitAuth: "verified", exitReason: null, ...(file !== null && { mainVerdictDigest: digest ?? createHash("sha256").update(text).digest("hex") }) };
@@ -90,4 +92,24 @@ test("its job is added once and never retried, and the job of the task that fixe
 	await mods.enqueueForgeJob(queue, "github", label(1));
 	await mods.enqueueForgeJob(queue, "github", label(2), { first: true });
 	assert.deepEqual((await queue.getWaiting()).map((j) => j.data.target?.number ?? "main"), [2, "main", 1]);
+});
+
+const PARTS = [{ id: "checkout", name: "Checkout", test: "order something and pay" }, { id: "exports", name: "Exports" }];
+const CAPS = ["mainVerdict", "exitAuth", "transcriptStderr"];
+test("issue #1668: an image that can is asked about each part, and its words reach the look at main", { skip }, async () => {
+	const rows = [{ id: "checkout", result: "broke", what: "pay answers 500" }, { id: "exports", result: "not-tested" }];
+	const file = { v: 1, head: NEWEST, result: "failed", what: ["Pay answers 500"], parts: rows };
+	const w = await pickUp({ parts: PARTS, capabilities: [...CAPS, "mainParts"], file });
+	assert.match(readFileSync(join(w.jobDir, "prompt.md"), "utf8"), /- Checkout: order something and pay\n- Exports\n[\s\S]*not-tested/);
+	assert.deepEqual(w.said[0].said, { result: "failed", what: ["Pay answers 500"], parts: rows });
+	const lost = await pickUp({ parts: PARTS, capabilities: [...CAPS, "mainParts"], file: { v: 1, head: NEWEST, result: "passed", what: [] } });
+	assert.deepEqual([lost.said, lost.logs.includes("main_verdict_file_refused")], [[], true], "a file with no word of the parts it was asked about is not taken for one");
+});
+
+test("issue #1668: an older image tests as it always did, and the look at main hears that nobody asked it", { skip }, async () => {
+	const w = await pickUp({ parts: PARTS, capabilities: CAPS });
+	assert.equal(w.result.outcome, "completed", JSON.stringify(w.result));
+	assert.doesNotMatch(readFileSync(join(w.jobDir, "prompt.md"), "utf8"), /Checkout|not-tested/);
+	assert.deepEqual(w.said[0].said, { result: "failed", what: ["Export answers 500"], partless: true });
+	assert.deepEqual((await pickUp({ parts: [], capabilities: CAPS })).said[0].said, { result: "failed", what: ["Export answers 500"] }, "a project without parts is told nothing");
 });

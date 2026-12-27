@@ -107,6 +107,8 @@ export const PAGE_PATHS = Object.freeze({
   "project-skills": "/projects/:id/skills",
   // Issue #1317: what a project knows (the WorkKnowledge card), the form it has open in its query.
   "project-knowledge": "/projects/:id/knowledge",
+  // Issue #1668: what works in the project, week by week.
+  "project-progress": "/projects/:id/progress",
   // Issue #1328: a project's views, one at a time (the WorkViews card), the one, the proposal or the form it has open in its query.
   "project-views": "/projects/:id/views",
   council: "/projects/:id/council",

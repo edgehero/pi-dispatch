@@ -42,7 +42,12 @@ import { makeHealthIssues } from "./health-issue.mjs";
 import { makeHealthMeasurer } from "./health-measurer.mjs";
 import { declaredPlans } from "./declared-plans.mjs";
 import { automationRows } from "./run-automation.mjs";
-import { makeWeekCloser, makeWeekReader } from "./week-store.mjs";
+import { makeWeekCloser, makeWeekReader, makeWeekStore } from "./week-store.mjs";
+import { makeAskNotes } from "./progress-asks.mjs";
+import { makeProgressLook, makeRunningItems } from "./progress-look.mjs";
+import { makeWeekPictures } from "./progress-picture.mjs";
+import { makeProgressStore } from "./progress-store.mjs";
+import { makePartTests } from "./progress-tests.mjs";
 import { makeProbeRunner, realProbePath } from "./health-probe.mjs";
 import { makeHealthRepair, makeHealthRepairStore } from "./health-repair.mjs";
 import { makeHealthStore } from "./health-state.mjs";
@@ -3085,6 +3090,13 @@ export async function startWorker(
 		},
 		now, log,
 	});
+	// Issue #1668: the parts of each project. What a test of main and a person say of them is kept by this store; the look below says what is
+	// planned and built, and the week's record is counted from both. The pictures of the weeks are on this machine's disk, a year.
+	const progressStore = makeProgressStore({ redis, now });
+	const weekPictures = makeWeekPictures({ storeDir: config.artifactsMaxFiles > 0 ? config.artifactsDir : null, host: config.workerName ?? null, store: progressStore, zone: async () => (await makeWeekStore({ redis }).zone()) ?? Intl.DateTimeFormat().resolvedOptions().timeZone, now, log });
+	let progressLook = null;
+	const partTests = makePartTests({ store: progressStore, projects: () => projects.current, pictures: weekPictures, known: (item) => progressLook.known(item), now, log });
+	const askNotes = makeAskNotes({ store: progressStore, projects: () => projects.current, now, log });
 	const waitStores = { questions: { openOnItem: (source) => questionStore.openOnItem(source) }, approvals: { find: (source) => approvalStore.find(source) } };
 	mergeGate = makeMergeGate({
 		triggersPath: onceTriggersFile,
@@ -3181,7 +3193,11 @@ export async function startWorker(
 	// merges; a step is one job of the shared queue, put there when it is due.
 	outcomes = makeOutcomeFollower({
 		store: makeOutcomeStore({ redis, now, retentionDays: config.logRetentionDays }), forges: workForges, gates: mergeGateStore, work: workStore,
-		onAfter: ({ runId, after }) => mergeGate.mergeHeld({ runId, held: heldAfter(after) }),
+		// Issue #1668: and a merge that was taken back is a part of the project that no longer works.
+		onAfter: async ({ runId, after, subject, record }) => {
+			await mergeGate.mergeHeld({ runId, held: heldAfter(after) });
+			if (after === "reverted") await partTests.takenBack({ kind: subject.kind, repo: subject.repo, item: workItemOf(subject.kind, subject.repo, subject.from), pull: Number.isSafeInteger(record.pullRequest) ? record.pullRequest : null, at: Date.parse(record.revertedAt ?? "") || now() });
+		},
 		enqueue: (step, subject) => enqueueOutcomeJob(runtimeQueue, step, subject), paused: () => runtimeQueue.isPaused(), enabled: config.outcomes, now, log,
 	});
 	const outcomeTicker = setInterval(() => void outcomes.sweep(), OUTCOME_SWEEP_MS);
@@ -4333,7 +4349,14 @@ export async function startWorker(
 	let faultOwes = async () => false;
 	// Issue #1326: the pull request that takes a merge out waits for a person to merge it. Told once the script's side is built, below.
 	let mainNeeds = null;
+	progressLook = makeProgressLook({
+		redis, store: progressStore, projects: () => projects.current, busy: () => workingRefs(), running: makeRunningItems({ queues: everyJobQueue, refOf: jobItemRefOf }), pictures: weekPictures,
+		// Only a forge whose reads name the files of a pull request can tell a part by them.
+		reads: (kind) => typeof gateForges[kind]?.reads === "function" && typeof WORK_READS[kind]?.pullRequestPathsOf === "function",
+		readPaths: async ({ kind, repo, number }) => { const { request } = await gateForges[kind].reads(repo); return WORK_READS[kind].pullRequestPathsOf({ request, repo, number }); }, now, log,
+	});
 	mainChecks = makeMainChecks({
+		parts: partTests,
 		store: makeMainStore({ redis }), now, log, forge: mainForge, fixes: mainFixes, write: forgeWriteRequest,
 		entriesNow: () => (onceTriggersFile ? parseTriggersDocument(readFileSync(onceTriggersFile, "utf8"), onceTriggersFile).triggers : []),
 		onTakenOut: (id, pullRequest) => mainNeeds?.(id, pullRequest),
@@ -4353,6 +4376,7 @@ export async function startWorker(
 		},
 	});
 	extraClosers.push(mainChecks.start());
+	extraClosers.push(progressLook.start());
 	// Issue #1358: the tasks of a project with no forge, which the host that has the folder takes (folder-task-taker.mjs), held to
 	// what `run-enqueue` is held to. Its run goes on this host's own queue where it has one: the folder is here.
 	extraClosers.push(makeFolderTaskTaker({
@@ -4499,7 +4523,7 @@ export async function startWorker(
 	const workingLabel = makeWorkingLabel({ forgeFor, ensureAuth, draftReplyMayPost, itemRunning: makeItemBusy({ queues: everyJobQueue, states: ["active"] }), log });
 
 	const approvalSessionCheck = makeApprovalSessionCheck({ sessionsDir: config.sessionsDir, maxBytes: config.sessionMaxBytes, ttlDays: config.sessionsTtlDays, maxAgeDays: config.sessionMaxAgeDays, maxResumeChain: config.sessionMaxResumeChain, maxContextPct: config.sessionMaxContextPct, now });
-	const approvalStore = makeApprovalStore({ redis, now });
+	const approvalStore = askNotes.approvals(makeApprovalStore({ redis, now }));
 	// One check of a trigger's gate declaration, for the approvals and for a council asked about one (issue #1240).
 	const checkApprovalPolicy = makeCheckApprovalPolicy({ triggersPath: onceTriggersFile, parseTriggers });
 	// Issue #1241: the run that goes on by a council's decision, on the queue of the host that holds its conversation, under the one id the queue keeps once.
@@ -4575,7 +4599,7 @@ export async function startWorker(
 	// uses. That mint is bounded by the sweep: at most QUESTION_CHECKS_PER_TICK reads a tick, each open question at most
 	// once per QUESTION_CHECK_INTERVAL_MS across the fleet (`claimChecks`), so a fleet with N open questions mints at most
 	// N tokens per interval for them, and none while there are none.
-	const questionStore = makeQuestionStore({ redis, now });
+	const questionStore = askNotes.questions(makeQuestionStore({ redis, now }));
 	// Issue #1605: which login a job runs on, whether this machine keeps it, and the note that holds its later attempts to it.
 	// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
 	const loginDeps = makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log });
@@ -6815,6 +6839,7 @@ export async function startWorker(
 					{ name: "artifacts", reap: (options) => reapArtifacts(options) },
 					// Issue #1162: the residents' pages in the same store, on their own reaper.
 					{ name: "resident_pages", reap: (options) => reapResidentPages(options) },
+					{ name: "week_pictures", reap: async () => weekPictures.sweep() },
 					// Issue #1422: the images whose time is over. After the sandbox store, whose runs name images.
 					{ name: "disk", reap: () => diskKeeping.guard.sweep() },
 					{ name: "session", reap: (options) => sessionStore.reapSessions(options) },

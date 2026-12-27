@@ -11,10 +11,11 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 // Issue #1581: the tool a test of main says its result with, once, and the file a completed run hands it over in.
 const BASE = { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-4-5-20250929", PI_MAX_TURNS: "10" };
 const HEAD = "0123456789abcdef0123456789abcdef01234567";
-function armed() {
+const PARTS = [{ id: "checkout", name: "Checkout" }, { id: "exports", name: "Exports" }];
+function armed(parts) {
 	const tools = [];
 	const hooks = {};
-	const { factories, state } = createMainVerdict();
+	const { factories, state } = createMainVerdict(parts === undefined ? undefined : { parts });
 	for (const { factory } of factories) factory({ registerTool: (tool) => tools.push({ ...tool, sourceInfo: { path: `<inline:${MAIN_VERDICT_FACTORY}>` } }), on: (event, fn) => { hooks[event] = fn; }, getAllTools: () => tools });
 	return { tool: tools[0], tools, hooks, state };
 }
@@ -35,6 +36,35 @@ test("the first word stands, and a call past the tool's bounds says nothing", as
 	assert.equal((await tool.execute("c1", { result: "failed", what: ["Export\nanswers  500"] })).isError, undefined);
 	assert.equal((await tool.execute("c2", { result: "passed" })).isError, true);
 	assert.deepEqual(state.said, { result: "failed", what: ["Export answers 500"] });
+});
+
+test("issue #1668: PI_MAIN_PARTS is a list of parts whole, or a config error; absent is none", () => {
+	const read = (value) => parseRunnerEnv({ ...BASE, PI_MAIN_PARTS: value }).mainParts;
+	assert.deepEqual([read(undefined), read(""), read(JSON.stringify(PARTS))], [[], [], PARTS]);
+	for (const bad of ["x", "[]", "{}", JSON.stringify([{ id: "a" }]), JSON.stringify([{ id: "A", name: "A" }]), JSON.stringify([PARTS[0], PARTS[0]]), JSON.stringify([{ ...PARTS[0], test: "x" }]), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })))]) {
+		assert.throws(() => read(bad), (error) => error.piDispatchExit === EXIT_POLICY, bad);
+	}
+});
+
+test("issue #1668: a word for each part, nothing passed with one that broke, and what is left out is not tested", async () => {
+	const { tool, state } = armed(PARTS);
+	assert.deepEqual(tool.parameters.properties.parts.items.properties.part.enum, ["Checkout", "Exports"]);
+	assert.match(tool.description, /not-tested/);
+	const broke = { part: "Checkout", result: "broke", what: "pay answers\n 500" };
+	const failed = { result: "failed", what: ["Pay answers 500"] };
+	for (const bad of [
+		{ result: "passed", parts: [broke] }, { ...failed, parts: [{ part: "Checkout", result: "broke" }] }, { ...failed, parts: [{ part: "Search", result: "works" }] }, { ...failed, parts: [broke, broke] },
+		{ ...failed, parts: [{ part: "Exports", result: "works", what: "x" }] }, { ...failed, parts: [{ part: "Exports", result: "merged" }] }, { ...failed, parts: "all" },
+	]) assert.equal((await tool.execute("c", bad)).isError, true, JSON.stringify(bad));
+	assert.equal(state.said, null, "nothing of a refused call stays");
+	assert.equal((await tool.execute("c1", { ...failed, parts: [broke] })).isError, undefined);
+	assert.deepEqual(state.said, { ...failed, parts: [{ id: "checkout", result: "broke", what: "pay answers 500" }, { id: "exports", result: "not-tested" }] });
+	const silent = armed(PARTS);
+	await silent.tool.execute("c", { result: "passed" });
+	assert.deepEqual(silent.state.said.parts.map((p) => p.result), ["not-tested", "not-tested"]);
+	const none = armed();
+	assert.equal(none.tool.parameters.properties.parts, undefined);
+	assert.equal((await none.tool.execute("c", { result: "passed", parts: [] })).isError, true, "a job of a project without parts takes none");
 });
 
 test("another extension's tool of the same name is refused its call", () => {

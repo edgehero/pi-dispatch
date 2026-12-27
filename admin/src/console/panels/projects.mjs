@@ -27,6 +27,7 @@ import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
 import { HOME_LANES } from "./home.mjs";
 import { COUNCILS_UNREAD_TEXT, hrefTo, needsOf, needsUnreadText, pageMarks, slotOf } from "./overview.mjs";
 import { timelineModel } from "./projects-timeline.mjs";
+import { projectPartsLine } from "./progress-parts.mjs";
 import { card, forPersons, healthShort, line, membersShort, operatorOf, projectTag, ROADMAP_MODE_WORDS, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
@@ -225,6 +226,7 @@ function projectCard(view, p, { marks, c, goals, t }) {
 <div class="pc__top">${slotOf(view, Object.hasOwn(marks, p.id) ? marks[p.id] : null)}${projectTag(p.id, s, hrefOf("project-home", { id: p.id }))}<span class="pc__r">${named}${membersShort(p.members)}</span></div>
 ${goalHtml(view, p, goals)}
 ${lanesHtml(view, p.id, c)}
+${projectPartsLine(view, p.id, { act: changesOffered(view) })}
 ${deliveredHtml(view, p.id)}
 ${spendRow({ label: windowWords(split?.window), spend })}${held === null ? null : line(held)}${plans === null ? null : line(plans)}${credit === null ? null : line(credit)}
 <div class="pc__f"><p class="${health.tone === null ? "pc__h pc__h--none" : `pc__h tone-${health.tone}`}">${health.tone === null ? null : html`<span class="dot"></span>`}${health.words}</p>${councilChip(view, p)}${roadmapChip(view, p, t)}${nowChip(view, p)}</div>

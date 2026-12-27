@@ -11,6 +11,7 @@ import { pricing, run, spec } from "./project-view-goldens.mjs";
 import { WEEK_ROWS, weekKept } from "./outcome-goldens.mjs";
 import { spendPartOf } from "../../src/spend-data.mjs";
 import { readProjectsSpend } from "../../src/project-view.mjs";
+import { PROGRESS_OF, progressWorld } from "./progress-world.mjs";
 
 // Issue #1363: the Projects list and a project's Overview, each a whole page drawn from what the page's own loader made of a
 // deployment's reads (`loadPageData`), so a golden holds the loader, the roles' rules and the panels at once. Sample data: the
@@ -31,9 +32,9 @@ const COUNCIL = (over = {}) => ({
   mandate: { classes: ["convention", "how-to", "decided", "scope"], gates: ["budget-raise"] }, notes: "Prefer the smallest change that settles it.", ...over,
 });
 export const PROJECTS = Object.freeze([
-  { id: "api", members: ["github:acme/api", "github:acme/api-docs"], goal: { name: "Stable exports", date: "2026-10-25" }, roadmap: ROADMAP(), council: COUNCIL() },
-  { id: "web", name: "Web app", members: ["github:acme/web"], goal: { name: "Stable exports", date: "2026-10-25" }, roadmap: ROADMAP({ mode: "advise", goals: null }) },
-  { id: "billing", members: ["github:acme/billing", "/srv/billing"], goal: { name: "Billing launch", date: "2026-10-14" }, roadmap: ROADMAP({ mode: "drive", goals: null }), council: COUNCIL({ mode: "advise", notes: undefined }) },
+  { id: "api", progress: PROGRESS_OF.api, members: ["github:acme/api", "github:acme/api-docs"], goal: { name: "Stable exports", date: "2026-10-25" }, roadmap: ROADMAP(), council: COUNCIL() },
+  { id: "web", progress: PROGRESS_OF.web, name: "Web app", members: ["github:acme/web"], goal: { name: "Stable exports", date: "2026-10-25" }, roadmap: ROADMAP({ mode: "advise", goals: null }) },
+  { id: "billing", progress: PROGRESS_OF.billing, members: ["github:acme/billing", "/srv/billing"], goal: { name: "Billing launch", date: "2026-10-14" }, roadmap: ROADMAP({ mode: "drive", goals: null }), council: COUNCIL({ mode: "advise", notes: undefined }) },
   { id: "docs", members: ["github:acme/docs"] },
   { id: "ops", members: ["github:acme/ops"] },
 ]);
@@ -137,7 +138,7 @@ export const PROJECT_READ = Object.freeze({
 export const WITH_ASSISTANT = Object.freeze({ state: "read", unreadable: null, rows: [{ name: "fleet-chat", entry: { worker: "mini1", venue: "local", side: "model", models: [], dayHoldMicros: 3_000_000, restart: { maxRestarts: 5, withinMinutes: 10 }, console: true }, status: { state: "running", reason: null, host: "mini1", at: ago(0), heartbeatAgeMs: 1000, restarts: 0 }, paused: null, lease: { generation: 1, host: "mini1" }, segments: [], elsewhere: null }] });
 
 /** A deployment as both pages' loads read it. Each read may be replaced; one that is `null` answers as a read that failed. */
-export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, views = API_VIEWS, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, settled = { settled: [] }, now = PAGES_NOW } = {}) {
+export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, parts = {}, views = API_VIEWS, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, settled = { settled: [] }, now = PAGES_NOW } = {}) {
   const at = await tasksSnapshot(tasks);
   const snapshot = { ...at, recordsWhole: true, projects: { projects }, triggers: { triggers }, goalDecisions: decisions, residents: WITH_ASSISTANT, ...over };
   if (snapshot.hostBudgets?.some((h) => Array.isArray(h.jobs))) snapshot.hostBudgets = withHolds(snapshot.hostBudgets);
@@ -155,6 +156,8 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
       settledAnswers: { project: async () => { if (settled === null) throw new Error("no answer"); return settled; } },
       councils: { tallyOf: async (entry) => { if (tally === null) throw new Error("no answer"); return entry.id === "api" ? tally : { would: 0, agreed: 0 }; }, standingOf: async () => null, ofProject: async () => { if (day === null) throw new Error("no answer"); return { rows: day.map((outcomes_) => ({ outcomes: outcomes_, endedAt: now - HOUR })) }; }, ofRows: async () => new Map(), ofRoadmap: async () => new Map() },
     },
+    // Issue #1668: the card's parts, week by week; `parts: null` a store that did not answer.
+    projectProgress: progressWorld({ now, projects, ...parts }),
     knowledge: { read: async (ask) => { if (knowledge === null) throw new Error("no answer"); return typeof knowledge === "function" ? knowledge(ask) : knowledge; } },
     // Issue #1572: last week as the WorkWeek card has it for api, and a week nobody counted yet for the others.
     ...(outcomes !== null && { weeks: { lastOf: async (ids) => new Map(ids.map((id) => [id, id === "api" ? weekKept(WEEK_ROWS[3]) : null])) } }),
@@ -212,7 +215,7 @@ export async function everythingOver(over = {}) {
   return { ...rest, doctor, parked: [...s.parked, asked("gh-c9", "api", { kind: "github", target: "acme/api#165", council: { id: "c9".padEnd(64, "0"), state: "queued", outcomes: [], at: ago(20_000), startedAt: null } })], ...over };
 }
 const everything = (opts = {}) => async () => { const got = await drawProjectPage("projects", { ...opts, over: await everythingOver(opts.over) }); assert.equal(got.status, 200); return got.html; };
-const DOWN = Object.freeze({ health: null, outcomes: null, split: null, knowledge: null, views: null, roadmaps: null, read: null, tally: null, day: null, decisions: { unreadable: "timeout" }, over: { work: { read: "unreadable", lanes: null, items: [], cards: null }, waiting: { rows: [], unreachable: "timeout" }, parked: [], parkedUnreachable: "timeout" } });
+const DOWN = Object.freeze({ parts: { down: true }, health: null, outcomes: null, split: null, knowledge: null, views: null, roadmaps: null, read: null, tally: null, day: null, decisions: { unreadable: "timeout" }, over: { work: { read: "unreadable", lanes: null, items: [], cards: null }, waiting: { rows: [], unreachable: "timeout" }, parked: [], parkedUnreachable: "timeout" } });
 const all = (name, over = {}) => Object.fromEntries(Object.keys(SESSIONS).filter((role) => role !== "agent").map((role) => [role, draw(name, { role, ...over })]));
 const both = (key, name, over) => Object.fromEntries(Object.entries(all(name, over)).map(([role, of]) => [`${key}.${role}`, of]));
 const API = Object.freeze({ query: "id=api" });

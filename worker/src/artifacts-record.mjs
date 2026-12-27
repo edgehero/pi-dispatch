@@ -165,6 +165,14 @@ const RESIDENT_DIR_RE = /^[a-z][a-z0-9-]{0,22}[a-z0-9]$/;
  */
 export const FOLDER_CHANGES_STORE = ".folder-changes";
 
+/**
+ * And the picture of each week of a project (issue #1668, progress-picture.mjs), kept a year where a run's own files go after days: one folder
+ * a week, `<project>.<Monday>`, in the shape of a run's, its one file marked as an operator's alone. Out of the reaper's way as well.
+ */
+export const WEEK_PICTURES_STORE = ".weeks";
+export const WEEK_PICTURE_RE = /^[a-z0-9][a-z0-9-]{0,31}\.20\d{2}-\d{2}-\d{2}$/;
+export const weekPictureDirOf = (id) => (typeof id === "string" && WEEK_PICTURE_RE.test(id) ? `${WEEK_PICTURES_STORE}/${id}` : null);
+
 /** The resident's folder under the store, relative (`.residents/<name>`), or null for a name that is no resident's. */
 export function residentPagesDirOf(name) {
 	return typeof name === "string" && RESIDENT_DIR_RE.test(name) && !name.includes("--") && !name.includes("pi-") ? `${RESIDENT_PAGES_STORE}/${name}` : null;

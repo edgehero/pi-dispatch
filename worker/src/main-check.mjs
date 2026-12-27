@@ -94,7 +94,7 @@ export function resultOf(state, { sha, covers, said, runId = null, at, seenAt = 
 	return {
 		...state, tries: 0, notBefore: null, word,
 		since: state.word === word ? state.since : at,
-		tested: { sha, at, runId, failed: said.what, ...(said.more === true && { more: true }), ...(Number.isFinite(seenAt) && { seenAt }) },
+		tested: { sha, at, runId, failed: said.what, ...(said.more === true && { more: true }), ...(said.partless === true && { partless: true }), ...(Number.isFinite(seenAt) && { seenAt }) },
 		// A pass clears what failed before it: a later failure comes from what was merged since.
 		merges: state.merges.map((m) => (covers.includes(m.number) ? { ...m, test } : word === "works" && m.test === "failed" ? { ...m, test: "mended" } : m)),
 		// A passing test ends "let the merges go on": the next failure holds again.
@@ -159,8 +159,26 @@ export const tokenAskOf = (job) => (job?.mainCheck === undefined ? job : { ...jo
 
 const oneLine = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/gu, " ").replace(/\s+/gu, " ").trim();
 
-/** What a completed test handed over, read only where its signed digest is in hand: `{ result, what }`, or `{ refused }` with why. */
-export function readMainVerdict({ dir, digest, head, redact = (text) => text }) {
+/** What a test may say of a part of the project (issue #1668), the runner's own words, held equal by a test. */
+export const MAIN_PART_RESULTS = Object.freeze(["works", "broke", "not-tested"]);
+/** The words of each of `parts`, in their order, or null where they are not exactly theirs. */
+function partWordsOf(rows, parts, redact) {
+	if (!Array.isArray(rows) || rows.length !== parts.length) return null;
+	const out = rows.map((row, i) => {
+		if (!isObject(row) || row.id !== parts[i].id || !MAIN_PART_RESULTS.includes(row.result)) return null;
+		const broke = row.result === "broke";
+		if (Object.keys(row).sort().join() !== (broke ? "id,result,what" : "id,result")) return null;
+		if (!broke) return { id: row.id, result: row.result };
+		return typeof row.what !== "string" || oneLine(row.what) === "" || [...row.what].length > MAIN_FAILED_LINE_MAX ? null : { id: row.id, result: "broke", what: oneLine(redact(row.what)).slice(0, MAIN_FAILED_LINE_MAX) };
+	});
+	return out.includes(null) ? null : out;
+}
+
+/**
+ * What a completed test handed over, read only where its signed digest is in hand: `{ result, what }`, with `parts` where it was handed `parts`
+ * of the project, or `{ refused }` with why.
+ */
+export function readMainVerdict({ dir, digest, head, parts = [], redact = (text) => text }) {
 	const path = join(dir, MAIN_VERDICT_FILE);
 	let bytes;
 	try {
@@ -173,15 +191,33 @@ export function readMainVerdict({ dir, digest, head, redact = (text) => text }) 
 	if (createHash("sha256").update(bytes).digest("hex") !== digest) return { refused: "main-verdict-file-mismatch" };
 	let doc;
 	try { doc = JSON.parse(bytes.toString("utf8")); } catch { return { refused: "main-verdict-file-invalid" }; }
-	if (!isObject(doc) || doc.v !== 1 || Object.keys(doc).sort().join() !== "head,result,v,what" || !Array.isArray(doc.what)) return { refused: "main-verdict-file-invalid" };
+	if (!isObject(doc) || doc.v !== 1 || Object.keys(doc).sort().join() !== (parts.length > 0 ? "head,parts,result,v,what" : "head,result,v,what") || !Array.isArray(doc.what)) return { refused: "main-verdict-file-invalid" };
 	if (!SHA.test(head ?? "") || doc.head !== head) return { refused: "main-verdict-other-commit" };
-	if (doc.result === "passed") return doc.what.length === 0 ? { result: "passed", what: [] } : { refused: "main-verdict-file-invalid" };
+	const rows = parts.length > 0 ? partWordsOf(doc.parts, parts, redact) : [];
+	if (rows === null || (doc.result === "passed" && rows.some((row) => row.result === "broke"))) return { refused: "main-verdict-file-invalid" };
+	const words = parts.length > 0 ? { parts: rows } : {};
+	if (doc.result === "passed") return doc.what.length === 0 ? { result: "passed", what: [], ...words } : { refused: "main-verdict-file-invalid" };
 	if (doc.result !== "failed" || doc.what.length === 0 || doc.what.length > MAIN_FAILED_MAX || doc.what.some((line) => typeof line !== "string" || oneLine(line) === "" || [...line].length > MAIN_FAILED_LINE_MAX)) return { refused: "main-verdict-file-invalid" };
-	return { result: "failed", what: doc.what.map((line) => oneLine(redact(line)).slice(0, MAIN_FAILED_LINE_MAX)) };
+	return { result: "failed", what: doc.what.map((line) => oneLine(redact(line)).slice(0, MAIN_FAILED_LINE_MAX)), ...words };
 }
 
+/** What the envelope says of the project's parts: each with the line that says what to try, and how to answer for it. */
+const partLines = (parts) => (parts.length === 0 ? [] : [
+	"The product has these parts, named by your operator. Test each one as well as you can:",
+	"",
+	...parts.map((p) => `- ${p.name}${p.test === undefined ? "" : `: ${p.test}`}`),
+	"",
+	"Say it for each in `parts` of `main_verdict`: `works` where you tried it and it works, `broke` with `what` in one",
+	"line, `not-tested` where you did not try it. If one broke, the result is `failed`. Never say `works` of a part",
+	"you did not try: that it was merged, or that its code looks right, says nothing.",
+	"",
+	"If the folder `/artifacts` is there, save one picture of the product as `/artifacts/screen.png`, at most 1 MB, with no",
+	"personal data in it.",
+	"",
+]);
+
 /** The envelope for a test of main: the operator's task and nothing of the forge's words, on the commit that is in the workspace. */
-export function buildMainCheckPrompt(kind, flow, { head, task }) {
+export function buildMainCheckPrompt(kind, flow, { head, task, parts = [] }) {
 	const fail = (message) => Object.assign(new Error(message), { piDispatchConfig: true });
 	if (!Object.hasOwn(SCHEDULE_FORGE_WORDS, kind)) throw fail("a test of main names a forge this build has no envelope for");
 	if (!SHA.test(head ?? "")) throw fail("a test of main names no commit");
@@ -198,6 +234,7 @@ export function buildMainCheckPrompt(kind, flow, { head, task }) {
 		"",
 		text,
 		"",
+		...partLines(parts),
 		"When your test is done, call the `main_verdict` tool once: `passed`, or `failed` with what does not work,",
 		"each one plain line. If you could not deploy or test, because a server, a key or the network was not",
 		"there, do not call it, and say in your last message what was missing.",

@@ -83,13 +83,13 @@ export function scriptedForge(kind, facts, { self = 7, limit = 50 } = {}) {
 	return { asked, forge: { kind, selfId: () => self, read: kind === "github" ? github : forgejo, reads: async () => ({ request: kind === "github" ? githubRequest : forgejoRequest }) } };
 }
 
-export function outcomeWorld({ kind = "github", facts = {}, gates = null, work = null, enabled = true, self = 7, retentionDays = 30, store: given = null } = {}) {
+export function outcomeWorld({ kind = "github", facts = {}, gates = null, work = null, enabled = true, self = 7, retentionDays = 30, store: given = null, onAfter } = {}) {
 	const clock = { at: T0 };
 	const lines = [];
 	const { asked, forge } = scriptedForge(kind, facts, { self });
 	const store = given ?? memoryStore(clock, { retentionDays });
 	const queued = [];
-	const follower = makeOutcomeFollower({ store, forges: { [kind]: forge }, gates, work, enabled, paused: async () => world.paused, now: () => clock.at, log: (event, fields) => lines.push([event, fields]), enqueue: async (step, subject) => { queued.push({ step, subject }); } });
+	const follower = makeOutcomeFollower({ store, forges: { [kind]: forge }, gates, work, enabled, ...(onAfter && { onAfter }), paused: async () => world.paused, now: () => clock.at, log: (event, fields) => lines.push([event, fields]), enqueue: async (step, subject) => { queued.push({ step, subject }); } });
 	const job = (over = {}, id = "run-1") => ({ id, data: { kind, repo: "acme/web", target: { type: "issue", number: 5 }, flow: "fix", trigger: { matched: { type: "label", index: 0 } }, ...over } });
 	const record = (over = {}) => ({ jobId: "run-1", kind, target: "acme/web#5", outcome: "completed", reason: null, exitCode: 0, startedAt: new Date(T0).toISOString(), endedAt: new Date(clock.at).toISOString(), ...over });
 	const world = {

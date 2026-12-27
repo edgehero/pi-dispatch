@@ -346,7 +346,7 @@ test("a To do's photo: kept once it is judged, shown to the one who asks by its 
   assert.deepEqual([seen.status, seen.headers["content-type"], seen.headers["x-content-type-options"], seen.headers["cache-control"]], [200, "image/png", "nosniff", "no-store"]);
   assert.match(seen.headers["content-security-policy"], /^sandbox; default-src 'none'/);
   assert.equal((await w.photo(getTodoPhoto, { query: { id, digest: DIGEST } })).status, 404);
-  assert.deepEqual(w.audited.filter((r) => r.outcome === "ok").map((r) => [r.action, r.target, r.afterDigest]), [["todo-photo", id, digest]]);
+  assert.deepEqual(w.audited.filter((r) => r.outcome === "ok").map((r) => [r.action, r.kind, r.target, r.afterDigest]), [["write", "todo-photo", id, digest]]);
   assert.equal(JSON.stringify(w.audited).includes(PNG.toString("base64").slice(0, 24)), false);
 
   const out = await w.preview("todo-report", { questionId: id, generation, outcome: "done", note: "Fits", photo: digest });

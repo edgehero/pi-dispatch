@@ -1,16 +1,16 @@
 Projects > a project > Progress: what works week by week, how it looked, where the work went and how often it asked you.
 
-**Planned (#1668).** Not built. Today pi-dispatch counts tasks, their cost, goals and what each week was for (#1572). Nothing says what the project can do now, or that a part stopped working.
+**Built by #1668**, part of #1352: the tab at `/projects/<id>/progress`. A viewer and an agent's token read how many parts are in each state, week by week. Let pi propose parts, and its state here, is a small run of its own and comes after the page.
 
 **How a person uses it.**
 - **Where it stands** leads: the newest picture, one sentence, and three numbers: how many parts work, last week's tasks, how often it asked.
 - **Week by week** puts everything on the same weeks. How it looked is a picture each week. What works is one line for each part, with a block for each state, as long as it lasted. A block can go back to Broke.
 - **What it took** stands under it: finished tasks as new, repair, upkeep and the pipeline itself, and how often a person was asked.
 - **A week opens** by its date: its picture, its sentence, what broke or was fixed, what went on and what a person decided.
-- **The parts** are a person's: up to 10, each with how a task belongs to it. pi may propose them, and a person confirms.
+- **The parts** are a person's: up to 10, each with how a task belongs to it: a label, files, or both, where either is enough. **Change** opens its form, with Mark as working and Take out. pi may propose them, and a person confirms.
 - **When a part moves** is on the page. A merge alone moves nothing to Works, and pi never calls its own work proven.
 - **In short elsewhere**: the project's Overview has its lines and the newest picture (WorkProject), each card on Projects one mark for each part (WorkProjects), and Home one line for each project (WorkHome).
-- **Every state**: no parts yet, pi proposes parts, the weeks before, no test of main, the test says nothing about a part, a week that could not be read, no picture, broke and works again in one week, a quiet week, as a viewer, a read-only console, on a phone.
+- **Every state**: no parts yet, pi proposes parts, the weeks before, no test of main, the test says nothing about a part, a week that could not be read, no picture, broke and works again in one week, files alone, a year, a quiet week, as a viewer, a read-only console, on a phone.
 
 **Panels.** `p-wpg-now`, `p-wpg-weeks`, `p-wpg-week`, `p-wpg-parts`, `p-wpg-pic`, `p-wpg-when`, `p-wpg-states`.
 

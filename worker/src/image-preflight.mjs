@@ -649,6 +649,11 @@ export const QUESTION_PAUSE_CAPABILITY = "questionPause";
  * know, as it did before.
  */
 export const FOLDER_QUESTIONS_CAPABILITY = "folderQuestions";
+/**
+ * The capability an image declares when its runner reads PI_MAIN_PARTS and its `main_verdict` takes a word for each part of the project (issue
+ * #1668). NOT a gate: on an image without it a test of main says what it always said, and the project's page says why no part was tested.
+ */
+export const MAIN_PARTS_CAPABILITY = "mainParts";
 /** The runner accepts renewable subscription leases with a one-minute expiry floor (#895). */
 export const SUBSCRIPTION_LEASE_CAPABILITY = "subscriptionLease";
 

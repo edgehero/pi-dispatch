@@ -29,7 +29,7 @@ export const WEEK_WORDS = Object.freeze({
   help: Object.freeze({ what: "The week", body: "The tasks that finished from Monday to Sunday, by what they were for. The two costs are every job of the project that week, the pipeline's own too, divided by the product tasks. Paid dollars and plan use are never one sum.", docs: "docs/outcomes.md#what-a-week-came-to" }),
 });
 /** Why a number may be too low, as the end of "At least, since". */
-const WHY = Object.freeze({
+export const WEEK_WHY = Object.freeze({
   "days-gone": "some of its runs are no longer kept", "earlier-runs-gone": "runs from before it are gone, and a task of theirs may have finished in it", "runs-unread": "some runs could not be read",
   "costs-unknown": "a run could not say what it cost", "tasks-unread": "what became of a task could not be read", "labels-unread": "the labels of a task were not read", "automations-unread": "the triggers file could not be read",
   "plans-unread": "the plans file could not be read", "goal-unread": "how far the goal came could not be read",
@@ -160,7 +160,7 @@ export function weekPanel(view) {
   if (w.state !== "ready") return card(html`${projectsOf(view, w)}${say(w.state === "newer" ? WEEK_WORDS.newer : WEEK_WORDS.none)}`, sub, weekEnd(view, w));
   const settings = html`<a class="link" href="${hrefOf("project", { id: w.project })}#p-wps-kinds">${w.project}'s settings</a>`;
   const none = w.finished.none;
-  const why = [...w.why.map((word, i) => note(`${i === 0 ? "At least, since" : "And since"} ${WHY[word]}.`)), w.days.length === 0 ? null : note(`Missing, whole or in part: ${w.days.map(dayText).join(", ")}.`)];
+  const why = [...w.why.map((word, i) => note(`${i === 0 ? "At least, since" : "And since"} ${WEEK_WHY[word]}.`)), w.days.length === 0 ? null : note(`Missing, whole or in part: ${w.days.map(dayText).join(", ")}.`)];
   const sorted = none === 0 ? null : html`${w.unsorted ? WEEK_WORDS.unsorted : `${plural(none, "task")} ${none === 1 ? "fits" : "fit"} no rule, so ${none === 1 ? "it is" : "they are"} not sorted and never product.`} Say what a label means in ${settings}.`;
   const right = change(view, w);
   return card(html`${projectsOf(view, w)}<p class="wq-q">${weekSentence(w)}</p>${numbers(w)}${why}

@@ -24,6 +24,7 @@ import { DRIVE_MACHINE_WAITS, driveCandidate, servedMembersOf } from "./roadmap-
 import { personsNow } from "./roadmap-store.mjs";
 import { ROADMAP_UPDATE_REASONS } from "./run-history.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_DONE_REASONS, ROADMAP_ITEMS_MAX } from "./roadmap-items.mjs";
+import { workLabelsOf } from "./work-record.mjs";
 
 export const ROADMAP_FILE = "roadmap.json";
 /** Every reason a refusal may carry: the run record's own list, so the two never drift. */
@@ -74,6 +75,7 @@ export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {
 		parent: typeof i.parent === "string" ? i.parent : null,
 		children: links(i.children),
 		closes: links(i.closes),
+		...(Array.isArray(i.labels) && { labels: workLabelsOf(i.labels) }),
 		entered: enteredBefore.get(i.ref) ?? (onLanes.has(i.ref) ? at : null),
 	}));
 	// An item this read did not see because its repository went unread or was cut keeps its entry for the next read, so one

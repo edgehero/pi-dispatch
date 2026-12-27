@@ -226,6 +226,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
   // Issue #1363: a project's goal, its name and date: what pi's work is measured against, so nothing that does the work sets it.
   "project-goal": rule("person", "A project's goal and its date are a person's to set, on its Roadmap."),
+  // Issue #1668: what a project is measured by, and that a part of it works: nothing that does the work says either.
+  "part-save": rule("person", "A project's parts are a person's to name, on its Progress."),
+  "part-remove": rule("person", "Whether a project still has a part is a person's to say, on its Progress."),
+  "part-mark": rule("person", "Only a test of main or a person says that a part works; no tool can."),
+  "project-repair": rule("person", "Which label says that a task is repair is a person's to say, on the project's Progress."),
   "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),
   // Issue #1573: what a goal waits for is decided by a person, whom it binds and whom no council and no job stands in for.
   "decision-answer": rule("person", "Only a person decides what a project's goal waits for, on Home or on its Roadmap; no council, job or tool can."),

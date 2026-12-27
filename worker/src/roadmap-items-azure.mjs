@@ -24,6 +24,8 @@ export const AZURE_ITEMS_BATCH = 200;
 export const AZURE_CLOSED_STATES = Object.freeze(["Closed", "Done", "Removed", "Resolved", "Completed"]);
 
 const withVersion = (path) => `${path}${path.includes("?") ? "&" : "?"}api-version=${API}`;
+/** A work item's tags, which are one text here, as a list. */
+const tagsOf = (fields) => String(fields["System.Tags"] ?? "").split(";").map((tag) => tag.trim()).filter((tag) => tag !== "");
 const otherEnd = (url) => Number(/\/workItems\/(\d+)$/i.exec(String(url ?? ""))?.[1]);
 
 /**
@@ -56,7 +58,7 @@ export function azureRoadmapReader({ request }) {
 					const f = w.fields ?? {};
 					const rel = (name) => (Array.isArray(w.relations) ? w.relations : []).filter((r) => r?.rel === name).map((r) => ({ path: projectName, number: otherEnd(r.url) }));
 					const parent = rel("System.LinkTypes.Hierarchy-Reverse")[0] ?? null;
-					items.push({ kind: "issue", path: projectName, number: w.id, title: f["System.Title"], updatedAt: f["System.ChangedDate"], draft: false, author: f["System.CreatedBy"]?.uniqueName ?? null, blockedBy: rel("System.LinkTypes.Dependency-Reverse"), blocks: rel("System.LinkTypes.Dependency-Forward"), parent, children: rel("System.LinkTypes.Hierarchy-Forward") });
+					items.push({ kind: "issue", path: projectName, number: w.id, title: f["System.Title"], updatedAt: f["System.ChangedDate"], draft: false, author: f["System.CreatedBy"]?.uniqueName ?? null, labels: tagsOf(f), blockedBy: rel("System.LinkTypes.Dependency-Reverse"), blocks: rel("System.LinkTypes.Dependency-Forward"), parent, children: rel("System.LinkTypes.Hierarchy-Forward") });
 				}
 			}
 		}

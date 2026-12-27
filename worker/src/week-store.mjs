@@ -21,6 +21,10 @@ import { makeFolderTasks } from "./folder-tasks.mjs";
 import { makePlans } from "./goal-plan.mjs";
 import { liveHostNamesOf, readLiveHosts } from "./host-registry.mjs";
 import { parseLocalItem } from "./local-item.mjs";
+import { partsOf } from "./project-parts.mjs";
+import { progressOf } from "./progress-record.mjs";
+import { makeProgressStore } from "./progress-store.mjs";
+import { decisionsOf } from "./roadmap-decisions.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
 import { recordInProject } from "./cost-fold.mjs";
 import { WEEK_REACH_BEFORE_MS, isZone, parseWeek, weekAfter, weekAt, weekCountOf, weekOf } from "./week-record.mjs";
@@ -105,6 +109,7 @@ const stored = (raw) => { try { return typeof raw === "string" ? JSON.parse(raw)
 export function makeWeekReader({ redis, logsDir, retentionDays = 30, localHost = null, indexMax, now = Date.now, automations = () => null, plansFile = async () => ({ subscriptions: [], unread: false }), liveHosts = async () => liveHostNamesOf(await readLiveHosts(redis, { now, prune: false })), readRecords = readCapacityRecords, folder = makeFolderTasks({ redis, now: async () => now() }), fs, yielding = true }) {
 	const store = makeWeekStore({ redis });
 	const plansOf = makePlans({ redis, now });
+	const progress = makeProgressStore({ redis, now });
 	async function mget(keys) {
 		const out = [];
 		for (let i = 0; i < keys.length; i += MGET_MAX) out.push(...(await redis.mget(...keys.slice(i, i + MGET_MAX))));
@@ -144,12 +149,23 @@ export function makeWeekReader({ redis, logsDir, retentionDays = 30, localHost =
 		// A plan of a later release, or one that does not read, leaves the goal's number not known.
 		const plans = planRows.some((row) => row.plan === null) ? null : planRows.map((row) => row.plan);
 		const counted = new Set(before.flatMap((w) => (w?.tasks ?? []).map((t) => t.ref)));
-		return weeks.map((week) => {
+		const parts = partsOf(project);
+		const shown = parts.length === 0 ? null : await Promise.all([
+			progress.parts(project.id, parts.map((part) => part.id)), progress.paths(items), progress.repairItems(project.id), progress.pictures(project.id, weeks.map((w) => w.week)),
+			Promise.all(weeks.map((w) => progress.askedIn(project.id, w.fromMs, w.toMs))), redis.get(roadmapKeys(project.id).decisions),
+		]);
+		return weeks.map((week, i) => {
 			const { record, behind } = weekCountOf({
 				project: project.id, week, nowMs: now(), records: h.records, wholeFromMs: h.wholeFromMs, unread: h.unread, subscriptions: h.plans.subscriptions, pricing: h.plans.pricing,
 				rules, rows: h.rows, facts, done, labels, kept, before: counted, aliases, plans, short: h.plans.unread ? ["plans-unread"] : [],
 			});
 			for (const t of record.tasks) counted.add(t.ref);
+			// Issue #1668: what the week was for the project's parts, where it names some.
+			if (shown !== null) {
+				const [kept, paths, repairItems, pictures, asked, decisions] = shown;
+				const of = progressOf({ project, parts: kept, week, nowMs: now(), tasks: record.tasks, labels, paths, repairItems, asked: asked[i], picture: pictures[i], decided: decisionsOf(decisions).decided ?? [] });
+				if (of !== null) record.progress = of;
+			}
 			if (behind) late.add(week.week);
 			return record;
 		});
@@ -157,8 +173,10 @@ export function makeWeekReader({ redis, logsDir, retentionDays = 30, localHost =
 	return { store, history, read };
 }
 
-/** Whether nothing at all is known of a week: no day of it is in the kept runs, and no task finished in it. */
-export const isNothingKnown = (record) => record.days.length === 7 && record.runs === 0 && record.tasks.length === 0;
+/** Whether nothing a week counts is known: no day of it is in the kept runs, and no task finished in it. */
+export const isNothingCounted = (record) => record.days.length === 7 && record.runs === 0 && record.tasks.length === 0;
+/** Whether nothing at all is known of a week, its project's parts neither. */
+export const isNothingKnown = (record) => isNothingCounted(record) && record.progress === undefined;
 
 /**
  * `makeWeekCloser(...)` -> `{ tick, start, close }`: closes every project's weeks that are over. `projects()` the live projects, `zone` this

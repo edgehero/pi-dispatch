@@ -17,13 +17,15 @@ const PAGE = 50;
 /** The most pages of each list one repository's read asks for. */
 export const GITHUB_ITEM_PAGES = 4;
 
+/** An item's labels (issue #1668): a part of the project may be told by one. */
+const LABELS = `labels(first: 30) { nodes { name } }`;
 const LINK = `nodes { number repository { nameWithOwner } }`;
 export const ISSUES_QUERY = `query($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
     issues(states: OPEN, first: ${PAGE}, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        number title updatedAt author { login }
+        number title updatedAt author { login } ${LABELS}
         parent { number repository { nameWithOwner } }
         subIssues(first: ${ROADMAP_LINKS_MAX}) { ${LINK} }
         blockedBy(first: ${ROADMAP_LINKS_MAX}) { totalCount ${LINK} }
@@ -36,7 +38,7 @@ export const PULLS_QUERY = `query($owner: String!, $name: String!, $after: Strin
   repository(owner: $owner, name: $name) {
     pullRequests(states: OPEN, first: ${PAGE}, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
       pageInfo { hasNextPage endCursor }
-      nodes { number title updatedAt isDraft author { login } closingIssuesReferences(first: ${ROADMAP_LINKS_MAX}) { ${LINK} } }
+      nodes { number title updatedAt isDraft author { login } ${LABELS} closingIssuesReferences(first: ${ROADMAP_LINKS_MAX}) { ${LINK} } }
     }
   }
 }`;
@@ -93,12 +95,12 @@ export function githubRoadmapReader({ request }) {
 		const pulls = await pages(request, PULLS_QUERY, repo, "pullRequests", Math.max(0, limit - issues.nodes.length));
 		const items = [
 			...issues.nodes.map((n) => ({
-				kind: "issue", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: false, author: n?.author?.login ?? null,
+				kind: "issue", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: false, author: n?.author?.login ?? null, labels: n?.labels?.nodes,
 				parent: n?.parent ? { path: n.parent.repository?.nameWithOwner ?? null, number: n.parent.number } : null,
 				children: links(n?.subIssues), blockedBy: links(n?.blockedBy), blocks: links(n?.blocking),
 				...(moreThanListed(n?.blockedBy) && { linksUnread: true }),
 			})),
-			...pulls.nodes.map((n) => ({ kind: "pr", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: n?.isDraft === true, author: n?.author?.login ?? null, closes: links(n?.closingIssuesReferences) })),
+			...pulls.nodes.map((n) => ({ kind: "pr", number: n?.number, title: n?.title, updatedAt: n?.updatedAt, draft: n?.isDraft === true, author: n?.author?.login ?? null, labels: n?.labels?.nodes, closes: links(n?.closingIssuesReferences) })),
 		];
 		// A pull request past the bound, with the issues using it all, is read once and found: cut, as an issue past it is.
 		return { items, cut: issues.cut || pulls.cut };

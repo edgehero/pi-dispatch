@@ -1054,6 +1054,19 @@ test("PI_MAIN_CHECK is the commit a test of main is on, and an operator cannot f
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_MAIN_CHECK" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_MAIN_CHECK/.test(e.message));
 });
 
+test("PI_MAIN_PARTS holds the ids and names of the parts, for a test of main alone, and an operator cannot forward it (issue #1668)", { skip }, async () => {
+	const { NON_SECRET_ENV_KEYS } = await import("../src/redact-secrets.mjs");
+	const { CONTAINER_ENV_NAMES } = await import("../src/reserved-env.mjs");
+	const { loadConfig } = await import("../src/config.mjs");
+	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
+	const mainParts = [{ id: "checkout-1", name: "Checkout", test: "paying with a card", files: ["src/**"] }];
+	assert.equal(buildContainerEnv({ ...args, mainCheck: "a".repeat(40), mainParts }).PI_MAIN_PARTS, '[{"id":"checkout-1","name":"Checkout"}]', "nothing else of a part");
+	assert.equal(buildContainerEnv({ ...args, mainParts }).PI_MAIN_PARTS, undefined, "no test of main");
+	for (const none of [undefined, null, [], "x"]) assert.equal(buildContainerEnv({ ...args, mainCheck: "a".repeat(40), mainParts: none }).PI_MAIN_PARTS, undefined);
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_MAIN_PARTS") && NON_SECRET_ENV_KEYS.has("PI_MAIN_PARTS"));
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_MAIN_PARTS" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_MAIN_PARTS/.test(e.message));
+});
+
 test("PI_RECOVER and PI_RECOVERING are \"1\" only when true, and otherwise absent; both are reserved and structural (issue #645)", { skip }, async () => {
 	const args = { provider: "anthropic", model: "m", maxTurns: 10, jobId: "j", hostEnv: HOST };
 	for (const value of [undefined, false, "1", 1, "true"]) {

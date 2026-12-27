@@ -29,7 +29,7 @@ const panel = (page, id) => { const at = page.indexOf(`id="${id}"`); assert.ok(a
 const has = (page, id) => page.includes(`<section id="${id}" data-panel>`) && !page.includes(`<section id="${id}" data-panel></section>`);
 const said = async (id, opts, name = "project-home") => textOf(panel((await drawProjectPage(name, { ...(name === "project-home" ? { query: "id=api" } : {}), ...opts })).html, id));
 const failing = async () => { throw new Error("secret of the driver"); };
-const OVERVIEW = ["p-wp-goal", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views", "p-wp-you", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"];
+const OVERVIEW = ["p-wp-goal", "p-wp-progress", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views", "p-wp-you", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"];
 
 // ---- the list ---------------------------------------------------------------------------------------------------------------------
 
@@ -38,9 +38,9 @@ test("a project's card says its goal with the slack, its tasks by lane, what it 
   const grid = panel(html, "p-wps-grid");
   const cards = grid.split('<article class="pc">').slice(1).map((c) => textOf(c.replace(/<span class="mk[^>]*>.<\/span>/, "")));
   assert.equal(cards.length, PROJECTS.length);
-  assert.match(cards[0], /^api acme\/api, acme\/api-docs Stable exports, 25 Oct · 13 days of slack · waits for 6 decisions 1 in line 1 working 1 needs you 2 in review Merged, 30 days 23 Per merged change \$1\.40 This week of \$40\.00 \$11\.40 \/ \$40\.00 \$1\.00 more is held for its runs that are going\. CI of acme\/api is red for 6h, its target is at most 4h council in shadow, 9 of 10 its roadmap is kept, 1 blocked Now api#131 and api#158/);
+  assert.match(cards[0], /^api acme\/api, acme\/api-docs Stable exports, 25 Oct · 13 days of slack · waits for 6 decisions 1 in line 1 working 1 needs you 2 in review 4 of 5 parts work Rate limits works since 6 Oct Merged, 30 days 23 Per merged change \$1\.40 This week of \$40\.00 \$11\.40 \/ \$40\.00 \$1\.00 more is held for its runs that are going\. CI of acme\/api is red for 6h, its target is at most 4h council in shadow, 9 of 10 its roadmap is kept, 1 blocked Now api#131 and api#158/);
   // A project with no goal, no council and no roadmap says so, and its zero is a count that was read.
-  assert.match(cards[4], /^ops acme\/ops No goal date yet\. Set one 1 in line Merged, 30 days none Per merged change none This week \$0\.00 No health targets no roadmap/);
+  assert.match(cards[4], /^ops acme\/ops No goal date yet\. Set one 1 in line No parts named yet\. Name them Merged, 30 days none Per merged change none This week \$0\.00 No health targets no roadmap/);
   // The status slot is the one every list has: what waits for a person, from the page's own snapshot.
   assert.deepEqual([...grid.matchAll(/<div class="pc__top"><span class="mk(?: mk--([a-z]+))?"/g)].map((m) => m[1] ?? null), ["ask", "decide", "fix", "ask", null]);
   assert.match(grid, new RegExp(`href="${hrefOf("project-home", { id: "api" })}"`));

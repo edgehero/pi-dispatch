@@ -712,6 +712,8 @@ Evidence convention as in `constitution.md`.
   **AMENDED 2026-12-25 (#1581)**: on the same terms a run armed with `PI_MAIN_CHECK` whose `main_verdict` took a word writes `main-verdict.json` beside it,
   `{ v: 1, head, result, what }`, and adds `mainVerdictDigest`; the worker reads the file only by the digest of a verified, completed line of a job it armed, and only for
   the commit it named (`readMainVerdict`). `main_verdict` joins `LOADED_JOB_TOOLS`.
+  **AMENDED 2026-12-27 (#1668)**: a run armed with `PI_MAIN_PARTS` too writes `parts` in that file, one `{ id, result, what? }` for each part it was handed and in their order, `result` `works`, `broke` (with
+  `what`, one line) or `not-tested`. The file has the key exactly where the job was handed parts, and one that says `passed` beside a broken part is refused whole (`main-verdict-file-invalid`).
   **AMENDED 2026-11-30 (#1165)**: under `PI_QUESTION_CHOICE=1` (`INT-CONTAINER-JOB-INPUTS`) the tool also offers
   `options: "choice"` with `choices`, 2 to 4 `{ key, label }` (a key `^[a-z][a-z0-9-]{0,23}$`, distinct; a label of 1 to
   40 characters once trimmed, on one line, with no control or bidirectional character), `choices` beside `choice` and
@@ -2036,6 +2038,9 @@ refactor apart.
   exit key; absent otherwise, and refused by a resident. The runner then registers `main_verdict` (`result`: `passed`, or `failed` with `what`, 1 to 10 different lines of at
   most 200 characters), which takes the first valid call and answers every later one with an error, and holds its name against any other extension at each call. Anything but a
   whole commit is a configuration failure. Reserved and non-secret on `PI_REPORT_PROGRESS`' terms. The image capability `mainVerdict` gates it: a job without the word would be paid for and say nothing.
+- **AMENDED 2026-12-27 (#1668)**: `PI_MAIN_PARTS`, a JSON list of 1 to 10 `{ id, name }`, the parts of the project that a test of main says a word of each (`REQ-PROJECT-PROGRESS`). Only beside `PI_MAIN_CHECK`,
+  only where a person named parts in that repository, and only on an image with the capability `mainParts`. `main_verdict` then takes `parts`. A list of another shape is a configuration failure. Reserved and non-secret on
+  `PI_REPORT_PROGRESS`' terms. A part's line for the test is in the task's own text, never here.
 - **AMENDED 2026-12-25 (#1416)**: `PI_REQUEST_EGRESS`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It says that
   this worker reads `egressHosts`, so the runner offers it on `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`). A flag of its own for
   `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and non-secret on the same terms. An older runner ignores it, so
@@ -4080,6 +4085,8 @@ a sandbox not confirmed gone marks the run's result `lingering`, its exit code u
     beside `outside`, and records one of each); `folderQuestions` (issue #1474), NOT a gate: the baked runner takes `local` in `PI_REQUEST_FIELDS`, the task on a folder that a request is judged by. On an image without it a run on a folder's task
     is not offered the question tool, stops and writes what it needs, as before, and nothing is refused. Its evidence normalizes such a request offline); `protectedChange` (issue #1571): the baked `request_approval` takes `patch` for a job whose gates name `protected-change`, and a job with that gate on an
     image without it is refused pre-spend as one with any gate is on an image without `approvalGates`. Its evidence hands the tool a patch of another file, which it refuses, and one of a workflow, which it writes in `approval.json`);
+    `mainParts` (issue #1668), NOT a gate: the baked runner reads `PI_MAIN_PARTS`, and `main_verdict` takes `parts`. On an image without it a test of main runs and says its one word as before, and the console says that the image needs an
+    update. Its evidence says a word of two parts offline, and refuses `passed` beside a broken one);
     `viewPropose` (issue #1328), a gate of its own for a job that may propose a view, whose refusal is `job-image-view-propose-unsupported`; `mcpSignIn` (issue #1264), a gate with `credentialRefresh` and `idleWatch`
     beside it (`job-image-mcp-sign-in-unsupported`): the baked runner takes an MCP server's access token out of its environment, sends it to that server alone and uses the one
     the drop replaces it with. Its evidence runs the runner's own document check, transport and drop reader offline); `notePropose` (issue #1317, `job-image-notes-unsupported`): the
@@ -9515,6 +9522,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   300 `{ ref, kind }`, so a later week counts none of them again), `runs`, `paid` (`{ micros, floor, estimated }`), `plan` (`{ micros, unknown }`), `goal` (`{ done, of, moved }` or null), `short`
   (words of `WEEK_SHORT`) and `days` (the days no kept run reaches). References, counts, amounts and closed words, and an automation's name; no title, label or goal's name. A record of a later `v` is said to
   be newer, and is not read.
+- **`progress` in the record (AMENDED 2026-12-27, #1668)**, additive, under the same `v`, and there only where the project had parts by the week's end: `parts`, `repair`, `asked`, `picture` and `decided`. A part is `{ id, name, state, done, since?, by?, goesOn?, moved?, open?,
+  untested?, broke?, fixed?, ended? }`: its name as it was then, `state` a word of `PART_STATES` or null for one whose facts could not be read, `ended` what it was as the week ended where it broke in it. `repair` is `{ product, none, unsure? }`, how
+  many of `finished`'s tasks put something right; `finished` itself is counted as before. `asked` is a count or null, `picture` `{ host, name, type, size, sha256, at, what }` or null, `decided` at most 5 of the goal's decisions. **It holds the names of parts, a line of a test and a
+  person's name**, so it is read whole for an operator alone; `progressCounts` is what a viewer and an agent get. A record without it is a week whose parts are not known, never one in which none was started. A `progress` that does not read is
+  the same as none, and leaves the rest of the record as it is. The running week is the same record, worked out at each read and kept nowhere.
 - **From**: every machine's run records (`readCapacityRecords`), the work records' lane facts and labels (`INT-WORK-RECORD`), the roadmap's last read, the goal's plans, the triggers file,
   `projects.json` and the worker's own `PI_SUBSCRIPTIONS_FILE`. A read that fails writes nothing, and the next look tries again.
 
@@ -10494,6 +10506,9 @@ validator rather than a second copy of it.
   `PI_ARTIFACTS_SCRIPTS=1`, each with `frame-ancestors 'self'` and `x-frame-options: SAMEORIGIN`; any other type, and
   every refusal, is a plain-text sentence under the same frame headers. The store and its manifest are unchanged: the
   type stays `text/plain` and the decision stays the serving console's (`admin/src/console/artifact-api.mjs`).
+- **A week's picture (NEW 2026-12-27, #1668)**: one image a project and week, under `<PI_ARTIFACTS_DIR>/.weeks/<project>.<Monday>/` (`WEEK_PICTURES_STORE`, `weekPictureDirOf`), laid out as a run's folder with a manifest whose `jobId` is
+  `<project>.<Monday>` and whose one file is marked `request`, so no reader of any release shows it to a viewer. **Producer**: the worker (`worker/src/progress-picture.mjs`), from a file a test of main kept (named `screen`, else the first image by name) or a photo a
+  person added. PNG, JPEG, GIF or WebP of at most `WEEK_PICTURE_MAX_BYTES` (1 MB), written beside and renamed into place, the newest of a week. Its own sweep takes it after `WEEK_PICTURE_KEPT_MS` (372 days). The leading dot keeps it out of the runs, as a resident's pages.
 - **A resident's pages (NEW 2026-12-01, #1162)**: the files a resident with `pages` writes into `/pages`
   (`INT-RESIDENT-RUNTIME-CONTRACT`), kept under `<PI_ARTIFACTS_DIR>/.residents/<name>/` (`RESIDENT_PAGES_STORE`,
   `residentPagesDirOf`), laid out as a run's folder (`files/<name>` 0600, `manifest.json`, 0700 folders), with the
@@ -12536,6 +12551,24 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
 - **Writes on the forge**: a commit status with the context `pi-dispatch/main` (`success` or `failure`), comments on the task and its state, and a branch `pi/take-out-<number>-<sha7>` with one commit and its pull request, the last on a person's word alone. On GitHub each is
   asked with only the rights it needs.
 - **Traces to**: `REQ-MAIN-AFTER-MERGE`, `INT-MERGE-GATE-STATE`, `INT-TRIGGERS-FILE-CONTRACT`, `INT-CONTAINER-JOB-INPUTS`
+
+## INT-PROJECT-PROGRESS
+
+- **Status**: issue #1668 (2026-12-27), `REQ-PROJECT-PROGRESS`.
+- **Keys** (`worker/src/progress-store.mjs`), all under `progress:`:
+  - `progress:part:<project>:<part>`: `{ v: 1, named, facts, open }`, one part by its `id`. `facts` is at most `PART_FACTS_MAX` (400), past which the oldest `work` goes first, of the closed set `PART_FACTS` (`worker/src/part-state.mjs`), each `{ k, at, ... }`: `work` (`word` `planned`, `building` or `none`),
+    `passed` (`sha`, `run`, `member`, `on`, `seen` when its commit was seen, `fix`, `round`), `failed` (`sha`, `run`, `member`, `on`, `line`, `merges`), `silent`, `taken` (`member`, `pull`), `marked` and `unmarked` (`by`). Written by compare and set of the whole value, gone `PROGRESS_TTL_MS` (400 days) after its last
+    write or the last look at a project that still names the part. **No name of a part is in it**, but its `id` is made of its first name, so no log line has that. No key means that no worker looked yet, and reads as named now. One of a later `v` is not read and never written over.
+  - `progress:asked:<project>`, a sorted set of what a person was asked, by when, without what a council settled, 70 days.
+  - `progress:repair:<project>`, a sorted set of the tasks a failed test of main opened, 400 days.
+  - `progress:paths:<item>`, which files a task's pull request changes (at most 300, or that there were more), read once for each time it moved, 70 days.
+  - `progress:pictures:<project>`, a hash of the week's Monday to which machine keeps its picture, its name, type, size and digest, the newest 53.
+  - `progress:photo:<project>`, a cleaned photo until a worker took it to disk, an hour at most.
+  - `progress:look`, which worker looks now, every `PROGRESS_LOOK_MS` (5 minutes).
+- **What broke in a repository the part is no longer in** (`repo`, or the project's members) counts for nothing in a week that is not closed: no test there can put it right.
+- **The state** is no key: `partAt` works it out of the facts at each read (`DES-PROJECT-PROGRESS`).
+- **Who reads what**: an operator's page all of it. A viewer's, an agent's, the chat's and a shared page's read is `progressCounts` or `partsNowCounts` (`admin/src/progress-view.mjs`): counts, weeks and closed words.
+- **Traces to**: `REQ-PROJECT-PROGRESS`, `INT-WEEK-RECORD`, `INT-PROJECTS-FILE-CONTRACT`, `INT-MAIN-CHECK-STATE`, `INT-ARTIFACTS-STORE-CONTRACT`
 
 ## INT-WORK-SET-STATE
 
@@ -14584,6 +14617,9 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   Its writer is `project-custom-views`, a person's alone.
 - **AMENDED 2026-12-26 (#1311)**: `optOut` takes a third word, `model-relay`: the project's jobs hold the model key and not a token of the relay (`DES-MODEL-RELAY`).
   A file with it says 7 as well. Its writer is `project-model-relay`, a person's alone.
+- **AMENDED 2026-12-27 (#1668)**: a project may hold `progress`: `{ parts, repair }` (`parseProgress`, `worker/src/project-parts.mjs`). At most 10 parts `{ id, name, test?, label?, files?, repo?, check? }`, each with an id and a name of its own and a `label`, `files` or both, `repo` one of
+  the project's members; at most 5 `repair` labels. A near miss of the key and any other key refuse the file, and so does a part or label out of its bounds, never with its words. `PROJECTS_VERSION` is 8 and `PROJECTS_FIELD_VERSIONS.progress` is 8, since an older admin would drop the parts on its next write;
+  a file without it keeps the version it has. Its writers are `part-save`, `part-remove` and `project-repair`, a person's alone; every other writer keeps the block.
 - **AMENDED 2026-12-24 (#1363, a goal and two switches)**: a project may hold `goal`: `{ name, date }` (`parseProjectGoal`,
   `worker/src/project-goal.mjs`), both required and nothing else: `name` one line of 1 to 120 characters with something a
   reader sees in it and no control character, `date` a real calendar day from 2000 to 2099, `YYYY-MM-DD`. A near miss of the key (`Goal`, or
@@ -18760,6 +18796,8 @@ in.
   Four more action names, each a person's and through `auditedWrite`, a `write` row whose `kind` names it: `merge-floor-add` and `main-set`, whose
   `target` is the triggers file; and `main-test` and `main-let-go`, whose target is `main:<the After a merge automation's id>`. A project's switch is a
   `project-edit` row, as its other settings are. None holds a word of what failed. `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
+- **A project's parts (AMENDED 2026-12-27, #1668)**: `part-mark`, a person's alone and through `auditedWrite`, a `write` row whose target is the project; and `week-photo`, whose target is the project too and which holds the type and
+  the size, never a byte or the file's name. `part-save`, `part-remove` and `project-repair` are `project-edit` rows. `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **Merge grants (AMENDED 2026-12-05, #834, LANDED)**: two action names, `merge-grant-on` and `merge-grant-shadow`,
   each a person's, each through `auditedWrite`, so a mode switch that cannot be audited does not happen. Each is a
   `write` row whose `kind` names it and whose `target` is the triggers file; `CONSOLE_AUDIT_ACTIONS` is UNCHANGED,
@@ -24772,6 +24810,8 @@ and `DES-RUN-HISTORY-FLAT-FILES-NO-DB` are UNCHANGED, checked: no file shape, wr
 - **Status**: NEW 2026-11-25, issue #942 (`REQ-FORGE-JOB-ARTIFACTS`, `DES-FORGE-JOB-ARTIFACTS`): a console reads a run's
   kept files from the worker host that kept them (`INT-ARTIFACTS-STORE-CONTRACT`), so the one console address the
   closing comment links works for every host of a fleet. Beside the history channel above, and modelled on it.
+- **A week's kind (AMENDED 2026-12-27, #1668)**: a request names `week`, `<project>.<Monday>`, in place of `run` or `resident`, exactly one of the three, with the same keys otherwise. The host answers it from `.weeks/` by every rule a
+  run's folder is held to. A host of an earlier release answers `invalid-request`, which the console says as an earlier release of that machine (`host-earlier`). The list of kept files leaves these folders out.
 - **A resident's kind (AMENDED 2026-12-01, #1162)**: a request names `resident` (a resident's name, `residentPagesDirOf`)
   in place of `run`, exactly one of the two, with the same keys otherwise (`{ id, resident, op: "manifest" }`, `{ id,
   resident, op: "chunk", name, sha256, offset }`). The host answers it from `.residents/<name>/` by every rule a run's
@@ -26091,3 +26131,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-27 (#1634, a frozen job and what it left running) | **NEW `INT-RUN-NO-STEP-KEY`**. **`INT-JOB-ACTIVITY-FILE` AMENDED**: `by`, additive. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: when CPU and network traffic restart the idle limit, and `sinceRestartS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.keptAliveBy`, additive. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a GitLab grant may be in `merge` mode, no GitLab grant in it takes `method: "rebase"`, and `run.followUp` acts on GitLab. No version moves: an earlier loader refuses the mode by name. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's reads as measured, the branch's own `protected`, and what its merging file calls. **`INT-WORK-RECORD` AMENDED**, NEW bullet "GitLab's reads", measured. **`INT-ENV-REGISTRY` AMENDED**: `GITLAB_MERGE_TOKEN` is a widening key. |
 | 2026-12-27 (#1665, a merge whose answer got lost) | **`INT-MERGE-GATE-STATE` AMENDED**: when `approval` is `none` and when `standing` after an approval without an answer. No field and no version changes. |
+| 2026-12-27 (#1668, what works in a project) | **NEW `INT-PROJECT-PROGRESS`**. **`INT-WEEK-RECORD` AMENDED**: `progress`, additive. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `progress`, version 8. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `parts` in `main-verdict.json`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_MAIN_PARTS` and the capability `mainParts`, not a gate. **`INT-ARTIFACTS-STORE-CONTRACT` and `INT-ARTIFACTS-CHANNEL` AMENDED**: a week's picture. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `part-mark` and `week-photo`. The job data's version is UNCHANGED, checked: nothing of a part is on a job. |

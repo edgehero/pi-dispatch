@@ -701,6 +701,7 @@ export function makeRunContainer({
 			doneMeans: prepared.doneMeansAsked === true && transcriptDir && exitKey !== null ? true : undefined,
 			// Issue #1581: the commit a test of main is on, for which the runner offers `main_verdict`, on the same terms.
 			mainCheck: typeof prepared.mainCheck === "string" && transcriptDir && exitKey !== null ? prepared.mainCheck : undefined,
+			mainParts: prepared.mainParts ?? [],
 			// Issue #1254: whether the runner offers the roadmap tools, the processor's decision on `job` (`roadmapEdit`), and
 			// their `list` argument where a central list names the job's project (`roadmapLists`), only beside them.
 			roadmapEdit: roadmapEditOn ? true : undefined,

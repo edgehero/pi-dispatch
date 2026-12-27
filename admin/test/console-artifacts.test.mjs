@@ -670,7 +670,7 @@ test("a resident's page from the host that keeps it: the channel's resident kind
   const old = ctx("resident=triage&name=a.txt&host=mini2", { residentPageFile: () => ({ missing: true }), hostResidentPageFile: earlier.reader.hostResidentPageFile });
   await getArtifact(old);
   assert.deepEqual(old.replies[0], { status: 503, body: { error: HOST_ARTIFACT_REFUSALS.earlier[1] } });
-  assert.equal(HOST_ARTIFACT_REFUSALS.earlier[1], "that host runs an earlier version, which cannot send a resident's pages");
+  assert.equal(HOST_ARTIFACT_REFUSALS.earlier[1], "that host runs an earlier version, which cannot send this file");
   // A host that answers the manifest and then, at the first chunk, runs an earlier release (it was rolled back between).
   let closed = 0;
   const rolledBack = ctx("resident=triage&name=a.txt&host=mini2", { residentPageFile: () => ({ missing: true }), hostResidentPageFile: async () => ({ entry: { name: "a.txt", type: "text/plain", size: 1, sha256: "a".repeat(64) }, chunk: async () => ({ error: "host-earlier" }), close: () => (closed += 1) }) });
@@ -752,7 +752,7 @@ test("every refusal of the frame is a sentence in the frame, under the frame's o
   says(agent, 403, ARTIFACT_AGENT_REFUSAL);
   const bad = ctx("id=gh-1&name=a.txt&extra=1", {});
   await getArtifactFrame(bad);
-  says(bad, 400, "name exactly one run id or one resident, one file name, and at most one host by its worker name");
+  says(bad, 400, "name exactly one run id, one resident or one week, one file name, and at most one host by its worker name");
   const missing = ctx("id=gh-1&name=a.txt", { artifactFile: () => ({ missing: true }) });
   await getArtifactFrame(missing);
   says(missing, 404, "this host keeps no such file for that run");

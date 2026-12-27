@@ -1,7 +1,7 @@
 {
   "card": "WorkProject",
   "pr": 1363,
-  "words": "4620075f57447a0d9d65d3db1d9e4fe8e41105ac2452ef2719091c8bcc5e72dc",
+  "words": "32fbf865b50cf213669da088e1e6e3a6af341b5d5a357682aad936b46d5eaa55",
   "elements": [
     {
       "el": "p-wp-goal",
@@ -21,8 +21,13 @@
     {
       "el": "p-wp-progress",
       "kind": "panel",
-      "status": "illustrative",
-      "reason": "#1668: a person names the parts, and the test of main moves them week by week; the console holds neither yet"
+      "status": "new",
+      "source": "admin/src/console/panels/project-progress.mjs#overviewProgress",
+      "golden": [
+        "panels/project-overview.operator",
+        "panels/project-overview.viewer"
+      ],
+      "shows": "What works"
     },
     {
       "el": "p-wp-board",
@@ -165,7 +170,7 @@
       "shows": "Settings in short"
     },
     {
-      "el": "Tabs: Overview, Progress (planned by #1668), Board, Roadmap, Timeline, each view the project adopted, Runs, Skills, Settings. A view's tab draws that one view",
+      "el": "Tabs: Overview, Progress, Board, Roadmap, Timeline, each view the project adopted, Runs, Skills, Settings. A view's tab draws that one view",
       "kind": "readme",
       "status": "new",
       "source": "admin/src/console/panels/section-tabs.mjs#projectTabs",
@@ -174,18 +179,26 @@
       ],
       "shows": [
         "aria-label=\"Project views\"",
+        "href=\"/projects/api/progress\"",
         "href=\"/projects/api/views?view=exports-migration\"",
         "href=\"/projects/api/runs\"",
         "href=\"/projects/api/skills\"",
         "href=\"/projects/api/settings\""
-      ],
-      "reason": "Progress has no tab yet: #1668 builds its page"
+      ]
     },
     {
       "el": "What works: one line for each part of the project over the last 10 weeks, the newest picture and one sentence; without parts, one line that offers to name them",
       "kind": "readme",
-      "status": "illustrative",
-      "reason": "#1668: a person names the parts, and the test of main moves them week by week; the console holds neither yet"
+      "status": "new",
+      "panel": "p-wp-progress",
+      "source": "admin/src/console/panels/project-progress.mjs#overviewProgress",
+      "golden": [
+        "panels/project-overview.operator"
+      ],
+      "shows": [
+        "4 of 5 parts work",
+        "Rate limits works"
+      ]
     },
     {
       "el": "Goal: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. An operator changes its name and day here",

@@ -1,3 +1,4 @@
+import { makeConsoleAudit } from "@edgehero/pi-dispatch/console-audit";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { request } from "node:http";
@@ -8,6 +9,7 @@ import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessions from "../src/console/sessions.mjs";
 import { TODO_PHOTO_BODY_BYTES, TODO_PHOTO_PATH } from "../src/console/todo-photo-api.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
  * Who may send and see the photo of a To do's report (issue #1475, `REQ-CONSOLE-SECURITY`), asked of a real console over its own port: its
@@ -24,12 +26,14 @@ async function served(t, { readOnly = false } = {}) {
   const file = { version: 1, generation: 0, tokens: Object.entries(TOKENS).map(([role, token]) => ({ name: `${role}-1`, role, sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" })) };
   const reached = [];
   const rows = [];
+  // The log's own writer, which takes no word it does not know: a row it refuses is in no log.
+  const audit = makeConsoleAudit({ logsDir: tempDir("photo-audit-"), now });
   const rm = {
     keepTodoPhoto: async ({ id, by }) => { reached.push(["keep", id, by]); return { photo: { digest: DIGEST, type: "image/png", width: 1, height: 1, size: PNG.length } }; },
     todoPhotoOf: async ({ id }) => { reached.push(["read", id]); return { photo: { digest: DIGEST, type: "image/png", bytes: PNG } }; },
   };
   const server = createConsoleServer({
-    config: { allowedHosts: [], readOnly, maxMs: 12 * 3600_000 }, now, audit: { append: (row) => { rows.push(row); return row; } },
+    config: { allowedHosts: [], readOnly, maxMs: 12 * 3600_000 }, now, audit: { append: (row) => { audit.append(row); rows.push(row); return row; } },
     sessions: sessions.makeSessionStore({ now }), cookies: sessions, tickets: { issue: () => ({ ticket: "t" }), redeem: () => ({ refusal: "no" }) },
     readTokens: () => ({ file }), findToken: (f, presented) => f.tokens.find((e) => e.sha256 === sha256(presented)) ?? null,
     consumeLoginCode: () => ({ refusal: "unknown" }), writePauseWindows: () => ({ ok: true }), pageDeps: { env: {}, now, deployment: { folder: "pi-dispatch" } },
@@ -79,6 +83,7 @@ test("an operator alone sends a photo and sees it: a viewer, an agent, nobody, a
   assert.deepEqual([seen.status, seen.headers["content-type"], seen.bytes.equals(PNG)], [200, "image/png", true]);
   assert.deepEqual(c.reached, [["keep", ID, "operator-1"], ["read", ID]]);
   assert.equal(JSON.stringify(c.rows).includes(PNG.toString("base64")), false);
+  assert.deepEqual(c.rows.filter((r) => r.kind === "todo-photo" && r.outcome === "ok").map((r) => [r.action, r.target]), [["write", ID]], "and it is in the audit log");
 });
 
 test("a read-only console takes none, a body over its own bound is not read, and an id that is no text is refused", async (t) => {

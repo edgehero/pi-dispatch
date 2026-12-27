@@ -22,7 +22,7 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 export async function postTodoPhoto(ctx) {
   const refuse = (status, error, reason = error) => {
-    ctx.record({ actor: ctx.actor(), action: "todo-photo", target: ID.test(ctx.body?.questionId ?? "") ? ctx.body.questionId : TODO_PHOTO_PATH, outcome: "refused", reason });
+    ctx.record({ actor: ctx.actor(), action: "write", kind: "todo-photo", target: ID.test(ctx.body?.questionId ?? "") ? ctx.body.questionId : TODO_PHOTO_PATH, outcome: "refused", reason });
     return ctx.json(status, { error });
   };
   const { questionId, generation, data, ...rest } = ctx.body;
@@ -39,7 +39,7 @@ export async function postTodoPhoto(ctx) {
   }
   if (got.unreachable) return refuse(503, got.unreachable);
   if (got.refusal) return refuse(409, got.refusal);
-  ctx.record({ actor: ctx.actor(), action: "todo-photo", target: questionId, outcome: "ok", reason: `${got.photo.type}, ${got.photo.size} bytes`, afterDigest: got.photo.digest });
+  ctx.record({ actor: ctx.actor(), action: "write", kind: "todo-photo", target: questionId, outcome: "ok", reason: `${got.photo.type}, ${got.photo.size} bytes`, afterDigest: got.photo.digest });
   return ctx.json(200, { photo: got.photo });
 }
 
