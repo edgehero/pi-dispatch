@@ -1876,8 +1876,8 @@ test("the workflow: the width step is in the console-browsers job, half of the r
 	const chrome = step(job, (line) => line === CHROME_STEP);
 	assert.ok(width.index > chrome.index && chrome.index > install.index, "after the install and the Chrome it runs");
 	assert.equal(width.key("if"), "(success() || failure()) && steps.install.outcome == 'success'", "runs after a red suite, never without node_modules");
-	assert.equal(width.key("timeout-minutes"), "37", "full-content exceptional states at nineteen widths retain prior shell coverage, with every page added since (issue #1453); the step allows its bounded browser time");
-	assert.equal(RUN_MS, 36 * 60_000, "the expanded full-content matrix remains bounded: a run took 22.8 of the earlier 24 minutes (issue #1453)");
+	assert.equal(width.key("timeout-minutes"), "45", "full-content exceptional states at nineteen widths retain prior shell coverage, with every page added since (issue #1366); the step allows its bounded browser time");
+	assert.equal(RUN_MS, 44 * 60_000, "the expanded full-content matrix remains bounded: a run reached the earlier 36 minutes with no page failed (issue #1366)");
 	assert.equal(NAV_MS, 20_000, "each navigation keeps its existing deadline");
 	assert.equal(Number(width.key("timeout-minutes")) * 60_000 - RUN_MS, 60_000, "and a minute more to start and to report");
 	assert.equal(chrome.key("timeout-minutes"), "3", "the download, its check and the unzip have their own three");
