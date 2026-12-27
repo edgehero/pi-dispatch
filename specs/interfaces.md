@@ -19909,6 +19909,22 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   - **The order**: the count is written before the file, so no credit is in a file with no count beside it. A stopped credit's count stays.
   - **Refused**: `credit-provider`, `credit-unconfirmed`, `credit-key-taken`, `credit-missing` and `credit-count-unwritten`. The operation that writes a
     secret of the `.env` refuses a key that another variable there has as `key-shared`.
+- **AMENDED 2026-12-27 (#1640), paid extra usage**, two more by the same plan, lock and write (`pi-dispatch auth extra|extra-stop`):
+  - **The inputs**: `auth-extra` `{ connection, usd, confirmed? }`, `confirmed` exactly `true`: that the provider can bill this. `auth-extra-stop` `{ connection }`.
+  - **The plans**: `{ connection, provider, before, after, credit, stops, stopsMore, unread, rewrites }`, amounts in micro-dollars, `before` null where none
+    was set, `credit` whether the login has an included credit, `stops` at most 12 `{ kind, name }` of what then starts no job on it (`automation`, a watch rule that investigates too, `resident` and `dispatcher`; `login-over.mjs`),
+    `unread` the files that could not be read for that; and `{ connection, provider, before, rewrites }`.
+  - **What it writes**: the row's `extraUsageCreditMicros`, a field of version 1. It is in the binding's signature, so a run at work on the login is
+    not renewed after either change. Both plans say so.
+  - **Refused**: `extra-provider` (a provider whose row has no such field), `extra-unconfirmed` and `extra-missing`.
+- **AMENDED 2026-12-27 (#1642), a login that another machine keeps**, two more (`pi-dispatch auth link|unlink`):
+  - **The inputs**: `auth-link` `{ connection, provider, owner, terms? }`, `terms` a Google login's alone and exactly `true`; `auth-unlink` `{ connection }`.
+  - **The plans**: `{ connection, provider, owner, rewrites }` and the same with `uses`, `[{ kind, name }]`.
+  - **What it writes**: a row with `owner` as its `ownerHost`, and the package this host has for that provider. No credential, name or plan of the
+    other host. Nothing here signs such a row in, so a Google one says `client` `"pi"` whatever its owner uses.
+  - **Refused**: `link-own` (the owner is this host), `link-owner-missing` (no live host of that name says that it keeps this login), `link-owner-unread`,
+    `login-exists`, `login-package-missing`, `login-package-unclear`, `login-terms-missing`; and for `auth-unlink` `link-missing` (this host's own login) and `login-in-use` (this file's own default or list).
+  - **`auth-remove`** counts such a row as a use (`machine`): the login's own host refuses while a live host's file names it.
 - **AMENDED 2026-12-10 (#1293, PR 6a), `leftover-remove` and `import-pi` as built, and `resume` not a host request**:
   - **`leftover-remove` `{ name }` or `{ all: true }`** (exactly one key; `name` a job container's name, `pi-job-` then
     the runtimes' own charset, at most 128, `leftoverName`): its plan is `{ scope, leftovers, more, held, unread }`,
@@ -25671,6 +25687,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-11-05 (#695, doctor's words) | **`INT-CONFIG-OVERLAY-CONTRACT` AMENDED**: the fix of `settings.unknown-keys` says 5.0.0 where it said issue #761's release, now that the release has its number. |
 | 2026-11-15 (#903) | NEW INT-HISTORY-READ-TRANSPORT and extension to INT-CONSOLE-STATE-API for authenticated paged history markup and bounded worker file reads over ephemeral pub/sub. INT-RUN-HISTORY-FILE-CONTRACT UNCHANGED, checked: JSON shape and retention stand. INT-CONSOLE-EVENT-STREAM UNCHANGED, checked: the browser holds its historical panel and no archive reads enter the shared live data key. |
 | 2026-12-25 (#1604) | **`INT-MODEL-POOL-CHECK-JOB`, the merge gate's step job and the council's job AMENDED**: each waits in a pause window over everything; NEW key `pause:held:<job id>`, the window's end, kept 24 hours past it; `check-deadline` and `council-late` count from it. |
+| 2026-12-27 (#1640, #1642, paid extra usage and another machine's login from the console) | **`INT-HOST-REQUESTS` AMENDED**: `auth-extra`, `auth-extra-stop`, `auth-link` and `auth-unlink`, their plans and their reasons. UNCHANGED, checked: `INT-AUTH-CONNECTIONS-FILE-CONTRACT`, whose rows these write as a person did by hand. |
 | 2026-12-26 (#1268, what a learning automation starts) | **NEW `INT-DISPATCHER-STARTS`**. **`INT-DISPATCHERS-BLOCK` AMENDED** (`starts`, `proposes`, `wake.sameFields`, version 26) and **`INT-DISPATCHER-WAIT-FILE` AMENDED** (version 2, `start`, `propose`, capability `dispatcherStarts`). |
 | 2026-12-25 | Issue #1362, script folders. **AMENDED `INT-ENV-REGISTRY`** (`PI_SCRIPT_ROOTS`, `scripts` on two keys), **`INT-HOST-REQUESTS`** (the transport of those two, four reasons), **`INT-WAIT-PROFILES-CONTRACT`** and **`INT-ON-FAILURE-HOOK-CONTRACT`** (judged before each run). |
 | 2026-12-25 | Issue #1362, agent limits. **AMENDED `INT-ENV-REGISTRY`**: NEW key `PI_DISPATCH_AGENT_WRITES`, `PI_DISPATCH_RUN_ROOTS` becomes `remote`, two reasons. |

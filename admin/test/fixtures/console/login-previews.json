@@ -153,6 +153,43 @@
     ],
     "undo": "Set it up again, and say again that no credits were bought"
   },
+  "name a login that another machine keeps": {
+    "danger": false,
+    "says": [
+      "Name far (ChatGPT) on mini2 in the connections file of mini1",
+      "It stays signed in on mini2 alone: no credential comes to mini1, and its jobs run on mini2",
+      "No work changes login by it. A list of next logins on mini1 can have it from now on"
+    ],
+    "undo": "Take it out of that file again"
+  },
+  "name one that no other machine keeps": {
+    "refused": 409,
+    "says": "That machine does not run now, or does not say that it keeps typo. Start it, or look at the id on its card, then try again."
+  },
+  "take one out that is this machine's own": {
+    "refused": 409,
+    "says": "gpt-b is mini1's own login, not one that another machine keeps. Remove takes it away."
+  },
+  "let a job cost money beside the plan": {
+    "danger": true,
+    "says": [
+      "Let a job on gpt-b (ChatGPT) on mini1 cost up to $2.50 that you pay for beside the plan",
+      "Set this where credits were bought for this ChatGPT account, which OpenAI then takes by itself. It lets no job past a full plan: new jobs still wait for its reset",
+      "From now on every call on this login counts for a job's dollar limit and for this deployment's, also the calls inside the plan",
+      "A job that has no dollar limit, or one above $2.50, does not start on it",
+      "Which automations that stops is not known: the triggers file could not be read on this machine",
+      "A run at work on it goes on, but its sign-in is not renewed after this. So a long one can end early, and one that is tried again can be refused. Best is a moment when none is at work"
+    ],
+    "undo": "Turn it off again"
+  },
+  "let a job cost money beside the plan, not ticked": {
+    "refused": 409,
+    "says": "Say first that the provider can put this on your bill."
+  },
+  "turn off paid extra usage that is not set": {
+    "refused": 409,
+    "says": "gpt-b has no paid extra usage set on mini1."
+  },
   "an automation on a login": {
     "danger": true,
     "says": [

@@ -238,6 +238,7 @@ export const REQUEST_WORDS = Object.freeze({
   // Issue #1605: a change of the logins it keeps, and of the credit that comes with a plan (issue #1606).
   "auth-add": "Add a login", "auth-edit": "Change a login's name or plan", "auth-default": "Another default login", "auth-next": "The list of next logins", "auth-credit": "A plan's included credit",
   "auth-credit-stop": "Stop using a plan's included credit", "auth-credit-count": "The count of a plan's included credit", "auth-remove": "Remove a login",
+  "auth-extra": "What a login may cost beside its plan", "auth-extra-stop": "Turn paid extra usage off", "auth-link": "Name another machine's login", "auth-unlink": "Take another machine's login out",
 });
 /** Words that stand inside a sentence elsewhere, as one: a machine's name keeps its own letters. */
 const sentenceOf = (words, name) => (typeof words !== "string" || words.startsWith(name) ? words : `${words.charAt(0).toUpperCase()}${words.slice(1)}`);

@@ -8,7 +8,7 @@ Several logins of one subscription provider: which work uses which one, and what
 - **In a pool** the model is drawn first, and the login follows from the automation and the model's provider. A full login leaves the draw only for the automations that use it.
 - **Choose a login** is a field on a project's Settings and on an automation's Edit tab. Its preview names what changes, and the machine the jobs then go to.
 - **When a login is full**, its jobs wait and name it. Jobs on the other login go on.
-- **Go on with the next login** is off from the start and its own second step. It asks for an order and for a person's word that the plans' terms allow it.
+- **Go on with the next login** is off from the start and its own second step. It asks for an order and for a person's word that the plans' terms allow it. A login that another machine keeps is added to this machine's file first, with one button (#1642).
 - **Add a login** takes a name and, if you like, a plan: a person's own word for it, which chooses nothing. It says when it is the account of another login, since the two then share one limit.
 - **No use to show**: ChatGPT and Google AI Ultra report none, so their logins have no meter. A limit shows when it is met.
 - **Signed out**: its jobs wait at most 7 days for the sign-in. Then they end and say so.

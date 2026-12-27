@@ -127,8 +127,8 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const badge of state.badges) assert.equal(badge.inside, true, `${name}: ${badge.word} text must fit its complete badge`);
       // Issue #1293 (PR 6b): an operator on a console that writes gets the host's own sign-in, sign-out and usage forms
       // (person-only host requests to the host that owns the connection); nobody else gets any form, and no other mutation.
-      // Issue #1605: Connections also adds a login, changes what people read of it and removes it; this one is the default already.
-      if (role === "operator" && !readOnly) assert.ok(state.forms > 0 && state.formActions.every((a) => (page === "connections" ? /^host-auth-(login|logout|usage|trial|add|edit|remove)$/ : /^host-auth-(login|logout|usage|trial)$/).test(a ?? "")), `${name} ${page}: only the host's own sign-in and login forms, got ${state.formActions.join(", ")}`);
+      // Issue #1605: Connections also adds a login, changes what people read of it and removes it, and #1640 says what a job may cost beside its plan; this one is the default already.
+      if (role === "operator" && !readOnly) assert.ok(state.forms > 0 && state.formActions.every((a) => (page === "connections" ? /^host-auth-(login|logout|usage|trial|add|edit|extra|remove)$/ : /^host-auth-(login|logout|usage|trial)$/).test(a ?? "")), `${name} ${page}: only the host's own sign-in and login forms, got ${state.formActions.join(", ")}`);
       else assert.equal(state.forms, 0, "Subscription sign-in has no browser authentication mutation but the operator's host requests");
       assert.equal(state.commands > 0, role === "operator" && !readOnly);
       assert.ok(state.text.includes("claude-work")); assert.ok(state.text.includes("mini1"));
@@ -292,7 +292,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const page of ["connections", "models"]) {
         await navigate(page === "connections" ? "/settings/connections" : "/spend/models/edit");
         const panel = page === "connections" ? "p-wce-subs" : "p-wme-quota";
-        assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial${page === "connections" ? "|add|edit|remove" : ""})$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
+        assert.ok(await evaluate(`(()=>{const e=document.querySelector('#${panel}');return e.textContent.includes('claude-work')&&e.textContent.includes('pi-dispatch auth')===${role === "operator"}&&[...e.querySelectorAll('[data-copy]')].every(b=>b.hidden)&&[...e.querySelectorAll('form')].every(f=>/^host-auth-(login|logout|usage|trial${page === "connections" ? "|add|edit|extra|remove" : ""})$/.test(f.getAttribute('data-action')||''))&&(${role === "operator"}||!e.querySelector('form'))})()`));
         await capture(`subscription-${page}-${role}-no-javascript`);
       }
       await tab.send("Emulation.setScriptExecutionDisabled", { value: false });

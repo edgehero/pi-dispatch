@@ -642,7 +642,17 @@ async function runJobInner(job, deps) {
 			deps = { ...deps, questionFact: fact(asked.continuation.record, "continue").question, questionTaken: { record: asked.continuation.record, jobId: asked.continuation.jobId, words: asked.continuation.commentBody, photo: asked.continuation.photo ?? null } };
 			// Issue #1581: the answer about main that needs no run is done here: merges go on, or a pull request takes one out.
 			const { main, mainSince } = asked.continuation.record.asker ?? {};
-			if (main !== undefined && (await deps.mainChecks?.answered({ id: main, choice: asked.continuation.record.answer?.choice ?? null, since: mainSince, jobId: deps.queueJobId ?? null })) === true) return { outcome: "completed", reason: "main-answered", ...fact(asked.continuation.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
+			let mainDone = false;
+			if (main !== undefined) {
+				try {
+					mainDone = (await deps.mainChecks?.answered({ id: main, choice: asked.continuation.record.answer?.choice ?? null, since: mainSince, jobId: deps.queueJobId ?? null })) === true;
+				} catch (cause) {
+					// Valkey or the forge did not answer. Every step of it may be done twice, so the queue tries it again (issue #1641): thrown as it was, it
+					// ended the answer for good.
+					throw new InfraRetry("the answer about main could not be carried out", { cause, reason: "container-never-started", budgetReserved: false });
+				}
+			}
+			if (mainDone) return { outcome: "completed", reason: "main-answered", ...fact(asked.continuation.record, "continue"), budgetReserved: false, exitCode: null, turns: null, tokens: null };
 			const council = settledBy(asked.continuation.record);
 			if (council !== null) {
 				job.byCouncil = true;

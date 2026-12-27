@@ -50,7 +50,7 @@ def logins_page():
                 banner("attention", "attention", "This is the account of Claude, work", "Two logins of one account share one limit, so this one adds nothing.", btn("Sign in as someone else", ""), small=True) +
                 note("Where a provider does not say which account it is, this says: we can&#39;t tell if this is the same account."), id_="p-wlg-add")
     order = "".join(f'<li><span class="lgw__n">{i}</span><span><b>{n}</b><small>{s}</small></span>{btn(m, "ghost")}</li>' for i, n, s, m in [(1, "Claude, work", "full until 17:10", "Move down"), (2, "Claude, own", "22% of its 5 hours", "Move up")])
-    next_ = wcard("Go on with the next login", '<div class="lgn2"><div><ul class="setl">' + swrow("When a login is full, the next job takes the next one", "Off from the start. Only a person turns it on or changes the list", False) + f'</ul><ol class="lgo">{order}</ol>' +
+    next_ = wcard("Go on with the next login", '<div class="lgn2"><div><ul class="setl">' + swrow("When a login is full, the next job takes the next one", "Off from the start. Only a person turns it on or changes the list", False) + f'</ul><ol class="lgo">{order}</ol>' + note("mini1&#39;s file does not name ChatGPT, spare yet, so its list can&#39;t have it:") + acts(btn("Add ChatGPT, spare, kept on mini2", "")) +
                   bullets(("Takes the next login:", "a job that has not started."), ("Keeps its login:", "a run at work, a run that goes on after an answer, and one that recovers.")) + "</div><div>" +
                   banner("attention", "attention", "Read this plan&#39;s terms first", "Anthropic&#39;s usage policy forbids making several accounts to get around its guardrails.", '<a class="link" href="#">Usage policy</a>', small=True) +
                   note("For ChatGPT it says: OpenAI&#39;s terms forbid getting around rate limits.") +
@@ -169,7 +169,7 @@ README20 = {
                      "- **In a pool** the model is drawn first, and the login follows from the automation and the model's provider. A full login leaves the draw only for the automations that use it.\n"
                      "- **Choose a login** is a field on a project's Settings and on an automation's Edit tab. Its preview names what changes, and the machine the jobs then go to.\n"
                      "- **When a login is full**, its jobs wait and name it. Jobs on the other login go on.\n"
-                     "- **Go on with the next login** is off from the start and its own second step. It asks for an order and for a person's word that the plans' terms allow it.\n"
+                     "- **Go on with the next login** is off from the start and its own second step. It asks for an order and for a person's word that the plans' terms allow it. A login that another machine keeps is added to this machine's file first, with one button (#1642).\n"
                      "- **Add a login** takes a name and, if you like, a plan: a person's own word for it, which chooses nothing. It says when it is the account of another login, since the two then share one limit.\n"
                      "- **No use to show**: ChatGPT and Google AI Ultra report none, so their logins have no meter. A limit shows when it is met.\n"
                      "- **Signed out**: its jobs wait at most 7 days for the sign-in. Then they end and say so.\n"
