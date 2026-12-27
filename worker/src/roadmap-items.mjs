@@ -150,7 +150,7 @@ export function memberRepo(member) {
 
 /**
  * One reader's item, `{ kind: "issue"|"pr", number, path?, title, updatedAt, draft, author, blockedBy, blocks, parent,
- * children, closes, linksUnread? }` (links as `{ path?, number, pull? }`; `path` where the item's own path is not its repository's,
+ * children, closes, labels?, linksUnread? }` (links as `{ path?, number, pull? }`; `path` where the item's own path is not its repository's,
  * as an Azure work item's project), as the item a roadmap keeps, or null for one that is not an item.
  */
 function itemOf(kind, repo, raw) {
@@ -173,6 +173,8 @@ function itemOf(kind, repo, raw) {
 		parent,
 		children: linkRefs(kind, path, raw.children),
 		closes: linkRefs(kind, path, raw.closes),
+		// Issue #1668: its labels, where the forge listed them, for the parts of a project. No agent is handed them.
+		...(Array.isArray(raw.labels) && { labels: raw.labels.map((l) => (typeof l === "string" ? l : l?.name)).filter((l) => typeof l === "string").slice(0, 50) }),
 		// Issue #1310: its "blocked by" links not read whole (a links read that failed, or more than the forge's answer held).
 		...(raw.linksUnread === true && { linksUnread: true }),
 		// Issue #1319: its parent or children may be more than this read could see.

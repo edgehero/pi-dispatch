@@ -97,9 +97,9 @@ export const makeTestState = ({ queues, owes }) => async (jobId) => {
  * `entriesNow()` the triggers file's entries as loaded; `forges[kind]` `{ reads(repo), read }`, the merge gate's reads; `forge` this feature's
  * own calls (main-check-forges.mjs); `write(kind, repo, permissions)` a request that writes; `queue` `{ add(data, jobId), stateOf(jobId), wake(jobId) }`, `stateOf` answering `live`, `ended`, `cancelled` or `missing`;
  * `fixes` and `askPerson(state, entry, why)` main-check-fix.mjs'; `tokenOf(kind, repo)` and
- * `remoteUrlOf(kind, repo)` for the branch that takes a merge out.
+ * `remoteUrlOf(kind, repo)` for the branch that takes a merge out. `parts` `makePartTests` (issue #1668), told what each test said of the project's parts.
  */
-export function makeMainChecks({ entriesNow, store, forges, forge, write, queue, fixes, askPerson, takeOut = null, onTakenOut = () => {}, now = Date.now, log = () => {} }) {
+export function makeMainChecks({ entriesNow, store, forges, forge, write, queue, fixes, askPerson, takeOut = null, onTakenOut = () => {}, parts = null, now = Date.now, log = () => {} }) {
 	const nowEntries = () => mainEntriesOf(entriesNow());
 	const byId = (id) => nowEntries().find(({ entry }) => entry.on.id === id) ?? null;
 	/** The state of `entry` as it stands: one that was of another repository or branch host starts again. */
@@ -162,13 +162,21 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		const sha = again ? state.seen.sha : testDue(state, at);
 		if (sha === null) return state;
 		if (entry.run.main.proof === "checks") {
-			const { state: said, names = [], failing = [], unproved = [] } = await forges[entry.run.kind].read.checkCountsOf({ request, repo: entry.run.repository, sha });
+			const { state: said, names = [], failing = [], unproved = [], good = [], waiting = [] } = await forges[entry.run.kind].read.checkCountsOf({ request, repo: entry.run.repository, sha });
 			// Checks that were cancelled, or that wait for a person, say nothing of main; and skipped ones prove nothing.
 			const word = said === "failed" ? (isFixable(failing) ? "failed" : null) : said === "passed" && names.some((name) => !unproved.includes(name)) ? "passed" : null;
+			/** What each part's own check says. Beside a failure only the names that did pass are good: one that still runs, or was skipped, is no pass. */
+			const tellParts = (passed, suspects, fix) => parts?.checked({ kind: entry.run.kind, repo: entry.run.repository, automation: entry.on.id, sha, passed, failed: failing.filter((f) => isFixable([f])).map((f) => f.name), waiting, suspects, fix, at, seenAt: state.seen.at });
+			// Main goes on failing, and a part's own check may have ended since: what it says is told once (`withPartFact`).
+			if (again && word === "failed") await tellParts(good, sha === state.tested.sha ? suspectsOf(state) : [], null);
 			if (again && word !== "passed") return state;
 			// Of a later commit, whose checks may be fewer, only the ones that failed say that main works again.
 			const proves = new Set(names.filter((name) => !unproved.includes(name)).map(checkLine));
-			if (again && sha !== state.tested.sha && (state.tested.more === true || !state.tested.failed.every((line) => proves.has(line)))) return state;
+			if (again && sha !== state.tested.sha && (state.tested.more === true || !state.tested.failed.every((line) => proves.has(line)))) {
+				// Main is not known to work, and a part whose own check passed there does.
+				await tellParts(names.filter((name) => !unproved.includes(name)), [], null);
+				return state;
+			}
 			const waited = again ? 0 : at - state.want.at;
 			// A pass counts when a second look sees the same checks passed: a job that waits on another may not have reported yet.
 			const seen = names.join("\n");
@@ -176,6 +184,11 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 			const covers = state.merges.filter((m) => m.test === "waiting").map((m) => m.number);
 			const all = [...new Set(failing.filter((f) => isFixable([f])).map((f) => checkLine(f.name)))].filter((n) => n !== "");
 			const failed = all.slice(0, MAIN_FAILED_MAX);
+			if (word === "passed" || word === "failed") {
+				const said = { result: word, what: failed };
+				const suspects = word === "failed" ? suspectsOf(resultOf(state, { sha, covers, said, at })) : [];
+				await tellParts(word === "passed" ? names.filter((name) => !unproved.includes(name)) : good, suspects, word === "passed" ? state.fix : null);
+			}
 			if (word === "passed" || word === "failed") return change(entry, (s) => ((!again && s.want === null) || s.seen.sha !== sha ? s : resultOf({ ...s, want: null }, { sha, covers, said: { result: word, what: word === "failed" ? (failed.length > 0 ? failed : ["a check failed"]) : [], ...(word === "failed" && all.length > failed.length && { more: true }) }, at })));
 			// No checks, checks nobody may read, or checks that never end: not tested, never works.
 			return waited > MAIN_CHECKS_WAIT_MS ? change(entry, (s) => ({ ...s, want: null, tries: MAIN_TRIES_MAX })) : state;
@@ -201,6 +214,7 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		const ask = Number.isSafeInteger(fix.number) || fix.ask === undefined || fix.why !== undefined ? null : await fixes.read(fix.ask);
 		const number = fix.number ?? ask?.number;
 		if (!Number.isSafeInteger(number)) return fix.ask !== undefined && fix.why === undefined && ask === null ? state : change(entry, (s) => ({ ...s, fix: null }));
+		await parts?.mends({ kind: entry.run.kind, repo: entry.run.repository, number });
 		// Closed before it is forgotten: a call that failed is made again at the next look, and closing twice is closing once.
 		let gone = false;
 		try { await forge.setTaskOpen({ ...(await taskOf(entry, number)), open: false }); }
@@ -294,6 +308,7 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		if (!Number.isSafeInteger(state.fix.number)) {
 			// One the forge never answered may be there all the same, with no label and no run: a late answer is taken over here.
 			const ask = await fixes.read(state.fix.ask);
+			if (Number.isSafeInteger(ask?.number)) await parts?.mends({ kind, repo, number: ask.number });
 			if (Number.isSafeInteger(ask?.number)) return change(entry, (s) => ({ ...s, fix: { ...s.fix, number: ask.number, branch: issueBranch(ask.number), ...(ask.jobId && { jobId: ask.jobId }), ...(ask.over !== undefined && { why: ask.over }) } }));
 			if (ask?.over !== undefined && state.fix.why !== ask.over) return change(entry, (s) => ({ ...s, fix: { ...s.fix, why: ask.over, at: now(), ...(ask.unsure === true && { unsure: (s.fix.unsure ?? 0) + 1 }) } }));
 			// An hour later it is asked for again, and main is not left failing in silence. One that may be there, once a day in the end.
@@ -438,8 +453,21 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 			});
 			return head;
 		},
-		/** What a completed test said, before its job ends. */
-		async said({ id, jobId, runId, said }) {
+		/** The parts of the project a test's job is asked about (issue #1668). */
+		partsFor: (job) => parts?.partsFor(job) ?? [],
+		/**
+		 * What a completed test said, before its job ends. `files` what its run kept, one of which is the week's picture; `said.partless` that the project
+		 * has parts and the job's image could not be asked about them.
+		 */
+		async said({ id, jobId, runId, said, files = [] }) {
+			const state = parts === null ? null : await store.read(id);
+			if (state?.run?.jobId === jobId) {
+				const at = now();
+				const { kind, repo } = state;
+				const suspects = said.result === "failed" ? suspectsOf(testEnded(state, { jobId, said, runId, at })) : [];
+				if (said.parts !== undefined) await parts.tested({ kind, repo, automation: id, sha: state.run.sha, runId, rows: said.parts, suspects, fix: state.fix, at, seenAt: state.run.seenAt ?? null });
+				await parts.looked({ kind, repo, jobId, files, what: id });
+			}
 			await store.update(id, (state) => (state === null ? null : testEnded(state, { jobId, said, runId, at: now() })));
 		},
 

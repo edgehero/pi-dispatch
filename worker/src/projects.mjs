@@ -26,6 +26,7 @@ import { isLoginsNearMiss, parseLogins } from "./login-choice.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { parseProjectGoal } from "./project-goal.mjs";
+import { parseProgress, storedProgress } from "./project-parts.mjs";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId } from "./project-id.mjs";
 import { parseScopeString, qualifiedScopeOf } from "./pause-windows.mjs";
 import { canonicalScope } from "./scoped-limits.mjs";
@@ -34,7 +35,7 @@ import { parseTaskKinds } from "./task-kinds.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 7;
+export const PROJECTS_VERSION = 8;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -52,10 +53,11 @@ export const PROJECTS_VERSION = 7;
  * without them, so a host the project blocks would open again with no word.
  * `optOut` (issue #1315), at 6: an older admin would drop the list on its next write, and an agent could do again what the project keeps for a person.
  * `taskKinds` (issue #1572), at 7: an older admin would drop the rules on its next write, of any project, and every task after it would be not sorted.
+ * `progress` (issue #1668), at 8: an older admin would drop the parts on its next write, of any project, and their weeks would stop with no word.
  * `logins` (issue #1605), at 5: an older admin would drop which login pays for a project's work on its next write, and an older worker
  * would run that work on its host's default login, on another person's plan, on a record that reads as clean.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6, taskKinds: 7, logins: 5 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6, taskKinds: 7, progress: 8, logins: 5 });
 
 /**
  * What a project may turn off that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
@@ -95,7 +97,7 @@ export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: 
 export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, taskKinds?, logins? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, taskKinds?, progress?, logins? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -122,6 +124,8 @@ export { storedGoal } from "./project-goal.mjs";
 export { storedEgress } from "./egress-names.mjs";
 // Issue #1572: and of the rules that say what its tasks are for.
 export { storedTaskKinds } from "./task-kinds.mjs";
+// Issue #1668: and of the parts and the labels of a repair.
+export { storedProgress };
 // Issue #1605: and of the logins it chose.
 export { storedLogins } from "./login-choice.mjs";
 
@@ -184,12 +188,12 @@ export function escapeControls(text) {
 
 /**
  * Where a projects file's own words hold a character nobody sees, as the file has them: `[{ id, field, character }]`, `field` `name`,
- * `goals` (its roadmap's) or `goal` (its goal's name), for the page to say. Empty for a file that does not read as one.
+ * `goals` (its roadmap's), `goal` (its goal's name) or `part` (a part's name or its test), for the page to say. Empty for a file that does not read as one.
  */
 export function projectWordsUnseen(text) {
 	let rows;
 	try { rows = JSON.parse(text)?.projects; } catch { return []; }
-	return (Array.isArray(rows) ? rows : []).flatMap((row) => [["name", row?.name], ["goals", row?.roadmap?.goals], ["goal", row?.goal?.name]].flatMap(([field, words]) => {
+	return (Array.isArray(rows) ? rows : []).flatMap((row) => [["name", row?.name], ["goals", row?.roadmap?.goals], ["goal", row?.goal?.name], ...(Array.isArray(row?.progress?.parts) ? row.progress.parts : []).flatMap((part) => [["part", part?.name], ["part", part?.test]])].flatMap(([field, words]) => {
 		const character = isProjectId(row?.id) && typeof words === "string" ? hiddenCharacter(words) : null;
 		return character === null ? [] : [{ id: row.id, field, character }];
 	}));
@@ -243,6 +247,9 @@ function parseProjectsText(text, path, write) {
 	if (kept !== -1) throw configError(`project at index ${kept} ("${projects[kept].id}"): optOut needs "version": ${optOutVersionFor(projects[kept].optOut)} in this file, so that an older console refuses the file rather than drop the field: ${path}`);
 	const sorted = projects.findIndex((project) => project.taskKinds !== undefined);
 	if (sorted !== -1 && version < PROJECTS_FIELD_VERSIONS.taskKinds) throw configError(`project at index ${sorted} ("${projects[sorted].id}"): taskKinds needs "version": ${PROJECTS_FIELD_VERSIONS.taskKinds} in this file, so that an older console refuses the file rather than dropping the rules on its next write: ${path}`);
+	// Issue #1668: and for its parts.
+	const parted = projects.findIndex((project) => project.progress !== undefined);
+	if (parted !== -1 && version < PROJECTS_FIELD_VERSIONS.progress) throw configError(`project at index ${parted} ("${projects[parted].id}"): progress needs "version": ${PROJECTS_FIELD_VERSIONS.progress} in this file, so that an older console refuses the file rather than dropping the parts on its next write: ${path}`);
 	// Issue #1605: and for the logins a project chose: a build that does not know the field has another person's plan pay.
 	const chose = projects.findIndex((project) => project.logins !== undefined);
 	if (chose !== -1 && version < PROJECTS_FIELD_VERSIONS.logins) throw configError(`project at index ${chose} ("${projects[chose].id}"): logins needs "version": ${PROJECTS_FIELD_VERSIONS.logins} in this file, so that an older release refuses the file rather than run its jobs on another login: ${path}`);
@@ -297,8 +304,9 @@ function normalizeProject(entry, index, path, write) {
 	const egress = parseEgress(entry, `${at} ("${id}")`, path);
 	const optOut = parseOptOut(entry, `${at} ("${id}")`, path);
 	const taskKinds = parseTaskKinds(entry, `${at} ("${id}")`, path);
+	const progress = parseProgress(entry, `${at} ("${id}")`, path, { write, members });
 	const logins = parseProjectLogins(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }), ...(taskKinds.length > 0 && { taskKinds }), ...(logins !== null && { logins }) };
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }), ...(taskKinds.length > 0 && { taskKinds }), ...(progress !== null && { progress }), ...(logins !== null && { logins }) };
 }
 
 /** The logins a project's work runs on (issue #1605, login-choice.mjs), or null where it chooses none and each host's default pays. */
@@ -529,11 +537,12 @@ export function memberScopeOf(job) {
  * A project's egress lists (issue #1416) are in it as a digest: two hosts whose lists differ open different hosts to the same job.
  * Its `optOut` (issue #1315) is not: only the console reads it, off its own file, and no worker decides anything by it.
  * So are the logins it chose (issue #1605): two hosts that differ in them have different people pay for the same job.
+ * And its parts (issue #1668), as a digest: a host with others tests and counts another product.
  */
 export function projectsFingerprintInput(projects) {
 	return (Array.isArray(projects) ? projects : [])
 		.filter((p) => isProjectId(p?.id))
-		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }), ...(councilOn(p.council) && { council: councilSettingsDigest(p.council) }), ...(p.egress !== undefined && { egress: hash16(JSON.stringify([[...(p.egress.allow ?? [])].sort(), [...(p.egress.block ?? [])].sort()])) }), ...(p.logins !== undefined && { logins: hash16(JSON.stringify(Object.entries(p.logins).sort())) }) }))
+		.map((p) => ({ id: p.id, members: (Array.isArray(p.members) ? p.members : []).map((m) => hash16(String(m))).sort(), ...(p.followUps === false && { followUps: false }), ...(councilOn(p.council) && { council: councilSettingsDigest(p.council) }), ...(p.egress !== undefined && { egress: hash16(JSON.stringify([[...(p.egress.allow ?? [])].sort(), [...(p.egress.block ?? [])].sort()])) }), ...(p.logins !== undefined && { logins: hash16(JSON.stringify(Object.entries(p.logins).sort())) }), ...(p.progress !== undefined && { progress: hash16(JSON.stringify(storedProgress(p.progress))) }) }))
 		.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

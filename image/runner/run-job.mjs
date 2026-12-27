@@ -770,7 +770,7 @@ async function main() {
 	// Issue #1568: the tool pi writes down when its task is done with, where nobody did yet.
 	const doneMeans = cfg.doneMeans && cfg.sessionFile ? createDoneMeans() : null;
 	// Issue #1581: the tool a test of main says its result with.
-	const mainVerdict = cfg.mainCheck !== null && cfg.sessionFile ? createMainVerdict() : null;
+	const mainVerdict = cfg.mainCheck !== null && cfg.sessionFile ? createMainVerdict({ parts: cfg.mainParts }) : null;
 	const prompt = declaredSteps === null ? taskPrompt : promptWithSteps(taskPrompt, declaredSteps);
 	// Issue #1254: the tool a job of a project with a roadmap moves its items with; the worker reads the calls.
 	// A central list names the job's project (PI_ROADMAP_LISTS): its move and pin tools take a list's id too.

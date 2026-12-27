@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeRedisClient } from "../src/connection.mjs";
 import { WEEK_KEPT, makeWeekCloser, makeWeekReader, makeWeekStore, weekKey } from "../src/week-store.mjs";
-import { weekAfter } from "../src/week-record.mjs";
+import { makeProgressStore, progressKeys } from "../src/progress-store.mjs";
+import { weekAfter, weekOf } from "../src/week-record.mjs";
 import { workAliasKey, workFactsKey } from "../src/work-record.mjs";
 import { BY_HAND, FOLDER_ROWS, NOW, PROJECT, REF, REPO, ROWS, RULES, RUNS, WEEKS, ZONE, historyOf, issue, run, writeWeekWorld } from "./helpers/week-world.mjs";
 
@@ -16,8 +17,8 @@ async function world(t, week = 2) {
 	// No file starts a console on 11: a console says its own time zone, which is the week's (`week:zone`).
 	await redis.select(11);
 	const clear = await writeWeekWorld(redis, week);
-	t.after(async () => { await clear(); redis.disconnect(); });
-	const w = { redis, clock: NOW, logs: [], reads: 0, records: historyOf(), projects: [project], store: makeWeekStore({ redis }) };
+	t.after(async () => { await clear(); if (w.keys.length > 0) await redis.del(...w.keys); redis.disconnect(); });
+	const w = { redis, keys: [], clock: NOW, logs: [], reads: 0, records: historyOf(), projects: [project], store: makeWeekStore({ redis }) };
 	w.closer = (more = {}) => makeWeekCloser({
 		reader: makeWeekReader({ redis, logsDir: "/nowhere", localHost: "mini1", now: () => w.clock, automations: () => ROWS, liveHosts: async () => new Set(["mini1"]), readRecords: async (...a) => { w.reads += 1; return w.records(...a); }, folder: { rows: async () => FOLDER_ROWS } }),
 		projects: () => w.projects, zone: ZONE, now: () => w.clock, log: (event, fields) => w.logs.push({ event, ...fields }), ...more,
@@ -101,6 +102,34 @@ test("issue #1572: a pull request's runs are its issue's task by the alias kept 
 	await w.store.keep(PROJECT, old, { ...first, week: old });
 	await w.closer().tick();
 	assert.deepEqual((await w.store.read(PROJECT, [WEEKS[0]]))[0].tasks.filter((x) => x.ref === REF(1)), []);
+});
+
+test("issue #1668: a week of a project with parts closes with their states, its repair, what a person was asked and its picture; one from before them has none", { skip }, async (t) => {
+	const w = await world(t);
+	const progress = makeProgressStore({ redis: w.redis, now: () => w.clock });
+	const keys = [progressKeys.part(PROJECT, "sign-in"), progressKeys.part(PROJECT, "docs"), progressKeys.asked(PROJECT), progressKeys.repair(PROJECT), progressKeys.pictures(PROJECT)];
+	w.keys.push(...keys);
+	await w.redis.del(...keys);
+	w.projects = [{ ...project, progress: { parts: [{ id: "sign-in", name: "Sign in", label: "Feature" }, { id: "docs", name: "Docs", label: "docs" }], repair: ["bug"] } }];
+	const [, second, third] = WEEKS.map((week) => weekOf(week, ZONE));
+	const note = (part, at, fact) => { const was = w.clock; w.clock = at; return progress.note(PROJECT, part, { at, ...fact }).finally(() => { w.clock = was; }); };
+	await note("sign-in", second.fromMs + 1000, { k: "work", word: "building" });
+	await note("docs", second.fromMs + 1000, { k: "work", word: "planned" });
+	await note("sign-in", second.fromMs + 2000, { k: "passed", sha: "a".repeat(40), run: "main-1" });
+	await note("sign-in", third.fromMs + 5000, { k: "failed", sha: "b".repeat(40), run: "main-2", line: "the page stays empty" });
+	await progress.asked(PROJECT, "q1", third.fromMs + 10);
+	await progress.asked(PROJECT, "q2", third.toMs - 1);
+	await progress.asked(PROJECT, "q3", third.toMs);
+	await progress.repairs(PROJECT, REF(8), third.fromMs + 20);
+	await progress.keepPicture(PROJECT, third.week, { host: "mini1", name: "screen.png", type: "image/png", size: 9, sha256: "c".repeat(64), at: third.fromMs + 30, what: "main" });
+	await w.closer().tick();
+	const [a, b, c] = await w.store.read(PROJECT, WEEKS);
+	assert.equal(a.progress, undefined, "nobody had named them yet: not known, never Not started");
+	assert.deepEqual(b.progress.parts.map((p) => [p.id, p.name, p.state]), [["sign-in", "Sign in", "works"], ["docs", "Docs", "planned"]]);
+	assert.deepEqual(c.progress.parts.map((p) => [p.state, p.done, p.broke?.line]), [["broke", 2, "the page stays empty"], ["planned", 0, undefined]]);
+	assert.deepEqual([c.progress.asked, c.progress.picture.name, c.finished.product, c.progress.repair], [2, "screen.png", 2, { product: 1, none: 0 }], "the task that a failed test opened is repair, whatever its label");
+	// #1 is another pull request's by now, as in the first test of this file.
+	assert.deepEqual([b, c].map((r) => r.finished), [BY_HAND[1].finished, { ...BY_HAND[2].finished, product: 2 }], "and the week's own counts are what they were");
 });
 
 test("issue #1572: the console's zone is the week's, and a week nobody knows anything of is not one where nothing happened", { skip }, async (t) => {

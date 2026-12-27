@@ -41,7 +41,7 @@ import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
 import { addRelayCounts } from "./model-relay-record.mjs";
-import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, MODEL_RELAY_CAPABILITY, modelRelayImageComment, FOLDER_QUESTIONS_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
+import { CAPABILITY_GATES, MAIN_PARTS_CAPABILITY, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, MODEL_RELAY_CAPABILITY, modelRelayImageComment, FOLDER_QUESTIONS_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
@@ -3189,6 +3189,10 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// The existing read-only event file carries accepted human text. Environment/exec metadata stays id-only,
 		// including on gateways that log their exec argv. Keep the queued command for the operator's forge trail.
 		const stagedJob = job.approvalDecision ? { ...job, trigger: { ...job.trigger, comment: { ...job.trigger?.comment, body: job.approvalDecision.text ?? "" } } } : job;
+		// Issue #1668: a test of main says a word of each part of its project, where its image can. The parts as they stand now, and the same when it ends.
+		const mainParts = job.mainCheck === undefined ? [] : deps.mainChecks?.partsFor?.(job) ?? [];
+		const saysParts = mainParts.length > 0 && (img.capabilities ?? []).includes(MAIN_PARTS_CAPABILITY);
+		const testedJob = saysParts ? { ...stagedJob, mainCheck: { ...job.mainCheck, parts: mainParts } } : stagedJob;
 		// Issue #1568: every later run of an issue or a pull request gets what people settled on it, the answer this very run takes
 		// with it. Kept as the run is prepared, and never at the answer: that job may end on another host, and this one reads next.
 		// Under it what a person keeps for the whole project, which a run on no item, a schedule's or a folder's, gets too.
@@ -3223,7 +3227,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (deps.canaryFacts) deps.canaryFacts.knowledge = knows.facts;
 			}
 		}
-		prepared = await prepareWorkspace(knows === null ? stagedJob : deps.knowledge.named(stagedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(deps.questionTaken ? { answerWords: deps.questionTaken.words ?? null, photo: deps.questionTaken.photo ?? null } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
+		prepared = await prepareWorkspace(knows === null ? testedJob : deps.knowledge.named(testedJob, knows.text), token, { piVersion, ...(settledFor !== null ? { settledFor } : {}), ...(finishFor !== null ? { finishFor } : {}), ...(partsFor !== null ? { partsFor } : {}), ...(deps.questionTaken ? { answerWords: deps.questionTaken.words ?? null, photo: deps.questionTaken.photo ?? null } : {}), ...(job.purpose === "merge-review" ? { capabilities: img.capabilities ?? [] } : {}), ...((job.questionGrouping || job.answerDraft) && (img.capabilities ?? []).includes(DECISION_RESPONSE_ID_CAPABILITY) ? { responseId: true } : {}), jobUser: { user: jobUser?.user ?? null, home: jobUser?.home ?? null }, ...(typeof jobUser?.store === "string" ? { podmanStore: jobUser.store } : {}), ...(roadmapProject !== null ? { roadmap: roadmapProject } : {}), ...(portfolio ? { portfolio: true } : {}), ...(jobSize ? { size: jobSize } : {}), ...(mcpChecked.document ? { mcp: mcpChecked.document } : {}), ...(job.watch ? { watchSecrets: secrets } : {}), ...(isRecovery ? { pin: { sha: manifest.workspace.baseSha, from: workspaceCheckpointer.baseSourceUrl(runId) } } : forkSource ? { pin: { sha: forkSource.manifest.baseSha, from: forkStore.baseSourceUrl(job.fork.fromJob) } } : {}) }); // resolves SHA, clones, materialises .pi/, writes prompt
 
 		// A determinate prepare refusal -- sha-gone (the default branch advanced past the resolved tip),
 		// or a `pi-*` materialiser cap breach (the repo's .pi/ is too large to place in /job, issue #60)
@@ -4523,9 +4527,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				}
 				// Issue #1581: what a completed test of main said of its commit, kept before its job ends. No word is no result, never a pass.
 				if (job.mainCheck !== undefined && typeof prepared.mainCheck === "string" && typeof mainVerdictDigest === "string") {
-					const said = readMainVerdict({ dir: requestHandoffDir(prepared), digest: mainVerdictDigest, head: prepared.mainCheck, redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined });
+					const said = readMainVerdict({ dir: requestHandoffDir(prepared), digest: mainVerdictDigest, head: prepared.mainCheck, parts: prepared.mainParts ?? [], redact: typeof prepared.questionRedact === "function" ? prepared.questionRedact : undefined });
 					if (said.refused) log("main_verdict_file_refused", { reason: said.refused });
-					else await deps.mainChecks?.said({ id: job.trigger.id, jobId: deps.queueJobId ?? null, runId: sourceRunId ?? null, said });
+					else await deps.mainChecks?.said({ id: job.trigger.id, jobId: deps.queueJobId ?? null, runId: sourceRunId ?? null, said: mainParts.length > 0 && !saysParts ? { ...said, partless: true } : said, files: prepared.keptFiles?.files ?? [] });
 				}
 				// Issue #1470: a To do waits for a person's report in the console, and for nothing on the forge: no label routes a
 				// plain reply to it, no held reply is taken as its answer, no draft and no council is asked about it.

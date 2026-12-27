@@ -198,7 +198,8 @@ export async function checksStateOf({ request, repo, sha, required = null }) {
 /**
  * The tally behind `checksStateOf`: the state, the names, how many passed, failed and are pending, and each failed one as
  * `{ name, conclusion, url, summary }`; `tooMany` where there are more than one read holds. Issue #1309's work look reads the counts ("2 of 9 failed") and the failed ones;
- * the gate reads only the state and the names, as it always has.
+ * the gate reads only the state and the names, as it always has. Where one failed, `good` names the ones that did pass and `waiting` the ones
+ * that did not end yet (issue #1668): beside a failure, a name that did not fail is not a name that passed.
  */
 export function tallyChecks(runs, statuses, required = null) {
 	required = withoutMain(required);
@@ -234,7 +235,9 @@ export function tallyChecks(runs, statuses, required = null) {
 	const counted = names.map((context) => seen.get(context) ?? "pending");
 	const state = counted.length === 0 ? "none" : counted.includes("failed") ? "failed" : counted.includes("pending") ? "pending" : "passed";
 	const count = (word) => counted.filter((c) => c === word).length;
-	return { state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing, ...(state === "passed" && names.some((name) => !proved.has(name)) && { unproved: names.filter((name) => !proved.has(name)) }) };
+	const good = names.filter((name) => seen.get(name) === "passed" && proved.has(name));
+	const waiting = names.filter((name) => (seen.get(name) ?? "pending") === "pending");
+	return { ...(state === "failed" && good.length > 0 && { good }), ...(state === "failed" && waiting.length > 0 && { waiting }), state, names, passed: count("passed"), failed: count("failed"), pending: count("pending"), failing, ...(state === "passed" && names.some((name) => !proved.has(name)) && { unproved: names.filter((name) => !proved.has(name)) }) };
 }
 
 /** Whether issue `number`'s author may write to the repository (admin, maintain or write), or null when unread. */

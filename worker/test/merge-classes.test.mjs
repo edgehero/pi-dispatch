@@ -313,7 +313,7 @@ test("ten runs on one pull request are one row, and what the gate merged says mo
 	const decision = { runId: "r", at: 1, outcome: "would-merge", record: digest, change: "github:acme/web#7", facts: {} };
 	assert.equal(comparedRowOf(decision, "merged").row.change, "github:acme/web#7");
 	assert.equal(mergedRowOf({ ...decision, outcome: "merged" }, false).row.change, "github:acme/web#7");
-	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /onAfter: \(\{ runId, after \}\) => mergeGate\.mergeHeld\(\{ runId, held: heldAfter\(after\) \}\)/, "and the worker tells the gate so");
+	assert.match(readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8"), /onAfter: async \(\{ runId, after, subject, record \}\) => \{[\s\S]{0,400}mergeGate\.mergeHeld\(\{ runId, held: heldAfter\(after\) \}\)/, "and the worker tells the gate so");
 	assert.deepEqual(["stable", "reverted", "red", "unknown"].map(heldAfter), [true, false, false, false]);
 });
 

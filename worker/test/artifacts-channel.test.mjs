@@ -8,9 +8,10 @@ import { EventEmitter } from "node:events";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { artifactLimitsOf, collectArtifacts } from "../src/artifacts.mjs";
 import { artifactsManifestOf } from "../src/artifacts-record.mjs";
+import { makeWeekPictures } from "../src/progress-picture.mjs";
 import {
 	ARTIFACTS_CHUNK_BYTES, ARTIFACTS_HOST_CONCURRENCY, ARTIFACTS_READ_MS, ARTIFACTS_REPLY_MAX, ARTIFACTS_REPLY_PREFIX, ARTIFACTS_REQUEST_MAX,
-	ARTIFACTS_REQUEST_PREFIX, openHostArtifactTransfer, readHostArtifactsManifest, serveArtifacts,
+	ARTIFACTS_REQUEST_PREFIX, openHostArtifactTransfer, readHostArtifactsList, readHostArtifactsManifest, serveArtifacts,
 } from "../src/artifacts-channel.mjs";
 
 // Issue #942, INT-ARTIFACTS-CHANNEL: a console reads a run's kept files from the host that kept them, over pub/sub on the
@@ -461,6 +462,53 @@ test("the manifest reader rebuilds what it is sent and refuses another job's or 
 	} finally {
 		host.close();
 	}
+});
+
+/** A store that holds one week's picture, as `makeWeekPictures` leaves it. */
+async function weekStore() {
+	const storeDir = tempDir("pi-artifacts-channel-weeks-");
+	const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(CHUNK + 9)]);
+	let kept = null;
+	const pictures = makeWeekPictures({ storeDir, host: "mini1", zone: async () => "UTC", now: () => NOW, store: { pictures: async () => [null], keepPicture: async (_project, _week, picture) => { kept = picture; return true; }, photo: async () => ({ photo: { data: png.toString("base64"), type: "image/png", at: NOW, by: "sam" }, kept: async () => {} }) } });
+	assert.equal(await pictures.takePhoto("web"), true);
+	return { storeDir, png, kept, week: "web.2026-11-16" };
+}
+
+test("issue #1668: a week's picture crosses as a run's file does, only for a request that says an operator asks", async () => {
+	const { redis } = bus();
+	const store = await weekStore();
+	const serving = await serveArtifacts({ redis, host: "mini1", storeDir: store.storeDir });
+	const { manifest } = await readHostArtifactsManifest({ redis, host: "mini1", week: store.week });
+	assert.deepEqual([manifest.jobId, manifest.v, manifest.files.map((f) => [f.name, f.request, f.sha256])], [store.week, 2, [["screen.png", true, sha(store.png)]]]);
+	const transfer = await openHostArtifactTransfer({ redis, host: "mini1", week: store.week });
+	const at = { name: "screen.png", sha256: sha(store.png) };
+	assert.deepEqual(await transfer.chunk({ ...at, offset: 0 }), { error: "artifacts-unreadable" }, "marked: nobody but an operator");
+	const [first, last] = [await transfer.chunk({ ...at, offset: 0, operator: true }), await transfer.chunk({ ...at, offset: CHUNK, operator: true })];
+	assert.deepEqual([first.last, last.last, sha(Buffer.concat([first.data, last.data]))], [false, true, sha(store.png)]);
+	transfer.close();
+	assert.deepEqual(await readHostArtifactsManifest({ redis, host: "mini1", week: "web.2026-11-09" }), { missing: true });
+	for (const week of ["web", "../web.2026-11-16", "web.2026-11-16/x", "Web.2026-11-16", "web.1999-01-01"]) assert.deepEqual(await readHostArtifactsManifest({ redis, host: "mini1", week }), { error: "invalid-request" }, `${week}: never sent`);
+	assert.deepEqual(await ask(redis, "mini1", { id: nonce(7), run: "gh-1", week: store.week, op: "manifest" }, nonce(7)), { error: "invalid-request" }, "one subject and no other");
+	assert.deepEqual(await readHostArtifactsManifest({ redis, host: "mini1", jobId: store.week }), { missing: true }, "and it is no run of that name");
+	const { list } = await readHostArtifactsList({ redis, host: "mini1", operator: true, asOf: NOW });
+	assert.deepEqual([list.entries, list.unread], [[], 0], "the list of kept files leaves it out");
+	await serving.close();
+});
+
+test("issue #1668: a host from before a week's picture says so as an earlier one, and a folder that is a link is refused", async () => {
+	const { redis } = bus();
+	const host = fakeHost(redis, "fake", () => [{ error: "invalid-request" }]);
+	assert.deepEqual(await readHostArtifactsManifest({ redis, host: "fake", week: "web.2026-11-16", timeoutMs: 30 }), { error: "host-earlier" });
+	const transfer = await openHostArtifactTransfer({ redis, host: "fake", week: "web.2026-11-16" });
+	assert.deepEqual(await transfer.chunk({ name: "screen.png", sha256: "a".repeat(64), offset: 0, operator: true, timeoutMs: 30 }), { error: "host-earlier" });
+	transfer.close();
+	host.close();
+	const store = await weekStore();
+	const serving = await serveArtifacts({ redis, host: "mini1", storeDir: store.storeDir });
+	renameSync(join(store.storeDir, ".weeks"), join(store.storeDir, "elsewhere"));
+	symlinkSync(join(store.storeDir, "elsewhere"), join(store.storeDir, ".weeks"));
+	assert.deepEqual(await readHostArtifactsManifest({ redis, host: "mini1", week: store.week }), { error: "artifacts-unreadable" });
+	await serving.close();
 });
 
 // --- against a real Valkey ------------------------------------------------------------------------------------

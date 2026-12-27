@@ -493,6 +493,9 @@ test("issue #1581: a test of main is told its commit beside its session folder, 
 		return [containerEnvOf(rec.args, rec.opts).PI_MAIN_CHECK, result.mainVerdictDigest];
 	};
 	assert.deepEqual(await run(signed), [head, digest]);
+	const rec = {};
+	await mod.makeRunContainer({ image: "pi-job:x", hostEnv: HOST, packagePaths: STAGED, spawnFn: fakeSpawnStdin(rec, 0), mintExitKey: () => MINTED, stageLive: null, openJobLog: () => ({ write() {}, close: async () => signed }) })({ job: JOB, prepared: { ...PREPARED, jobDir: tempDir("pi-rc-main-"), mainCheck: head, mainParts: [{ id: "checkout", name: "Checkout", test: "pay" }] }, token: "t", name: "c", exitAuth: true });
+	assert.equal(containerEnvOf(rec.args, rec.opts).PI_MAIN_PARTS, '[{"id":"checkout","name":"Checkout"}]', "issue #1668: the parts it answers for");
 	assert.deepEqual(await run({ ...signed, exitAuth: "unverified" }), [head, undefined]);
 	assert.deepEqual(await run(signed, { asked: false }), [undefined, undefined]);
 	assert.deepEqual(await run(signed, { code: 1 }), [head, undefined], "a test that failed to finish says nothing");

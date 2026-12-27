@@ -6,6 +6,7 @@ import { ISSUES_QUERY, PULLS_QUERY, githubRoadmapReader } from "../src/roadmap-i
 import { HIERARCHY_QUERY, gitlabRoadmapItemReader, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "../src/roadmap-items-gitlab.mjs";
 import { forgejoRoadmapReader } from "../src/roadmap-items-forgejo.mjs";
 import { azureRoadmapReader } from "../src/roadmap-items-azure.mjs";
+import { roadmapFactsOf } from "../src/roadmap-collect.mjs";
 
 // Issue #1254: a project's open items and their links, read on the host from each member's forge. Every forge's
 // answers are faked here: no test reaches a network.
@@ -150,6 +151,24 @@ test("Azure DevOps: the project's open work items with their relations, the repo
   assert.deepEqual(asked.map(([m, p]) => `${m} ${p}`), ["POST /proj/_apis/wit/wiql", "GET /proj/_apis/wit/workitems", "GET /proj/_apis/git/repositories/web/pullrequests"]);
   const odd = await readRoadmapItems({ members: ["azure:just-one-part"], readerFor: () => azureRoadmapReader({ request , now }) });
   assert.deepEqual(odd.repos, [{ member: "azure:just-one-part", state: "unread", status: 404 }]);
+});
+
+test("each reader hands on an item's labels as the forge lists them, and none where it lists none (issue #1668)", async () => {
+  const once = (path, rows) => (/page=1(?:&|$)/.test(path) ? rows : []);
+  const node = (labels) => ({ number: 1, title: "a", ...(labels && { labels: { nodes: labels.map((name) => ({ name })) } }) });
+  const readers = {
+    github: githubRoadmapReader({ now, request: async (_route, { query }) => ({ data: { data: { repository: query === ISSUES_QUERY ? { issues: { pageInfo: {}, nodes: [node(["Checkout", "bug"])] } } : { pullRequests: { pageInfo: {}, nodes: [{ ...node(["docs"]), number: 2 }] } } } } }) }),
+    gitlab: gitlabRoadmapReader({ now, request: async (_method, path) => (path.includes("/issues?") ? once(path, [{ iid: 1, title: "a", labels: ["Checkout", "bug"] }]) : path.includes("/merge_requests?") ? once(path, [{ iid: 2, title: "b", labels: ["docs"] }]) : []) }),
+    forgejo: forgejoRoadmapReader({ now, request: async (_method, path) => (path.includes("/issues?") ? once(path, [{ number: 1, title: "a", labels: [{ name: "Checkout" }, { name: "bug" }] }]) : path.includes("/pulls?") ? once(path, [{ number: 2, title: "b", labels: [{ name: "docs" }] }]) : []) }),
+    azure: azureRoadmapReader({ now, request: async (_method, path) => (path.includes("wiql") ? { workItems: [{ id: 1 }] } : path.includes("workitems") ? { value: [{ id: 1, fields: { "System.Title": "a", "System.Tags": "Checkout; bug" } }] } : { value: [{ pullRequestId: 2, title: "b" }] }) }),
+  };
+  for (const [kind, reader] of Object.entries(readers)) {
+    const read = await readRoadmapItems({ members: [`${kind}:acme/web`], readerFor: () => reader });
+    const kept = roadmapFactsOf(read, AT).items;
+    assert.deepEqual(kept.map((i) => i.labels), [["checkout", "bug"], ...(kind === "azure" ? [undefined] : [["docs"]])], kind);
+  }
+  assert.match(ISSUES_QUERY, /labels\(first: 30\)/);
+  assert.match(PULLS_QUERY, /labels\(first: 30\)/);
 });
 
 test("each reader asks for open items only, with the filters and fields that make them so", async () => {

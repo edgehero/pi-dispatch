@@ -17,7 +17,7 @@ const sha = (n) => n.toString(16).padStart(40, "0");
 const FIXER = { on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", provider: "openai", model: "gpt-x", maxTurns: 30 } };
 const entryOf = (id, main, over = {}) => ({ on: { type: "after_merge", id, paths: ["src/**"] }, run: { kind: "github", repository: "acme/web", ...(main.proof === "checks" ? {} : { flow: "smoke", task: "Test it." }), main, ...over } });
 
-async function deployment(t, main = { fix: "pi:fix" }) {
+async function deployment(t, main = { fix: "pi:fix" }, parts = null) {
 	const { makeRedisClient } = await import("../src/connection.mjs");
 	const redis = makeRedisClient(url, {});
 	const id = `t-${Math.random().toString(36).slice(2, 12)}`;
@@ -32,7 +32,7 @@ async function deployment(t, main = { fix: "pi:fix" }) {
 		pullRequestPathsOf: async ({ number }) => ({ paths: [...w.merged, ...w.open].find((p) => p.number === number)?.files ?? [], whole: true }),
 	};
 	const make = () => makeMainChecks({
-		entriesNow, store, now: () => w.at, log: (event, fields) => w.logs.push([event, fields]),
+		entriesNow, store, parts, now: () => w.at, log: (event, fields) => w.logs.push([event, fields]),
 		forges: { github: { reads: async () => ({ request: null, token: "t" }), read } },
 		forge: {
 			mergedSince: async ({ since }) => w.merged.filter((m) => m.at >= since).map(({ files: _f, ...m }) => ({ sha: null, title: `c${m.number}`, by: "sam", ...m })),
@@ -604,6 +604,93 @@ test("an answer that comes when main works again starts nothing, whatever it say
 	for (const choice of ["let-go", "take-2", "test-again", "one-more", null]) assert.equal(await w.answered({ id: w.id, choice }), true, String(choice));
 	assert.equal(await w.checks0.endsHere({ id: w.id, choice: "one-more", since: 1 }), true, "main works again: nothing runs for it");
 	assert.equal((await w.store.read(w.id)).letGo, false);
+});
+
+// Issue #1668: what a test says of the project's parts is handed on before main's own state is written, with where the failure can come from.
+function heard(over = {}) {
+	const said = [];
+	const note = (call) => async (...args) => { said.push([call, ...args]); };
+	return { said, of: (call) => said.filter(([c]) => c === call).map(([, args]) => args), partsFor: () => [{ id: "checkout", name: "Checkout" }], tested: note("tested"), checked: note("checked"), looked: note("looked"), mends: note("mends"), ...over };
+}
+
+test("a test's word of each part goes on with its run, its suspects and, once main is put right, its fix", { skip }, async (t) => {
+	const parts = heard();
+	const w = await deployment(t, { fix: "pi:fix" }, parts);
+	const say = async (result, rows, files = []) => {
+		const [jobId, data] = w.added.at(-1);
+		await w.checks0.begin(data, jobId);
+		await w.checks0.said({ id: w.id, jobId, runId: `run-${jobId}`, said: { result, what: result === "failed" ? ["Pay answers 500"] : [], ...(rows && { parts: rows }) }, files });
+		w.jobs.set(jobId, "ended");
+		return [data, jobId];
+	};
+	await w.tick();
+	w.push(2);
+	await w.tick();
+	const rows = [{ id: "checkout", result: "broke", what: "pay answers 500" }];
+	const [data, jobId] = await say("failed", rows, [{ name: "screen.png" }]);
+	assert.deepEqual(w.checks0.partsFor(data), [{ id: "checkout", name: "Checkout" }]);
+	const [first] = parts.of("tested");
+	assert.deepEqual([first.kind, first.repo, first.automation, first.sha, first.runId, first.rows, first.suspects.map((m) => m.number), first.fix], ["github", "acme/web", w.id, sha(2), `run-${jobId}`, rows, [2], null]);
+	assert.deepEqual(parts.of("looked")[0], { kind: "github", repo: "acme/web", jobId, files: [{ name: "screen.png" }], what: w.id });
+	await w.checks0.said({ id: w.id, jobId, runId: "late", said: { result: "passed", what: [], parts: [] } });
+	assert.equal(parts.of("tested").length, 1, "a test that is over says nothing more");
+	await w.tick(2);
+	assert.deepEqual(parts.of("mends")[0], { kind: "github", repo: "acme/web", number: 77 }, "the task that puts main right is repair");
+	w.push(3);
+	await w.tick();
+	await say("passed", [{ id: "checkout", result: "works" }]);
+	assert.deepEqual([parts.of("tested")[1].suspects, parts.of("tested")[1].fix.number], [[], 77]);
+	w.push(4);
+	await w.tick();
+	await say("passed");
+	assert.equal(parts.of("tested").length, 2, "an image that says nothing of parts leaves them as they were");
+	const old = await w.store.read(w.id);
+	assert.equal(Object.hasOwn(old.tested, "partless"), false);
+});
+
+test("the repository's checks go on by name, those that failed and those that passed apart", { skip }, async (t) => {
+	const parts = heard();
+	const w = await deployment(t, { proof: "checks" }, parts);
+	const tally = (runs) => tallyChecks({ check_runs: runs.map(([name, conclusion]) => ({ name, status: "completed", conclusion })) }, null);
+	await w.tick();
+	w.push(2);
+	w.checks = tally([["build", "success"], ["e2e", "failure"]]);
+	await w.tick(2);
+	const [got] = parts.of("checked");
+	assert.deepEqual([got.sha, got.passed, got.failed, got.suspects.map((m) => m.number)], [sha(2), ["build"], ["e2e"], [2]]);
+	const told = parts.of("checked").length;
+	assert.deepEqual(parts.of("checked").map((c) => c.failed.join()), Array(told).fill("e2e"));
+	w.checks = tally([["build", "success"], ["e2e", "success"]]);
+	await w.tick();
+	assert.equal(parts.of("checked").length, told, "a pass is only told once a second look saw it");
+	await w.tick();
+	assert.deepEqual([parts.of("checked").length, parts.of("checked").at(-1).passed, parts.of("checked").at(-1).failed], [told + 1, ["build", "e2e"], []]);
+});
+
+test("beside a check that failed, only a check that did pass is good for its part, and one that ends later is told while main goes on failing", { skip }, async (t) => {
+	const parts = heard();
+	const w = await deployment(t, { proof: "checks" }, parts);
+	const tally = (runs) => tallyChecks({ check_runs: runs.map(([name, conclusion]) => ({ name, status: conclusion === null ? "in_progress" : "completed", conclusion })) }, null);
+	const said = () => { const got = parts.of("checked").at(-1); return [got.passed, got.failed, got.waiting]; };
+	await w.tick();
+	w.push(2);
+	w.checks = tally([["build", "success"], ["lint", "failure"], ["e2e", null], ["docs", "skipped"]]);
+	await w.tick(2);
+	assert.deepEqual(said(), [["build"], ["lint"], ["e2e"]], "running is not passed, and neither is skipped");
+	assert.equal(parts.of("checked")[0].fix, null);
+	w.checks = tally([["build", "success"], ["lint", "failure"], ["e2e", "failure"], ["docs", "skipped"]]);
+	await w.tick();
+	assert.deepEqual(said(), [["build"], ["lint", "e2e"], []], "its break is told, though main failed already");
+	assert.deepEqual(parts.of("checked").at(-1).suspects.map((m) => m.number), [2]);
+	assert.equal(Number.isSafeInteger(parts.of("checked").at(-1).seenAt), true);
+	w.checks = tally([["build", "success"], ["lint", "failure"], ["e2e", "success"], ["docs", "skipped"]]);
+	await w.tick();
+	assert.deepEqual(said(), [["build", "e2e"], ["lint"], []]);
+	w.push(3, [3], ["docs/a.md"]);
+	w.checks = tally([["e2e", "success"]]);
+	await w.tick(3);
+	assert.equal((await w.store.read(w.id)).word, "fails", "a later commit without the check that failed does not say that main works");
+	assert.deepEqual([parts.of("checked").at(-1).sha, ...said()], [sha(3), ["e2e"], [], []], "a part's own check that passed there does say it of the part");
 });
 
 test("a repository has one test of main, so no two of them hold each other's fix back", () => {

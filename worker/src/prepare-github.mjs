@@ -217,7 +217,7 @@ export async function prepareGithubWorkspace(
 			// -- harmless, and always undefined, because reviews remain github-only. That asymmetry is why both are
 			// spelled out: one of these keys crossed the forge boundary and one did not, and a reader who assumes
 			// they move together will widen the wrong one.
-			job.mainCheck !== undefined ? buildMainCheckPrompt(job.kind, job.flow, { head: sha, task: job.task }) : job.command
+			job.mainCheck !== undefined ? buildMainCheckPrompt(job.kind, job.flow, { head: sha, task: job.task, parts: job.mainCheck.parts ?? [] }) : job.command
 				? `/${job.command}`
 				: withCutOff(withSettled(withFinishLine(managedForkPrompt(job, buildPrompt({ flow: job.flow, target: job.target, comment: job.trigger?.comment, resumed: session?.resume === true, replica: job.replica, replicas: job.replicas, review: job.trigger?.review, instructions: job.instructions, fork: job.fork, mayMerge: job.mayMerge === true, ...(job.questionInput ? { question: job.questionInput } : {}), ...(job.cron === true ? { schedule: { id: job.trigger?.id, task: job.task } } : {}), ...(followUp !== null ? { followUp } : {}) })), doneMeans), settled, { except: own }), job.faultAgain),
 			{ mode: 0o444 },
@@ -276,7 +276,7 @@ export async function prepareGithubWorkspace(
 		};
 		writeFile(join(jobDir, "event.json"), JSON.stringify(subset, null, 2), { mode: 0o444 });
 
-		return { workspace, jobDir, sha, materialised, ...(job.mainCheck !== undefined ? { mainCheck: sha } : {}), ...(doneMeansAsked === true ? { doneMeansAsked: true } : {}), ...(session ? { session } : {}), ...(pin !== null ? { recoveryResolved: resolved } : {}) };
+		return { workspace, jobDir, sha, materialised, ...(job.mainCheck !== undefined ? { mainCheck: sha, ...(job.mainCheck.parts?.length > 0 && { mainParts: job.mainCheck.parts }) } : {}), ...(doneMeansAsked === true ? { doneMeansAsked: true } : {}), ...(session ? { session } : {}), ...(pin !== null ? { recoveryResolved: resolved } : {}) };
 	} finally {
 		// The askpass machinery must not outlive the prepare, and must never be agent-reachable.
 		rmSync(askpass.dir, { recursive: true, force: true });
