@@ -84,12 +84,12 @@ test("follow-ups are on by default for a resuming label trigger and off for an i
 
 // Where each forge's lab keeps the answers a start stands on, by the read that needs them.
 const LAB_FIELDS = [
-	["who pushed the head", (c) => /\/activit(y|ies)/.test(c.path) && c.status === 200],
-	["a failed check with its conclusion", (c) => /\/(check-runs|status)\b/.test(c.path) && c.status === 200 && JSON.stringify(c.answer).match(/"(conclusion|status)": ?"failure"/)],
-	["a failed check's link, and its own note or that it has none", (c) => /\/(check-runs|status)\b/.test(c.path) && JSON.stringify(c.answer).match(/"(details_url|target_url)"/) && JSON.stringify(c.answer).match(/"(summary|description)"/)],
+	["who pushed the head", (c) => (/\/activit(y|ies)/.test(c.path) || (/\/events\?action=pushed/.test(c.path) && JSON.stringify(c.answer).includes('"commit_to"'))) && c.status === 200],
+	["a failed check with its conclusion", (c) => c.status === 200 && (/\/(check-runs|status)\b/.test(c.path) ? /"(conclusion|status)": ?"failure"/ : /\/jobs\?/.test(c.path) ? /"failure_reason": ?"script_failure"/ : /^$/).test(JSON.stringify(c.answer))],
+	["a failed check's link, and its own note or that it has none", (c) => /\/(check-runs|status|statuses)\b/.test(c.path) && JSON.stringify(c.answer).match(/"(details_url|target_url)"/) && JSON.stringify(c.answer).match(/"(summary|description)"/)],
 	["the tip of a branch", (c) => /\/branches\//.test(c.path) && c.status === 200 && /^GET$/.test(c.method)],
-	["a conflict", (c) => /\/pulls\/\d+$/.test(c.path) && c.answer?.mergeable === false],
-	["an issue author's permission", (c) => /\/permission$/.test(c.path) && c.status === 200],
+	["a conflict", (c) => (/\/pulls\/\d+$/.test(c.path) && c.answer?.mergeable === false) || (/\/merge_requests\/\d+$/.test(c.path) && c.answer?.merge_status === "cannot_be_merged" && c.answer.has_conflicts === true)],
+	["an issue author's permission", (c) => /\/permission$|\/members\/all\/\d+$/.test(c.path) && c.status === 200],
 ];
 test("a forge starts follow-ups only when its own lab file holds an answer of every field a start stands on", () => {
 	const missing = (kind) => {
@@ -98,8 +98,7 @@ test("a forge starts follow-ups only when its own lab file holds an answer of ev
 		return LAB_FIELDS.filter(([, holds]) => !lab.calls.some((c) => holds(c))).map(([what]) => what);
 	};
 	for (const [kind, acts] of Object.entries(FOLLOW_UP_ACTS)) if (acts) assert.deepEqual(missing(kind), [], `${kind} acts, so its lab must have measured everything`);
-	assert.deepEqual([FOLLOW_UP_ACTS.github, FOLLOW_UP_ACTS.forgejo], [true, true]);
-	assert.deepEqual([FOLLOW_UP_ACTS.gitlab, FOLLOW_UP_ACTS.azure], [false, false], "GitLab (#1250) and Azure DevOps (#1253) wait for their labs");
+	assert.deepEqual(FOLLOW_UP_ACTS, { github: true, forgejo: true, gitlab: true, azure: false }, "Azure DevOps (#1660) waits for its lab");
 });
 
 test("docs/follow-ups.md says where they act as the code has it, and its field table and defaults are the loader's", () => {

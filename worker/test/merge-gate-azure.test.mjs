@@ -156,7 +156,11 @@ function merging({ now = pr(), self = { authenticatedUser: { id: SELF } }, vote 
 	}, calls);
 	return { calls, request };
 }
-const ask = (m, over = {}) => mergeGrantedAzurePullRequest({ request: m.request, repo: REPO, number: 12, head: SHA, method: null, stopped: () => false, ...over });
+const ask = (m, over = {}) => mergeGrantedAzurePullRequest({ request: m.request, repo: REPO, number: 12, head: SHA, base: "main", method: null, stopped: () => false, ...over });
+
+test("Azure's merging file completes into the judged branch alone", async () => {
+	for (const base of ["production", undefined, ""]) assert.deepEqual(await ask(merging(), { base }), { merged: false, reason: base === "production" ? "not-job-pull-request" : "unknown" });
+});
 
 test("Azure's merging file votes as its own identity and completes at the judged head, never bypassing a policy", async () => {
 	const m = merging();
@@ -192,7 +196,7 @@ test("a completion Azure only queued is read again; still queued, its vote stand
 	const later = merging({ complete: { status: "active", mergeStatus: "queued" } });
 	let reads = 0;
 	const request = async (method, path, body) => (method === "GET" && path.startsWith(`${PULL}?`) && ++reads > 1 ? { ...pr(), status: "completed", lastMergeCommit: { commitId: MERGED } } : later.request(method, path, body));
-	assert.deepEqual(await mergeGrantedAzurePullRequest({ request, repo: REPO, number: 12, head: SHA, method: null, stopped: () => false, wait: async (ms) => waits.push(ms) }), { merged: true, mergeCommit: MERGED });
+	assert.deepEqual(await mergeGrantedAzurePullRequest({ request, repo: REPO, number: 12, head: SHA, base: "main", method: null, stopped: () => false, wait: async (ms) => waits.push(ms) }), { merged: true, mergeCommit: MERGED });
 	assert.equal(waits.length, 1);
 	const stuck = merging({ complete: { status: "active", mergeStatus: "queued" }, now: { ...pr(), mergeStatus: "queued" } });
 	assert.deepEqual(await ask(stuck, { wait: async () => {} }), { merged: false, reason: "unknown", approval: "standing" });

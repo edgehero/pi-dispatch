@@ -17,14 +17,14 @@ request, no checks and no look.
 | `runs` | The newest 50 runs on the item, newest first: the run id, its flow, the trigger row that started it, its outcome and reason words, whether its container ran, what it cost and why it started (below) |
 | `spentMicros` | What every run on the item cost, in millionths of a dollar: the amount the dollar windows settled, or the metered cost where no window applied. Runs past the newest 50 still count |
 | `pr` | The item's pull request: its number, `open`, `merged` or `closed`, whether it is a draft, its head commit, a hash of its base branch (never the name), whether it is the job's own (`ours`), when it ended and when it last moved (found, or a new head). Earlier pull requests of the item are listed by number in `prs` |
-| `checks` | The head's checks: `passed`, `pending`, `failed`, `none` or `unreadable`, how many passed, failed and are pending, and in what (`check` on GitHub and Forgejo, `pipeline` on GitLab, `policy` on Azure DevOps). The names, at most 20 of at most 100 characters, are for operators only |
+| `checks` | The head's checks: `passed`, `pending`, `failed`, `none` or `unreadable`, how many passed, failed and are pending, and in what (`check`, or `policy` on Azure DevOps). The names, at most 20 of at most 100 characters, are for operators only |
 | `review` | `approved`, `changes-requested`, `none` or `unknown` |
 | `mergeable` | `clean`, `conflict` or `unknown`, said of an open pull request only. `baseTip` beside it is the commit it does not merge into |
 | `gate` | The merge gate's latest decision on the item: its word (`waiting`, `would-merge`, `left`, `merged`), its reason, its mode and when |
 | `followUps` | Where the item's [follow-ups](follow-ups.md) stand: what the last look decided (`state`: `held`, `would`, `stopped` or `unable`, and why), what was sent and what shadow would have sent, and the commit the last run left on the branch. The failed checks beside it (`checks.failing`) are for operators only, as the names are. Since issue #1568 each one sent says how many checks or findings it went back for (`n`), and `end` is how a person said [the task ends](follow-ups.md#how-a-task-ends): the choice, when, at which commit, and what came of it |
 | `itemState`, `closedAt` | Whether the issue is open or closed, and when it closed |
 | `look` | `capped` when the item is past the looks' bounds, `stopped` when the looks ended (below) |
-| `unreadable`, `measured` | Whether the last look's read of the pull request was refused (403 or 404), and whether the forge's review and mergeability reads were measured (`false` on GitLab and Azure DevOps for now) |
+| `unreadable`, `measured` | Whether the last look's read of the pull request was refused (403 or 404), and whether the forge's review and mergeability reads were measured (`false` on Azure DevOps for now) |
 | `openedFor` | On an issue made through [New task](#a-task-made-in-the-console) alone: who confirmed it, when, the forge account that opened it, the labels that start its automation and the run it was started with. Only the worker that opened the issue writes it |
 | `since`, `updatedAt`, `lookedAt` | When the record began, its last write and the last look |
 
@@ -37,12 +37,12 @@ The flow is the operator's own name for it.
 
 **The title**, and who opened the item, are kept beside the record, in a key of their own (`work:t:<item>`), for the Tasks
 board and a task's page alone. The worker
-writes it when a run starts on the item and when a look reads the item in full (GitHub's and Forgejo's for now), and lets it go
+writes it when a run starts on the item and when a look reads the item in full (not Azure DevOps' for now), and lets it go
 35 days after the last write, as the record. A job that waited brings the title of the day it was queued, so a newer one
 stays. It is text a stranger may have written, so it is cut at 200 characters,
 control and invisible characters go out of it, and the worker's configured secrets are replaced, before it is stored. Who
 opened the item is the login its forge gave when a look read it in full: letters, digits, `.`, `_` and `-`, at most 64 of
-them. A name of any other shape, as Azure DevOps' mail addresses are, is not kept, and GitLab's is not read yet.
+them. A name of any other shape, as Azure DevOps' mail addresses are, is not kept.
 **An operator signed in to the console reads titles and openers, and nobody else**: not a viewer, not `/api/state`, not an agent
 token or `dispatch_work`, not the Assistant, and not a log line. An item without one is shown by its reference.
 
@@ -95,8 +95,9 @@ push stops being looked at, and an approval after that is read only once a new r
 
 **What a field the forge did not answer reads as.** `unknown` or `unreadable`, never passed. GitHub's reads were
 measured against github.com on 12 December 2026 (`worker/test/fixtures/work-lab/github.json`), Forgejo's against Forgejo
-14.0.5 on 13 December (`forgejo.json` beside it). On GitLab and Azure DevOps the look reads the pull request and its checks
-with the merge gate's reads, and `review` and `mergeable` are `unknown` until each forge's lab.
+14.0.5 on 13 December (`forgejo.json` beside it), and GitLab's against GitLab CE 19.6.2 on 27 December (`gitlab.json`). On
+Azure DevOps the look reads the pull request and its checks with the merge gate's reads, and `review` and `mergeable` are
+`unknown` until its lab.
 
 **A conflict on Forgejo is said on the second look.** Forgejo answers the same "does not merge" for a conflict and for the
 second or so in which it checks the branch again after a push, so the first such answer reads `unknown`, the next look

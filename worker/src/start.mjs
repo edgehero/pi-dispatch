@@ -33,7 +33,7 @@ import { ROADMAP_TICK_MS, makeRoadmapCadence } from "./roadmap-cadence.mjs";
 import { DRIVE_JOURNAL_MAX, compareStart, driveSkipsJob, jobIssueRefOf, jobItemRefOf, makeDriveStore, makeDriveSwitch, makeDriveTriggers, makeWorkReader } from "./roadmap-drive.mjs";
 import { makeEditsWithLists, makeRoadmapEditOf, makeRoadmapEdits, makeRoadmapListEdits } from "./roadmap-edit.mjs";
 import { makeRoadmapLists } from "./roadmap-lists.mjs";
-import { makeDriveStarter } from "./roadmap-drive-start.mjs";
+import { makeDriveStarter, withProjectId } from "./roadmap-drive-start.mjs";
 import { MANUAL_JOB_PREFIX, SCHEDULER_JOB_PREFIX, cronRunOf, cronRunPrefixes } from "./bullmq-internals.mjs";
 import { makeWatchRuntime } from "./watch-runtime.mjs";
 import { makeWatchDrainer } from "./watch-drainer.mjs";
@@ -283,8 +283,8 @@ import { mergeGrantedPullRequest } from "./merge-gate-github.mjs";
 import { forgejoMergeRequest, mergeGrantedForgejoPullRequest } from "./merge-gate-forgejo.mjs";
 import * as forgejoWorkReads from "./merge-gate-forgejo-reads.mjs";
 import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
-import { mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
-import { makeGitLabRequest } from "./merge-gate-gitlab-reads.mjs";
+import { gitlabMergeRequest, mergeGrantedGitLabMergeRequest } from "./merge-gate-gitlab.mjs";
+import * as gitlabWorkReads from "./merge-gate-gitlab-reads.mjs";
 import { mergeGrantedAzurePullRequest } from "./merge-gate-azure.mjs";
 import { makeAzureRequest } from "./merge-gate-azure-reads.mjs";
 import { forgejoRemoteUrl } from "./forgejo-host.mjs";
@@ -298,7 +298,7 @@ import { makeOutcomeStore } from "./outcome-store.mjs";
 import { OUTCOME_SWEEP_MS, makeOutcomeFollower } from "./outcome-follow.mjs";
 import { taskEnding } from "./follow-up.mjs";
 import { makeFollowUps, makeItemAsked, makeItemBusy, makeItemOpen } from "./follow-up-start.mjs";
-import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter } from "./merge-gate-forges.mjs";
+import { azureGateAdapter, forgejoGateAdapter, githubGateAdapter, gitlabGateAdapter, secondAccount } from "./merge-gate-forges.mjs";
 import { makeMergeReview, makeReviewStart } from "./merge-review.mjs";
 import { commentTriggerOf, councilReplyWay, makeCouncilSwitches } from "./council-decide.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
@@ -2642,8 +2642,6 @@ export async function startWorker(
 	const folderSlots = makeInFlight();
 	// Issue #834: the merge identity's auth, made at the first merge-mode look that needs it.
 	let mergeAuth = null;
-	// Issue #1231: Forgejo's merge identity's own account id, read once it answers (null until then).
-	let forgejoMergeSelf = null;
 	// Issue #1254: the roadmap's cadence (`roadmap-cadence.mjs`), built with the roadmap store below; a run record that
 	// ends a project's run failed or parked makes its roadmap due 15 minutes later.
 	let roadmapCadence = null;
@@ -3008,31 +3006,23 @@ export async function startWorker(
 					return { request: makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token }), token };
 				},
 				selfId: () => forges.forgejo?.auth?.selfId ?? null,
-				admin: async () => {
-					if (config.forgejoMergeIdentity === null) return null;
-					const request = forgejoMergeRequest({ apiUrl: config.forgejo.apiUrl, token: config.forgejoMergeIdentity.token });
-					if (forgejoMergeSelf === null) {
-						try { const user = await request("GET", "/user"); if (Number.isSafeInteger(user?.id)) forgejoMergeSelf = user.id; }
-						catch (error) { log("merge_identity_unread", { forge: "forgejo", status: error?.status ?? null }); }
-					}
-					if (forgejoMergeSelf === null || forgejoMergeSelf === (forges.forgejo?.auth?.selfId ?? null)) return null;
-					return { request };
-				},
+				admin: config.forgejoMergeIdentity ? secondAccount({ forge: "forgejo", request: forgejoMergeRequest({ apiUrl: config.forgejo.apiUrl, token: config.forgejoMergeIdentity.token }), jobsId: () => forges.forgejo?.auth?.selfId, log }) : async () => null,
 				merge: mergeGrantedForgejoPullRequest,
 				remoteUrl: (repo) => forgejoRemoteUrl(config.forgejo.apiUrl, repo),
 			}),
 		}),
-		// GitLab's (issue #1231), shadow mode until its lab (#1250): the jobs' token for every read. The merging file is
-		// handed in, and no grant reaches it while the loader refuses merge mode on GitLab.
+		// GitLab's (issue #1231): the jobs' token for every read, and the merge identity, GITLAB_MERGE_TOKEN (issue #1250), a
+		// second account that may merge into the default branch, for the merging file alone. Refused as Forgejo's is.
 		...(config.gitlab && {
 			gitlab: gitlabGateAdapter({
 				reads: async (repo) => {
 					const auth = await ensureAuth("gitlab");
 					if (!auth) throw new InfraRetry("gitlab auth is unavailable for the merge gate");
 					const token = await auth.mintToken({ kind: "gitlab", repo });
-					return { request: makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token }), token };
+					return { request: gitlabWorkReads.makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token }), token };
 				},
 				selfId: () => forges.gitlab?.auth?.selfId ?? null,
+				mergeAccess: config.gitlabMergeIdentity ? secondAccount({ forge: "gitlab", request: gitlabMergeRequest({ apiUrl: config.gitlab.apiUrl, token: config.gitlabMergeIdentity.token }), jobsId: () => forges.gitlab?.auth?.selfId, log }) : async () => null,
 				merge: mergeGrantedGitLabMergeRequest,
 				remoteUrl: (repo) => gitlabRemoteUrl(config.gitlab.apiUrl, repo),
 			}),
@@ -3126,10 +3116,10 @@ export async function startWorker(
 	// that knows the bar, so that what is written later has to meet it; a look tries again where this could not.
 	void mergeGate.adoptBar().catch((error) => log("merge_bar_unread", { code: error?.code ?? error?.name ?? "error" }));
 	// Issue #1309: the pull request look. Every minute this worker takes a few due items of each forge it holds credentials
-	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub
-	// and Forgejo were measured (the work reads in merge-gate-reads.mjs and merge-gate-forgejo-reads.mjs); every other forge
-	// answers review and mergeability `unknown` until its lab (limitedWorkReads).
-	const WORK_READS = { github: mergeGateReads, forgejo: forgejoWorkReads };
+	// for and reads where their pull requests stand, with the merge gate's read credentials and nothing that merges. GitHub,
+	// Forgejo and GitLab were measured (the work reads in merge-gate-reads.mjs, merge-gate-forgejo-reads.mjs and
+	// merge-gate-gitlab-reads.mjs); Azure DevOps answers review and mergeability `unknown` until its lab (limitedWorkReads).
+	const WORK_READS = { github: mergeGateReads, forgejo: forgejoWorkReads, gitlab: gitlabWorkReads };
 	const workForges = Object.fromEntries(Object.entries(gateForges).map(([kind, adapter]) => {
 		const read = WORK_READS[kind] ?? limitedWorkReads(adapter.read);
 		// Issue #1571: a commit this worker made for a person, with the merge identity, is no push of somebody else's: the task's
@@ -3139,6 +3129,9 @@ export async function startWorker(
 	}));
 	// Issue #1309 part 3: a job's own pull request that goes red or stops merging goes back to that job (follow-up-start.mjs).
 	// It is handed the look's reads, the author check and the queue, and nothing that merges.
+	// Issue #1443: an item's record names its project by path, and GitLab's reader, comments and jobs by number.
+	const numbered = withProjectId((path) => gitlabProjectIdOf(path));
+	const commentOn = async (item, text) => comment(await numbered(item), text);
 	followUps = makeFollowUpsFn({
 		store: workStore, now, log,
 		// As the file has them, on or off (issue #1359): a follow-up goes on with a run its automation started before.
@@ -3153,7 +3146,7 @@ export async function startWorker(
 			const can = await gateForges[kind].read.issueAuthorCanWrite(args);
 			return can === null && kind === "forgejo" ? forgejoWorkReads.issueAuthorCanWrite({ ...args, admin: args.request }) : can;
 		},
-		readItem: (item) => readItemNow(item),
+		readItem: async (item) => readItemNow(await numbered(item)),
 		asked: makeItemAsked(waitStores),
 		busy: makeItemBusy({ queues: everyJobQueue }),
 		queuePaused: ownQueuePaused,
@@ -3164,12 +3157,12 @@ export async function startWorker(
 		},
 		// The queue on its claim, and no semantic window: a follow-up neither swallows a person's later request nor is swallowed by
 		// an earlier one. Its id, made from its claim, is the guard against a second.
-		enqueue: (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, fields),
-		comment: (item, text) => comment(item, text),
+		enqueue: async (kind, fields, queue) => enqueueLateForgeJob(queueNamed(queue), kind, await numbered(fields, kind)),
+		comment: commentOn,
 	});
 	// Issue #1568: how a person ended the task first, what is left of it on the forge, and then whether anything goes back.
 	taskEnds = makeTaskEnds({
-		store: workStore, left: (seen) => foundIssues.left(seen), openTests: (item, pr) => personTests.openOn(item, pr), comment: (item, text) => comment(item, text), now, log,
+		store: workStore, left: (seen) => foundIssues.left(seen), openTests: (item, pr) => personTests.openOn(item, pr), comment: commentOn, now, log,
 		busy: makeItemBusy({ queues: everyJobQueue }),
 		close: async ({ kind, repo, ...both }) => {
 			if (!Object.hasOwn(ITEM_CLOSERS, kind)) throw Object.assign(new Error("no closer for this forge"), { notSent: true });
@@ -3336,7 +3329,7 @@ export async function startWorker(
 			}
 			const token = await auth.mintToken({ kind, repo });
 			if (kind === "forgejo") return makeForgejoRequest({ apiUrl: config.forgejo.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
-			if (kind === "gitlab") return makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
+			if (kind === "gitlab") return gitlabWorkReads.makeGitLabRequest({ apiUrl: config.gitlab.apiUrl, token, timeoutMs: ROADMAP_READ_MS });
 			return makeAzureRequest({ orgUrl: config.azure.orgUrl, token, timeoutMs: ROADMAP_READ_MS });
 		} catch (error) {
 			throw Object.assign(new Error("the worker's forge identity is unavailable"), { notSent: true, code: typeof error?.code === "string" ? error.code : "no-auth" });

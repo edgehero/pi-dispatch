@@ -32,9 +32,9 @@ export const FOLLOW_WORDS = Object.freeze({
   on: ", as in every project that has not opted out.",
   shadow: ": what it would send is recorded, and nothing is sent.",
   off: ": a pull request that goes red waits for a person.",
-  forges: "On GitHub and Forgejo. On GitLab and Azure DevOps follow-ups stay in shadow until their checks are measured: they record what they would send and start nothing.",
-  forgesEditFresh: "Off until a person turns it on here, and in a project that opts out. On GitLab and Azure DevOps it stays in shadow for now.",
-  forgesEdit: "On unless the project opts out. On GitLab and Azure DevOps it stays in shadow for now.",
+  forges: "On GitHub, Forgejo and GitLab. On Azure DevOps follow-ups stay in shadow until its checks are measured: they record what they would send and start nothing.",
+  forgesEditFresh: "Off until a person turns it on here, and in a project that opts out. On Azure DevOps it stays in shadow for now.",
+  forgesEdit: "On unless the project opts out. On Azure DevOps it stays in shadow for now.",
   stops: "When it stops and comes to you",
   stopsViewer: "When it stops and goes to a person",
   session: "kept, which follow-ups need",
@@ -56,7 +56,7 @@ const MODE_WORD = Object.freeze({ on: "On", shadow: "In shadow", off: "Off" });
 const rowOf = (v) => v.data?.triggerDetail?.trigger ?? v.data?.triggerGets?.trigger ?? null;
 /**
  * The labels of the presses that apply at once for settings `s`, the more it stops the later. On a forge that records and sends
- * nothing (GitLab, Azure DevOps) they are in shadow whatever the automation says, so Put in shadow would change nothing there.
+ * nothing (Azure DevOps) they are in shadow whatever the automation says, so Put in shadow would change nothing there.
  */
 const atOnceLabels = (s) => [s.said.mode === "on" && s.why !== "forge-not-measured" ? FOLLOW_WORDS.toShadow : null, s.said.mode === "off" ? null : FOLLOW_WORDS.turnOff].filter((label) => label !== null);
 /** The settings of the page's trigger, or null for one that can have no follow-ups, and for an agent's page. */

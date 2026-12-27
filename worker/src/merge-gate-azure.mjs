@@ -31,9 +31,9 @@ export const AZURE_COMPLETION_WAIT_MS = 2_000;
 export const azureMergeRequest = ({ orgUrl, token, fetchFn = fetch }) => makeAzureRequest({ orgUrl, token, fetchFn, timeoutMs: MERGE_MS });
 
 /** `{ merged: true, mergeCommit }` or `{ merged: false, reason }`, `reason` one of the gate's words. Never throws. */
-export async function mergeGrantedAzurePullRequest({ request, repo, number, head, method = null, stopped = () => true, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export async function mergeGrantedAzurePullRequest({ request, repo, number, head, base, method = null, stopped = () => true, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	const scope = azureScope(repo);
-	if (typeof request !== "function" || scope === null || !Number.isSafeInteger(number) || !SHA.test(head ?? "")) return { merged: false, reason: "unknown" };
+	if (typeof request !== "function" || scope === null || !Number.isSafeInteger(number) || !SHA.test(head ?? "") || typeof base !== "string" || base === "") return { merged: false, reason: "unknown" };
 	if (method !== null && !Object.hasOwn(STRATEGIES, method)) return { merged: false, reason: "unknown" };
 	const pull = `/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests/${number}`;
 	const version = "api-version=7.1";
@@ -47,6 +47,7 @@ export async function mergeGrantedAzurePullRequest({ request, repo, number, head
 	}
 	if (pr?.status !== "active") return { merged: false, reason: "no-pull-request" };
 	if (pr?.lastMergeSourceCommit?.commitId !== head) return { merged: false, reason: "head-moved" };
+	if (pr?.targetRefName !== `refs/heads/${base}`) return { merged: false, reason: "not-job-pull-request" };
 	if (pr?.isDraft === true) return { merged: false, reason: "draft" };
 	if (typeof self !== "string" || !/^[0-9a-f-]{36}$/i.test(self)) return { merged: false, reason: "unknown" };
 	let stop;

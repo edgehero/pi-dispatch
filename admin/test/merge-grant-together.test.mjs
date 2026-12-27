@@ -89,8 +89,9 @@ test("its Merging tab, its settings and its Overview say which class merges, and
   for (const [grant, record, words] of [[all, none, /In shadow, until its bar/], [undefined, none, /In shadow, until its bar/], [all, { ...none, before: true }, /Merges(?! low)/], [all, { unread: true }, /Merges once its record allows it/], [all, null, /Merges once its record allows it/]]) {
     for (const said of with_(grant, record)) { assert.match(said, words); if (record === none) assert.doesNotMatch(said, /Merges(?! with)|the worker merges once/); }
   }
-  for (const said of with_(all, met, "gitlab")) assert.match(said, /In shadow, on this forge/);
-  assert.match(with_(undefined, met, "gitlab")[0], /low: shadow, on this forge/);
+  for (const said of with_(all, met, "azure")) assert.match(said, /In shadow, on this forge/);
+  assert.match(with_(undefined, met, "azure")[0], /low: shadow, on this forge/);
+  for (const said of with_(all, met, "gitlab")) assert.doesNotMatch(said, /on this forge/);
   assert.equal(automationMergeNow(viewOf({ ...ENTRY(), run: { ...ENTRY().run, mergeGrant: undefined } })), null, "History says nothing of a grant it has not");
   assert.deepEqual([grantPart({ modes: { low: "merge", normal: "merge" } }), grantPart({ modes: { normal: "shadow" } }), grantPart(null)], [null, null, null]);
 });

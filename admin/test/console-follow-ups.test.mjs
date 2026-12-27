@@ -191,13 +191,16 @@ test("the file's own loader refuses what it would not load, and the form what no
   assert.match((await world({ on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } }).follow({ mode: "on" })).refusal, /only a label's runs push/);
 });
 
-test("on GitLab and Azure DevOps turning them on starts nothing, so it is free and says why", async () => {
-  for (const [kind, name] of [["gitlab", "GitLab"]]) {
-    const out = await world(followEntry({ kind }, { mode: "off" })).follow({ mode: "on" });
-    assert.equal(out.free, true, kind);
-    assert.ok(out.summary.some((line) => line === `On ${name} they are recorded and not sent until its checks are measured, so this starts nothing`), out.summary.join("\n"));
-  }
-  assert.deepEqual(["gitlab", "azure"].map((forge) => followUpSettingsOf({ type: "label", forge, flow: "fix", resume: true }).mode), ["shadow", "shadow"]);
+test("on Azure DevOps turning them on starts nothing, so it is free and says why", async () => {
+  const on = (kind) => world(followEntry({ kind, ...(kind === "azure" && { repository: "web" }) }, { mode: "off" })).follow({ mode: "on" });
+  const azure = await on("azure");
+  assert.equal(azure.free, true);
+  assert.ok(azure.summary.some((line) => line === "On Azure DevOps they are recorded and not sent until its checks are measured, so this starts nothing"), azure.summary.join("\n"));
+  // Issue #1443: on GitLab it starts paid runs, as on GitHub and Forgejo, and says so.
+  const gitlab = await on("gitlab");
+  assert.notEqual(gitlab.free, true);
+  assert.doesNotMatch(gitlab.summary.join("\n"), /starts nothing/);
+  assert.deepEqual(["gitlab", "azure"].map((forge) => followUpSettingsOf({ type: "label", forge, flow: "fix", resume: true }).mode), ["on", "shadow"]);
 });
 
 test("a session kept on a label's trigger turns follow-ups on, so the field's own form says it starts paid runs", async () => {
@@ -278,11 +281,13 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   const how = (page) => textOf(panel(page, "p-trigger-gets-how"));
   assert.doesNotMatch(how(String(await followPage({ page: "trigger-history" }))), /Under Follow-ups/);
   for (const page of [await followPage({ role: "viewer" }), await followPage({ entry: followEntry({}, { mode: "off" }) }), await followPage({ readOnly: true })]) assert.doesNotMatch(String(page), /Put in shadow and Turn off apply at once|Turn off applies at once/);
-  // On GitLab they are in shadow whatever the automation says, so nothing offers to put them there, and turning them on is no paid button.
+  // On Azure DevOps they are in shadow whatever the automation says, so nothing offers to put them there, and turning them on is no paid button.
+  const azure = panel(String(await followPage({ entry: followEntry({ kind: "azure" }, { mode: "on" }) })), "p-wa1-follow");
+  assert.doesNotMatch(textOf(azure), /Put in shadow|Each is a paid run/);
+  assert.match(textOf(azure), /Change Turn off Turn off applies at once/);
+  assert.doesNotMatch(panel(String(await followPage({ entry: followEntry({ kind: "azure" }, { mode: "shadow" }) })), "p-wa1-follow"), /btn--paid/);
   const gitlab = panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "on" }) })), "p-wa1-follow");
-  assert.doesNotMatch(textOf(gitlab), /Put in shadow|Each is a paid run/);
-  assert.match(textOf(gitlab), /Change Turn off Turn off applies at once/);
-  assert.doesNotMatch(panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "shadow" }) })), "p-wa1-follow"), /btn--paid/);
+  assert.match(textOf(gitlab), /Change Put in shadow Turn off/, "GitLab's act, so each stop is offered (issue #1443)");
   // The form is named for what it does, stands right under what starts it on the Edit tab, and shows an amount as one; Change
   // on the Overview's card opens it there.
   // Issue #1359: on the Edit tab it is the Follow-ups part, after the one form of the other parts, with a form of its own.
@@ -326,7 +331,7 @@ test("settings: the worker's defaults where the file says nothing, and why one c
   const on = followUpSettingsOf({ ...t, resume: false, followUp: { mode: "on" } });
   assert.deepEqual([on.mode, on.fresh, on.unset, followUpsStart(on), followUpSettingsOf(t).fresh], ["on", true, undefined, true, undefined]);
   assert.equal(followUpSettingsOf({ ...t, type: "cron" }), null);
-  assert.equal(followUpSettingsOf({ ...t, forge: "gitlab" }).why, "forge-not-measured");
+  assert.deepEqual(["gitlab", "azure"].map((forge) => followUpSettingsOf({ ...t, forge }).why), [null, "forge-not-measured"]);
   assert.equal(followUpEachText(followUpSettingsOf(t, { deployment: undefined }).each), "not known: this deployment's limit could not be read");
 });
 

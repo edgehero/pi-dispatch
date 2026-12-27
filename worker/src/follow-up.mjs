@@ -92,10 +92,9 @@ export const FOLLOW_UP_STALE_REASON = "follow-up-stale";
  * `forge-not-measured` as its why. A test holds each `true` to that forge's own lab file, so a forge is switched on by
  * recording its answers and never by this line alone.
  *
- * GitLab and Azure DevOps wait for their labs (#1250, #1253). GitLab has a second reason: its pipelines' names change
- * with every run, so "never the same failures twice" cannot hold there as it is written.
+ * Azure DevOps waits for its lab (#1660).
  */
-export const FOLLOW_UP_ACTS = Object.freeze({ github: true, forgejo: true, gitlab: false, azure: false });
+export const FOLLOW_UP_ACTS = Object.freeze({ github: true, forgejo: true, gitlab: true, azure: false });
 /**
  * How many sent and shadow entries an item's record keeps, so that it stays well within the record's bytes beside 50 runs;
  * an item that reached it gets no follow-up again, ever.
@@ -218,7 +217,7 @@ export function checksSignature(failing) {
 }
 /** A conflict's: the default branch's tip it does not merge into, so main moving on is a new conflict. */
 export const conflictSignature = (tip) => sha256(["conflict", tip]);
-/** On a forge whose checks have no names that last (GitLab's pipelines), one per head: it is only ever recorded there. */
+/** On a forge whose failed checks are not read by name (Azure DevOps until its lab), one per head: it is only ever recorded there. */
 export const unnamedSignature = (head) => sha256(["checks", "head", head]);
 
 /** A record's follow-up state, every field present, whatever the stored record holds (a record from before has none). */

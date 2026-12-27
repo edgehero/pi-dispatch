@@ -28,8 +28,8 @@ const METHODS = Object.freeze(["merge", "squash", "rebase"]);
 export const MERGE_APPROVAL_BODY = "Approved by the pi-dispatch merge gate: every condition of this trigger's merge grant held at this commit.";
 
 /** `{ merged: true, mergeCommit }` or `{ merged: false, reason }`, `reason` one of the gate's words. Never throws. */
-export async function mergeGrantedPullRequest({ request, repo, number, head, method = null, stopped = () => true }) {
-	if (typeof request !== "function" || !/^[^/\s]+\/[^/\s]+$/.test(String(repo)) || !Number.isSafeInteger(number) || !SHA.test(head ?? "")) return { merged: false, reason: "unknown" };
+export async function mergeGrantedPullRequest({ request, repo, number, head, base, method = null, stopped = () => true }) {
+	if (typeof request !== "function" || !/^[^/\s]+\/[^/\s]+$/.test(String(repo)) || !Number.isSafeInteger(number) || !SHA.test(head ?? "") || typeof base !== "string" || base === "") return { merged: false, reason: "unknown" };
 	if (method !== null && !METHODS.includes(method)) return { merged: false, reason: "unknown" };
 	const [owner, name] = String(repo).split("/");
 	const bounded = () => ({ request: { signal: AbortSignal.timeout(MERGE_MS) } });
@@ -42,6 +42,7 @@ export async function mergeGrantedPullRequest({ request, repo, number, head, met
 	}
 	if (pr?.state !== "open" || pr?.merged === true) return { merged: false, reason: "no-pull-request" };
 	if (pr?.head?.sha !== head) return { merged: false, reason: "head-moved" };
+	if (pr?.base?.ref !== base) return { merged: false, reason: "not-job-pull-request" };
 	if (pr?.draft === true) return { merged: false, reason: "draft" };
 	let stop;
 	try { stop = await stopped(); } catch { stop = null; }

@@ -577,20 +577,22 @@ export function makeMergeGate({ triggersPath, fs = nodeFs, reads, read, store, o
 			const read = async (ask) => { try { return await ask(); } catch (error) { lateFault = error; return null; } };
 			const holds = async () => (await stoppedOrNull()) !== false || (late = await openOf(subject, pr.number, head)) !== null || (mainCheck !== null && ((lateMain = await read(mainHolds)) !== null || lateFault !== null))
 				|| (inSet(subject) && (lateSet = (await read(() => workSets.still(partOfSubject(subject, { pullRequest: pr.number, head })))) !== true));
-			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, method: grant.method ?? null, stopped: holds });
+			const merged = await f.merge({ request: access.request, repo: subject.repo, number: pr.number, head, base: defaultBranch, method: grant.method ?? null, stopped: holds });
 			if (merged?.merged === true) {
 				facts.merge = "merged";
 				return finish(subject, { at, digest, record, mode, head, pullRequest: pr.number, facts, reason: null, merged: true, mergeCommit: merged.mergeCommit });
 			}
-			if (lateFault !== null && merged?.approval === undefined) {
-				// Nothing was asked of the forge, so the next look is one like any other and no read of what came of a merge.
+			// Held back before anything was asked of the forge, or between two attempts it clearly refused, with the approval taken back.
+			const nothingStands = merged?.approval === undefined || (merged.reason === "stop-switch" && merged.approval !== "standing");
+			if (lateFault !== null && nothingStands) {
+				// Nothing of it stands at the forge, so the next look is one like any other and no read of what came of a merge.
 				await recordDecision(subject, { v: 1, runId: subject.runId, at, digest, mode, head, pullRequest: pr.number, outcome: "waiting", reason: null, facts });
 				throw lateFault;
 			}
-			// Main broke in between: this one waits as the others do, and nothing of it was approved.
-			if (lateMain !== null && merged?.approval === undefined) return waitForMain(lateMain);
+			// Main broke in between: this one waits as the others do, and no approval of it stands.
+			if (lateMain !== null && nothingStands) return waitForMain(lateMain);
 			// Another part of the set stopped being ready in between, or the set stopped: this one waits, or hears it at its next look.
-			if (lateSet && merged?.approval === undefined) return waitForSet({ hold: "parts", waits: [] });
+			if (lateSet && nothingStands) return waitForSet({ hold: "parts", waits: [] });
 			reason = late ?? (MERGE_GATE_REASONS.includes(merged?.reason) ? merged.reason : "unknown");
 			if (late === null) facts.merge = reason;
 			else facts.open = late;

@@ -13,7 +13,7 @@
 import { createHash } from "node:crypto";
 
 export const OUTCOME_VERSION = 1;
-/** The forges a run is followed on. GitLab and Azure DevOps wait for their labs (#1250, #1253). */
+/** The forges a run is followed on. GitLab and Azure DevOps wait for their labs (#1661, #1253). */
 export const OUTCOME_KINDS = Object.freeze(["github", "forgejo"]);
 /**
  * The purposes no outcome is kept for: a job on no one's change, and a review, which judges one another run made (its cost still

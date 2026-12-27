@@ -123,6 +123,9 @@ test("a task is closed on the forges whose follow-ups are sent: its pull request
 	const s = script([["PATCH", "/repos/acme/web/pulls/40", {}], ["PATCH", "/repos/acme/web/issues/12", {}]]);
 	await ITEM_CLOSERS.forgejo({ request: s.request })("acme/web", { number: 12, pullRequest: 40 });
 	assert.deepEqual([s.sent.map((c) => c.body), s.left.length], [[{ state: "closed" }, { state: "closed" }], 0]);
+	const g = script([["PUT", "/projects/acme%2Fsub%2Fweb/merge_requests/40", {}], ["PUT", "/projects/acme%2Fsub%2Fweb/issues/12", {}]]);
+	await ITEM_CLOSERS.gitlab({ request: g.request })("acme/sub/web", { number: 12, pullRequest: 40 });
+	assert.deepEqual([g.sent.map((c) => c.body), g.left.length], [[{ state_event: "close" }, { state_event: "close" }], 0]);
 	const no = script([["PATCH", "/repos/acme/web/pulls/40", 403]]);
 	await assert.rejects(ITEM_CLOSERS.forgejo({ request: no.request })("acme/web", { number: 12, pullRequest: 40 }), (error) => error.status === 403, "a refusal of the first asks nothing more");
 });

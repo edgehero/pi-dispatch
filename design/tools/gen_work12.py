@@ -384,7 +384,7 @@ def automation_page():
                    acts(btn("Change", "", "edit"), btn("Put in shadow", "ghost"), btn("Turn off", "ghost")), id_="p-wa1-follow",
                    help_=("Follow-ups", "Each is a run that starts by itself, in the same session and on the model its task drew: at most 3 rounds a task, $6.00 paid in all. A start lost to a crash may cost that again. "
                           "Put in shadow and Turn off apply at once, with an Undo: they only stop new runs. Change shows what it may cost first. "
-                          "On GitLab and Azure DevOps they stay in shadow until their checks are measured (#1250, #1253): they record what they would send, and start nothing.", "docs/follow-ups.md"))
+                          "On Azure DevOps they stay in shadow until its checks are measured (#1660): they record what they would send, and start nothing.", "docs/follow-ups.md"))
     tiles = two(wcard("Delivered, 30 days", props([("Merged", "18, 3 closed unmerged, 2 open"), ("First pass", "78%, 14 of 18 merged"), ("Merged with no touch", "13 of 18 merged: no person in any of its runs"), ("Reverted", "0 of 18 merged"), ("Completed, no change", "3 of 41 completed runs"),
                                                  ("Paid, each merged", "$1.16, every run on it"), ("Paid, all its runs", "$24.80, 41 runs"), ("On plans, all its runs", "$9.40 at list price, not paid")]) + note("Of the 23 pull requests its runs worked on. What it paid is every run of these 30 days; what one merged cost is every run on it, of any automation."), id_="p-wa1-delivered", end='<a class="link" href="#">The runs behind them</a>'),
                 wcard("What its jobs hold", props([("Model", "a token of its own, for the model relay"), ("Forge", "a token of the GitHub App, for one repository, which ends with the job"), ("Secrets", "2 secrets of its own, through web-e2e"),
@@ -768,7 +768,7 @@ def follow_body():
             fold("When it stops and comes to you", f'<ul class="ny__list">{stops}</ul>', sub="4 reasons"))
 
 
-FOLLOW_HELP = ("Follow-ups", "On unless the project opts out, for an automation that keeps its session. On GitLab and Azure DevOps they stay in shadow for now (#1250, #1253): they record what they would send, and start nothing.", "docs/follow-ups.md")
+FOLLOW_HELP = ("Follow-ups", "On unless the project opts out, for an automation that keeps its session. On Azure DevOps they stay in shadow for now (#1660): they record what they would send, and start nothing.", "docs/follow-ups.md")
 CHAIN_HELP = ("Its chain", "One straight line of jobs: a review runs once for each new commit, after its checks passed, so a red build buys none. What it finds goes back to the job as a follow-up.", "docs/workflows.md")
 START_HELP = ("Starts when", "Each kind has its own fields, all of them drawn under Every kind. The form uses the words of the forge you choose: a merge request on GitLab, a work item's tag on Azure DevOps.", DOC_AUTO)
 

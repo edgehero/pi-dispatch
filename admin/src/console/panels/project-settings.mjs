@@ -50,7 +50,7 @@ export const PROJECT_SETTINGS_WORDS = Object.freeze({
   kindsNone: "No rule yet, so no finished task is sorted. Say which label or automation means product work, upkeep or the pipeline itself.",
   kindsAdd: "Add a rule",
   kindsLabel: "A label",
-  kindsLabelHint: "As the forge has it. Labels are read on GitHub and Forgejo.",
+  kindsLabelHint: "As the forge has it. Labels are not read on Azure DevOps.",
   kindsAutomation: "Or an automation",
   kindsMeans: "Means",
   kindsWeek: "What a week came to",
