@@ -1,10 +1,12 @@
-Tasks, calm: what needs you, one at a time, and the rest by lane and by goal.
+Tasks, calm: the lane Needs you with what each request is about, and the board beside it.
 
 **Planned (#1675).** Not built. It takes the place of WorkBoard and WorkRequests once it is, on the same address, and that card goes.
 
 **How a person uses it.**
-- **Needs you** leads: the first request, to answer here, and the next four as lines. The tab Needs you has all of them, under Decide, Do and Approve a change.
-- **The rest** is the board without the lane Needs you, so no task stands twice. A card is its project, what it waits for, its title, its goal and how far it is. Its number is on hover.
+- **The lane Needs you** comes first and is the widest, in purple. Each request says who asks and how long ago, the question, what it is about in one or two sentences, what pi suggests and why, what it holds up, and has its answers. A question always takes your own words too. The four most urgent stand here, the rest is a number.
+- **The tab Needs you** has all of them, each with what it is about, under Decide, Do and Approve a change.
+- **The other lanes** stand beside it: In line, Working, In review and Ready to merge. A card is its project, what it waits for, its title, its goal and how far it is. Its number is on hover. A task that is ready to merge has its Merge. **Done** lies flat under them.
+- **On a phone** Needs you comes first and whole. Each other lane folds to its name and its number, and Working is open.
 - **Goals** filter the board: all, one goal with what helps it, or no goal.
 - **On the board, by goal**: one bar for each goal in the colours of the lanes.
 - **One row of tabs**: Board, Needs you, List, Timeline. Today there are two rows, and both have a Board.
@@ -15,7 +17,7 @@ Tasks, calm: what needs you, one at a time, and the rest by lane and by goal.
 
 **The server provides.** What Tasks has today, with each task's goal (#1674).
 
-**Why it works this way.** The lane Needs you was over four times as high as Working, so most of the page was one lane. Now what needs you has a place of its own, and the lanes are even.
+**Why it works this way.** The lane Needs you was over four times as high as Working, so most of the page was one lane. Its cards also said the kind twice, the evidence, the run, the cost and what an answer does. The first calm drawing took the lane away and left bare questions. The owner found that too little to decide by: he asked for the lane and for its text. So a request keeps what helps a person decide, and the rest stands on its task.
 
 **What left the page**: a request in full stands on its task. What the council looks at or settled is a line in the tab Needs you that opens the council's page. How a request reaches you is behind the ?.
 

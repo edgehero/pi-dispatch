@@ -17,7 +17,8 @@ from playwright.sync_api import sync_playwright
 
 CALM = {"words": 220, "panels": 7, "wide": 1800, "phone": 2535}
 CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) return null;
-  return [c.innerText.trim().split(/\\s+/).length, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom)]; })()"""
+  const n = (e) => e.innerText.trim().split(/\\s+/).filter(Boolean).length, asks = [...c.querySelectorAll("[data-ask]")].reduce((a, e) => a + n(e), 0);
+  return [n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom)]; })()"""
 
 
 def main():

@@ -19,6 +19,11 @@ ROAD = [("exports", "2 days of slack", [("you", "Export limit"), ("work", "Clear
 NAME = {k: n for k, n, *_ in TOP} | {s[0]: s[1] for s in SUBS}
 
 
+# What a goal is for, in one sentence of the person who made it.
+WHAT = {"launch": "Customers pay for their exports, and every invoice is right.", "self": "Customers make, plan and find an export without asking us.",
+        "exports": "Every export finishes or says why, also when many ask at once."}
+
+
 def subs_of(goal):
     return [s for s in SUBS if goal in s[3]]
 
@@ -65,9 +70,9 @@ def goal_map():
             y0, y1 = i * pitch + size / 2, r * (gh + 10) + gh / 2 + (k - (len(mine) - 1) / 2) * 16
             lines.append(f'<path class="gm-l gm-l--{SUBS[i][4]}" d="M0 {y0:.0f} C 50 {y0:.0f}, 50 {y1:.0f}, 100 {y1:.0f}"/>')
     left = "".join(f'<li><a class="gm-n" href="#">{gmark(st)}<span><b>{name}</b><small>{day}{f", {IN_NOW[k]}" if k in IN_NOW else ""}</small></span>{ptag(p)}</a></li>' for k, name, p, _, st, day in SUBS)
-    right = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span>{day}</span><span class="gm-g__s">{slack}</span><span>{reached(gid)[0]} of {reached(gid)[1]} reached</span></a></li>' for gid, name, day, slack in TOP)
+    right = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span class="gm-g__w">{WHAT[gid]}</span><span>{day}</span><span class="gm-g__s">{slack}</span><span>{reached(gid)[0]} of {reached(gid)[1]} reached</span></a></li>' for gid, name, day, slack in TOP)
     says = " ".join(f'{name} helps {" and ".join(t[1] for t in TOP if t[0] in helps)}.' for _, name, _, helps, _, _ in SUBS)
-    lists = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span>{day}</span><span class="gm-g__s">{slack}</span></a><ul>' + "".join(
+    lists = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span class="gm-g__w">{WHAT[gid]}</span><span>{day}</span><span class="gm-g__s">{slack}</span></a><ul>' + "".join(
         f'<li><a class="gm-n" href="#">{gmark(st)}<span><b>{sn}</b><small>{sd}{"".join(f", also helps {t[1]}" for t in TOP if t[0] in helps and t[0] != gid)}</small></span></a></li>'
         for _, sn, _, helps, st, sd in subs_of(gid)) + "</ul></li>" for gid, name, day, slack in TOP)
     return (f'<div class="gm"><ul class="gm__l">{left}</ul><svg class="gm__x" viewBox="0 0 100 {h}" height="{h}" preserveAspectRatio="none" role="img" aria-label="{says}">{"".join(lines)}</svg>'

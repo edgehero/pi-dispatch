@@ -4,12 +4,12 @@ Home, calm: what needs you, whether the goals are on time, and today.
 
 **How a person uses it.**
 - **One sentence** under the greeting: the goal that ends first, and what it needs from you.
-- **Needs you**: the first request, to answer here. What it holds up stands above it. More opens it whole. Two more are lines, the rest a number.
+- **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. More opens it whole. Two more are lines that say what they are about, the rest a number.
 - **Goals**: each with its day, the projects that work toward it, its slack and a mark for each subgoal. Under them the two subgoals whose day comes first, with their project.
 - **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.
 - **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list.
-- **Pinned**: each pinned page or file as a small picture with its name. Who pinned it and how long it stays is on hover. One that is gone says so.
-- **pi suggests**: the first one, to try here, and the others as lines.
+- **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it and how long it stays is on hover. One that is gone says so.
+- **pi suggests**: the first one with its reason, to try here, and the others as lines. On a phone those are a number.
 - **Last 7 days**: what was merged each day, and what was paid.
 - **All that is fine says nothing.** The problems stand beside System in the sidebar.
 - **Its other states** stand under the page on this card, never on it.

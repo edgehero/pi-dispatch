@@ -3,8 +3,8 @@ Automations, calm: what needs a look, what starts pi, the next 7 days, and say w
 **Planned (#1675).** Not built. It takes the place of WorkAutomations once it is, on the same address, and that card goes.
 
 **How a person uses it.**
-- **Needs a look** leads: what is wrong or waits for you, each with the one button that helps. It is not there when all is well.
-- **What starts pi**: one line for each automation: its switch, its name, what starts it, its project and its last 7 runs as dots. Those used last stand on top.
+- **Needs a look** leads: what is wrong or waits for you, each with its reason and the one button that helps. It is not there when all is well.
+- **What starts pi**: one line for each automation: its switch, its name, what starts it and what pi then does, its project and its last 7 runs as dots. Those used last stand on top.
 - **The kinds** are a filter: on the forge, on a schedule, always on, watching, learning.
 - **The next 7 days**: ran, will start, will be refused.
 - **Say what you want**: a sentence, and the Assistant drafts it. The templates stand under it.

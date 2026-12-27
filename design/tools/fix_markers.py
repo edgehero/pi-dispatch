@@ -111,7 +111,7 @@ STATUS = {
     "WorkGoalPage": (PLANNED, "#1674. One goal: what waits for you, what it still needs, what it helps."),
     "WorkRoadmapCalm": (PLANNED, "#1674. The Roadmap by goal, and what a move does to the goals, by the rules of #1675. It replaces WorkRoadmap once it is built."),
     "WorkHomeCalm": (PLANNED, "#1675. Home with one question: what needs me, and are we getting there? It replaces WorkHome once it is built."),
-    "WorkTasksCalm": (PLANNED, "#1675. What needs you, one at a time, and the rest by lane and by goal. It replaces WorkBoard and WorkRequests once it is built."),
+    "WorkTasksCalm": (PLANNED, "#1675. The lane Needs you with what each request is about, and the board beside it. It replaces WorkBoard and WorkRequests once it is built."),
     "WorkTaskCalm": (PLANNED, "#1675. Your answer, what it holds up, how far it is, and why pi suggests it. It replaces WorkTask once it is built."),
     "WorkAutomationsCalm": (PLANNED, "#1675. What needs a look, what starts pi, the next 7 days, and say what you want. It replaces WorkAutomations once it is built."),
     "WorkAutomationCalm": (PLANNED, "#1675. Does it do its job, its steps, its latest tasks and its limits. It replaces the Overview of WorkAutomation once it is built."),

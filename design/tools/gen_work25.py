@@ -6,7 +6,7 @@ from gen_work24 import *
 
 GOAL_OF = {"api#163": "Exports are stable", "web#520": "Billing launch", "billing#261": "Invoices are right", "api#165": "Exports are stable", "2 parts": "Exports are stable", "web#516": "Billing launch"}
 SAYS = {"api#163": "for a free machine", "web#433": "after another task", "local:site": "at 03:00", "web#520": "", "billing#261": "", "api#165": "", "api#158": "review pending", "web#521": "checks running", "2 parts": "2 parts, 1 approved",
-        "web#516": "yours to merge", "api#157": "", "web#512": ""}
+        "web#516": "checks passed", "api#157": "", "web#512": ""}
 
 
 def goal_tag(name):
@@ -20,18 +20,36 @@ def tcard(t, lane):
         st = f'<svg class="tcp" height="5" role="img" aria-label="step {a} of {b}"><rect class="tcp__b" width="100%" height="5" rx="2.5"/><rect class="tcp__f" width="{a / b * 100:.0f}%" height="5" rx="2.5"/></svg>'
     says = f'<small>{SAYS[t["ref"]]}</small>' if SAYS.get(t["ref"]) else ""
     title = t["title"].split(", in the API")[0]
-    return f'<li><a href="#" title="{t["ref"]}"><span class="tc__t">{ptag(t["p"])}{says}</span><b>{title}</b>{goal_tag(GOAL_OF.get(t["ref"]))}{st}</a></li>'
+    end = f'<div class="tc__a">{btn("Merge", "answer", "pr")}</div>' if lane == "merge" else ""
+    return f'<li><a href="#" title="{t["ref"]}"><span class="tc__t">{ptag(t["p"])}{says}</span><b>{title}</b>{goal_tag(GOAL_OF.get(t["ref"]))}{st}</a>{end}</li>'
 
 
 def lanes_calm():
-    out = []
+    """The lanes beside Needs you. Done lies flat under them: it is read, not worked on. On a phone a lane folds, and Working is open."""
+    out, done = [], ""
     for k, name, tone, glyph, _ in LANES:
         if k == "you":
             continue
         n = DONE_TODAY if k == "done" else len(T[k])
         more = f'<a class="cl-more" href="#">{n - len(T[k])} more</a>' if n > len(T[k]) else ""
-        out.append(f'<div class="tln"><p class="tln__h tone-{tone}">{sm(glyph)}{name}<b>{n}</b></p><ul>{"".join(tcard(t, k) for t in T[k])}</ul>{more}</div>')
-    return f'<div class="lns">{"".join(out)}</div>'
+        lane = f'<div class="tln{" tln--open" if k == "work" else ""}{" tln--flat" if k == "done" else ""}"><p class="tln__h tone-{tone}">{sm(glyph)}{name}<b>{n}</b>{ic("chev", "ic ic--sm tln__c")}</p><ul>{"".join(tcard(t, k) for t in T[k])}</ul>{more}</div>'
+        if k == "done":
+            done = lane
+        else:
+            out.append(lane)
+    return f'<div class="lns">{"".join(out)}</div>{done}'
+
+
+def ask_card(k):
+    """A request in the lane Needs you: who asks and how long ago, the question, what it is about, what pi suggests and why, the answers."""
+    m, p, since, q, say, why, _ = ASKS[k]
+    held = '<p class="ak__g">' + ic("flag", "ic ic--sm") + "Holds up Billing launch and Customers help themselves</p>" if k == "export" else ""
+    return f'<li class="ak"><p class="ak__h">{mark(m)}{ptag(p) if p else ""}<span>{since}</span></p><a class="ak__q" href="#">{q}</a><p>{say}</p>{f"<p>{why}</p>" if why else ""}{held}{ask_btns(k, more=False)}</li>'
+
+
+def you_lane(keys, n):
+    return (f'<section class="youl" id="p-wtc-you" data-panel data-ask aria-labelledby="youl-h"><p class="tln__h tone-parked" id="youl-h">{sm("comment")}Needs you<b>{n}</b></p>'
+            f'<ul>{"".join(ask_card(k) for k in keys)}</ul><a class="cl-more" href="#">{n - len(keys)} more</a></section>')
 
 
 def stack(rows):
@@ -56,7 +74,7 @@ def chips_(names, on=0):
 
 def lines_act(rows):
     """Lines that each have one button beside them."""
-    return '<ul class="cl cl--act">' + "".join(f'<li><a href="#">{m}<span>{t}</span></a>{b}</li>' for m, t, b in rows) + "</ul>"
+    return '<ul class="cl cl--act cl--say" data-ask>' + "".join(f'<li><a href="#">{m}<span>{t}</span></a>{b}</li>' for m, t, b in rows) + "</ul>"
 
 
 def table_pic(sorted_, cap):
@@ -74,15 +92,13 @@ def steps_(rows):
 
 # ---------------------------------------------------------------- Tasks
 def tasks_calm():
-    rest = lines([(mark("decide"), "Raise a limit to $8.00?", ptag("web"), ""), (mark("ask"), "Which site hosts the changelog?", ptag("docs"), ""), (mark("todo"), "Buy the UPS battery", ptag("docs"), ""), (mark("fix"), "Start build3&#39;s proxy", ptag("billing"), "")])
-    you = wcard("Needs you", f'<div class="ny2"><div>{ask_first("Holds up two goals")}</div><div>{rest}<a class="cl-more" href="#">5 more</a></div></div>', id_="p-wtc-you")
-    board_ = wcard("The rest", lanes_calm(), id_="p-wtc-board", end=chips_(["All goals", "Billing launch", "Customers help themselves", "No goal"]))
+    you = you_lane(["export", "raise", "ups", "site"], 10)
+    board_ = wcard("The board", lanes_calm(), id_="p-wtc-board", end=chips_(["All goals", "Billing launch", "Customers help themselves", "No goal"]))
     by = wcard("On the board, by goal", stack([("Exports are stable", [("you", 1), ("line", 1), ("work", 1), ("review", 1)]), ("Billing launch", [("work", 1), ("merge", 1)]), ("Invoices are right", [("work", 1)]), ("No goal", [("you", 4), ("line", 2), ("review", 2)])]), id_="p-wtc-goals", end='<a class="link" href="#">Goals</a>')
-    allyou = wcard("The tab Needs you", '<h3 class="wf-h3 pg-h">Decide</h3>' + lines([(mark("ask"), "Export limit: per API key or per account?", ptag("api") + "26m", ""), (mark("decide"), "Raise a limit to $8.00?", ptag("web") + "12m", ""), (mark("decide"), "Move Refund events into Now?", ptag("api") + "9h", ""), (mark("ask"), "Which site hosts the changelog?", ptag("docs") + "19m", ""), (mark("ask"), "Label export issues for api, or for web?", "triage, 20m", "")]) +
-                   '<h3 class="wf-h3">Do</h3>' + lines([(mark("todo"), "Buy the UPS battery", ptag("docs") + "1h", ""), (mark("fix"), "Start build3&#39;s proxy", ptag("billing") + "9m", ""), (mark("fix"), "Cache the export list failed twice", ptag("web") + "50m", ""), (mark("fix"), "ops-desk is in a crash loop", "21m", ""), (mark("fix"), "Sign in to claude-team again", "8m", "")]), id_="p-wtc-all")
+    allyou = wcard("The tab Needs you", '<h3 class="wf-h3 pg-h">Decide</h3>' + ask_lines(["export", "raise", "refund", "label", "site"], since=True) + '<h3 class="wf-h3">Do</h3>' + ask_lines(["ups", "cache", "ops", "proxy", "claude"], since=True), id_="p-wtc-all")
     one = wcard("A task opened beside the board", f'<p class="ask1__w">{ptag("web")}Billing launch</p><p class="pg-say">Date format for exports</p>' + steps_([("done", "Read", ""), ("done", "Reproduce", ""), ("now", "Change", "14m"), ("to", "Test", ""), ("to", "Open", "")]) + acts(btn("Message pi", "", "comment"), btn("Open the task", "ghost", "chev-r"), btn("Cancel", "ghost", "cancel")), id_="p-wtc-one")
     states = wcard("In every state", tile_row(
-        state_tile("ready", "Nothing needs you", "The first panel is gone, and the board leads.", ""),
+        state_tile("ready", "Nothing needs you", "The lane stays, narrow, and says so. The other lanes take its room.", ""),
         state_tile(None, "One answered", "The next request takes its place. Undo stands there until pi goes on.", btn("Undo", "", "rerun")),
         state_tile(None, "With the council", "Not in your count. A line under the list says how many the council looks at.", ""),
         state_tile(None, "A full lane", "The first 4 tasks, the ones of the goal that ends first on top, and how many more.", ""),
@@ -90,19 +106,23 @@ def tasks_calm():
         state_tile(None, "Tests that wait", "Not in your count: pi runs those itself.", ""),
         state_tile("fix", "A lane could not be read", "It says so. It never shows 0.", ""),
         state_tile(None, "As a viewer", "The lanes with their counts and projects. No title, no question.", "")), id_="p-wtc-states")
-    return calm("Tasks", "Tasks", "", you + board_ + by, tabs=views(["Board", "Needs you", "List", "Timeline"], "Board", "Task views"), below=cols2_(allyou, one) + states)
+    return calm("Tasks", "Tasks", "", f'<div class="bd">{you}<div class="bd__r">{board_}{by}</div></div>', tabs=views(["Board", "Needs you", "List", "Timeline"], "Board", "Task views"), below=cols2_(allyou, one) + states)
 
 
 # ---------------------------------------------------------------- a task
 def task_calm():
     opt = lambda on, t, w, tag="": f'<li><label class="op{" op--on" if on else ""}"><span class="op__r" aria-hidden="true"></span><span><b>{t}</b>{tag}<small>{w}</small></span></label></li>'
-    ask = wcard("Your answer", '<ul class="ops">' + opt(1, "Per API key", "Each key has its own limit, as keys are billed", '<span class="chip">pi suggests</span>') + opt(0, "Per account", "All keys of an account share one limit") + opt(0, "Something else", "Say it in your own words") + "</ul>" +
-                acts(btn("Send", "answer", "comment", sm=False)), id_="p-wkc-ask")
+    ask = wcard("Your answer", f'<div class="ask1" data-ask><p class="ask1__t">{NEED_MORE["api#131"]["short"]}</p>' + '<ul class="ops">' + opt(1, "Per API key", "Each key gets its own limit. It matches how keys are billed.", '<span class="chip">pi suggests</span>') + opt(0, "Per account", "All keys of an account share one limit. Simpler, and stricter for teams.") + opt(0, "Something else", "Your words go to pi as the answer.") + "</ul>" +
+                acts(btn("Send", "answer", "comment", sm=False)) + "</div>", id_="p-wkc-ask")
     holds = wcard("It holds up", lines([(gmark("line"), "Rate limit docs page", ptag("api"), ""), (gmark("line"), "Exports page for the launch", ptag("billing"), "")]) + f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>', id_="p-wkc-holds")
     way_ = wcard("How far it is", steps_([("done", "Opened", "30 Nov"), ("done", "pi read the code", "15:09"), ("done", "Council split", "2 to 1"), ("you", "You answer", "26 minutes"), ("to", "pi changes the code", ""), ("to", "Review", ""), ("to", "Merge", "yours")]), id_="p-wkc-way")
-    votes = '<ul class="vt">' + "".join(f'<li><i class="gl-m gl-m--{"you" if k else "no"} tone-{"parked" if k else "idle"}">{ic("done" if k else "minus", "ic ic--sm")}</i><b>{n}</b><small>{w}</small></li>' for n, k, w in (("risk", 1, "Per API key"), ("cost", 1, "Per API key"), ("maintainer", 0, "Per account"))) + "</ul>"
-    why = wcard("Why pi suggests it", lines([(sm("done"), "The issue&#39;s example counts per key", "", ""), (sm("done"), "Billing already meters per key", "", "")]) + votes, id_="p-wkc-why")
-    said = wcard("What people wrote", shot_svg("issue"), id_="p-wkc-said", end='<a class="link" href="#">On GitHub</a>')
+    vote = lambda r, v, w: f'<li><i class="gl-m gl-m--{"you" if v == "Per API key" else "no"} tone-{"parked" if v == "Per API key" else "idle"}">{ic("done" if v == "Per API key" else "minus", "ic ic--sm")}</i><span><b>{r}: {v}</b><small>{w}</small></span></li>'
+    why = wcard("Why pi suggests Per API key", '<div class="ask1" data-ask><p class="ask1__t">The issue&#39;s example counts requests per key, and billing meters per key. pi would change its mind if one account&#39;s keys should share a quota.</p>' +
+                '<ul class="vt">' + "".join(vote(m[0], m[3], m[7]) for m in COUNCIL["api#131"]["members"]) + "</ul></div>", id_="p-wkc-why", sub="the council voted 2 to 1")
+    para = lambda t: "".join(f"<p>{x}</p>" for x in t.replace("\n\n", "\n").split("\n"))
+    d = NEED_MORE["api#131"]["details"]
+    said = wcard("More about it", '<div class="abt" data-ask>' + fold(d[0][0], shot_svg("issue") + "<p>lee asks it, and sam replies: per account, because their team shares keys.</p>", open_=True) + fold(d[1][0], para(d[1][1]) + shot_svg("code")) + fold(d[2][0], para(d[2][1])) +
+                 fold("Links", lines([(sm("globe"), t, h, "") for t, h in NEED_MORE["api#131"]["links"]]), sub="3") + "</div>", id_="p-wkc-said", end='<a class="link" href="#">On GitHub</a>')
     more = wcard("Under More", lines([(sm("runs"), "Runs of this task", "1", ""), (sm("spend"), "Cost", "nothing paid, $0.12 at list price", ""), (sm("clock"), "Everything that happened", "7 lines", ""), (sm("info"), "What pi-dispatch checked", "no secrets, 3 links", ""), (sm("config"), "Model, machine and limits", "", "")]) + acts(btn("Message pi", "", "comment"), btn("Pass it to someone", "ghost"), btn("Stop this task", "ghost", "cancel")), id_="p-wkc-more")
     after = wcard("After you send it", steps_([("done", "Council split", ""), ("done", "Per API key", "by ops, 15:41"), ("now", "pi goes on", "in line"), ("to", "Review", ""), ("to", "Merge", "yours")]) + acts(btn("Undo", "", "rerun")) + note("Undo works until pi goes on."), id_="p-wkc-after")
     states = wcard("In every state", tile_row(
@@ -137,9 +157,9 @@ def plan_week(rows):
 
 
 def automations_calm():
-    look = wcard("Needs a look", lines_act([(mark("fix"), "Docs nightly is refused every night", btn("Lower its cap")), (mark("fix"), "ops-desk is in a crash loop", btn("Resume")), (mark("decide"), "Fix frontend issues asks for $8.00", btn("Answer"))]), id_="p-wac-look")
-    rows = [(1, "Fix frontend issues", "An issue gets the label pi:frontend", "web", "ooooooy"), (1, "Fix api issues", "An issue gets the label pi:fix", "api", "oooooxo"), (1, "Triage new api issues", "A new issue in api", "api", "oooooooo"[:7]), (1, "Answer @pi in comments", "Someone writes @pi", "web", "ooooooo"),
-            (1, "Tidy the site folder", "Every day at 03:00", "ops", "ooooooo"), (1, "triage", "Always on", "api", "ooooooy"), (0, "Review merge requests", "A merge request opens", "billing", "ooo....")]
+    look = wcard("Needs a look", lines_act([(mark("fix"), "Docs nightly is refused every night<small>Its job cap, $4.00, is above docs&#39;s day cap, $3.00. So it never starts.</small>", btn("Lower its cap")), (mark("fix"), f"ops-desk is in a crash loop<small>{ASKS['ops'][4]}</small>", btn("Resume")), (mark("decide"), f"Fix frontend issues asks for $8.00<small>{ASKS['raise'][4]}</small>", btn("Answer"))]), id_="p-wac-look")
+    rows = [(1, "Fix frontend issues", "When an issue is labelled pi:frontend, pi fixes it in a pull request", "web", "ooooooy"), (1, "Fix api issues", "When an issue is labelled pi:fix, pi fixes it in a pull request", "api", "oooooxo"), (1, "Triage new api issues", "When an issue is labelled pi:triage, pi sorts it, and asks when unsure", "api", "ooooooo"), (1, "Answer @pi in comments", "When someone writes @pi in a comment, pi does what it asks", "web", "ooooooo"),
+            (1, "Tidy the site folder", "Every night at 03:00, pi tidies the folder site on mini1", "ops", "ooooooo"), (1, "triage", "Always on: sorts new issues in api and web, and asks when unsure", "api", "ooooooy"), (0, "Review merge requests", "When a merge request opens or changes, pi reviews it", "billing", "ooo....")]
     all_ = wcard("What starts pi", chips_(["All 25", "On the forge", "On a schedule", "Always on", "Watching", "Learning"]) + auto_rows(rows) + '<a class="cl-more" href="#">18 more</a>', id_="p-wac-list")
     week = wcard("The next 7 days", plan_week([("Tidy the site folder", "rwwwwww"), ("Docs nightly", "xxxxxxx"), ("api roadmap", "rwwwwww"), ("Weekly report", ".....w.")]), id_="p-wac-week")
     new = wcard("Say what you want", '<div class="sayit"><input type="text" value="Every Monday, update the dependencies in billing" aria-label="What should start pi, and what should it do?">' + btn("Draft it", "primary") + "</div>" + chips_(["Docs that stay true", "Maintenance", "Support answers", "6 more"], on=-1), id_="p-wac-new")
@@ -153,7 +173,7 @@ def automations_calm():
 
 # ---------------------------------------------------------------- one automation
 def automation_calm():
-    ask = wcard("Needs you", f'<div class="ask1"><p class="ask1__w">Finish the browser tests</p><p class="ask1__q">Raise its limit from $5.00 to $8.00?</p><div class="tk__acts">{btn("Approve $8.00", "answer")}{btn("Decline")}{btn("More", "ghost", "chev-r")}</div></div>', id_="p-wa1c-you")
+    ask = wcard("Needs you", ask_first(project=False, k="raise"), id_="p-wa1c-you")
     weeks = '<svg class="wkb" viewBox="0 0 220 96" role="img" aria-label="Merged each week: 3, 5, 4, 6">' + "".join(f'<rect x="{8 + i * 54}" y="{74 - n * 10}" width="34" height="{n * 10}" rx="4"/><text x="{25 + i * 54}" y="{68 - n * 10}" text-anchor="middle">{n}</text><text class="d" x="{25 + i * 54}" y="90" text-anchor="middle">{d}</text>' for i, (n, d) in enumerate([(3, "16 Nov"), (5, "23 Nov"), (4, "30 Nov"), (6, "now")])) + "</svg>"
     did = wcard("Last 30 days", f'<p class="wk__tot"><span><b>18</b> merged</span><span><b>78%</b> first time right</span><span><b>$1.16</b> each</span></p>{weeks}', id_="p-wa1c-did", end='<a class="link" href="#">History</a>')
     chain = wcard("Its steps", steps_([("edit", "Fix it", "in 5 steps"), ("shield", "Checks", "the repository&#39;s"), ("eye", "Review", "by a second agent"), ("rerun", "Repair", "3 times at most"), ("you", "Merge", "yours for now")]), id_="p-wa1c-steps")
@@ -164,13 +184,13 @@ def automation_calm():
         state_tile("ready", "Nothing needs you", "The numbers lead, and Latest tasks stands beside them.", ""), state_tile("fix", "It can&#39;t start anything", "One line on top says why, with the one button that helps.", btn("Lower its cap", "")),
         state_tile(None, "Switched off", "One line on top: off since 8 Dec, by sam.", btn("Switch it on", "")), state_tile(None, "Never ran", "The numbers make place for Start it once.", btn("Start it once", "", "play")),
         state_tile(None, "On a schedule", "Its next 7 days stand where the steps are, with the steps under them.", ""), state_tile(None, "Always on", "What it does now, its page and its messages lead (WorkResident).", "")), id_="p-wa1c-states")
-    return calm("Automations", "Fix frontend issues", f'{ptag("web")} When an issue gets the label pi:frontend', cols2_(ask, did) + chain + cols2_(tasks, limits), crumbs=("Automations",), end=onoff("Fix frontend issues") + btn("Edit", "", "edit", sm=False),
+    return calm("Automations", "Fix frontend issues", f'{ptag("web")} When an issue is labelled pi:frontend, pi fixes it in a pull request.', cols2_(ask, did) + chain + cols2_(tasks, limits), crumbs=("Automations",), end=onoff("Fix frontend issues") + btn("Edit", "", "edit", sm=False),
                 tabs=views(["Overview", "Tasks", "Edit", "Merging", "History"], "Overview", "Automation views"), below=more + states)
 
 
 # ---------------------------------------------------------------- a run
 def run_calm():
-    res = wcard("What came out", '<p class="pg-say">Its pull request waits for your merge</p>' + lines([(gmark("reached"), "Checks", "9 of 9", ""), (gmark("reached"), "Review", "approved", ""), (gmark("reached"), "Merges cleanly", "", "")]) + acts(btn("Merge #523 on GitHub", "primary", "pr")), id_="p-wrnc-out")
+    res = wcard("What came out", '<p class="pg-say">Its pull request waits for your merge</p><p class="ask1__t">The exports page now shows the newest export first. Before, they came in the order they were made.</p>' + lines([(gmark("reached"), "Checks", "9 of 9", ""), (gmark("reached"), "Review", "approved", ""), (gmark("reached"), "Merges cleanly", "", "")]) + acts(btn("Merge #523 on GitHub", "primary", "pr")), id_="p-wrnc-out")
     pic = f'<div class="ba">{table_pic(0, "Before")}{table_pic(1, "After")}</div>'
     look = wcard("How it looks", pic, id_="p-wrnc-look", end='<a class="link" href="#">3 files</a>')
     took = [("Read the issue and the code", 2, "the exports table and its query"), ("Reproduce it in a browser", 4, "exports came back in the order they were made"), ("Change the code", 5, "sorted by day, the newest first"), ("Run the browser tests", 5, "214 passed"), ("Open the pull request", 2, "with 2 screenshots")]
@@ -179,7 +199,7 @@ def run_calm():
         bars.append(f'<li><a href="#"><i class="gl-m gl-m--reached tone-ok">{ic("done", "ic ic--sm")}</i><span><b>{n}</b><small>{s}</small></span></a><svg height="40" aria-hidden="true"><rect class="way-b" x="{at / 18 * 100:.1f}%" y="14" width="{m / 18 * 100:.1f}%" height="12" rx="6"/></svg><b class="mn">{m}m</b></li>')
         at += m
     did = wcard("What pi did", f'<ul class="way way--run">{"".join(bars)}</ul>', id_="p-wrnc-did", sub="18 minutes", end='<a class="link" href="#">Transcript</a>')
-    found = wcard("What the review found", lines([(sm("info"), "Two exports of the same second can swap places", "", ""), (sm("info"), "A screen reader does not hear the order", "", "")]), id_="p-wrnc-review", sub="2 notes")
+    found = wcard("What the review found", lines([(sm("info"), "Two exports of the same second can swap places<small>Small. It asks to sort by number as well.</small>", "", ""), (sm("info"), "A screen reader does not hear the order<small>The table needs aria-sort on its date.</small>", "", "")]).replace('class="cl"', 'class="cl cl--say"'), id_="p-wrnc-review", sub="2 notes")
     cost = wcard("What it took", '<p class="wk__tot"><span><b>$0.00</b> paid</span><span><b>$0.71</b> at list price</span></p>' + meterrow("Turns", "", 23 / 60, "23", "60") + meterrow("Claude Max, 5 hours", "", .02, "2%", "100%"), id_="p-wrnc-cost")
     more = wcard("Under More", lines([(sm("terminal"), "Tool calls", "19, 1 failed", ""), (sm("runs"), "The other runs of this task", "2", ""), (sm("key"), "What the agent could read", "names only", ""), (sm("config"), "Model, machine, limits and memory", "", ""), (sm("skill"), "What it loaded", "everything it asked for", ""), (sm("terminal"), "Go on in your own terminal", "its session is kept", "")]) + acts(btn("Run it again", "", "rerun")), id_="p-wrnc-more")
     states = wcard("In every state", tile_row(
@@ -191,10 +211,16 @@ def run_calm():
 
 
 CSS25 = """
-.ny2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; align-items: start; } .ny2 > div:last-child { display: grid; gap: 6px; } .ny2 .cl li:first-child { border-top: 0; } .ny2 .cl li:first-child a { padding-top: 0; }
-.lns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; } .tln { display: grid; gap: 8px; align-content: start; min-width: 0; } .tln ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.bd { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 18px; align-items: start; } .bd__r { display: grid; gap: 18px; min-width: 0; }
+.youl { display: grid; gap: 12px; padding: 20px 14px 14px; border-radius: 28px; background: var(--parked-tint); } .youl > .tln__h { padding: 0 8px; font-size: 16px; } .youl ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; } .youl > .cl-more { margin: 0 8px 4px; justify-self: start; }
+.ak { display: grid; gap: 8px; padding: 16px; border-radius: 18px; background: var(--surface); font-size: 13.5px; line-height: 19px; } .ak p { margin: 0; color: var(--ink-muted); } .ak p b { color: var(--ink); } .ak .ak__h { display: flex; align-items: center; gap: 8px; font-size: 12.5px; } .ak__h > span:last-child { margin-left: auto; }
+.ak .ak__q { color: var(--ink); font-size: 16px; line-height: 21px; font-weight: 700; text-decoration: none; } .ak .ak__g { display: flex; gap: 6px; align-items: flex-start; } .ak__g .ic { flex: none; margin-top: 2px; } .ak .tk__acts { flex-wrap: wrap; margin-top: 2px; }
+.tln--flat { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); } .tln--flat.tln--flat ul { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; } .tln__h .tln__c { display: none; } .tc__a { padding: 0 12px 12px; } .tln li:has(.tc__a) { border-radius: 14px; background: var(--surface-2); }
+.abt { display: grid; gap: 8px; } .calm .abt .ny-img { max-width: 420px; margin-bottom: 10px; } .abt p { margin: 0 0 10px; font-size: 14px; line-height: 21px; }
+.cl--act.cl--say li, .cl--act.cl--say a.btn { align-items: center; }
+.lns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .tln { display: grid; gap: 8px; align-content: start; min-width: 0; } .tln ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .tln__h { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--tone-ink); font-size: 13.5px; line-height: 20px; font-weight: 700; } .tln__h b { margin-left: auto; color: var(--ink); }
-.tln li a { display: grid; gap: 7px; padding: 12px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; } .tln li b { font-size: 13.5px; line-height: 19px; font-weight: 650; } .tc__t { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .tln small { color: var(--ink-muted); font-size: 12px; line-height: 16px; } .tln .wf-ptag { background: var(--surface); }
+.tln li a:not(.btn) { display: grid; gap: 7px; padding: 12px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-decoration: none; } .tln li b { font-size: 13.5px; line-height: 19px; font-weight: 650; } .tc__t { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .tln small { color: var(--ink-muted); font-size: 12px; line-height: 16px; } .tln .wf-ptag { background: var(--surface); }
 .gt { display: inline-flex; align-items: center; gap: 5px; color: var(--ink-muted); font-size: 12px; line-height: 16px; } .gt .ic { flex: none; }
 .tcp { display: block; width: 100%; } .tcp__b { fill: var(--surface-3); } .tcp__f { fill: var(--running); }
 .hb--wide li { grid-template-columns: 170px minmax(0, 1fr) 24px; } .hb .st { fill: var(--tone); }
@@ -205,7 +231,7 @@ CSS25 = """
 .sp__s + .sp__s::before { content: ""; position: absolute; top: 15px; right: calc(50% + 20px); left: calc(-50% + 20px); height: 2px; background: var(--ok); } .sp__s--to + .sp__s::before, .sp__s--you + .sp__s::before, .sp__s--now + .sp__s::before, .sp__s--set + .sp__s::before { background: var(--line); }
 .ops { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; } .op { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; line-height: 21px; } .op--on { box-shadow: inset 0 0 0 2px var(--parked); background: var(--parked-tint); }
 .op__r { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-faint); } .op--on .op__r { box-shadow: inset 0 0 0 5.5px var(--parked); } .op small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; } .op .chip { margin-left: 8px; }
-.vt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 4px 0 0; padding: 0; list-style: none; } .vt li { display: grid; gap: 2px; justify-items: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13.5px; line-height: 19px; } .vt i { margin-bottom: 4px; } .vt small { color: var(--ink-muted); font-size: 12.5px; }
+.vt { display: grid; gap: 14px; margin: 4px 0 0; padding: 0; list-style: none; } .vt li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 20px; } .vt i { flex: none; } .vt b::first-letter { text-transform: uppercase; } .vt b { display: inline-block; } .vt small { display: block; margin-top: 1px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .calm .ny-img { width: 100%; height: auto; border-radius: 14px; }
 .au { display: grid; margin: 0; padding: 0; list-style: none; } .au li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 80px 110px; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); } .au li:first-child { border-top: 0; } .au a { display: grid; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; } .au small { color: var(--ink-muted); font-size: 13px; line-height: 18px; } .au .wf-ptag { justify-self: start; }
 .cl--act li { display: flex; align-items: center; gap: 14px; } .cl--act a:first-child { flex: 1; min-width: 0; } .cl--act a.btn { flex: none; justify-content: center; min-width: 112px; padding: 0 12px; font-size: 13px; font-weight: 650; }
@@ -220,39 +246,41 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 .ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .ba > figure { margin: 0; }
 .way--run li { grid-template-columns: 330px minmax(0, 1fr) 36px; padding: 8px 0; } .way--run li + li:not(#x) { border-top: 1px solid var(--line); } .way--run .mn { text-align: right; font-size: 13px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
-  .ny2, .lns { grid-template-columns: minmax(0, 1fr); gap: 16px; } .hb--wide li { grid-template-columns: 116px minmax(0, 1fr) 20px; }
+  .bd, .lns { grid-template-columns: minmax(0, 1fr); } .bd > * { min-width: 0; } .lns { gap: 14px; } .tln__h .tln__c { display: inline-block; } .tln:not(.tln--open) > ul, .tln:not(.tln--open) > .cl-more { display: none; } .tln--flat { margin-top: 14px; padding-top: 14px; } .hb--wide li { grid-template-columns: 116px minmax(0, 1fr) 20px; }
   .sp { grid-auto-flow: row; gap: 10px; } .sp__s { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; justify-items: start; text-align: left; padding: 0; } .sp__s i { margin: 0; } .sp__s + .sp__s::before { top: -12px; left: 15px; right: auto; width: 2px; height: 14px; }
-  .au li { grid-template-columns: 44px minmax(0, 1fr) auto; } .au .dt { display: none; } .pw li { grid-template-columns: minmax(0, 1fr) repeat(7, 22px); gap: 4px; } .vt { grid-template-columns: minmax(0, 1fr); } .vt li { grid-template-columns: 24px auto minmax(0, 1fr); align-items: center; gap: 10px; } .vt i { margin: 0; }
+  .au li { grid-template-columns: 44px minmax(0, 1fr) auto; } .au .dt { display: none; } .pw li { grid-template-columns: minmax(0, 1fr) repeat(7, 22px); gap: 4px; }
   .way--run li { grid-template-columns: minmax(0, 1fr) 36px; } .way--run li > svg { grid-column: 1; }
 }
 """
 PCD = lambda old: PCLM.format(old=old)
 README25 = {
-    "WorkTasksCalm": rd("Tasks, calm: what needs you, one at a time, and the rest by lane and by goal.",
-                        "- **Needs you** leads: the first request, to answer here, and the next four as lines. The tab Needs you has all of them, under Decide, Do and Approve a change.\n"
-                        "- **The rest** is the board without the lane Needs you, so no task stands twice. A card is its project, what it waits for, its title, its goal and how far it is. Its number is on hover.\n"
+    "WorkTasksCalm": rd("Tasks, calm: the lane Needs you with what each request is about, and the board beside it.",
+                        "- **The lane Needs you** comes first and is the widest, in purple. Each request says who asks and how long ago, the question, what it is about in one or two sentences, what pi suggests and why, what it holds up, and has its answers. A question always takes your own words too. The four most urgent stand here, the rest is a number.\n"
+                        "- **The tab Needs you** has all of them, each with what it is about, under Decide, Do and Approve a change.\n"
+                        "- **The other lanes** stand beside it: In line, Working, In review and Ready to merge. A card is its project, what it waits for, its title, its goal and how far it is. Its number is on hover. A task that is ready to merge has its Merge. **Done** lies flat under them.\n"
+                        "- **On a phone** Needs you comes first and whole. Each other lane folds to its name and its number, and Working is open.\n"
                         "- **Goals** filter the board: all, one goal with what helps it, or no goal.\n"
                         "- **On the board, by goal**: one bar for each goal in the colours of the lanes.\n"
                         "- **One row of tabs**: Board, Needs you, List, Timeline. Today there are two rows, and both have a Board.\n"
                         "- **A task opens beside the board** with its steps and its three buttons, and Open the task for the rest.\n"
                         "- **Its other states** stand under the page on this card, never on it.",
                         ["p-wtc-you", "p-wtc-board", "p-wtc-goals", "p-wtc-all", "p-wtc-one", "p-wtc-states"], "What Tasks has today, with each task's goal (#1674).",
-                        "The lane Needs you was over four times as high as Working, so most of the page was one lane. Now what needs you has a place of its own, and the lanes are even.\n\n"
+                        "The lane Needs you was over four times as high as Working, so most of the page was one lane. Its cards also said the kind twice, the evidence, the run, the cost and what an answer does. The first calm drawing took the lane away and left bare questions. The owner found that too little to decide by: he asked for the lane and for its text. So a request keeps what helps a person decide, and the rest stands on its task.\n\n"
                         "**What left the page**: a request in full stands on its task. What the council looks at or settled is a line in the tab Needs you that opens the council's page. How a request reaches you is behind the ?.\n\n" + BOUND, PCD("WorkBoard and WorkRequests")),
     "WorkTaskCalm": rd("A task, calm: your answer, what it holds up, how far it is, and why pi suggests it.",
                        "- **The title is the question**, once. Its project and its goal stand under it.\n"
-                       "- **Your answer** leads: each choice with what it does, in one line. Send opens the preview it has today.\n"
+                       "- **Your answer** leads: what it is about in pi's own words, then each choice with what it does. Send opens the preview it has today.\n"
                        "- **It holds up**: the tasks that wait for it, and the goals with their day and slack.\n"
                        "- **How far it is**: the steps from opened to merged, and where it is now. When pi is at work the same line shows pi's own steps.\n"
-                       "- **Why pi suggests it**: two reasons, and how each member of the council voted.\n"
-                       "- **What people wrote**: the part of the issue it is about.\n"
+                       "- **Why pi suggests it**: its reason, what would change its mind, and each member of the council with its vote and its reason.\n"
+                       "- **More about it** folds: what the issue says, with its picture, how it works today, what each choice takes, and the links. The first is open.\n"
                        "- **Under More**: its runs, its cost, everything that happened, what was checked, the model, the machine and the limits.\n"
                        "- **Its other states** stand under the page on this card: at work, an approval, something to do, failed, waits for a merge, done.",
                        ["p-wkc-ask", "p-wkc-holds", "p-wkc-way", "p-wkc-why", "p-wkc-said", "p-wkc-after", "p-wkc-more", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674).",
-                       "About 200 words stood before the first choice, and the question came back in most of them. A person needs four things to decide: the choices, what waits, why pi suggests one, and what people said.\n\n" + BOUND, PCD("WorkTask")),
+                       "About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences.\n\n" + BOUND, PCD("WorkTask")),
     "WorkAutomationsCalm": rd("Automations, calm: what needs a look, what starts pi, the next 7 days, and say what you want.",
-                              "- **Needs a look** leads: what is wrong or waits for you, each with the one button that helps. It is not there when all is well.\n"
-                              "- **What starts pi**: one line for each automation: its switch, its name, what starts it, its project and its last 7 runs as dots. Those used last stand on top.\n"
+                              "- **Needs a look** leads: what is wrong or waits for you, each with its reason and the one button that helps. It is not there when all is well.\n"
+                              "- **What starts pi**: one line for each automation: its switch, its name, what starts it and what pi then does, its project and its last 7 runs as dots. Those used last stand on top.\n"
                               "- **The kinds** are a filter: on the forge, on a schedule, always on, watching, learning.\n"
                               "- **The next 7 days**: ran, will start, will be refused.\n"
                               "- **Say what you want**: a sentence, and the Assistant drafts it. The templates stand under it.\n"
@@ -261,8 +289,8 @@ README25 = {
                               ["p-wac-look", "p-wac-list", "p-wac-week", "p-wac-new", "p-wac-row", "p-wac-states"], "What Automations has today, and the outcome of each automation's last 7 runs.",
                               "25 automations in six groups are a list to search, not to read. A person comes here for what is wrong, or to switch or add one.\n\n" + BOUND, PCD("WorkAutomations")),
     "WorkAutomationCalm": rd("One automation, calm: does it do its job, its steps, its latest tasks and its limits.",
-                             "- **Its sentence** stands under its name: what starts it. The switch and Edit stand beside it.\n"
-                             "- **Needs you**: the first request of its tasks, to answer here.\n"
+                             "- **Its sentence** stands under its name: what starts it and what pi then does. The switch and Edit stand beside it.\n"
+                             "- **Needs you**: the first request of its tasks, to answer here with what it is about and why pi suggests an answer.\n"
                              "- **Last 30 days**: merged, first time right, the cost of each, and a bar for each week.\n"
                              "- **Its steps**: from the fix to the merge, on one line. A step that is not set is an outline and opens its field.\n"
                              "- **Latest tasks**: five, with where each is.\n"
@@ -271,10 +299,10 @@ README25 = {
                              ["p-wa1c-you", "p-wa1c-did", "p-wa1c-steps", "p-wa1c-tasks", "p-wa1c-limits", "p-wa1c-more", "p-wa1c-states"], "What an automation's page has today.",
                              "The Overview had seven panels and about 600 words. A person asks one thing of an automation: does it do its job? The tabs Tasks, Edit, Merging and History keep the rest, and a panel under the page names where.\n\n" + BOUND, PCD("WorkAutomation")),
     "WorkRunCalm": rd("A run, calm: what came out, how it looks, what pi did and what it took.",
-                      "- **What came out** leads: one sentence, the checks, the review, and the one button that comes next.\n"
+                      "- **What came out** leads: where it stands, what is different now in one or two sentences, the checks, the review, and the one button that comes next.\n"
                       "- **How it looks**: the pictures the run kept, before and after where it has both. The other files are a link.\n"
                       "- **What pi did**: its steps with what came of each, as bars in time.\n"
-                      "- **What the review found**: a line for each note.\n"
+                      "- **What the review found**: a line for each note, with what it asks.\n"
                       "- **What it took**: paid, list price, turns, and the plan it drew from. Paid and list price are never one sum.\n"
                       "- **Under More**: tool calls, the other runs of the task, what the agent could read, the model, the machine, the limits, what it loaded, and going on in a terminal.\n"
                       "- **Its other states** stand under the page on this card: at work, it asks you, failed, refused, changed nothing.",
@@ -282,7 +310,7 @@ README25 = {
                       "Most people want to see what came out. Whoever looks for a fault opens More, where all of today's facts are.\n\n" + BOUND, PCD("WorkRun")),
 }
 CARDS25 = [
-    ("WorkTasksCalm", 1900, 1440, "Tasks, calm: what needs you, one at a time, and the rest by lane and by goal", "Tasks, calm", tasks_calm),
+    ("WorkTasksCalm", 1900, 1440, "Tasks, calm: the lane Needs you with what each request is about, and the board beside it", "Tasks, calm", tasks_calm),
     ("WorkTaskCalm", 1900, 1440, "A task, calm: your answer, what it holds up, how far it is, and why pi suggests it", "Export limit, Tasks", task_calm),
     ("WorkAutomationsCalm", 1700, 1440, "Automations, calm: what needs a look, what starts pi, the next 7 days, and say what you want", "Automations, calm", automations_calm),
     ("WorkAutomationCalm", 1700, 1440, "One automation, calm: does it do its job, its steps, its latest tasks and its limits", "Fix frontend issues, calm", automation_calm),

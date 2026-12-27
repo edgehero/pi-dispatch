@@ -3,8 +3,8 @@ One automation, calm: does it do its job, its steps, its latest tasks and its li
 **Planned (#1675).** Not built. It takes the place of WorkAutomation once it is, on the same address, and that card goes.
 
 **How a person uses it.**
-- **Its sentence** stands under its name: what starts it. The switch and Edit stand beside it.
-- **Needs you**: the first request of its tasks, to answer here.
+- **Its sentence** stands under its name: what starts it and what pi then does. The switch and Edit stand beside it.
+- **Needs you**: the first request of its tasks, to answer here with what it is about and why pi suggests an answer.
 - **Last 30 days**: merged, first time right, the cost of each, and a bar for each week.
 - **Its steps**: from the fix to the merge, on one line. A step that is not set is an outline and opens its field.
 - **Latest tasks**: five, with where each is.

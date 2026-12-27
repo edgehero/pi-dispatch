@@ -1,4 +1,4 @@
-<!-- @dsCard group="Projects" height=1940 width=1440 subtitle="One goal: what waits for you, what it still needs, what it helps" -->
+<!-- @dsCard group="Projects" height=2010 width=1440 subtitle="One goal: what waits for you, what it still needs, what it helps" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -417,6 +417,12 @@ img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--li
 .ask1 { display: grid; gap: 12px; }
 .ask1 p { margin: 0; }
 .ask1__w { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.ask1__t.ask1__t { max-width: 62ch; color: var(--ink-muted); font-size: 14.5px; line-height: 21px; } .ask1__t b { color: var(--ink); }
+.calm-lead { margin: -8px 0 0; max-width: 70ch; font-size: 15.5px; line-height: 23px; }
+.cl--say.cl--say a { align-items: flex-start; } .cl--say a > span small.cl-x, .cl--say a > span > small { display: block; margin-top: 2px; font-weight: 400; line-height: 18px; }
+.ask1 + .cl--say { margin-top: 14px; }
+.gm-g__w { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.ask1 .tk__acts { flex-wrap: wrap; } .cl-more.on-phone { display: none; }
 .ask1__q { font-size: 21px; line-height: 28px; font-weight: 750; text-wrap: balance; }
 .cl { display: grid; margin: 0; padding: 0; list-style: none; }
 .cl li { border-top: 1px solid var(--line); } .wf-card__h + .cl li:first-child, .pg-say + .cl li:first-child { border-top: 0; }
@@ -448,7 +454,7 @@ img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--li
 .gl-pick { display: flex; flex-wrap: wrap; gap: 8px; } .chip--on { background: var(--primary); color: var(--on-primary); }
 #p-wgl-when td { white-space: normal; } #p-wgl-when td:first-child { white-space: nowrap; } #p-wprc-more { max-width: 640px; }
 #p-wgl-when .gl-m { width: 20px; height: 20px; border-radius: 6px; margin-right: 6px; vertical-align: middle; }
-@media (max-width: 760px) { .pn { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; } .pn a { font-size: 12px; line-height: 16px; } .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } .way li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; } .way li > svg { height: 26px; } .way .way-l { padding: 10px 0 0; } .way .way-l > svg { display: none; } .way .way-b { transform: translateY(-9px); } .way .way-w { display: none; } .calm .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } .calm .fl__s { padding-inline: 10px 6px; } .calm .fl__l { min-height: 36px; font-size: 12.5px; line-height: 17px; } .pct :is(th, td):nth-child(2) { display: none; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; } }
+@media (max-width: 760px) { .pn { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; } .pn li:nth-child(n + 4), #p-whc-tips .cl { display: none; } .cl-more.on-phone { display: inline-block; margin-top: 8px; } .pn a { font-size: 12px; line-height: 16px; } .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } .way li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; } .way li > svg { height: 26px; } .way .way-l { padding: 10px 0 0; } .way .way-l > svg { display: none; } .way .way-b { transform: translateY(-9px); } .way .way-w { display: none; } .calm .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } .calm .fl__s { padding-inline: 10px 6px; } .calm .fl__l { min-height: 36px; font-size: 12.5px; line-height: 17px; } .pct :is(th, td):nth-child(2) { display: none; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; } }
 </style>
 <style data-ds-status>
 .ds-status { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: var(--space-4) var(--space-6) 0; padding: 8px 14px; border-radius: var(--radius-md); border: 1.5px dashed var(--tone); background: var(--tone-tint); font-size: 13px; line-height: 18px; color: var(--ink); }
@@ -479,10 +485,10 @@ img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--li
 <div class="wf-head">
   <div><h1>Exports are stable</h1><p class="wf-sub"><span class="wf-ptag wf-ptag--1">api</span> By 8 Jan, 2 days of slack</p></div>
   <div class="wf-head__end"><a class="btn" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev"/></svg>More</a></div>
-</div>
+</div><p class="calm-lead">Every export finishes or says why, also when many ask at once.</p>
 <div class="wf-cols wf-cols--even"><div class="wf-stack"><section class="wf-card" id="p-wgp-ask" data-panel>
   <div class="wf-card__h"><h2>It waits for you</h2></div>
-  <div class="ask1"><p class="ask1__q">Export limit: per API key or per account?</p><div class="tk__acts"><a class="btn btn--sm btn--answer" href="#">Per API key</a><a class="btn btn--sm" href="#">Per account</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg>More</a></div></div>
+  <div class="ask1" data-ask><p class="ask1__q">Export limit: per API key or per account?</p><p class="ask1__t">Exports are limited to 60 a minute. The issue asks for that limit both per key and per account, and pi can build either.</p><p class="ask1__t"><b>pi suggests Per API key.</b> The limiter and billing already count by key. Per account needs a migration, which is hard to take back.</p><div class="tk__acts"><a class="btn btn--sm btn--answer" href="#">Per API key</a><a class="btn btn--sm" href="#">Per account</a><a class="btn btn--sm" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"/></svg>Something else</a><a class="btn btn--sm btn--ghost" href="#"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"/></svg>More</a></div></div>
 </section></div><div class="wf-stack"><section class="wf-card" id="p-wgp-helps" data-panel>
   <div class="wf-card__h"><h2>It helps</h2><span class="wf-card__sub">2 goals</span></div>
   <ul class="gl-rows"><li><a class="gl-row" href="#"><span class="gl-row__n"><b>Billing launch</b><small>15 Jan</small></span><span class="gl-ms"><i class="gl-m gl-m--you tone-parked" role="img" aria-label="Waits for you" title="Waits for you"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg></i><i class="gl-m gl-m--work tone-running" role="img" aria-label="Being worked on" title="Being worked on"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-running"/></svg></i><i class="gl-m gl-m--reached tone-ok" role="img" aria-label="Reached" title="Reached"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></i><i class="gl-m gl-m--reached tone-ok" role="img" aria-label="Reached" title="Reached"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></i></span><span class="gl-row__s"><span class="gl-ps"><span class="wf-ptag wf-ptag--1">api</span><span class="wf-ptag wf-ptag--2">web</span><span class="wf-ptag wf-ptag--3">billing</span></span>On time, 7 days of slack</span></a></li><li><a class="gl-row" href="#"><span class="gl-row__n"><b>Customers help themselves</b><small>1 Mar</small></span><span class="gl-ms"><i class="gl-m gl-m--you tone-parked" role="img" aria-label="Waits for you" title="Waits for you"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-comment"/></svg></i><i class="gl-m gl-m--no tone-idle" role="img" aria-label="Not started" title="Not started"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg></i><i class="gl-m gl-m--no tone-idle" role="img" aria-label="Not started" title="Not started"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-clock"/></svg></i><i class="gl-m gl-m--reached tone-ok" role="img" aria-label="Reached" title="Reached"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-done"/></svg></i></span><span class="gl-row__s"><span class="gl-ps"><span class="wf-ptag wf-ptag--1">api</span><span class="wf-ptag wf-ptag--2">web</span><span class="wf-ptag wf-ptag--4">docs</span></span>On time, 14 days of slack</span></a></li></ul>

@@ -66,12 +66,12 @@ A page is done when it looks like its card. A change that only adds data, or dra
 Planned by #1675, for every page a person opens to see how things are. WorkHomeCalm, WorkTasksCalm, WorkTaskCalm, WorkProjectsCalm, WorkProjectCalm, WorkRoadmapCalm, WorkAutomationsCalm, WorkAutomationCalm, WorkRunCalm, WorkGoals and WorkGoalPage are drawn by it.
 
 1. **One page answers one question.** Its README says which.
-2. **It fits**: two screens of 1440 by 900, three of a phone, at most 7 panels and 220 words. The first screen answers the question. `design/tools/check.py` measures it on each card with a calm page.
+2. **It fits**: two screens of 1440 by 900, three of a phone, at most 7 panels and 220 words. The first screen answers the question. The words of a request (`data-ask`) are not counted, because a person cannot decide on a bare question; the height still holds them. `design/tools/check.py` measures it on each card with a calm page.
 3. **A fact stands once** on a page, and what needs you has one number everywhere.
-4. **One thing is one line**: its state, its name and one fact. A number, a bar or a picture before a sentence. A goal, a request and a day always say their project.
+4. **One thing is one line**: its state, its name and one fact. A request is more (7). A number, a bar or a picture before a sentence. A goal, a request and a day always say their project.
 5. **What is fine says nothing.** What is wrong is one line, on top.
-6. **No explanation on the page.** It stands behind the ? or in the docs.
-7. **The first thing that needs a person can be answered where it stands.** The others are lines.
+6. **Text has a purpose.** It helps a person decide, says what a goal or an automation is for, or says what came out of a run. How pi-dispatch works is not on the page: it stands behind the ? or in the docs.
+7. **A request can be decided where it stands.** It says what it is about, what pi suggests and why, what it holds up, and has its answers, your own words among them. As a line it says what it is about. The board has them in its lane Needs you, first and widest. Its details stand on its task, folded.
 8. **Nothing is lost.** What leaves a page has one place, one click away, and the issue names it.
 9. **A card draws the page first**, and its other states under a dashed line, so a note is never taken for a part of the screen.
 

@@ -3,10 +3,10 @@ A run, calm: what came out, how it looks, what pi did and what it took.
 **Planned (#1675).** Not built. It takes the place of WorkRun once it is, on the same address, and that card goes.
 
 **How a person uses it.**
-- **What came out** leads: one sentence, the checks, the review, and the one button that comes next.
+- **What came out** leads: where it stands, what is different now in one or two sentences, the checks, the review, and the one button that comes next.
 - **How it looks**: the pictures the run kept, before and after where it has both. The other files are a link.
 - **What pi did**: its steps with what came of each, as bars in time.
-- **What the review found**: a line for each note.
+- **What the review found**: a line for each note, with what it asks.
 - **What it took**: paid, list price, turns, and the plan it drew from. Paid and list price are never one sum.
 - **Under More**: tool calls, the other runs of the task, what the agent could read, the model, the machine, the limits, what it loaded, and going on in a terminal.
 - **Its other states** stand under the page on this card: at work, it asks you, failed, refused, changed nothing.

@@ -4,8 +4,8 @@ A project's Overview, calm: what is off, what waits for you, what it works towar
 
 **How a person uses it.**
 - **What is off** is one line on top, and only then.
-- **Needs you**: the first request of this project, to answer here, and how many more.
-- **Its goal**: the one that waits for you or ends first, the goals it helps by name, and its first open tasks. How many more there are, and how many other goals, is one line.
+- **Needs you**: the first request of this project, to answer here with what it is about and why pi suggests an answer, and the others as lines that say what they are about.
+- **Its goal**: the one that waits for you or ends first, what it is for, the goals it helps by name, and its first open tasks. How many more there are, and how many other goals, is one line.
 - **What works**: the newest picture, how many parts work, and each part with its mark. Progress has the weeks (WorkProgress).
 - **Next**: the next three items of its roadmap, each with its goal.
 - **Delivered**: merged, the cost of each and what was reverted in 30 days, and what was paid this week against its limit.
