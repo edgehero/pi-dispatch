@@ -12830,7 +12830,7 @@ A job's model calls go through a small process on its machine, which holds the p
   with every call that pi did not make shown, the host is in `enforce` by itself: a call that could take the job past its cap is refused, and the proxy closes the provider's own address to the job.
 - **The cap in the relay is its own code.** `model-relay-cap.mjs` bounds a call from what the request says, as the meter does from pi's own objects; the two see different things, so they cannot be one function. A test holds the relay's bound
   at or under the meter's for every model of the catalog, so the meter stops a run first and says why.
-- **The token ends with the attempt and with a wait**, as a forge token does (`DES-FORGE-TOKEN-END`). A sandbox that goes on gets a new one through the drop's place in its environment. A grant also has an end of its own, renewed
+- **The token ends with the attempt and with a wait**, as a forge token does (`DES-FORGE-TOKEN-END`). A sandbox that goes on gets a new one through its credential drop (`INT-CREDENTIAL-DROP`). A grant also has an end of its own, renewed
   while the job lives, so a worker that died leaves none for longer than a day.
 - **What it does not do.** It limits no use inside the cap: an injected agent may spend what the job may. A resumed attempt's grant counts from zero, and the attempts before it stand in the worker's own window. A program that
   calls the provider's own address with the token gets a 401.
@@ -15820,6 +15820,9 @@ several machines that kept a browser from finishing the job on any other.
   The processor reads the label off the exit line through `parseExitReason` (the LAST exit event, its own
   `code` must be 2, its reason a member of the closed `RUNNER_POLICY_REASONS`), and only inside its exit-2
   branch, so every other runner reason still reads `runner-policy`.
+  **Issue #1311 adds one row, `model-relay-refused`**: a container exit 2 whose runner read the host's model relay's own refusal of a call
+  (`DES-MODEL-RELAY`), other than one over the cap, which is a `cost-cap` stop. Without a row of its own it read as `provider-auth-refused`,
+  whose sentence sends the operator to a key that is fine.
   **Issue #950 adds one row, `provider-stop-refusal`**: a container exit 2 whose runner read the provider's explicit
   refusal of the request (`INT-RUNNER-EXIT-CODE-PROTOCOL`). Its sentence ("Stopped: the AI model refused to continue
   this request, and its provider ended the reply with a refusal. The same request is likely to be refused again.
@@ -29638,4 +29641,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-25 (#1542, a job of a deleted automation) | **`DES-WAIT-FOR-HOLDS-AND-WAIT-PROFILES` AMENDED**: a job whose automation was deleted while it waited is refused before it spends. **`DES-ADMIN-VIA-PI-EXTENSION` UNCHANGED, checked**: the trigger edit preview asks the same list, one gate longer. |
 | 2026-12-25 (#1580, one fault behind several stopped runs) | **NEW `DES-ONE-FAULT-ONE-REQUEST`**: when stopped runs are one fault, who waits, the one try, and how all of it goes on. **`DES-HOST-FAULT-IS-NOT-THE-TASKS` UNCHANGED, checked**: a job its machine lost keeps its own claim, slot and proof. **`DES-PICKUP-ORDER-AS-DATA` UNCHANGED, checked**: a fault is a wait and no bound a person sets, so it is among the waits that are none. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **NEW `DES-FORGE-TOKEN-END`**. **`DES-QUESTION-PAUSE` AMENDED**: a sandbox that waits keeps its keys and no forge token. The secret bundles' gate order names the revocation where it said that nothing revokes a token. **`DES-RESIDENT-SUPERVISOR` UNCHANGED, checked**: a resident's withdrawal is as it was, and a job uses its call. |
-| 2026-12-26 (#1311, the model relay) | **NEW `DES-MODEL-RELAY`**. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the meter wraps the call before its address is changed and counts as it did. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: its files and rules are its own. |
+| 2026-12-26 (#1311, the model relay) | **NEW `DES-MODEL-RELAY`**. **`DES-USAGE-METER-VIA-API-PROVIDER-REGISTRY` UNCHANGED, checked**: the meter wraps the call before its address is changed and counts as it did. **`DES-PRIVATE-ENDPOINT-GRANTS` UNCHANGED, checked**: its files and rules are its own. **`DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK` AMENDED**: one row, `model-relay-refused`. |

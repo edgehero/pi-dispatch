@@ -30,7 +30,7 @@ function versionOnDisk() {
 export const RELAY_DRAIN_MS = 20_000;
 
 const USAGE = `pi-dispatch relay
-    hold the model keys of this machine's jobs, so that a job gets a token of its own instead (docs/security.md). Run by
+    hold the model keys of this machine's jobs, so that a job gets a token of its own instead (docs/model-relay.md). Run by
     a service beside the worker, in the deployment folder. PI_MODEL_RELAY_PORT sets its port (${DEFAULT_MODEL_RELAY_PORT}).
 `;
 

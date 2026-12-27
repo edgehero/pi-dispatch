@@ -8,13 +8,14 @@ import { join } from "node:path";
 import { test as nodeTest } from "node:test";
 import { createExitWriter } from "../../image/runner/src/exit-line.mjs";
 import { WAITING_EVENT } from "../../image/runner/src/question-wait.mjs";
-import { RELAY_TOKEN_RE } from "../src/model-relay-contract.mjs";
+import { emptyRelayCounts, RELAY_TOKEN_RE } from "../src/model-relay-contract.mjs";
 import { makeRelayFolders, relayFolders } from "../src/model-relay-files.mjs";
 import { makeModelRelayGate } from "../src/model-relay-job.mjs";
+import { addRelayCounts } from "../src/model-relay-record.mjs";
 import { relayProven, setRelayProven } from "../src/model-relay-files.mjs";
 import { createModelRelay } from "../src/model-relay-server.mjs";
 import { InfraRetry, ModelRelayHold, runJob } from "../src/processor.mjs";
-import { makeLogSink } from "../src/run-history.mjs";
+import { buildRecord, makeLogSink } from "../src/run-history.mjs";
 import { makeRunContainer } from "../src/run-container.mjs";
 import { containerEnvOf } from "./helpers/container-env.mjs";
 import { deferRecordOf, withDeferRecords } from "./helpers/defer-redis.mjs";
@@ -227,6 +228,20 @@ function pickup({ setting = "auto", up = () => ({ up: true }), caps = ["modelRel
 	return w;
 }
 const down = () => ({ up: false, why: "down" });
+
+test("what the relay counted is on the record of a run that ended, of one that threw, and of a run that slept as one sum", async () => {
+	const counts = (calls, more = {}) => ({ ...emptyRelayCounts("a".repeat(32)), calls, input: calls * 1000, costMicros: calls * 10, refused: { "over-cap": 1 }, ...more });
+	const relay = (calls, more) => ({ mode: "count", providers: ["anthropic"], stays: {}, counts: calls === null ? null : counts(calls, more) });
+	const source = { source: "host-env" };
+	const recordOf = (how) => buildRecord({ job: { id: "gh-1", data: { kind: "github" } }, ...how, startedAt: 0, endedAt: 1 }).relay;
+	const ran = await pickup({ over: { runContainer: async () => ({ code: 0, aborted: false, mainCredentialSource: source, modelRelay: relay(3) }) } }).run();
+	assert.deepEqual([ran.modelRelay.counts.calls, recordOf({ result: ran }).calls, recordOf({ result: ran }).costMicros, recordOf({ result: ran }).refused], [3, 3, 30, { "over-cap": 1 }]);
+	const failed = await pickup({ over: { runContainer: async () => { throw Object.assign(new Error("x"), { mainCredentialSource: source, modelRelay: relay(2) }); } } }).run().then(() => assert.fail("it threw"), (error) => error);
+	assert.equal(recordOf({ error: failed }).calls, 2);
+	const both = addRelayCounts(relay(3, { outside: 1, outsideMicros: 5 }), relay(4, { refused: { "over-cap": 2, "relay-busy": 1 } }));
+	assert.deepEqual([both.counts.calls, both.counts.costMicros, both.counts.outside, both.counts.outsideMicros, both.counts.refused], [7, 70, 1, 5, { "over-cap": 3, "relay-busy": 1 }]);
+	assert.deepEqual([addRelayCounts(null, relay(1)).counts.calls, addRelayCounts(relay(1), null).counts.calls, addRelayCounts(relay(1), relay(null)).counts, addRelayCounts(relay(null), relay(1)).counts, addRelayCounts(null, null)], [1, 1, null, null, null]);
+});
 
 test("the pickup: a job goes through a relay that answers, and as before where this machine never had one", async () => {
 	const w = pickup();

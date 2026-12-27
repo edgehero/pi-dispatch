@@ -35,6 +35,7 @@ import { baseHasExtensions as baseHasExtensionsDefault, resetTrustPaths as reset
 import { normalizeHost, removeCheckpointPointer as removePointerDefault } from "./run-checkpoint.mjs";
 import { RUN_BUDGET_MAX_KEYS, RUN_BUDGET_TOO_MANY_WINDOWS } from "./run-budget-ledger.mjs";
 import { DEFAULT_EGRESS_PROXY } from "./egress.mjs";
+import { addRelayCounts } from "./model-relay-record.mjs";
 import { CAPABILITY_GATES, CREDENTIAL_REFRESH_CAPABILITY, DECISION_RESPONSE_ID_CAPABILITY, SUBSCRIPTION_LEASE_CAPABILITY, EXIT_AUTH_CAPABILITY, IDLE_WATCH_CAPABILITY, MCP_SIGN_IN_CAPABILITY, MODEL_RELAY_CAPABILITY, modelRelayImageComment, FOLDER_QUESTIONS_CAPABILITY, QUESTION_PAUSE_CAPABILITY, STEER_STDIN_CAPABILITY, TRANSCRIPT_STDERR_CAPABILITY, subscriptionHeaderTokens } from "./image-preflight.mjs";
 import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
@@ -785,11 +786,12 @@ async function uncappedByCouncil(job, deps) {
  * container was spawned (`ranNoting`). Added to a result, or tagged on a throw, only when there is one, so a job refused
  * before its container records none and every other record is unchanged. One attempt's, since each attempt (a retry, a
  * failover attempt, a random draw) is a runJob of its own with its own facts. The record rebuilds it from a closed list.
- * With it goes what the container was handed besides (`credentials`, issue #1311, job-credentials.mjs), on the same terms.
+ * With it go what the container was handed besides (`credentials`, issue #1311, job-credentials.mjs) and what its host's model relay
+ * counted (`modelRelay`, `countingRelay`), on the same terms.
  */
 function withMainCredential(result, c) {
 	if (result === null || typeof result !== "object" || c.value === null) return result;
-	return { ...result, mainCredential: c.value, ...(c.handed ? { credentials: c.handed } : {}) };
+	return { ...result, mainCredential: c.value, ...(c.handed ? { credentials: c.handed } : {}), ...(c.relay ? { modelRelay: c.relay } : {}) };
 }
 
 function tagMainCredential(e, c) {
@@ -797,6 +799,7 @@ function tagMainCredential(e, c) {
 	try {
 		if (e.mainCredential === undefined) e.mainCredential = c.value;
 		if (e.credentials === undefined && c.handed) e.credentials = c.handed;
+		if (c.relay) e.modelRelay = c.relay;
 	} catch {
 		// a frozen error keeps its own fields
 	}
@@ -838,6 +841,21 @@ function tagForgeTokenEnd(e, forgeTokens) {
 		// a frozen error keeps its own fields
 	}
 }
+
+/** `runContainer`, noting what the model relay counted for each container of the attempt (issue #1311): a run that slept has two. */
+const countingRelay = (runContainer, credentialFacts) => async (args) => {
+	const note = (from) => {
+		if (from?.modelRelay) credentialFacts.relay = addRelayCounts(credentialFacts.relay ?? null, from.modelRelay);
+	};
+	try {
+		const ran = await runContainer(args);
+		note(ran);
+		return ran;
+	} catch (error) {
+		note(error);
+		throw error;
+	}
+};
 
 /**
  * The container's answer (issue #998), noting where its main credential came from (`mainCredentialSource`) in
@@ -3884,6 +3902,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			await Promise.race([on ? askLive(asking) : unregisterLive(asking), new Promise((resolve) => { bound = setTimeout(resolve, PAUSE_SAY_MS); })]);
 			clearTimeout(bound);
 		};
+		const startContainer = countingRelay(runContainer, credentialFacts);
 		const startPausing = async ({ pausing, waking, used }) => {
 			// Issue #1264: a container that goes on after a sleep starts as a first one does, with each server's token as the host holds it now.
 			if (waking !== null && mcpHeld.length > 0) {
@@ -3904,7 +3923,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				}
 				Object.assign(args, { credentialRefresh: renewed.refresh }, renewed.token !== undefined ? { token: renewed.token } : {}, args.subscriptionAuth ? { subscriptionAuth: renewed.refresh.subscriptions } : {});
 			}
-			return runContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, asks, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
+			return startContainer({ ...args, ...(used === null ? {} : { job: withWhatIsLeft(args.job, { ...used, paidMicros: paid.micros }) }), pausing: { ...pausing, asks, expiring: expiringCredential, skipped: (why) => (pauseWhy = why) }, waking });
 		};
 		const pauseAsk = pausePlan === null || pauseWhy !== null ? null : makePauseAsk({
 			job, runId: sourceRunId, runtime: deps.questionRuntime, council: deps.councilRuntime ?? null,
@@ -4032,7 +4051,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 			if (!(await settledWithin(deps.working.add, deps.workingLabelBoundMs))) log("working_label_slow", { jobId: typeof deps.queueJobId === "string" ? deps.queueJobId : null, step: "on" });
 		}
 		containerAsked = true;
-		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? runContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
+		const { canaryLoad: canaryLoadOfRun = null, loaded: loadedOfRun = null, thinkingLevel: thinkingOfRun = null, code, aborted, abortReason, turns, tokens, session, usage, context, detached, cutShort = false, exitReason, approval: approvalMetadata = null, askDigest = null, approvalDigest = null, doneMeansDigest = null, mainVerdictDigest = null, exitWhy = null, exitCostRefusal = null, exitLineCode = null, exitAuth: exitAuthResult = null, waitDigest = null, exitOomKilled = false, memoryLimit = null, resources: ranResources = null, progress: ranProgress = null, skillSteps: ranSteps = null, pauseClosed = false, pauseSkipped = null, roadmapMoves: roadmapMovesOfRun = null, checkpoint: ranCheckpoint = null, recovery: ranRecovery = null, lingering = false, clientKilled = false, started = null, cancelRequested = false, workerShuttingDown = false } = await ranNoting(() => (pauseAsk === null ? startContainer(containerArgs()) : runWithPauses({ ...deps.questionPause.run, start: startPausing, ask: pauseAsk, touch: () => (keepJobDirYoung(prepared.jobDir), stillAsks()) }).finally(() => asks(false))), credentialFacts);
 		// Issue #1470: stopped while the runtime had not been asked for a container yet (a cancel, the job's time), so the answer this
 		// run took is given back with the refusal. One stopped later may have run, and keeps it.
 		if (questionStartedAt !== null && aborted === true && clientKilled !== true && started === false) {

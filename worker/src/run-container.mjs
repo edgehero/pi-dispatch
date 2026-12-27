@@ -1873,18 +1873,19 @@ export function makeRunContainer({
 			// One that wrote anything did start, whatever is left of it: a daemon back within the check has removed it already.
 			let cutShort = false;
 			if (neverStarted && ((await stopDetached({ spawnFn, cidFile, fs, bin, onCut: () => { cutShort = true; }, ...detachedCheck })) || wrote)) {
-				return { ...result, mainCredentialSource, credentials, detached: true, ...(cutShort ? { cutShort } : {}) };
+				return { ...result, mainCredentialSource, credentials, ...(relayed !== null ? { modelRelay: relayed } : {}), detached: true, ...(cutShort ? { cutShort } : {}) };
 			}
 			// Issue #683: a copying venue brings its outputs back before the processor reads them. Its own throw stands, with the
 			// credential's source on it (issue #998) when that container ran.
 			if (typeof collectRun === "function") {
 				try {
-					return { ...(await collectRun(result, { opts: buildOpts })), ...credential };
+					return { ...(await collectRun(result, { opts: buildOpts })), ...credential, ...(result.modelRelay ? { modelRelay: result.modelRelay } : {}) };
 				} catch (error) {
 					if (!neverStarted && error !== null && typeof error === "object" && error.mainCredentialSource === undefined) {
 						try {
 							error.mainCredentialSource = mainCredentialSource;
 							error.credentials = credentials;
+							if (result.modelRelay) error.modelRelay = result.modelRelay;
 						} catch {
 							// a frozen error keeps its own fields
 						}

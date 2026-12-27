@@ -73,6 +73,8 @@ export const TERMINAL_COMMENTS = {
 	// Issue #950. Names the refusal and never its explanation: that is the provider's prose about what the job was asked,
 	// which the runner keeps off the exit line, and the comment's reader may be anyone who can read the issue.
 	"provider-stop-refusal": "Stopped: the AI model refused to continue this request, and its provider ended the reply with a refusal. The same request is likely to be refused again. Partial work may exist. Not retried.",
+	// Issue #1311. The relay's own refusal of a call: said apart from the provider's, whose key is not the cause.
+	"model-relay-refused": "Stopped: the model relay on the worker's machine refused one of this run's AI calls, so it was not made. The provider was not asked and its key is not the cause. Partial work may exist. Not retried.",
 	// Issues #501, #502. The two stops name the policy, never the amount or the model: both are operator
 	// configuration, and the comment's reader may be an issue author who can act on neither.
 	"cost-cap": "Stopped: the next AI call could have taken this run past its cost limit, so it was not made. Partial work may exist. Not retried.",

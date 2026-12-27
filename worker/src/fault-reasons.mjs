@@ -54,7 +54,7 @@ export const FAULT_REASONS = Object.freeze(Object.fromEntries([
 	...of("provider", "container-infra-exit", "provider-auth-refused", "provider-unconfigured", "credential-expired", "subscription-usage-unread",
 		"auth-reauth-required", "auth-refresh-uncertain", "auth-store-unavailable", "auth-usage-unavailable", "auth-snapshot-too-short", "auth-adapter-unavailable"),
 	...of("secrets", "secret-unresolved", "secret-resolver-unreachable"),
-	...of("setup", "config-refused", "settings-overlay-invalid", "backend-unblessed", "backend-floor-unobserved", "job-user-unmappable", "podman-conf-widens-job",
+	...of("setup", "config-refused", "model-relay-refused", "settings-overlay-invalid", "backend-unblessed", "backend-floor-unobserved", "job-user-unmappable", "podman-conf-widens-job",
 		"egress-lists-unenforced", "egress-helper-outdated", "private-endpoint-unknown", "private-endpoint-proxy-outdated",
 		"openshell-gateway-not-local", "openshell-global-policy", "openshell-landlock-missing", "openshell-gateway-untested", "openshell-bind-mounts-disabled",
 		"openshell-ptrace-scope-unprotected", "openshell-ptrace-scope-too-strict",

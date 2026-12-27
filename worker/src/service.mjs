@@ -529,7 +529,7 @@ const SERVICE_USAGE = `pi-dispatch service — run the worker (or --receiver, --
          --console           the operator console (pi-dispatch-console serve) instead of the worker;
                              install needs an operator token (pi-dispatch-console token add)
          --relay             the model relay instead of the worker: it holds the model keys of this machine's
-                             jobs, which get a token of their own (docs/security.md). install also writes the
+                             jobs, which get a token of their own (docs/model-relay.md). install also writes the
                              egress proxy's rule for it and reloads the proxy. Installing or uninstalling the
                              worker does the same for its relay, unless PI_MODEL_RELAY=off
          --host-setup        render|install --console: grant bounded local setup, Linux/macOS user scope

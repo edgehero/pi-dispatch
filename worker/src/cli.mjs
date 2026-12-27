@@ -109,7 +109,7 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
 
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)
   pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead
-                           (docs/security.md); run it as a service beside the worker
+                           (docs/model-relay.md); run it as a service beside the worker
   pi-dispatch-receiver     webhook receiver for forge triggers, its own bin (see docs/github.md)
   pi-dispatch service <render|install|uninstall|status|start|stop|restart> [--receiver|--console|--relay] [--user|--system] [--force]
                            run the worker (or --receiver, --console, --relay) as an OS service — the deploy/ templates

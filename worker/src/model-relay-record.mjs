@@ -73,6 +73,18 @@ export function relayOfRecord(relay) {
 	return own.lost ? own : { ...own, ...Object.fromEntries(METERED.filter((key) => whole(relay[key])).map((key) => [key, relay[key]])) };
 }
 
+/**
+ * What the relay counted in two containers of one attempt (a run that slept while it waited goes on in a second one), as the meter's
+ * numbers of the two are added up too. Counts of one that could not be read make the whole not known: a part is no total.
+ */
+export function addRelayCounts(before, after) {
+	if (!before || !after) return after ?? before ?? null;
+	const [a, b] = [before.counts, after.counts];
+	if (!a || !b) return { ...after, counts: null };
+	const refused = Object.fromEntries([...new Set([...Object.keys(a.refused ?? {}), ...Object.keys(b.refused ?? {})])].map((word) => [word, (a.refused?.[word] ?? 0) + (b.refused?.[word] ?? 0)]));
+	return { ...after, counts: { ...b, ...Object.fromEntries(COUNTS.map((key) => [key, a[key] + b[key]])), refused } };
+}
+
 /** How far the two costs of one run may be apart, and how many runs in a row have to agree before a machine moves on to `enforce`. */
 export const RELAY_AGREES_WITHIN = 0.01;
 export const RELAY_AGREEING_RUNS = 50;

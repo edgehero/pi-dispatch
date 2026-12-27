@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { RELAY_CALL_HEADER as WORKER_CALL_HEADER, RELAY_PROVIDERS, RELAY_TOKEN_RE as WORKER_TOKEN_RE } from "../../../worker/src/model-relay-contract.mjs";
+import { RELAY_CALL_HEADER as WORKER_CALL_HEADER, RELAY_PROVIDERS, RELAY_REFUSALS, RELAY_REFUSAL_TEXT, RELAY_TOKEN_RE as WORKER_TOKEN_RE } from "../../../worker/src/model-relay-contract.mjs";
 import { parseCredentialDrop } from "../src/credential-refresh.mjs";
 import { tempDir } from "../../../worker/test/helpers/temp-dir.mjs";
 import { verifyModelRelay } from "./fixtures/model-relay-smoke.mjs";
 import { createJobModelRuntime, loadPiAuthStorage } from "../src/model-runtime.mjs";
+import { classifyStopReason, loadRetryPredicate, relayRefusal } from "../src/outcome.mjs";
+import { resolvePiAiCompat } from "../src/usage-meter.mjs";
 import { RELAY_CALL_HEADER, RELAY_ORIGINS, RELAY_TOKEN_RE, installModelRelay, parseModelRelay } from "../src/model-relay.mjs";
 
 const TOKEN = `pdr_${"a".repeat(43)}`;
@@ -112,6 +114,33 @@ test("pi itself, with a job's token under the key's variable, calls the relay on
 		assert.equal(new URL(seen[0].url).pathname, path);
 		assert.ok(JSON.stringify(seen[0].headers).includes(TOKEN));
 	}
+});
+
+test("each refusal of the relay, as pi reports it on every api, ends the run as what it is and never as the provider's", async (t) => {
+	let word;
+	const real = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+	Object.defineProperty(globalThis, "fetch", { configurable: true, writable: true, value: async () => new Response(JSON.stringify({ type: "error", error: { type: `model-relay-${word}`, message: RELAY_REFUSAL_TEXT[word] } }), { status: RELAY_REFUSALS[word], headers: { "content-type": "application/json", "x-pi-dispatch-relay": word } }) });
+	const names = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"];
+	const before = names.map((name) => process.env[name]);
+	for (const name of names) process.env[name] = TOKEN;
+	t.after(() => {
+		Object.defineProperty(globalThis, "fetch", real);
+		names.forEach((name, i) => { if (before[i] === undefined) delete process.env[name]; else process.env[name] = before[i]; });
+	});
+	const isRetryable = await loadRetryPredicate({ candidates: resolvePiAiCompat() });
+	const runtime = await createJobModelRuntime({ ModelRuntime, AuthStorage: await loadPiAuthStorage(), agentDir: "/nonexistent", modelsPath: null });
+	const context = { messages: [{ role: "user", content: [{ type: "text", text: "hi" }], timestamp: 0 }] };
+	for (word of Object.keys(RELAY_REFUSALS)) {
+		for (const [provider, id] of [["anthropic", "claude-haiku-5-5"], ["openai", "gpt-5.5"], ["openrouter", "openai/gpt-5.5"]]) {
+			const terminal = await (await runtime.streamSimple(runtime.getModel(provider, id), context, { maxRetries: 0 })).result();
+			const said = classifyStopReason(terminal, isRetryable);
+			const passes = ["relay-busy", "provider-unreachable"].includes(word);
+			const wanted = word === "over-cap" ? { code: 2, reason: "cost-cap", why: "over-cap" } : { code: passes ? 1 : 2, reason: passes ? "error" : "model-relay-refused", message: terminal.errorMessage };
+			assert.deepEqual(said, wanted, `${word} on ${provider}`);
+			assert.equal(isRetryable(terminal), passes, `${word} on ${provider}: pi tries it again itself`);
+		}
+	}
+	for (const errorMessage of ['500 upstream said {"type":"model-relay-over-cap"}', '403 {"type":"error","error":{"type":"permission_error","message":"model-relay-over-cap"}}', undefined]) assert.equal(relayRefusal({ errorMessage }), null);
 });
 
 test("a whole job of this runner sends its model calls to the relay, and the image's check runs the same proof", async () => {
