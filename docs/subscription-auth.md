@@ -858,7 +858,8 @@ deduplicated as the same vendor account.
 the console shows no 5-hour bar, and the reserve and the next login look at the others. A limit counts as one the plan does not
 have only where the provider's reading names it with nothing in it, beside another limit that was read. Where it is missing or
 damaged it says "not known", and such a reading opens nothing that was closed. A limit that was met stays closed until its reset,
-whatever a later reading leaves out. One whose reset was never known opens with the next whole reading.
+whatever a later reading leaves out. One whose reset is not known opens once a reading
+shows room in that limit.
 
 Available observations become stale after five minutes. Initial or stale unknown quota can pass ordinary
 admission, subject to authentication, paid-overage policy and every other gate. Unknown does not mean remaining

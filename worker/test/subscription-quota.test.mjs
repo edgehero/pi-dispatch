@@ -127,14 +127,22 @@ test("a whole reading of a weekly plan clears a refusal with no reset, and never
 		const { state, until } = await told.read(identity());
 		assert.deepEqual([state, until], ["exhausted", NOW + 3 * 3_600_000]);
 	}
-	// Met with no reset known: the next whole reading opens it, a damaged one does not. A limit of some models is not touched by either.
+	// Met with no reset known: a reading that does not name it opens nothing, one with room in it does. A limit of some models is not touched.
 	const { store: open } = fixture(NOW + 100);
 	await open.record(identity(), claude({ five_hour: { utilization: 100 }, seven_day: { utilization: 5 }, seven_day_opus: { utilization: 20 } }, NOW));
 	await open.record(identity(), claude({ seven_day: { utilization: 6 } }, NOW + 1));
 	assert.equal((await open.read(identity())).state, "exhausted");
 	await open.record(identity(), weekly(7, NOW + 2));
+	assert.equal((await open.read(identity())).state, "exhausted");
+	await open.record(identity(), claude({ five_hour: { utilization: 1 }, seven_day: { utilization: 7 } }, NOW + 3));
+	await open.record(identity(), weekly(7, NOW + 4));
 	const left = await open.read(identity());
 	assert.deepEqual([left.state, left.windows.map((row) => `${row.window} ${row.scope}`).sort()], ["available", ["seven-day account", "seven-day scoped"]]);
+	// A reset that a later word of the same limit left out does not open it early.
+	const { store: lost } = fixture(NOW + 100);
+	for (const [resets_at, at] of [[new Date(NOW + 4 * 3_600_000).toISOString(), NOW], [null, NOW + 1]]) await lost.record(identity(), claude({ five_hour: { utilization: 100, resets_at }, seven_day: { utilization: 5 } }, at));
+	await lost.record(identity(), weekly(6, NOW + 2));
+	assert.equal((await lost.read(identity())).state, "exhausted");
 	const month = (windowDurationMins, at) => normalizeOpenAIQuota({ rateLimits: { primary: { usedPercent: 5, windowDurationMins }, secondary: null } }, { observedAt: at });
 	const { store: moved } = fixture(NOW + 100);
 	await moved.record(identity(), month(43_200, NOW));

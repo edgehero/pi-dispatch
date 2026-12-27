@@ -400,8 +400,9 @@ export function makeSubscriptionQuotaStore({ redis, now = Date.now } = {}) {
 				})) return { ok: false, reason: "subscription-stale-evidence", status };
 				const rows = new Map(state.windows.map(row => [row.id, row]));
 				if (incoming.complete && (!tied || clearsProbe)) {
-					// A refusal, or a limit this whole reading does not name (issue #1646), is gone, but never one that was met and whose reset is still ahead.
-					for (const [id, old] of rows) if (["provider-error", "five-hour", "seven-day", "monthly"].includes(id) && !incoming.windows.some(value => value.id === id) && !(old.state === "exhausted" && old.resetAt !== null && old.resetAt > at)) rows.delete(id);
+					// A refusal, or a limit this whole reading does not name (issue #1646), is gone, but never one that was met and whose reset is still
+					// ahead. Where a met limit's reset is not known, only a reading with room in that limit opens it: its reset may have been known before.
+					for (const [id, old] of rows) if (["provider-error", "five-hour", "seven-day", "monthly"].includes(id) && !incoming.windows.some(value => value.id === id) && !(old.state === "exhausted" && (old.resetAt === null ? id !== "provider-error" : old.resetAt > at))) rows.delete(id);
 				}
 				for (const row of incoming.windows) {
 					const old = rows.get(row.id);
