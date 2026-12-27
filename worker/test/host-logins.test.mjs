@@ -316,7 +316,7 @@ test("every refusal has words for a person, and every plan says who pays", () =>
 	const inUse = (list, more = {}) => loginReasonWords("login-in-use", { host: "h", connection: "gpt-b", plan: { provider: "openai", uses: list.map(([kind, name]) => ({ kind, name })), usesMore: 0, unread: [], ...more } });
 	assert.match(inUse([["default", "openai"]], { only: true }), /only login of that provider[\s\S]*remove "openai" from "bindings"[\s\S]*uses the provider's API key/);
 	assert.match(inUse([["default", "openai"]], { only: false }), /Make another login of that provider the default first\.$/);
-	assert.match(inUse([["machine", "h2"]]), /On h2, take gpt-b off the list of next logins, then out of its file: on Connections there is a button for it, or pi-dispatch auth unlink gpt-b on that machine[\s\S]*API key on that machine\.$/);
+	assert.match(inUse([["machine", "h2"]]), /On h2, take gpt-b off the list of next logins, then out of its file: on Connections there is a button for it, or pi-dispatch auth unlink gpt-b on that machine\. A worker of an earlier release has neither[\s\S]*API key on that machine\.$/);
 	assert.match(inUse([["project", "shop"], ["run", "gh-1"]]), /run gh-1, which waits for a person\. Give the work that names it another login/);
 	const said = (plan) => loginPlanLines("auth-default", { connection: "gpt-b", provider: "openai", state: "connected", rewrites: false, ...plan }, { host: "h" }).join("\n");
 	assert.match(said({ defaultNow: null }), /An API key pays for that work today/);
@@ -583,6 +583,13 @@ test("a watch rule that investigates and a learning automation start paid jobs t
 	assert.deepEqual(over(5_000_000), []);
 	assert.deepEqual(over(100_000, "claude-b"), [], "they are of no project, so on the default login alone");
 	assert.deepEqual(over(100_000, "claude-a", { provider: "openai", model: "gpt-6.1-sol" }), ['automation "looks" (trigger #1)', "dispatcher follower"], "a decision runs on the deployment's own model");
+	assert.deepEqual(over(100_000, "claude-a", { maxCostUsd: "0.05" }), [], "the deployment's own limit is the lower one");
+	const doc = JSON.parse(fs.readFileSync(path("triggers.json"), "utf8"));
+	doc.dispatchers = {};
+	doc.triggers = [watch("asks", { ...look, maxCostUsd: "0.50", issue }, { decide: { ...decide, maxCostUsd: "2" } })];
+	fs.writeFileSync(path("triggers.json"), JSON.stringify(doc));
+	assert.deepEqual(over(1_000_000), ['automation "asks" (trigger #1)'], "its question has a limit of its own");
+	assert.deepEqual(over(2_000_000), []);
 	const words = loginPlanLines("auth-extra", { connection: "claude-a", provider: "anthropic", before: null, after: 100_000, credit: false, stops: [{ kind: "dispatcher", name: "sorter" }], stopsMore: 0, unread: [], rewrites: false }, { host: "h" }).join("\n");
 	assert.match(words, /That stops learning automation sorter on it/);
 });

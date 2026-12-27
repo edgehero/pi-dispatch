@@ -281,9 +281,16 @@ test("a login another machine keeps: a button names it here while that machine r
   assert.deepEqual(forms(away, "host-auth-link").filter((form) => hiddenOf(form).connection === "claude-own"), []);
   // Taken out on its own machine by hand: its card offers nothing of that machine, only the row that is left.
   const gone = card(await drawLogins({ logins: (s, { row }) => { both(s); Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2.logins["claude-own"]; } }), "claude-own");
-  assert.match(text(gone), /Not on its machine .*mini2 runs and does not say that it has this login\. Only another machine's file still names it/);
+  assert.match(text(gone), /Not named by its machine .*mini2 runs and does not say that it has this login\. If it was taken out there, only another machine's file still names it/);
   assert.deepEqual([...gone.matchAll(/data-action="([^"]+)"/g)].map(([, action]) => action), ["host-auth-unlink"]);
   assert.deepEqual(hiddenOf(forms(gone, "host-auth-unlink")[0]), { host: "mini1", connection: "claude-own" });
+  const left = (s, { row }) => { both(s); Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2.logins["claude-own"]; };
+  const old = card(await drawLogins({ logins: left, work: (s) => { Object.assign(s.hostBudgets[0], { version: "5.8.1", caps: [], capsSeen: true }); } }), "claude-own");
+  assert.equal(forms(old, "host-auth-unlink").length, 0);
+  assert.match(text(old), /mini1's worker is of an earlier release: upgrade it, or take the row out of its file by hand/);
+  const bot = text(card(await drawLogins({ role: "agent", logins: left }), "claude-own"));
+  assert.match(bot, /No word from its machine/);
+  assert.doesNotMatch(bot, /away|jobs wait/, "an agent cannot tell which machines run");
   for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.doesNotMatch(await at({ ...more, logins: both }), /host-auth-(link|unlink)/);
   assert.match(text(await at({ readOnly: true })), /How to add it/, "a console that changes nothing says how it is done elsewhere");
 });

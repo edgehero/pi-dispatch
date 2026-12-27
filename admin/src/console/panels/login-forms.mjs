@@ -87,7 +87,7 @@ export function elsewhereForm(view, m, login, index) {
   // A machine that only names it (under Go on with the next login) can hold no second row of that id. One with a login of its own by it has its own card.
   const free = others.filter((host) => row(host) === null), named = others.filter((host) => row(host) !== null && (row(host).ownerHost ?? host) !== host);
   if (free.length + left.length + named.length === 0 || !PROVIDERS.includes(login.provider)) return null;
-  const id = `lgn-too-${index}`, note = html`${named.map((host) => html`<p class="lgn__n">${host}'s file names it already, as one that ${row(host).ownerHost} keeps. Take it off the list there and out of that file first, under Go on with the next login.</p>`)}${machinesLeftOut(view, { older: left, cannot: [] })}`;
+  const id = `lgn-too-${index}`, note = html`${named.map((host) => html`<p class="lgn__n">${host}'s file names it already, as one that ${row(host).ownerHost} keeps. ${left.includes(host) ? byHand(host) : "Take it off the list there and out of that file first, under Go on with the next login."}</p>`)}${machinesLeftOut(view, { older: left, cannot: [] })}`;
   if (free.length === 0) return opens("Use it on another machine too", html`<div>${note}</div>`);
   const fields = html`<div class="lgn-f lgn-c">${ui.field({ label: "The other machine", id, hint: "Either machine then takes the work that chose this login", control: ui.select({ id, name: "host", options: free, value: free[0] }) })}${m.namesUnread ? html`<p class="lgn__n">Its name and plan could not be read just now, so it is added without them.</p>` : html`${nameField(`${id}-name`, login.name)}${planField(`${id}-plan`, login.plan)}`}</div>${login.provider === "google-ai-ultra" ? googleFields(`${id}-client`, m) : null}`;
   return opens("Use it on another machine too", html`<div>${ui.actForm({ action: "host-auth-add", hidden: [["connection", login.id], ["provider", login.provider]], label: ofWhat("Preview the login", `${login.title} on another machine`), icon: "eye", fields })}${note}<p class="lgn__n">It is added there signed out, as <span class="code">${login.id}</span>. Then sign in on its new card, to the same account. No credential is copied.</p></div>`);
@@ -147,10 +147,13 @@ function linkForm(m, host, login) {
 
 /** The button that takes the row of another machine's login out of a machine's file. */
 const unlinkForm = (host, id, title) => ui.actForm({ action: "host-auth-unlink", hidden: [["host", host], ["connection", id]], label: html`Take ${title} out of ${host}'s file`, kind: ["sm", "ghost"] });
+/** What to do about a row on a machine of an earlier release, which has neither the button nor the command. */
+const byHand = (host) => html`${host}'s worker is of an earlier release: upgrade it, or take the row out of its file by hand.`;
 /** For a login whose own machine runs and does not say that it has it: the same button for each machine that names it and can be asked. */
 export function unlinkForms(view, m, login) {
-  const can = loginMachines(view).can, by = Object.entries(m.machines).filter(([host, machine]) => host !== login.host && Object.hasOwn(machine?.logins ?? {}, login.id) && machine.logins[login.id].ownerHost === login.host).map(([host]) => host);
-  return by.filter((host) => can.includes(host)).map((host) => unlinkForm(host, login.id, login.title));
+  const { can, older } = loginMachines(view), by = Object.entries(m.machines).filter(([host, machine]) => host !== login.host && Object.hasOwn(machine?.logins ?? {}, login.id) && machine.logins[login.id].ownerHost === login.host).map(([host]) => host);
+  const acts = by.filter((host) => can.includes(host)).map((host) => unlinkForm(host, login.id, login.title));
+  return html`${acts.length === 0 ? null : html`<div class="tk__acts">${acts}</div>`}${by.filter((host) => older.includes(host)).map((host) => html`<p class="lgn__n">${byHand(host)}</p>`)}`;
 }
 
 export function nextLogins(view, m) {

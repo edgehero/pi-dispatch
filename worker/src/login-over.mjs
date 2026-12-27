@@ -54,14 +54,16 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 			if (scope !== null) return (ofProject(projectOf(scope, projects)) ?? bound) === id;
 			return bound === id || projects.some((row) => row.logins?.[provider] === id);
 		};
-		// A watch rule may ask another model first whether to investigate, inside the same job.
+		// A watch rule may ask another model first whether to investigate.
 		const decides = (entry) => { const ref = splitModelEntry(entry.decide?.model); return ref === null ? {} : { watchDecisionModel: { provider: ref.provider, id: ref.model } }; };
+		// That question is a job with a limit of its own, and the investigation another, so either can be refused (watch-runtime.mjs).
+		const asksWithin = (entry) => entry.decide == null || fits(effectiveCostCapMicros(entry.decide.maxCostUsd, settings.maxCostUsd));
 		const stopped = (entry) => {
 			if (entry.off === true || callsNone(entry) || (entry.run.worker !== undefined && entry.run.worker !== host) || !mayUse(entry)) return false;
 			const jobs = possibleJobsOf(entry, { settings, allowedModels: config.allowedModels ?? null });
 			if (jobs === null) return !fits(effectiveCostCapMicros(entry.run.maxCostUsd, settings.maxCostUsd));
 			// A pool's candidates are drawn one at a time, so one of another provider still starts.
-			const over = jobs.map((job) => !fits(job.maxCostMicros) && subscriptionRoutes({ ...job, ...decides(entry) }).some((ref) => ref.provider === provider));
+			const over = jobs.map((job) => (!fits(job.maxCostMicros) || !asksWithin(entry)) && subscriptionRoutes({ ...job, ...decides(entry) }).some((ref) => ref.provider === provider));
 			return entry.run.modelSelection === undefined ? over.includes(true) : !over.includes(false);
 		};
 		const residents = Object.entries(triggers.residents).filter(([, entry]) => {
@@ -73,7 +75,8 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 		// its classifier beside it (dispatcher-runtime.mjs), a step on its own model alone (dispatcher-workflow-runtime.mjs).
 		const learning = bound !== id ? [] : Object.values(triggers.dispatchers).filter(({ mode, capMicros, decide, workflow }) => {
 			const refs = mode === "workflow" ? [workflow.step.model] : [`${settings.provider}/${settings.model}`, decide.model];
-			return !fits(mode === "workflow" ? workflow.step.capMicros : capMicros) && refs.some((ref) => splitModelEntry(ref)?.provider === provider);
+			const cap = mode === "workflow" ? workflow.step.capMicros : capMicros, deployment = effectiveCostCapMicros(undefined, settings.maxCostUsd);
+			return !fits(deployment === null ? cap : Math.min(cap, deployment)) && refs.some((ref) => splitModelEntry(ref)?.provider === provider);
 		});
 		return {
 			stops: [

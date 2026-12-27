@@ -66,14 +66,15 @@ export function planOf(m, login) {
 /** Whether the machine that keeps a login answers: false where only another machine's file still names it. */
 const awayOf = (m, login) => login.host !== null && login.state === "other-host" && !Object.hasOwn(m.machines, login.host);
 
-/** Whether the machine that kept a login runs and does not say that it has it: it was taken out there, and only another machine's file still names it. */
+/** Whether the machine that kept a login runs and does not say that it has it: it was taken out there, or that machine says nothing of its logins now. */
 const goneOf = (m, login) => login.host !== null && login.state === "other-host" && (m.machines[login.host] ?? null) !== null && !Object.hasOwn(m.machines[login.host].logins ?? {}, login.id);
 
 /** A login's state as `[status, words, icon]`: what stops its jobs comes before its limits. */
 export function stateOf(m, login) {
   const { quota } = login;
-  if (awayOf(m, login)) return ["attention", "Its machine is away", null];
-  if (goneOf(m, login)) return ["attention", "Not on its machine", null];
+  // An agent reads no word of which machines run, so it is told no more than that.
+  if (awayOf(m, login)) return ["attention", m.agent ? "No word from its machine" : "Its machine is away", null];
+  if (goneOf(m, login)) return ["attention", "Not named by its machine", null];
   if (login.state === "disconnected") return ["attention", "Signed out", null];
   if (login.state !== "connected") return [...STATES[login.state], null];
   if (quota.state === "exhausted" && quota.until !== null && quota.until > m.now) return ["attention", html`<span>Full until ${clockHtml(quota.until, m.now)}</span>`, "hourglass"];
@@ -136,7 +137,7 @@ function actsOf(view, m, login, index) {
   if (!canAct(view) || login.host === null || deploymentUnread(view)) return { drawn: [], acts: null };
   if (!["ok", "unknown"].includes(authRowState(view, login.host)) || awayOf(m, login)) return { drawn: [], acts: null };
   // Nothing can be asked of a machine about a login it does not have. What is left is the row in another machine's file.
-  if (goneOf(m, login)) { const out = unlinkForms(view, m, login); return { drawn: [], acts: out.length === 0 ? null : html`<div class="tk__acts">${out}</div>` }; }
+  if (goneOf(m, login)) { return { drawn: [], acts: unlinkForms(view, m, login) }; }
   const row = hostRowOf(view, login.host), hidden = [["host", login.host], ["connection", login.id]];
   // A button stands beside the words that ask for it: also where Google's week is over and the login still works.
   const out = login.state !== "connected", asks = out || weekIsOver(login, m.now);
@@ -162,7 +163,7 @@ function loginCard(view, m, login, index) {
   const { drawn, acts } = actsOf(view, m, login, index);
   const where = login.host === null ? "its machine is not published" : html`${goneOf(m, login) ? "said to be" : "kept"} on ${hostLink(login.host)}`;
   const line = [login.plan ?? login.label, ...(login.name === null ? [] : [html`<span class="code">${login.id}</span>`]), where];
-  const waits = awayOf(m, login) ? html`<p class="lgn__n">${login.host} keeps it and does not answer, so its jobs wait for ${login.host}.</p>` : goneOf(m, login) ? html`<p class="lgn__n">${login.host} runs and does not say that it has this login. Only another machine's file still names it, so no job can run on it.</p>` : ["disconnected", "reauth-required"].includes(login.state) && !m.agent ? html`<p class="lgn__n">${W.signedOut}</p>` : null;
+  const waits = awayOf(m, login) && m.agent ? null : awayOf(m, login) ? html`<p class="lgn__n">${login.host} keeps it and does not answer, so its jobs wait for ${login.host}.</p>` : goneOf(m, login) ? html`<p class="lgn__n">${login.host} runs and does not say that it has this login. If it was taken out there, only another machine's file still names it, and no job can run on it.</p>` : ["disconnected", "reauth-required"].includes(login.state) && !m.agent ? html`<p class="lgn__n">${W.signedOut}</p>` : null;
   return html`<article class="lgn" data-slot-here><div class="lgn__h"><b>${loginName(login)}</b>${login.active === true ? ui.chip("Default") : null}${ui.badge(status, words, { icon })}</div><p class="lgn__p">${line.map((part, i) => html`${i === 0 ? null : " · "}${part}`)}</p>${waits}${goneOf(m, login) ? null : loginMeters(m, login)}${trialSaid(login, m.now)}${login.credit === null ? null : html`<p class="lgn__u"><b>Included credit</b> ${creditLine(login.credit, m.now)}</p>`}${usedBy(m, login)}${sameLine(m, login)}${goneOf(m, login) ? null : html`${loginFacts(view, login, m.now)}${googleTerms(login)}`}${acts}<details class="wf-fold"${byHand(view, m, login) ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>Sign-in and its details</b></summary><div class="wf-fold__b">${connectionFacts(login, m.now)}${connectionNote(login)}${goneOf(m, login) ? null : commands(view, login, false, drawn)}</div></details></article>`;
 }
 
