@@ -5,20 +5,23 @@ a model (charts by model use one hue with labels, design/system/README.md): its 
 
 #        letter, model, plan or key, kind, share set, share now, runs in 7 days
 MIX_API = [("A", "claude-sonnet-5-5", "Claude Max", "plan", 43, 0, 48), ("B", "gpt-6.2-sol", "ChatGPT Pro", "plan", 29, 50, 31), ("C", "gemini-4-neon", "Google AI Ultra", "plan", 14, 25, 15), ("D", "qwen3-coder", "OpenRouter", "paid", 14, 25, 14)]
+MIX_OPS = [("A", "gemini-3.5-flash-lite", "Google AI Ultra", "plan", 50, 50, 6), ("B", "deepseek-v3.2", "OpenRouter", "paid", 50, 50, 5)]
+MIX_REV = [("A", "claude-opus-5-5", "Claude Max", "plan", 50, 0, 17), ("B", "gpt-6.2-sol", "ChatGPT Pro", "plan", 50, 100, 19)]
 MIX_TALK = [("A", "claude-haiku-5-5", "Claude Max", "plan", 33, 0, 61), ("B", "gpt-6-luna", "ChatGPT Pro", "plan", 17, 0, 22), ("C", "gemini-3.5-flash-lite", "Google AI Ultra", "plan", 17, 33, 25), ("D", "deepseek-v3.2", "OpenRouter", "paid", 33, 67, 60)]
 
 
 def _bar(parts, h, names, label, px=1030):
     """parts: letter, name, share, kind (plan, paid, out). A gap of 2 px keeps neighbours apart. A name shows where its segment has
-    room for it in a bar of px wide; on a phone the letter stands in its place, alone where the segment is small."""
+    room for it in a bar of px wide; on a phone the letter stands in its place, alone where the segment is small. names: True has the
+    name over its share, "line" has both on one line, False the share alone."""
     total, x, out = sum(p[2] for p in parts) or 1, 0, ""
     for k, n, v, kind in parts:
         w = v / total * 100
         if not v:
             continue
         room = "" if w * px / 100 > len(n) * 7.2 + 20 else " mx__n--s"
-        say = (f'<text class="mx__n{room}" x="{x:.2f}%" dx="12" y="{h / 2 - 3:.0f}">{n}</text><text class="mx__v" x="{x:.2f}%" dx="12" y="{h / 2 + 14:.0f}">{v}%</text>' if names else
-               f'<text class="mx__v mx__v--one" x="{x:.2f}%" dx="12" y="{h / 2 + 5:.0f}">{v}%</text>') if h > 20 else ""
+        say = (f'<text class="mx__n{room}" x="{x:.2f}%" dx="12" y="{h / 2 - 3:.0f}">{n}</text><text class="mx__v" x="{x:.2f}%" dx="12" y="{h / 2 + 14:.0f}">{v}%</text>' if names is True else
+               f'<text class="mx__v mx__v--one" x="{x:.2f}%" dx="12" y="{h / 2 + 5:.0f}">{f"{n} " if names == "line" and w * px / 100 > len(f"{n} {v}%") * 7.4 + 20 else ""}{v}%</text>') if h > 20 else ""
         key = f'<text class="mx__c" x="{x:.2f}%" dx="{8 if w > 16 else 6}" y="{h / 2 + 4:.0f}">{k}{f" {v}%" if w > 16 else ""}</text>' if h > 20 else ""
         out += f'<g class="mx__g mx__g--{kind}"><title>{n}: {v}%</title><rect x="{x:.2f}%" width="{w:.2f}%" height="{h}" rx="{8 if h > 20 else 4}"/>{say}{key}</g>'
         x += w
@@ -66,6 +69,12 @@ def mix_change(rows, name):
     say = lambda ps: ", ".join(f"{p[1]} {p[2]}%" for p in ps)
     return (f'<div class="mx"><span class="mx__l">Today</span>{_bar(top, 34, False, f"{name} today: {say(top)}")}<span></span>{_bands(top, low)}<span class="mx__l">After</span>{_bar(low, 46, True, f"{name} after the change: {say(low)}", 430)}</div>' +
             f'<p class="mx__k"><span><i class="mx__i--plan"></i>Plans <b>{_split(top)[0]}% to {_split(low)[0]}%</b></span><span><i class="mx__i--paid"></i>OpenRouter <b>{_split(top)[1]}% to {_split(low)[1]}%</b></span></p>')
+
+
+def mix_now(pool, name, px=520):
+    """A line in a list of pools: who draws now, by name where there is room. What is left out stands in the words beside it."""
+    parts = [("", m, n, kind) for k, m, _, kind, _, n, _ in pool]
+    return _bar(parts, 30, "line", f"{name}, who draws now: " + ", ".join(f"{p[1]} {p[2]}%" for p in parts if p[2]), px)
 
 
 def mix_line(pool, set_=True):
