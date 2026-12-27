@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readFileSync, statSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { createAuthStore, authError } from "../src/auth-store.mjs";
-import { createAuthService, parseAuthConnections, AUTH_SNAPSHOT_MARGIN_MS } from "../src/auth-connections.mjs";
+import { createAuthService, parseAuthConnections, AUTH_SNAPSHOT_MARGIN_MS, AUTH_USAGE_LEASE_MS } from "../src/auth-connections.mjs";
 
 const instant = 1_800_000_000_000;
 const now = () => instant;
@@ -384,4 +384,48 @@ test("a file of a version this build does not know stops every provider of the h
 	current = { ...current, version: 3 };
 	for (const provider of ["openai", "openrouter"]) assert.deepEqual(await service.check(provider), { ok: false, managed: true, reason: "auth-policy-invalid", unavailable: false });
 	await assert.rejects(service.status(), { code: "auth-policy-invalid" }, "so nothing is published, and the last status runs out");
+});
+
+/** A login whose clock moves on where a busy host is slow: `at.check` before the lock, `at.lock` inside it, `at.refresh` in a renewal. */
+function slowHost({ expires, renewed = instant + 3600_000, at }) {
+	let clock = instant;
+	let measured = false;
+	const store = createAuthStore({ dir: join(tempDir("dispatch-auth-slow-"), "private") });
+	const calls = [];
+	const slow = (where) => { if (measured) clock += at[where] ?? 0; };
+	const adapter = {
+		async login() { return { ...fresh(), expires }; },
+		async validate() { slow("check"); },
+		async refresh() { calls.push("refresh"); slow("refresh"); return { ...fresh(), access: "access-renewed", expires: renewed }; },
+		async usage({ access }) { calls.push(access); return { seen: true }; },
+	};
+	const service = createAuthService({ policy, host: "host-a", now: () => clock, adapters: { "openai-chatgpt": adapter }, store: { ...store, transaction: (id, fn, opts) => store.transaction(id, (saved, write) => { slow("lock"); return fn(saved, write); }, opts) } });
+	return { calls, read: async () => { await service.login("chatgpt"); measured = true; return service.usage("chatgpt"); } };
+}
+
+test("issue #1639: a usage read on a slow host gives a reading, however long the check, the lock or a renewal took", async () => {
+	const hour = instant + 3600_000;
+	for (const [what, options, calls] of [
+		["the issue's case: 1,001 ms inside the lock", { expires: hour, at: { lock: 1_001 } }, ["access-secret"]],
+		["longer than the whole read may take", { expires: hour, at: { lock: AUTH_USAGE_LEASE_MS + 1 } }, ["access-secret"]],
+		["before the lock", { expires: hour, at: { check: AUTH_USAGE_LEASE_MS + 1 } }, ["access-secret"]],
+		["in a renewal", { expires: instant + 60_000, at: { refresh: AUTH_USAGE_LEASE_MS + 1 } }, ["refresh", "access-renewed"]],
+	]) {
+		const h = slowHost(options);
+		const got = await h.read();
+		assert.deepEqual([got.kind, got.reason, got.payload], ["observation", undefined, { seen: true }], what);
+		assert.deepEqual(h.calls, calls, what);
+	}
+});
+
+test("issue #1639: a sign-in that is too short for a usage read still says so, on a slow host and on a quick one", async () => {
+	for (const at of [{}, { lock: 1_001, refresh: 1_001 }]) {
+		// Renewed, and what came back lasts no longer than the margin asks.
+		const h = slowHost({ expires: instant + 60_000, renewed: instant + AUTH_SNAPSHOT_MARGIN_MS, at });
+		assert.deepEqual(await h.read(), { kind: "unavailable", reason: "auth-snapshot-too-short" });
+		assert.deepEqual(h.calls, ["refresh"], "and the provider is not asked");
+	}
+	// A machine that slept through the renewal: the new token is over before it is used.
+	const slept = slowHost({ expires: instant + 60_000, at: { refresh: 3600_000 } });
+	assert.deepEqual([await slept.read(), slept.calls], [{ kind: "unavailable", reason: "auth-snapshot-too-short" }, ["refresh"]]);
 });
