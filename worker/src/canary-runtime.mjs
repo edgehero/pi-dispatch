@@ -462,19 +462,21 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 				const write = () => writer(buildRecord({ job: { id: jobId, data: job }, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: "local", project: room.project, size: room.size }));
 				const limit = limitWords();
 				let result, error, ended = null, endedAt = null;
+				// The report names the cap a replay had, which a cap per job lowered meanwhile makes less than its share.
+				const capped = (it) => ({ ...it, capMicros: job.maxCostMicros });
 				try {
 					result = await runJobFn(job, admission({ route, proxy, jobId, prepared: { jobDir, workspace, sha: source.baseSha }, terms: room, models: job.models, log: limit.log, onEnd: (it) => { ended = it; } }));
 					if (result) result = { ...result, ...(terms.role === null ? {} : { modelRole: terms.role }), ...(result.mainCredential ? { mainCredential: { source: route.credentialSource } } : {}) };
 					// A full limit refuses every replay after this one too, so it ends the experiment (issue #1650).
 					if (limitRefusal(result)) return { ...result, stopped: `canary stopped at a limit: ${limit.words() ?? `a limit of this deployment (${result.reason}) has no room`}` };
-					if (!trying || result?.outcome !== "completed") return result;
+					if (!trying || result?.outcome !== "completed") return capped(result);
 					// Said before anything is compared, so a comparison that is stopped or fails leaves a record that says a question was asked.
 					lineage.asked = ended?.out?.exitReason === "awaiting-input" ? "unknown" : "none";
-					if (lineage.asked === "none" || trial.check === null) return { ...result, asked: lineage.asked };
+					if (lineage.asked === "none" || trial.check === null) return capped({ ...result, asked: lineage.asked });
 					endedAt = new Date(now()).toISOString();
 					await write();
 					lineage.asked = await compare({ question: askedText(ended), jobId, original });
-					return { ...result, asked: lineage.asked };
+					return capped({ ...result, asked: lineage.asked });
 				} catch (e) {
 					error = e;
 					try { if (e?.mainCredential) e.mainCredential = { source: route.credentialSource }; } catch {}

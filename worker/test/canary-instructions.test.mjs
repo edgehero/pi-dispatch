@@ -418,7 +418,7 @@ test("what the runtime hands the admission and the container: a repository's dol
 });
 
 test("the deployment's own limits are read again before each replay, and a settings file that stopped reading ends the trial", async () => {
-	for (const [text, words] of [[JSON.stringify({ version: 1, dailyCap: 1 }), /the deployment's day limit of 1 run is full/], ["{", /cannot read this deployment's settings/]]) {
+	for (const [text, words] of [[JSON.stringify({ version: 1, dailyCap: 1 }), /the deployment's day limit of 1 run is full/], [JSON.stringify({ version: 1, dailyCostUsd: "0.5" }), /the deployment's day limit of \$0\.50 has no room for a replay of up to \$1\.00/], ["{", /cannot read this deployment's settings/]]) {
 		let w = null;
 		w = await trialWorld({ ends: () => { writeFileSync(join(w.root, "settings.json"), text); return null; } });
 		const report = await w.go();
@@ -428,8 +428,11 @@ test("the deployment's own limits are read again before each replay, and a setti
 	// A cap per job that was lowered meanwhile holds for the next replay, and one that was raised gives it no more than its share.
 	for (const [maxCostUsd, second] of [["0.25", 250_000], ["5", 1_000_000]]) {
 		let w = null;
-		w = await trialWorld({ ends: () => { writeFileSync(join(w.root, "settings.json"), JSON.stringify({ version: 1, maxCostUsd })); return null; } });
-		await w.go();
+		w = await trialWorld({ ends: () => { writeFileSync(join(w.root, "settings.json"), JSON.stringify({ version: 1, maxCostUsd, maxTurns: 7 })); return null; } });
+		const report = await w.go();
 		assert.deepEqual(w.containers.map((c) => c.job.maxCostMicros), [1_000_000, second]);
+		assert.equal(w.containers[1].job.maxTurns, 7);
+		// The report says the caps the replays had, and beside each what its comparison may cost ($1).
+		assert.deepEqual([report.rows.map((r) => r.capMicros), report.allocatedMicros], [[1_000_000, second], 3_000_000 + second]);
 	}
 });

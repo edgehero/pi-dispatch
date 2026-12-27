@@ -79,9 +79,9 @@ export async function executeCanary(options, { records, now = Date.now, inspectS
 	const tried = await untilStopped(originals, async (i, original) => {
 		const jobId = id();
 		const result = await execute({ source: sources[i], original, jobId, options, maxCostMicros: perJob });
-		return { stopped: result.stopped, row: { sourceJobId: original.jobId, jobId, original: { model: `${original.provider}/${original.model}`, outcome: original.outcome, cost: original.tokens?.cost ?? null }, candidate: { model: options.model, outcome: result.outcome, reason: result.reason ?? null, cost: result.tokens?.cost ?? null }, capMicros: perJob } };
+		return { stopped: result.stopped, row: { sourceJobId: original.jobId, jobId, original: { model: `${original.provider}/${original.model}`, outcome: original.outcome, cost: original.tokens?.cost ?? null }, candidate: { model: options.model, outcome: result.outcome, reason: result.reason ?? null, cost: result.tokens?.cost ?? null }, capMicros: result.capMicros ?? perJob } };
 	});
-	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: perJob * tried.rows.length, whatIf: `/spend/breakdown?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, ...tried };
+	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: tried.rows.reduce((sum, row) => sum + row.capMicros, 0), whatIf: `/spend/breakdown?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, ...tried };
 }
 
 export function canaryText(report) {

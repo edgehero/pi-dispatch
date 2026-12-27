@@ -19671,7 +19671,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     shape (`MODEL_ROLE_RE` but `inherit`, a `provider/model` ref with one slash, `SKILL_NAME_RE`, 1 to 10, a dollar amount
     above 0 with at most 6 decimals), rebuilt at the enqueue and again at the consumer. Its plan is `{ role, model,
     flow, count, capMicros, sources, shareMicros, boundMin, running, last }`: the retained runs this host would replay
-    (`selectCanarySources` over the run records written in the last eight days, at most `count`), each replay's share of
+    (`admittedSources` over the run records written in the last eight days, at most `count`, passing over those `canary-scope` below names), each replay's share of
     the cap (never past the deployment's per-job cap), the bound in minutes (`canaryBoundMs`: 30 a replay and 10 more),
     and `last` `{ at, state, reason, role, model, flow }` (`CANARY_ENDINGS`, `CANARY_ENDING_REASONS`), read from the
     child's exit and its fixed error line, never the line. Refusals before anything runs: `canary-venue` (not the local

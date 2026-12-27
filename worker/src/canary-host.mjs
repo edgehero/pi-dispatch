@@ -72,11 +72,12 @@ function within(promise, ms) {
 /**
  * The `canary` seam `makeHostOperations` takes. `spawner` runs the child, `config` and `env` are the worker's,
  * `busy()` reads the deployment lease (`readBusy`), `deploymentCapUsd()` the per-job cap the settings give now, and
- * `admissionOf(record, { alone: false })` is `makeCanaryAdmission`'s, throwing a `CanaryRefusal`.
+ * `admissionFor()` gives one plan its `admissionOf(record, { alone: false })` (`makeCanaryAdmission`'s, throwing a `CanaryRefusal`): one a plan,
+ * since it may ask of a hundred runs whether a queue still holds their job, and finding the queues reads every key of the store.
  */
-export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, busy = async () => false, deploymentCapUsd = () => null, admissionOf, records = null, now = Date.now, log = () => {}, uid = process.getuid?.() } = {}) {
+export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, busy = async () => false, deploymentCapUsd = () => null, admissionFor, records = null, now = Date.now, log = () => {}, uid = process.getuid?.() } = {}) {
 	// No default: one that lets everything pass would promise a canary the command then refuses.
-	if (typeof admissionOf !== "function") throw new TypeError("a canary's plan needs admissionOf");
+	if (typeof admissionFor !== "function") throw new TypeError("a canary's plan needs admissionFor");
 	let last = null;
 	const read = records ?? (() => recentRecords(config.logsDir, { now: Number(now()) }));
 	return {
@@ -96,6 +97,7 @@ export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, bu
 			if (await within(busy(), BUSY_TIMEOUT_MS)) return { refusal: "canary-busy" };
 			let found;
 			try {
+				const admissionOf = admissionFor();
 				found = (await within(admittedSources(records, options, { now: at, judge: (source) => admissionOf(source, { alone: false }) }), ADMISSION_TIMEOUT_MS)).length;
 			} catch (error) {
 				if (error instanceof CanaryRefusal && Object.hasOwn(REFUSAL_OF, error.reason)) return { refusal: REFUSAL_OF[error.reason] };

@@ -424,4 +424,6 @@ test("issue #1650: a run whose job is gone makes room for the next, one that can
 	await assert.rejects(go({ a: "scope", b: "window" }), /no b/);
 	await assert.rejects(go({ a: "scope", b: "scope", c: "scope", d: "scope" }), /no d/);
 	assert.deepEqual(tried, ["b", "d"]);
+	const lowered = await executeCanary({ ...options, count: 2 }, { records, now, inspectSource: async (r) => r, execute: async ({ original: o }) => ({ outcome: "completed", tokens: null, ...(o.jobId === "b" ? { capMicros: 200_000 } : {}) }) });
+	assert.deepEqual([lowered.rows.map((r) => r.capMicros), lowered.allocatedMicros], [[500_000, 200_000], 700_000]);
 });

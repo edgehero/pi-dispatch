@@ -121,10 +121,10 @@ export async function executeInstructionCanary(options, { trial, inspectSource, 
 			sourceJobId: original.jobId, jobId,
 			original: { model: `${original.provider}/${original.model}`, asked: original.reason === "awaiting-input", cost: original.tokens?.cost ?? null },
 			candidate: { outcome: result.outcome, reason: result.reason ?? null, asked: result.asked ?? null, cost: result.tokens?.cost ?? null },
-			capMicros: perJob,
+			capMicros: result.capMicros ?? perJob,
 		} };
 	});
-	return { instructions: trial.digest, trigger: options.index + 1, group: options.group, sentence: options.sentence, capMicros: options.capMicros, allocatedMicros: (perJob + trial.checkMicros) * tried.rows.length, comparison: trial.comparison, ...tried };
+	return { instructions: trial.digest, trigger: options.index + 1, group: options.group, sentence: options.sentence, capMicros: options.capMicros, allocatedMicros: tried.rows.reduce((sum, row) => sum + row.capMicros + trial.checkMicros, 0), comparison: trial.comparison, ...tried };
 }
 
 /** The refusals of a limit that is full, before a container: what `runJob` answers for a replay that was never tried (issue #1650). */
