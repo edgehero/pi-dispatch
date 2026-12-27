@@ -166,6 +166,16 @@ test("what is refused before it starts costs nothing and says why", { skip }, as
 	await end((w) => { w.file.modelRoles = {}; w.file.zeroTouch.fixDraft = { model: "role:strong" }; }, { why: "model" });
 });
 
+test("a draft's job holds the lower of the cap its person confirmed and today's, whichever moved", { skip }, async (t) => {
+	for (const [today, confirmed, held] of [["0.10", 200_000, 100_000], ["0.50", 200_000, 200_000]]) {
+		const w = await world(t);
+		w.file.zeroTouch.fixDraft = { maxCostUsd: today };
+		const { draft } = await w.press({ capMicros: confirmed });
+		await w.run(draft.id);
+		assert.equal(w.ran.job.maxCostMicros, held, `${today} today`);
+	}
+});
+
 test("instructions with no room for a sentence buy none", { skip }, async (t) => {
 	const w = await world(t);
 	w.file.triggers[1].run.instructions = "x".repeat(1970);
