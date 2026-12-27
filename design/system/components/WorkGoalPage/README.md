@@ -3,8 +3,8 @@ One goal: what waits for you, what it still needs, and which goals it helps.
 **Planned (#1674).** Not built. Today a project has one goal at most, a name and a day; projects share one by its name; no goal is part of another, and no task says which goal it is for.
 
 **How a person uses it.**
-- **Its project** stands beside its day, under the name.
-- **It waits for you** leads, with the answers on it. It is not there when nothing waits.
+- **Its project** stands beside its day, under the name, and then what the goal is for, in the sentence of the person who made it.
+- **It waits for you** leads, with what it is about, what pi suggests and why, and the answers. It is not there when nothing waits.
 - **It helps**: each goal it helps, with its projects and one mark for each of that goal's subgoals.
 - **What it still needs**: its open tasks as bars in time, by the lane of the roadmap they stand in, with today, the goal's own day, and how many are done. Roadmap opens its row. A goal with subgoals has those here instead. A task without a forecast has no bar and says so.
 - **Its parts**: the newest picture and the last 10 weeks of the parts it is about (WorkProgress).

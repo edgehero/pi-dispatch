@@ -24,10 +24,10 @@ Start with **Start here**: the map shows the loop, the lanes and where every pag
 | Group | Answers | Built | Planned, proposed or waiting on a decision |
 |---|---|---|---|
 | Start here | How does it fit together, and what is every page built from? | Work first; The one shell; Retry gh-5d10; Live and outage states; Needs you; How pi-dispatch fits together; The sample deployment | Every open issue (#1352) |
-| Work | What needs me, and how do I add work? | Home, work first; Timeline; Tasks; Needs you; Task api#131; Where a task is; Questions; Approve a change; Jobs stop on mini1; New task; New task, a goal; Ask pi; Assistant; What the Assistant can change; Welcome; Set up pi-dispatch | Home, calm (#1675) |
+| Work | What needs me, and how do I add work? | Home, work first; Timeline; Tasks; Needs you; Task api#131; Where a task is; Questions; Approve a change; Jobs stop on mini1; New task; New task, a goal; Ask pi; Assistant; What the Assistant can change; Welcome; Set up pi-dispatch | Home, calm (#1675); Tasks, calm (#1675); Export limit, Tasks (#1675) |
 | Projects | What does each project work toward, and how does it run? | Projects; Project api; web, Progress; web, main; Project api, Roadmap; api#163 on the roadmap; An update of api’s roadmap; Timeline; Lists; Exports migration; Project api, Knowledge; Project web, Skills; Council on api#131; api, Settings | Goals (#1674); Exports are stable, Goals (#1674); Projects, calm (#1675); Project api, calm (#1675); Project api, Roadmap by goal (#1674) |
-| Automations | What starts work on its own? | Automations; Check an event; Fix frontend issues; Fix frontend issues, Merging; Fix frontend issues, History; New automation; triage; Change triage; Watch and learning; Map | none |
-| System | What ran, where, and what did it cost? | System; Runs; Attempt gh-4c2e; Attempt gh-8d14, live; Attempt gh-5e7a; Outcomes; Outcomes; Zero touch; Kept pages; decisions.html; Sandboxes; Fleet; Jobs; Locks; Venues; Network; build3; mini1, Disk; build3, Settings; Add a machine; mini2, Retire; Upgrade; Spend; Spend, below its first screen; Spend, included credit; Budget split; Spend, Budget split; Spend, Capacity; Spend, Breakdown; Models; Change models | none |
+| Automations | What starts work on its own? | Automations; Check an event; Fix frontend issues; Fix frontend issues, Merging; Fix frontend issues, History; New automation; triage; Change triage; Watch and learning; Map | Automations, calm (#1675); Fix frontend issues, calm (#1675) |
+| System | What ran, where, and what did it cost? | System; Runs; Attempt gh-4c2e; Attempt gh-8d14, live; Attempt gh-5e7a; Outcomes; Outcomes; Zero touch; Kept pages; decisions.html; Sandboxes; Fleet; Jobs; Locks; Venues; Network; build3; mini1, Disk; build3, Settings; Add a machine; mini2, Retire; Upgrade; Spend; Spend, below its first screen; Spend, included credit; Budget split; Spend, Budget split; Spend, Capacity; Spend, Breakdown; Models; Change models | Sort exports by date, a run (#1675) |
 | Settings | How is the console set up, and who may do what? | Settings; Settings, General; Settings, Connections; Connections, subscriptions; Connections, MCP servers; Secrets and access; Settings, Audit log; What jobs hold; Add Linear; Sign in | none |
 | Sandbox gateway | The separate gateway for a terminal on a kept workspace (#754) | Sandbox workspace; Sandbox terminal; Sandbox terminal for gh-9575; Watching gh-9575; Sign in again; Sandbox terminal states | none |
 | Components | The parts in bundle.css every page is built from | Status; Actions and confirm; Cards, banners and empty states; Data table; Facts and levels; Timeline and waitlists; Transcript; Fields, diff and command; Confirm states; Live states | none |
@@ -63,15 +63,15 @@ A page is done when it looks like its card. A change that only adds data, or dra
 
 ## A calm page
 
-Planned by #1675, for every page a person opens to see how things are. WorkHomeCalm, WorkProjectsCalm, WorkProjectCalm, WorkGoals and WorkGoalPage are drawn by it.
+Planned by #1675, for every page a person opens to see how things are. WorkHomeCalm, WorkTasksCalm, WorkTaskCalm, WorkProjectsCalm, WorkProjectCalm, WorkRoadmapCalm, WorkAutomationsCalm, WorkAutomationCalm, WorkRunCalm, WorkGoals and WorkGoalPage are drawn by it.
 
 1. **One page answers one question.** Its README says which.
-2. **It fits**: two screens of 1440 by 900, three of a phone, at most 7 panels and 220 words. The first screen answers the question. `design/tools/check.py` measures it on each card with a calm page.
+2. **It fits**: two screens of 1440 by 900, three of a phone, at most 7 panels and 220 words. The first screen answers the question. The words of a request (`data-ask`) are not counted, because a person cannot decide on a bare question; the height still holds them. `design/tools/check.py` measures it on each card with a calm page.
 3. **A fact stands once** on a page, and what needs you has one number everywhere.
-4. **One thing is one line**: its state, its name and one fact. A number, a bar or a picture before a sentence. A goal, a request and a day always say their project.
+4. **One thing is one line**: its state, its name and one fact. A request is more (7). A number, a bar or a picture before a sentence. A goal, a request and a day always say their project.
 5. **What is fine says nothing.** What is wrong is one line, on top.
-6. **No explanation on the page.** It stands behind the ? or in the docs.
-7. **The first thing that needs a person can be answered where it stands.** The others are lines.
+6. **Text has a purpose.** It helps a person decide, says what a goal or an automation is for, or says what came out of a run. How pi-dispatch works is not on the page: it stands behind the ? or in the docs.
+7. **A request can be decided where it stands.** It says what it is about, what pi suggests and why, what it holds up, and has its answers, your own words among them. As a line it says what it is about. The board has them in its lane Needs you, first and widest. Its details stand on its task, folded.
 8. **Nothing is lost.** What leaves a page has one place, one click away, and the issue names it.
 9. **A card draws the page first**, and its other states under a dashed line, so a note is never taken for a part of the screen.
 
