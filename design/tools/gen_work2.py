@@ -632,7 +632,7 @@ ISSUES = [
     (1606, "Use the API credit a plan includes when the plan is full, and never more", "WorkPlanCredit"),
     (1668, "Progress: what works in a project week by week, how it looked, and what it took", "WorkProgress, WorkProject, WorkProjects, WorkHome"),
     (1674, "Goals: a goal can have subgoals, and a subgoal can help several goals", "WorkGoals, WorkGoalPage, WorkRoadmapCalm"),
-    (1675, "Calmer pages: one question a page, one line a thing, and the rest one click away", "WorkHomeCalm, WorkProjectsCalm, WorkProjectCalm, WorkGoals, WorkGoalPage, WorkRoadmapCalm"),
+    (1675, "Calmer pages: one question a page, one line a thing, and the rest one click away", "WorkHomeCalm, WorkProjectsCalm, WorkProjectCalm, WorkRoadmapCalm, WorkTasksCalm, WorkTaskCalm, WorkAutomationsCalm, WorkAutomationCalm, WorkRunCalm, WorkGoals, WorkGoalPage"),
 ]
 NO_PAGE = [
     (1250, "Merge grants on GitLab: a live lab", "a forge lab; the Merging card is the same on every forge"),

@@ -40,8 +40,8 @@ def calm_tabbar(active):
     return '<nav class="wf-tabbar" aria-label="Console, on a phone">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == active else ""}>{ic(i)}<span>{n}</span></a>' for i, n in items) + "</nav>"
 
 
-def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below=""):
-    cr = ('<nav class="wf-crumbs" aria-label="Where you are">' + "".join(f'<a href="#">{c}</a> <span aria-hidden="true">/</span> ' for c in crumbs) + f'<span aria-current="page">{title}</span></nav>') if crumbs else ""
+def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below="", here=""):
+    cr = ('<nav class="wf-crumbs" aria-label="Where you are">' + "".join(f'<a href="#">{c}</a> <span aria-hidden="true">/</span> ' for c in crumbs) + f'<span aria-current="page">{here or title}</span></nav>') if crumbs else ""
     return f"""<a class="skip" href="#main">Skip to content</a>
 <div class="wf">
 {calm_side(active)}
@@ -180,7 +180,7 @@ def goals_card(id_, title="Goals"):
 
 
 def home_calm():
-    you = wcard("Needs you", ask_first("Holds up two goals") + lines([(mark("decide"), "Raise a limit to $8.00?", ptag("web"), ""), (mark("todo"), "Buy the test phone", ptag("docs"), "")]) + '<a class="cl-more" href="#">7 more</a>', id_="p-whc-you")
+    you = wcard("Needs you", ask_first("Holds up two goals") + lines([(mark("decide"), "Raise a limit to $8.00?", ptag("web"), ""), (mark("todo"), "Buy the UPS battery", ptag("docs"), "")]) + '<a class="cl-more" href="#">7 more</a>', id_="p-whc-you")
     chart = run_summary().split('<p class="rsum__sum">')[0]
     today = wcard("Today", chart, id_="p-whc-today", help_="Today", end='<a class="link" href="#">What pi did</a><a class="link" href="#">Timeline</a>')
     first, *rest = SUGGEST
