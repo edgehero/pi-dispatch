@@ -1,5 +1,7 @@
 # Model roles
 
+A role says which one model does a kind of work. For a mix that each run draws from, see [shared model pools](model-pools.md).
+
 A model role is a reviewed name such as `planner`, `editor` or `explorer`. Triggers select the name;
 the operator maps it to a physical model in `triggers.json`:
 

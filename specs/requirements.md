@@ -9969,7 +9969,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   approves that head and merges it at that head with the merge identity, and records "merged". No model decides, the
   job is told never to merge as without a grant, and in shadow mode nothing is merged, approved or written to the forge.
 - **A review after the checks, on any automation (AMENDED 2026-12-21, #1310; the owner's decisions of 9 and 15 Dec)**: the
-  second agent's review is no longer a grant's alone. An automation with no grant may name its own, `run.review` (label, issue and
+  second agent's review is no longer a grant's alone. Either may draw its model from a shared pool of its own (`pool`, 2026-12-28, #1683), in place of the automation's models. An automation with no grant may name its own, `run.review` (label, issue and
   cron-on-a-repository automations of the four forges; under a grant the grant's review is this one). Either kind runs once per
   head and only after that head's checks passed, under a grant too, so a red build buys no review; on a repository with no checks,
   once the head stayed the same for two looks. Its verdict carries at most 10 findings, a key and one line each, where the job
@@ -10695,6 +10695,22 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   file's contents.
 
 ## REQ-MODEL-POLICY
+
+- **Shared pools (2026-12-28, #1683)**: a random pool may have a name, and any number of automations draw from it by that name, so a mix is
+  changed once for all of them (`modelPools`, `INT-TRIGGERS-FILE-CONTRACT`; `DES-MODEL-FAILOVER` "Shared pools"). A job in line carries the
+  name, never the models: the pool is read when a job starts. **Naming a pool allows its models** for that automation, as naming a role
+  does; no other list has to hold them, and only a person names or changes one. A project may have a version of its own. The dollar limit
+  stays the automation's: a pool that mixes billing classes on a host refuses every job whose automation sets none
+  (`auth-route-unbounded`). A review may draw from a pool of its own (`review.pool`), in place of the automation's models. Acceptance:
+  - one change of a pool reaches the next run of every automation that names it, and a job in line, also one that drew a model and never
+    started, draws from the pool as it stands;
+  - a retry, an answer and a follow-up keep their model while the pool has it, and are refused as `model-selection-policy-changed` once a
+    person took it out;
+  - a name that no pool has refuses as `model-pool-unknown` before anything is spent, and the file still loads;
+  - a file that breaks keeps the pools of the last valid one;
+  - an automation with a pool of its own behaves as it did, and its file, jobs and run records are byte for byte what they were;
+  - the review of an automation that draws from a pool runs (#1687: it was refused as `model-selection-state-unavailable`, since nothing gave
+    a review job the draw id a pool needs).
 
 - **The credit that comes with a plan (2026-12-25, #1606)** changes no model: a full plan's job goes on with the same model, on the
   same login, paid for by that login's credit (`REQ-PLAN-CREDIT`). In a fallback list or a role the same model on the credit goes before the
@@ -18169,3 +18185,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1645, the open plan on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** in the bullet "Home": Coming up names the open plan with the nearest date, and the line under the heading what the first request of the open tab blocks, for an operator alone. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a plan's words, date and references reach an operator's load alone; a viewer's, the fleet chat's and an agent's hold a project and counts. |
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`REQ-PROJECT-PROGRESS` AMENDED**: a paid proposal a person asks for, changes and confirms. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `REQ-PROJECT-PROGRESS`**. **`REQ-MAIN-AFTER-MERGE` AMENDED**: a test of main says a word of each part of its project. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Progress tab, and its parts in short on its Overview, Projects and Home. **`REQ-WEEK-RESULT` UNCHANGED, checked**: repair stands beside its counts and moves none. |
+| 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. |

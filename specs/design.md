@@ -25385,6 +25385,24 @@ file is the last problem, after every one the card orders. No golden draws it: t
 
 ## DES-MODEL-FAILOVER
 
+- **Shared pools (2026-12-28, #1683)**: `modelPools` stands beside `modelRoles`, scoped and limited as it is (`worker/src/model-pools.mjs`).
+  *One place.* A name becomes models once, `resolveModelPool` in the pickup right after the precheck, over the last good file
+  (`model-pools-file.mjs`) and the job's project. From there on every step reads an ordinary pool, and `modelPool: { name, scope }` beside it
+  says which one, in memory alone. `modelSelectionProblem` knows no `pool`, so a step that was handed a job nobody resolved refuses it
+  instead of drawing from nothing; `authoredSelectionProblem` is the rule for what a person writes and a queue carries. Doctor, `triggers
+  check`, the paid pool check, the login steps, the estimate and the pickup's preview ask the same function, over every project a job can be
+  in; `worker/test/model-pools-readers.test.mjs` lists every source that reads `modelSelection`, so a new one has to say how it meets a name.
+  *The change.* The queued job's pool is compared by its name alone (`model-selection-policy.mjs`), so an edit of the pool refuses no job in
+  line. A stored choice that no container could have started on is drawn again from the pool as it stands, of any billing class
+  (`commitModelSelection` with `fresh`); once a container may have run, the choice stands while the pool holds its model, and a person who
+  took the model out is obeyed (`model-selection-policy-changed`). A quota replacement stays in its class, from the pool as it stands.
+  *The review.* `review.pool` replaces every model field of the automation (`reviewModelsOf`), and its identity is that pool's name in the
+  place of a selection, so a review without one keeps its key and a review that names the pool of the work is the review of one that names
+  none. A review job's draw id is derived from its job id (`modelSelectionGenerationOf`), which is one per head and miss, so a review queued
+  before this change has one too (#1687). Rejected: copying the pool into each queued job (one change would then miss every job in line); a
+  limit on the pool (what a run may cost depends on the work); a pool as a ceiling to be allowed a second time in `run.models` (two lists
+  to change for one mix); the pool's digest in a review's identity (each change of a pool would buy every open head a second review).
+
 - **The credit is a payer of the same login (2026-12-25, #1606)**: a pool, a fallback list and a role judge a candidate through the one
   subscription check, which answers for a full plan's login with its credit where that could pay (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`). So the class a draw compares stays
   `subscription`, with the login's own binding, and only what is stored once a container may start says `credit`. A candidate is judged by what it would take, the
@@ -30037,3 +30055,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-27 (#1665, a merge whose answer got lost) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "An answer that never came": GitHub's and Forgejo's merging files read the forge after anything but a clear no, by one rule in `worker/src/merge-gate-answers.mjs`; a merge that happened counts, and only the merge identity's own approval is taken back. Measured on Forgejo 14.0.5. Azure DevOps has the same gap and no grant in merge mode (#1253). |
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`DES-PROJECT-PROGRESS` AMENDED**: why a proposal is a draft's job, and why what is not there is dropped. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `DES-PROJECT-PROGRESS`**: facts and one fold, the week's own record, pictures on disk, and counts made before the page. |
+| 2026-12-28 (#1683, #1687, shared model pools) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "Shared pools": one place where a name becomes models, what a change does to a job by its stage, and the draw id of a review. |
