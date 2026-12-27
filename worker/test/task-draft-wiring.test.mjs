@@ -25,8 +25,13 @@ test("its one step from waiting to begun is after every gate that may put the jo
 
 test("start gives the runtime this host's projects, its triggers file, a token that reads one repository, its cap and its redactor, and hands it to the pickup and the preparer; nothing is posted for a draft", () => {
 	const start = source("start.mjs");
-	const block = start.slice(start.indexOf("taskDrafts = makeTaskDraftRuntime({"), start.indexOf("\n\t});", start.indexOf("taskDrafts = makeTaskDraftRuntime({")));
+	const blockOf = (opens) => { const at = start.indexOf(opens); assert.ok(at > 0, opens); return start.slice(at, start.indexOf("\n\t});", at)); };
+	const block = blockOf("draftedTasks = makeTaskDraftRuntime({");
 	for (const part of ["makeTaskDrafts({ redis })", "capMicros: config.taskDraftCapMicros", "projects: () => projects.current", 'readTokenFor(repo, kind, "a task\'s draft")', "publishRedactor(secretValuesIn(env))", "onceTriggersFile"]) assert.ok(block.includes(part), part);
+	// Issue #1668: the parts of a project go the same way, and which of the two a job is is its own reference's to say.
+	const parts = blockOf("draftedParts = makePartsDraftRuntime({");
+	for (const part of ["makePartsDrafts({ redis })", "capMicros: config.taskDraftCapMicros", "projects: () => projects.current", 'readTokenFor(repo, kind, "a project\'s parts")', "gateForges[kind].reads(repo)", "publishRedactor(secretValuesIn(env))"]) assert.ok(parts.includes(part), part);
+	assert.match(start, /taskDrafts = draftsBySubject\(\{ tasks: draftedTasks, parts: draftedParts \}\);/);
 	assert.match(start, /const readTokenFor = [^]{0,400}permissions: \{ contents: "read", metadata: "read" \}/);
 	assert.equal([...start.matchAll(/\n\t{3,4}taskDrafts,\n/g)].length, 2, "handed to the pickup and to the preparer");
 	assert.equal([...start.matchAll(/\|\| isDraftJob\(job\)\) return(?: true)?;/g)].length, 2);

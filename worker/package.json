@@ -94,6 +94,7 @@
     "./question-pause": "./src/question-pause-store.mjs",
     "./new-task-job": "./src/new-task-job.mjs",
     "./fix-draft": "./src/fix-draft.mjs",
+    "./parts-draft": "./src/parts-draft.mjs",
     "./task-draft": "./src/task-draft.mjs",
     "./task-draft-cost": "./src/task-draft-cost.mjs",
     "./reserve-estimate": "./src/reserve-estimate.mjs",

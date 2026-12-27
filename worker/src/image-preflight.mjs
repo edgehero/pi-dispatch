@@ -538,6 +538,17 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_fix_draft_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare drafted fixes, which take both \`fixDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not draft one and hand it back signed. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1668: a draft's job that proposes a project's parts, which it reads from an input an older runner does not know: that one would run
+	// an ordinary agent on an empty prompt.
+	Object.freeze({
+		token: "partsDraft",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => job?.taskDraft?.parts === true,
+		result: "partsDraftUnsupported",
+		reason: "job-image-parts-draft-unsupported",
+		event: "refused_image_parts_draft_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare proposing a project's parts, which takes both \`partsDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not propose any and hand them back signed. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**
