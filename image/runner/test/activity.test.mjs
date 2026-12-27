@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
 	ACTIVITY_FILE,
+	ACTIVITY_GRACE_MS,
 	ACTIVITY_IDLE_ENV,
 	ACTIVITY_NET_FLOOR_BYTES,
 	ACTIVITY_SAMPLE_MS,
@@ -12,6 +13,8 @@ import {
 	activityFileWriter,
 	activitySettleMs,
 	createActivityWatch,
+	enoughCpuMs,
+	enoughNetMinutes,
 	readActivityLimits,
 	readNetBytes,
 } from "../src/activity.mjs";
@@ -229,7 +232,7 @@ test("the counters only grow, change only on a sample that saw something, and ca
 	h.tick();
 	assert.deepEqual(h.counters, [
 		{ steps: 1, active: 1 },
-		{ steps: 1, active: 2 },
+		{ steps: 1, active: 2, by: ["output"] },
 		{ steps: 2, active: 3 },
 	]);
 });
@@ -240,7 +243,7 @@ test("the exit line's field: whole seconds since the last step and activity, and
 	h.run(2 * MIN);
 	h.watch.observe({ type: "tool_execution_update" });
 	h.run(MIN);
-	assert.deepEqual(h.watch.fields(), { sinceStepS: 180, sinceActivityS: 60, cpu: true, net: true });
+	assert.deepEqual(h.watch.fields(), { sinceStepS: 180, sinceActivityS: 60, sinceRestartS: 60, cpu: true, net: true });
 });
 
 test("the sample interval follows a short limit, never below a quarter second", () => {
@@ -272,6 +275,9 @@ test("the counters file is written atomically beside the session file and never 
 	const write = activityFileWriter(session);
 	write({ steps: 3, active: 7 });
 	assert.deepEqual(JSON.parse(fs.readFileSync(join(dir, ACTIVITY_FILE), "utf8")), { v: 1, steps: 3, active: 7 });
+	write({ steps: 3, active: 7, by: ["cpu", "network"] });
+	assert.deepEqual(JSON.parse(fs.readFileSync(join(dir, ACTIVITY_FILE), "utf8")), { v: 1, steps: 3, active: 7, by: ["cpu", "network"] });
+	write({ steps: 3, active: 7 });
 	// A link planted where the temp file goes is not followed: the write fails quietly and the outside file is untouched.
 	const outside = join(dir, "outside.txt");
 	fs.writeFileSync(outside, "keep");
@@ -293,7 +299,9 @@ test("on a copying venue the counters ride the transcript mirror as a signed `a`
 	assert.equal(out.length, 0, "nothing before start");
 	mirror.start();
 	mirror.activity({ steps: 2, active: 5 });
-	assert.equal(out.length, 2);
+	mirror.activity({ steps: 2, active: 6, by: ["network"] });
+	assert.equal(out.length, 3);
+	assert.deepEqual(JSON.parse(Buffer.from(out[2].trim().split(" ").at(-1), "base64").toString("utf8")), { v: 1, steps: 2, active: 6, by: ["network"] });
 	const [seq, type, end, mac, payload] = out[1].slice(TRANSCRIPT_RECORD_MARKER.length).trim().split(" ");
 	assert.deepEqual([seq, type, end], ["2", RECORD_ACTIVITY, "0"]);
 	const bytes = Buffer.from(payload, "base64");
@@ -337,4 +345,186 @@ test("issue #1567: while a question waits nothing is judged, and the wait is not
 	plain.watch.release();
 	plain.run(5 * MIN);
 	assert.deepEqual(plain.stops, ["idle"], "a release of nothing resets nothing");
+});
+
+// Issue #1634. The minutes after the job's last step at which a leftover headless Chrome moved 4 KiB or more in a sample,
+// measured with the job image and nothing else running (the busiest of the leftover cases on each architecture).
+const CHROME_ARM64 = [0.1, 0.8, 1.1, 1.3, 2.3, 2.8, 5.9, 11.4, 19.9, 33];
+const CHROME_AMD64 = [0.5, 1.0, 1.2, 2.7, 4.5, 6.2, 13.5];
+/** Bursts at `minutes` after the start, `bytes` each, laid into the samples they fall in. */
+const bursts = (minutes, bytes = 16_000) => {
+	const start = 1_000_000;
+	return (x) => {
+		for (const m of minutes) if (start + m * MIN >= x.t && start + m * MIN < x.t + ACTIVITY_SAMPLE_MS) x.net += bytes;
+	};
+};
+const stoppedAt = (h) => (h.t - 1_000_000) / MIN;
+/** Runs until the watch stops the job, or `max` ms; the minute it stopped at, else null. */
+const untilStop = (h, max, during) => {
+	for (let done = 0; done < max && h.stops.length === 0; done += ACTIVITY_SAMPLE_MS) h.run(ACTIVITY_SAMPLE_MS, during);
+	return h.stops.length > 0 ? stoppedAt(h) : null;
+};
+
+test("issue #1634: a leftover browser's bursts of traffic do not restart the limit", () => {
+	for (const [name, minutes] of [["arm64", CHROME_ARM64], ["amd64", CHROME_AMD64]]) {
+		for (const limit of [5, 10, 15, 20, 30, 60]) {
+			const h = harness({ idleMs: limit * MIN });
+			const at = untilStop(h, 180 * MIN, bursts(minutes));
+			assert.deepEqual(h.stops, ["idle"], `${name} ${limit}`);
+			assert.ok(at >= limit && at <= limit + 3, `${name}, a limit of ${limit}: stopped at ${at}`);
+		}
+	}
+});
+
+test("issue #1634: one burst or one CPU peak in every limit's length does not hold a frozen job", () => {
+	const net = harness({ idleMs: 20 * MIN });
+	assert.equal(untilStop(net, 12 * 60 * MIN, bursts(Array.from({ length: 48 }, (_, i) => 15 + i * 15))), 20);
+	const cpu = harness({ idleMs: 20 * MIN });
+	// 2 seconds of CPU every ten minutes: over the sample's floor, far under 24 seconds in the window.
+	assert.equal(untilStop(cpu, 12 * 60 * MIN, (x) => {
+		if (x.t % (10 * MIN) < ACTIVITY_SAMPLE_MS) x.cpu += 2_000_000;
+	}), 20);
+	// A burst in the limit's last minute holds the stop off until it is a minute and a half old, and no longer.
+	const late = harness({ idleMs: 20 * MIN });
+	assert.equal(untilStop(late, 60 * MIN, bursts([19.5])), 21.25);
+});
+
+test("issue #1634: how much is enough, at its edge", () => {
+	assert.deepEqual([5, 15, 20, 60].map((m) => enoughNetMinutes(m * MIN)), [4, 7, 8, 20]);
+	assert.deepEqual([5, 15, 20, 60].map((m) => enoughCpuMs(m * MIN)), [15_000, 18_000, 24_000, 72_000]);
+	// Network: the eighth busy minute restarts the limit, the seventh does not.
+	for (const [count, stop] of [[7, 20], [8, 28]]) {
+		const h = harness({ idleMs: 20 * MIN });
+		assert.equal(Math.round(untilStop(h, 60 * MIN, bursts(Array.from({ length: count }, (_, i) => i + 0.9)))), stop, `${count} busy minutes`);
+	}
+	// Many samples inside one minute are one busy minute.
+	const crowd = harness({ idleMs: 20 * MIN });
+	assert.equal(untilStop(crowd, 60 * MIN, bursts(Array.from({ length: 12 }, (_, i) => 0.05 + i * 0.25))), 20);
+	// CPU: 23 s of it in peaks is not enough, 25 s is.
+	for (const [ms, kept] of [[23_000, false], [25_000, true]]) {
+		const h = harness({ idleMs: 20 * MIN });
+		const at = untilStop(h, 60 * MIN, (x) => {
+			const minute = (x.t - 1_000_000) / MIN;
+			if (minute >= 1 && minute < 11 && Number.isInteger(minute)) x.cpu += (ms / 10) * 1000;
+		});
+		assert.equal(at > 21, kept, `${ms} ms of CPU: ${at}`);
+	}
+});
+
+test("issue #1634: a command that checks a remote every one or two minutes is still waited on", () => {
+	for (const every of [0.05, 1, 2]) {
+		for (const limit of [15, 20, 60]) {
+			const h = harness({ idleMs: limit * MIN });
+			const minutes = Array.from({ length: Math.ceil(300 / every) }, (_, i) => (i + 1) * every);
+			assert.equal(untilStop(h, 290 * MIN, bursts(minutes, 6000)), null, `every ${every} min, a limit of ${limit}`);
+		}
+	}
+	// Once it ends the job has the whole limit again.
+	const h = harness({ idleMs: 20 * MIN });
+	assert.equal(Math.round(untilStop(h, 120 * MIN, bursts(Array.from({ length: 40 }, (_, i) => i + 1)))), 60);
+});
+
+test("issue #1634: a build that starts just before the limit goes on, at a tenth of a core too", () => {
+	for (const share of [0.06, 0.1, 1]) {
+		const h = harness({ idleMs: 20 * MIN });
+		assert.equal(untilStop(h, 90 * MIN, (x) => {
+			if (x.t >= 1_000_000 + 19.5 * MIN) x.cpu += ACTIVITY_SAMPLE_MS * 1000 * share;
+		}), null, `${share} of a core`);
+	}
+	assert.equal(ACTIVITY_GRACE_MS, 90_000);
+});
+
+test("issue #1634: what happened before the last step or output counts for nothing after it", () => {
+	for (const type of ["tool_execution_end", "tool_execution_update"]) {
+		const h = harness({ idleMs: 20 * MIN });
+		h.run(10 * MIN, (x) => {
+			x.cpu += ACTIVITY_SAMPLE_MS * 1000;
+			x.net += 1_000_000;
+		});
+		h.watch.observe({ type });
+		// One burst and one peak at 5 minutes: with the build before the event counted in, they would restart the limit.
+		h.run(5 * MIN);
+		h.cpu += 2_000_000;
+		h.net += 16_000;
+		assert.equal(untilStop(h, 60 * MIN, () => {}), 30, type);
+	}
+});
+
+test("issue #1634: a frozen container's time moves the window along", () => {
+	const h = harness({ idleMs: 20 * MIN });
+	const every = (x) => {
+		x.net += 6000;
+	};
+	h.run(10 * MIN, every);
+	h.tick(120 * MIN);
+	h.net += 6000;
+	h.tick();
+	// The ten busy minutes before the freeze still count, so this one sample restarted the limit.
+	const from = stoppedAt(h);
+	assert.equal(untilStop(h, 60 * MIN, () => {}) - from, 20);
+});
+
+test("issue #1634: `by` says what keeps a job without a step going", () => {
+	const last = (h) => h.counters.at(-1).by;
+	const h = harness({ idleMs: 20 * MIN });
+	assert.equal(last(h), undefined, "a step needs no reason");
+	h.run(3 * MIN, (x) => {
+		x.net += 6000;
+	});
+	assert.deepEqual(last(h), ["network"], "seen, not yet enough");
+	h.run(10 * MIN, (x) => {
+		x.cpu += ACTIVITY_SAMPLE_MS * 1000;
+	});
+	assert.deepEqual(last(h), ["cpu"], "enough CPU, and too little traffic");
+	h.run(10 * MIN, (x) => {
+		x.cpu += ACTIVITY_SAMPLE_MS * 1000;
+		x.net += 6000;
+	});
+	assert.deepEqual(last(h), ["cpu", "network"]);
+	h.watch.observe({ type: "tool_execution_update" });
+	h.tick();
+	assert.deepEqual(last(h), ["output", "cpu", "network"]);
+	h.watch.observe({ type: "turn_start" });
+	h.tick();
+	assert.equal(last(h), undefined);
+	assert.ok(h.counters.every((c) => JSON.stringify({ v: 1, ...c }).length <= 256), "an older worker reads at most 256 bytes");
+});
+
+test("issue #1634: without an idle limit any background activity is what keeps it going", () => {
+	const h = harness({ idleMs: null, stallMs: 240 * MIN });
+	h.net += 6000;
+	h.tick();
+	assert.deepEqual(h.counters.at(-1).by, ["network"]);
+	h.run(60 * MIN);
+	h.cpu += 2_000_000;
+	h.tick();
+	assert.deepEqual(h.counters.at(-1).by, ["cpu", "network"], "with no limit there is no window it could fall out of");
+	assert.deepEqual(h.stops, []);
+});
+
+test("issue #1634: peaks older than one limit are not added up, however long something else keeps the job going", () => {
+	const h = harness({ idleMs: 20 * MIN });
+	h.run(5 * 60 * MIN, (x) => {
+		if (x.t % MIN < ACTIVITY_SAMPLE_MS) x.net += 6000;
+		if (x.t % (10 * MIN) < ACTIVITY_SAMPLE_MS) x.cpu += 2_000_000;
+	});
+	assert.deepEqual(h.stops, []);
+	assert.ok(h.counters.slice(20).every((c) => !c.by.includes("cpu")), "30 peaks of 2 s are a minute of CPU, and never more than 6 s in one limit");
+});
+
+test("issue #1634: a retry's wait is not idleness for a job with a few signs of life either", () => {
+	const h = harness({ idleMs: 20 * MIN });
+	h.watch.observe({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 40 * MIN });
+	assert.equal(untilStop(h, 120 * MIN, bursts([39])), 60);
+});
+
+test("issue #1634: a freeze does not make `by` forget what restarted the limit before it", () => {
+	const h = harness({ idleMs: 20 * MIN });
+	h.run(10 * MIN, (x) => {
+		x.net += 6000;
+	});
+	h.tick(120 * MIN);
+	h.cpu += 2_000_000;
+	h.tick();
+	assert.deepEqual(h.counters.at(-1).by, ["network"]);
 });

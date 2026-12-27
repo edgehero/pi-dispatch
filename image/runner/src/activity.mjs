@@ -28,6 +28,23 @@ import { configError } from "./outcome.mjs";
  * Spend is bounded elsewhere, as before (the turn budget, the token and cost caps), and a wall-clock ceiling, when an
  * operator sets one, is the worker's own timer.
  *
+ * ENOUGH OF IT, NOT ONE SIGN OF IT (issue #1634). A step or a tool's output restarts the idle limit at once. CPU and network
+ * traffic in the background do not: one burst of 4 KiB used to restart the whole limit, and a headless Chrome that an earlier
+ * call left behind sends one every few minutes, so a frozen job outlived its limit and held its slot. They are judged over
+ * the time since the last step or output, inside one limit's length, and restart the limit only when there was enough:
+ *   - CPU: the busy samples add up to 2% of a core over the limit, and never under 15 s of it (24 s for 20 minutes);
+ *   - network: busy in 30% of the limit's minutes and two more, marks at least a minute apart (8 for 20 minutes).
+ * Measured with a limit of 20 minutes, the most of those minutes a leftover Chrome reached was 6 (blank page and loaded, both
+ * architectures; its traffic crowds in the first minutes and then thins out), a poll every two minutes reaches 10 and one
+ * every minute 20. MINUTES and not samples, because the crowd at Chrome's start is 9 samples but 6 minutes.
+ * WORK THAT HAS ONLY JUST BEGUN had no time to show enough, so a stop also waits until the last sign is
+ * `ACTIVITY_GRACE_MS` old: a build that starts in the limit's last minute goes on, one burst buys a minute and a half.
+ * NEVER LATER THAN BEFORE: only a sample that restarted the limit before #1634 can count here, and a limit's length without
+ * any sign still stops the job at once.
+ * REJECTED: counting only the running call's own processes. A build an earlier call started looks exactly like a leftover
+ * browser there, and that build is what #888 protects. What cannot be told apart is a silent check every few minutes: it is
+ * stopped (docs/job-limits.md says what to do instead).
+ *
  * REJECTED: events only. The agent waiting on a background build with a silent `sleep 1200` makes no event for twenty
  * minutes while the build it waits on runs at full CPU; killing it is exactly the "stopped while working" #888 is about.
  * REJECTED: CPU only. A tool hung on a remote that answers slowly uses none, and the runner's own event loop is CPU too,
@@ -35,8 +52,10 @@ import { configError } from "./outcome.mjs";
  * REJECTED: judging from outside, by the worker alone. It cannot see pi's events, and on Docker Desktop the container's
  * cgroup lives in a VM the worker does not read. The worker is the BACKSTOP instead (counters, below).
  *
- * THE COUNTERS, for the worker (`INT-JOB-ACTIVITY-FILE`): `{ v: 1, steps, active }`, two integers that only grow.
- * `steps` grows on every sample that saw a step, `active` on every sample that saw a step or activity. No time is
+ * THE COUNTERS, for the worker (`INT-JOB-ACTIVITY-FILE`): `{ v: 1, steps, active, by? }`, two integers that only grow.
+ * `steps` grows on every sample that saw a step, `active` on every sample that saw a step or any sign of activity, enough of
+ * it or not: the worker's backstop is for a runner that no longer judges, never a second judgement. `by` (issue #1634) says
+ * what keeps a job without a step going (`ACTIVITY_KINDS`), and is absent after a step. No time is
  * written: the worker stamps each change with its OWN clock, so no container clock is ever trusted. They are written
  * to `activity.json` beside the session file (a writable bind on every binding venue) and, on a copying venue, sent as
  * a signed stderr record (transcript-mirror.mjs). The agent shares this process's uid and can write the file too: a
@@ -67,6 +86,17 @@ export const FREEZE_GAP_TICKS = 3;
 export const ACTIVITY_CPU_FLOOR = 0.05;
 /** Network bytes that count as activity in one sample: 4 KiB. An idle keep-alive connection moves none. */
 export const ACTIVITY_NET_FLOOR_BYTES = 4096;
+/** What can keep a job without a step from being idle, as `by` names it (issue #1634). */
+export const ACTIVITY_OUTPUT = "output";
+export const ACTIVITY_CPU = "cpu";
+export const ACTIVITY_NETWORK = "network";
+export const ACTIVITY_KINDS = Object.freeze([ACTIVITY_OUTPUT, ACTIVITY_CPU, ACTIVITY_NETWORK]);
+/** How long after the last sign of activity an idle stop still waits: work that has just begun could not show enough yet. */
+export const ACTIVITY_GRACE_MS = 90_000;
+const MINUTE_MS = 60_000;
+/** How much background activity inside one idle limit restarts it: CPU time in ms, and busy minutes on the network. */
+export const enoughCpuMs = (idleMs) => Math.max(15_000, idleMs * 0.02);
+export const enoughNetMinutes = (idleMs) => Math.ceil((idleMs / MINUTE_MS) * 0.3) + 2;
 /**
  * How long a stopped job's abort may take to settle before the runner writes its exit line and exits anyway: a minute,
  * or the shortest limit when that is shorter (never below 5 s), so a job with a short limit is not held past it.
@@ -150,11 +180,11 @@ export function activityFileWriter(sessionFile, { fs = nodeFs } = {}) {
 	const target = join(dir, ACTIVITY_FILE);
 	const temp = join(dir, `.${ACTIVITY_FILE}.tmp`);
 	const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
-	return ({ steps, active }) => {
+	return ({ steps, active, by }) => {
 		let fd = null;
 		try {
 			fd = fs.openSync(temp, flags, 0o644);
-			fs.writeSync(fd, `${JSON.stringify({ v: ACTIVITY_FILE_VERSION, steps, active })}\n`);
+			fs.writeSync(fd, `${JSON.stringify({ v: ACTIVITY_FILE_VERSION, steps, active, by })}\n`);
 			fs.closeSync(fd);
 			fd = null;
 			fs.renameSync(temp, target);
@@ -177,8 +207,9 @@ export function activityFileWriter(sessionFile, { fs = nodeFs } = {}) {
  *   - `observe(event)` is the session bus listener. After a stop it aborts again on every `turn_start`, as the turn
  *     budget does: pi starts a new run with a fresh AbortController, and one abort does not reach it.
  *   - `start()` takes the first sample (the baseline) and samples every `sampleMs` on an unref'd timer.
- *   - `fields()` is the exit line's `activity`: whole seconds since the last step and the last activity, and whether
- *     each probe could read (`cpu`, `net`); a probe that cannot read never counts as activity.
+ *   - `fields()` is the exit line's `activity`: whole seconds since the last step, since the last activity and since the
+ *     idle limit last restarted (`sinceRestartS`, issue #1634: a sign too small to count moves the second and not the third),
+ *     and whether each probe could read (`cpu`, `net`); a probe that cannot read never counts as activity.
  *
  * Every seam is injected (`now`, `timers`, the readers, `meterSignature`, `writeCounters`) so a test drives it with a
  * fake clock and fake readers. Nothing here throws once built: a reader that throws reads as unreadable.
@@ -213,6 +244,7 @@ export function createActivityWatch({
 	const state = {
 		lastStepAt: started,
 		lastActivityAt: started,
+		lastRestartAt: started,
 		suspendedUntil: 0,
 		steps: 0,
 		active: 0,
@@ -232,22 +264,69 @@ export function createActivityWatch({
 	// Issue #1567: while the run waits for a person's answer nothing is judged, and the wait is not idleness afterwards.
 	let held = false;
 
+	// Issue #1634: the background activity since the last step or output, inside one idle limit: the busy CPU samples
+	// (`{ at, ms }`) and the busy moments on the network, each at least a minute after the one before it (less half a sample,
+	// so that a poll every minute is not halved by a timer's jitter).
+	let cpuBusy = [];
+	let netBusy = [];
+	/** Per kind: when it was last seen, and when it last restarted the limit. */
+	const seenAt = new Map();
+	const restartedAt = new Map();
+	const restart = (at) => {
+		state.lastRestartAt = at;
+		cpuBusy = [];
+		netBusy = [];
+	};
+
 	const markStep = (at) => {
 		state.lastStepAt = at;
 		state.lastActivityAt = at;
 		stepSeen = true;
 		activitySeen = true;
+		seenAt.clear();
+		restartedAt.clear();
+		restart(at);
 	};
-	const markActivity = (at) => {
+	const markOutput = (at) => {
 		state.lastActivityAt = at;
 		activitySeen = true;
+		seenAt.set(ACTIVITY_OUTPUT, at);
+		restartedAt.set(ACTIVITY_OUTPUT, at);
+		restart(at);
+	};
+	/** One busy sample of a background kind: a sign of life always, a restart of the limit only once there was enough. */
+	const markBackground = (kind, at, enough) => {
+		state.lastActivityAt = at;
+		activitySeen = true;
+		seenAt.set(kind, at);
+		if (!enough) return;
+		restartedAt.set(kind, at);
+		state.lastRestartAt = at;
+	};
+	const within = (at) => (entry) => idleMs === null || entry.at > at - idleMs;
+	const cpuSample = (at, ms) => {
+		cpuBusy = cpuBusy.filter(within(at));
+		cpuBusy.push({ at, ms });
+		markBackground(ACTIVITY_CPU, at, idleMs === null || cpuBusy.reduce((sum, entry) => sum + entry.ms, 0) >= enoughCpuMs(idleMs));
+	};
+	const netSample = (at) => {
+		netBusy = netBusy.filter(within(at));
+		const last = netBusy.at(-1);
+		if (last === undefined || at - last.at >= MINUTE_MS - interval / 2) netBusy.push({ at });
+		markBackground(ACTIVITY_NETWORK, at, idleMs === null || netBusy.length >= enoughNetMinutes(idleMs));
+	};
+	/** What keeps a job without a step going: what restarted the limit inside its length, else what was seen just now. */
+	const keptBy = (at) => {
+		const since = (times, ms) => ACTIVITY_KINDS.filter((kind) => times.has(kind) && at - times.get(kind) < ms);
+		const counted = since(restartedAt, idleMs ?? Infinity);
+		return counted.length > 0 ? counted : since(seenAt, ACTIVITY_GRACE_MS);
 	};
 
 	function stopFor(reason) {
 		if (state.stopped !== null) return;
 		state.stopped = reason;
 		const at = now();
-		log("activity_stop", { reason, sinceStepS: Math.floor((at - state.lastStepAt) / 1000), sinceActivityS: Math.floor((at - state.lastActivityAt) / 1000) });
+		log("activity_stop", { reason, sinceStepS: Math.floor((at - state.lastStepAt) / 1000), sinceActivityS: Math.floor((at - state.lastActivityAt) / 1000), sinceRestartS: Math.floor((at - state.lastRestartAt) / 1000) });
 		try {
 			onStop?.(reason);
 		} catch {
@@ -268,7 +347,7 @@ export function createActivityWatch({
 		}
 		const at = now();
 		if (type === "tool_execution_update") {
-			markActivity(at);
+			markOutput(at);
 			return;
 		}
 		markStep(at);
@@ -286,6 +365,9 @@ export function createActivityWatch({
 			if (late > interval * (FREEZE_GAP_TICKS - 1)) {
 				state.lastStepAt += late;
 				state.lastActivityAt += late;
+				state.lastRestartAt += late;
+				for (const entry of [...cpuBusy, ...netBusy]) entry.at += late;
+				for (const times of [seenAt, restartedAt]) for (const [kind, when] of times) times.set(kind, when + late);
 			}
 		}
 		const elapsed = lastTickAt === null ? 0 : at - lastTickAt;
@@ -296,14 +378,14 @@ export function createActivityWatch({
 		state.cpu = cpu !== null && own !== null;
 		if (state.cpu && prevCpu !== null && prevOwn !== null && elapsed > 0) {
 			const others = cpu - prevCpu - (own - prevOwn);
-			if (others >= ACTIVITY_CPU_FLOOR * elapsed * 1000) markActivity(at);
+			if (others >= ACTIVITY_CPU_FLOOR * elapsed * 1000) cpuSample(at, others / 1000);
 		}
 		prevCpu = cpu;
 		prevOwn = own;
 
 		const net = safe(readNet);
 		state.net = net !== null;
-		if (net !== null && prevNet !== null && net - prevNet >= ACTIVITY_NET_FLOOR_BYTES) markActivity(at);
+		if (net !== null && prevNet !== null && net - prevNet >= ACTIVITY_NET_FLOOR_BYTES) netSample(at);
 		prevNet = net;
 
 		let signature = null;
@@ -319,7 +401,8 @@ export function createActivityWatch({
 		if (activitySeen) state.active += 1;
 		if (stepSeen || activitySeen) {
 			try {
-				writeCounters({ steps: state.steps, active: state.active });
+				const by = keptBy(at);
+				writeCounters({ steps: state.steps, active: state.active, ...(by.length > 0 ? { by } : {}) });
 			} catch {}
 		}
 		stepSeen = false;
@@ -330,6 +413,8 @@ export function createActivityWatch({
 		const activityAt = Math.max(state.lastActivityAt, state.suspendedUntil);
 		if (stallMs !== null && at - stepAt >= stallMs) stopFor(ACTIVITY_STALLED);
 		else if (idleMs !== null && at - activityAt >= idleMs) stopFor(ACTIVITY_IDLE);
+		// Issue #1634: signs of life there were, and too few of them to have restarted the limit.
+		else if (idleMs !== null && at - Math.max(state.lastRestartAt, state.suspendedUntil) >= idleMs && at - activityAt >= ACTIVITY_GRACE_MS) stopFor(ACTIVITY_IDLE);
 	}
 
 	return {
@@ -374,6 +459,7 @@ export function createActivityWatch({
 			return {
 				sinceStepS: Math.max(0, Math.floor((at - state.lastStepAt) / 1000)),
 				sinceActivityS: Math.max(0, Math.floor((at - state.lastActivityAt) / 1000)),
+				sinceRestartS: Math.max(0, Math.floor((at - state.lastRestartAt) / 1000)),
 				cpu: state.cpu === true,
 				net: state.net === true,
 			};
