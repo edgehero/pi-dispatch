@@ -508,6 +508,7 @@ const FILE_READERS = {
 	makeLocalEventRuntime: { not: "a local event's own jobs, which carry no matched index or schedule id, so no trigger's job in line" },
 	makeAnswerDraftRuntimeFn: { not: "answer draft jobs, which no trigger queues as its job in line" },
 	makeQuestionGroupRuntimeFn: { not: "question grouping jobs, which no trigger queues as its job in line" },
+	makeFixDraftRuntime: { not: "pi's draft of a fix (issue #1314), which a person asks for and which its own digest of the automation refuses when that changed; no trigger queues it as its job in line" },
 	makeModelPoolCheckRuntime: { not: "a model pool check, which a person queues against a row and the row's digest refuses when it changed; no trigger queues it as its job in line" },
 	makeWatchRuntime: { not: "a watch rule's findings, whose jobs the preview does not read (a watch rule has no skew check)" },
 	makeMergeReview: { not: "a merge grant's review (issue #834), which reads its trigger's grant when it resolves at pickup and admits no other job" },
