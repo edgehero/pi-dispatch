@@ -41,7 +41,7 @@ const envOf = (recorder) => containerEnvOf(recorder.args, recorder.opts);
 /** A run with the watch asked for, on a binding venue, with a fake clock and a timer the test ticks. */
 function watchedRun({ activityWatch = { idleMs: 15 * MIN, stallMs: 240 * MIN, keepWallClock: false }, stageLive, credentialRefresh = null, subscriptionAuth = [], makeCredentialDirectory, stageRun, openLiveTranscript = null, job = JOB, mcpGrants = undefined, checkpoint = null, recover = false } = {}) {
 	const recorder = {};
-	const h = { t: 1_000_000, ticks: [], armed: 0, stops: [], noted: [], logs: [] };
+	const h = { t: 1_000_000, ticks: [], armed: 0, stops: [], noted: [], logs: [], noSteps: [] };
 	const jobDir = tempDir("activity-run-");
 	const prepared = { workspace: jobDir, jobDir };
 	const run = mod.makeRunContainer({
@@ -69,6 +69,7 @@ function watchedRun({ activityWatch = { idleMs: 15 * MIN, stallMs: 240 * MIN, ke
 		onActivityArmed: () => (h.armed += 1),
 		requestStop: (reason) => h.stops.push(reason),
 		noteActivity: (fields) => h.noted.push(fields),
+		noteNoStep: (facts) => h.noSteps.push(facts),
 		...(credentialRefresh ? { credentialRefresh } : {}),
 	});
 	h.tick = (ms) => {
@@ -112,6 +113,22 @@ test("the backstop reads the counters beside the session file and stops a run wh
 	await done;
 	assert.equal(h.noted[0].channel, "file");
 	assert.match(h.noted[0].lastActivityAt, /^\d{4}-\d\d-\d\dT/);
+});
+
+test("issue #1634: each reading says when the last step was and what keeps the run going, and its end says neither", { skip }, async () => {
+	const { h, recorder, done, jobDir } = watchedRun();
+	await new Promise((resolve) => setImmediate(resolve));
+	const counters = join(jobDir, "session", "activity.json");
+	writeFileSync(counters, '{"v":1,"steps":2,"active":2}\n');
+	h.tick(15_000);
+	const step = h.t;
+	writeFileSync(counters, '{"v":1,"steps":2,"active":3,"by":["network"]}\n');
+	h.tick(15_000);
+	assert.deepEqual(h.noSteps, [{ lastStepAt: step, by: null }, { lastStepAt: step, by: ["network"] }]);
+	recorder.close(143);
+	await done;
+	assert.equal(h.noSteps.at(-1), null);
+	assert.deepEqual(h.noted[0].lastActivityBy, ["network"]);
 });
 
 test("a run that must keep its wall clock is watched but never hands it over", { skip }, async () => {

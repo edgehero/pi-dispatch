@@ -10,6 +10,7 @@ import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders } from
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
+import { noStepWords } from "@edgehero/pi-dispatch/no-step";
 import { recordedEgressProxy, recordedMainCredential, recordedPlanCredit } from "@edgehero/pi-dispatch/run-history";
 import { BACKENDS, SERVES, UNATTRIBUTED_BACKEND, servesOf } from "@edgehero/pi-dispatch/backends";
 import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
@@ -335,7 +336,7 @@ const timePairs = (r) => [
     ["Limits", limitsText(r.limits)],
     ["Time warning", limitWarningText(r.tokens?.timeWarned, "time limit")],
     ["Last step seen", r.limits?.lastStepAt ? timeHtml(msOf(r.limits.lastStepAt)) : null],
-    ["Last activity seen", r.limits?.lastActivityAt ? timeHtml(msOf(r.limits.lastActivityAt)) : null],
+    ["Last activity seen", r.limits?.lastActivityAt ? html`${timeHtml(msOf(r.limits.lastActivityAt))}${noStepWords(r.limits.lastActivityBy) === null ? null : `, ${noStepWords(r.limits.lastActivityBy)}`}` : null],
 ];
 
 /** Where a run's size came from, the worker's `JOB_SIZE_SOURCES` in words (issue #1610). */

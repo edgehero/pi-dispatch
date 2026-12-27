@@ -76,6 +76,9 @@ test("the 30-minute fallback is the constant the worker keeps until a watch take
 
 test("the counters parse only in their exact shape", () => {
 	assert.deepEqual(parseActivityCounters('{"v":1,"steps":3,"active":7}\n'), { steps: 3, active: 7 });
+	// Issue #1634: `by` is a closed list, and anything else in it costs the counters nothing.
+	assert.deepEqual(parseActivityCounters('{"v":1,"steps":3,"active":7,"by":["network","x","cpu"]}\n'), { steps: 3, active: 7, by: ["cpu", "network"] });
+	assert.deepEqual(parseActivityCounters('{"v":1,"steps":3,"active":7,"by":"cpu"}\n'), { steps: 3, active: 7 });
 	for (const bad of ["", "{}", '{"v":2,"steps":1,"active":1}', '{"v":1,"steps":-1,"active":1}', '{"v":1,"steps":1.5,"active":1}', "[1]", "x".repeat(300), null]) {
 		assert.equal(parseActivityCounters(bad), null, String(bad));
 	}
@@ -225,4 +228,20 @@ test("the record's limits are rebuilt from a closed shape, and absent before a j
 	const record = buildRecord({ job, result: { outcome: "policy", reason: "idle" }, startedAt: at, endedAt: at, limits: { idleMinutes: 15, stallMinutes: 240, maxMinutes: null, basis: "activity" } });
 	assert.deepEqual(record.limits, { idleMinutes: 15, stallMinutes: 240, maxMinutes: null, basis: "activity" });
 	assert.equal(Object.keys(record).at(-1), "v", "the version stays the last key");
+});
+
+test("issue #1634: the backstop keeps what the runner says keeps the job going, until a step", () => {
+	const b = makeActivityBackstop({ idleMs: 15 * 60_000, now: () => 0 });
+	assert.equal(b.state.by, null);
+	b.observe({ steps: 1, active: 2, by: ["network"] });
+	assert.deepEqual(b.state.by, ["network"]);
+	b.observe({ steps: 2, active: 3 });
+	assert.equal(b.state.by, null);
+});
+
+test("issue #1634: a record keeps what its last activity was, from the closed list alone", () => {
+	const limits = { idleMinutes: 15, stallMinutes: 0, maxMinutes: null, basis: "activity" };
+	assert.deepEqual(recordedLimits({ ...limits, lastActivityBy: ["network", "nope"] }).lastActivityBy, ["network"]);
+	assert.equal("lastActivityBy" in recordedLimits({ ...limits, lastActivityBy: ["nope"] }), false);
+	assert.equal("lastActivityBy" in recordedLimits(limits), false);
 });

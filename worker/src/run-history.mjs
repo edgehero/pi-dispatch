@@ -32,6 +32,7 @@ import { afterMs, waitArmed } from "./wait-for.mjs";
 import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
+import { activityKinds } from "./job-limit-rules.mjs";
 import { recordReasonOf } from "./record-reason.mjs";
 import { recordedArtifacts } from "./artifacts-record.mjs";
 import { WATCH_ID_RE } from "./watch-contract.mjs";
@@ -2182,7 +2183,7 @@ export const LIMITS_UNAVAILABLE = Object.freeze(["venue-copies", "no-capability"
 
 /**
  * A run's limits as a record carries them (issue #888): `{ idleMinutes, stallMinutes, maxMinutes, basis, why?, channel?,
- * unavailable?, lastStepAt?, lastActivityAt? }`, else null. Minutes are safe integers (`maxMinutes` null for none, `stallMinutes`
+ * unavailable?, lastStepAt?, lastActivityAt?, lastActivityBy? }`, else null. Minutes are safe integers (`maxMinutes` null for none, `stallMinutes`
  * 0 for off); `basis` is `activity` or `wall-clock`; the rest only when known, each a closed value or an ISO instant.
  */
 export function recordedLimits(value) {
@@ -2199,6 +2200,9 @@ export function recordedLimits(value) {
 	const active = instant(value.lastActivityAt);
 	if (step !== null) out.lastStepAt = step;
 	if (active !== null) out.lastActivityAt = active;
+	// Issue #1634: what the last activity was, where the job took no step after it and its image says.
+	const by = activityKinds(value.lastActivityBy);
+	if (by !== null) out.lastActivityBy = by;
 	return out;
 }
 

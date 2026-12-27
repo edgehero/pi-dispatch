@@ -181,6 +181,7 @@ import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, parseStepsKey, progressKeyFor, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
+import { noStepKeyFor, noStepText, parseNoStep } from "@edgehero/pi-dispatch/no-step";
 import { messageAuthorOf, parseRunMessages, runMessagesKeyFor } from "@edgehero/pi-dispatch/run-messages";
 import { readRunSpent } from "@edgehero/pi-dispatch/run-spent";
 import { TOOL_LOG_CALL_MAX_BYTES, TOOL_LOG_FAILED_MAX, TOOL_LOG_SKILLS_MAX, TOOL_LOG_VERSION, toolLogKeyFor } from "@edgehero/pi-dispatch/run-tool-log";
@@ -11105,6 +11106,19 @@ export function withDeclaredSteps(snapshot, raw) {
   return got !== null && got.startedAt === snapshot.startedAt ? { ...snapshot, skillSteps: got.skillSteps, stepNotes: got.notes, ...(got.lastTook === undefined ? {} : { stepsLastTook: got.lastTook }) } : snapshot;
 }
 
+/**
+ * A snapshot with the time its run last took a step beside it (issue #1634, `INT-RUN-NO-STEP-KEY`), as `noStep`, `{ since, by }`:
+ * there only while the run is at work and has taken none for an hour. A value that is not the contract's adds nothing.
+ */
+function withNoStep(snapshot, raw) {
+  if (!isProgressSnapshot(snapshot) || snapshot.ended) return snapshot;
+  const got = parseNoStep(raw);
+  return got === null ? snapshot : { ...snapshot, noStep: got };
+}
+
+/** "No step for 2 h 10 min. Kept alive by network traffic.", or null for a run it is not so of. Every role reads it: a time and a word of a closed list. */
+export const noStepLine = (progress, now) => (isPlainObject(progress?.noStep) && progress.ended !== true && Number.isFinite(now) ? noStepText(progress.noStep, now) : null);
+
 /** Whether `got` (a `readProgress` answer) is a snapshot rather than one of its three absences. */
 export const isProgressSnapshot = (got) => isPlainObject(got) && got.v === 1;
 
@@ -11219,8 +11233,9 @@ export function parseToolLog(raw) {
  * A job's progress snapshot ON A CLIENT THE CALLER OWNS (never disconnected): the snapshot (`parseProgress`), `{ absent:
  * true }` for no key (never published, `PI_RUN_PROGRESS=0`, or expired: 24 h after the end, 7 days after the first
  * write), `{ invalid }` for a key that is not the contract's or a job id outside the run-id charset (checked before the
- * key is built), or `{ unreachable }` (an error code at most, never the error's text). Two GETs sent together, since issue
- * #1355 the second the run's steps key, bounded: a steps key that could not be read costs the steps alone. Never throws.
+ * key is built), or `{ unreachable }` (an error code at most, never the error's text). Three GETs sent together, since issue
+ * #1355 the second the run's steps key and since #1634 the third what says it has taken no step for an hour, each bounded:
+ * one of these two that could not be read costs what it says alone. Never throws.
  */
 export async function readProgress(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_MS } = {}) {
   if (typeof jobId !== "string" || !RUN_ID_RE.test(jobId)) return { invalid: "a run id is letters, digits and . _ : -, at most 200 characters" };
@@ -11229,10 +11244,11 @@ export async function readProgress(redis, jobId, { timeoutMs = PROGRESS_TIMEOUT_
   try {
     const progress = withTimeout(redis.get(progressKeyFor(jobId)), ms, Symbol.for("progress-timeout"));
     const steps = withTimeout(redis.get(stepsKeyFor(jobId)), ms, null).catch(() => null);
+    const noStep = withTimeout(redis.get(noStepKeyFor(jobId)), ms, null).catch(() => null);
     const raw = await progress;
     if (raw === Symbol.for("progress-timeout")) return { unreachable: "timed out reaching the progress key" };
     if (raw === null || raw === undefined) return { absent: true };
-    return withDeclaredSteps(parseProgress(raw), await steps);
+    return withNoStep(withDeclaredSteps(parseProgress(raw), await steps), await noStep);
   } catch (err) {
     return { unreachable: progressFailure(err) };
   }

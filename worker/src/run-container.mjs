@@ -311,7 +311,7 @@ export function makeRunContainer({
 	// none, whose run is then exactly what it was.
 	// `secondaryCredential` (issue #997) is the same for the role model's provider (a watch rule's `decide` model and, since
 	// issue #1013, an answer draft's decision model or a grouping job's classifier).
-	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, planCredit = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, forgeTokenSource = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED, opened = []) {
+	const attempt = async function runContainer({ job, token, prepared, checkSecretFilesPlacement = null, secrets = {}, mainCredential = null, planCredit = null, secondaryCredential = null, secretFiles = {}, bundleKeys = null, skillSteps = null, mcpGrants = [], modelRelay = null, forgeTokenSource = null, name, signal, user = null, home = null, relabel = false, modelEndpoints = null, exitAuth = false, transcriptStderr = false, steerStdin = false, privateEndpoints = [], size = DEFAULT_JOB_SIZE, hostCpus = null, cpuBudgetCenti = null, unenforced = [], jobId = null, onLive = null, recover = false, recovering = false, checkpoint = null, pause = null, unpause = null, binds = false, subscriptionAuth = [], activityWatch = null, onActivityArmed = null, requestStop = null, noteActivity = null, noteNoStep = null, credentialRefresh = null, timeLimit = null, pausing = null, waking = null }, counted = NOT_COUNTED, opened = []) {
 		// Issue #1023: this run's report that its container is up. Never a throw: it runs inside the child's listeners.
 		const containerUp = () => {
 			try {
@@ -1168,9 +1168,16 @@ export function makeRunContainer({
 		// through the processor's own abort (`requestStop`), the path every worker-initiated stop takes.
 		let backstop = null;
 		let backstopTimer = null;
+		const noStep = (facts) => {
+			try {
+				noteNoStep?.(facts);
+			} catch {}
+		};
 		const stopBackstop = () => {
 			if (backstopTimer !== null) activityTimers.clearInterval(backstopTimer);
 			backstopTimer = null;
+			// Issue #1634: a run that ended, or whose container is frozen on a question, is not one without a step.
+			noStep(null);
 		};
 		const startBackstop = () => {
 			backstop = makeActivityBackstop({
@@ -1187,6 +1194,7 @@ export function makeRunContainer({
 			backstopTimer = activityTimers.setInterval(() => {
 				if (activityChannel === "file") backstop.observe(readActivity(transcriptDir));
 				backstop.check();
+				noStep({ lastStepAt: backstop.state.lastStepAt, by: backstop.state.by });
 			}, activityPollMs);
 			backstopTimer?.unref?.();
 		};
@@ -1240,7 +1248,7 @@ export function makeRunContainer({
 			if (activityNoted || !activityWanted) return;
 			activityNoted = true;
 			try {
-				noteActivity?.(backstop !== null ? { channel: activityChannel, lastStepAt: new Date(backstop.state.lastStepAt).toISOString(), lastActivityAt: new Date(backstop.state.lastActivityAt).toISOString() } : { channel: null, unavailable: activityUnavailable });
+				noteActivity?.(backstop !== null ? { channel: activityChannel, lastStepAt: new Date(backstop.state.lastStepAt).toISOString(), lastActivityAt: new Date(backstop.state.lastActivityAt).toISOString(), ...(backstop.state.by === null ? {} : { lastActivityBy: backstop.state.by }) } : { channel: null, unavailable: activityUnavailable });
 			} catch {}
 		};
 		// Issue #1567: what the wait does to this container (question-pause.mjs decides when). `closing` is the signed line it is closed on:

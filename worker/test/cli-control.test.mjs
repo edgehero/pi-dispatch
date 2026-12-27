@@ -722,6 +722,20 @@ test("issue #1567: status says how many of the active jobs only wait in a paused
 	}
 });
 
+test("issue #1634: status names an active run that has taken no step for an hour and what keeps it going, and exits 0", { timeout: 15_000 }, async () => {
+	const now = 1_800_000_000_000, asked = [];
+	const probe = (value) => ({ on() {}, disconnect() {}, async smembers() { return []; }, async scan() { return ["0", []]; }, async mget(...keys) { asked.push(...keys); if (value instanceof Error) throw value; return keys.map((key) => (key === "run:no-step:job" ? value : null)); } });
+	const run = (value) => silentStatus({ probe: probe(value), queues: { "pi-jobs": true }, waits: "none" });
+	const said = await run(JSON.stringify({ v: 1, since: now - 130 * 60_000, by: ["network"] }));
+	assert.deepEqual([said.status.noStep, said.code], [[{ run: "job", since: new Date(now - 130 * 60_000).toISOString(), by: ["network"] }], 0]);
+	assert.match(said.err, /^note: job: No step for 2 h 10 min\. Kept alive by network traffic\. It keeps its slot; cancel it if nothing useful runs \(issue #1634\)\.$/m);
+	for (const value of [null, "no", new Error("down")]) {
+		const other = await run(value);
+		assert.deepEqual(["noStep" in other.status, other.code, other.err.includes("No step")], [false, 0, false], String(value));
+	}
+	assert.ok(asked.includes("run:no-step:job"));
+});
+
 test("status counts the queues that answered by its deadline and names the one that did not, and pausedState is decided only by what answered (issue #1003)", { timeout: 15_000 }, async () => {
 	// One queue running is enough to say not every queue is paused.
 	const running = await silentStatus({ probeAnswers: true, queues: { "pi-jobs": false, "pi-jobs@mini2": null } });
