@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "3ccbdb2d635c900003877e9a61379f5c82ad7ed7be7dee7605bc0398f4be92e8";
+export const PULSE_CSS_SHA256 = "d9cc1235f1281533092e33ce320afb8397386cfc29c35515c023891ec12dba5f";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
