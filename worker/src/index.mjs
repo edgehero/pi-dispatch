@@ -126,6 +126,24 @@ async function answerPaused(job, deps) {
 	const { queueJobId: id, queuedAt = null } = deps;
 	return (await deps.questionRuntime.answersPaused({ ...job, id }, { queuedAt })) ? runJob(job, { ...deps, answerOnly: true }) : null;
 }
+/**
+ * The processor's question step alone for an answer about main that needs no run (issue #1641), null for every other job. A question that cannot be
+ * read is null too: the step then meets the same store behind the gates, and says there what is wrong.
+ */
+async function answerMain(job, deps) {
+	const { id, generation } = job.questionContinuation ?? {};
+	if (id === undefined || typeof deps.mainChecks?.endsHere !== "function" || !deps.questionRuntime?.store) return null;
+	const record = (await deps.questionRuntime.store.read(id).catch(() => null))?.record;
+	const { main, mainSince } = record?.asker ?? {};
+	if (main === undefined || record.generation !== generation) return null;
+	let here;
+	try {
+		here = await deps.mainChecks.endsHere({ id: main, choice: record.answer?.choice ?? null, since: mainSince });
+	} catch (cause) {
+		throw new InfraRetry("the state of main could not be read", { cause, reason: "container-never-started", budgetReserved: false });
+	}
+	return here ? runJob(job, { ...deps, answerOnly: true }) : null;
+}
 /** How long the run queued for an answer waits before it asks again whether the paused sandbox took it (issue #1567). */
 export const PAUSED_ANSWER_RECHECK_MS = 5_000;
 // Where that re-check settles while a scope stays busy (issue #1023). Fixed at 5s it was 360 wakes across a 30-minute
@@ -3806,6 +3824,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1567: and a reply that answers a sandbox that waits paused, which has room for it already.
 		const took = heard === null && deps?.questionPauses && deps.questionRuntime ? await answerOnly(job, token, said, answerPaused) : heard;
 		if (took !== null) return took;
+		// Issue #1641: and a person's answer about main that the worker carries out itself. Behind the gates it waited for the login, the credit, the
+		// slot and the budget of a run that never comes, for up to seven days, and the merges it lets go waited with it.
+		const about = job.data?.questionContinuation && deps?.mainChecks ? await answerOnly(job, token, said, answerMain) : null;
+		if (about !== null) return about;
 		const sourceRefusal = await checkDraftAnswerSource(job.data, deps);
 		if (sourceRefusal) {
 			return recordBeforePickup(job, sourceRefusal);
