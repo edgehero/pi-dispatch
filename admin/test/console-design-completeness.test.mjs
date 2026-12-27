@@ -28,6 +28,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkAutomationsCalm: "Planned by #1675, in the one layout of #1352: Automations drawn calm; it takes WorkAutomations's ledger over when it is built.",
   WorkAutomationCalm: "Planned by #1675, in the one layout of #1352: an automation's Overview drawn calm; it takes that part of WorkAutomation's ledger over when it is built.",
   WorkRunCalm: "Planned by #1675, in the one layout of #1352: a run drawn calm; it takes WorkRun's ledger over when it is built.",
+  WorkProjectSettingsCalm: "Planned by #1675, in the one layout of #1352: a project's Settings drawn calm; it takes WorkProjectSettings's ledger over when it is built.",
+  WorkProjectCouncilCalm: "Planned by #1675, in the one layout of #1352: a project's council drawn calm; it takes that part of WorkProjectSettings's ledger over when it is built.",
   WorkProjectsCalm: "Planned by #1675, in the one layout of #1352: Projects drawn calm; it takes WorkProjects's ledger over when it is built.",
   WorkProjectCalm: "Planned by #1675, in the one layout of #1352: a project's Overview drawn calm; it takes WorkProject's ledger over when it is built.",
 });

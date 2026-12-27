@@ -494,6 +494,7 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 .ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } .ba > figure { margin: 0; }
 .way--run li { grid-template-columns: 330px minmax(0, 1fr) 36px; padding: 8px 0; } .way--run li + li:not(#x) { border-top: 1px solid var(--line); } .way--run .mn { text-align: right; font-size: 13px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
+  .cl--act.cl--say li { flex-wrap: wrap; gap: 0; padding-bottom: 12px; } .cl--act.cl--say a:first-child { flex: 1 0 100%; padding-bottom: 8px; } .cl--act.cl--say a.btn { min-width: 0; margin-left: 30px; }
   .flt .seg { width: 100%; box-sizing: border-box; } .flt .seg button { flex: 1 1 auto; padding: 0 6px; font-size: 12.5px; }
   .bd, .lns { grid-template-columns: minmax(0, 1fr); } .bd > * { min-width: 0; } .lns { gap: 14px; } .tln__h .tln__c { display: inline-block; } .tln:not(.tln--open) > ul, .tln:not(.tln--open) > .cl-more { display: none; } .tln--flat { margin-top: 14px; padding-top: 14px; } .hb--wide li { grid-template-columns: 116px minmax(0, 1fr) 20px; }
   .sp { grid-auto-flow: row; gap: 10px; } .sp__s { grid-template-columns: 32px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; justify-items: start; text-align: left; padding: 0; } .sp__s i { margin: 0; } .sp__s + .sp__s::before { top: -12px; left: 15px; right: auto; width: 2px; height: 14px; }
