@@ -604,7 +604,7 @@ ISSUES = [
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettings, WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
-    (1366, "Build 11: remove the old layout", "deletes design/legacy"),
+    (1366, "Build 11: remove the old layout", "the old cards, their tools, tests and code"),
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTask (Details)"),
     (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetwork, WorkAutomationEdit (May reach), WorkProjectSettings (Network), WorkConnectionsEdit"),

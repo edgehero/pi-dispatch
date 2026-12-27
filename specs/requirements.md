@@ -3407,8 +3407,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   page, the newest update's page, Projects > Timeline and Projects > Lists shall each be drawn from its Work card
   (WorkRoadmap, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists), and the old layout's cards they replaced
   (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapUpdate, RoadmapContract, RoadmapPhone, RoadmapLists and
-  ProjectsTimeline), with their ledgers and the stylesheet the old pages drew with, are gone (`design/legacy/README.md` names
-  where each went). Every address these pages answered on before #1556 drew the first of them, with the queries its page took
+  ProjectsTimeline), with their ledgers and the stylesheet the old pages drew with, are gone (`design/legacy/README.md` named
+  where each went, until #1366 deleted it). Every address these pages answered on before #1556 drew the first of them, with the queries its page took
   then, shall still open that page at that address, and a sign-in's `next` shall return there: a Roadmap tab's `view` and
   `repo`, alone and together, the roadmap of a project whose id the console keeps for its own pages, Projects > Timeline with
   no query and Projects > Lists with `?id=`. A link to a panel of the three old pages by its anchor shall land on the panel
@@ -3513,7 +3513,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
   its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
   WorkResidentEdit, WorkWatchLearn and WorkFlowsMap), and the old layout's cards they replaced, with their ledgers and the
-  stylesheets pasted from them, are gone (`design/legacy/README.md` names where each went). The section's views shall be All,
+  stylesheets pasted from them, are gone (`design/legacy/README.md` named where each went, until #1366 deleted it). The section's views shall be All,
   Map, Check an event, Watch, Dispatchers, Always on and Starters: the tab and the title of `/automation/residents` say Always
   on, as the cards do, and so does every link that names it (Home's "+N in Always on", a resident's 404). Every address the
   section answered on before #1534, with the queries its pages took then, shall answer 308 to its page now in one redirect,
@@ -16738,9 +16738,9 @@ says so in its own words.
   streamed answer, conversations per person, and the console's marks and outside-text rule on every tool call. LANDED
   2026-12-04: its page, `/chat` (the FleetChat, FleetChatConfirm, FleetChatStates and FleetChatEngine cards' ledgers),
   and the chat docked on every page and over it (the FleetChatSidebar and FleetChatOverlay cards). The rest lands in
-  its own pull request, amending this entry: a subscription sign-in for its entry. The cards are
+  its own pull request, amending this entry: a subscription sign-in for its entry. The cards were
   `design/legacy/components/FleetChat`, `FleetChatSidebar`, `FleetChatOverlay`, `FleetChatEngine`, `FleetChatConfirm`
-  and `FleetChatStates`, each Proposed until its part lands.
+  and `FleetChatStates`; WorkAssistant, WorkAssistantPage and WorkAssistantChanges draw it since #1364.
 - **Purpose**: one chat in the console where an operator talks to pi-dispatch itself: "why did gh-4f21 park?", "pause
   triage until Monday", "what did the residents spend today?". Behind it runs one resident, the fleet chat, which reads
   what an operator reads and makes the changes the console makes, through the same previews, confirms and audit rows.

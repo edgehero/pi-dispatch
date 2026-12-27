@@ -16,7 +16,7 @@ Every screen card opens with a dashed **design status** ribbon. It is a note on 
 - **Proposed**: drawn so it can be discussed, with its issue if there is one. Nothing is decided.
 - **Needs a decision**: it reverses or extends a recorded decision, and waits for that issue first.
 
-A card shows the page as it will be built, in the one layout. There is no legacy in this design: the old layout's cards (the pill bar of #1257 and its pages) are in `design/legacy`, each with the card that replaces it, and none is published. They stay there only while the built console's tests read them; each build issue of #1352 deletes the old cards of the page it replaces. Why a page works the way it does is in its card's README, under *Why it works this way*, not in the page. Component cards carry no ribbon.
+A card shows the page as it will be built, in the one layout. There is no legacy in this design: the old layout's cards (the pill bar of #1257 and its pages) are gone since #1366, and git's history before it has them, with the card that replaced each. Why a page works the way it does is in its card's README, under *Why it works this way*, not in the page. Component cards carry no ribbon.
 
 Start with **Start here**: the map shows the loop, the lanes and where every page went; the shell card holds the parts and the rules for building a page; the concept map shows how the services connect; the sample story is the one deployment every card draws.
 
@@ -58,8 +58,8 @@ A page is done when it looks like its card. A change that only adds data, or dra
 4. **Light and dark** from the same tokens. 1440 first; the phone is not required now.
 5. **Proof in the pull request**: screenshots of the built page at 1440, light and dark, beside the card's, under `launch/evidence/issue-<n>/`.
 6. **A ledger** (`admin/test/fixtures/console-ledger/<Card>.json`) for the new card, its disposition removed from `OUTSIDE_LEDGERS`, and the card's status moved to Built in `design/tools/fix_markers.py`.
-7. **No feature lost**: `design/legacy/CARRYOVER.md` lists, per build issue, what the old cards, the built console or an open issue have that the cards draw only in a line or not at all. The build issue builds each item in its card's layout and ticks it.
-8. **The old page goes**: its route redirects to the new one, and its old cards and ledgers in `design/legacy` are deleted in the same pull request (`design/legacy/README.md` names which).
+7. **No feature lost**: what a page has today is built in its new card's layout, or the pull request says what is left and which open issue holds it.
+8. **The old page goes**: its route redirects to the new one, and its card, ledger, styles and generator are deleted in the same pull request.
 
 ## Sandbox gateway
 

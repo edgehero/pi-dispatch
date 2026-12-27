@@ -62,7 +62,7 @@ test("every published design card has a checked ledger or an explicit issue/fami
 });
 
 test("the design holds one layout: no card draws the old bar, and no old card is kept beside it (#1352, #1366)", () => {
-  assert.ok(!existsSync(new URL("../../design/legacy/components/", import.meta.url)), "the old layout's cards are gone");
+  assert.ok(!existsSync(new URL("../../design/legacy/", import.meta.url)), "the old layout's cards are gone");
   for (const card of dirs(COMPONENTS)) {
     const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
     assert.doesNotMatch(preview, /class="(?:pillnav|topbar)"/, `${card}: draws the old pill bar; #1352 decided one layout`);
