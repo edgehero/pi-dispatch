@@ -5,7 +5,8 @@ import { execFileSync, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { canaryOptions, selectCanarySources, executeCanary, canaryText } from "../src/canary.mjs";
+import { admittedSources, canaryOptions, selectCanarySources, executeCanary, canaryText } from "../src/canary.mjs";
+import { makeCanaryRuns } from "../src/canary-host.mjs";
 import { CANARY_ENV_KEYS, runCanary } from "../src/canary-cli.mjs";
 import { createCanaryRuntime, canaryProxyPolicy, copyCanaryObjects, CANARY_PROXY_IMAGE } from "../src/canary-runtime.mjs";
 import { CanaryRefusal } from "../src/canary-admission.mjs";
@@ -324,7 +325,7 @@ async function signalledRuntime({ onContainer = null, onInspect = null, alter = 
 			await new Promise((resolve) => { if (args.signal.aborted) return resolve(); args.signal.addEventListener("abort", resolve, { once: true }); });
 			return { code: 137, aborted: true, exitLineCode: null, exitAuth: null, tokens: null, usage: null };
 		} });
-	return { runtime, signals, dockerCalls, counters, candidate, records: [original("one"), original("two", { endedAt: new Date(instant - 2000).toISOString() })], gitCheckouts: () => checkouts };
+	return { runtime, signals, dockerCalls, counters, candidate, records: [original("one"), original("two", { endedAt: new Date(instant - 2000).toISOString() })], gitCheckouts: () => checkouts, sandboxes: join(root, "sandboxes") };
 }
 
 test("issue #1567: a canary starts beside jobs that only wait in a paused sandbox, and beside none that works or that began to go on as it took its lease", async () => {
@@ -336,13 +337,28 @@ test("issue #1567: a canary starts beside jobs that only wait in a paused sandbo
 	for (const active of [() => ["paused", "waking"], (look) => (look === 1 ? ["paused"] : ["waking"])]) await assert.rejects(signalledRuntime({ active }), /canary refused while jobs are active/);
 });
 
-test("issue #1650: a kept run whose job and sandbox are both gone is said by its job, since that one is passed over and a missing sandbox refuses the whole canary", async () => {
+test("issue #1662: a run without its sandbox makes room for the next, in the canary and in its preview alike; one whose job alone is gone is said by that", async () => {
 	const windows = join(tempDir("canary-gone-"), "windows.json");
 	writeFileSync(windows, JSON.stringify({ windows: [{ scope: "github:acme/web", from: "00:00", to: "00:01", tz: "UTC" }] }));
 	const beside = await signalledRuntime({ env: { PI_PAUSE_WINDOWS_FILE: windows } }), alone = await signalledRuntime();
 	try {
-		await assert.rejects(beside.runtime.inspectSource(original("two")), (e) => e instanceof CanaryRefusal && e.reason === "scope");
-		await assert.rejects(alone.runtime.inspectSource(original("two")), /source sandbox is absent or expired/);
+		const refused = (reason) => (e) => e instanceof CanaryRefusal && e.reason === reason;
+		await assert.rejects(beside.runtime.inspectSource(original("one")), refused("scope"));
+		for (const { runtime } of [beside, alone]) await assert.rejects(runtime.inspectSource(original("two")), refused("sandbox"));
+		// A daily flow at the default count: today's run has its sandbox, those before it were swept, were kept too long ago or are another run's.
+		const day = 86400_000, daily = ["one", "two", "three", "four", "five"].map((id, i) => original(id, { endedAt: new Date(instant - 1000 - i * day).toISOString() }));
+		const keep = (dir, manifest) => { mkdirSync(join(alone.sandboxes, dir)); writeFileSync(join(alone.sandboxes, dir, "manifest.json"), typeof manifest === "string" ? manifest : JSON.stringify({ jobId: dir, backend: "local", ...manifest })); };
+		keep("three", { createdAt: new Date(instant - 2 * day).toISOString() });
+		keep("four", { jobId: "another", createdAt: new Date(instant - 1000).toISOString() });
+		keep("five", "{");
+		const asked = { ...options, model: alone.candidate, count: 3 };
+		const taken = await admittedSources(daily, asked, { now: instant, judge: alone.runtime.inspectSource });
+		const survey = (hours, records = daily) => makeCanaryRuns({ cliPath: "/x", uid: 501, now: () => instant, records: () => records, admissionFor: () => async () => {}, config: { backends: ["local"], defaultBackend: "local", envelopeFile: null, sandboxDir: alone.sandboxes, sandboxRetentionHours: hours } }).survey({ role: "editor", model: alone.candidate, flow: "edit", count: 3, capUsd: "1" });
+		assert.deepEqual(taken.map((r) => r.jobId), ["one"]);
+		assert.deepEqual(await survey(24), { capMicros: 1_000_000, sources: 1, shareMicros: 1_000_000 }, "the preview names as many runs as the canary then takes");
+		assert.deepEqual(await survey(72), { capMicros: 1_000_000, sources: 2, shareMicros: 500_000 });
+		assert.deepEqual(await survey(24, daily.slice(1)), { refusal: "canary-sandbox" });
+		assert.deepEqual(await survey(0), { refusal: "canary-sandbox" }, "with retention off nothing is kept");
 	} finally { await beside.runtime.close(); await alone.runtime.close(); }
 });
 
@@ -424,6 +440,11 @@ test("issue #1650: a run whose job is gone makes room for the next, one that can
 	await assert.rejects(go({ a: "scope", b: "window" }), /no b/);
 	await assert.rejects(go({ a: "scope", b: "scope", c: "scope", d: "scope" }), /no d/);
 	assert.deepEqual(tried, ["b", "d"]);
+	// Issue #1662: so does a run without its sandbox, and with none left a run that still had one says why.
+	assert.deepEqual((await go({ a: "sandbox", c: "scope" })).rows.map((r) => r.sourceJobId), ["b", "d"]);
+	await assert.rejects(go({ a: "sandbox", b: "sandbox", c: "sandbox", d: "sandbox" }), /no d/);
+	await assert.rejects(go({ a: "sandbox", b: "scope", c: "sandbox", d: "sandbox" }), /no b/);
+	await assert.rejects(go({ a: "sandbox", b: "room" }), /no b/);
 	const lowered = await executeCanary({ ...options, count: 2 }, { records, now, inspectSource: async (r) => r, execute: async ({ original: o }) => ({ outcome: "completed", tokens: null, ...(o.jobId === "b" ? { capMicros: 200_000 } : {}) }) });
 	assert.deepEqual([lowered.rows.map((r) => r.capMicros), lowered.allocatedMicros], [[500_000, 200_000], 700_000]);
 });

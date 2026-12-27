@@ -169,7 +169,7 @@ export const MERGE_GATE_FACT_WORDS = Object.freeze({
   stop: { clear: "Off", set: "On: the gate is stopped", unknown: "Not known: Valkey did not answer, so nothing merges" },
   pin: { push: "The run's own push, read when its record was written", "first-look": "The gate's first look: the run's push could not be read, so merge mode merges nothing" },
   identity: { held: "Set up, and installed on this repository", missing: "Not set up, or not installed on this repository" },
-  approval: { dismissed: "Its approval was taken back", standing: "Its approval is still standing: dismiss it by hand", none: "No approval was given" },
+  approval: { dismissed: "Its approval was taken back", standing: "Its approval may still be standing: look on the pull request, and dismiss it by hand", none: "No approval was given" },
   bar: { "not-met": "Not yet: fewer than 9 of the last 10 that count agreed, so it stays in shadow" },
   merge: { merged: "Merged at the judged commit", attempted: "Asked of the forge; the gate reads its answer", "merge-refused": "Refused by the forge", "head-moved": "The head moved before the merge", "stop-switch": "The switch was set before the merge", "no-pull-request": "The pull request closed before the merge", draft: "The pull request became a draft", unknown: "The forge's answer could not be read" },
   review: { approve: "Approved", reject: "Rejected", person: "Nothing wrong, and a person should look", "skipped-low": "Not asked: a low change needs none", missing: "No verdict came back", requested: "Asked; the gate waits for its verdict", waiting: "Asked once a head with no checks stays the same for a second look", none: "None in this grant" },

@@ -22,6 +22,9 @@ first call exceeds its share is refused without making that call.
 
 Run the command on the host retaining the originals, within seven days of their completion and within
 their sandbox retention window. Enable `PI_SANDBOX_RETENTION_HOURS` before producing the original runs.
+A run whose sandbox is gone is passed over and the next one takes its place, at most 100 of them. So an automation that runs once
+a day usually has one run to replay at the default 24 hours, whatever `--count` says, and more once you keep sandboxes longer. With no run left the
+canary refuses, and says which setting it is.
 The source needs its original read-only prompt, event, role snapshot and a host-written base commit in
 its sandbox manifest. Older retained runs without `baseSha` are refused; run the flow again after updating.
 The command never reconstructs private task text from the PII-free run record.
@@ -138,7 +141,7 @@ paid it refuses what the canary would refuse first: a deployment that is not the
 non-root account (or has a budget split over projects or declared endpoints), a candidate
 that is not a pinned first-party chat model, a host that kept no completed run of that flow under that role in the last
 seven days, another canary holding the deployment lease, and for the runs it would replay a pause window that is on, a
-machine without room, or that the queue holds the job of none of them any more. It then names the runs it replays, each replay's share of
+machine without room, that none of them has its sandbox any more, or that the queue holds the job of none of them. It then names the runs it replays, each replay's share of
 the cap (never past the per-job cap), the bound (30 minutes a replay and ten more), and that it holds every start on
 the fleet while it runs. The confirm is a paid one, "Run the canary for up to $X", and is audited as `host-canary`.
 Only a person can run it: no tool, agent token or kept page can.

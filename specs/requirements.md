@@ -10031,7 +10031,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (`REQ-BRANCH-PROTECTION-PRECONDITION`'s #834 clause, else `branch-not-ready`). Every condition held, the worker reads
   the pull request again (open, not a draft, at the judged head, the switch off), approves that commit, and merges with
   `sha` set to it and the grant's method; GitHub's refusal is `merge-refused` and a moved head `head-moved`, and an
-  approval the merge did not follow is dismissed at once. A merged run is never judged again and reads no person's
+  approval the merge did not follow is dismissed at once. **AMENDED 2026-12-27 (#1665):** an answer that never came (a timeout, a dropped
+  connection, a 408 or a 5xx) shall not count as a no. After a merge the worker shall read the pull request, and one merged at the judged head and
+  into the judged branch is merged; after an approval it shall look for its own and dismiss it, never a person's. It shall ask for neither twice
+  (acceptance: `worker/test/merge-gate-github.test.mjs` and `worker/test/merge-gate-forgejo.test.mjs`, the tests under "issue #1665"). A merged run is never judged again and reads no person's
   verdict back. In merge mode every check reported on the head counts, required or not, and a branch requiring a code
   owner's review is not ready.
 - **Review**: Optional per grant (`review: { flow, maxCostUsd? }`). It runs once per head, only after every condition
@@ -15365,6 +15368,11 @@ instead of drifting.
 
 ## REQ-MODEL-PROPOSALS-AND-CANARY
 
+- **AMENDED 2026-12-27 (#1662): a run whose sandbox is gone makes room for the next.** A canary of a model shall pass over a completed run whose sandbox is absent or
+  past its window, as over one whose job is gone (at most 100 in all), and its preview shall name the number of runs it then replays, by the same check. With no run
+  left both shall refuse and name `PI_SANDBOX_RETENTION_HOURS`. Every other fault of a source still refuses the whole canary before it pays: a sandbox kept by a newer release, no
+  base commit, a run with secrets, a session it went on from, a recovery or a fork.
+  - Acceptance: `worker/test/canary.test.mjs` and `worker/test/host-pi-update-canary.test.mjs`, the parts under "issue #1662".
 - **AMENDED 2026-12-27 (#1650): a canary goes through the deployment's limits.** Every replay, of a model or of an instruction, and every comparison of a question shall
   be admitted as the original run's own job would be, right before its container and by the limits and the settings as they then stand:
   - It reserves in the job-count and dollar windows of the original's repository or folder, its project and its models, beside the deployment's. The scope is the original
@@ -17207,6 +17215,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-27 (#1662, a canary past a run without its sandbox) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: such a run makes room for the next, in the canary and its preview. |
 | 2026-12-27 (#1650, a canary goes through the limits) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: a replay reserves in the original run's own limits, runs at its size, refuses in a pause window and has the skills the automation brought; a full limit ends the experiment with what was done. **`REQ-ZERO-TOUCH-RATE` AMENDED**: the command is shown beside limits and own skills. UNCHANGED, checked: `REQ-SCOPED-LIMITS`, `REQ-HOST-BUDGET` and `REQ-SCOPED-PAUSE-WINDOWS` (their rules are asked, not restated). |
 | 2026-12-27 (#1640, #1642, paid extra usage and another machine's login from the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-auth-extra`, `host-auth-extra-stop`, `host-auth-link` and `host-auth-unlink`. UNCHANGED, checked: `REQ-WORK-LOGINS`, which login a job gets, and `REQ-SUBSCRIPTION-AUTHENTICATION`, what paid extra usage lets a job do. |
 | 2026-12-27 (#1641, an answer about main that needs no run) | **`REQ-MAIN-AFTER-MERGE` AMENDED**: such an answer is carried out before the gates of a run. **`REQ-SCOPED-PAUSE-WINDOWS` AMENDED** in one sentence. UNCHANGED, checked: `REQ-WORK-LOGINS` and `REQ-PLAN-CREDIT` (one more round still waits for its login and its credit), `REQ-QUESTION-LIFECYCLE` (the continuation claims its record as before, once), `INT-MAIN-CHECK-STATE` and `INT-QUESTION-STATE-CONTRACT` (no field, no key), `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY`. |
@@ -18123,3 +18132,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1654, #1639) | **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a commit that only brought the default branch in needs no new review, now on git 2.38 and 2.39 too. **`REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked**: a sign-in that is too short is refused as before, and one that is valid no longer is because the host was slow. |
 | 2026-12-27 (#1634, a frozen job and what it left running) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: a few signs of life are not activity, and a run that takes no step for an hour is said. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED** on GitLab in merge mode, with the merge identity `GITLAB_MERGE_TOKEN`. **`REQ-FOLLOW-UPS` AMENDED**: sent on GitLab, and PARTIAL for Azure DevOps alone (#1660). **`REQ-RUN-OUTCOMES` UNCHANGED, checked**: a GitLab run is still not followed after its merge (#1661). |
+| 2026-12-27 (#1665, a merge whose answer got lost) | **`REQ-DELEGATED-MERGE` AMENDED**, its merge mode: an answer that never came is not a no; the pull request and the reviews are read, and neither the merge nor the approval is asked for twice. |

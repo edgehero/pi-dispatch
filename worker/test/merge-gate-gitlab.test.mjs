@@ -338,7 +338,7 @@ test("the merge identity is a second account: none while its account is unread, 
 	const access = secondAccount({ forge: "gitlab", request, jobsId: () => jobs, log: (event, fields) => logged.push([event, fields]) });
 	assert.equal(await access(), null);
 	assert.deepEqual(logged, [["merge_identity_unread", { forge: "gitlab", status: 502 }]]);
-	assert.deepEqual(await access(), { request });
+	assert.deepEqual(await access(), { request, self: 3 });
 	jobs = 3;
 	assert.equal(await access(), null, "the jobs' own account");
 	for (const none of [null, undefined]) { jobs = none; assert.equal(await access(), null, "the jobs' account not known"); }

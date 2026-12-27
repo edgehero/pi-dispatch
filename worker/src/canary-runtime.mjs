@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { loadConfig, ensureJobsDir } from "./config.mjs";
 import { readOverlay, resolveSettings } from "./runtime-settings.mjs";
-import { readManifest, sandboxExpiry, sandboxManifestNewer } from "./sandbox-store.mjs";
+import { sandboxManifestNewer } from "./sandbox-store.mjs";
 import { builtinChatModels, builtinModel, isBuiltinModel } from "./model-catalog.mjs";
 import { resolveProviderCredentialAndSource } from "./env-allowlist.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -17,7 +17,7 @@ import { makeLogSink, makeRecordWriter, buildRecord, recordReadable } from "./ru
 import { REPOSITORY_ALTERED, materializePiDir } from "./materialize.mjs";
 import { runJob } from "./processor.mjs";
 import { dollarWindowCaps } from "./dollar-budget.mjs";
-import { CanaryRefusal, canaryDaemonFacts, limitWords, makeCanaryAdmission } from "./canary-admission.mjs";
+import { CanaryRefusal, canaryDaemonFacts, keptSandbox, limitWords, makeCanaryAdmission, sandboxOf } from "./canary-admission.mjs";
 import { copySkillTree } from "./copy-tree.mjs";
 import { TRIGGER_SKILLS_SUBDIR } from "./prepare.mjs";
 import { makeRedisClient, parseConnection } from "./connection.mjs";
@@ -86,8 +86,7 @@ export function copyCanaryObjects(source, destination) {
 
 /** `trial` for a replay that tries a sentence (issue #1314): its source may have no role, and has the sentence where its instructions stand. */
 function sourceFor(record, config, now, trial = null) {
-	const source = readManifest({ sandboxDir: config.sandboxDir, jobId: record.jobId });
-	if (!source || source.jobId !== record.jobId || sandboxExpiry(source, { at: now(), retentionHours: config.sandboxRetentionHours }).expired) fail("a selected source sandbox is absent or expired; enable retention and run the flow again");
+	const source = sandboxOf(record, config, now());
 	// Issue #761: a manifest a newer pi-dispatch kept may have reshaped the fields read below (its venue, its base commit,
 	// its workspace), the reason `sandboxSyncRefusal` refuses to reopen one. Before any of them is read.
 	if (sandboxManifestNewer(source)) fail("a selected source sandbox was kept by a newer pi-dispatch; run the canary with that release");
@@ -125,8 +124,7 @@ async function planTrial({ options, entry, entries, candidate, records, config, 
 	const strangers = new Set();
 	const retained = (record) => {
 		if (strangers.has(record.jobId)) return false;
-		const source = readManifest({ sandboxDir: config.sandboxDir, jobId: record.jobId });
-		return Boolean(source) && !sandboxExpiry(source, { at: now(), retentionHours: config.sandboxRetentionHours }).expired;
+		return keptSandbox(record, config, now()) !== null;
 	};
 	// A record names its trigger by a place in the file, where another may stand by now: the file reordered, or the trigger edited. So each run
 	// is held to its own retained job, by the rule every other use of an old run's trigger asks (trigger-identity.mjs), and one that fails, or
@@ -435,7 +433,8 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 			records, trial, deploymentCapUsd: settings.maxCostUsd, close,
 			inspectSource: async (record) => {
 				stoppedHere();
-				// First, since a run whose job is gone is passed over, whatever else is gone of it.
+				// First, as the preview asks them, since a run without a sandbox or whose job is gone is passed over (`admittedSources`).
+				sandboxOf(record, config, now());
 				await admissionOf(record);
 				const source = sourceFor(record, config, now, trial);
 				const terms = termsOf(record);

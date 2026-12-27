@@ -703,7 +703,7 @@ test("the store's review read throws on a Valkey error, so the step retries rath
 // -- merging for real (issue #834, PR 4) -------------------------------------------------------------------------------
 
 const MERGING = { ...CRON, run: { ...CRON.run, mergeGrant: { ...GRANT, mode: "merge", method: "squash" } } };
-const IDENTITY = { request: async () => { throw new Error("the identity's reads are faked"); } };
+const IDENTITY = { request: async () => { throw new Error("the identity's reads are faked"); }, self: 77 };
 
 test("merge mode loads; shadow never asks for the merge identity and never merges", async () => {
 	assert.equal(parseTriggers(fileOf([MERGING]), "t")[0].run.mergeGrant.mode, "merge");
@@ -716,7 +716,7 @@ test("merge mode merges the judged head with the grant's method once every condi
 	const h = harness({ entries: [MERGING], access: IDENTITY });
 	assert.deepEqual(await h.gate.check({ ...gateSubjectOf(cronJob, record()), checksSeen: "test", head: SHA, pin: "push" }), { outcome: "merged", reason: null });
 	assert.equal(h.merges.length, 1);
-	assert.deepEqual([h.merges[0].repo, h.merges[0].number, h.merges[0].head, h.merges[0].method, h.merges[0].request, h.merges[0].stoppedNow], ["acme/web", 5, SHA, "squash", IDENTITY.request, false]);
+	assert.deepEqual([h.merges[0].repo, h.merges[0].number, h.merges[0].head, h.merges[0].method, h.merges[0].request, h.merges[0].self, h.merges[0].stoppedNow], ["acme/web", 5, SHA, "squash", IDENTITY.request, IDENTITY.self, false]);
 	assert.equal(h.recorded.at(-1).decision.outcome, "merged");
 	assert.equal(h.recorded.at(-1).decision.mergeCommit, "c".repeat(40));
 	assert.equal(h.recorded.at(-1).decision.facts.identity, "held");

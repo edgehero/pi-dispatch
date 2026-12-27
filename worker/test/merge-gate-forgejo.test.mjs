@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { forgejoBranchWord, forgejoGateAdapter } from "../src/merge-gate-forges.mjs";
 import * as forgejoReads from "../src/merge-gate-forgejo-reads.mjs";
 import { branchRequirementsOf, branchTipOf, checksStateOf, findJobPullRequest, FORGEJO_PULL_PAGES, issueAuthorCanWrite, makeForgejoRequest, mergeBaseOf, pullRequestStateOf } from "../src/merge-gate-forgejo-reads.mjs";
+import { SETTLE_LOOKS } from "../src/merge-gate-answers.mjs";
 import { FORGEJO_APPROVAL_BODY, FORGEJO_MERGE_TRIES, mergeGrantedForgejoPullRequest } from "../src/merge-gate-forgejo.mjs";
 import { gateSubjectOf, makeMergeGate } from "../src/merge-gate.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -215,14 +216,89 @@ test("it writes nothing on a pull request that moved, closed, is a draft, or whi
 
 test("a refused approval is merge-refused with nothing to take back; a refused merge takes its approval back", async () => {
 	assert.deepEqual(await ask(merging({ review: refused(422) })), { merged: false, reason: "merge-refused", approval: "none" });
-	for (const [error, reason] of [[refused(409), "head-moved"], [refused(405), "merge-refused"], [refused(422), "merge-refused"], [refused(403), "merge-refused"], [refused(500), "unknown"]]) {
+	for (const [error, reason] of [[refused(409), "head-moved"], [refused(405), "merge-refused"], [refused(422), "merge-refused"], [refused(403), "merge-refused"], [refused(404), "unknown"]]) {
 		const m = merging({ merges: [error] });
 		assert.deepEqual(await ask(m), { merged: false, reason, approval: "dismissed" }, reason);
 		assert.equal(m.calls.filter((c) => c.path.endsWith("/merge")).length, 1, "only a try-again-later is asked again");
+		assert.equal(m.calls.filter((c) => c.method === "GET").length, 1, "a clear no is not read after");
 		assert.deepEqual(m.calls.at(-1), { method: "POST", path: "/repos/acme/web/pulls/5/reviews/9/dismissals", body: { message: m.calls.at(-1).body.message } });
 	}
 	assert.deepEqual(await ask(merging({ merges: [refused(405)], dismissal: refused(403) })), { merged: false, reason: "merge-refused", approval: "standing" });
 	assert.deepEqual(await ask(merging({ merges: [refused(405)], review: {} })), { merged: false, reason: "merge-refused", approval: "standing" });
+});
+
+// Issue #1665: an answer that never came. `then` is what the pull request reads as after the merge was asked, the last one from there on.
+const SELF = 3;
+const done = pr({ state: "closed", merged: true, merge_commit_sha: MERGED });
+const lost = new Error("socket hang up");
+const own = (over = {}) => ({ id: 9, user: { id: SELF }, commit_id: SHA, state: "APPROVED", dismissed: false, body: FORGEJO_APPROVAL_BODY, ...over });
+
+function losing({ approve = { id: 9 }, merges = [null], then = [pr()], lists = [[]], dismiss = () => null } = {}) {
+	const calls = [];
+	const queue = [...merges];
+	const left = [...then];
+	const pages = [...lists];
+	const next = (some) => (some.length > 1 ? some.shift() : some[0]);
+	const said = (answer) => { if (answer instanceof Error) throw answer; return answer; };
+	const request = async (method, path, body) => {
+		calls.push({ method, path, body });
+		if (path.endsWith("/merge")) return said(queue.shift());
+		const taken = /reviews\/(\d+)\/dismissals$/.exec(path);
+		if (taken) return said(dismiss(Number(taken[1])));
+		if (method === "POST") return said(approve);
+		const page = /reviews\?limit=50&page=(\d+)$/.exec(path);
+		if (page) { const list = page[1] === "1" ? (pages.now = next(pages)) : pages.now; return said(typeof list === "function" ? list(Number(page[1])) : page[1] === "1" || !Array.isArray(list) ? list : []); }
+		return said(calls.some((c) => c.path.endsWith("/merge")) && queue.length === 0 ? next(left) : pr());
+	};
+	const count = (end) => calls.filter((c) => c.path.endsWith(end)).length;
+	return { calls, request, count, dismissed: () => calls.flatMap((c) => /reviews\/(\d+)\/dismissals$/.exec(c.path)?.[1] ?? []).map(Number) };
+}
+
+test("a merge Forgejo made without its answer arriving is a merge, and is never asked for twice (issue #1665)", async () => {
+	for (const error of [lost, refused(502), refused(408)]) {
+		const m = losing({ merges: [error], then: [done] });
+		assert.deepEqual(await ask(m, { self: SELF }), { merged: true, mergeCommit: MERGED });
+		assert.deepEqual([m.count("/merge"), m.count("/dismissals")], [1, 0]);
+	}
+	const slow = losing({ merges: [lost], then: [refused(502), pr(), done] });
+	assert.deepEqual(await ask(slow), { merged: true, mergeCommit: MERGED }, "Forgejo still at it");
+	assert.equal(slow.count("/merge"), 1);
+	const second = losing({ merges: [refused(405, true), lost], then: [done] });
+	assert.deepEqual([await ask(second), second.count("/merge")], [{ merged: true, mergeCommit: MERGED }, 2], "lost on the try after a try-again-later");
+	for (const [at, looks] of [[pr(), SETTLE_LOOKS], [refused(502), SETTLE_LOOKS], [pr({ state: "closed" }), SETTLE_LOOKS], [{ ...done, head: { sha: "e".repeat(40) } }, 1], [{ ...done, base: { ref: "production" } }, 1]]) {
+		const m = losing({ merges: [lost, null], then: [at] });
+		// Nothing left in the queue but a merge that must never be asked for.
+		const got = await ask({ request: async (method, path, body) => (method === "GET" && path.endsWith("/pulls/5") && m.count("/merge") > 0 ? (m.calls.push({ method, path }), at instanceof Error ? Promise.reject(at) : at) : m.request(method, path, body)) }, { self: SELF });
+		assert.deepEqual(got, { merged: false, reason: "unknown", approval: "dismissed" }, JSON.stringify(at));
+		assert.deepEqual([m.count("/merge"), m.count("/pulls/5"), m.dismissed()], [1, 1 + looks, [9]]);
+	}
+});
+
+test("an approval without an answer is looked for, and only the merge identity's own is taken back (issue #1665)", async () => {
+	const others = [own({ id: 1, user: { id: 5 } }), own({ id: 2, commit_id: "e".repeat(40) }), own({ id: 3, dismissed: true }), own({ id: 4, state: "REQUEST_CHANGES" }), own({ id: 5, body: "Looks good to me" })];
+	for (const [lists, over, approval, taken] of [
+		[[[...others, own()]], {}, "dismissed", [9]],
+		[[[own()]], { dismiss: () => refused(403) }, "standing", [9]],
+		[[others], {}, "none", []],
+		[[[], lost, [own()]], {}, "dismissed", [9]],
+		[[(page) => (page === 1 ? others : page === 2 ? [own()] : [])], {}, "dismissed", [9]],
+		[[lost], {}, "standing", []],
+		[[null], {}, "standing", []],
+		[[() => others], {}, "standing", []],
+	]) {
+		for (const approve of [lost, refused(502), refused(408)]) {
+			const m = losing({ approve, lists: [...lists], ...over });
+			assert.deepEqual(await ask(m, { self: SELF }), { merged: false, reason: "unknown", approval });
+			assert.deepEqual([m.dismissed(), m.count("/merge"), m.count("/pulls/5/reviews")], [taken, 0, 1]);
+		}
+	}
+	// An answer without an id, and a merge that is refused after it.
+	const empty = losing({ approve: null, merges: [refused(405)], lists: [[...others, own()]] });
+	assert.deepEqual(await ask(empty, { self: SELF }), { merged: false, reason: "merge-refused", approval: "dismissed" });
+	assert.deepEqual([empty.dismissed(), empty.count("/merge")], [[9], 1]);
+	const nobody = losing({ approve: lost, lists: [[own()]] });
+	assert.deepEqual(await ask(nobody), { merged: false, reason: "unknown", approval: "standing" }, "an account that does not know itself touches nothing");
+	assert.deepEqual(nobody.dismissed(), []);
 });
 
 test("Forgejo's try-again-later is asked again a bounded number of times, a wait apart", async () => {

@@ -11811,7 +11811,7 @@ test("Run canary over its routes: paid, its reserve the cap across its replays, 
   assert.equal((await c.act("host-canary", { ...CANARY_BODY, exec: "rm" })).status, 400, "a field the action does not take");
   assert.equal(hostRequests.asked.length, before, "nothing was asked");
   // What the host refuses first, in words; nothing asked beyond the plan.
-  for (const [reason, words] of [["canary-busy", /Another canary holds the deployment's lease now/], ["canary-no-sources", /kept no completed run of this flow under this role/], ["canary-venue", /local Docker venue alone/], ["canary-model", /pinned first-party chat model/], ["canary-window", /pause window is on for a run mini1 would replay/], ["canary-room", /mini1 has no room for a replay/], ["canary-scope", /no longer holds the job/]]) {
+  for (const [reason, words] of [["canary-busy", /Another canary holds the deployment's lease now/], ["canary-no-sources", /kept no completed run of this flow under this role/], ["canary-venue", /local Docker venue alone/], ["canary-model", /pinned first-party chat model/], ["canary-window", /pause window is on for a run mini1 would replay/], ["canary-room", /mini1 has no room for a replay/], ["canary-scope", /no longer holds the job/], ["canary-sandbox", /keeps the sandbox of none of this flow's runs any more.*PI_SANDBOX_RETENTION_HOURS/]]) {
     const r = pr6cFake({ answer: { "canary:plan": { state: "refused", reason } } });
     const got = await (await start({ paths, a: { hostRequests: r } })).act("host-canary", { ...CANARY_BODY });
     assert.equal(got.status, 409, reason);

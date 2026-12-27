@@ -328,7 +328,12 @@ again, and has no person's verdict to read back. The stop is read again right be
 - **An approval the merge did not follow is taken back.** If GitHub refuses the merge after the approval (a branch that
   must be up to date, say), the worker dismisses that approval at once, so the pull request never keeps the one
   approving review its branch requires. The run page says whether that worked; where GitHub refused the dismissal too,
-  it says the approval is standing, and a person should dismiss it.
+  it says the approval may still be standing, and a person should look and dismiss it.
+- **An answer that got lost is no answer.** A timeout, a dropped connection or an error of GitHub's own says nothing of what
+  GitHub did, so the worker reads it, up to 3 times, 3 seconds apart, and never asks for a second merge. A pull request
+  merged at the judged head and into the judged branch is recorded as merged, with its commit. After a lost approval the
+  worker looks for its own one at that head and dismisses it; a person's approval stays. If the reviews cannot be read, the
+  run page says the same, so somebody looks.
 - **Every check counts in merge mode.** The checks the branch requires must pass, and so must every other check reported
   on the head: a failing scan the branch does not require still stops a merge.
 - **A branch requiring a code owner's review is not ready.** The merge identity is no code owner, so GitHub would refuse
@@ -428,7 +433,8 @@ What differs is who reads what, measured on Forgejo 14.0.5:
   it and the grant's `method` (or the repository's default merge style). It never asks for a forced merge, so the rule's
   approvals and checks still decide. Forgejo answers "Please try again later" while it checks whether a pull request can
   merge: that one answer is asked again, up to 4 times, 3 seconds apart. Any other refusal is `merge-refused`, a moved
-  head (`head out of date`) is `head-moved`, and the approval is dismissed at once.
+  head (`head out of date`) is `head-moved`, and the approval is dismissed at once. An answer that got lost is treated as on
+  GitHub: Forgejo is read again, a merge it did make counts, and the worker's own approval is looked for and dismissed.
 - **A second agent's review** fetches the head on the host with the jobs' `FORGEJO_TOKEN`: Forgejo has no narrower token
   to mint. It never enters the review's container.
 - **Doctor** fails a Forgejo grant in merge mode with no `FORGEJO_MERGE_TOKEN`, warns on a Forgejo label or issue grant

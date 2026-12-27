@@ -562,7 +562,7 @@ test("canary: the plan says what it replays, its share of the cap and its bound;
 });
 
 test("canary: what it would refuse first is refused before anything runs, at the plan and again at the apply", async () => {
-	for (const reason of ["canary-venue", "canary-model", "canary-no-sources", "canary-busy", "canary-window", "canary-room", "canary-scope"]) {
+	for (const reason of ["canary-venue", "canary-model", "canary-no-sources", "canary-busy", "canary-window", "canary-room", "canary-scope", "canary-sandbox"]) {
 		const w = canaryWorld();
 		const plan = await w.ops.plan("canary", canaryInput);
 		w.state.facts = { refusal: reason };

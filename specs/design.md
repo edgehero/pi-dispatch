@@ -9583,11 +9583,17 @@ decision model is still refused under a cap as `unboundable`.
   is a worker-only secret. The approve and the merge live in `worker/src/merge-gate-github.mjs`, the scan's one
   exemption, imported by start.mjs alone and handed to the gate as `merge`: it reads the pull request again, approves
   `commit_id = head`, and merges with `sha = head`, so GitHub itself refuses a head that moved in between. It never
-  retries and never throws; a merged decision is read first on every later look, so a replayed step merges nothing.
+  asks for a merge or an approval twice and never throws; a merged decision is read first on every later look, so a replayed step merges nothing.
   The attempt is recorded before GitHub is asked, so a look after a crash reads the pull request's state instead of
   asking again; the store never replaces a merged decision, so a look that raced the merge cannot overwrite it; and
   an approval the merge did not follow is dismissed, so no pull request keeps the one approving review its branch
   requires for anyone with write access to use.
+- **An answer that never came (#1665).** Only a clear no (400 to 499, not 408) says that nothing happened. After anything else GitHub's
+  and Forgejo's merging files read the forge, 3 times at most, 3 s apart (`worker/src/merge-gate-answers.mjs`, one rule for both, which
+  calls no forge itself, so the scan covers it). A pull request merged at the judged head and into the judged branch is a merge. An
+  approval is looked for by the merge identity's user id, the head and its fixed words, and dismissed. **MEASURED** on Forgejo 14.0.5
+  behind a proxy that passes a call on and drops its answer. Rejected: asking for the merge again (the first may still be under way),
+  and dismissing whatever approval stands at the head (it may be a person's).
 - **One adapter per forge (#1231).** Everything the gate asks of a forge (its reads in GitHub's shape, whether the
   default branch is ready, the merge identity's access, the one merging function, the jobs' identity) is one adapter in
   `worker/src/merge-gate-forges.mjs`, chosen by the subject's forge; the gate's own rules are written once. GitHub is
@@ -30007,3 +30013,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-27 (#1654, #1639, #1656) | **The bullets of #1568 on the same change AMENDED**: git 2.38 is enough, the merge base is found and not named, and an older git is said. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: a usage read holds its token for a length of time from the lock on, never until a moment from before it. No decision for #1656, a test-harness change: a test directory is removed on SIGINT and SIGTERM too, and the process still ends by that signal. |
 | 2026-12-27 (#1634, a frozen job and what it left running) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**: background CPU and network traffic are judged over one idle limit, and a run without a step for an hour is said, not stopped. |
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`DES-DELEGATED-MERGE` AMENDED**, its GitLab bullet: what GitLab CE 19.6.2 was measured to answer, the branch's own word on its protection, the merge identity `GITLAB_MERGE_TOKEN`, how the merging file approves anew, asks again and takes back, and why no rebase. **`DES-FOLLOW-UPS` AMENDED**, NEW bullets: a check on GitLab is a job by its stage and name, and a GitLab project's number is asked for where a record holds its path. |
+| 2026-12-27 (#1665, a merge whose answer got lost) | **`DES-DELEGATED-MERGE` AMENDED**, NEW bullet "An answer that never came": GitHub's and Forgejo's merging files read the forge after anything but a clear no, by one rule in `worker/src/merge-gate-answers.mjs`; a merge that happened counts, and only the merge identity's own approval is taken back. Measured on Forgejo 14.0.5. Azure DevOps has the same gap and no grant in merge mode (#1253). |

@@ -16,13 +16,19 @@
  *      merge: an admin's merge still waits on the branch's approvals and checks (405).
  * Forgejo answers 405 "Please try again later" while it still checks whether the pull request can merge: that one
  * answer is asked again, a few seconds apart, a bounded number of times, and the pull request and the stop are read before each. Any other refusal (405, 422, 403) is
- * `merge-refused`, a moved head `head-moved`, and anything else `unknown`. An approval the merge did not follow is
+ * `merge-refused`, a moved head `head-moved`, and anything else `unknown`. An answer that never came says nothing of what Forgejo did
+ * (issue #1665, merge-gate-answers.mjs): after a merge the pull request is read again, and one merged at this head and into this branch is a
+ * merge; after an approval this account's own (`self`) is looked for in the reviews and dismissed. An approval the merge did not follow is
  * DISMISSED at once; `approval` says whether that worked. It never throws, and each call has its own deadline.
  */
+import { mergedAfterAll, saidNo, takeBackOwn } from "./merge-gate-answers.mjs";
 import { makeForgejoRequest } from "./merge-gate-forgejo-reads.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const MERGE_MS = 30_000;
+/** How many reviews a page holds, and how many pages are read for an approval whose answer never came; more is a list that is not whole. */
+const PAGE = 50;
+export const FORGEJO_REVIEWS_READ_PAGES = 20;
 /** The grant's methods as Forgejo's `Do`, and the repository defaults it may name (never `manually-merged`). */
 const METHODS = Object.freeze({ merge: "merge", squash: "squash", rebase: "rebase" });
 const DEFAULT_STYLES = Object.freeze(["merge", "rebase", "rebase-merge", "squash", "fast-forward-only"]);
@@ -37,8 +43,8 @@ export const FORGEJO_DISMISS_MESSAGE = "The pi-dispatch merge gate could not mer
 /** The merge identity's request for one Forgejo instance: what start.mjs hands the gate as `access.request`. */
 export const forgejoMergeRequest = ({ apiUrl, token, fetchFn = fetch }) => makeForgejoRequest({ apiUrl, token, fetchFn, timeoutMs: MERGE_MS });
 
-/** `{ merged: true, mergeCommit }` or `{ merged: false, reason }`, `reason` one of the gate's words. Never throws. */
-export async function mergeGrantedForgejoPullRequest({ request, repo, number, head, base, method = null, stopped = () => true, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+/** `{ merged: true, mergeCommit }` or `{ merged: false, reason }`, `reason` one of the gate's words. Never throws. `self` the merge identity's user id. */
+export async function mergeGrantedForgejoPullRequest({ request, self = null, repo, number, head, base, method = null, stopped = () => true, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	if (typeof request !== "function" || !/^[^/\s]+\/[^/\s]+$/.test(String(repo)) || !Number.isSafeInteger(number) || !SHA.test(head ?? "") || typeof base !== "string" || base === "") return { merged: false, reason: "unknown" };
 	if (method !== null && !Object.hasOwn(METHODS, method)) return { merged: false, reason: "unknown" };
 	const [owner, name] = String(repo).split("/");
@@ -61,7 +67,7 @@ export async function mergeGrantedForgejoPullRequest({ request, repo, number, he
 	try {
 		review = await request("POST", `${pull}/reviews`, { event: "APPROVED", commit_id: head, body: FORGEJO_APPROVAL_BODY });
 	} catch (error) {
-		return { merged: false, reason: refusalOf(error), approval: "none" };
+		return { merged: false, reason: refusalOf(error), approval: saidNo(error) ? "none" : await takeBack() };
 	}
 	let refused = "unknown";
 	for (let attempt = 1; attempt <= FORGEJO_MERGE_TRIES; attempt += 1) {
@@ -70,6 +76,11 @@ export async function mergeGrantedForgejoPullRequest({ request, repo, number, he
 			return { merged: true, mergeCommit: await mergeCommitOf() };
 		} catch (error) {
 			refused = refusalOf(error);
+			if (!saidNo(error)) {
+				const after = await mergedAfterAll({ look: () => request("GET", pull), head, base, wait });
+				if (after !== null) return after;
+				break;
+			}
 			if (error?.status !== 405 || error?.tryLater !== true || attempt === FORGEJO_MERGE_TRIES) break;
 			await wait(FORGEJO_MERGE_WAIT_MS);
 			const now = await notAsJudged();
@@ -77,7 +88,7 @@ export async function mergeGrantedForgejoPullRequest({ request, repo, number, he
 			if (!(await mayGoOn())) { refused = "stop-switch"; break; }
 		}
 	}
-	return { merged: false, reason: refused, approval: await dismiss(review?.id) };
+	return { merged: false, reason: refused, approval: Number.isSafeInteger(review?.id) ? await dismiss(review.id) : await takeBack() };
 
 	/** Why the pull request is not as the gate judged it, or null: closed, at another head, into another branch, a draft, or not read. */
 	async function notAsJudged() {
@@ -104,9 +115,25 @@ export async function mergeGrantedForgejoPullRequest({ request, repo, number, he
 		}
 	}
 
+	/** Take back an approval that has no id here: its answer never came, or was cut off. */
+	function takeBack() {
+		return takeBackOwn({ list: reviews, dismiss, self, head, body: FORGEJO_APPROVAL_BODY, wait });
+	}
+
+	/** Every review of the pull request, or null where there are more than are read: Forgejo's list ends at an empty page. */
+	async function reviews() {
+		const all = [];
+		for (let page = 1; page <= FORGEJO_REVIEWS_READ_PAGES; page += 1) {
+			const data = await request("GET", `${pull}/reviews?limit=${PAGE}&page=${page}`);
+			if (!Array.isArray(data)) return null;
+			if (data.length === 0) return all;
+			all.push(...data);
+		}
+		return null;
+	}
+
 	/** Take back an approval the merge did not follow: `dismissed`, or `standing` when Forgejo would not. */
 	async function dismiss(reviewId) {
-		if (!Number.isSafeInteger(reviewId)) return "standing";
 		try {
 			await request("POST", `${pull}/reviews/${reviewId}/dismissals`, { message: FORGEJO_DISMISS_MESSAGE });
 			return "dismissed";
