@@ -10,6 +10,7 @@ import { makeLiveHub } from "../src/console/live.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
+import { onAutomation, runSession } from "../src/console/panels/run-ended.mjs";
 import { runEnded } from "../src/console/panels/run-parts.mjs";
 import { endedData, endedDeps, endedPanels, endedRecord } from "./helpers/run-ended-goldens.mjs";
 import { LIVE_ID, LIVE_WORLDS } from "./helpers/run-live-goldens.mjs";
@@ -35,7 +36,7 @@ import { driveJobFields } from "../../worker/src/roadmap-drive-start.mjs";
  * Issue #1360, the WorkRun card: when a run's page is an ended run's, that every part of the page agrees on it, and that a page
  * open while its run ends turns into it, over a real server and its real live stream.
  */
-const { enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFixDraftJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMainCheckJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
+const { enqueueStartedInvestigation, enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFixDraftJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMainCheckJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
 const ENDED_AT = Date.parse(endedRecord().endedAt);
 const viewOf = (data) => ({ role: "operator", data });
 const snap = (over = {}) => ({ v: 1, turn: 3, steps: 2, failed: 0, interrupted: 0, running: [], recent: [], phase: null, phases: [], note: null, prior: null, startedAt: ENDED_AT - 60_000, updatedAt: ENDED_AT - 1_000, ended: false, outcome: null, ...over });
@@ -318,6 +319,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     ["a task's draft", await queued((q) => enqueueTaskDraftJob(q, { id: hex("9", 16) })), "task-draft", { taskDraft: { id: hex("9", 16) } }, "pi-dispatch: a draft of a task"],
     ["a drafted fix", await queued((q) => enqueueFixDraftJob(q, { id: hex("a", 16) })), "fix-draft", { fixDraft: { id: hex("a", 16) } }, "pi-dispatch: a draft of a fix, for a question runs keep asking"],
     ["a watch rule", await watch("dispatch"), undefined, { watch: { findingId: hex("2", 64), ruleId: "errors" } }, "a watch rule, for something it found"],
+    ["a learning automation's investigation", await queued((q) => enqueueStartedInvestigation(q, { findingId: hex("2", 64), ruleId: "errors", start: { dispatcher: "ops", workflow: hex("8", 32), id: hex("b", 32) } })), undefined, { watch: { findingId: hex("2", 64), ruleId: "errors", start: { dispatcher: "ops", workflow: hex("8", 32), id: hex("b", 32) } } }, "the learning automation ops"],
     ["a watch rule's action", await watch("action"), undefined, { watch: { findingId: hex("2", 64), ruleId: "errors" } }, "a watch rule, for something it found"],
   ];
   for (const [how, job, purpose, more, words] of own) ways.push([`${how}, refused`, job, words], [how, { ...job, data: local(purpose, { flow: null, ...more }) }, words]);
@@ -333,11 +335,29 @@ test("what started a run: every way the worker starts one, from the worker's own
     const viewer = await drawn(job, end, "viewer");
     assert.equal(viewer, typeof words === "string" ? words.replace("rosa,", "a person,").replace(/ (?:gh-parent|gh-7|gh-console-task-[0-9a-f]+)(?=,|$)/, "") : said, `${how}, to a viewer`);
   }
+  // Issue #1655: a run that no automation's settings ran sends nobody to one. Each of its lines on a session and a
+  // workspace says so without a trigger; the lines of every other run say what they said.
+  const FOLDER = new Set(["a folder's task", "a folder's task again"]);
+  const NONE = new Set([...FOLDER, "a child run", "a run asked for in a terminal", "a model canary", ...own.flatMap(([how]) => [how, `${how}, refused`])]);
+  // The worker writes `disabled` of every run that asked for no session, and a record of before it had live transcripts holds none.
+  for (const [how, job, , end = {}] of ways) for (const session of [null, ...(NONE.has(how) ? [{ resumed: false, reason: "disabled", bytes: null }] : [])]) {
+    const record = buildRecord({ job, result: { outcome: "completed", exitCode: 0, turns: 3, budgetReserved: true, session, ...end }, startedAt: at, endedAt: "2026-10-16T13:05:00.000Z", host: "mini1", defaultBackend: "local" });
+    const panels = await endedPanels({ id: record.jobId, record, work: { none: true }, fleet: { runTrigger: async () => null } });
+    const view = { role: "operator", data: { run: { record } } };
+    const lines = [wordsOf(panels["p-wr-did"]), wordsOf(panels["p-wr-could"]), wordsOf(String(runSession(view)))].join(" ");
+    assert.equal(onAutomation(record), !NONE.has(how), how);
+    if (NONE.has(how)) assert.doesNotMatch(lines, /trigger|run\.resume|sets no run\.steer/, how);
+    else assert.match(lines, /This run's trigger keeps no session \(no run\.resume\), so there is no transcript to fork\.[^]*or the run's trigger keeps no sandbox[^]*this trigger keeps no session/, how);
+    if (FOLDER.has(how)) assert.match(lines, /A task on a folder keeps no session, so there is no transcript to fork\. Run it again, or answer it, and it goes on from its change\.[^]*none: a task on a folder keeps no session/, how);
+    else if (NONE.has(how)) assert.match(lines, /none: this run keeps no session/, how);
+    // A run pi-dispatch started for itself may say why it is no chat at all; the two a person starts say this.
+    if (["a child run", "a run asked for in a terminal"].includes(how)) assert.match(lines, /This run keeps no session, so there is no transcript to fork\./, how);
+  }
   // Every builder that puts a paid run in line stands above: one that is added has to be given its sentence here.
-  const used = new Set(["enqueueLocalJob", "enqueueMainCheckJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob", "enqueueFixDraftJob"]);
+  const used = new Set(["enqueueStartedInvestigation", "enqueueLocalJob", "enqueueMainCheckJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob", "enqueueFixDraftJob"]);
   // The same forge job under a window, and a step of the merge gate or on a protected change, which starts no container and writes no record.
   const others = new Set(["enqueueForgeJob", "enqueueGitHubJob", "enqueueGitLabJob", "enqueueMergeGateJob", "enqueueOutcomeJob", "enqueueProtectedChangeJob"]);
-  assert.deepEqual(Object.keys(workerQueue).filter((name) => /^enqueue.*Job$/.test(name) && !used.has(name) && !others.has(name)), []);
+  assert.deepEqual(Object.keys(workerQueue).filter((name) => /^enqueue.*(?:Job|Investigation)$/.test(name) && !used.has(name) && !others.has(name)), []);
 });
 
 test("a starter no record and no id tells is not recorded, and a value that is no run's id says nothing", async () => {
