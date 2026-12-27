@@ -24537,7 +24537,8 @@ separate connections is inferred. Physical model cooldown keys and their six-hou
   places are said, each measured or null, and none has that length. A missing or damaged field stays an unknown row, and a damaged part
   of a Claude reading leaves nothing out. A provider's refusal
   is never complete. A complete reading also drops the row of a refusal, and a stored five-hour, seven-day or monthly row it does not
-  have, never one that is exhausted with its reset still ahead (a refusal's known reset was cleared too before this), nor an exhausted
+  have, never one that is exhausted with its reset still ahead (a refusal's known reset was cleared too before this;
+  the newest refusal counts, so one without a reset leaves the time to the next complete reading), nor an exhausted
   limit with no known reset, which only a reading with room in that limit clears, as before. No provider documents a null field: Claude may also send it with no session running, and
   either way that limit holds no job. OpenAI's own
   example of `account/rateLimits/read` (the Codex app server's README) has `secondary: null`. An earlier release reads the shorter list as it reads any.
