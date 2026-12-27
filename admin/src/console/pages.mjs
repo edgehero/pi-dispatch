@@ -5,7 +5,7 @@ import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { basename } from "node:path";
 import { repoOfTarget } from "../costs.mjs";
 import { SETUP_PANELS, SETUP_DESCRIPTION } from "./panels/setup.mjs";
-import { FIRST_RUN_WORDS, afterFirstRun, firstRunAsk, firstRunLanes, firstRunNew, firstRunPanel, isFirstRun, workUnderWay } from "./panels/first-run.mjs";
+import { FIRST_RUN_WORDS, afterFirstRun, needsWaiting, firstRunAsk, firstRunLanes, firstRunNew, firstRunPanel, isFirstRun, workUnderWay } from "./panels/first-run.mjs";
 import { setupFacts } from "../setup-view.mjs";
 import { TRIGGER_RECIPES } from "../trigger-recipes.mjs";
 import { subscriptionAuthForAgent } from "../subscription-auth-view.mjs";
@@ -478,7 +478,7 @@ const PAGE_PANELS = Object.freeze({
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
   // Issue #1356: Home (the WorkHome card), the first run's checklist first while it stands.
   // Issue #1365: before the first task it is the WorkFirstRun card, in the same slots, and the live stream turns the one into the other.
-  overview: [["p-wfr-steps", firstRunPanel], ["p-wfr-new", firstRunNew], ["p-wfr-lanes", firstRunLanes], ["p-wfr-ask", firstRunAsk], ["p-wh-flow", afterFirstRun(homeFlow, workUnderWay)], ["p-wh-runs", afterFirstRun(homeRuns)], ["p-wh-new", afterFirstRun(homeComposer)], ["p-wh-goal", afterFirstRun(homeDecisions)], ["p-wh-you", afterFirstRun(homeYou, workUnderWay)], ["p-wh-work", afterFirstRun(homeWork, workUnderWay)], ["p-wh-suggest", afterFirstRun(homeSuggest)], ["p-wh-pins", afterFirstRun(homePins)], ["p-wh-activity", afterFirstRun(homeActivity)], ["p-wh-week", afterFirstRun(homeWeek)], ["p-wh-next", afterFirstRun(homeNext)]],
+  overview: [["p-wfr-steps", firstRunPanel], ["p-wfr-new", firstRunNew], ["p-wfr-lanes", firstRunLanes], ["p-wfr-ask", firstRunAsk], ["p-wh-flow", afterFirstRun(homeFlow, workUnderWay)], ["p-wh-runs", afterFirstRun(homeRuns)], ["p-wh-new", afterFirstRun(homeComposer)], ["p-wh-goal", afterFirstRun(homeDecisions)], ["p-wh-you", afterFirstRun(homeYou, (view) => workUnderWay(view) || needsWaiting(view))], ["p-wh-work", afterFirstRun(homeWork, workUnderWay)], ["p-wh-suggest", afterFirstRun(homeSuggest)], ["p-wh-pins", afterFirstRun(homePins)], ["p-wh-activity", afterFirstRun(homeActivity)], ["p-wh-week", afterFirstRun(homeWeek)], ["p-wh-next", afterFirstRun(homeNext)]],
   timeline: [["p-wrt-chart", overviewTimeline]],
   system: [["p-ws-state", systemState], ["p-ws-problems", systemProblems], ["p-ws-machines", systemMachines], ["p-ws-line", systemLine], ["p-ws-limits", systemLimits], ["p-ws-deeper", systemDeeper], ["p-ws-pause", systemPause]],
   // Issue #1360: the WorkRuns card.

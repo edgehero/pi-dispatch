@@ -60,9 +60,9 @@ export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task",
  * rule that keeps an issue per target that is off. Never a probe: that is a command of the host. `health` is the key a person
  * leaves it out by, so no part and no desk may be named so.
  */
+export const STARTER_HEALTH_KEY = "health";
 /** Why a part is not there when the person who asked left it out. */
 export const STARTER_LEFT_OUT = "you left it out";
-export const STARTER_HEALTH_KEY = "health";
 export const STARTER_HEALTH_MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days"]);
 const HEALTH_FIELDS = Object.freeze(["where", "forges", "intervalMinutes", "closeAfter", "targets"]);
 /** The resident fields a starter's desk may set; image, folder, worker, venue and egress are the apply's. */

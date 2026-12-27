@@ -16,8 +16,9 @@ import { wfCard } from "./automation-page.mjs";
 import { homeComposer } from "./new-task.mjs";
 import { fleetChatForm } from "./chat.mjs";
 import { heldModelsView } from "../../held-models.mjs";
-import { FIRST_RUN_COMMANDS, firstRunState } from "../../doctor-view.mjs";
+import { FIRST_RUN_COMMANDS, failsOnStepsAlone, firstRunState, forgeFound } from "../../doctor-view.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { needsCountOf, needsOf } from "./overview.mjs";
 import { FIRST_RUN_SUB } from "../first-run-words.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
@@ -25,7 +26,7 @@ export const FIRST_RUN_WORDS = Object.freeze({
   sub: FIRST_RUN_SUB,
   title: "Three steps to your first finished task",
   connect: "GitHub, GitLab, Forgejo, Azure DevOps or a plain folder: any of them works.",
-  connectFolder: "No forge is connected on this machine yet. Connect one in Setup, or let pi work in a plain folder.",
+  connectFolder: "Nothing here says yet where the work lives. Connect GitHub, choose your forge in step 2, or let pi work in a plain folder.",
   azure: "On Azure DevOps, start from scratch: it asks for the project too.",
   choose: "Pick one or more; you can add others later under Automations. Each says what it costs.",
   limit: "Shows a preview first, with every file. Its project may cost $5.00 a day until you change it.",
@@ -64,6 +65,15 @@ export const workUnderWay = (view) => {
   const s = view?.data?.snapshot;
   return Boolean(s?.activeUnreachable) || (Array.isArray(s?.active) && s.active.length > 0) || (Array.isArray(s?.waiting?.rows) && s.waiting.rows.length > 0) || (Array.isArray(s?.parked) && s.parked.length > 0);
 };
+/**
+ * Whether Needs you has something, or could not be read whole, while the first run stands: a failed job, a fault, a full disk or a roadmap to decide
+ * is a person's however few runs are on record. A machine that fails only on what a step says is that step's.
+ */
+export const needsWaiting = (view) => {
+  const need = needsOf(view?.data?.snapshot ?? null, { now: view?.now ?? null });
+  const got = needsCountOf(need);
+  return got === null || got.atLeast || got.count > need.failingHosts.filter(failsOnStepsAlone).length;
+};
 const onFirstRun = (render) => (view) => (isFirstRun(view) ? render(view) : html``);
 
 const parts = (sentence) => (sentence ?? []).map((p) => (typeof p === "string" ? p : p?.code ? html`<code class="wf-mono">${p.code}</code>` : p?.b ? html`<b>${p.b}</b>` : Number.isFinite(p?.age) ? ageText(p.age) : ""));
@@ -73,10 +83,10 @@ export function firstRunSteps(view) {
   const state = firstRunOf(view);
   const needs = state.steps.filter((s) => ["queue", "worker", "provider", "egress", "forge"].includes(s.id));
   const left = needs.filter((s) => s.state !== "ready" && s.state !== "optional" && !(s.id === "egress" && s.state === "to-do"));
-  // Nothing is missing, and still nothing says where the work lives: no forge that doctor or a worker names, and no automation on a folder.
+  // Nothing is missing, and still nothing says where the work lives: no forge that doctor or a worker names, and no automation that runs on a schedule or in a folder.
   const snap = view?.data?.snapshot ?? {};
   const list = (v) => (Array.isArray(v) ? v : []);
-  const placed = state.steps.find((s) => s.id === "forge")?.state === "ready" || list(snap.hostBudgets).some((h) => typeof h?.githubLogin === "string") || list(snap.triggers?.triggers).some((t) => t && typeof t.forge !== "string");
+  const placed = state.steps.find((s) => s.id === "forge")?.state === "ready" || forgeFound(snap) || list(snap.hostBudgets).some((h) => typeof h?.githubLogin === "string") || list(snap.triggers?.triggers).some((t) => t && (t.type === "cron" || typeof t.forge !== "string"));
   const connect = left.length === 0 && placed;
   const choose = state.steps.find((s) => s.id === "trigger")?.state === "ready";
   const first = !connect ? 0 : !choose ? 1 : 2;

@@ -2730,7 +2730,8 @@ names the job that has waited longest, and what holds it. Then, always:
 Until the first task ran, **Home** is three steps to a first finished task (#1365):
 
 1. **Connect where the work lives**: GitHub, GitLab, Forgejo, Azure DevOps or a plain folder. The step lists what is still
-   missing, and its button opens Setup. It is done once nothing is missing and a forge is connected or an automation works in a folder.
+   missing, and its button opens Setup. It is done once nothing is missing and a forge is known to be connected, or an automation
+   runs on a schedule or in a folder. A GitLab, Forgejo or Azure DevOps login is known once an automation uses it.
 2. **Choose what pi may do on its own.** Tick one or more: fix issues with a label, answer questions with a label, review pull requests.
    Each says what one run may cost. Give the project and the repository, and one preview shows every file before you confirm. A
    starter needs [a strong and a cheap model](model-roles.md) first; the step links to where you choose them. For Azure DevOps, start from
@@ -2740,7 +2741,7 @@ Until the first task ran, **Home** is three steps to a first finished task (#136
 Beside them are the six lanes a task moves through, and the Assistant, which can do the setup with you: it asks one thing at a time and
 drafts, and nothing starts before you confirm. A viewer reads the steps without buttons. Home shows this while Valkey
 answers and until the first run is recorded. A deployment that keeps an [always-on automation](residents.md), or where a question, a goal's
-decision or a task further than its first steps waits, is in use already, so its Home is the usual one. A temporary outage never turns an
+decision or a task further than its first steps waits, is in use already, so its Home is the usual one. Anything else that needs you, such as a failed job, stands beside the steps. A temporary outage never turns an
 established deployment into a new one.
 
 **Setup** (`/setup`) stays available after that:

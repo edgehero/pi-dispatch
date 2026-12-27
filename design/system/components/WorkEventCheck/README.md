@@ -1,6 +1,6 @@
 Automations > Check an event: describe an event, see which automation would start a task and why the others would not, what that task would meet now, and the rules that never take effect. A whole triggers file is checked here too.
 
-**Planned (#1359).** Not built. Drawn whole on 15 Dec, so the page can be built from this card: every carry-over item of the old layout's cards that belongs here is in it.
+**Built (#1359)**, at `/automation/check`, with a whole triggers file checked there too.
 
 **Where each part is.** The page comes first, as a person opens it. Below it, each behind a dashed label with its address, are its other addresses, what its buttons open, and its other states.
 

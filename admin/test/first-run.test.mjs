@@ -3,10 +3,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { FIRST_RUN_CAP_USD, FIRST_RUN_CHOICES, FIRST_RUN_WORDS, firstRunPanel, firstRunSteps, isFirstRun } from "../src/console/panels/first-run.mjs";
+import { FIRST_RUN_CAP_USD, FIRST_RUN_CHOICES, FIRST_RUN_WORDS, firstRunPanel, firstRunSteps, isFirstRun, needsWaiting } from "../src/console/panels/first-run.mjs";
 import { OLD_PAGE_ANCHORS } from "../src/console/addresses.mjs";
 import { PAGES, panelIds } from "../src/console/pages.mjs";
 import { createStarterActions } from "../src/starter-apply.mjs";
+import { faultSnapshot } from "./helpers/fault-goldens.mjs";
 import { NOW, draw, viewOf } from "./helpers/overview-snapshot.mjs";
 import { firstRunChosen, firstRunConnected, firstRunUnplaced } from "./helpers/panel-goldens.mjs";
 import { runConsoleScript, trapGlobalFetch } from "./helpers/script-dom.mjs";
@@ -101,6 +102,29 @@ test("the three steps move on by what stands in the deployment, never by a visit
   assert.deepEqual([chosen.done, chosen.now], [[true, true, false], 2]);
   assert.match(draw(firstRunPanel, firstRunChosen()), /2 of 3 done/);
   assert.equal(isFirstRun(viewOf({ ...firstRunChosen(), runs: [{ jobId: "gh-1" }] })), false);
+});
+
+test("what needs a person stays on Home while the first run stands, whatever its kind; a machine that fails on a step alone is said by the step", () => {
+  const waits = (over) => { const view = viewOf({ ...firstRunChosen(), ...over }); assert.equal(isFirstRun(view), true, JSON.stringify(Object.keys(over))); return needsWaiting(view); };
+  const failing = (checks, fail = checks.length) => { const s = firstRunChosen(); return { doctor: { hosts: s.doctor.hosts.map((h) => ({ ...h, counts: { ...h.counts, fail }, checks: checks.map((id) => ({ id, level: "fail", label: id })) })) } }; };
+  assert.equal(waits({}), false);
+  assert.equal(waits({ failed: { rows: [{ jobId: "gh-1", queue: "pi-jobs", endedAt: NOW, attemptsMade: 1, failedReason: null, reason: null }], more: 0 } }), true, "a failed job");
+  assert.equal(waits({ failed: { unreachable: "timeout" } }), true, "failed jobs nobody read");
+  assert.equal(waits({ faults: faultSnapshot().faults }), true, "an open fault");
+  assert.equal(waits({ roadmapsWaiting: { rows: [{ project: "api", at: NOW, proposal: false, requests: 2, goals: true }] } }), true, "a roadmap to decide");
+  assert.equal(waits({ workflowsStopped: { rows: [{ dispatcher: "board", wf: "w1" }] } }), true, "a workflow that stopped for a person");
+  assert.equal(waits({ hostBudgets: firstRunChosen().hostBudgets.map((h) => ({ ...h, egressLists: [{ word: "unreadable" }] })) }), true, "a block list nobody can read");
+  assert.equal(waits(failing(["sizing.disk"])), true, "a full disk");
+  assert.equal(waits(failing(["egress.proxy", "provider.key"])), false, "the steps say these");
+  assert.equal(waits(failing(["egress.proxy"], 2)), true, "one more failure than its record holds");
+});
+
+test("a forge that doctor found in order is where the work lives, whatever kind it is; the sentence claims no more than is known", () => {
+  const found = (level) => { const s = firstRunUnplaced(); return viewOf({ ...s, doctor: { hosts: s.doctor.hosts.map((h) => ({ ...h, checks: [...h.checks, { id: "forges.2", level, label: "GITLAB_TOKEN set" }] })) } }); };
+  assert.equal(firstRunSteps(found("ok")).placed, true);
+  assert.equal(firstRunSteps(found("fail")).placed, false);
+  assert.equal(firstRunSteps(viewOf({ ...firstRunUnplaced(), triggers: { triggers: [{ index: 0, type: "cron", forge: "gitlab", name: "Nightly" }] } })).placed, true, "a schedule on a repository");
+  assert.doesNotMatch(FIRST_RUN_WORDS.connectFolder, /no forge/i);
 });
 
 test("Azure DevOps is not on the form, which cannot name its project; the page says where it is set up, and a starter's refusal names what stands in the way", async () => {

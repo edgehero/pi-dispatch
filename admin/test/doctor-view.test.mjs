@@ -328,7 +328,7 @@ test("first run with no snapshot: what Valkey alone says is not known, the trigg
   assert.equal(blind.sub, "A first job waits until a worker runs; three steps could not be read, so it may wait for more. This page updates as each step is read.");
 });
 
-test("first run applies on a read snapshot until a run is on record, whatever else stands there", () => {
+test("first run applies on a read snapshot until a run is on record, and not where the deployment is in use without one", () => {
   const applies = (snap) => firstRunState(snap).applies;
   assert.equal(applies(firstRun()), true);
   assert.equal(applies(null), false, "a Valkey blink is not a first run");

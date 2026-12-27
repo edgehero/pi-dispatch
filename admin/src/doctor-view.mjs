@@ -204,6 +204,18 @@ function worstCheck(rows, test) {
   return best;
 }
 
+/** The ids a step of the first run judges for itself: a machine whose doctor fails on these alone is said by its step. */
+const STEP_ID_RES = [EGRESS_ID_RE, PROVIDER_ID_RE, FORGE_ID_RE];
+/** Whether every failing check of a host's doctor is one a step of the first run says. */
+export function failsOnStepsAlone(row) {
+  const fails = doctorProblems(row).filter((c) => c.level === "fail");
+  // A record holds its checks up to a bound: a failure it counts and does not hold is not known to be a step's.
+  return !(row?.counts?.fail > fails.length) && fails.every((c) => typeof c.id === "string" && STEP_ID_RES.some((re) => re.test(c.id)));
+}
+
+/** Whether a machine's doctor found a forge's credentials in order. Doctor looks only once an automation uses that forge, so false is not "none". */
+export const forgeFound = (snapshot) => worstCheck(doctorHostsOf(snapshot).filter((r) => !r.unreadable), (id) => FORGE_ID_RE.test(id))?.level === "ok";
+
 /** The newest readable doctor row as `{ host, ageMs, at }`, `at` when it ran (null where its record does not say), or null when no host has published one. */
 function newestDoctor(rows) {
   let best = null;
@@ -361,7 +373,7 @@ export function firstRunState(snapshot, { session = null, deployment = null, fre
   // 6. The provider key: present or not, never its value.
   const provider = doctorRead ? worstCheck(doctorRows, (id) => PROVIDER_ID_RE.test(id)) : null;
   if (provider !== null) {
-    steps.push(step("provider", stateOfLevel(provider.level), doctorSaid(provider, { ok: "found the provider key", notOk: ["Use a configured API key or a bound, host-owned managed subscription. For API-key setup, add the key with the Provider keys form, then run doctor again."] }), { commands: provider.level === "ok" ? [] : [FIRST_RUN_COMMANDS.doctor] , host: provider.host }));
+    steps.push(step("provider", stateOfLevel(provider.level), doctorSaid(provider, { ok: "found the provider key", notOk: ["A job needs a model. Add a provider's API key, or sign in with ChatGPT or Claude, then run doctor again."] }), { commands: provider.level === "ok" ? [] : [FIRST_RUN_COMMANDS.doctor] , host: provider.host }));
   } else if (newest !== null) {
     const predates = doctorRows.some((r) => (Array.isArray(r.checks) ? r.checks : []).some((c) => typeof c?.id === "string" && PROVIDER_DERIVED_RE.test(c.id)));
     steps.push(step("provider", "check", predates ? ["Doctor on ", { b: newest.host }, " checked the provider but not the key by name: its doctor predates the check."] : ["Doctor on ", { b: newest.host }, " did not judge the provider key."], { commands: [FIRST_RUN_COMMANDS.doctor] , host: newest.host }));

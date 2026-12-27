@@ -318,7 +318,7 @@ export function setupGithubApp(view) {
     const others = settingHosts(view).filter((h) => h !== self);
     const share = others.length === 0 ? null : html`<div><p class="wf-sys__l">Other hosts whose jobs use the App need its key too, sealed to each host's own key on the way:</p><ul class="wf-next">${others.map((h) => {
       const blocked = hostSealBlocked(view, h);
-      return html`<li>${blocked === null ? html`<b class="wf-mono">${h}</b> ${actForm("github-app-share", { label: "Preview copying the key", hidden: [...id, ["host", h]] })}` : html`<p class="wf-sys__l">${blocked} Upgrade its worker from its page, or copy the key file there yourself.</p>${ui.fallback([["scp", pem, `${h}:<deployment folder>/`]])}`}</li>`;
+      return html`<li>${blocked === null ? html`<b class="wf-mono">${h}</b> ${actForm("github-app-share", { label: "Preview copying the key", hidden: [...id, ["host", h]] })}` : html`<div><p class="wf-sys__l">${blocked} Upgrade its worker from its page, or copy the key file there yourself.</p>${ui.fallback([["scp", pem, `${h}:<deployment folder>/`]])}</div>`}</li>`;
     })}</ul></div>`;
     next = html`${install}${inst}${share}`;
   }

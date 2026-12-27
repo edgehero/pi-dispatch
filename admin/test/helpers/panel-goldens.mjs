@@ -2543,6 +2543,7 @@ const DRAW = {
   "setup-connected.operator": async () => overviewLive(firstRunConnected(), { fleetChat: { state: async () => ({ state: "running" }) } }),
   "setup-unplaced.operator": async () => overviewLive(firstRunUnplaced()),
   "setup-chosen.operator": async () => overviewLive(firstRunChosen()),
+  "setup-chosen-failed.operator": async () => overviewLive({ ...firstRunChosen(), failed: { rows: [{ jobId: "gh-5d10", attemptsMade: 3, failedReason: "clone failed: remote rejected the token (403)", queue: "pi-jobs", endedAt: NOW - 20 * MIN, reason: null }], more: 0 } }),
   "setup-connected.viewer": async () => overviewLive(firstRunConnected(), { session: VIEWER }),
   ...Object.fromEntries(DEFER_BUCKETS.map((b) => [`waitlist-${b}.operator`, () => waitlist(b)])),
   "system-host-skew.operator": async () => systemLive(overviewSnapshot({ hostBudgets: hostsWith("build3", { staleMs: 120_000, ttlAgeMs: 12_000, skewMs: 108_000 }) })),

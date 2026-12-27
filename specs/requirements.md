@@ -14226,8 +14226,9 @@ What a person answered on a task stays settled for its later runs and reviews (i
   ledgers stand in its place.
   - Home's three steps shall be judged from the same eight steps as Setup's list, and never from a click, and stand until a run is
     on record. It shall also end for a deployment with a machine and an automation where a question, a goal's decision or a task past In progress waits or could not be read, or that keeps an
-    always-on automation other than the Assistant, so nothing that needs a person is ever behind it. Step 1 shall be done only once a forge is connected or an
-    automation works in a folder, and offer both until then.
+    always-on automation other than the Assistant, and Home's Needs you shall stand beside the steps whenever anything else waits for a person or could not be
+    read whole, so nothing that needs a person is ever behind it. Step 1 shall be done only once a forge is known to be connected or an
+    automation has a schedule or a folder, and offer both until then; it shall not say that no forge is connected, since doctor looks at one only once an automation uses it.
   - Several starters shall be applied by one preview that shows every file, through the starters' own planner; the parts of a
     starter that a choice does not name shall be left out, and an always-on automation shall never be among what a choice turns on.
   - A step that another machine's doctor judged shall offer no action of this console's own host: it asks that machine, or says it is done there.
