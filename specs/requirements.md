@@ -15501,10 +15501,12 @@ instead of drifting.
 - **The week's sentence is made of counts.** No model writes it.
 - **Repair** is a task with a label a person chose for it, or one that a failed test of main opened. It stands beside what the task was for, and changes no count of `REQ-WEEK-RESULT`.
 - **One count**: how many parts work is the same on Progress, the project's Overview, Projects and Home. Home leaves out a project without parts.
-- **A person's alone**: the parts, the mark, the repair labels and a photo, each previewed or confirmed, with an Undo where it is a write of the file. No agent, tool, chat or kept page reaches one.
+- **pi may propose the parts** (AMENDED 2026-12-27, `INT-PARTS-DRAFTS`): one paid job, asked for by a person, previewed with its model, its cap and what it reads, bought once for a project as it is. It reads folder names, labels and the start of
+  each README, no other file. What it hands back is held to what is in the repositories, and fills a form. **Nothing of it is a part before a person confirmed the preview.** An older job image is refused before anything is spent.
+- **A person's alone**: the parts, the ask for a proposal, the mark, the repair labels and a photo, each previewed or confirmed, with an Undo where it is a write of the file. No agent, tool, chat or kept page reaches one.
 - **Who reads what**: an operator everything. A viewer and an agent get the counts of the states for each week and the week's numbers; no name, line, label, path, sentence, person or picture is in their page or in the data it is drawn from.
 - **Not here**: a test of main on GitLab and Azure DevOps (a person marks a part there); history from before the parts were named.
-- **Acceptance**: `worker/test/part-state.test.mjs`, `worker/test/progress-*.test.mjs`, `worker/test/project-parts.test.mjs`, `worker/test/week-store.integration.test.mjs`, `admin/test/console-project-progress.test.mjs`, `admin/test/console-week-photo.test.mjs`,
+- **Acceptance**: `worker/test/part-state.test.mjs`, `worker/test/progress-*.test.mjs`, `worker/test/project-parts.test.mjs`, `worker/test/parts-draft*.test.mjs`, `image/runner/test/parts-draft*.test.mjs`, `worker/test/week-store.integration.test.mjs`, `admin/test/console-project-progress.test.mjs`, `admin/test/console-week-photo.test.mjs`,
   `admin/test/console-actions.test.mjs`.
 
 ## REQ-LEARNED-PATTERN
@@ -18165,4 +18167,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED** on GitLab in merge mode, with the merge identity `GITLAB_MERGE_TOKEN`. **`REQ-FOLLOW-UPS` AMENDED**: sent on GitLab, and PARTIAL for Azure DevOps alone (#1660). **`REQ-RUN-OUTCOMES` UNCHANGED, checked**: a GitLab run is still not followed after its merge (#1661). |
 | 2026-12-27 (#1665, a merge whose answer got lost) | **`REQ-DELEGATED-MERGE` AMENDED**, its merge mode: an answer that never came is not a no; the pull request and the reviews are read, and neither the merge nor the approval is asked for twice. |
 | 2026-12-27 (#1645, the open plan on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** in the bullet "Home": Coming up names the open plan with the nearest date, and the line under the heading what the first request of the open tab blocks, for an operator alone. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a plan's words, date and references reach an operator's load alone; a viewer's, the fleet chat's and an agent's hold a project and counts. |
+| 2026-12-27 (#1668, pi proposes a project's parts) | **`REQ-PROJECT-PROGRESS` AMENDED**: a paid proposal a person asks for, changes and confirms. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `REQ-PROJECT-PROGRESS`**. **`REQ-MAIN-AFTER-MERGE` AMENDED**: a test of main says a word of each part of its project. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Progress tab, and its parts in short on its Overview, Projects and Home. **`REQ-WEEK-RESULT` UNCHANGED, checked**: repair stands beside its counts and moves none. |
