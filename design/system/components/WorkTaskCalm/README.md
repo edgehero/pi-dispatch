@@ -3,6 +3,7 @@ A task, calm: your answer, what it holds up, how far it is, and why pi suggests 
 **Planned (#1675).** Not built. It takes the place of WorkTask once it is, on the same address, and that card goes.
 
 **How a person uses it.**
+- **Message pi** stands beside the title, in every state where pi can still read it. More has the rest.
 - **The title is the question**, once. Its project and its goal stand under it.
 - **Your answer** leads: what it is about in pi's own words, then each choice with what it does. Send opens the preview it has today.
 - **It holds up**: the tasks that wait for it, and the goals with their day and slack.
