@@ -225,13 +225,16 @@ test("a worker's start takes the grants of one that died, a grant past its end a
 	const written = (owner) => writeRelayGrant(r.folders, { id: newRelayId(), job: "gh-2", expiresAt: Date.now() + 60_000, providers: { anthropic: { key: KEY, models: null } } }, { owner });
 	const [dead, reused, unsaid] = [{ pid: 11, start: "a" }, { pid: 12, start: "a" }, { pid: 13, start: "a" }].map(written);
 	const identity = (pid) => ({ 11: { alive: false, start: null }, 12: { alive: true, start: "b" }, 13: { alive: true, start: null } })[pid] ?? { alive: true, start: null };
-	const age = (path) => utimesSync(path, new Date(0), new Date(0));
+	// Each file's date is set by the test: the disk's own clock need not be the one the program reads.
+	const age = (path, at = new Date(0)) => utimesSync(path, at, at);
 	for (const name of [".x.json.1.tmp", ".y.json.1.tmp"]) writeFileSync(join(r.folders.grants, name), KEY);
 	age(join(r.folders.grants, ".x.json.1.tmp"));
+	age(join(r.folders.grants, ".y.json.1.tmp"), new Date(Date.now()));
 	writeFileSync(join(r.folders.grants, "note.txt"), "a person's");
 	const [old, recent] = [newRelayId(), newRelayId()];
 	for (const id of [old, recent]) writeRelayCounts(r.folders, emptyRelayCounts(id));
 	age(join(r.folders.counts, `${old}.json`));
+	age(join(r.folders.counts, `${recent}.json`), new Date(Date.now()));
 	assert.deepEqual(sweepRelayFiles(r.folders, { identity }), { removed: 3, failed: 0 });
 	assert.deepEqual([kept, late, dead, reused, unsaid].map((token) => readRelayGrant(r.folders, token) !== null), [true, false, false, false, true]);
 	assert.deepEqual(readdirSync(r.folders.grants).sort(), [".y.json.1.tmp", `${relayTokenDigest(kept)}.json`, `${relayTokenDigest(unsaid)}.json`, "note.txt"].sort());

@@ -1936,7 +1936,7 @@ export function makeRunContainer({
 	};
 	// Issue #1311: a model relay's grant holds a provider's key, so it ends with the attempt whatever way that ends: the steps between
 	// the grant and the container are many, and one that throws would otherwise leave the key there for as long as this worker runs.
-	const closing = async (bag, counted) => {
+	const closed = async (bag, counted) => {
 		const opened = [];
 		try {
 			return await attempt(bag, counted, opened);
@@ -1944,6 +1944,8 @@ export function makeRunContainer({
 			for (const grant of opened) await grant.close();
 		}
 	};
+	// A run with no relay is the attempt itself, as it was.
+	const closing = (bag, counted) => (bag.modelRelay ? closed(bag, counted) : attempt(bag, counted));
 	if (containerActivity === null) return closing;
 	// Issue #1023: counted from here, around the WHOLE attempt, so every exit ends the count by construction: the early
 	// returns (a job stopped before it began, a stage the stop cut short), every throw before the spawn (a network that
