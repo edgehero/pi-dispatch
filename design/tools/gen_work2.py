@@ -453,6 +453,9 @@ def fleet_page():
          state_tile(None, "Its own queue is paused", "By ops. It starts no job queued for it, and still takes shared jobs.", btn("Resume mini2", "", "play")),
          state_tile(None, "Takes shared jobs only", "Its worker was started without its own queue, so no job is sent to it by name or by label.", ""),
          state_tile("fix", "It has no name", "It goes by its hostname, so no job is sent to it by name, and a recovery can land on a machine without its files.", btn("Set its name", "", "edit")),
+         state_tile("fix", "Its model relay does not answer", "A job whose model key goes to the relay waits until it does. It never gets the key instead.", btn("Its settings", "")),
+         state_tile(None, "Its jobs hold the model key", "The model relay is not set up here. With it, a job gets a token of its own that ends with the job.", btn("Set it up", "")),
+         state_tile(None, "Its GitHub jobs hold a person&#39;s own login", "They get the token of the gh login on this machine, for everything that person can reach, and it goes on after the job. A GitHub App&#39;s token is for one repository and ends with the job.", btn("Use a GitHub App", "")),
          state_tile(None, "Row not read", "mini2&#39;s row did not answer at 15:41. It is drawn as last seen, and its slots are not known.", ""),
          state_tile(None, "Read in part", "At least 2 machines beat: 1 row did not answer. The numbers are at least what is drawn.", ""),
          state_tile("fix", "No machine is registered", "Jobs queue but nothing runs them. A worker registers when it starts.", '<a class="link" href="#">Set up</a>'),
@@ -815,7 +818,7 @@ README2 = {
 **How a person uses it.**
 - **Which machines**: four filters, by label, venue, state and version, kept in the address, so a filtered list can be sent to someone. They filter the machines, never what waits.
 - **Machines**: health in words, what it is and where it runs jobs, slots, memory and CPU, the labels an automation can ask for (#1321), its version, doctor's counts, and how many jobs wait for it.
-- **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, a stale result, a warning. The rest is on its page.
+- **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, its model relay (#1311), a person's own GitHub login, a stale result, a warning. The rest is on its page.
 - **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the machine's slot (#1338), the newer release that queued it (#1339), a job no machine can run, and each model a pool tried with when it frees. Cancel takes one out of the line.
 - **Pause everything** stops new work on every machine, with its preview.
 - **Changes to the fleet** (`p-wf-changes`): an upgrade that is open, a machine that is being renamed or retired, and how a retirement of the last day ended, each with its page. The page draws it first, and only while there is one.

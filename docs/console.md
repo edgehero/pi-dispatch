@@ -5068,8 +5068,8 @@ Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: i
 
 ## Settings
 
-Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, What jobs hold,
-Access, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
+Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access,
+What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
 opens the part that took its place.
 
 Every setting is a control. A change opens beside the list it belongs to, says what is there now, which machine it is for and what it
@@ -5094,7 +5094,7 @@ Triggers have their own section, [Automations](#the-automations-list), and proje
 `/settings/credentials` says what a job has in hand while it runs, and when that stops (issue #1311). Every reader sees it; it names no secret,
 only how many there are. It changes nothing: each part is changed where it belongs.
 
-- **Model keys stay on the machines.** Each machine's [model relay](model-relay.md): whether it answers and in which release, whether it only
+- **Model keys stay on the machines**, or **are in the jobs** where no machine uses the relay. Each machine's [model relay](model-relay.md): whether it answers and in which release, whether it only
   counts or keeps each job to its cap too, and how many jobs use it now. Above it is what a job on a subscription holds, and which providers keep their
   key in the job.
 - **Forge tokens** of the newest runs: whose it was, and whether it was revoked with the job, was over already, could not be revoked, or goes

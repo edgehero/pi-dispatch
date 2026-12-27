@@ -779,7 +779,7 @@ def credentials_page():
         ["Nightly tidy", "the key itself: its project opted out of the model relay", "none", "none"]]) +
         '<p class="wf-sys__l">What a job would hold if it started now. What a job did hold is on its run&#39;s page.</p>', id_="p-wcr-autos")
     log = wcard("Ended in the last 24 hours", nexts([("done", "2 revoked with their job", ""), ("failed", "1 could not be revoked", "gh-90aa: each stopped working by itself within the hour"),
-                                       ("info", "1 go on", "a token of the machine&#39;s own, which pi-dispatch cannot end"), ("spend", "12 calls through the model relay", "$1.01 in 2 runs. Some came from another program in the job: gh-7b21")]), id_="p-wcr-log")
+                                       ("info", "1 goes on", "a token of the machine&#39;s own, which pi-dispatch cannot end"), ("spend", "12 calls through the model relay", "$1.01 in 2 runs. Some came from another program in the job: gh-7b21")]), id_="p-wcr-log")
     inner = (head("Settings", "What a job holds while it runs, and when it stops holding it.") +
              f'<div class="st">{setnav("What jobs hold")}<div class="wf-stack">{relay}{forge}{autos}{log}</div></div>')
     return wshell("Settings", ["System", "Settings", "What jobs hold"], inner)

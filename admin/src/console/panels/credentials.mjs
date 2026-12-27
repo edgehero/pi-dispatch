@@ -24,6 +24,8 @@ const FORGE_ROWS = 12;
 
 export const CREDENTIALS_WORDS = Object.freeze({
   relay: "A job with an API key holds a token of its own for the relay on its machine, good while the job runs. The key stays on the machine.",
+  relaySome: "On a machine whose relay is set up, a job with an API key holds a token of its own for it, good while the job runs. The key stays on the machine.",
+  relayNone: "The model relay is not used on any machine, so a job with an API key holds the key itself. With the relay it gets a token of its own instead, and that ends with the job.",
   lease: "the job holds a short-lived access token that the machine renews. The sign-in stays on the machine",
   stays: "the key is in the job, and its run says so",
   forge: "A GitHub App's token is for one repository and an hour at most, and ends with the job.",
@@ -59,11 +61,14 @@ export function credentialsRelay(view) {
   const hosts = list(view.data?.snapshot?.hostBudgets).filter((h) => typeof h?.name === "string");
   const stays = [...new Set(hosts.flatMap((h) => Object.entries(h.modelRelay?.providers ?? {}).filter(([, how]) => !["relay", "subscription"].includes(how)).map(([name]) => name)))].sort();
   const rows = hosts.map((h) => [bad(h.modelRelay) ? ui.mark("fix") : ui.mark(), html`<a class="link" href="${hostHref(h.name)}">${h.name}</a>`, relayStateText(h.modelRelay), relayModeText(h.modelRelay), h.modelRelay ? count(h.modelRelay.jobs) : ""]);
+  // Set up is a relay that answers, or one its jobs wait for: on any other machine the key is in the job.
+  const used = hosts.filter(({ modelRelay: r }) => r && (r.state === "up" || (["down", "other", "unasked"].includes(r.state) && r.due))).length;
+  const none = hosts.length > 0 && used === 0;
   return wfCard({
-    title: "Model keys stay on the machines",
-    body: html`<p class="wf-say">${CREDENTIALS_WORDS.relay}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], [stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
+    title: none ? "Model keys are in the jobs" : "Model keys stay on the machines",
+    body: html`<p class="wf-say">${none ? CREDENTIALS_WORDS.relayNone : used === hosts.length && used > 0 ? CREDENTIALS_WORDS.relay : CREDENTIALS_WORDS.relaySome}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], [stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
       ? says("attention", ui.mark("fix"), CREDENTIALS_WORDS.unread)
-      : hosts.length === 0 ? note(CREDENTIALS_WORDS.noMachine) : tableOf("The model relay on each machine", [{ name: WHAT_IT_IS }, "Machine", "Relay", "What it does", { words: "Jobs using it", num: true }], rows)}`,
+      : hosts.length === 0 ? note(CREDENTIALS_WORDS.noMachine) : tableOf("The model relay on each machine", [{ name: WHAT_IT_IS }, "Machine", "Relay", "What it does", { words: "Jobs using it", num: true }], rows, { stack: true })}`,
   });
 }
 
@@ -115,13 +120,13 @@ export function credentialsLog(view) {
   const of = (word) => day.filter(({ r }) => r.forgeTokenEnd === word);
   const least = (n) => `${records.short ? "at least " : ""}${count(n)}`;
   const line = (icon, head, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${head}</b>${text === null ? null : html`<small>${text}</small>`}</span></li>`;
-  const links = (rows) => html`${rows.slice(0, 5).map(({ r }, i) => html`${i === 0 ? "" : ", "}${runLink(r.jobId)}`)}${rows.length > 5 ? ` and ${plural(rows.length - 5, "more")}` : ""}`;
+  const links = (rows) => html`${rows.slice(0, 5).map(({ r }, i) => html`${i === 0 ? "" : ", "}${runLink(r.jobId)}`)}${rows.length > 5 ? ` and ${count(rows.length - 5)} more` : ""}`;
   const [revoked, rejected, failed, theirs] = ["revoked", "rejected", "revoke-failed", "not-revocable"].map(of);
   const relayed = day.filter(({ relay }) => relay !== null && !relay.lost);
   const sum = (key) => relayed.reduce((total, { relay }) => total + (relay[key] ?? 0), 0);
   const outside = relayed.filter(({ relay }) => relay.outside > 0);
   return wfCard({
     title,
-    body: html`<ul class="wf-next">${line("done", `${least(revoked.length)} revoked with their job`, rejected.length === 0 ? null : `${count(rejected.length)} more were over already`)}${line(failed.length > 0 ? "failed" : "done", `${least(failed.length)} could not be revoked`, failed.length === 0 ? null : html`${links(failed)}: each stopped working by itself within the hour`)}${theirs.length === 0 ? null : line("info", `${least(theirs.length)} go on`, "a token of the machine's own, which pi-dispatch cannot end")}${relayed.length === 0 ? null : line("spend", `${records.short ? "at least " : ""}${plural(sum("calls"), "call")} through the model relay`, html`${usdText(sum("costMicros"))} in ${plural(relayed.length, "run")}${outside.length === 0 ? "" : html`. Some came from another program in the job: ${links(outside)}`}`)}</ul>${records.short ? note(CREDENTIALS_WORDS.short) : null}`,
+    body: html`<ul class="wf-next">${line("done", `${least(revoked.length)} revoked with their job`, rejected.length === 0 ? null : `${count(rejected.length)} more were over already`)}${line(failed.length > 0 ? "failed" : "done", `${least(failed.length)} could not be revoked`, failed.length === 0 ? null : html`${links(failed)}: each stopped working by itself within the hour`)}${theirs.length === 0 ? null : line("info", `${least(theirs.length)} ${theirs.length === 1 ? "goes" : "go"} on`, "a token of the machine's own, which pi-dispatch cannot end")}${relayed.length === 0 ? null : line("spend", `${records.short ? "at least " : ""}${plural(sum("calls"), "call")} through the model relay`, html`${usdText(sum("costMicros"))} in ${plural(relayed.length, "run")}${outside.length === 0 ? "" : html`. Some came from another program in the job: ${links(outside)}`}`)}</ul>${records.short ? note(CREDENTIALS_WORDS.short) : null}`,
   });
 }

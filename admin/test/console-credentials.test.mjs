@@ -20,7 +20,7 @@ test("the page says each machine's relay, whose forge tokens ran and how they en
   for (const line of [
     /build3 answers, 5\.9\.0 counts; 12 of 50 jobs in a row agreed with pi's own count 1/, /mini1 answers, 5\.9\.0 counts, and keeps each job to its cap 2/, /mini2 does not answer, so jobs wait/, /mini4 not published: its worker is of an earlier release/,
     /gh-8d14 .*acme\/web#517 with the job, which runs/, /gh-4c2e .*acme\/web#516 the GitHub App's, for this repository revoked with the job 14m ago/, /What it does Jobs using it/, /acme\/infra#7 the machine's access token goes on: pi-dispatch cannot end it 2h ago/,
-    /2 revoked with their job/, /1 could not be revoked .*: each stopped working by itself within the hour/, /1 go on a token of the machine's own/, /12 calls through the model relay \$1\.01 in 2 runs\. Some came from another program in the job:/,
+    /2 revoked with their job/, /1 could not be revoked .*: each stopped working by itself within the hour/, /1 goes on a token of the machine's own/, /12 calls through the model relay \$1\.01 in 2 runs\. Some came from another program in the job:/,
   ]) assert.match(said, line);
   assert.doesNotMatch(said, /PORTAL_TOKEN|undefined|null|\[object/);
 });
@@ -30,6 +30,9 @@ test("a first machine, a viewer and a failed read each say so, and nothing is sa
   assert.match(first, /not set up: its jobs hold the key/);
   assert.match(first, /No automation yet/);
   assert.match(first, /0 revoked with their job/);
+  assert.match(first, /Model keys are in the jobs The model relay is not used on any machine, so a job with an API key holds the key itself/);
+  assert.doesNotMatch(first, /The key stays on the machine/);
+  assert.match(wordsOf(await CREDENTIAL_PAGE_GOLDENS["settings-credentials.operator"]()), /Model keys stay on the machines On a machine whose relay is set up,/, "one machine has none");
   const unnamed = wordsOf(readFileSync(new URL("./fixtures/console/settings-credentials.operator.html", import.meta.url), "utf8"));
   assert.match(unnamed, /\(row 1\)/, "an automation with no name is named by its skill and row");
   const unread = wordsOf(await CREDENTIAL_PAGE_GOLDENS["settings-credentials-unread.operator"]());
@@ -74,8 +77,10 @@ test("an automation's holdings follow its project, its machines and its forge", 
   assert.deepEqual(jobsHold(fix, s), { model: "a token of its own, for the model relay", forge: "a token of the GitHub App, for one repository, which ends with the job", secrets: "2 secrets of its own, through web-e2e" });
   const spread = jobsHold(triage, s);
   assert.match(spread.model, /^on build3 and mini1, a token of its own, for the model relay; on mini2, nothing yet: jobs wait .*; on mini4, not published/);
-  assert.match(spread.forge, /on mini2, the machine's own gh login, which goes on after the job; on mini4, whose GitHub token is not published$/);
+  assert.match(spread.forge, /on mini2, the machine's own gh login, which goes on after the job; on mini4, a GitHub token\. Whose it is, its worker does not say: it is of an earlier release$/);
   assert.deepEqual(jobsHold(tidy, s), { model: "the key itself: its project opted out of the model relay", forge: "none", secrets: "none" });
+  const boxed = { ...s, hostBudgets: s.hostBudgets.filter((h) => h.name === "mini1").map((h) => ({ ...h, backends: { ...h.backends, blessed: ["openshell"], default: "openshell" } })) };
+  assert.match(jobsHold(fix, boxed).forge, /^a placeholder its venue fills in outside the sandbox, for a token of the GitHub App/);
   assert.match(jobsHold({ ...tidy, github: true }, s).forge, /^a token of the GitHub App/);
   assert.match(jobsHold({ ...fix, forge: "gitlab" }, s).forge, /^the machine's GitLab access token, which goes on/);
   assert.deepEqual(jobsHold(fix, { ...s, hostBudgets: [] }), { model: null, forge: null, secrets: "2 secrets of its own, through web-e2e" });

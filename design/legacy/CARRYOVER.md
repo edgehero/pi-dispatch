@@ -310,8 +310,8 @@ No report found a gap on WorkNewTask.
 
 ### #1311: credentials
 
-- [ ] **Relay mode and counts.** WorkCredentials, WorkHost, WorkRun: a per-host off, count or enforce control; relay totals beside the meter's, with unmetered calls; per provider, through the relay or in the box, and why. Source: #1311.
-- [ ] **Token states.** WorkCredentials, WorkRun, WorkFleet: rejected and revoke-failed tokens on a run (only a revoke-failed count is drawn), Fleet's warning for the `gh` source, and forwarded env names. Source: #1311.
+- [x] **Relay mode and counts.** WorkCredentials, WorkHost, WorkRun: a per-host off, count or enforce control; relay totals beside the meter's, with unmetered calls; per provider, through the relay or in the box, and why. Source: #1311. Built: Settings > What jobs hold, the relay on a machine's Settings page, and a run's page with the relay's count beside pi's own (#1311).
+- [x] **Token states.** WorkCredentials, WorkRun, WorkFleet: rejected and revoke-failed tokens on a run (only a revoke-failed count is drawn), Fleet's warning for the `gh` source, and forwarded env names. Source: #1311. Built: a run's page and What jobs hold with how each token ended, Fleet's line for the `gh` login, and the names every job of a machine gets (#1311).
 
 ### #1312: metrics for outside dashboards
 

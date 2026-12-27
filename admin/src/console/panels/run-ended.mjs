@@ -826,12 +826,14 @@ const steeringText = (r, view) => (recordSkips(r).steerSkipped !== null || r.ste
 const FORGE_ICON = "git";
 const EARLIER_RECORD = "not recorded: an earlier release wrote this record";
 /** Its forge token (issue #1311), as the record's `credentials` tells it. */
-function forgeTokenText(held, r) {
+function forgeTokenText(held, r, layered) {
   if (held === null) return EARLIER_RECORD;
-  return held.forge ? forgeTokenHeldText(held.forge, r.forgeTokenEnd) : "none: this run was given no forge token";
+  return held.forge ? `${forgeTokenHeldText(held.forge, r.forgeTokenEnd)}${layered ? `. ${PLACED}` : ""}` : "none: this run was given no forge token";
 }
+/** What a venue whose own layer holds the credentials (OpenShell) showed the agent of a secret. */
+const PLACED = "The agent saw a placeholder, which its venue swapped for the real one outside the sandbox";
 /** Names of variables, each as code, with how many more there were. */
-const variablesHtml = (names, more = 0) => html`${names.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>`)}${more > 0 ? ` and ${plural(more, "more")}` : ""}`;
+const variablesHtml = (names, more = 0) => html`${names.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>`)}${more > 0 ? ` and ${count(more)} more` : ""}`;
 
 /** How long it took, or null where its record has no two times. */
 function tookText(r) {
@@ -1162,7 +1164,7 @@ export function runCould(view) {
   const keyText = keys.length === 0 ? `${credential === null ? "where it came from is not recorded" : credential}. ${venueText}` : html`${from}${keys.map((row, i) => `${i === 0 ? "" : ". "}${modelHeldText(row, relay)}`)}`;
   const own = held === null
     ? (profile === null || profile === undefined ? null : html`resolved through the profile <span class="code">${profile}</span>; which variables is ${EARLIER_RECORD}`)
-    : (held.secrets?.length ?? 0) + files.length === 0 ? null : html`${variablesHtml(held.secrets ?? [], held.more?.secrets)}${files.length === 0 ? null : html`${held.secrets ? "; " : ""}${variablesHtml(files)} as ${files.length === 1 ? "a file" : "files"}`}${profile === null || profile === undefined ? null : html`. Resolved through the profile <span class="code">${profile}</span>`}`;
+    : (held.secrets?.length ?? 0) + files.length === 0 ? null : html`${variablesHtml(held.secrets ?? [], held.more?.secrets)}${custody === "layer" && held.secrets ? `, ${held.secrets.length === 1 ? "as a placeholder" : "each as a placeholder"}` : null}${files.length === 0 ? null : html`${held.secrets ? "; " : ""}${variablesHtml(files)} as ${files.length === 1 ? "a file" : "files"}`}${profile === null || profile === undefined ? null : html`. Resolved through the profile <span class="code">${profile}</span>`}`;
   const tokens = held?.mcp ?? [];
   const mcpText = html`${servers}${more > 0 ? ` and ${plural(more, "more server")}` : ""}. ${held === null ? `Whether the job held an access token for one is ${EARLIER_RECORD}` : tokens.length === 0 ? "It held an access token for none of them" : html`It held an access token for ${variablesHtml(tokens)}`}`;
   const items = never !== null ? [skipped].filter((item) => item !== null) : [
@@ -1171,9 +1173,9 @@ export function runCould(view) {
     b === null ? null : li("shield", `${plural(given.length, "variable")} of the secret bundle ${b.id}`, bundleText),
     skipped,
     own === null ? null : li("shield", "Its automation's secrets", own),
-    (held?.forwarded?.length ?? 0) === 0 ? null : li("shield", "What this machine gives every job", variablesHtml(held.forwarded, held.more?.forwarded)),
+    (held?.forwarded?.length ?? 0) === 0 ? null : li("shield", "What this machine gives every job", html`${variablesHtml(held.forwarded, held.more?.forwarded)}${custody === "layer" ? `, ${held.forwarded.length === 1 ? "as a placeholder" : "each as a placeholder"}` : null}`),
     servers.length === 0 && tokens.length === 0 ? null : li("plug", "Its MCP servers", servers.length === 0 ? html`It held an access token for ${variablesHtml(tokens)}` : mcpText),
-    li(FORGE_ICON, "Its forge token", forgeTokenText(held, r)),
+    li(FORGE_ICON, "Its forge token", forgeTokenText(held, r, custody === "layer")),
   ];
   return wfCard({ title: "What the agent could read", body: html`${never === null ? null : html`<p>${never}</p>`}${items.length === 0 ? null : html`<ul class="wf-next">${items}</ul>`}<div data-live-fold>${foldHtml("Its sandbox", sandbox, { sub: refused ? `${venue}, not started` : `${venue}${endpoints ? ", private endpoints" : ""}` })}</div><p class="wf-sys__l">Names only: no secret value reaches a log, a record or this page. Operators only.</p>` });
 }

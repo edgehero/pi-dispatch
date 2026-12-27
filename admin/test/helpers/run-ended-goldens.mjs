@@ -121,6 +121,8 @@ export async function endedPanels({ role = "operator", readOnly = false, ...worl
 const LONG = Object.freeze({ project: "project-with-a-long-name-of-32-ch", host: "a-host-with-a-name-of-sixty-four-characters-that-has-to-break-ok", repo: `acme/${"repository-with-a-long-name-".repeat(3)}x`, id: `gh-${"1b2c3d4e-5f60-4718-9a0b-c1d2e3f4a5b6"}-r2` });
 const longRecord = () => endedRecord({
   jobId: LONG.id, target: `${LONG.repo}#1234`, project: LONG.project, host: LONG.host, flow: "f".repeat(64), model: `model-${"x".repeat(80)}`, provider: "openrouter", replica: 2, replicas: 3, chainRefused: 2, parentJobId: `gh-${"parent-".repeat(12)}1`,
+  // Issue #1311: a secret of its own and the variables this machine gives every job, as many and as long as they get.
+  relay: undefined, credentials: { model: [{ provider: "openrouter", held: "key" }], forge: "gh", secrets: [`TOKEN_${"C".repeat(50)}`], forwarded: [`BUILD_${"D".repeat(50)}`, "SENTRY_DSN"], more: { forwarded: 3 } }, forgeTokenEnd: "not-revocable",
   bundle: { id: `${"b".repeat(32)}`, variables: [`EXPORT_${"A".repeat(50)}`, `NPM_${"B".repeat(50)}`], shadowed: [`NPM_${"B".repeat(50)}`] },
   artifacts: undefined,
 });
@@ -130,7 +132,7 @@ const EMPTY = () => endedRecord({
 });
 // Its cost limit ended it: $1.84 of $2.00 used, so the next call could have gone past it, and it opened no pull request.
 const FAILED = (over = {}) => endedRecord({
-  outcome: "failed", reason: "cost-cap", exitCode: 3, artifacts: null, dollars: { reservedMicros: 2_000_000, settledMicros: 1_840_000, basis: "metered" },
+  outcome: "failed", reason: "cost-cap", exitCode: 3, artifacts: null, forgeTokenEnd: "rejected", dollars: { reservedMicros: 2_000_000, settledMicros: 1_840_000, basis: "metered" },
   tokens: { ...endedRecord().tokens, cost: 1.84, costChargedMicros: 1_840_000, costWarned: 1 }, usage: { v: 1, models: [{ ...endedRecord().usage.models[0], cost: 1.84 }] }, ...over,
 });
 const FAILED_WORK = () => {
@@ -167,7 +169,7 @@ export const RUN_ENDED_DRAW = Object.freeze({
   // Issue #1542: its automation was deleted while it waited, so it never started.
   "run-ended-automation-gone.operator": () => drawEnded({ record: REFUSED({ reason: "automation-gone", budgetReserved: false }), work: { record: REFUSED_WORK("automation-gone") }, outcome: { record: null }, runLog: { state: () => ({ state: "none" }) }, fleet: { toolLog: async () => ({ absent: true }) } }),
   // On OpenShell, its policy, placeholders and a skipped transcript and steering; an earlier attempt's log is here.
-  "run-ended-openshell.operator": () => drawEnded({ record: endedRecord({ backend: "openshell", host: "mini2", liveSkipped: "venue-copies", steerSkipped: "venue-copies", openshell: { mode: "copy", providers: 1, placeholders: 2, ruleHosts: ["api.anthropic.com", "github.com"], ruleHostCount: 2 }, secretsProfile: "web-prod", bundle: { id: "web-prod", variables: ["EXPORT_API_KEY", "SENTRY_DSN"], shadowed: [], placeholders: 1, plain: 1, placeholderNames: ["EXPORT_API_KEY"] } }), runLog: { state: () => ({ state: "here", elsewhere: "mini2" }) } }),
+  "run-ended-openshell.operator": () => drawEnded({ record: endedRecord({ backend: "openshell", host: "mini2", relay: undefined, credentials: { model: [{ provider: "anthropic", held: "placeholder" }], forge: "app", secrets: ["PORTAL_TOKEN"] }, liveSkipped: "venue-copies", steerSkipped: "venue-copies", openshell: { mode: "copy", providers: 1, placeholders: 2, ruleHosts: ["api.anthropic.com", "github.com"], ruleHostCount: 2 }, secretsProfile: "web-prod", bundle: { id: "web-prod", variables: ["EXPORT_API_KEY", "SENTRY_DSN"], shadowed: [], placeholders: 1, plain: 1, placeholderNames: ["EXPORT_API_KEY"] } }), runLog: { state: () => ({ state: "here", elsewhere: "mini2" }) } }),
   // One that recovered, with a parent, a child and two siblings.
   "run-ended-lineage.operator": () => drawEnded({
     id: "gh-5510-r1", record: endedRecord({ jobId: "gh-5510-r1", parentJobId: "gh-5500", chainDepth: 1, chainRefused: 2, replica: 1, replicas: 3 }),
@@ -176,7 +178,7 @@ export const RUN_ENDED_DRAW = Object.freeze({
   }),
   // Issue #1308: what became of its work. It left its branch as it was; it was merged as it left it and is watched; it was reverted,
   // after another push, with CI files of its own; nobody follows its forge; a newer release wrote what became of it.
-  "run-ended-no-change.operator": () => drawEnded({ record: endedRecord({ artifacts: null }), outcome: { record: NO_CHANGE() }, work: { record: FAILED_WORK_NONE() } }),
+  "run-ended-no-change.operator": () => drawEnded({ record: endedRecord({ artifacts: null, forgeTokenEnd: "revoke-failed", credentials: { model: [{ provider: "anthropic", held: "relay" }], forge: "app", forwarded: ["SENTRY_DSN"] } }), outcome: { record: NO_CHANGE() }, work: { record: FAILED_WORK_NONE() } }),
   "run-ended-merged.viewer": () => drawEnded({ role: "viewer", outcome: { record: mergedOutcome() }, work: { record: MERGED_WORK() } }),
   "run-ended-reverted.operator": () => drawEnded({ outcome: { record: mergedOutcome({ delivery: "moved", firstPass: false, mergedBy: "other", after: "reverted", revertedAt: iso(NOW - 12 * MIN), checksEditable: true, review: "reject" }) }, work: { record: MERGED_WORK() } }),
   "run-ended-not-followed.operator": () => drawEnded({ record: endedRecord({ kind: "gitlab", target: "acme/web#516" }), outcome: { record: null }, work: { none: true } }),

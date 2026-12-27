@@ -94,7 +94,10 @@ const STATES_SNAPSHOT = () => {
     hostBudgets: [
       host({ ...plain, name: "build3", staleMs: 3 * MIN, ttlAgeMs: 3 * MIN, caps: ["b:local", "l:arch:amd64"] }),
       host({ ...plain, name: "gpu1", caps: ["b:local", "l:gpu", "l:arch:arm64"], consumerHealth: { state: "healthy", rows: [], hold: { text: "Docker's disk /var/lib/docker has 9 GiB left and jobs start again at 15 GiB", since: NOW - 20 * MIN } } }),
-      host({ ...plain, name: "mini1", caps: ["b:local"] }),
+      // Issue #1311: its GitHub jobs are handed a person's own login; and one whose jobs wait for a relay that is away.
+      host({ ...plain, name: "mini1", caps: ["b:local"], githubLogin: "gh" }),
+      host({ ...plain, name: "mini5", caps: ["b:local"], githubLogin: "gh" }),
+      host({ ...plain, name: "mini6", caps: ["b:local"], modelRelay: relayRow({ state: "down", release: null }) }),
       host({ ...plain, name: "mini2", caps: ["b:local"], routes: "false" }),
       host({ ...plain, name: "mini3", caps: ["b:local", "l:gpu"], consumerHealth: { state: "failed", rows: [] } }),
     ],
@@ -103,9 +106,9 @@ const STATES_SNAPSHOT = () => {
     queue: { ...snapshot().queue, pausedPartial: true, queues: 5 },
     active: [],
     waiting: waiting([wait({ jobId: "gh-disk", queue: "pi-jobs@gpu1", host: "gpu1", why: "host-slot", project: "web" }), wait({ jobId: "gh-paused", queue: "pi-jobs@mini1", host: null, state: "paused", why: "queue-paused", bucket: "paused", project: "web" })]),
-    triggers: { triggers: [{ type: "label", index: 0, id: null, name: "Train the model", folder: "/srv/web", project: "web", requires: ["cuda", "arch:arm64"] }] },
+    triggers: { triggers: [{ type: "issue", index: 1, id: null, name: "Triage", project: "web", forge: "github" }, { type: "label", index: 0, id: null, name: "Train the model", folder: "/srv/web", project: "web", requires: ["cuda", "arch:arm64"] }] },
     doctorSelf: "mini2",
-    doctor: { hosts: [doctor({ ageMs: 72 * HOUR, counts: { ok: 43, warn: 0, fail: 0 }, checks: [] }), ...["gpu1", "mini1", "mini2", "mini3"].map(fine)], more: 0 },
+    doctor: { hosts: [doctor({ ageMs: 72 * HOUR, counts: { ok: 43, warn: 0, fail: 0 }, checks: [] }), ...["gpu1", "mini1", "mini2", "mini3", "mini5", "mini6"].map(fine)], more: 0 },
   });
 };
 /** Names as long as each field takes them, and more rows than a page shows at once. */

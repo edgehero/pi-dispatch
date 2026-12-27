@@ -37,13 +37,17 @@ export function modelHeldOn(host, { provider, backend, optedOut = false }) {
 }
 
 /** The forge token a job on this machine gets. A task on a folder gets one only where its automation asks for it. */
-function forgeHeldOn(host, trigger) {
+function forgeHeldOn(host, trigger, backend) {
+  const whole = forgeTokenOn(host, trigger);
+  return whole !== null && backend !== null && venueCustody(backend) === "layer" ? `a placeholder its venue fills in outside the sandbox, for ${whole}` : whole ?? "a GitHub token. Whose it is, its worker does not say: it is of an earlier release";
+}
+function forgeTokenOn(host, trigger) {
   const forge = own(FORGES, trigger.forge);
   if (forge !== undefined) return `the machine's ${forge} access token, which goes on after the job`;
   if (host.githubLogin === "app") return "a token of the GitHub App, for one repository, which ends with the job";
   if (host.githubLogin === "gh") return "the machine's own gh login, which goes on after the job";
   if (host.githubLogin === "pat") return "the machine's GitHub access token, which goes on after the job";
-  return "whose GitHub token is not published";
+  return null;
 }
 
 /** `{ model, forge, secrets }`, each a sentence, or null for all where no live machine is known that could run it. */
@@ -62,7 +66,7 @@ export function jobsHold(trigger, snapshot) {
   ].filter((part) => part !== null);
   return {
     model: hosts.length === 0 ? null : byMachine(hosts.map(({ row, backend }) => ({ name: row.name, words: modelHeldOn(row, { provider, backend, optedOut }) }))),
-    forge: local && trigger.github !== true ? "none" : hosts.length === 0 ? null : byMachine(hosts.map(({ row }) => ({ name: row.name, words: forgeHeldOn(row, trigger) }))),
+    forge: local && trigger.github !== true ? "none" : hosts.length === 0 ? null : byMachine(hosts.map(({ row, backend }) => ({ name: row.name, words: forgeHeldOn(row, trigger, backend) }))),
     secrets: secrets.length === 0 ? "none" : listed(secrets),
   };
 }
