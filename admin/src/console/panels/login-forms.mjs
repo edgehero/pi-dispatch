@@ -129,7 +129,7 @@ function shortState(m, login) {
   if (login === undefined) return "its state is not known";
   if (login.state !== "connected") return login.state === "disconnected" ? "signed out" : login.state === "other-host" ? `kept on ${login.host}` : "needs a look on its card";
   if (login.quota.state === "exhausted") return login.quota.until === null ? "full, reset not known" : login.quota.until > m.now ? html`full until ${clockHtml(login.quota.until, m.now)}` : "signed in, and its limit has passed";
-  return fullestOf(login) ?? "its use is not known";
+  return fullestOf(login, m.now) ?? "its use is not known";
 }
 
 /** Every machine and provider with something to say of a list: two logins in its file, a list, or one login while others keep more. */

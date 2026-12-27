@@ -90,6 +90,8 @@ test("a plan without a 5-hour limit is read by the limits it has, and only a fie
 	for (const raw of [{ seven_day: week }, { five_hour: {}, seven_day: week }, { five_hour: "none", seven_day: week }, { five_hour: null, seven_day: week, limits: [{ kind: "session", percent: null }] }]) assert.deepEqual(said(claude(raw)), [false, "five-hour null", "seven-day 40"], JSON.stringify(raw));
 	for (const raw of [{ five_hour: null, seven_day: null }, { five_hour: null, seven_day: { utilization: "40" } }, { five_hour: null, seven_day: null, seven_day_opus: { utilization: 9 } }]) assert.deepEqual(said(claude(raw)).slice(0, 3), [false, "five-hour null", "seven-day null"], JSON.stringify(raw));
 	assert.equal(claude({ five_hour: null, seven_day: week, seven_day_opus: {} }).complete, false, "a limit of some models that could not be read");
+	for (const more of [{ limits: ["x", 7, null] }, { seven_day_opus: "bad" }]) assert.deepEqual(said(claude({ five_hour: null, seven_day: week, ...more })), [false, "five-hour null", "seven-day 40"], JSON.stringify(more));
+	assert.equal(claude({ five_hour: null, seven_day: week, seven_day_opus: null, limits: null }).complete, true, "a part that is null is not there");
 	const openai = (rateLimits) => said(normalizeOpenAIQuota({ rateLimits }, { observedAt: NOW }));
 	const place = (usedPercent, windowDurationMins) => ({ usedPercent, windowDurationMins, resetsAt: NOW / 1000 + 600 });
 	assert.deepEqual(openai({ primary: place(30, 10_080), secondary: null }), [true, "seven-day 30"]);
@@ -97,6 +99,8 @@ test("a plan without a 5-hour limit is read by the limits it has, and only a fie
 	assert.deepEqual(openai({ primary: place(30, 10_080), secondary: place(10, 44_640) }), [true, "seven-day 30", "monthly 10"]);
 	assert.deepEqual(openai({ primary: place(30, 10_080) }), [false, "five-hour null", "seven-day 30"], "the second place is not said");
 	assert.deepEqual(openai({ primary: place(30, 10_080), secondary: {} }), [false, "five-hour null", "seven-day 30", "other null"]);
+	for (const bad of [place(10, undefined), place(10, 0), place(10, -5), place(null, 300)]) assert.equal(openai({ primary: place(30, 10_080), secondary: bad })[0], false, JSON.stringify(bad));
+	for (const [minutes, window] of [[27 * 1440, "other"], [28 * 1440, "monthly"], [31 * 1440, "monthly"], [32 * 1440, "other"]]) assert.deepEqual(openai({ primary: place(30, minutes), secondary: null }), [true, `${window} 30`]);
 	assert.deepEqual(openai({ primary: null, secondary: null }), [false, "five-hour null", "seven-day null"]);
 });
 
@@ -115,6 +119,27 @@ test("a whole reading of a weekly plan clears a refusal with no reset, and never
 	const full = await refused();
 	await full.record(identity(), weekly(100, NOW + 1));
 	assert.deepEqual(states(await full.read(identity())), ["exhausted", "seven-day exhausted"]);
+	// A refusal that said when it ends holds until then, also against a reading of both limits.
+	for (const reading of [weekly(40, NOW + 1), claude(known(10), NOW + 1)]) {
+		const { store: told } = fixture(NOW + 100);
+		await told.record(identity(), failure({ resetAt: NOW + 3 * 3_600_000 }, NOW));
+		await told.record(identity(), reading);
+		const { state, until } = await told.read(identity());
+		assert.deepEqual([state, until], ["exhausted", NOW + 3 * 3_600_000]);
+	}
+	// Met with no reset known: the next whole reading opens it, a damaged one does not. A limit of some models is not touched by either.
+	const { store: open } = fixture(NOW + 100);
+	await open.record(identity(), claude({ five_hour: { utilization: 100 }, seven_day: { utilization: 5 }, seven_day_opus: { utilization: 20 } }, NOW));
+	await open.record(identity(), claude({ seven_day: { utilization: 6 } }, NOW + 1));
+	assert.equal((await open.read(identity())).state, "exhausted");
+	await open.record(identity(), weekly(7, NOW + 2));
+	const left = await open.read(identity());
+	assert.deepEqual([left.state, left.windows.map((row) => `${row.window} ${row.scope}`).sort()], ["available", ["seven-day account", "seven-day scoped"]]);
+	const month = (windowDurationMins, at) => normalizeOpenAIQuota({ rateLimits: { primary: { usedPercent: 5, windowDurationMins }, secondary: null } }, { observedAt: at });
+	const { store: moved } = fixture(NOW + 100);
+	await moved.record(identity(), month(43_200, NOW));
+	await moved.record(identity(), month(10_080, NOW + 1));
+	assert.deepEqual(states(await moved.read(identity())), ["available", "seven-day available"], "a month the plan no longer has");
 	// A plan that had both, as an earlier release kept it: what the plan no longer has goes, unless it was met and has not passed.
 	const { store: both, setTime } = fixture(NOW + 100);
 	await both.record(identity(), claude(known(10), NOW));

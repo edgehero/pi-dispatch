@@ -1,6 +1,6 @@
 /** The logins of a deployment and who uses each (issue #1605): the closed view, who may read a name, and Connections' cards. */
 import { AUTOMATION_LOGIN_WORDS, automationCreditLine, automationLoginPart } from "../src/console/panels/automation-login.mjs";
-import { loginsOf } from "../src/console/panels/logins.mjs";
+import { fullestOf, loginsOf } from "../src/console/panels/logins.mjs";
 import { AUTOMATION_DRAW, drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -457,6 +457,15 @@ test("a login shows the limits its plan has, and one that could not be read stay
   const said = await drawLogins({ logins: unread });
   assert.deepEqual(bars(said, "claude-team"), ["5 hours", "Week"]);
   assert.match(text(card(said, "claude-team")), /5 hours not known/);
+  // One of another length that was not read says so too, and a limit of some models measures nothing of the account.
+  const week = (s, tools) => tools.row("claude-team").quota.windows;
+  assert.deepEqual(bars(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); week(s, tools).push({ id: "other:primary", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }); } }), "claude-team"), ["Week", "Another limit"]);
+  assert.deepEqual(bars(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); week(s, tools)[0].scope = "scoped"; } }), "claude-team"), ["5 hours", "Week, for some models", "Week"]);
+  const limit = (window, scope, usedPercent, resetAt) => ({ window, scope, usedPercent, resetAt });
+  const fullest = (...windows) => fullestOf({ quota: { windows } }, 1_000);
+  assert.equal(fullest(limit("seven-day", "account", 100, 999), limit("five-hour", "account", 10, 2_000)), "10% of its 5 hours", "a week that began anew");
+  assert.equal(fullest(limit("seven-day", "scoped", 90, 2_000), limit("seven-day", "account", 20, null)), "20% of its week");
+  assert.equal(fullest(limit("seven-day", "account", 100, 1_000)), null);
   // Only a refusal, or nothing at all: neither limit was read. The refusal's own row is no limit with a use.
   for (const windows of [[], [{ id: "provider-error", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "exhausted" }]]) assert.deepEqual(bars(await drawLogins({ logins: (s, { row }) => { row("claude-team").quota.windows = windows; } }), "claude-team"), ["5 hours", "Week"]);
 });

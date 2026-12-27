@@ -24534,10 +24534,12 @@ separate connections is inferred. Physical model cooldown keys and their six-hou
 - **The limits a plan has (AMENDED 2026-12-27, #1646).** A usage reading is complete when it has a limit of the account and none of its
   rows is unknown; it was complete only with both the five-hour and the seven-day row. A row is left out, as a limit the plan does not
   have, only beside a measured account limit: for Claude where the field is null and `limits` does not name it, for ChatGPT where both
-  places are said, each measured or null, and none has that length. A missing or damaged field stays an unknown row. A provider's refusal
-  is never complete. A complete reading also drops a stored five-hour, seven-day or monthly row it does not have, never one that is
-  exhausted and has not passed its reset. No provider documents a null field: Claude may also send it with no session running, and
-  either way that limit holds no job. An earlier release reads the shorter list as it reads any.
+  places are said, each measured or null, and none has that length. A missing or damaged field stays an unknown row, and a damaged part
+  of a Claude reading leaves nothing out. A provider's refusal
+  is never complete. A complete reading also drops the row of a refusal, and a stored five-hour, seven-day or monthly row it does not
+  have, never one that is exhausted with its reset still ahead (a refusal's known reset was cleared too before this). No provider documents a null field: Claude may also send it with no session running, and
+  either way that limit holds no job. OpenAI's own
+  example of `account/rateLimits/read` (the Codex app server's README) has `secondary: null`. An earlier release reads the shorter list as it reads any.
 - A payload/state is bounded to 65536 bytes, a community limits array to 32 and retained normalized windows to
   64. Reads use named keys, never keyspace scans. Observation freshness is five minutes; stale availability is
   unknown. Exhaustion remains authoritative through its full known reset, including a week. Without a reset it

@@ -84,16 +84,16 @@ export function stateOf(m, login) {
 
 const WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "Week", monthly: "Month", other: "Another limit" });
 const SPANS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week", monthly: "month", other: "limit" });
-/** The fullest of a login's own limits, whichever its plan has: "38% of its week", or null where nobody read any. */
-export function fullestOf(login) {
-  const [top] = login.quota.windows.filter((w) => w.scope === "account" && Object.hasOwn(SPANS, w.window) && w.usedPercent !== null).sort((a, b) => b.usedPercent - a.usedPercent);
+/** The fullest of a login's own limits, whichever its plan has: "38% of its week", or null where nobody read any since it last began anew. */
+export function fullestOf(login, now) {
+  const [top] = login.quota.windows.filter((w) => w.scope === "account" && Object.hasOwn(SPANS, w.window) && w.usedPercent !== null && (w.resetAt === null || w.resetAt > now)).sort((a, b) => b.usedPercent - a.usedPercent);
   return top === undefined ? null : `${Math.round(top.usedPercent)}% of its ${SPANS[top.window]}`;
 }
 /** A login's own limits as bars, the ones its plan has; one that could not be read has an empty bar and says so, and a provider that reports no use has none. */
 export function loginMeters(m, login) {
   if (!readsUsage(login)) return html`<p class="lgn__n">${W.noUse}</p>`;
-  // One of another length is drawn where it was measured: a refusal that names no limit has that word too, and no use to show.
-  const rows = Object.keys(WINDOWS).flatMap((kind) => login.quota.windows.filter((w) => w.window === kind && ["account", "scoped"].includes(w.scope) && (kind !== "other" || w.usedPercent !== null))).map((w) => {
+  // A refusal that names no limit has the word of one of another length too, and is no limit with a use.
+  const rows = Object.keys(WINDOWS).flatMap((kind) => login.quota.windows.filter((w) => w.window === kind && ["account", "scoped"].includes(w.scope) && w.id !== "provider-error")).map((w) => {
     const label = w.scope === "account" ? WINDOWS[w.window] : `${WINDOWS[w.window]}, for some models`, known = w.usedPercent !== null;
     const bar = known ? ui.meter({ value: w.usedPercent, max: 100, label: `${label}: ${w.usedPercent}% used`, hold: login.reservePercent }) : html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}: use not known"><rect class="pbar__bed" width="100%" height="10" rx="5"/></svg>`;
     return html`<div class="meterrow"><span class="meterrow__l">${label}${w.resetAt === null ? null : html`<small>resets ${clockHtml(w.resetAt, m.now)}</small>`}</span>${bar}<span class="meterrow__v">${known ? `${w.usedPercent}%` : "not known"}</span></div>`;

@@ -53,6 +53,8 @@ test("Home's line names each login, and counts those past the first few", () => 
   const line = (change) => { const { status } = loginsFixture(NOW, change); return wordsOf(homePlansLine({ subscriptionAuth: status }, { now: NOW, role: "viewer", data: { snapshot: { subscriptionAuth: status } } }, 0)); };
   assert.match(line(), /Claude, claude-team: 5h: exhausted, 7d: 61% used · Claude, claude-own: 5h: 22% used/);
   assert.match(line(weeklyAlone), /Claude, claude-team: 7d: 61% used · Claude, claude-own: other limit: 12% used, month: 40% used/);
+  const refused = (s, { row }) => { row("claude-team").quota.windows.push({ id: "provider-error", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "exhausted" }); };
+  assert.doesNotMatch(line(refused), /other limit/, "a refusal that named no limit is none of its own");
   const many = line((s, { row }) => { for (let n = 0; n < 8; n += 1) s.connections.push({ ...row("claude-own"), id: `claude-${n}` }); });
   assert.match(many, /· 8 more logins on Models/);
 });

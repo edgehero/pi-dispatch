@@ -85,7 +85,8 @@ export function normalizeClaudeQuota(raw, options) {
 	const at = atOf(options), parsed = boundedObject(raw);
 	const base = new Map(["five-hour", "seven-day"].map(window => [window, row(window, window, "account", null, null)]));
 	const scoped = [];
-	// Null is said of a limit the plan does not have, and may be said of one with nothing running in it: neither holds a job. One that `limits` names too is there.
+	// Null is said of a limit the plan does not have, and may be said of one with nothing running in it: neither holds a job. One that `limits` names too is there,
+	// and where a part of the reading is damaged none is said to be absent, so it is not whole.
 	const absent = new Set([["five_hour", "five-hour"], ["seven_day", "seven-day"]].filter(([key]) => parsed?.[key] === null).map(([, window]) => window));
 	if (!parsed || parsed.limits !== undefined && parsed.limits !== null && (!Array.isArray(parsed.limits) || parsed.limits.length > SUBSCRIPTION_QUOTA_LIMITS.limits)) return observation("claude-community", at, [...base.values()]);
 	for (const [key, window] of [["five_hour", "five-hour"], ["seven_day", "seven-day"]]) {
@@ -93,7 +94,7 @@ export function normalizeClaudeQuota(raw, options) {
 		if (object(value)) base.set(window, row(window, window, "account", percent(value.utilization), reset(value.resets_at, at)));
 	}
 	for (const value of parsed.limits ?? []) {
-		if (!object(value)) continue;
+		if (!object(value)) { absent.clear(); continue; }
 		const window = value.kind === "session" ? "five-hour" : value.group === "weekly" || typeof value.kind === "string" && value.kind.startsWith("weekly") ? "seven-day" : "other";
 		// Unknown model/surface names do not imply a physical model mapping. Their identity is opaque;
 		// without a reviewed mapping, an exhausted scoped limit conservatively blocks this application bucket.
@@ -107,7 +108,8 @@ export function normalizeClaudeQuota(raw, options) {
 		} else if (!scoped.some(entry => entry.id === id)) scoped.push(next);
 	}
 	for (const [key, value] of Object.entries(parsed)) {
-		if (!(key === "iguana_necktie" || /^seven_day_[a-z0-9_]{1,64}$/.test(key)) || !object(value)) continue;
+		if (!(key === "iguana_necktie" || /^seven_day_[a-z0-9_]{1,64}$/.test(key)) || value === null) continue;
+		if (!object(value)) { absent.clear(); continue; }
 		const id = `seven-day:${hash(key)}`;
 		if (scoped.length >= SUBSCRIPTION_QUOTA_LIMITS.windows - 2) return observation("claude-community", at, [...base.values()]);
 		scoped.push(row(id, "seven-day", "scoped", percent(value.utilization), reset(value.resets_at, at)));
@@ -128,7 +130,7 @@ export function normalizeOpenAIQuota(raw, options) {
 		rows.set(id, rows.has(id) ? strongerRow(rows.get(id), next) : next);
 	}
 	// Each limit says its own length, so where both places are said, one measured or null, a length nobody named is no limit of the plan.
-	const said = ["primary", "secondary"].every(key => limits?.[key] === null || object(limits?.[key]) && percent(limits[key].usedPercent) !== null && Number.isSafeInteger(limits[key].windowDurationMins));
+	const said = ["primary", "secondary"].every(key => limits?.[key] === null || object(limits?.[key]) && percent(limits[key].usedPercent) !== null && Number.isSafeInteger(limits[key].windowDurationMins) && limits[key].windowDurationMins > 0);
 	return observation("openai", at, withoutAbsent([...rows.values()], new Set(said ? ["five-hour", "seven-day"] : [])));
 }
 
@@ -398,9 +400,8 @@ export function makeSubscriptionQuotaStore({ redis, now = Date.now } = {}) {
 				})) return { ok: false, reason: "subscription-stale-evidence", status };
 				const rows = new Map(state.windows.map(row => [row.id, row]));
 				if (incoming.complete && (!tied || clearsProbe)) {
-					rows.delete("provider-error");
-					// A limit that a whole reading no longer names is gone (issue #1646), but never one that was met and has not passed its reset.
-					for (const [id, old] of rows) if (["five-hour", "seven-day", "monthly"].includes(id) && !incoming.windows.some(value => value.id === id) && !(old.state === "exhausted" && (old.resetAt === null || old.resetAt > at))) rows.delete(id);
+					// A refusal, or a limit this whole reading does not name (issue #1646), is gone, but never one that was met and whose reset is still ahead.
+					for (const [id, old] of rows) if (["provider-error", "five-hour", "seven-day", "monthly"].includes(id) && !incoming.windows.some(value => value.id === id) && !(old.state === "exhausted" && old.resetAt !== null && old.resetAt > at)) rows.delete(id);
 				}
 				for (const row of incoming.windows) {
 					const old = rows.get(row.id);

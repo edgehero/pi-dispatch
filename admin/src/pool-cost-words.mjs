@@ -226,7 +226,7 @@ export function planWindowSummary(conn) {
     if (quota?.state === "exhausted") return "limit met";
     return "within limit (reported when met)";
   }
-  const windows = Array.isArray(quota?.windows) ? quota.windows.filter((w) => w.scope === "account" && (["five-hour", "seven-day", "monthly"].includes(w.window) || (w.window === "other" && Number.isFinite(w.usedPercent)))) : [];
+  const windows = Array.isArray(quota?.windows) ? quota.windows.filter((w) => w.scope === "account" && (["five-hour", "seven-day", "monthly"].includes(w.window) || (w.window === "other" && w.id !== "provider-error"))) : [];
   if (windows.length > 0) {
     const parts = windows.map((w) => {
       const label = { "five-hour": "5h", "seven-day": "7d", monthly: "month", other: "other limit" }[w.window];

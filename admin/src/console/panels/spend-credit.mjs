@@ -81,7 +81,7 @@ export function spendCredit(v) {
   const after = (l) => {
     const { stop, pays } = planPaysOf(l, { now });
     if (creditShut(l.credit) !== null || stop !== null || pays === "trial") return null;
-    return pays === "extra-usage" ? "not needed now, paid extra usage pays" : usedOf(l) === null ? "not used before the plan is full" : "not needed now, the plan has room";
+    return pays === "extra-usage" ? "not needed now, paid extra usage pays" : usedOf(l, now) === null ? "not used before the plan is full" : "not needed now, the plan has room";
   };
   const meter = (l) => creditMeter({ name: planOf(m, l), plan: l.plan, credit: l.credit, now, after: after(l) });
   const live = m === null ? say(v.role === "agent" ? `What is left of it is ${LEFT_OUT_TEXT}.` : "What is left of it could not be read.")
@@ -100,8 +100,8 @@ const chain = (steps, label, small) => html`<ol class="tc${small ? " tc--sm" : "
 })}</ol>`;
 
 /** The fullest of its own limits, or null where nobody read any: a plan that is then not known to be full, never one with room. */
-function usedOf(login) {
-  const said = fullestOf(login);
+function usedOf(login, now) {
+  const said = fullestOf(login, now);
   return said === null ? null : `${said}${login.quota.fresh ? "" : " when last read"}`;
 }
 const STOPS = Object.freeze({
@@ -119,7 +119,7 @@ const takes = (credit) => `The next job ${credit.usedBy === "every" ? "" : "mark
  */
 export function orderOf(m, login, now) {
   const name = planOf(m, login), { credit } = login, { stop, pays, upTo } = planPaysOf(login, { now });
-  const kept = creditLine(credit, now, { whole: false }), free = "not needed", used = usedOf(login);
+  const kept = creditLine(credit, now, { whole: false }), free = "not needed", used = usedOf(login, now);
   const until = Number.isSafeInteger(login.quota.until) && login.quota.state === "exhausted" ? login.quota.until : null;
   const said = (by, rest, credits = []) => ({ by, credits, ...rest }), here = (what) => ({ id: login.id, pays: what });
   const full = until === null ? "full, its reset is not known" : html`full until ${clockHtml(until, now)}`;
