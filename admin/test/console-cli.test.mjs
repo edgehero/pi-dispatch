@@ -714,7 +714,8 @@ test("serve judges a trial of a drafted fix by the deployment's .env as it is no
   const until = new Promise((resolve) => (stop = resolve)), up = new Promise((resolve) => (listening = resolve));
   t.after(() => stop());
   const modules = fakeModules(), err = [];
-  modules.serviceEnv = (await loadModules()).serviceEnv;
+  const real = await loadModules();
+  Object.assign(modules, { serviceEnv: real.serviceEnv, readModel: { ...modules.readModel, panelEnv: real.readModel.panelEnv } });
   modules.zeroTouchData = { ...zeroTouchData, makeZeroTouchService: (opts) => { made = opts; return zeroTouchData.makeZeroTouchService(opts); } };
   const running = runCli(["serve", "--deployment", dep.dir], { env: dep.env, modules, now: () => T0, uid: process.geteuid?.(), out: () => {}, err: (l) => err.push(l), until, onListening: listening });
   await Promise.race([up, running.then((code) => assert.fail(`serve exited ${code} before listening: ${err.join(" ")}`))]);
