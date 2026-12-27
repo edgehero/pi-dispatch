@@ -1651,7 +1651,7 @@ export function planProjectTaskKinds({ params, paths, env, fs = nodeFs }) {
   return projectPlan({
     paths, env, mutate, planned: judged.planned,
     title: params.kind === TASK_KIND_NONE ? `Take out what ${key} ${by[key]} says for ${cur.id}` : `Count a task ${key === "label" ? `with label ${by[key]}` : `from ${by[key]}`} as ${means[params.kind]} in ${cur.id}`,
-    message: `The first rule that fits wins, in their order, and a task no rule fits is not sorted. It counts from this week on: a week that is closed keeps its numbers${key === "label" ? ". Labels are read on GitHub and Forgejo" : ""}`,
+    message: `The first rule that fits wins, in their order, and a task no rule fits is not sorted. It counts from this week on: a week that is closed keeps its numbers${key === "label" ? ". Labels are not read on Azure DevOps" : ""}`,
     extra: { project: cur.id, kind: params.kind, by, was },
     fs,
   });

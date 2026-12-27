@@ -1,7 +1,7 @@
 {
   "card": "WorkMerging",
   "pr": 1315,
-  "words": "5db0830bc2c412fc704a52c509595e4ee545b6f472ef22430b22b36fea851d17",
+  "words": "0869323991375ef7f18131a533c49af7e88320c27763e80bdfd3c03e8e680cf6",
   "elements": [
     {"el":"p-wmg-classes","kind":"panel","status":"new","source":"admin/src/console/panels/automation-page.mjs#automationClasses","golden":["panels/automation-classes.operator","panels/automation-classes.viewer"],"shows":"Classes, by what a change touches"},
     {"el":"p-wmg-decisions","kind":"panel","status":"new","as":"p-wa1-decisions","source":"admin/src/console/panels/automation-page.mjs#automationDecisions","golden":["panels/automation-classes.operator","panels/automation-classes.viewer"],"shows":"Its decisions","reason":"the WorkAutomation card's panel, which this card draws again: it keeps one id"},
@@ -19,7 +19,7 @@
     {"el":"Who may: Turn shadow off a person, Back to shadow an agent too unless the project opts out, Stop all merging","kind":"readme","status":"new","panel":"p-wmg-who","source":"admin/src/console/panels/automation-merging.mjs#whoCard","golden":["panels/automation-classes.operator"],"shows":["a person, or an agent by itself: it only merges less"]},
     {"el":"api opted out on its Settings","kind":"state","status":"new","panel":"p-wmg-who","source":"admin/src/console/panels/automation-merging.mjs#whoCard","golden":["panels/automation-grant-kept.operator"],"shows":["a person alone: this project keeps it from agents"]},
     {"el":"Merging from before the bar","kind":"state","status":"new","panel":"p-wmg-states","source":"admin/src/console/panels/automation-merging.mjs#statesCard","golden":["panels/automation-grant-before.operator"],"shows":["Merging from before the bar"]},
-    {"el":"Shadow only on this forge","kind":"state","status":"new","panel":"p-wmg-states","source":"admin/src/console/panels/automation-merging.mjs#statesCard","golden":["panels/automation-grant-gitlab.operator"],"shows":["Shadow only on this forge","#1250"]},
+    {"el":"Shadow only on this forge","kind":"state","status":"new","panel":"p-wmg-states","source":"admin/src/console/panels/automation-merging.mjs#statesCard","golden":["panels/automation-grant-azure.operator"],"shows":["Shadow only on this forge","#1253"]},
     {"el":"Stopped, with Resume merging","kind":"state","status":"new","panel":"p-wa1-stop","source":"admin/src/console/panels/automation-page.mjs#automationStop","golden":["panels/automation-merging-stopped.operator"],"shows":["Resume merging"]},
     {"el":"Record started again","kind":"state","status":"illustrative","reason":"a class's record is kept by the grant's own digest, so a changed class reads 0 in its cell; no line says when it changed, which the audit log does"},
     {"el":"A merge that went wrong counts against its class","kind":"state","status":"new","panel":"p-wmg-states","source":"admin/src/console/panels/automation-merging.mjs#statesCard","golden":["panels/automation-classes-wrong.operator"],"shows":["A merge went wrong","It counts against low"]},

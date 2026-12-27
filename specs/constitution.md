@@ -982,12 +982,14 @@ passing, on the record — issue #80.)
   against the current trigger before each container. It does not permit self-approval, direct pushes to a
   default or protected branch, changes to protection or repository settings, or bypassing checks or approvals.
   This entry keeps its permanent ID; the opt-in exception is the amendment of issue #908.
-  **Delegated merge exception (#834):** a person may grant one GitHub or Forgejo (#1231) trigger `run.mergeGrant` in
+  **Delegated merge exception (#834):** a person may grant one GitHub, Forgejo (#1231) or GitLab (#1250) trigger `run.mergeGrant` in
   `merge` mode. For a run of that trigger, and only when every condition of `REQ-DELEGATED-MERGE` holds for the pull
   request's exact head commit, the worker approves that commit and asks the forge to merge it at that commit, with a
-  merge identity that stays on the host: a second GitHub App, or on Forgejo a second account's token
-  (`FORGEJO_MERGE_TOKEN`). No job holds it, and the jobs' own identity cannot approve. The branch's
-  protection still decides, and must require an approving review, stale approvals dismissed and its checks. Anything
+  merge identity that stays on the host: a second GitHub App, or on Forgejo and GitLab a second account's token
+  (`FORGEJO_MERGE_TOKEN`, `GITLAB_MERGE_TOKEN`). No job holds it, and the jobs' own identity cannot approve. The branch's
+  protection still decides, and must require an approving review, stale approvals dismissed and its checks. GitLab's free
+  edition has no required approvals: there the protection must keep the jobs' identity from merging and pushing, and the
+  project must require its pipelines, so that only the merge identity or a person can land the change. Anything
   unknown leaves the pull request for a person, with the reason named. No model decides that a merge happens: a second
   agent's review is at most one condition among the others. With no grant, or a grant in `shadow` mode, nothing
   changes.
@@ -1010,8 +1012,8 @@ passing, on the record — issue #80.)
 - **Acceptance**: No harness code path outside the delegated merge gate's one file per forge,
   `worker/src/merge-gate-github.mjs`, `worker/src/merge-gate-forgejo.mjs`, `worker/src/merge-gate-gitlab.mjs` and
   `worker/src/merge-gate-azure.mjs`, calls a merge or approval API; the `no automatic merge` scan exempts those files by
-  their paths and nothing else, and only `worker/src/start.mjs` imports them. GitLab's and Azure DevOps' are built and
-  unreachable: their grants are refused merge mode at load until a live lab (#1250, #1253). No job holds a merge identity: its key or token is a worker-only secret, refused as
+  their paths and nothing else, and only `worker/src/start.mjs` imports them. GitLab's was
+  measured on a live GitLab (#1250). Azure DevOps' is built and unreachable: its grants are refused merge mode at load until a live lab (#1253). No job holds a merge identity: its key or token is a worker-only secret, refused as
   a forwarded variable, a trigger's secret and a resident's environment. Given a trigger with no grant, a job's pull
   request is never merged by the harness; given a grant, a change touching one file off its paths or on the floor is
   left for a person, with the reason on its record. Otherwise no harness code path calls a merge API: not GitHub's `PUT /pulls/{n}/merge`, GitLab's
@@ -2452,3 +2454,4 @@ passing, on the record — issue #80.)
 | 2026-12-26 (#1314, a fix pi drafts) | **`CONST-ISSUE-TEXT-IS-DATA` CLARIFIED**, one clause: a drafted sentence is data until a person confirms it. **`CONST-TOKEN-SCOPED-PER-JOB`, `CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: the job is handed no forge token, its whole cap is reserved before its container starts, and it has one attempt. |
 | 2026-12-26 (#1311, a job's forge tokens end with it) | **`CONST-TOKEN-SCOPED-PER-JOB` AMENDED**, narrower and never wider: a GitHub App token lives as long as its attempt and not an hour past it. A PAT, a `gh` login and the tokens of GitLab, Forgejo and Azure DevOps are the operator's, so nothing changes for them. **`CONST-BUDGET-BEFORE-TOKENS` and `CONST-RETRY-INFRA-ONLY` UNCHANGED, checked**: no gate moved, a retry mints its own token as it did, and a revocation decides no outcome. |
 | 2026-12-26 (#1311, the model relay) | **`CONST-EGRESS-POLICY-IN-THE-ARGV` AMENDED**: a relay for model calls is admitted on `local` and `podman` under four conditions, with its compromise story. The rejection of a TLS-terminating proxy stands. **`CONST-VENUE-EGRESS-LAYER` UNCHANGED, checked**: it is for venues that declare their own layer. **`CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked**: every gate before the start is as it was, and the relay is a second bound after it. |
+| 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`CONST-MERGE-NEVER-AUTOMATIC` AMENDED**, its "Delegated merge exception (#834)": a GitLab trigger may hold a grant in `merge` mode, with a merge identity of its own on the host (`GITLAB_MERGE_TOKEN`), and what the protection must hold where a forge has no required approvals. Its Acceptance no longer names GitLab's merging file unreachable. The rule itself, the scan and its four exempt files are unchanged. **`CONST-BUDGET-BEFORE-TOKENS` and `CONST-TOKEN-SCOPED-PER-JOB` UNCHANGED, checked**: a follow-up on GitLab is a job like any other, and no job gets the merge identity. |

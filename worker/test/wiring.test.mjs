@@ -104,7 +104,7 @@ test("the timeout fires cancelJob after timeoutMs", { skip }, async () => {
 });
 
 /** Issue #888: a processor whose container calls `onArmed(args)` once it starts, then waits for the abort. */
-function watchedProcessor({ timeoutMs = 20, jobLimits = () => ({}), minuteMs = 60_000, onStart = () => {}, capabilities = ["idleWatch"], extraDeps = {}, now = null }) {
+function watchedProcessor({ timeoutMs = 20, jobLimits = () => ({}), minuteMs = 60_000, onStart = () => {}, capabilities = ["idleWatch"], extraDeps = {}, now = null, redis = {} }) {
 	const cancels = [];
 	let fired;
 	const cancelled = new Promise((resolve) => (fired = resolve));
@@ -114,7 +114,7 @@ function watchedProcessor({ timeoutMs = 20, jobLimits = () => ({}), minuteMs = 6
 			fired(reason);
 		},
 		stopContainer: () => {},
-		redis: { async incr() { return 1; }, async expire() {} },
+		redis: { async incr() { return 1; }, async expire() {}, ...redis },
 		getSettings: () => ({ provider: "anthropic", model: "m", maxTurns: 30, dailyCap: 10, concurrency: 3 }),
 		timeoutMs,
 		jobLimits,
@@ -147,7 +147,9 @@ test("issue #888: once the activity watch is armed the wall clock is handed over
 	let args = null;
 	let started;
 	const startedOnce = new Promise((resolve) => (started = resolve));
+	const keys = [];
 	const { processor, cancels, cancelled } = watchedProcessor({
+		redis: { set: async (key) => void keys.push(["set", key]), del: async (key) => void keys.push(["del", key]) },
 		onStart: (a) => {
 			args = a;
 			a.onActivityArmed?.();
@@ -158,6 +160,9 @@ test("issue #888: once the activity watch is armed the wall clock is handed over
 	const running = processor({ id: "j1", data: { kind: "github", repo: "o/r" } }, "tok", ac.signal).catch(() => {});
 	assert.notEqual(await within(startedOnce, 10_000), "bound", "the container never started");
 	assert.deepEqual(args.activityWatch, { idleMs: 15 * 60_000, stallMs: null, keepWallClock: false, why: null }, "regular jobs have only the idle limit by default");
+	args.noteNoStep({ lastStepAt: Date.now() - 61 * 60_000, by: ["network"] });
+	args.noteNoStep(null);
+	assert.deepEqual(keys, [["set", "run:no-step:j1"], ["del", "run:no-step:j1"]], "issue #1634: what the backstop reads reaches the run's own key");
 	// Five times the 20 ms wall clock: handed over, it never fires.
 	assert.equal(await within(cancelled, 100), "bound", `the wall clock fired after the hand-over: ${cancels}`);
 	args.requestStop("idle");

@@ -290,6 +290,7 @@ const KEY_FAMILIES = new Map([
 	["run:live:*", [["worker/src/live-transcript.mjs", '"run:live:"']]],
 	["run:progress:*", [["worker/src/run-progress.mjs", '"run:progress:"']]],
 	["run:steps:*", [["worker/src/run-progress.mjs", '"run:steps:"']]],
+	["run:no-step:*", [["worker/src/no-step.mjs", '"run:no-step:"']]],
 	// Issue #1603: who wrote to a run, what it has spent so far, and its skill's last step times.
 	["run:messages:*", [["worker/src/run-messages.mjs", '"run:messages:"']]],
 	["run:spent:*", [["worker/src/run-spent.mjs", '"run:spent:"']]],

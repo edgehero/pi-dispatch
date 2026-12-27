@@ -314,7 +314,15 @@ export const MOVED = Object.freeze({ refusal: "its automation changed or moved s
 const movedFleet = (s) => ({ ...tasksFleet(s), parkedAnswerCheck: async (id) => (id === "gh-7b21" ? MOVED : CHECKS[id] ?? { ok: true }) });
 const ELSEWHERE = { refusal: "gh-6d3b parked on a pull request, whose reply must carry the trigger phrase (the receiver's rule: its key needs the head branch); answer on the forge" };
 
+/** Issue #1634: one run that took no step for two hours and ten minutes, and one whose job image does not say what keeps it going. */
+const noStepFleet = (s) => tasksFleet(s, { taskProgress: { ...CARD_PROGRESS, "gh-8d14": { ...CARD_PROGRESS["gh-8d14"], noStep: { since: ago(130 * MIN), by: ["cpu", "network"] } }, "gh-b3d7": { ...CARD_PROGRESS["gh-b3d7"], noStep: { since: ago(61 * MIN) } } } });
+const drawNoStep = async (over) => {
+  const s = await tasksSnapshot({ running: CARD_ACTIVE.map((r) => (r.jobId === "gh-91c3" ? r : { ...r, startedAt: ago(171 * MIN) })) });
+  return drawTasks({ snapshot: s, fleet: noStepFleet(s), record: { ...RECORD, runs: RECORD.runs.map((r) => ({ ...r, endedAt: ago(200 * MIN) })) }, ...over });
+};
 export const TASKS_DRAW = Object.freeze({
+  "tasks-no-step.operator": () => drawNoStep({ query: open520 }),
+  "tasks-no-step.viewer": () => drawNoStep({ role: "viewer", query: "view=list" }),
   "tasks-open.operator": () => drawTasks({ query: open520 }),
   "tasks-open.viewer": () => drawTasks({ role: "viewer", query: open520 }),
   "tasks-list.operator": () => drawTasks({ query: "view=list" }),

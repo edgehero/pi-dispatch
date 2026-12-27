@@ -82,6 +82,7 @@ import { draftRepository } from "./task-draft-ref.mjs";
 import { reviewStepOf } from "./merge-gate.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { requestedFiles } from "./request-images.mjs";
+import { makeNoStepNotice } from "./no-step.mjs";
 
 
 export const QUEUE = "pi-jobs";
@@ -2891,6 +2892,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					noPause: (question, why) => deps.questionPauses.store.put(question.id, { generation: question.generation, state: "none", runId: runIdOf(job), since: now(), why }),
 				};
 			})();
+			const noStepNotice = makeNoStepNotice({ redis, jobId: runIdOf(job), log: (event, fields) => deps?.log?.(event, { ...fields, jobId: job.id }), now });
 			const result = await runJob(effectiveJob, {
 				queueJobId: String(job.id),
 				// Cleanup precedes the queue decision. Reserve a separate sandbox name only for
@@ -2916,6 +2918,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				noteActivity: (fields) => {
 					if (limitsRecord !== null && fields !== null && typeof fields === "object") limitsRecord = { ...limitsRecord, ...fields };
 				},
+				// Issue #1634: a run without a step for an hour, for the console and `status`; null as its container ends or waits.
+				noteNoStep: (facts) => (facts === null ? noStepNotice.clear() : noStepNotice.look(facts)),
 				deploymentMaxCostUsd: settings.maxCostUsd,
 				rawApprovalJob: job.data,
 				// Issue #1030: the walk's primary, a dep for the reason above, so a fallback's attempt holds no key of it.

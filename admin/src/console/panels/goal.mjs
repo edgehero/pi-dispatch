@@ -64,7 +64,7 @@ export const GOAL_WORDS = Object.freeze({
   fullTitle: "Now is full",
   fullText: "Every task goes into Next, in order. The first goes into Now once there is room.",
   textTitle: "Where a need stands in its text",
-  textText: "Which task waits on which stands in the issue's own text, \"Needs #12\": on GitLab and Azure DevOps until their labs have measured their links (#1250, #1253), on GitHub for an issue of another repository until the GitHub App's token is measured there, and always between two forges. In one GitHub repository, and on Forgejo, it is a blocked-by link. Drive reads both.",
+  textText: "Which task waits on which stands in the issue's own text, \"Needs #12\": on GitLab and Azure DevOps until their labs have measured their links (#1661, #1253), on GitHub for an issue of another repository until the GitHub App's token is measured there, and always between two forges. In one GitHub repository, and on Forgejo, it is a blocked-by link. Drive reads both.",
   driveTitle: "Where drive starts by itself",
   noneTitle: "No automation for it",
   noneText: "No automation here starts on a label. The issues are made and placed all the same, and each says that no automation takes it yet.",

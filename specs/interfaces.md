@@ -1448,13 +1448,15 @@ refactor apart.
   in-process subagent session, a child pi process folded in by the children hook). ACTIVITY is a tool's output
   (`tool_execution_update`), CPU used in the container by any process other than the runner (the cgroup's
   `usage_usec`, less `process.cpuUsage()`) of at least 5% of a core over a sample, and at least 4 KiB moved on the
-  container's non-loopback interfaces (`/proc/net/dev`) in a sample. Samples come every 15 s (a quarter of the
+  container's non-loopback interfaces (`/proc/net/dev`) in a sample. AMENDED 2026-12-27 (#1634): such CPU and network
+  samples restart the idle limit only once there were enough of them since the last restart (`DES-JOB-ACTIVITY-WATCH`,
+  "Enough of it"), and an idle stop waits until the last of them is 90 s old, for a bounded time (`graceEndsMs`). Samples come every 15 s (a quarter of the
   shortest limit when that is shorter, never under 250 ms). pi's `auto_retry_start` suspends both clocks for its
   `delayMs`; a sample more than three intervals late (a checkpoint's freeze, an event loop held by synchronous work)
   shifts both clocks by the gap. Without either variable nothing here runs and every line is byte-identical to
-  before. The exit line gains `activity: { sinceStepS, sinceActivityS, cpu, net }` on every path once the watch exists
-  (the decided line, the catch path, SIGTERM): whole seconds since the last step and the last activity, measured on
-  the runner's monotonic clock, and whether the CPU and network probes could read (`false` where a venue hides them:
+  before. The exit line gains `activity: { sinceStepS, sinceActivityS, sinceRestartS, cpu, net }` on every path once the watch exists
+  (the decided line, the catch path, SIGTERM): whole seconds since the last step, the last activity and the idle limit's last
+  restart (`sinceRestartS`, #1634, additive), measured on the runner's monotonic clock, and whether the CPU and network probes could read (`false` where a venue hides them:
   such a probe never counts as activity). The counters the worker's backstop reads are `INT-JOB-ACTIVITY-FILE`.
   Since #895 the worker omits `PI_JOB_STALL_MS` by default (`PI_JOB_STALL_MINUTES=0`), so continuing activity alone
   keeps a regular job alive.
@@ -1808,6 +1810,10 @@ refactor apart.
 - **What**: the activity watch's counters, which the runner writes for the worker's backstop: `activity.json` beside
   `PI_SESSION_FILE` (in `/session` on a binding venue, so on the host in the job's own transcript directory), and on a
   copying venue the same bytes as an `a` transcript record (`INT-RUNNER-EXIT-CODE-PROTOCOL`).
+- **`by` (AMENDED 2026-12-27, #1634)**: `{"v":1,"steps":<n>,"active":<n>,"by":["network"]}`, what keeps a job without a step going: `output`,
+  `cpu`, `network` (`ACTIVITY_KINDS`), those that restarted the idle limit inside its length, else those seen in the last 90 s. Absent after a step. Additive: the version
+  stays 1, the line stays under 256 bytes, and an earlier worker reads the two counters and leaves it out. A reader takes the kinds it
+  knows. `active` grows on every sign of activity, enough of it or not, so the backstop judges as it did.
 - **Shape**: one line, `{"v":1,"steps":<n>,"active":<n>}\n`. `steps` and `active` are non-negative integers that only
   grow: `steps` by one on every sample that saw a step, `active` on every sample that saw a step or activity. The first
   sample (the watch's start) counts as both. A sample that saw nothing writes nothing.
@@ -6897,8 +6903,8 @@ exceptions' alone, each with its own conditions (`CONST-MERGE-NEVER-AUTOMATIC`, 
 whose job drive starts for an issue in that project's Now, as the label would; in drive's shadow it is only how a
 person's start is recognised and compared. A reviewed-file field: no tool and no panel key writes it.
 
-**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub or Forgejo (#1231) cron run on a
-repository, label or issue entry may hold `run.mergeGrant`, a GitLab one in `shadow` mode only (#1250), and an Azure
+**A merge grant (AMENDED 2026-12-05, #834, LANDED in shadow mode).** A GitHub, Forgejo (#1231) or GitLab (#1250) cron run on a
+repository, label or issue entry may hold `run.mergeGrant` (GitLab's with `method: "rebase"` in shadow mode alone), and an Azure
 DevOps cron entry in `shadow` mode only (#1253) (`validateMergeGrant`, worker/src/merge-grant.mjs): `mode` (`shadow`, the default, or
 `merge`, AMENDED 2026-12-05 for #834's merging), `from` (`cron` when absent, else exactly the entry's own type), `paths` (1 to 32 relative globs, `**`
 alone in its segment, no `.` or `..` segment), `maxFiles` (1 to 200), `maxLines` (1 to 5,000), `allowManifests`
@@ -6930,7 +6936,7 @@ session each follow-up is a new run, and the field without its mode is refused. 
 `run.replicas`, and on every other entry type by name: issue (which fires on a close, after which no follow-up can go),
 comment, pull_request, cron, watch and a local command. ABSENT MEANS
 ON for an entry that resumes (and off for one that does not), so a near miss of the key (`followup`, `follow_ups`, any case and separators) refuses
-the file on every entry, as `run.waitFor`'s does. GitHub and Forgejo act, whose labs measured every field a start
+the file on every entry, as `run.waitFor`'s does. GitHub, Forgejo and (2026-12-27, #1443) GitLab act, whose labs measured every field a start
 stands on (`FOLLOW_UP_ACTS`); on another forge `on` is accepted and only recorded, with `forge-not-measured` as its why. No
 version row: an older loader drops the key and has no follow-ups to send, every writer carries an entry's raw `run` keys
 whole, and what an older worker must not touch is the job a follow-up queues, which is stamped (`followUp`, job data
@@ -9327,7 +9333,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `context.isExpired`); `GET {project}/_apis/policy/configurations` (`settings.minimumApproverCount`, `creatorVoteCounts`,
   `resetOnSourcePush`, `scope`). An answer with `x-ms-continuationtoken` holds more pages: not known. A new branch word,
   `creator-votes`.
-- **GitLab's reads** (issue #1231, API v4, not yet measured: #1250): the project as its URL-encoded path; open merge
+- **GitLab's reads** (issue #1231, API v4, measured on GitLab CE 19.6.2 on 2026-12-27, #1250): the project as its URL-encoded path; open merge
   requests `GET /projects/:id/merge_requests?state=opened&source_branch=<b>` with `source_project_id` equal to
   `target_project_id`, `iid`, `sha`, `target_branch`, `author.id`, `draft` or `work_in_progress`; the tip `commit.id` of
   `GET /repository/branches/:b`; the merge base `id` of `GET /repository/merge_base?refs[]=<base>&refs[]=<head>`; the
@@ -9336,7 +9342,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   member); `GET /protected_branches` (`name`, `merge_access_levels` and `push_access_levels` with `access_level`,
   `user_id` or `group_id`) and the project's `only_allow_merge_if_pipeline_succeeds`; a merge request's `state`, `sha`,
   `merge_commit_sha` or `squash_commit_sha`, and `draft` or `work_in_progress` (AMENDED 2026-12-18, #1520). Lists are read 100 a page to an empty page, at most 10. A new branch word,
-  `jobs-can-merge`.
+  `jobs-can-merge`. AMENDED 2026-12-27 (#1250): the branch's own `protected` beside the rules, and for doctor the merge identity's
+  `access_level` against the rules' merge entries. The merging file reads `detailed_merge_status` and `squash_on_merge` and writes `POST
+  .../approve` and `PUT .../merge`, each with `sha`, and `POST .../unapprove`.
 - **Forgejo's fields** (issue #1231, measured on Forgejo 14.0.5): the run's pull request from `GET
   /repos/{o}/{r}/pulls?state=open&limit=50&page=<n>` (read to an empty page, at most 10; more with none found is not
   known), filtered on
@@ -9554,7 +9562,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   `spentMicros`, which are 0 for such a run; on the record it is of every run it had. Absent where no credit paid. `dispatch_work` says both.
 - **No string a stranger chose.** References, run ids, integers, closed words and times; `flow` is the triggers file's
   own name, and a flow or reason out of its shape is stored as null. No title, no text, no branch name.
-- **The labels beside it (NEW 2026-12-26, #1572)**: `work:lb:<item>` (`workLabelsKey`), the labels a look read on the item and on its pull request on GitHub and Forgejo, a JSON list in
+- **The labels beside it (NEW 2026-12-26, #1572)**: `work:lb:<item>` (`workLabelsKey`), the labels a look read on the item and on its pull request on GitHub, Forgejo and GitLab, a JSON list in
   lower case, `WORK_KEPT_MS` after its last write. Read by the week's rules alone (`REQ-WEEK-RESULT`). The lane facts have `closedAs`, how the forge says an issue closed (`completed`, `closed`, `not-planned`).
 - **The title beside it (NEW 2026-12-13, #1357)**: `work:t:<item>` (`workTitleKey`), a STRING, the title of the issue or
   pull request as its forge last gave it, `WORK_KEPT_MS` after its last write. It is a key of its own, never a field of
@@ -9574,7 +9582,7 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     look that read the item in full (`lookPullRequestOf`, `itemStateOf`). A look answered 304 has no title to write: it
     renews the key's time, and where there is none it drops the item's ETag, so the next look reads it whole. A pull
     request folded into its issue's record loses its own title. A write that did not land logs `work_title_skipped` with a
-    code, never the title. GitLab and Azure DevOps titles come from runs alone until their looks read the item.
+    code, never the title. Azure DevOps titles come from runs alone until its looks read the item.
   - **Readers** (`REQ-CONSOLE-SECURITY`): the console's `workTitles(items)`, at most `WORK_TITLES_READ` (800), for an
     operator's Tasks page and a task's own page, and New task over it (#1358). `work-view.mjs`, which every role, `/api/state` and `dispatch_work` read, never names the key.
 - **Who it was opened for (NEW 2026-12-13, #1358)**: `openedFor` `{ by, at, actor, labels?, jobId?, options?, begun?, again? }` on an issue the console opened for
@@ -9644,9 +9652,9 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   ownership is not yet judged the pull request is read without one, since a 304 carries no author. Measured too: the
   owner in `head=` and in the path is read without case. Neither a status nor a review moves
   `updated_at` at once, so nothing is skipped by it. A 403 or 404 is null, never passed; a 403 whose
-  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. GitLab
-  and Azure DevOps read through the gate's own reads (`limitedWorkReads`): the open pull request, its state (a draft too, since #1520) and checks,
-  with `review` and `mergeable` `unknown` and no counts, until each forge's lab (Forgejo's reads are the next bullet's).
+  `x-ratelimit-remaining` is 0 is the spent hour, raised as a 429 the reads do not take for unreadable. Azure
+  DevOps reads through the gate's own reads (`limitedWorkReads`): the open pull request, its state (a draft too, since #1520) and checks,
+  with `review` and `mergeable` `unknown` and no counts, until its lab (Forgejo's and GitLab's reads are the next bullets').
 - **Forgejo's reads (NEW 2026-12-13, #1309 part 3)**, in `worker/src/merge-gate-forgejo-reads.mjs`, **MEASURED** on Forgejo
   14.0.5 (`worker/test/fixtures/work-lab/forgejo.json`). No route sent an ETag or a rate header, so every read is whole.
   - `findWorkPullRequest`: the open list first, then `GET .../pulls/{base}/{head}`, which answers a merged or closed pull
@@ -9670,6 +9678,27 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     opened it.
   - The permission of an issue's author answers 403 to an account that is no admin of the repository. REJECTED, measured:
     `GET .../assignees` in its place, which any reader reads and which holds an organisation's readers beside its writers.
+- **GitLab's reads (NEW 2026-12-27, #1443)**, in `worker/src/merge-gate-gitlab-reads.mjs`, **MEASURED** on GitLab CE 19.6.2 with a
+  Developer's token (`worker/test/fixtures/work-lab/gitlab.json`). Every read is whole.
+  - `findWorkPullRequest`: `GET .../merge_requests?state=all&source_branch=<b>`. A fork's stands in the same list under the same branch
+    name and is told by `source_project_id`. Two open ones of the project are `ambiguous`.
+  - `lookPullRequestOf`: `merge_status` `can_be_merged` is `clean`; `cannot_be_merged` with `has_conflicts: true` is `conflict`; `unchecked`,
+    `checking` and `cannot_be_merged_recheck`, which stand for up to a second after the target moved, are read once more after
+    `GITLAB_SETTLE_MS` (1 s), and are `unknown` where they stand still. `head_pipeline` counts where its `sha` is the head, or it is a
+    merged-results one whose commit has the head as a parent, never an older commit's, which it stays until a new one exists. Failing pipelines and
+    open threads leave it `can_be_merged`. A fast-forward merge names no merge commit: the head is it.
+  - `reviewStateOf`: `approved_by` of `GET .../approvals`, kept over a push on the free edition, and `GET .../reviewers`, whose `state` is
+    `requested_changes`.
+  - `checkCountsOf`: the newest pipeline of each `ref` and `source` at the head (and that head pipeline), a newer one of another
+    `source` on the same `ref` in place of the older job by job; an outside status of a replaced pipeline stays until it is said again; `GET .../pipelines/:id/jobs` (retried jobs left out),
+    each job by `<stage> / <name>`, and the commit's statuses that are none of them, by `name`. `failure_reason` `script_failure` is
+    `failure` and `job_execution_timeout` `timed_out`; any other stays its own word, which no follow-up goes for. `allow_failure` passes; a
+    blocking `manual` job is pending. A failed pipeline with no job at all: `GET .../ci/lint?content_ref=<head>` gives `errors` where the
+    file is not valid, `startup_failure`. A pipeline nothing explains is one check, `pipeline`.
+  - `pushedByOf`: `GET .../events?action=pushed`, newest first, at most 4 pages: the newest entry of the branch (`push_data.ref`) names the
+    pusher (`author_id`) and the commit it left (`commit_to`), forced pushes included, within half a second. One push that moves more
+    than a few branches names none of them: not known.
+  - `itemStateOf`: `state`, `closed_at`; GitLab keeps no reason for a close, so `closedAs` is `closed`.
 - **Each failed check, and the base commit (NEW 2026-12-13, #1309 part 3)**: `tallyChecks` answers `tooMany: true` beside
   `unreadable` where there are more checks than it was given, which the record's `checks` keeps, and `failing`, one entry per run
   or status that failed, `{ name, conclusion, url, summary }`: a check run's `conclusion`, `details_url` (else
@@ -11800,7 +11829,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   shared cases' `next.maximal` carries it, so the `next` fixtures were regenerated (`--next-only`); the released shapes
   are untouched.
   **`limits` (issue #888, `REQ-JOB-ACTIVITY-LIMITS`) is what bounded the run**: `{ idleMinutes, stallMinutes, maxMinutes,
-  basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt? }`, rebuilt by `recordedLimits`
+  basis, why?, channel?, unavailable?, lastStepAt?, lastActivityAt?, keptAliveBy? }`, rebuilt by `recordedLimits`
   (`worker/src/run-history.mjs`) from closed keys only. The three limits are the effective ones (job-limit-rules.mjs
   `effectiveJobLimits`: the trigger's idle and stall, else the deployment's; the smaller ceiling; 30 for a watch job),
   whole minutes, `stallMinutes` 0 for off and `maxMinutes` null for none. `basis` is `activity` when the activity watch
@@ -20338,7 +20367,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   `PI_MONTHLY_CAP`, `PI_MAX_TOKENS`, `PI_DAILY_TOKEN_CAP`, the four dollar keys, `PI_CONCURRENCY`, `PI_JOB_MAX_MINUTES`,
   `PI_DISPATCH_RUN_PER_HOUR`, `PI_CHAIN_DEPTH_MAX`, `PI_CHAIN_MAX_PER_JOB`), a list that grows (`PI_ALLOWED_MODELS`,
   `PI_FORWARD_ENV`), a lower floor (`PI_BACKEND_FLOOR`), and the merge identity set (`MERGE_APP_ID`,
-  `MERGE_APP_INSTALLATION_ID`, `MERGE_APP_PRIVATE_KEY`, `FORGEJO_MERGE_TOKEN`) or `GITHUB_PAT_VAR` set.
+  `MERGE_APP_INSTALLATION_ID`, `MERGE_APP_PRIVATE_KEY`, `FORGEJO_MERGE_TOKEN`, `GITLAB_MERGE_TOKEN`) or `GITHUB_PAT_VAR` set.
 - **AMENDED 2026-12-10 (#1293, PR 5), secrets**: a `secret` key is written only sealed (`INT-HOST-SEAL-KEY`), as Add or
   Replace, its value up to 4,096 UTF-8 bytes (`envValueProblem(name, value, { secret: true })`); its `input` stays null,
   and the console draws a write-only form for it. `providerSlotOf` adds each provider's API key slot pi reads (its
@@ -21457,6 +21486,22 @@ are exported from `@edgehero/pi-dispatch/run-progress` (`STEPS_KEY_PREFIX`, `ste
 - **Who reads it**: every role the steps, since a step's name is the file's. The notes an operator alone: the run page
   draws them for that role, `/api/state` and `/api/run` carry integers, and `agentReadProjection` leaves both fields out.
 - **Acceptance**: `REQ-RUN-PROGRESS` (i).
+
+## INT-RUN-NO-STEP-KEY
+
+**worker → Valkey → the console and `pi-dispatch status`.** Since when a run at work has taken no step, and what keeps it going (issue #1634,
+`worker/src/no-step.mjs`).
+
+- **Why a key of its own**: as `INT-RUN-STEPS-KEY`, the progress key's readers refuse a field they do not know.
+- **Key**: `run:no-step:<sanitized job id>`, by the progress key's id (the RUN id, `runIdOf`).
+- **Value**: `{ "v": 1, "since": <ms>, "by"?: ["output" | "cpu" | "network", ...] }`. `since` is this worker's clock at the last step its backstop saw (`INT-JOB-ACTIVITY-FILE`),
+  `by` the runner's, absent from an image before it.
+- **Writes**: from 60 minutes without a step (`NO_STEP_AFTER_MS`), once a minute with a TTL of 5 minutes, and at once when `by` changes. Deleted at an attempt's first
+  reading (an earlier attempt's, whose worker died), at the next step, at the container's end and as it is frozen on a question; a DEL that got no answer is sent again at the next reading,
+  and the TTL ends what is left. Best effort and never waited for. One `run_no_step` log line for each spell.
+- **Reading**: strict (`parseNoStep`): anything else is no key. `readProgress` adds it to a snapshot that has not ended as `noStep`, unless `since` is over a minute before the snapshot's `startedAt`; `readProgressMany`, for the
+  lists, does not read it. `status` reads those of the active jobs in one `MGET` and prints `noStep`: `[{ run, since, by? }]`, the longest first.
+- **Who reads it**: every role, and an agent's copy of a page (`agentReadProjection`). It holds a time and words of a closed list, and nothing decides anything from it.
 
 ## INT-STEP-TIMES-KEY
 
@@ -26041,3 +26086,5 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-24 (#1605, a cooldown of one payer) | **`INT-MODEL-COOLDOWN-KEY` AMENDED**: NEW `dispatch:model-cooldown:logins:<hash>`, a login's cooldown as a field by its id, what an earlier release reads and writes, and that Clear compares every payer's value. **The host requests' reasons AMENDED**: `auth-connection-inactive` is an earlier release's answer alone. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `INT-JOB-LOGINS-KEY`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `logins`, version 5, unreleased. **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.logins`, version 24, unreleased. **`INT-RESIDENTS-BLOCK` AMENDED**: `logins`. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: the class `a:` in `caps`. **`INT-DEFER-REASON-KEY` AMENDED**: the reason `login-choice` and the field `owner`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `logins` and three reasons, additive. Job data keeps version 28 (`loginsAsked`). |
 | 2026-12-27 (#1654, a review paid again on an older git) | **`INT-MERGE-GATE-STATE` AMENDED**: how `sameChange` asks git, from 2.38 on, and the log lines `merge_review_git_old` and `merge_review_same_change_unread`. Nothing stored changes. |
+| 2026-12-27 (#1634, a frozen job and what it left running) | **NEW `INT-RUN-NO-STEP-KEY`**. **`INT-JOB-ACTIVITY-FILE` AMENDED**: `by`, additive. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: when CPU and network traffic restart the idle limit, and `sinceRestartS`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `limits.keptAliveBy`, additive. |
+| 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: a GitLab grant may be in `merge` mode, no GitLab grant in it takes `method: "rebase"`, and `run.followUp` acts on GitLab. No version moves: an earlier loader refuses the mode by name. **`INT-MERGE-GATE-STATE` AMENDED**: GitLab's reads as measured, the branch's own `protected`, and what its merging file calls. **`INT-WORK-RECORD` AMENDED**, NEW bullet "GitLab's reads", measured. **`INT-ENV-REGISTRY` AMENDED**: `GITLAB_MERGE_TOKEN` is a widening key. |

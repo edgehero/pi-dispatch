@@ -772,6 +772,13 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   3) on a venue that binds its folders and an image declaring `credentialRefresh`, and is stopped as `credential-expired`
   when a renewal cannot be delivered in time; elsewhere it keeps the 30-minute wall clock beside the watch, and its
   record says `limits.why`.
+- **Enough activity, and said when a run takes no step (AMENDED 2026-12-27, #1634)**: a few signs of life are not activity. A step or a
+  tool's output restarts the idle limit at once; CPU and network traffic in the background restart it only when there was enough of them
+  since it last restarted, inside one limit's length (`DES-JOB-ACTIVITY-WATCH`, "Enough of it"), and never later than one sign did before. A
+  run at work that has taken no step for an hour is said, on its page, on its task and in `pi-dispatch status`, with what keeps it
+  going (`INT-RUN-NO-STEP-KEY`); it is not stopped, raises nothing on Needs you and sends nothing (#895 stands). Not while it waits for a person.
+  Acceptance: `activity.test.mjs` (the measured bursts of a leftover browser end at the limit, within two under one of a few minutes; a build, and a check every minute or two, go on),
+  `worker/test/no-step.test.mjs`, `cli-control.test.mjs`, `admin/test/console-no-step.test.mjs`.
 - **What a run with no turn limit is left with (AMENDED 2026-12-15, #1456)**: the sentence below that spend is bounded by the turn
   budget and the caps holds where they are set. Where a person lifted both (`REQ-RUNNER-TURN-BUDGET`, "No limit"), these limits are
   what ends the run. None of them changes: the idle limit stands at its default, a job on an image with no activity watch keeps
@@ -9945,11 +9952,11 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   agent's review as one optional condition, and merging for real in `merge` mode with the merge identity under
   `CONST-MERGE-NEVER-AUTOMATIC`'s delegated merge exception. **AMENDED, LANDED** (2026-12-05, issue #1231) on Forgejo,
   shadow and merge mode, with Forgejo's merge identity `FORGEJO_MERGE_TOKEN` (a second account, an admin of the
-  repository). **AMENDED, LANDED** (2026-12-05, issue #1231) on GitLab in shadow mode only: merge mode is refused at load
-  until a live lab (#1250). **AMENDED, LANDED** (2026-12-05, issue #1231) on Azure DevOps in shadow mode on cron runs only:
+  repository). **AMENDED, LANDED** (2026-12-05, issue #1231) on GitLab in shadow mode, and (2026-12-27, issue #1250) in merge
+  mode, with GitLab's merge identity `GITLAB_MERGE_TOKEN` (a second account, a Maintainer of the project). **AMENDED, LANDED** (2026-12-05, issue #1231) on Azure DevOps in shadow mode on cron runs only:
   merge mode, and label and issue grants, are refused at load until a live lab (#1253).
 - **Statement**: A person may grant one GitHub, Forgejo, GitLab or Azure DevOps trigger a merge grant, `run.mergeGrant`
-  (GitLab in shadow mode only, Azure DevOps in shadow mode on cron runs only). After each completed run of that
+  (Azure DevOps in shadow mode on cron runs only). After each completed run of that
   trigger, deterministic worker code checks the pull request the run opened, at its exact head commit, and records
   "would merge" or why it leaves the pull request for a person; in `merge` mode, when every condition held, the worker
   approves that head and merges it at that head with the merge identity, and records "merged". No model decides, the
@@ -10169,10 +10176,10 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 
 - **Status**: **PARTIAL** (2026-12-13, issue #1309 part 3, the worker; the owner accepted it on 2026-12-09, on by default):
   the trigger's field, the project's opt-out, shadow and on, the claim, the job, its pickup and the record, on GitHub and
-  Forgejo, whose labs measured every field a start stands on (`FOLLOW_UP_ACTS`). GitLab (#1250) and Azure DevOps (#1253)
-  record what would be sent until theirs did. **AMENDED 2026-12-13, the settings on the console**: an automation's page and a
+  Forgejo, whose labs measured every field a start stands on (`FOLLOW_UP_ACTS`), and since 2026-12-27 on GitLab (#1443).
+  Azure DevOps (#1660) records what would be sent until its lab did. **AMENDED 2026-12-13, the settings on the console**: an automation's page and a
   project's Settings set them (below). **LANDED on the console 2026-12-14**: a task says where its follow-ups stand, and a person
-  asks for one more or stops them there ("On a task" below). PARTIAL still for GitLab and Azure DevOps alone.
+  asks for one more or stops them there ("On a task" below). PARTIAL still for Azure DevOps alone.
 - **Statement**: When a job's own pull request goes red or stops merging cleanly, pi-dispatch sends the work back to the job
   that made the change, a few times at most, and then hands it to a person. **AMENDED 2026-12-21 (#1310)**: so does a review's
   rejection with findings, on an automation that has a review: its findings go back as one follow-up of the cause `review`, counting
@@ -18120,3 +18127,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-24 (#1605, a cooldown of one payer) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: Clear cooldown names each payer whose cooldown it ends, a login by its id or an API key, and ends all of a model's or none. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `REQ-WORK-LOGINS`**. **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: a later attempt keeps its login, and the exception for a random pool is gone. **`REQ-MACHINE-LABELS` UNCHANGED, checked**: a login is a need of its own class. |
 | 2026-12-27 (#1654, #1639) | **`REQ-TASK-ROUNDS` UNCHANGED, checked**: a commit that only brought the default branch in needs no new review, now on git 2.38 and 2.39 too. **`REQ-SUBSCRIPTION-AUTHENTICATION` UNCHANGED, checked**: a sign-in that is too short is refused as before, and one that is valid no longer is because the host was slow. |
+| 2026-12-27 (#1634, a frozen job and what it left running) | **`REQ-JOB-ACTIVITY-LIMITS` AMENDED**: a few signs of life are not activity, and a run that takes no step for an hour is said. |
+| 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`REQ-DELEGATED-MERGE` AMENDED, LANDED** on GitLab in merge mode, with the merge identity `GITLAB_MERGE_TOKEN`. **`REQ-FOLLOW-UPS` AMENDED**: sent on GitLab, and PARTIAL for Azure DevOps alone (#1660). **`REQ-RUN-OUTCOMES` UNCHANGED, checked**: a GitLab run is still not followed after its merge (#1661). |

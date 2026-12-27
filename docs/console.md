@@ -2093,7 +2093,7 @@ Where a council's records could not be read, every request is in the first list 
 A task's own page, `/tasks/<item>` (issue #1357, the WorkTask card), is where everything of one task is, and where a
 person answers pi. Home, the board, Needs you and the run page lead to it. It is found by the item, so it stands before a
 first run ended, while the lanes could not be read and after the task left the board; a cron run and a local run are on
-no task, so they have none. Its head names the title and who opened it (an operator's, and for now GitHub's and Forgejo's:
+no task, so they have none. Its head names the title and who opened it (an operator's, and not Azure DevOps' for now:
 [work](work.md)), the project, the reference and how long pi has been on it, with **Open on GitHub** (or its forge) and, while its run takes a message, **Message pi**.
 
 **Where it is** stands first, in [five steps](#where-a-task-is).
@@ -3374,8 +3374,7 @@ this attempt (a recovery's page marks the run it continues). Amounts are written
 Under them, when the task was last looked at, or what stands instead: not looked at yet, could not be read (its forge
 refused the last read), not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing
 moved on it for 7 days); each says what brings it back. Review and
-merging read "not read on this forge" where the forge's reads were not measured yet (GitLab, Forgejo and Azure DevOps
-for now).
+merging read "not read on this forge" where the forge's reads were not measured yet (Azure DevOps for now).
 
 A viewer sees the panel as an operator does: the record the console reads holds no check name and no text, and an agent
 token's copy of the page is rebuilt from its closed words and numbers. A cron run, a local run and a run whose item has
@@ -3549,6 +3548,9 @@ run page is a live page: its panels and transcript share one connection and one 
   for 3 minutes the worker has probably stopped (a crash, a kill, a lost Valkey): the run page says "No sign of life", with "No update
   for 4 min; the worker may be gone.", the Progress column ends with "no update for 4 min; the worker may be gone",
   and the running ages stop counting.
+- **A job without a step says so.** When the AI has taken no step for an hour and something keeps the job going, the run page
+  and the task's card, row and panel on Tasks say how long and what: "No step for 2 h 10 min. Kept alive by network traffic."
+  A step is the AI's here, never the skill's. Nothing is asked of you ([job limits](job-limits.md#a-job-that-has-taken-no-step-for-an-hour)).
 - **A retried job.** A retry keeps the job's id. While the next attempt runs, the run page shows it live under "Working
   again": an earlier try of this run ended, and this is the one after it. A running job's row never shows the
   final numbers of the attempt before it.

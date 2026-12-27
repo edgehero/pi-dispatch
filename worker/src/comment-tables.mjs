@@ -56,7 +56,7 @@ export const TERMINAL_COMMENTS = {
 	"model-roles-shadowed": "Stopped: another extension registered the reserved subagent tool, so reviewed model role resolution cannot be guaranteed. Remove the conflicting extension. Not retried.",
 	"worker-abort": "Stopped: the worker ended this run before it finished (a worker shutdown). Partial work may exist. Not retried.",
 	// Issue #888. Which limit ended the run, never its value: the limits are operator configuration.
-	"idle": "Stopped: nothing happened in this run for its idle limit (no AI reply, no tool output, no work in the container), so it was ended. Partial work may exist. Not retried.",
+	"idle": "Stopped: too little happened in this run for its idle limit (no AI reply, no tool output, and next to no work in the container), so it was ended. Partial work may exist. Not retried.",
 	"stalled": "Stopped: the AI took no step in this run for its stall limit, although the container stayed busy (often a command that never ends), so it was ended. Partial work may exist. Not retried.",
 	"max-minutes": "Stopped: this run reached its time limit. Partial work may exist. Not retried.",
 	"credential-expired": "Stopped: a credential this run uses could not be renewed before it ran out, so its next calls would have failed. Partial work may exist. Not retried.",

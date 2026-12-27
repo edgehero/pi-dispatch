@@ -304,10 +304,10 @@ export function createTranscriptMirror({
 		},
 		drain,
 		/** Issue #888: one activity record, under the next seq, after the baseline. Never throws. */
-		activity({ steps, active }) {
+		activity({ steps, active, by }) {
 			if (!started || !announce()) return;
 			try {
-				emit(RECORD_ACTIVITY, lineStart, Buffer.from(JSON.stringify({ v: 1, steps, active })));
+				emit(RECORD_ACTIVITY, lineStart, Buffer.from(JSON.stringify({ v: 1, steps, active, by })));
 			} catch {
 				counts.errors += 1;
 			}

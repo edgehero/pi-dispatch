@@ -301,7 +301,7 @@ def projectsettings_page():
     pick = lambda i, opts: f'<select class="select" id="{i}">' + "".join(f"<option>{o}</option>" for o in opts) + "</select>"
     kinds = wcard("What tasks were for", '<ul class="setl">' + rule("customer", "a label", "Product") + rule("dependencies", "a label", "Upkeep") + rule("Repair main", "an automation", "The pipeline itself") + "</ul>" +
                   note("The first rule that fits wins, in this order. A task no rule fits is not sorted, and is never counted as product. No model reads a task to sort it.") +
-                  '<h4 class="wf-h4">Add a rule</h4>' + fldk("wps-kl", "A label", '<input class="input" id="wps-kl">', "As the forge has it. Labels are read on GitHub and Forgejo.") +
+                  '<h4 class="wf-h4">Add a rule</h4>' + fldk("wps-kl", "A label", '<input class="input" id="wps-kl">', "As the forge has it. Labels are not read on Azure DevOps.") +
                   fldk("wps-ka", "Or an automation", pick("wps-ka", ["none", "Fix api issues", "Repair main"])) + fldk("wps-km", "Means", pick("wps-km", ["Product", "Upkeep", "The pipeline itself"])) + acts(btn("Add a rule", "", "plus")),
                   id_="p-wps-kinds", end='<a class="link" href="#">What a week came to</a>')
 

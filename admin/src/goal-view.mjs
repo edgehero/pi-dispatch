@@ -243,7 +243,7 @@ const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
  * does not write.
  */
 const linkWhy = (kinds, tasks) => {
-  const why = [kinds.has("github") && !PLAN_LINK_FORGES.includes("github") ? `GitHub's "blocked by" link waits until it is measured on github.com` : null, githubAcross(tasks) ? "GitHub's link to another repository waits until the GitHub App's token is measured there" : null, kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' wait for their labs (#1250, #1253)" : null, kinds.size > 1 ? "between two forges it is always the text" : null].filter(Boolean);
+  const why = [kinds.has("github") && !PLAN_LINK_FORGES.includes("github") ? `GitHub's "blocked by" link waits until it is measured on github.com` : null, githubAcross(tasks) ? "GitHub's link to another repository waits until the GitHub App's token is measured there" : null, kinds.has("gitlab") || kinds.has("azure") ? "GitLab's and Azure DevOps' wait for their labs (#1661, #1253)" : null, kinds.size > 1 ? "between two forges it is always the text" : null].filter(Boolean);
   return why.length === 0 ? "" : `${upper(why.join("; "))}.`;
 };
 

@@ -10,7 +10,7 @@ import { notOfferedRefs } from "../../held-models.mjs";
 import { neverInContainer, outcomeNote } from "../../loaded-words.mjs";
 import { MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS, mergeGateRows } from "../../merge-gate-view.mjs";
 import { fromNewerRelease } from "../../newer-release.mjs";
-import { DECLARATION_TEXT, PROPERTY_LABEL, RUN_RECORD_UNREAD, forgeLinkOf, isProgressSnapshot, progressAbsentText, progressStaleFor, recordRecovery, runPlaces, runPlacesText, sandboxShellRefusal, transcriptAbsentText } from "../../read-model.mjs";
+import { DECLARATION_TEXT, PROPERTY_LABEL, RUN_RECORD_UNREAD, forgeLinkOf, isProgressSnapshot, noStepLine, progressAbsentText, progressStaleFor, recordRecovery, runPlaces, runPlacesText, sandboxShellRefusal, transcriptAbsentText } from "../../read-model.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { stepLine } from "../../skill-steps-words.mjs";
 import { REASON_HELD_TEXT, VENUE_LABEL, capitalised, docsHref, outcomeWord, recordReason, shortRef } from "../../words.mjs";
@@ -440,7 +440,9 @@ function liveBody(g, view, pause = null) {
     ["Replayed calls", Number.isSafeInteger(g.replayed) ? count(g.replayed) : null],
     ["Earlier runs of this session", g.prior ? `${count(g.prior.turns)} turns, ${count(g.prior.steps)} ${words.count} before this run resumed the session` : null],
   ]);
-  return html`<div class="wf-stack" data-progress-at="${String(g.updatedAt)}">${phaseBody(g, operatorOf(view), { running: pause === null && stale === null && !g.ended })}${facts}${last === null ? small(words.none) : html`<div data-live-fold>${foldHtml(words.recent, last, { sub: `the last ${recent.length}` })}</div>`}</div>`;
+  // Issue #1634: no step for an hour, and what keeps it going. Not of one that waits, nor of one whose worker went silent.
+  const idle = pause === null && stale === null ? noStepLine(g, now) : null;
+  return html`<div class="wf-stack" data-progress-at="${String(g.updatedAt)}">${idle === null ? null : say(idle)}${phaseBody(g, operatorOf(view), { running: pause === null && stale === null && !g.ended })}${facts}${last === null ? small(words.none) : html`<div data-live-fold>${foldHtml(words.recent, last, { sub: `the last ${recent.length}` })}</div>`}</div>`;
 }
 
 /**

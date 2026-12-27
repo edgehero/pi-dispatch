@@ -311,10 +311,10 @@ test("issue #1309: a forge not measured yet answers review and mergeability unkn
 	assert.equal((await read.reviewStateOf({})).review, "unknown");
 	assert.equal((await read.checkCountsOf({})).passed, null, "no counts the gate's read did not make");
 	assert.equal(await read.itemStateOf({}), null);
-	const { facts } = await lookAt({ record: { ...emptyWorkRecord("gitlab:acme/web#7", 0), type: "issue" }, forge: { kind: "gitlab", reads: async () => ({ request: async () => ({}) }), read, selfId: () => 9 }, at: 1 });
+	const { facts } = await lookAt({ record: { ...emptyWorkRecord("azure:acme/web#7", 0), type: "issue" }, forge: { kind: "azure", reads: async () => ({ request: async () => ({}) }), read, selfId: () => 9 }, at: 1 });
 	assert.equal(facts.review, "unknown");
 	assert.equal(facts.mergeable, "unknown");
-	assert.equal(facts.checks.unit, "pipeline");
+	assert.equal(facts.checks.unit, "policy");
 });
 
 test("issue #1520: on a forge not measured yet, a merge request found as a draft and marked ready later reads as ready", async () => {
@@ -327,14 +327,14 @@ test("issue #1520: on a forge not measured yet, a merge request found as a draft
 		defaultBranchOf: async () => "main",
 	};
 	const read = limitedWorkReads(gate);
-	const forge = { kind: "gitlab", reads: async () => ({ request: async () => ({}) }), read, selfId: () => 9 };
-	const first = await lookAt({ record: { ...emptyWorkRecord("gitlab:acme/web#7", 0), type: "issue" }, forge, at: 1 });
+	const forge = { kind: "azure", reads: async () => ({ request: async () => ({}) }), read, selfId: () => 9 };
+	const first = await lookAt({ record: { ...emptyWorkRecord("azure:acme/web#7", 0), type: "issue" }, forge, at: 1 });
 	assert.equal(first.facts.pr.draft, true);
 	draft = false;
-	const second = await lookAt({ record: { ...emptyWorkRecord("gitlab:acme/web#7", 0), type: "issue", pr: first.facts.pr }, forge, at: 2 });
+	const second = await lookAt({ record: { ...emptyWorkRecord("azure:acme/web#7", 0), type: "issue", pr: first.facts.pr }, forge, at: 2 });
 	assert.equal(second.facts.pr.draft, false, "the state read's own word, not the first find's");
 	draft = null;
-	const third = await lookAt({ record: { ...emptyWorkRecord("gitlab:acme/web#7", 0), type: "issue", pr: { ...first.facts.pr } }, forge, at: 3 });
+	const third = await lookAt({ record: { ...emptyWorkRecord("azure:acme/web#7", 0), type: "issue", pr: { ...first.facts.pr } }, forge, at: 3 });
 	assert.equal(third.facts.pr.draft, true, "a forge that says nothing keeps what was known");
 });
 

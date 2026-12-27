@@ -100,7 +100,7 @@ export function noLimitStopItems(facts = {}, own = {}) {
   const idle = known(own.idleTimeoutMinutes) ? own.idleTimeoutMinutes : facts.idleMinutes;
   const day = dayText(facts);
   return [
-    [idle === undefined ? "Idle" : `Idle for ${minutesText(idle)}`, "nothing happened in it at all"],
+    [idle === undefined ? "Idle" : `Idle for ${minutesText(idle)}`, "nothing, or next to nothing, happened in it"],
     ["A stall or a time limit", `where you set one: ${stallText(facts, own)}`],
     ["A plan's window", "full, or at the reserve an operator kept"],
     ["The deployment's own cap", facts.capUsd === undefined ? "PI_MAX_COST_USD, where one is set: not known here" : facts.capUsd === null ? "PI_MAX_COST_USD, where one is set: none is set here" : `PI_MAX_COST_USD, where one is set: $${facts.capUsd} a run here`],

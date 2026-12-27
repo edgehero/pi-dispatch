@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomBytes } from "node:crypto";
-import { FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, checksSignature, followUpTries } from "../src/follow-up.mjs";
+import { FOLLOW_UP_ACTS, FOLLOW_UPS_KEPT, FOLLOW_UP_AGAIN_MS, FOLLOW_UP_CHECKS_WAIT_MS, checksSignature, followUpTries } from "../src/follow-up.mjs";
 import { FOLLOW_UP_PUSH_LAG_MS, makeItemAsked, makeItemBusy } from "../src/follow-up-start.mjs";
 import { lastFollowUpNow, makeFollowUpAsks } from "../src/follow-up-asks.mjs";
 import * as githubReads from "../src/merge-gate-reads.mjs";
@@ -482,9 +482,13 @@ test("in shadow everything is recorded and nothing starts: no job, no comment, a
 	assert.deepEqual(w.followUps().shadow.map((s) => [s.cause, s.try]), [["checks", 1], ["conflict", 2]]);
 	assert.equal(laneOf(workFactsOf(w.record())).lane, "you", "a person has to fix it: nothing is going to");
 	// A forge that was not measured records the same, and says why it is not sent.
+	const unmeasured = await redWorld({ acts: { ...FOLLOW_UP_ACTS, forgejo: false }, run: { followUp: { mode: "on" } } });
+	await unmeasured.look();
+	assert.deepEqual([unmeasured.queued, unmeasured.state()], [[], "would forge-not-measured"]);
+	// GitLab's was (issue #1443): it sends.
 	const gitlab = await redWorld({ kind: "gitlab", run: { followUp: { mode: "on" } } });
 	await gitlab.look();
-	assert.deepEqual([gitlab.queued, gitlab.state()], [[], "would forge-not-measured"]);
+	assert.deepEqual([gitlab.queued.length, gitlab.queued[0].data.kind, gitlab.state()], [1, "gitlab", "held in-flight"]);
 });
 
 test("off: nothing is read, noted or said", async () => {

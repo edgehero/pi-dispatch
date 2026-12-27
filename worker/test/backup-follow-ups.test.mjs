@@ -31,7 +31,7 @@ test("none: what starts them now as well, a row that moved, what the backup has 
 	const on = triggers(label());
 	assert.deepEqual(again({ triggers: on }, { triggers: on }), []);
 	assert.deepEqual(again({ triggers: triggers(label({ flow: "other" }), label()) }, { triggers: on }), [], "the same automation at another row");
-	for (const run of [{ followUp: { mode: "off" } }, { followUp: { mode: "shadow" } }, { kind: "gitlab" }, { resume: false }, { followUp: { maxItemUsd: "1.00" } }]) assert.deepEqual(again({ triggers: triggers() }, { triggers: triggers(label(run)) }), [], JSON.stringify(run));
+	for (const run of [{ followUp: { mode: "off" } }, { followUp: { mode: "shadow" } }, { kind: "azure" }, { resume: false }, { followUp: { maxItemUsd: "1.00" } }]) assert.deepEqual(again({ triggers: triggers() }, { triggers: triggers(label(run)) }), [], JSON.stringify(run));
 	assert.deepEqual(again({ triggers: triggers() }, { triggers: "{" }), []);
 	assert.deepEqual(again({ triggers: "{" }, { triggers: on }), [0], "a file here that does not load starts nothing now");
 });

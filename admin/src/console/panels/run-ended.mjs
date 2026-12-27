@@ -10,6 +10,7 @@ import { notionalFloorPart, recordNotionalMicros, recordNotionalProviders } from
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { drawnRunBillingLine } from "../../pool-cost-words.mjs";
 import { modelIdProblem } from "@edgehero/pi-dispatch/model-ref";
+import { noStepWords } from "@edgehero/pi-dispatch/no-step";
 import { recordedEgressProxy, recordedMainCredential, recordedPlanCredit } from "@edgehero/pi-dispatch/run-history";
 import { BACKENDS, SERVES, UNATTRIBUTED_BACKEND, servesOf } from "@edgehero/pi-dispatch/backends";
 import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
@@ -336,6 +337,8 @@ const timePairs = (r) => [
     ["Time warning", limitWarningText(r.tokens?.timeWarned, "time limit")],
     ["Last step seen", r.limits?.lastStepAt ? timeHtml(msOf(r.limits.lastStepAt)) : null],
     ["Last activity seen", r.limits?.lastActivityAt ? timeHtml(msOf(r.limits.lastActivityAt)) : null],
+    // Issue #1634: what kept it going without a step, which need not be what was seen last.
+    ["Kept alive by", noStepWords(r.limits?.keptAliveBy)],
 ];
 
 /** Where a run's size came from, the worker's `JOB_SIZE_SOURCES` in words (issue #1610). */

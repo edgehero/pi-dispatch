@@ -76,15 +76,20 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
    starts no job. Run `pi-dispatch triggers check` with that release on your triggers file, which refuses a near miss of
    `run.requires`, `run.egress`, `run.memory`, `run.cpus`, `run.knowledge`, `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`. And plan to pause once, since each egress proxy is recreated
    ([what to do first](#next-release-fleet-spend-network-and-projects-in-the-one-layout-hosts-per-automation-and-a-runs-questions-in-one-set)).
-19. **Before the next release**, look for five names that are pi-dispatch's own from then on, and rename yours:
+19. **Before the next release**, look for six names that are pi-dispatch's own from then on, and rename yours:
    - a gate called `protected-change` in `run.gates`: on GitLab, Forgejo and Azure DevOps, and in a file below version 24, the worker and the receiver do not start on
      it, and on GitHub it turns the new gate on ([the notes](#a-change-to-a-protected-file-approved-in-the-console-1571));
    - a secret called `PI_QUESTION_PAUSE` or `PI_WAKE`, in `run.secrets`, a secret profile or a project's secrets: its jobs are refused
      ([the notes](#a-sandbox-that-waits-for-its-answer-1567));
-   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same ([the notes](#sign-in-to-an-mcp-server-1264));
-   - a secret called `PI_PROPOSE_NOTES` or `PI_PROPOSE_VIEWS`, the same;
+   - a secret called `GITLAB_MERGE_TOKEN`, in a trigger's `run.secrets`, a secret profile, a project's secrets or a resident's environment: the
+     name is the worker's own. The worker and the receiver do not start on a triggers file that has it ([the notes](#merging-on-gitlab-1250));
+   - a secret whose name starts with `PI_DISPATCH_MCP_TOKEN_`, the same as `PI_WAKE` ([the notes](#sign-in-to-an-mcp-server-1264));
+   - a secret called `PI_PROPOSE_NOTES` or `PI_PROPOSE_VIEWS`, the same as `PI_WAKE`;
    - a tool of an extension of yours called `note_propose` or `view_propose`, in `run.excludeExtensionTools`: the worker and the receiver do not start on
      that trigger ([the notes](#projects-a-goal-health-targets-what-a-project-knows-its-views-and-their-pages-1363-1316-1317-1328)).
+20. **Before the next release, if you use GitLab, decide about paid jobs.** Its label triggers with `"resume": true` start follow-ups by
+   themselves from then on, up to 3 for each merge request, also for ones that are red already ([how to turn them off
+   first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
 
 ## The order
 
@@ -442,8 +447,11 @@ thing has a part of its own under it.
 
 ### What to do, in this order
 
-**First look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
-19 in [Before you start](#before-you-start), of which two stop the worker and the receiver from starting. And whether you keep hosts out of
+**On GitLab, first decide about paid jobs.** Follow-ups start there by themselves after this upgrade, also for merge requests that are
+red already ([how to turn them off first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
+
+**Then look at three things.** The free disk of each machine: from this release on a nearly full one takes no new job. The names under
+19 in [Before you start](#before-you-start), of which three stop the worker and the receiver from starting. And whether you keep hosts out of
 everyone's list by a rule of your own, since [the lists](egress.md#allow-and-block-a-host) can do that now. Then back up.
 
 | | Step | What it gives | Until it is done |
@@ -485,6 +493,7 @@ Fleet > Upgrade cannot do this upgrade: it comes with it.
 
 You set nothing for these, and each can be switched off or needs no switch:
 
+- **On GitLab a red merge request goes back to its job**, up to 3 more paid jobs each ([below](#follow-ups-on-gitlab-start-paid-jobs-1443)).
 - **A machine cleans up its own disk** and takes no new job when it is nearly full ([below](#a-machine-keeps-its-own-disk-free)). `PI_DISK_LOW_PERCENT=0` and
   `PI_DISK_CRITICAL_PERCENT=0` switch it off.
 - **Each GitHub and Forgejo run is followed** to its pull request, its checks and its merge, by reading alone. `PI_OUTCOMES=0` switches it off.
@@ -497,6 +506,7 @@ You set nothing for these, and each can be switched off or needs no switch:
 - **A standing answer with a character nobody sees is told to no one** until you write its words clean.
 - **A job on a subscription starts on a busy machine too** (#1639). Reading how much of the plan is used gave itself one second, and a wait for the sign-in's
   lock longer than that failed the start as `auth-snapshot-too-short`, while the sign-in was valid.
+- **A frozen job no longer outlives its idle limit because of a program it left behind** (#1634, [below](#a-few-signs-of-life-no-longer-keep-a-frozen-job)).
 
 ### How to go back to 5.8.1
 
@@ -507,7 +517,7 @@ Do the first two while this release still runs.
 2. **Take the new fields out of the files, then lower `version`**: from the triggers file `run.requires`, `run.egress`, `run.memory`, `run.cpus`, a lock's
    `whilePaused`, the gate `protected-change`, a `maxTries` above 3, `run.knowledge`, `run.proposeNotes`, `run.proposeViews`, `run.healthRepair`, `run.onlyWhenOff`, a
    dispatcher's `starts`, `proposes` and `wake.sameFields`, a
-   resident's `proposeNotes`, `zeroTouch.fixDraft`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, each `after_merge` automation, `run.followUp` where
+   resident's `proposeNotes`, `zeroTouch.fixDraft`, `mergeFloor`, `classes`, `together` and a mode for each class of a merge grant, `"mode": "merge"` of each grant on GitLab (back to `"shadow"`), each `after_merge` automation, `run.followUp` where
    there is no `run.resume`, each health source with the rules on it, and from each standing answer `sources`, `adopted`, `reviewAfterDays` and `folder`;
    from `projects.json` each `egress`, each `optOut`, each `taskKinds`, each council that decides, each `goal`, and `into-now`, `out-of-now` and `drop` from what a roadmap may do alone; from
    `mcp.json` each `signIn`. 5.8.1 refuses a triggers file that still says 24, 25 or 26 and a `projects.json` that still says 5, 6 or 7 ([the
@@ -611,6 +621,21 @@ This is on after the upgrade ([how](reasons.md#what-happens-when-several-runs-st
   is over, and may start it for nothing.
 
 What it stores is [below](#next-release).
+
+### A few signs of life no longer keep a frozen job
+
+A command that froze often leaves a headless browser running, and one small burst of its network traffic restarted the whole idle
+limit. From this job image on, background CPU and network traffic restart it only when there is enough of them
+([how much](job-limits.md#what-is-enough-in-the-background), #1634).
+
+- **Upgrade the job image**, and rebuild the ones you made from it: the image does the judging. Until then a job is judged as before.
+- **Look for commands that wait in silence** and check something every three minutes or less often. Such a job may now be stopped as
+  `idle`. Have the command print a line each time round. A longer `run.idleTimeoutMinutes` helps only when it is longer than the whole wait.
+- **A job that has taken no step for an hour is said**, on its run page, on its task and in `pi-dispatch status` (`noStep`), with what keeps
+  it going. It is not stopped. This needs the worker and the console of this release; what keeps it going needs the job image too.
+- **In a fleet of mixed versions nothing breaks.** An earlier worker and an earlier console leave the new parts out.
+
+What it stores is the Valkey key `run:no-step:<run>`, for five minutes at a time, and `limits.keptAliveBy` in a run record. Going back needs nothing.
 
 ### A script that runs when something waits for you
 
@@ -981,6 +1006,34 @@ package of the same release in the deployment's folder, as every setup action do
 - **Read its log on** another machine works for an [always-on automation](residents.md) that moved there. Before, it was always refused.
   Only the console is needed.
 - **A run no automation started**, such as a task on a folder, no longer says that its trigger keeps no session. Only the console is needed.
+
+### Follow-ups on GitLab start paid jobs (#1443)
+
+**After this upgrade up to 3 more paid jobs may start by themselves for each merge request your GitLab jobs open.** Until now they were
+only recorded there. Every GitLab label trigger with `"resume": true` that does not say otherwise now sends
+[follow-ups](follow-ups.md), as on GitHub and Forgejo: when a merge request its job opened goes red, or no longer merges into the default
+branch, the work goes back to that job. Each is a job like any other, inside its cap and every budget and limit. **A trigger with no
+`maxCostUsd`, on a deployment with no `PI_MAX_COST_USD`, has [no dollar cap](follow-ups.md#what-caps-one) on them either: set one first.**
+
+- **Merge requests that are red already count too.** One that is open, that no one else pushed to, and whose run ended on 5.7.0 or later can
+  go back in the first minutes after the worker starts. On its page such a task reads that it *would* go back.
+- **To turn them off before you upgrade the first worker**, write `"followUp": { "mode": "off" }` in a trigger's `run`, or `"shadow"` to go on
+  recording. For a whole project, `"followUps": false` in projects.json, or the switch in its Settings. A worker of 5.7.0 or later reads both.
+- **What a failed check is there**: [where they act](follow-ups.md#where-they-act).
+- **Going back**: a worker of 5.8.1 records again and sends nothing. A follow-up that waits in line then ends without running.
+
+### Merging on GitLab (#1250)
+
+A [merge grant](merge-grant.md#on-gitlab) may now be in merge mode on a GitLab trigger. **Nothing merges there until you set it up**: a second GitLab
+account in `GITLAB_MERGE_TOKEN`, and the grant put in merge mode by a person, class by class once [its record allows it](merge-grant.md#merging-for-real).
+Grants in shadow mode need nothing.
+
+- **Upgrade every worker, receiver and poller before a GitLab grant says `"mode": "merge"`.** An earlier release refuses such a file: its worker does
+  not start on it.
+- **A secret, a bundle or a resident's variable called `GITLAB_MERGE_TOKEN`** is refused from now on, since the name is the worker's own. Rename yours.
+- **Shadow records can change once**: a branch whose protection GitLab itself does not confirm no longer reads as ready, and neither does
+  any branch while the jobs' account is an administrator of GitLab, who may merge and push whatever a rule says.
+- **`"method": "rebase"` on a GitLab grant** still loads in shadow mode. In merge mode it is refused, so take it out before you switch.
 
 ### Home says what your always-on automations did, and which pins are gone
 
@@ -2308,6 +2361,7 @@ possible](project-views.md#a-page-of-your-own) before you adopt one.
 |---|---|
 | Valkey keys | NEW: `resident:audit:<machine>` and `resident:audit-hosts` (at most 35 days), `run:messages:<run>` (as long as the run is listed), `run:spent:<run>` (8 days) and `run:step-times:<digest>` (35 days) ([backup](backup.md)). Nothing to move. Each is a copy or a display: a lost one costs words on a page. |
 | Valkey `run:inbox:state:<run>` | Two more fields a message: who sent it and when pi read it. An older worker or console leaves them alone. |
+| Valkey `run:no-step:<run>`, run records | NEW: since when a run at work has taken no step and what keeps it going, five minutes at a time (#1634). A record's `limits` gains `keptAliveBy`, additive, no version. An older reader leaves both out. |
 | Valkey `run:steps:<run>`, run records | `lastTook` beside a run's steps, and `skillSteps.took` in its record: how long each step took. Additive, no version. An older reader leaves them out. |
 | Files | UNCHANGED, checked: `PI_LOGS_DIR/residents/audit/` stays the record of what an always-on automation did, and the console's audit chain keeps its rows and its check. |
 | Mixed versions | Safe in any order. An older worker writes none of these, and an older job image does not say what a run has spent: the page says so. |

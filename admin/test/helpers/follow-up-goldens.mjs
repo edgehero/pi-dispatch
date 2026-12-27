@@ -51,8 +51,8 @@ export const FOLLOW_DRAW = {
   "trigger-follow-up-off.operator": () => followPage({ entry: followEntry({}, { mode: "off" }), totals: { ...FOLLOW_TOTALS, sent: 0, green: 0, stopped: NONE } }),
   // No limit anywhere, and the work records unread: what each may cost has no bound, and what they did is not known.
   "trigger-follow-up-unbound.operator": () => { const { maxCostUsd, followUp, ...run } = FOLLOW_ENTRY.run; return followPage({ entry: { on: FOLLOW_ENTRY.on, run }, totals: { unread: true } }); },
-  // GitLab records and sends nothing, whatever the automation says.
-  "trigger-follow-up-gitlab.viewer": () => followPage({ entry: followEntry({ kind: "gitlab" }), totals: { ...SHADOW_TOTALS, partial: true }, role: "viewer" }),
+  // Azure DevOps records and sends nothing, whatever the automation says.
+  "trigger-follow-up-azure.viewer": () => followPage({ entry: followEntry({ kind: "azure", repository: "acme/web" }), totals: { ...SHADOW_TOTALS, partial: true }, role: "viewer" }),
   "trigger-follow-up-none.operator": () => { const { resume, followUp, ...run } = FOLLOW_ENTRY.run; return followPage({ entry: { on: FOLLOW_ENTRY.on, run: { ...run, replicas: 3 } } }); },
   // Issue #1569: one that keeps no session, before a person turned its follow-ups on.
   ...Object.fromEntries(["operator", "viewer"].map((role) => [`trigger-follow-up-fresh.${role}`, () => { const { resume, followUp, ...run } = FOLLOW_ENTRY.run; return followPage({ role, entry: { on: FOLLOW_ENTRY.on, run } }); }])),

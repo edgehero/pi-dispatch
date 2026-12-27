@@ -103,6 +103,19 @@ test("issue #1567: a signed waiting line hands over one wait; the container is f
 	assert.equal(existsSync(w.answerDir), false);
 });
 
+test("issue #1634: a run whose container is frozen on its question is no longer said to take no step", { skip }, async () => {
+	const said = [];
+	const w = attempt({ bag: { activityWatch: { idleMs: 900_000, stallMs: null, keepWallClock: false, why: null }, requestStop: () => {}, noteNoStep: (facts) => said.push(facts) } });
+	await w.started;
+	w.writer().writeWaiting(WAITING_EVENT, WAIT, FACTS);
+	const { box } = await w.waits;
+	const before = said.filter((facts) => facts === null).length;
+	await box.freeze();
+	assert.deepEqual([before, said.at(-1)], [0, null]);
+	await box.kill({ asleep: false });
+	await w.result;
+});
+
 test("issue #1567: closed while it waits, the container is killed and never stopped, and the attempt is the run its signed line describes", { skip }, async () => {
 	for (const asleep of [false, true]) {
 		const w = attempt();

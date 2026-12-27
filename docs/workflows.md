@@ -405,7 +405,7 @@ the project's roadmap, which:
   where the forge names pi-dispatch's account as the author;
 - writes what waits on what as a "blocked by" link on Forgejo and within one GitHub repository (measured on github.com on
   2026-12-21, with a user token, not yet with the GitHub App's), and as "Needs #12" in the issue's text on GitLab and Azure
-  DevOps (until their labs have, #1250 and #1253), between two GitHub repositories (until the App's token is measured there),
+  DevOps (until their labs have, #1661 and #1253), between two GitHub repositories (until the App's token is measured there),
   between two forges, and for an issue whose own id GitHub did not give; a link the forge refused, or one not written because
   the plan changed while its issue was made, is said on the plan's page for you to add by hand;
 - places each issue as your own move: the first ones into Now while it has room under the project's Now limit, the rest

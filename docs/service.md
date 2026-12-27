@@ -151,7 +151,9 @@ From any terminal:
 `paused`, `delayed` and `failed` fields are queue counts; `pausedState` says whether every queue is paused, with
 `pausedPartial` and `pausedQueues` when only some are. `pausedSandboxes` is there when some of its `active` jobs only
 [wait in their sandbox](questions.md#a-sandbox-that-waits) for an answer, and says how many: a restart closes them and
-their questions stay open, so an upgrade need not wait for them.
+their questions stay open, so an upgrade need not wait for them. `noStep` is there when an active job has
+[taken no step for an hour](job-limits.md#a-job-that-has-taken-no-step-for-an-hour): each run's id, since when, and in `by` what
+keeps it going (`output`, `cpu`, `network`), where its job image says. A note on stderr says the same in words, and the exit code stays as it was.
 
 `status` waits about five seconds on a Valkey, its first check of that Valkey included, so a Valkey that takes the
 connection and answers nothing (a frozen server, a stopped container behind a live port) no longer holds the command

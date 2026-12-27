@@ -77,6 +77,7 @@
     "./history-reader": "./src/history-reader.mjs",
     "./artifacts-channel": "./src/artifacts-channel.mjs",
     "./run-progress": "./src/run-progress.mjs",
+    "./no-step": "./src/no-step.mjs",
     "./run-tool-log": "./src/run-tool-log.mjs",
     "./run-messages": "./src/run-messages.mjs",
     "./run-spent": "./src/run-spent.mjs",

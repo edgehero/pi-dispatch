@@ -362,10 +362,10 @@ A merge grant lets the worker merge a trigger's pull requests under conditions i
 commit (see [merge grants](docs/merge-grant.md)). What it narrows: only work a person granted, started by a schedule
 or by an issue whose author can write, in files a person listed, never in what later jobs load, CI or review rules,
 and never on a branch that does not require an approving review, stale approvals dismissed and its checks. What it
-holds: the merge identity's key, `MERGE_APP_PRIVATE_KEY(_PATH)`, and on Forgejo its token, `FORGEJO_MERGE_TOKEN`, read
-by the worker alone and refused as a forwarded variable, a trigger's secret and a resident's environment. Forgejo's is
-an admin of each repository whose grants merge, a broader account than GitHub's merge App: keep its token as you would
-an admin's. What it does not defend:
+holds: the merge identity's key, `MERGE_APP_PRIVATE_KEY(_PATH)`, and its token on Forgejo (`FORGEJO_MERGE_TOKEN`) and
+GitLab (`GITLAB_MERGE_TOKEN`), read by the worker alone and refused as a forwarded variable, a trigger's secret and a
+resident's environment. Forgejo's is an admin and GitLab's a Maintainer of each repository whose grants merge, broader
+accounts than GitHub's merge App: keep their tokens as you would an admin's. What it does not defend:
 
 - **A job reads more than its task:** repository files, and the addresses you allow. A cron job can still meet injected
   text. The paths limit where an injected change can land, not whether a job meets injected text.
@@ -1124,7 +1124,9 @@ Stated openly rather than discovered later:
     whose trigger set `run.progress`, the phase names and the latest note, redacted like the transcript and with
     the transcript's residual (a secret the agent transforms is not caught). A run whose skill declares its steps
     (#1355) has a second key, `run:steps:<job id>`, with the steps' names from the skill's file, which of them the
-    agent reported and its last note on each, that note redacted, cut and shown to operators only as the other is. Both
+    agent reported and its last note on each, that note redacted, cut and shown to operators only as the other is. A third,
+    `run:no-step:<job id>`, says since when a run has taken no step for an hour and what keeps it going (#1634): a time of
+    the worker's own and words of a closed list, for five minutes at a time. The first two
     are removed 24 hours after the run
     ends, and at most 7 days after its first write when the worker died first. A running job's key is rewritten at
     least every 30 seconds, so the console and the panel mark a key that has not changed for 3 minutes as stale (the

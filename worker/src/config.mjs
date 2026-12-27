@@ -179,7 +179,7 @@ export function delimitedList(raw) {
  * Kept separate from `MINTED_TOKEN_VARS`, which is defined as "every name any forge's mint can write"
  * and derived from the forge table. This is not that, and folding it in would make that definition a lie.
  */
-export const WORKER_ONLY_SECRET_VARS = new Set(["GITHUB_APP_PRIVATE_KEY", "VALKEY_PASSWORD", "MERGE_APP_PRIVATE_KEY", "FORGEJO_MERGE_TOKEN"]);
+export const WORKER_ONLY_SECRET_VARS = new Set(["GITHUB_APP_PRIVATE_KEY", "VALKEY_PASSWORD", "MERGE_APP_PRIVATE_KEY", "FORGEJO_MERGE_TOKEN", "GITLAB_MERGE_TOKEN"]);
 
 /** Why each of `WORKER_ONLY_SECRET_VARS` stays in the worker, for the refusal that names it. */
 const WORKER_ONLY_WHY = Object.freeze({
@@ -187,6 +187,7 @@ const WORKER_ONLY_WHY = Object.freeze({
 	VALKEY_PASSWORD: "the queue's password lets whoever holds it read, enqueue and delete this deployment's jobs",
 	MERGE_APP_PRIVATE_KEY: "the merge identity's signing key approves and merges pull requests wherever that App is installed (issue #834)",
 	FORGEJO_MERGE_TOKEN: "Forgejo's merge identity, a repository admin, approves and merges pull requests (issue #1231)",
+	GITLAB_MERGE_TOKEN: "GitLab's merge identity, a Maintainer, approves and merges merge requests (issue #1250)",
 });
 
 /**
@@ -598,7 +599,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		provider: providerFrom(env),
 		model,
 		maxTurns: maxTurnsFrom(env), // pi has no turn limit; we impose one, unless a person wrote none (issue #1456)
-		// Issue #888 (REQ-JOB-ACTIVITY-LIMITS): a running job's limits, in whole minutes. Idle: nothing happened and nothing
+		// Issue #888 (REQ-JOB-ACTIVITY-LIMITS): a running job's limits, in whole minutes. Idle: next to nothing happened and nothing
 		// was waited on. Stall: the agent took no step, however busy the container (0 turns it off). Max: a wall-clock
 		// ceiling, unset by default. A trigger's run.idleTimeoutMinutes, run.stallTimeoutMinutes and run.maxMinutes take
 		// precedence (job-limits.mjs `effectiveJobLimits` says how).
@@ -867,6 +868,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		forgejo: loadForgejoAuth(env),
 		// Issue #1231: Forgejo's merge identity, a second account's token only the worker holds; null when not set up.
 		forgejoMergeIdentity: loadForgejoMergeIdentity(env),
+		gitlabMergeIdentity: loadGitLabMergeIdentity(env),
 		azure: loadAzureAuth(env),
 		openshell: openshellFrom(env, backends), // issue #684: the openshell venue's engine and gateway
 	};
@@ -1980,6 +1982,20 @@ export function loadForgejoMergeIdentity(env) {
 	const token = (env.FORGEJO_MERGE_TOKEN ?? "").trim();
 	if (token === "") return null;
 	if (token === (env.FORGEJO_TOKEN ?? "").trim()) throw configError("FORGEJO_MERGE_TOKEN is the jobs' own FORGEJO_TOKEN: the merge identity must be a second Forgejo account, so no job's token can approve its own pull request");
+	return { token };
+}
+
+/**
+ * GitLab's merge identity (issue #1250), held as Forgejo's is: `GITLAB_MERGE_TOKEN`, the token of a SECOND GitLab account that
+ * may merge into the default branch of each project whose grants merge (a Maintainer, under the rule the gate asks for).
+ * `{ token }`, or null when unset, and every GitLab grant in `merge` mode is then left `merge-identity-missing`. GitLab takes an
+ * author's own approval on its Free tier, so only its being another account keeps a job from approving its own work: its
+ * account is read at first use (`GET /user`) and refused there when it is the jobs' account.
+ */
+export function loadGitLabMergeIdentity(env) {
+	const token = (env.GITLAB_MERGE_TOKEN ?? "").trim();
+	if (token === "") return null;
+	if (token === (env.GITLAB_TOKEN ?? "").trim()) throw configError("GITLAB_MERGE_TOKEN is the jobs' own GITLAB_TOKEN: the merge identity must be a second GitLab account, so no job's token can merge its own merge request");
 	return { token };
 }
 

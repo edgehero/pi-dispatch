@@ -34,6 +34,13 @@ export const BACKSTOP_GRACE_MS = 2 * 60 * 1000;
 export const ACTIVITY_POLL_MS = 15_000;
 /** The counters file the runner writes beside the session file (INT-JOB-ACTIVITY-FILE). */
 export const ACTIVITY_FILE = "activity.json";
+/** What the runner says keeps a job without a step going (`by`, issue #1634): its command's output, CPU of other processes, network traffic. */
+export const ACTIVITY_KINDS = Object.freeze(["output", "cpu", "network"]);
+/** `by` as the kinds this release knows, in that order, each once; null where it names none. The agent can write the file it comes from. */
+export function activityKinds(by) {
+	const known = Array.isArray(by) ? ACTIVITY_KINDS.filter((kind) => by.includes(kind)) : [];
+	return known.length > 0 ? known : null;
+}
 
 /** The limit names a job's data and a trigger's `run` carry, in whole minutes. */
 export const JOB_LIMIT_FIELDS = Object.freeze(["idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes"]);

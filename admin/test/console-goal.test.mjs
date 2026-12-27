@@ -145,7 +145,7 @@ test("GitLab and Azure DevOps: what a task needs stands in its text, and the pre
   const w = world();
   const b = goalFlatOf({ project: "billing", goal: "G", tasks: [{ title: "A", member: "gitlab:acme/billing-ui", needs: [] }, { title: "B", member: "gitlab:acme/billing-ui", needs: [1] }] });
   const out = await action("plan-create").preview(b, { ...w.ctx, a: { ...w.ctx.a, roadmap: { ...w.ctx.a.roadmap, read: async () => roadmapRead({ now: [] }) } } });
-  assert.ok(out.summary.includes("Says what waits on what in the issues' own text, \"Needs #12\": task 2 is blocked by 1. GitLab's and Azure DevOps' wait for their labs (#1250, #1253)."), out.summary.join("\n"));
+  assert.ok(out.summary.includes("Says what waits on what in the issues' own text, \"Needs #12\": task 2 is blocked by 1. GitLab's and Azure DevOps' wait for their labs (#1661, #1253)."), out.summary.join("\n"));
 });
 
 test("who: a goal is a person's, at New task or on the Assistant's card; Close plan and Try this one again are a person's; a kept page asks for neither make", () => {

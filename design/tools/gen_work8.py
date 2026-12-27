@@ -155,7 +155,7 @@ def merging_page():
                 acts(btn("Stop all merging", "danger", "pause")), id_="p-wmg-who")
     states = wcard("Around a grant", tile_row(
         state_tile(None, "Merging from before the bar", "This grant merged before the bar existed. It keeps merging until its next edit, and its record shows here.", ""),
-        state_tile(None, "Shadow only on this forge", "On GitLab and Azure DevOps classes run in shadow until their labs pass (#1250, #1253).", ""),
+        state_tile(None, "Shadow only on this forge", "On Azure DevOps classes run in shadow until its lab passes (#1253).", ""),
         state_tile("fix", "Stopped", "ops stopped all merging at 14:20. Every grant records, none merges.", btn("Resume merging", "", "play")),
         state_tile(None, "Record started again", "The classes changed on 9 Dec, so each class counts from 0. The floor never resets it.", ""),
         state_tile("fix", "A merge went wrong", "#498, merged as low, was taken back. It counts against low, and Back to shadow stops the next one.", btn("Back to shadow", "ghost", "pause"))), id_="p-wmg-states")

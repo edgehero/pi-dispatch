@@ -237,7 +237,7 @@ export function makeFollowUps({ store, entries, optedOut = () => false, deployme
 			findings = kept === undefined ? null : followUpFindingsOf(kept.findings);
 			if (findings === null || findings.length === 0) return { why: "unread" };
 		} else if (cause === "checks") {
-			const got = await read.checkCountsOf({ request, repo, sha: tip, etags: {} });
+			const got = await read.checkCountsOf({ request, repo, sha: tip, ...(pr.pipeline && { pipeline: pr.pipeline }), etags: {} });
 			if (got.state === "unreadable") return { why: got.tooMany === true ? "too-many-checks" : "unread" };
 			if (under) {
 				if (got.state === "passed") return { why: "moved" };

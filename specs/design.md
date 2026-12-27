@@ -631,6 +631,21 @@ money with no upstream turn limit (`REQ-RUNNER-TURN-BUDGET`).
   subagent sessions and child pi processes show) and ACTIVITY (what the agent may be waiting on: a tool's output, CPU of
   processes other than the runner above 5% of a core, network traffic above 4 KiB a sample). Idle needs neither for its
   limit; stalled needs no step for its limit, whatever the activity.
+- **Enough of it, not one sign of it (AMENDED 2026-12-27, #1634)**: one busy sample restarted the whole idle limit, so a frozen job outlived it
+  beside a headless Chrome an earlier call had left. Measured in a lab with the 5.8.1 image and a limit of 20 minutes: stopped after 32 to 41
+  minutes, held by bursts of 4 to 16 KiB with growing gaps and almost no CPU. The report's own length, 11 h 42 min, was NOT reproduced, so
+  what kept that job for hours is not known, and a run without a step now says what keeps it. The rule: a step or output restarts the limit at once;
+  background CPU does once its busy samples add up to 2% of a core over the limit, 15 s at least or 4% where that is less; network once it was busy in 30% of the
+  limit's minutes and, from a limit of ten on, one more, marks at least a minute apart (less half a sample). Each kind is counted inside one limit, and ANEW after a pause of 200 s (the mean gap of just enough minutes) in one
+  that had restarted the limit, and both after a step or output. Replayed on the measured traffic: the busiest leftover Chrome is busy in 5 of 15 minutes and 6 of 20, so it ends after one
+  limit; under a limit of ten and less its first minutes may earn a restart; a check every two minutes is kept under every limit of five minutes and more. An idle stop also waits until the last sign is 90 s old,
+  for work that has only just begun, and no longer than the slowest steady work that counts needs to be enough (`graceEndsMs`), or a peak each 90 s would hold a job for ever. Only a sample that restarted the limit before can count, so nothing runs longer than
+  it did. REJECTED: raising the CPU floor (the report's own idea): it was network traffic. Samples instead of minutes: Chrome's start is 9 samples in 6
+  minutes. Two minutes more on top of the 30%: it stopped that check under a limit of 12. None more: Chrome earned a second limit at 15 and 20. A window that nothing empties: one small peak
+  after a long build bought almost a whole limit more. One that every restart empties: work that ended left the job less than its limit of silence. Counting only the running call's own processes: a build an earlier call started looks like that browser, and is what #888 protects. A default stall limit:
+  #895 stands. Accepted: a silent check every three minutes or less often may be stopped.
+- **Said, not stopped (#1634)**: the worker's backstop knows when the last step was; from an hour on it says so, in one log line and in a key of its own
+  (`INT-RUN-NO-STEP-KEY`), with the runner's `by`. Display only: the agent can write the file `by` comes from.
 - **Why the runner and not the worker alone**: the worker cannot see pi's events, and on Docker Desktop and a Podman
   machine the container's cgroup lives in a VM the worker does not read. The runner sees both, cheaply. It cannot be
   the only judge, because an extension can wedge its event loop; hence the counters and the backstop.
@@ -9592,15 +9607,39 @@ decision model is still refused under a cap as `unboundable`.
   recomputes it after a push in the background, and every list is read to an empty page. Rejected: the receiver's
   `FORGEJO_PERMISSION_TOKEN` for the author read (it is the receiver's alone), and the base/head lookup for the run's
   pull request (it answers an older merged one).
-- **GitLab, the third adapter, in shadow mode (#1231).** Its reads (`worker/src/merge-gate-gitlab-reads.mjs`) follow
+- **GitLab, the third adapter (#1231, merging since #1250).** Its reads (`worker/src/merge-gate-gitlab-reads.mjs`) follow
   GitLab's API v4 with the jobs' token: the project by its whole path, encoded once; the run's merge request the
   project's own open one from its branch; GitLab's computed `merge_base`; the head's pipelines, the worst counting, so
   required checks are never named and the two-look rule holds; an author at Developer or above. Readiness, without
   required approvals on GitLab Free, is that only a merge identity could land a change: protected, no merge or push entry
   the jobs' account meets under the matching rules (GitLab applies the most permissive), a group entry not known, and
-  pipelines required. The merging file (`worker/src/merge-gate-gitlab.mjs`, approve with `sha`, merge with `sha`,
-  unapprove on a refusal) is built and exempt, and the loader refuses merge mode on GitLab until a live lab (#1250), when
-  its merge identity is wired. Rejected: offering merge mode on answers never measured.
+  pipelines required. **AMENDED 2026-12-27 (#1250), measured on GitLab CE 19.6.2** (`worker/test/fixtures/merge-lab/gitlab.json`):
+  - THE BRANCH ITSELF SAYS WHETHER IT IS PROTECTED (`GET /repository/branches/:b`, `protected`), beside the list of rules. A rule
+    removed and made again at once stood in the list while the branch was open and a Developer's merge went through, so a branch
+    GitLab does not call protected is one the jobs' account can land on, whatever the list holds.
+  - The merge identity is a second account's `api` token, `GITLAB_MERGE_TOKEN`, a Maintainer, held as Forgejo's is: read at first
+    use, refused while unread or the jobs' own (`secondAccount`, one for both forges). Every read stays the jobs' token's, so shadow
+    needs none. Whether the rule lets the identity merge is doctor's to say; to the gate GitLab's own refusal says it (401, `merge-refused`).
+  - The merging file (`worker/src/merge-gate-gitlab.mjs`) approves with `sha` and merges with `sha`. GitLab Free keeps an approval over a
+    push and answers 401 to a second one of the same account, so an older one of its own is taken back and the head approved anew.
+    One 405 stands for every refusal and for "still checking" alike, so only while `detailed_merge_status` says it is checking is the
+    merge asked again, 4 times at most, 3 s apart. A grant that names no method squashes where the project says it would, since a
+    project that always squashes answers 422 to a merge that asks for none. A refusal takes the approval back.
+  - `method: "rebase"` is refused at load on GitLab in merge mode: it rebases in a call of its own, into commits nobody judged. In
+    shadow it loads, as it did before, since nothing merges there.
+  - GitLab's merge names the commit and not the branch it goes into (measured: the jobs' account points its merge request at another
+    branch, and the merge at the same commit goes there). So every forge's merging file is told the judged branch and reads the
+    target again right before it writes, and GitLab's and Forgejo's before each new attempt, with the stop. Between the last read
+    and the merge GitLab leaves a gap no call of its closes: in that moment the merge goes where the jobs' account pointed it, if the
+    merge identity may merge there.
+  - A merge request's `head_pipeline` stays the commit before's until a new one exists, so it counts only where its `sha` is the head,
+    or where it is a merged-results one whose commit has the head as a parent. Measured: it is the old one for up to a second after a
+    push, and the merge ref's commit has the target's tip and the head as its parents. A merged-results run itself is a paid edition's,
+    and was not measured.
+  - An answer that never came says nothing: an approval is taken back, and the merge request is read for whether it merged.
+  - An administrator's account merges past every rule, so a jobs' account with `is_admin` (said only of one) makes no branch ready.
+  Rejected: the identity's token for the gate's reads (the jobs' Developer token reads every one of them, so shadow would need an account
+  it does not use), and retrying every 405 (a conflict or an open thread would be asked four times, with an approval standing).
 - **Azure DevOps, the fourth adapter, in shadow mode on cron runs (#1231).** Its reads
   (`worker/src/merge-gate-azure-reads.mjs`) follow the REST API 7.1 with the jobs' PAT: `project/repository` split into
   two escaped segments; the run's pull request the repository's own active one; Azure's computed merge base against the
@@ -9973,6 +10012,15 @@ What became of a run's work is read from the forge in a few looks that a worker 
   (`FORGEJO_MERGE_TOKEN`) or the jobs' own account where it is one. Else the record says `unable`, `author-unread`, and nothing
   starts. REJECTED, measured: the list of who may be assigned (`INT-WORK-RECORD`). `FORGEJO_PERMISSION_TOKEN` is made for
   this read and is the receiver's alone: the worker does not take it (decided 2026-12-13).
+- **On GitLab a check is a job, named by its stage and name** (2026-12-27, #1443), never by its pipeline: a pipeline's number is new each
+  time, and "never the same failures twice" compares names. A status no job of the pipeline gave is an outside CI's or a child pipeline's, by
+  its own name. The push's pipeline and the merge request's run the same jobs at one head, so a job that failed alike in both is told
+  once. Only a failed script and a job over its time are sent back; a canceled job, the runner's own failures and a pipeline that names no
+  failed job are a person's. A CI file GitLab cannot read has a failed pipeline and no job, and `yaml_errors` stays null: the file's own check
+  at that commit gives the words. ACCEPTED: a clone the runner could not make reads `script_failure` too, and goes back.
+- **A work record names a GitLab project by its path, and GitLab's reader, comments and jobs by its number** (2026-12-27, #1443): the number is
+  asked for once per read, comment and queued job (`withProjectId`), and where GitLab gives none nothing is read, said or queued.
+  REJECTED: the number on the record, which every record of an earlier release would lack.
 - **A forge acts by its lab, not by a setting.** `FOLLOW_UP_ACTS` is `true` for a forge only while its lab file holds an answer of
   every field a start stands on, which a test checks. GitHub's was measured with the installation token GitHub Actions gives a
   workflow, whose App is `github-actions`: a pi-dispatch App holds the same kind of token, and no lab of ours used one.
@@ -29957,3 +30005,5 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-24 (#1605, a cooldown of one payer) | **`DES-MODEL-FAILOVER` AMENDED**: a cooldown is of the payer the provider refused, why a login's is a field of one hash a model, and what the Models page calls cooling down. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the bullet that a cooldown was not yet by login is replaced, and a retest by hand takes any login the host keeps. |
 | 2026-12-24 (#1605, which work runs on which login) | **NEW `DES-WORK-LOGINS`**. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: the source of a job's logins is wired, and the exception for a random pool is gone. **`DES-MODEL-FAILOVER` UNCHANGED, checked**: a pool's saved draw stays the model's store. |
 | 2026-12-27 (#1654, #1639, #1656) | **The bullets of #1568 on the same change AMENDED**: git 2.38 is enough, the merge base is found and not named, and an older git is said. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: a usage read holds its token for a length of time from the lock on, never until a moment from before it. No decision for #1656, a test-harness change: a test directory is removed on SIGINT and SIGTERM too, and the process still ends by that signal. |
+| 2026-12-27 (#1634, a frozen job and what it left running) | **`DES-JOB-ACTIVITY-WATCH` AMENDED**: background CPU and network traffic are judged over one idle limit, and a run without a step for an hour is said, not stopped. |
+| 2026-12-27 (#1250, #1443, GitLab merges and follows up) | **`DES-DELEGATED-MERGE` AMENDED**, its GitLab bullet: what GitLab CE 19.6.2 was measured to answer, the branch's own word on its protection, the merge identity `GITLAB_MERGE_TOKEN`, how the merging file approves anew, asks again and takes back, and why no rebase. **`DES-FOLLOW-UPS` AMENDED**, NEW bullets: a check on GitLab is a job by its stage and name, and a GitLab project's number is asked for where a record holds its path. |

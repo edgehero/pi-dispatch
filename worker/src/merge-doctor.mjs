@@ -6,13 +6,16 @@
  * for any repository the triggers file names whose default branch requires no approving review at all. Bounded: at
  * most `MERGE_DOCTOR_LIMIT` repositories, `MERGE_DOCTOR_MS` each, the rest counted as not checked. Since issue #1231 a
  * Forgejo grant is judged by Forgejo's identity, `FORGEJO_MERGE_TOKEN` (`forgejoMergeNetworkChecks`): its account, its
- * admin role on each repository a merge-mode grant names, and that default branch.
+ * admin role on each repository a merge-mode grant names, and that default branch. Since issue #1250 a GitLab grant is
+ * judged by GitLab's, `GITLAB_MERGE_TOKEN` (`gitlabMergeNetworkChecks`): its account, whether it may merge into each such
+ * default branch, and whether that branch is ready.
  */
 import { memberRepo } from "./roadmap-items.mjs";
 import { Octokit } from "@octokit/rest";
-import { loadForgejoMergeIdentity, loadMergeIdentity } from "./config.mjs";
-import { forgejoBranchWord } from "./merge-gate-forges.mjs";
+import { loadForgejoMergeIdentity, loadGitLabMergeIdentity, loadMergeIdentity } from "./config.mjs";
+import { forgejoBranchWord, gitlabBranchWord } from "./merge-gate-forges.mjs";
 import * as forgejoReads from "./merge-gate-forgejo-reads.mjs";
+import * as gitlabReads from "./merge-gate-gitlab-reads.mjs";
 import { makeGitHubAuth } from "./get-token.mjs";
 import { SAME_CHANGE_GIT_MIN, gitOlderThan, parseGitVersion } from "./git-version.mjs";
 import { octokitLogOptions } from "./octokit-log.mjs";
@@ -121,6 +124,7 @@ export function mergeGrantChecks({ env, grants, fileExists, modeOf = () => null 
 		else checks.push({ ok: true, label: `${g.label}: merge grant in merge mode${onlyFor(g)}${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's installation and the branch's requirements before every merge` });
 	}
 	checks.push(...forgejoGrantChecks({ env, grants: grants.filter((g) => g.kind === "forgejo") }));
+	checks.push(...gitlabGrantChecks({ env, grants: grants.filter((g) => g.kind === "gitlab" && g.mode === "merge") }));
 	const shadow = grants.filter((g) => g.mode !== "merge").length;
 	if (shadow > 0) checks.push({ ok: true, label: `${shadow} merge grant${shadow === 1 ? "" : "s"} in shadow mode: the gate records what it would do and merges nothing` });
 	return checks;
@@ -148,6 +152,18 @@ function forgejoGrantChecks({ env, grants }) {
 }
 
 const FORGEJO_FIX = "set FORGEJO_MERGE_TOKEN to a write:repository and read:user token of a second Forgejo account that is an admin of each repository whose grants merge (docs/merge-grant.md, Forgejo)";
+
+/** GitLab's local lines (issue #1250): a merge-mode grant needs `GITLAB_MERGE_TOKEN`. In shadow mode every read is the jobs' token's. */
+function gitlabGrantChecks({ env, grants }) {
+	if (grants.length === 0) return [];
+	let identity = null;
+	try { identity = loadGitLabMergeIdentity(env); } catch (error) { return [{ ok: false, label: `gitlab merge identity: ${error?.message ?? "refused"} -- the worker refuses to start (exit 2)`, fix: GITLAB_FIX }]; }
+	return grants.map((g) => (identity === null
+		? { ok: false, label: `${g.label}: its GitLab merge grant is in merge mode, and GITLAB_MERGE_TOKEN is unset -- every run is left merge-identity-missing`, fix: GITLAB_FIX }
+		: { ok: true, label: `${g.label}: GitLab merge grant in merge mode${onlyFor(g)}${g.repo ? ` on ${g.repo}` : ""}; the gate reads the identity's account and the branch before every merge` }));
+}
+
+const GITLAB_FIX = "set GITLAB_MERGE_TOKEN to an api token of a second GitLab account that is a Maintainer of each project whose grants merge (docs/merge-grant.md, On GitLab)";
 
 /** A promise, or `{ timedOut: true }` after `ms`. */
 function withinMs(promise, ms) {
@@ -213,6 +229,65 @@ function forgejoLineOf(repo, outcome, deadlineMs) {
 	if (outcome.word === "ready") return { ok: true, label: `forgejo merge identity: an admin of ${repo}, and ${where} is ${BRANCH_LINE.ready}` };
 	return { ok: false, label: `forgejo merge identity: ${where} ${BRANCH_LINE[outcome.word] ?? BRANCH_LINE.unknown}, so a merge-mode grant there merges nothing (branch-not-ready)`, fix: "protect the default branch with at least one required approval, dismiss stale approvals, and enable its status checks (docs/merge-grant.md, Forgejo)" };
 }
+
+/**
+ * GitLab's lines (issue #1250), read with `GITLAB_MERGE_TOKEN`: its account (never the jobs'), and for each project a merge-mode
+ * GitLab grant names, whether that account may merge into the default branch and whether that branch is ready. The jobs'
+ * account is `GITLAB_TOKEN`'s own: whether it could land a change there is half of what ready means. Never throws; bounded as
+ * GitHub's. `fetchFn` is replaced in the tests; no test reaches GitLab.
+ */
+export async function gitlabMergeNetworkChecks({ env, grants, fetchFn = fetch, read = gitlabReads, limit = MERGE_DOCTOR_LIMIT, deadlineMs = MERGE_DOCTOR_MS }) {
+	let identity = null;
+	try { identity = loadGitLabMergeIdentity(env); } catch { return []; }
+	const repos = [...new Set(grants.filter((g) => g.kind === "gitlab" && g.mode === "merge" && typeof g.repo === "string").map((g) => g.repo))];
+	if (identity === null || repos.length === 0) return [];
+	const apiUrl = (env.GITLAB_URL ?? "").trim() || undefined;
+	const requestOf = (token) => read.makeGitLabRequest({ apiUrl, token, fetchFn, timeoutMs: deadlineMs });
+	const accountOf = async (token) => {
+		try { return await withinMs(requestOf(token)("GET", "/user"), deadlineMs); } catch (error) { return { status: error?.status ?? null }; }
+	};
+	const jobsToken = String(env.GITLAB_TOKEN ?? "").trim();
+	const [user, jobs] = await Promise.all([accountOf(identity.token), jobsToken === "" ? null : accountOf(jobsToken)]);
+	if (user?.timedOut) return [{ ok: false, warn: true, label: `gitlab merge identity: GitLab did not answer within ${deadlineMs / 1000} s, so no project was checked` }];
+	if (!Number.isSafeInteger(user?.id)) return [{ ok: false, label: `gitlab merge identity: GITLAB_MERGE_TOKEN's account could not be read (GET /user${user?.status ? ` answered ${user.status}` : " failed"}); the gate refuses an identity it cannot tell from the jobs' -- every GitLab merge-mode run is left merge-identity-missing`, fix: GITLAB_FIX }];
+	const jobsId = Number.isSafeInteger(jobs?.id) ? jobs.id : null;
+	const who = typeof user.username === "string" ? user.username : user.id;
+	if (jobsId === user.id) return [{ ok: false, label: "gitlab merge identity: GITLAB_MERGE_TOKEN is the jobs' own account: the gate refuses it -- every GitLab merge-mode run is left merge-identity-missing", fix: GITLAB_FIX }];
+	const checks = [jobsId === null
+		? { ok: false, warn: true, label: `gitlab merge identity: account ${who}, and the jobs' account could not be read with GITLAB_TOKEN to tell them apart, nor whether it could land a change itself; the worker refuses an identity that is the jobs' own`, fix: "set GITLAB_TOKEN as the worker has it, then run doctor again" }
+		: { ok: true, label: `gitlab merge identity: account ${who}, not the jobs' own` }];
+	checks.push(...await Promise.all(repos.slice(0, limit).map(async (repo) => gitlabLineOf(repo, await withinMs(judge(repo), deadlineMs), deadlineMs))));
+	if (repos.length > limit) checks.push({ ok: true, label: `gitlab merge identity: ${repos.length - limit} more project${repos.length - limit === 1 ? "" : "s"} not checked (doctor reads at most ${limit})` });
+	return checks;
+
+	async function judge(repo) {
+		const request = requestOf(identity.token);
+		try {
+			const branch = await read.defaultBranchOf({ request, repo });
+			if (branch === null) return { unread: true };
+			const rules = await read.branchRequirementsOf({ request, repo, branch, selfId: jobsId, mergerId: user.id });
+			return { branch, merges: rules?.mergerCanMerge ?? null, word: jobs?.is_admin === true ? "jobs-can-merge" : gitlabBranchWord(rules) };
+		} catch (error) {
+			return { unread: true, status: error?.status ?? null };
+		}
+	}
+}
+
+/** One GitLab project's line: each fails where a merge-mode grant there cannot merge. */
+function gitlabLineOf(repo, outcome, deadlineMs) {
+	if (outcome.timedOut) return { ok: false, warn: true, label: `gitlab merge identity: ${repo} did not answer within ${deadlineMs / 1000} s, so its branch was not checked` };
+	if (outcome.unread) return { ok: false, label: `gitlab merge identity: ${repo} could not be read with GITLAB_MERGE_TOKEN${outcome.status ? ` (${outcome.status})` : ""}, and a merge-mode grant names it`, fix: GITLAB_FIX };
+	const where = `${repo}'s ${outcome.branch}`;
+	if (outcome.merges === false) return { ok: false, label: `gitlab merge identity: its account may not merge into ${where}, so every merge there is refused (merge-refused)`, fix: "make the merge identity's account a Maintainer of the project, and allow Maintainers to merge under Settings > Repository > Protected branches" };
+	if (outcome.word === "ready") return outcome.merges === true
+		? { ok: true, label: `gitlab merge identity: may merge into ${where}, which is ready: the jobs' account can land nothing there, and pipelines must succeed` }
+		: { ok: false, warn: true, label: `gitlab merge identity: ${where} is ready, and whether its account may merge there could not be read` };
+	return { ok: false, label: `gitlab merge identity: ${where} ${GITLAB_BRANCH_LINE[outcome.word] ?? BRANCH_LINE.unknown}, so a merge-mode grant there merges nothing (branch-not-ready)`, fix: "protect the default branch so that only Maintainers merge and no one pushes, keep the jobs' account a Developer, and turn on Pipelines must succeed (Settings > Merge requests)" };
+}
+const GITLAB_BRANCH_LINE = Object.freeze({
+	"jobs-can-merge": "lets the jobs' account merge or push, or that account administers this GitLab",
+	"no-checks": "takes a merge while its pipelines fail (Pipelines must succeed is off)",
+});
 
 /**
  * The GitHub lines (issue #1228). Reads with the merge identity, minted read only for one repository at a time. Never

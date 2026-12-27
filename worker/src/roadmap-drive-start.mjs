@@ -89,6 +89,18 @@ export async function driveScopeOf({ member, ref, trigger, projectIdOf = async (
 	return { kind: m.kind, repo: m.repo };
 }
 
+/**
+ * A job, or an item named as one, with GitLab's numeric project id on it (issue #1443): `(job, kind) => job`. What starts from a work
+ * record knows the project's path alone, and GitLab's reader, its comments and its jobs name a project by its number. Another forge's is
+ * answered as it is. Throws `unread` where GitLab gave no number, so nothing is read, said or queued for a project that is not known.
+ */
+export const withProjectId = (projectIdOf) => async (job, kind = job.kind) => {
+	if (kind !== "gitlab" || job.projectId !== undefined) return job;
+	const projectId = await projectIdOf(job.repo);
+	if (!Number.isSafeInteger(projectId)) throw Object.assign(new Error("the GitLab project's number could not be read"), { code: "unread" });
+	return { ...job, projectId };
+};
+
 /** The job drive queues: the label job of `trigger` (its index `index`) on the item, with drive's provenance. */
 export function driveJobFields({ trigger, index, scope, number, item, project, roadmapId, deliveryId }) {
 	const deferredStart = labelDeferredStart(item.labels, { any: trigger.on?.any, all: trigger.on?.all, none: trigger.on?.none });

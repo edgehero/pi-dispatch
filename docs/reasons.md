@@ -97,8 +97,9 @@ What to do: check the worker log for the shutdown. Run the job again if its work
 
 ### idle
 
-Nothing happened in the run for its idle limit: no reply from the AI, no output from a tool, and no work in the
-container (CPU or network) that the AI might have been waiting on. A command waiting for input that never comes, or a
+Too little happened in the run for its idle limit: no reply from the AI, no output from a tool, and no work in the
+container (CPU or network) that the AI might have been waiting on, or [too little of it](job-limits.md#what-is-enough-in-the-background),
+as a browser that was left running gives. A command waiting for input that never comes, or a
 long silent sleep with nothing behind it, ends this way. Partial work may exist, and the run is not retried.
 
 What to do: read the job log for what it was waiting on. If a command really needs longer in silence, raise the
