@@ -3,7 +3,7 @@
  * that command said. THE CONSOLE NEVER RUNS IT, as Models never runs a canary's `Run more`. What a trial is belongs to the worker's
  * `canary-instructions.mjs`, and its numbers are read from run records alone, by the digest of the whole instructions that were tried.
  */
-import { CANARY_VENUE_KEYS, INSTRUCTION_RUNS_MAX, candidateInstructions, canaryVenueOfEnv, decodeCandidate, encodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
+import { CANARY_VENUE_KEYS, INSTRUCTION_RUNS_MAX, candidateInstructions, canaryVenueOfEnv, decodeCandidate, encodeCandidate, limitRefusal } from "@edgehero/pi-dispatch/canary-instructions";
 import { recordReadable, recordedCanary } from "@edgehero/pi-dispatch/run-history";
 import { meteredRunMicros } from "./costs.mjs";
 
@@ -41,30 +41,26 @@ export function trialEnvOf({ env = {}, readEnv }) {
   } catch { return env; }
 }
 /**
- * What stands in the way of trying a sentence on this trigger's runs, as far as this console can tell, or null: `limits`, a deployment the
- * canary refuses to run in (its own rule, `canaryVenueOk`), so no command is shown; `skills`, a skill the automation brings itself, which a
- * replay is not given, so the canary refuses unless the repository has one of that name. The machine that kept the runs has the last word.
+ * What stands in the way of trying a sentence, as far as this console can tell, or null: `deployment`, one the canary refuses to run in
+ * (its own rule, `canaryVenueOk`), so no command is shown. The machine that kept the runs has the last word.
  */
-export function trialStop({ entry, env = {} }) {
-  if (!canaryVenueOfEnv(env)) return "limits";
-  return typeof entry?.run?.skillsDir === "string" ? "skills" : null;
-}
+export const trialStop = ({ env = {} }) => (canaryVenueOfEnv(env) ? null : "deployment");
 /** The same in words, for a person who would else copy a command that refuses. */
 export const TRIAL_STOP_WORDS = Object.freeze({
-  limits: "It cannot be tried on kept runs here: a replay does not go through the limits, machine budgets, model endpoints or other venue this deployment sets, so the canary refuses.",
-  skills: "This automation brings its own skills, and a replay has the repository's alone: where the repository has no skill of that name, the canary refuses and spends nothing.",
+  deployment: "It cannot be tried on kept runs here: the canary runs on local Docker alone, and not beside a budget split over projects or model endpoints of your own.",
 });
 
 /**
  * What the trials of `digest` on trigger `index` said, or null where none is kept: each kept run once, by its newest replay. `cost` and
- * `before` compare only the runs whose replay and original both have a known cost, `priced` of them.
+ * `before` compare only the runs whose replay and original both have a known cost, `priced` of them. One that a full limit refused was never
+ * tried, so it is no trial and hides none before it.
  */
 export function trialOf(records, { digest, index }) {
   if (!DIGEST_RE.test(digest ?? "")) return null;
   const newest = new Map();
   for (const record of records) {
     const canary = record?.canary ? recordedCanary(record.canary) : null;
-    if (canary === null || canary.instructions !== digest || canary.triggerIndex !== index || !recordReadable(record) || !Number.isFinite(at(record))) continue;
+    if (canary === null || canary.instructions !== digest || canary.triggerIndex !== index || !recordReadable(record) || !Number.isFinite(at(record)) || limitRefusal(record)) continue;
     const seen = newest.get(canary.sourceJobId);
     if (seen === undefined || at(seen.record) < at(record)) newest.set(canary.sourceJobId, { record, asked: canary.asked ?? null });
   }

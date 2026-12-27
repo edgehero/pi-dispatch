@@ -134,8 +134,8 @@ export { trialEnvOf };
 export function trialFor(records, { entry, index, groupId, sentence, config, env }) {
   const compareUsd = config?.capture === true && Number(config.maxCostUsd) > 0 ? Number(config.maxCostUsd) : 0;
   const { digest = null } = candidateInstructions(entry, sentence);
-  const stop = trialStop({ entry, env });
-  return { trialArgv: stop === "limits" ? null : trialCommand({ entry, index, groupId, sentence, capUsd: trialCapUsd(records, index, { compareUsd }) }), trialStop: stop, trial: trialOf(records, { digest, index }) };
+  const stop = trialStop({ env });
+  return { trialArgv: stop !== null ? null : trialCommand({ entry, index, groupId, sentence, capUsd: trialCapUsd(records, index, { compareUsd }) }), trialStop: stop, trial: trialOf(records, { digest, index }) };
 }
 
 /** The runs of `group` that `records` (by job id) holds and the questions they asked, the newest run first. */

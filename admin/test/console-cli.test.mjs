@@ -708,8 +708,8 @@ function http(port, { method = "GET", path, headers = {}, body = null }) {
 // Issue #964: the kill switch's own queue is the deployment .env's PI_WORKER_NAME alone, read at each press: never the
 // value the console's own environment sets in its place, and none when that environment names another.
 test("serve judges a trial of a drafted fix by the deployment's .env as it is now, not by the shell it was started from (#1314)", async (t) => {
-  const dep = deployment({ PI_SCOPED_LIMITS_FILE: "/from/the/shell", PI_BACKENDS: "local" }), envFile = join(dep.dir, ".env");
-  writeFileSync(envFile, "PI_SCOPED_LIMITS_FILE=/limits.json\nPI_ENVELOPE_FILE=/envelope.json\nPI_BACKENDS=podman\nPI_HOST_MEMORY_BUDGET=8g\n");
+  const dep = deployment({ PI_MODEL_ENDPOINTS_FILE: "/from/the/shell", PI_BACKENDS: "local" }), envFile = join(dep.dir, ".env");
+  writeFileSync(envFile, "PI_MODEL_ENDPOINTS_FILE=/endpoints.json\nPI_ENVELOPE_FILE=/envelope.json\nPI_BACKENDS=podman\n");
   let stop, listening, made = null;
   const until = new Promise((resolve) => (stop = resolve)), up = new Promise((resolve) => (listening = resolve));
   t.after(() => stop());
@@ -719,11 +719,11 @@ test("serve judges a trial of a drafted fix by the deployment's .env as it is no
   modules.zeroTouchData = { ...zeroTouchData, makeZeroTouchService: (opts) => { made = opts; return zeroTouchData.makeZeroTouchService(opts); } };
   const running = runCli(["serve", "--deployment", dep.dir], { env: dep.env, modules, now: () => T0, uid: process.geteuid?.(), out: () => {}, err: (l) => err.push(l), until, onListening: listening });
   await Promise.race([up, running.then((code) => assert.fail(`serve exited ${code} before listening: ${err.join(" ")}`))]);
-  const { PI_BACKENDS, PI_HOST_MEMORY_BUDGET, PI_SCOPED_LIMITS_FILE } = made.trialEnv();
-  assert.deepEqual([PI_BACKENDS, PI_HOST_MEMORY_BUDGET, PI_SCOPED_LIMITS_FILE], ["podman", "8g", "/limits.json"]);
+  const { PI_BACKENDS, PI_ENVELOPE_FILE, PI_MODEL_ENDPOINTS_FILE } = made.trialEnv();
+  assert.deepEqual([PI_BACKENDS, PI_ENVELOPE_FILE, PI_MODEL_ENDPOINTS_FILE], ["podman", "/envelope.json", "/endpoints.json"]);
   writeFileSync(envFile, "PI_BACKENDS=local\n");
   // The envelope is one of the settings this console read at its start: taken out of the file, it counts no more.
-  assert.deepEqual([made.trialEnv().PI_BACKENDS, made.trialEnv().PI_HOST_MEMORY_BUDGET, made.trialEnv().PI_ENVELOPE_FILE], ["local", undefined, undefined], "read again at each look");
+  assert.deepEqual([made.trialEnv().PI_BACKENDS, made.trialEnv().PI_ENVELOPE_FILE], ["local", undefined], "read again at each look");
   stop();
   assert.equal(await running, 0);
 });

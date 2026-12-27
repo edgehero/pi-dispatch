@@ -3,11 +3,13 @@
  * `DES-BROWSER-MANAGED-DEPLOYMENT`): `pi-dispatch canary` with the person's options, as the worker's bounded child.
  *
  * THE PLAN judges, before anything is paid, what the canary itself would refuse first and can be known for free here:
- * the deployment it runs in (the local Docker venue alone, a non-root account, no envelope, scoped limits, pause windows,
- * host budget or declared endpoints: `canary-venue`), the candidate (a pinned first-party chat model: `canary-model`),
- * the retained runs this host kept that it would replay (`canary-no-sources`), and whether another canary holds the
- * deployment lease now (`canary-busy`). What is left (the job image's capabilities, the provider key, a queue that is
- * paused or running jobs) the canary judges itself, before its first reservation, and its ending says which.
+ * the deployment it runs in (the local Docker venue alone, a non-root account, no budget split over projects and no
+ * declared endpoints: `canary-venue`), the candidate (a pinned first-party chat model: `canary-model`),
+ * the retained runs this host kept that it would replay (`canary-no-sources`), whether another canary holds the
+ * deployment lease now (`canary-busy`), and for each of those runs what `canary-admission.mjs` judges (issue #1650): a
+ * pause window that is on (`canary-window`), a replay this machine has no room for (`canary-room`) and no run
+ * left whose repository is still known (`canary-scope`; one that is not known makes room for the next). What is left (the job image's capabilities, the provider key, a full
+ * limit, a queue that is paused or running jobs) the canary judges itself, and its ending says which.
  *
  * THE CHILD is the worker's own CLI (`process.execPath cli.mjs canary ... --json`), started by the spawner every child of
  * the worker uses (`doctor-spawner.mjs`), bounded at 30 minutes a replay and ten more, one at a time. A worker that stops
@@ -17,8 +19,9 @@
  */
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
-import { canaryModelOk, canaryOptions, selectCanarySources } from "./canary.mjs";
+import { admittedSources, canaryModelOk, canaryOptions, selectCanarySources } from "./canary.mjs";
 import { canaryVenueOk } from "./canary-instructions.mjs";
+import { CanaryRefusal } from "./canary-admission.mjs";
 import { canaryArgs, canaryBoundMs, canaryEnding } from "./host-operations.mjs";
 import { optionalUsdMicros } from "./money.mjs";
 import { recordReadable } from "./run-history.mjs";
@@ -29,6 +32,10 @@ const RECORDS_DAYS = 8;
 const RECORD_MAX_BYTES = 256 * 1024;
 /** How long the lease read may take. */
 const BUSY_TIMEOUT_MS = 2_000;
+/** How long judging every source may take, inside the 10 s a person waits for a plan. */
+const ADMISSION_TIMEOUT_MS = 5_000;
+/** What a preview says of a replay that may not start; a reason not here is a deployment that did not answer. */
+const REFUSAL_OF = Object.freeze({ window: "canary-window", room: "canary-room", scope: "canary-scope", envelope: "canary-venue" });
 
 /** The run records written in the last eight days, readable by this release: what a canary picks its sources from. */
 export function recentRecords(logsDir, { now = Date.now(), fs = nodeFs } = {}) {
@@ -64,9 +71,13 @@ function within(promise, ms) {
 
 /**
  * The `canary` seam `makeHostOperations` takes. `spawner` runs the child, `config` and `env` are the worker's,
- * `busy()` reads the deployment lease (`readBusy`), `deploymentCapUsd()` the per-job cap the settings give now.
+ * `busy()` reads the deployment lease (`readBusy`), `deploymentCapUsd()` the per-job cap the settings give now, and
+ * `admissionFor()` gives one plan its `admissionOf(record, { alone: false })` (`makeCanaryAdmission`'s, throwing a `CanaryRefusal`): one a plan,
+ * since it may ask of a hundred runs whether a queue still holds their job, and finding the queues reads every key of the store.
  */
-export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, busy = async () => false, deploymentCapUsd = () => null, records = null, now = Date.now, log = () => {}, uid = process.getuid?.() } = {}) {
+export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, busy = async () => false, deploymentCapUsd = () => null, admissionFor, records = null, now = Date.now, log = () => {}, uid = process.getuid?.() } = {}) {
+	// No default: one that lets everything pass would promise a canary the command then refuses.
+	if (typeof admissionFor !== "function") throw new TypeError("a canary's plan needs admissionFor");
 	let last = null;
 	const read = records ?? (() => recentRecords(config.logsDir, { now: Number(now()) }));
 	return {
@@ -81,9 +92,17 @@ export function makeCanaryRuns({ spawner, cliPath, config, env = process.env, bu
 			}
 			if (!canaryVenueOk({ config, env, uid })) return { refusal: "canary-venue" };
 			if (!canaryModelOk(options.model)) return { refusal: "canary-model" };
-			const found = selectCanarySources(read(), options, { now: Number(now()) }).length;
-			if (found === 0) return { refusal: "canary-no-sources" };
+			const records = read(), at = Number(now());
+			if (selectCanarySources(records, options, { now: at }).length === 0) return { refusal: "canary-no-sources" };
 			if (await within(busy(), BUSY_TIMEOUT_MS)) return { refusal: "canary-busy" };
+			let found;
+			try {
+				const admissionOf = admissionFor();
+				found = (await within(admittedSources(records, options, { now: at, judge: (source) => admissionOf(source, { alone: false }) }), ADMISSION_TIMEOUT_MS)).length;
+			} catch (error) {
+				if (error instanceof CanaryRefusal && Object.hasOwn(REFUSAL_OF, error.reason)) return { refusal: REFUSAL_OF[error.reason] };
+				throw error;
+			}
 			let jobCap = null;
 			try { jobCap = optionalUsdMicros(deploymentCapUsd(), "maxCostUsd"); } catch { jobCap = null; }
 			const share = Math.floor(options.capMicros / found);

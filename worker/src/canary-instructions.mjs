@@ -114,20 +114,39 @@ export async function executeInstructionCanary(options, { trial, inspectSource, 
 	const share = Math.floor(options.capMicros / sources.length) - trial.checkMicros;
 	const perJob = Math.min(share, optionalUsdMicros(deploymentCapUsd, "maxCostUsd") ?? share);
 	if (perJob < 1) throw new Error(trial.checkMicros > 0 ? "the canary cap is too small for these runs and the comparison of what they ask" : "the canary cap is too small to allocate one micro-dollar per job");
-	const rows = [];
-	for (let i = 0; i < sources.length; i++) {
-		const original = originals[i];
+	const tried = await untilStopped(originals, async (i, original) => {
 		const jobId = id();
 		const result = await execute({ source: sources[i], original, jobId, maxCostMicros: perJob });
-		rows.push({
+		return { stopped: result.stopped, row: {
 			sourceJobId: original.jobId, jobId,
 			original: { model: `${original.provider}/${original.model}`, asked: original.reason === "awaiting-input", cost: original.tokens?.cost ?? null },
 			candidate: { outcome: result.outcome, reason: result.reason ?? null, asked: result.asked ?? null, cost: result.tokens?.cost ?? null },
-			capMicros: perJob,
-		});
-	}
-	return { instructions: trial.digest, trigger: options.index + 1, group: options.group, sentence: options.sentence, capMicros: options.capMicros, allocatedMicros: (perJob + trial.checkMicros) * rows.length, comparison: trial.comparison, rows };
+			capMicros: result.capMicros ?? perJob,
+		} };
+	});
+	return { instructions: trial.digest, trigger: options.index + 1, group: options.group, sentence: options.sentence, capMicros: options.capMicros, allocatedMicros: tried.rows.reduce((sum, row) => sum + row.capMicros + trial.checkMicros, 0), comparison: trial.comparison, ...tried };
 }
+
+/** The refusals of a limit that is full, before a container: what `runJob` answers for a replay that was never tried (issue #1650). */
+export const LIMIT_REASONS = Object.freeze(["scope-cap", "project-cap", "dollar-cap", "over-budget", "soft-hold", "daily-token-cap"]);
+export const limitRefusal = (run) => run?.outcome === "policy" && LIMIT_REASONS.includes(run.reason);
+/**
+ * One paid run after another, until a limit, a pause window or the room on the machine ends it: `{ rows, stopped, notTried }`. Nothing tried at all is a refusal, so it is thrown.
+ */
+export async function untilStopped(originals, tryOne) {
+	const rows = [];
+	for (const [i, original] of originals.entries()) {
+		const { stopped, row } = await tryOne(i, original);
+		if (stopped !== undefined) {
+			if (rows.length === 0) throw new Error(`${stopped}; no run was tried`);
+			return { rows, stopped, notTried: originals.slice(i).map((r) => r.jobId) };
+		}
+		rows.push(row);
+	}
+	return { rows };
+}
+/** What a report says of the runs that were not tried, as lines. */
+export const stoppedLines = (report) => (report.stopped === undefined ? [] : [`Ended early: ${report.stopped}.`, `Not tried: ${report.notTried.join(", ")}. What is above stands.`]);
 
 const ASKED_WORDS = Object.freeze({ none: "asked nothing", same: "asked the same question", other: "asked another question", unknown: "asked a question, not compared" });
 /** Why a question is not compared with its group's, by the runtime's closed word. */
@@ -146,6 +165,7 @@ export function instructionCanaryText(report) {
 		`Tried on trigger ${report.trigger}, cap $${(report.capMicros / 1e6).toFixed(6)}: ${report.sentence}`,
 		"Original run | then / cost | replay | now / cost",
 		...report.rows.map((r) => `${r.sourceJobId} | ${r.original.asked ? "asked" : "completed"} / ${money(r.original.cost)} | ${r.jobId} | ${r.candidate.outcome}${r.candidate.asked === null ? r.candidate.reason ? ` (${r.candidate.reason})` : "" : `, ${ASKED_WORDS[r.candidate.asked]}`} / ${money(r.candidate.cost)}`),
+		...stoppedLines(report),
 		...(report.comparison === "group" ? [] : [COMPARISON_WORDS[report.comparison]]),
 		"No instruction was changed. Zero touch shows these numbers beside the change when you preview it.",
 		"Workspaces are disposable; forge access is blocked.",
@@ -157,15 +177,13 @@ export function instructionCanaryText(report) {
 export function canaryVenueOk({ config, env = {}, uid = process.getuid?.() }) {
 	if (!Array.isArray(config?.backends) || config.backends.length !== 1 || config.defaultBackend !== "local") return false;
 	if (!uid) return false;
-	if (config.envelopeFile || config.scopedLimitsFile || (config.pauseWindowsFile !== null && config.pauseWindowsFile !== undefined)) return false;
-	if (env.PI_HOST_MEMORY_BUDGET || env.PI_HOST_CPU_BUDGET || env.PI_HOST_RESERVE_MEMORY || env.PI_HOST_RESERVE_CPUS || env.PI_MODEL_ENDPOINTS_FILE) return false;
-	return true;
+	return !config.envelopeFile && !env.PI_MODEL_ENDPOINTS_FILE;
 }
 /** The deployment's settings that rule reads, for one that has no config of its own at hand: the console, of the worker's `.env`. */
-export const CANARY_VENUE_KEYS = Object.freeze(["PI_BACKENDS", "PI_ENVELOPE_FILE", "PI_SCOPED_LIMITS_FILE", "PI_PAUSE_WINDOWS_FILE", "PI_HOST_MEMORY_BUDGET", "PI_HOST_CPU_BUDGET", "PI_HOST_RESERVE_MEMORY", "PI_HOST_RESERVE_CPUS", "PI_MODEL_ENDPOINTS_FILE"]);
+export const CANARY_VENUE_KEYS = Object.freeze(["PI_BACKENDS", "PI_ENVELOPE_FILE", "PI_MODEL_ENDPOINTS_FILE"]);
 /** `canaryVenueOk` from those settings as they are written. Which account the worker runs as is not among them. */
 export function canaryVenueOfEnv(env = {}) {
 	let backends;
 	try { backends = parseBackendList(env.PI_BACKENDS); } catch { return false; }
-	return canaryVenueOk({ config: { backends, defaultBackend: backends[0], envelopeFile: env.PI_ENVELOPE_FILE ?? null, scopedLimitsFile: env.PI_SCOPED_LIMITS_FILE ?? null, pauseWindowsFile: env.PI_PAUSE_WINDOWS_FILE ?? null }, env, uid: 1 });
+	return canaryVenueOk({ config: { backends, defaultBackend: backends[0], envelopeFile: env.PI_ENVELOPE_FILE ?? null }, env, uid: 1 });
 }

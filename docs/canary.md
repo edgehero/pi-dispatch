@@ -47,8 +47,9 @@ child-queue collaborator in this path. Shell commands, extensions and child proc
 restricted network and disposable workspace; no prompt instruction is relied on to prevent a push or
 comment. Original runs depending on a previous session, secrets, recovery or a fork are refused.
 
-Deployments with an allocation envelope, scoped limits, scoped pause windows, host-capacity budgets or another venue are
-refused before spending, because this command does not implement their admission rules. A paused
+A deployment with a budget split over projects ([an envelope](allocation.md), here or anywhere in the fleet), with model
+endpoints of its own or with another venue is refused before spending. Your limits are no reason to refuse: a replay goes
+[through them](#limits-pause-windows-and-room). A paused
 deployment refuses new experiments; a pause noticed during a replay stops its container. Each replay
 also has a thirty-minute timeout. Failed cleanup names the remaining Docker resources and fails the
 command so the operator can remove them before another experiment. The proxy carries the label
@@ -63,11 +64,33 @@ run alongside ordinary jobs or another canary. A job that only [waits in its san
 runs nothing and does not count; an answer that comes meanwhile waits until the canary is done. Losing the lease stops the current replay and prevents
 the remaining ones from starting. It never pauses or resumes the operator's queues itself.
 
-The flow must be present in the retained base repository's `.pi/skills/`. An injected or overlay-only
-flow is refused before the first paid replay. Other roles retain their original snapshot mapping; the
+The flow must be in the retained base repository's `.pi/skills/`, or among the skills the automation brought itself
+(`run.skillsDir`, as every starter does). Those are the copy the kept run was given, so a replay has the skill **as it was then**: a
+skill you changed since is not what you try. A flow that is only in this machine's shared folder
+is refused before the first paid replay. Other roles retain their original snapshot mapping; the
 candidate replaces only the role whose main-session runs were selected.
 
 Upgrade every queue consumer before running a canary ([the order](upgrading.md#the-order)), and keep legacy worker builds stopped throughout the experiment. The exclusive admission lease is honored by this implementation; older workers do not check it. The command takes the lease before checking all discovered active lists, and ordinary upgraded workers defer before paid work. It stops candidate runs on lost lease ownership. The usual lease residual remains: a control process frozen beyond its lease lifetime cannot stop its container until it resumes.
+
+## Limits, pause windows and room
+
+Every replay is judged as the job of its original run would be, right before it starts: the files and your settings are read again each time.
+
+| What you set | What a replay does |
+|---|---|
+| Limits per repository, folder, project or model, in runs and in dollars ([scoped limits](scoped-limits.md)) | It reserves its share of the cap in each one that holds for the original run, before its container starts, and settles to what it cost. |
+| The deployment's own day, week and month limits | The same. |
+| [Pause windows](pause-windows.md) | A window that is on refuses, and says until when. A canary holds every start of the fleet, so it does not wait. |
+| The machine's job budget and a project's share of it ([sizing](sizing.md)) | It runs at the size the original's job would have now. It is refused where that does not fit beside always-on automations and questions that wait in their sandbox. |
+
+- **Whose limits.** The repository and the project come from the original run's job. The queue holds a forge's job
+  for 31 days, and one on a folder for a day at least. Once it is gone, nobody can say which limits are its own. Where you set a limit (one on a model aside) or
+  a pause window, the canary passes over such a run and takes the next one, so it may replay fewer runs than you asked. It refuses where none is left.
+- **A full limit ends the experiment.** The report says which limit it was and which runs were not tried; the replays that finished keep their
+  results, and the command ends with exit code 2. A replay the limit refused is in the run history, and counts in no comparison. Where not even
+  the first replay may start, nothing is paid and the exit code is 1.
+- **The run record names the project,** so Spend shows a replay where its money went. The small job that compares two questions counts on the
+  project and the deployment.
 
 ## Try an instruction
 
@@ -112,9 +135,10 @@ comparison; stale evidence requires reloading.
 same form filled in. It takes the role, the skill, the model and the host that kept the source runs, the cap in dollars
 for the whole experiment, and how many runs (1 to 10). The preview is that host's worker's own plan. Before anything is
 paid it refuses what the canary would refuse first: a deployment that is not the local Docker venue alone under a
-non-root account (or has an envelope, scoped limits, pause windows, a host budget or declared endpoints), a candidate
+non-root account (or has a budget split over projects or declared endpoints), a candidate
 that is not a pinned first-party chat model, a host that kept no completed run of that flow under that role in the last
-seven days, and another canary holding the deployment lease. It then names the runs it replays, each replay's share of
+seven days, another canary holding the deployment lease, and for the runs it would replay a pause window that is on, a
+machine without room, or that the queue holds the job of none of them any more. It then names the runs it replays, each replay's share of
 the cap (never past the per-job cap), the bound (30 minutes a replay and ten more), and that it holds every start on
 the fleet while it runs. The confirm is a paid one, "Run the canary for up to $X", and is audited as `host-canary`.
 Only a person can run it: no tool, agent token or kept page can.
@@ -122,7 +146,8 @@ Only a person can run it: no tool, agent token or kept page can.
 The host's worker runs the same `pi-dispatch canary` command as its own child. Its replays show under the comparison
 as each one finishes. A preview on that host says how the last canary there ended, in plain words: completed, some
 replays not completed, refused before it paid (another canary held the lease, jobs were running, the queue was
-paused, the job image lacks what a canary needs, the provider key was missing), a replay failed, or stopped.
+paused, the job image lacks what a canary needs, the provider key was missing, a limit was full, a pause window was on,
+the machine had no room), a replay failed, or stopped.
 
 If the worker stops or restarts while a canary runs, it sends the canary a SIGTERM and waits up to 20 seconds before it
 kills it. The canary stops its replay's container at the signal, starts no other replay, removes its container, proxy

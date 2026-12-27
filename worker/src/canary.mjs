@@ -6,6 +6,7 @@ import { SKILL_NAME_RE } from "./flow-gate.mjs";
 import { recordReadable } from "./run-history.mjs";
 import { builtinModel, isBuiltinModel } from "./model-catalog.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
+import { stoppedLines, untilStopped } from "./canary-instructions.mjs";
 
 /** The providers a canary's proxy lets a replay reach, each by its one first-party host (`canaryProxyPolicy`). */
 export const CANARY_PROVIDER_HOSTS = Object.freeze({ anthropic: "api.anthropic.com", openai: "api.openai.com" });
@@ -44,29 +45,46 @@ export function selectCanarySources(records, options, { now, windowMs = 7 * 8640
 		.sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt) || a.jobId.localeCompare(b.jobId)).slice(0, options.count);
 }
 
+/** How many runs past those asked for are looked at: a flow that runs every few minutes leaves thousands in a week, and older ones are gone too. */
+const LOOKED_PAST_MAX = 100;
+/**
+ * The sources `judge` takes, newest first and at most `options.count`. One whose job no queue holds any more makes room for the next (issue
+ * #1650): a run on a folder is kept for a day, so beside any limit the second newest of a daily flow would refuse every canary of it. Any other
+ * refusal is thrown, and so is that one where no run is left.
+ */
+export async function admittedSources(records, options, { now, judge }) {
+	const taken = [];
+	let gone = null;
+	for (const record of selectCanarySources(records, { ...options, count: options.count + LOOKED_PAST_MAX }, { now })) {
+		if (taken.length === options.count) break;
+		try { await judge(record); taken.push(record); }
+		catch (error) { if (error?.reason !== "scope") throw error; gone = error; }
+	}
+	if (taken.length === 0 && gone !== null) throw gone;
+	return taken;
+}
+
 /**
  * Allocate the whole experiment before starting. Unreported spend never buys another replay: each
  * original gets at most its fixed share, even if a prior container died without a trustworthy meter.
  * Every source is checked first, so an expired last source cannot strand a paid partial experiment.
  */
 export async function executeCanary(options, { records, now = Date.now, inspectSource, execute, deploymentCapUsd = null, id = () => `canary-${randomUUID()}` }) {
-	const originals = selectCanarySources(records, options, { now: now() });
-	if (originals.length === 0) throw new Error("no completed jobs of this flow in the last seven days; run the flow with sandbox retention enabled first");
 	const sources = [];
-	for (const original of originals) sources.push(await inspectSource(original));
+	const originals = await admittedSources(records, options, { now: now(), judge: async (original) => { sources.push(await inspectSource(original)); } });
+	if (originals.length === 0) throw new Error("no completed jobs of this flow in the last seven days; run the flow with sandbox retention enabled first");
 	const share = Math.floor(options.capMicros / sources.length);
 	const perJob = Math.min(share, optionalUsdMicros(deploymentCapUsd, "maxCostUsd") ?? share);
 	if (perJob < 1) throw new Error("the canary cap is too small to allocate one micro-dollar per job");
-	const rows = [];
-	for (let i = 0; i < sources.length; i++) {
+	const tried = await untilStopped(originals, async (i, original) => {
 		const jobId = id();
-		const result = await execute({ source: sources[i], original: originals[i], jobId, options, maxCostMicros: perJob });
-		rows.push({ sourceJobId: originals[i].jobId, jobId, original: { model: `${originals[i].provider}/${originals[i].model}`, outcome: originals[i].outcome, cost: originals[i].tokens?.cost ?? null }, candidate: { model: options.model, outcome: result.outcome, reason: result.reason ?? null, cost: result.tokens?.cost ?? null }, capMicros: perJob });
-	}
-	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: perJob * rows.length, whatIf: `/spend/breakdown?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, rows };
+		const result = await execute({ source: sources[i], original, jobId, options, maxCostMicros: perJob });
+		return { stopped: result.stopped, row: { sourceJobId: original.jobId, jobId, original: { model: `${original.provider}/${original.model}`, outcome: original.outcome, cost: original.tokens?.cost ?? null }, candidate: { model: options.model, outcome: result.outcome, reason: result.reason ?? null, cost: result.tokens?.cost ?? null }, capMicros: result.capMicros ?? perJob } };
+	});
+	return { role: options.role, flow: options.flow, model: options.model, capMicros: options.capMicros, allocatedMicros: tried.rows.reduce((sum, row) => sum + row.capMicros, 0), whatIf: `/spend/breakdown?whatif=${encodeURIComponent(options.model)}&flow=${encodeURIComponent(options.flow)}`, ...tried };
 }
 
 export function canaryText(report) {
 	const money = (value) => typeof value === "number" && Number.isFinite(value) ? `$${value.toFixed(6)}` : "unknown";
-	return [`Canary ${report.role}: ${report.model}, cap $${(report.capMicros / 1e6).toFixed(6)}`, "Original run | original cost / outcome | candidate run | candidate cost / outcome", ...report.rows.map((r) => `${r.sourceJobId} | ${money(r.original.cost)} / ${r.original.outcome} | ${r.jobId} | ${money(r.candidate.cost)} / ${r.candidate.outcome}${r.candidate.reason ? ` (${r.candidate.reason})` : ""}`), `What-if: ${report.whatIf}`, "The role map is unchanged. Workspaces are disposable; forge access is blocked.", ""].join("\n");
+	return [`Canary ${report.role}: ${report.model}, cap $${(report.capMicros / 1e6).toFixed(6)}`, "Original run | original cost / outcome | candidate run | candidate cost / outcome", ...report.rows.map((r) => `${r.sourceJobId} | ${money(r.original.cost)} / ${r.original.outcome} | ${r.jobId} | ${money(r.candidate.cost)} / ${r.candidate.outcome}${r.candidate.reason ? ` (${r.candidate.reason})` : ""}`), ...stoppedLines(report), `What-if: ${report.whatIf}`, "The role map is unchanged. Workspaces are disposable; forge access is blocked.", ""].join("\n");
 }

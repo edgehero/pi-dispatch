@@ -121,6 +121,15 @@ test("retained canary comparisons deduplicate mirrored IDs, name unknown metrics
   assert.equal(changed.id, c.id);
 });
 
+test("a replay a full limit refused was never tried: it is no run the candidate did not complete (#1650)", () => {
+  const refused = ["scope-cap", "project-cap", "dollar-cap", "over-budget", "soft-hold", "daily-token-cap"].map((reason, i) => candidate(`refused-${i}`, "original", { outcome: "policy", reason, tokens: null, turns: null }));
+  const c = view({ records: [candidate(), ...refused, original()] }).canaries[0];
+  assert.deepEqual([c.count, c.candidateStats.runs, c.candidateStats.completed, c.partial], [1, 1, 1, false]);
+  assert.equal(view({ records: [...refused, original()] }).canaries.length, 0);
+  // One its own cap ended did run, and stays.
+  assert.equal(view({ records: [candidate(), candidate("capped", "original", { outcome: "policy", reason: "cost-cap" }), original()] }).canaries[0].candidateStats.runs, 2);
+});
+
 test("canary exact-cost means exclude every incomplete meter and keep known-zero distinct from legacy-zero", () => {
   const floors = ["costUnreported", "unresolved", "unpriced", "unmeteredChildren", "longContext", "costUnjudged", "costUnanswered"];
   const records = floors.map((flag, index) => candidate(`floor-${index}`, "original", { tokens: { total: 200, cost: .9, metered: true, [flag]: 1 } }));

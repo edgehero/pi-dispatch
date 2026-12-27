@@ -3917,6 +3917,16 @@ test("issue #1293 PR 6c: a person's pi update and model canary are the worker's 
 	const plan = await operations.plan("canary", { role: "editor", model: `anthropic/${model}`, flow: "edit", count: 1, capUsd: "1" });
 	assert.equal(plan.state, "refused");
 	assert.ok(["canary-venue", "canary-no-sources"].includes(plan.reason), plan.reason);
+	// Issue #1650: judged by the canary's own admission over this worker's files and queues, so a run whose job is gone is named beside a window.
+	const dir = tempDir("canary-plan-");
+	writeFileSync(join(dir, "windows.json"), JSON.stringify({ windows: [{ scope: "github:acme/web", from: "00:00", to: "00:01", tz: "UTC" }] }));
+	const record = join(dir, "gone.json");
+	writeFileSync(record, JSON.stringify({ jobId: `gone-${process.pid}`, flow: "edit", modelRole: "editor", provider: "anthropic", model, outcome: "completed", endedAt: new Date(Date.now() - 1000).toISOString() }));
+	// The plan skips a file written over eight days ago, and the suite also runs with `Date` moved ahead and not the disk's clock.
+	utimesSync(record, new Date(), new Date());
+	let beside = null;
+	await runStart({ env: { PI_LOGS_DIR: dir, PI_PAUSE_WINDOWS_FILE: join(dir, "windows.json") }, makeDoctorSpawner: (args) => ({ args, start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }), startHostRequestsWorker: (args) => ((operations = args.operations), real(args)), whileRunning: async () => { beside = await operations.plan("canary", { role: "editor", model: `anthropic/${model}`, flow: "edit", count: 1, capUsd: "1" }); } });
+	assert.equal(beside.reason, process.getuid?.() ? "canary-scope" : "canary-venue");
 	const none = [];
 	await runStart({ env: { PI_HOST_REQUESTS: "0" }, makeDoctorSpawner: (args) => (none.push(args), { start() {}, runOnce: async () => {}, isRunning: () => false, close: async () => {} }) });
 	assert.equal(none.filter((a) => a.events !== undefined).length, 0, "a host that takes no requests starts neither");
