@@ -735,9 +735,10 @@ jobs:
     if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}
     runs-on: ubuntu-latest
     # The image build, its smokes and the conformance checklist took about 14 minutes on main; the suite's run 399
-    # days ahead (moved here from the contract job, issue #1193) adds about 13. Forty-five minutes bounds a hang
-    # long before Actions' own six-hour cap while leaving that sum room to grow.
-    timeout-minutes: 45
+    # days ahead (moved here from the contract job, issue #1193) adds about 23. The whole job took 34 to 41 minutes in
+    # December 2026 and 44 on a slow runner, and the 45 it had cut off two runs on 2026-12-27 with nothing wrong in them.
+    # Sixty minutes bounds a hang long before Actions' own six-hour cap and leaves a slow runner room.
+    timeout-minutes: 60
     services:
       # The contract job's Valkey, for the suite's run 399 days ahead below (the same image, port and health check;
       # worker/test/release-workflow.test.mjs holds them equal). The gateway's own Valkey stays on 16389.

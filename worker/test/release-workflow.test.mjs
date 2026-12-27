@@ -72,7 +72,7 @@ test("the suite's run 399 days ahead is in the image job, with the contract job'
 	assert.ok(image.services.valkey.ports.includes(`${new URL(shifted.env.VALKEY_TEST_URL).port}:6379`), "VALKEY_TEST_URL names the port the service publishes");
 	const install = (image.steps ?? []).findIndex((step) => typeof step?.run === "string" && step.run.includes("npm ci"));
 	assert.ok(install >= 0 && image.steps.indexOf(shifted) > install, "after the image job's own install");
-	assert.equal(image["timeout-minutes"], 45, "the image job is bounded well inside Actions' own cap");
+	assert.equal(image["timeout-minutes"], 60, "a slow runner needs 44 minutes, and the image job is bounded well inside Actions' own cap");
 });
 
 // Since 2026-12-09 (the owner's decision, to stop spending runners on every merge) a push that ships nothing skips the
