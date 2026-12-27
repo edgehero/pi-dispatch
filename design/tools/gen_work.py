@@ -2321,13 +2321,14 @@ MAP_CSS = """
 
 
 # ---------------------------------------------------------------- READMEs
-P = "**Proposed (#1352).** Not built. It builds on #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console)."
+HOME_BUILT = "**Built (#1356)**, at `/`, with #1309 (work records and lanes), #1294 (a new issue from a board) and #1292 (the fleet chat across the console)."
+MAP_BUILT = "**Carried out (#1352).** Not a page of its own: the plan the eleven builds followed, with #1309, #1294 and #1292, kept in step with the console's addresses."
 FIX = "**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data."
 
 README = {
 "WorkMap": f"""The redesign on one page: why Home overwhelms, the loop a task follows, the six lanes, where every page goes, and fewer words.
 
-{P}
+{MAP_BUILT}
 
 **How a person uses it.**
 - **The loop.** Four ways in (New task, Ask pi, a forge label, an automation), then the six lanes in order.
@@ -2348,7 +2349,7 @@ README = {
 """,
 "WorkHome": f"""Home: what needs you, what pi is doing, what comes next, and one line of health. It replaces the Overview's ten panels.
 
-{P}
+{HOME_BUILT}
 
 **How a person uses it.**
 - **The greeting** says the state in one sentence: the decisions a goal waits for, 3 tasks moving, 10 requests need you, and what the first of them blocks, in the references its request names. Where that is a task of an open plan (#1310), it names the plan.

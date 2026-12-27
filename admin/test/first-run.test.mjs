@@ -3,12 +3,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { FIRST_RUN_CAP_USD, FIRST_RUN_CHOICES, FIRST_RUN_WORDS, firstRunPanel, firstRunSteps } from "../src/console/panels/first-run.mjs";
+import { FIRST_RUN_CAP_USD, FIRST_RUN_CHOICES, FIRST_RUN_WORDS, firstRunPanel, firstRunSteps, isFirstRun } from "../src/console/panels/first-run.mjs";
 import { OLD_PAGE_ANCHORS } from "../src/console/addresses.mjs";
 import { PAGES, panelIds } from "../src/console/pages.mjs";
 import { createStarterActions } from "../src/starter-apply.mjs";
 import { NOW, draw, viewOf } from "./helpers/overview-snapshot.mjs";
-import { firstRunConnected } from "./helpers/panel-goldens.mjs";
+import { firstRunChosen, firstRunConnected, firstRunUnplaced } from "./helpers/panel-goldens.mjs";
 import { runConsoleScript, trapGlobalFetch } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -89,6 +89,25 @@ test("the three steps move on by what stands in the deployment, never by a visit
   assert.deepEqual([at({}).done, at({}).now], [[true, false, false], 1], "connected: choose is next");
   assert.deepEqual([at({ hostBudgets: [], queue: { workers: 0 } }).done, at({ hostBudgets: [], queue: { workers: 0 } }).now], [[false, false, false], 0], "no worker: connect is next");
   assert.match(draw(firstRunPanel, firstRunConnected()), /1 of 3 done/);
+  // Nothing says where the work lives yet: the step stays open with both ways, and the choices stand open too, since a folder's or a
+  // forge's automation answers it.
+  assert.deepEqual([at({ hostBudgets: firstRunUnplaced().hostBudgets }).done, at({ hostBudgets: firstRunUnplaced().hostBudgets }).now], [[false, false, false], 0]);
+  const open = draw(firstRunPanel, firstRunUnplaced());
+  for (const said of [FIRST_RUN_WORDS.connectFolder, 'href="/setup#p-wsu-github"', "Use a folder", 'data-action="starter-apply"', "0 of 3 done"]) assert.ok(open.includes(said), said);
+  const folder = { index: 0, type: "cron", id: "tidy", name: "Tidy" };
+  assert.deepEqual(at({ hostBudgets: firstRunUnplaced().hostBudgets, triggers: { triggers: [folder] } }).done, [true, true, false], "a folder's automation is a place too");
+  // Chosen, and nothing ran yet: the first task is next, and Home stays the first run's until a run is on record.
+  const chosen = firstRunSteps(viewOf(firstRunChosen()));
+  assert.deepEqual([chosen.done, chosen.now], [[true, true, false], 2]);
+  assert.match(draw(firstRunPanel, firstRunChosen()), /2 of 3 done/);
+  assert.equal(isFirstRun(viewOf({ ...firstRunChosen(), runs: [{ jobId: "gh-1" }] })), false);
+});
+
+test("Azure DevOps is not on the form, which cannot name its project; the page says where it is set up, and a starter's refusal names what stands in the way", async () => {
+  const out = draw(firstRunPanel, firstRunConnected());
+  assert.ok(!out.includes('value="azure"') && out.includes(FIRST_RUN_WORDS.azure));
+  const body = await asked(["dev-team"], { repo: "acme/web", forge: "gitlab" });
+  assert.equal((await deployment().actions.preview("starter-apply", body, PERSON)).refusal, "Dev team would add nothing for these answers: review, it works on github only.");
 });
 
 test("an old link into Setup or Home's first run lands on a panel that stands there", () => {

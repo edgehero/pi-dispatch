@@ -11,7 +11,7 @@ import { argvShown, trialCapUsd, trialCommand, trialOf, trialShown, trialText } 
 import { decodeCandidate } from "@edgehero/pi-dispatch/canary-instructions";
 import { zeroTouchFixture, ZERO_TOUCH_DRAFT, ZERO_TOUCH_DRAW, ZERO_TOUCH_PROJECTS, ZERO_TOUCH_SETTINGS } from "./helpers/zero-touch-goldens.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
-import { makeZeroTouchService, undoRates } from "../src/zero-touch-data.mjs";
+import { fixesInPart, makeZeroTouchService, undoRates } from "../src/zero-touch-data.mjs";
 import { computeZeroTouch, TOUCH_NOT_STARTED, TOUCH_UNREAD_REASONS } from "@edgehero/pi-dispatch/zero-touch";
 const NOW = 1800000000000;
 /** One number of the page: its tile by its label, as text. */
@@ -145,6 +145,15 @@ test("cause charts, project/repository values and metric scale retain the actual
   assert.match(html, /aria-current="page"[^>]*>.*?Zero touch/);
   assert.match(html, /<details class="wzt-p" open>/);
   assert.equal(panelIds("zero-touch").filter((id) => id.startsWith("p-wzt-")).length, 5);
+});
+
+test("a fix whose questions were read in part is observed while its runs are few, and not known after that; a fix of the settings keeps its own word (#1314)", () => {
+  const fix = (over) => ({ id: "f", groupId: "g", beforeCount: 6, beforeRuns: 20, afterCount: 0, subsequentRuns: 20, partial: false, worked: true, status: "helping", undoneAt: null, ...over });
+  const [many, few, undone, config] = fixesInPart([fix(), fix({ subsequentRuns: 9 }), fix({ undoneAt: 5 }), fix({ groupId: null })], true);
+  assert.deepEqual([many, few, undone].map((f) => [f.status, f.partial, f.worked]), [["unknown", true, false], ["observing", true, false], ["observing", true, false]]);
+  assert.deepEqual(config, fix({ groupId: null }));
+  const whole = [fix()];
+  assert.equal(fixesInPart(whole, false), whole);
 });
 
 test("operators can preview only guarded writes; viewer/read-only keep the read interactions", async () => {

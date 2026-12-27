@@ -77,7 +77,8 @@ the sentence in base64url, so nothing a model wrote is ever read by your shell. 
 
 - **What it replays.** Up to five kept runs of that automation (`--count 1` to `5`, default 5) that ended in the last seven days: completed ones,
   and with `--group <id>` runs that stopped to ask that group's question. Each replay keeps its original's model, skill and roles. All are of the
-  newest run's provider, since a canary reaches one provider's host.
+  newest run's provider, since a canary reaches one provider's host. Each run is checked against its own kept job: one that was started by
+  another automation is passed over, and the next takes its place.
 - **What it changes.** The sentence goes after the instructions the automation has now, in the one place of the kept prompt where instructions
   stand. Every other byte stays as it was. A prompt whose place is not certain is refused.
 - **A question ends a replay.** It is never paused, posted or answered. With `--group` the replay's question is compared once with a kept question of

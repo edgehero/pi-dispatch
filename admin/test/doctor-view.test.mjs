@@ -328,7 +328,7 @@ test("first run with no snapshot: what Valkey alone says is not known, the trigg
   assert.equal(blind.sub, "A first job waits until a worker runs; three steps could not be read, so it may wait for more. This page updates as each step is read.");
 });
 
-test("first run applies only on a read snapshot with no run on record and no host row or no trigger", () => {
+test("first run applies on a read snapshot until a run is on record, whatever else stands there", () => {
   const applies = (snap) => firstRunState(snap).applies;
   assert.equal(applies(firstRun()), true);
   assert.equal(applies(null), false, "a Valkey blink is not a first run");
@@ -339,7 +339,13 @@ test("first run applies only on a read snapshot with no run on record and no hos
   assert.equal(applies(firstRun({ runsDay: { runs: [], floor: false, partial: true } })), false, "nor a partial one");
   assert.equal(applies(firstRun({ hostBudgets: [{ name: "build3", staleMs: 1000 }] })), true, "a host but no trigger");
   assert.equal(applies(firstRun({ triggers: { triggers: [{ type: "cron" }] } })), true, "a trigger but no host");
-  assert.equal(applies(firstRun({ hostBudgets: [{ name: "build3", staleMs: 1000 }], triggers: { triggers: [{ type: "cron" }] } })), false, "a host and a trigger: the overview");
+  assert.equal(applies(firstRun({ hostBudgets: [{ name: "build3", staleMs: 1000 }], triggers: { triggers: [{ type: "cron" }] } })), true, "a host and a trigger: the first task is still to come (#1365)");
+  // In use with no run left on record: what waits for a person stays in sight, so Home is not the checklist.
+  const both = { hostBudgets: [{ name: "build3", staleMs: 1000 }], triggers: { triggers: [{ type: "cron" }] } };
+  const lanes = (over) => ({ work: { lanes: { line: { count: 1 }, work: { count: 1 }, you: { count: 0 }, ...over } } });
+  assert.equal(applies(firstRun({ ...both, ...lanes({}) })), true, "a first task on its way");
+  for (const used of [lanes({ you: { count: 1 } }), lanes({ done: { count: 1 } }), { parked: [{}] }, { parkedUnreachable: "timeout" }, { goalDecisions: { rows: [{}] } }, { goalDecisions: { rows: [], unreadable: "timeout" } }, { residents: { rows: [{ name: "triage" }] } }]) assert.equal(applies(firstRun({ ...both, ...used })), false, JSON.stringify(used));
+  assert.equal(applies(firstRun({ ...both, residents: { rows: [{ name: "pi", fleetChat: true }] } })), true, "the Assistant is no automation of its own");
   // Every worker gone on a deployment that has run jobs is the overview's "no worker online", never this checklist.
   assert.equal(applies(firstRun({ triggers: { triggers: [{ type: "cron" }] }, runs: [{ jobId: "gh-old" }] })), false);
 });
@@ -367,7 +373,7 @@ test("first run: a worker beats within the console's fresh bound; a registered h
   assert.equal(worker([{ name: "build3", staleMs: 5_000, ttlAgeMs: 75_000 }]).state, "check");
   const late = worker([{ name: "build3", staleMs: BEAT_FRESH_MS + 1 }]);
   assert.equal(late.state, "check");
-  assert.deepEqual(late.sentence, [{ b: "build3" }, " is registered, but its last beat is ", { age: BEAT_FRESH_MS + 1 }, " old."]);
+  assert.deepEqual(late.sentence, ["The worker on ", { b: "build3" }, " gave no sign of life for ", { age: BEAT_FRESH_MS + 1 }, "."]);
   assert.equal(worker([], 1).state, "ready", "a worker the queue sees, from before the registry");
   assert.equal(worker([], 0, "registry unreadable").state, "check");
 });
@@ -377,14 +383,14 @@ test("first run: with no host beating, the worker step names the host that beat 
   // The newest beat among them, not the oldest and not the first row.
   const three = worker([{ name: "old", staleMs: 9 * M, ttlAgeMs: 9 * M }, { name: "new", staleMs: 2 * M, ttlAgeMs: 2 * M }, { name: "mid", staleMs: 5 * M, ttlAgeMs: 5 * M }]);
   assert.equal(three.state, "check");
-  assert.deepEqual(three.sentence, [{ b: "new" }, " is registered, but its last beat is ", { age: 2 * M }, " old."]);
+  assert.deepEqual(three.sentence, ["The worker on ", { b: "new" }, " gave no sign of life for ", { age: 2 * M }, "."]);
   // Where the host's clock and Valkey's disagree, the age is Valkey's measure of the row's last refresh (`beatAgeOf`),
   // and the newest is judged by it too: by its own stamp "skewed" would be the older of the two.
   const skewed = worker([{ name: "skewed", staleMs: 8 * M, ttlAgeMs: 2 * M }, { name: "plain", staleMs: 3 * M, ttlAgeMs: 3 * M }]);
-  assert.deepEqual(skewed.sentence, [{ b: "skewed" }, " is registered, but its last beat is ", { age: 2 * M }, " old."]);
-  assert.deepEqual(worker([{ name: "build3", staleMs: 5 * M, ttlAgeMs: 2 * M }]).sentence[2], { age: 2 * M });
+  assert.deepEqual(skewed.sentence, ["The worker on ", { b: "skewed" }, " gave no sign of life for ", { age: 2 * M }, "."]);
+  assert.deepEqual(worker([{ name: "build3", staleMs: 5 * M, ttlAgeMs: 2 * M }]).sentence[3], { age: 2 * M });
   // Without Valkey's measure, the host's own stamp.
-  assert.deepEqual(worker([{ name: "build3", staleMs: 5 * M, ttlAgeMs: null }]).sentence[2], { age: 5 * M });
+  assert.deepEqual(worker([{ name: "build3", staleMs: 5 * M, ttlAgeMs: null }]).sentence[3], { age: 5 * M });
 });
 
 test("first run: egress and provider take the worst any host published, repeats included; an older doctor is said", () => {
@@ -421,7 +427,7 @@ test("first run: egress and provider take the worst any host published, repeats 
 test("first run: among results of one level the newest host's judges, and a step that is ready offers no command", () => {
   const rows = (...hosts) => ({ hosts: hosts.map(([name, ageMs, checks]) => ({ name, ageMs, counts: {}, checks, more: 0 })), more: 0 });
   const st = firstRunState(firstRun({ doctor: rows(["old", 9 * M, [{ id: "egress.proxy", level: "ok" }, { id: "provider.key", level: "warn", label: "old words" }]], ["new", M, [{ id: "egress.proxy", level: "ok" }, { id: "provider.key", level: "warn", label: "new words" }]]) }));
-  assert.equal(stepSentenceText(stepOf(st, "egress").sentence), "Doctor on new found the egress proxy running.");
+  assert.equal(stepSentenceText(stepOf(st, "egress").sentence), "Doctor on new found the egress proxy running, which decides what jobs reach on the internet.");
   assert.ok(stepSentenceText(stepOf(st, "provider").sentence).startsWith("Doctor on new reports a warning: new words. "));
   const ready = firstRunState(firstRun({ doctor: rows(["a", M, [{ id: "egress.proxy", level: "ok" }, { id: "provider.key", level: "ok" }, { id: "github.1", level: "ok" }]]), triggers: { triggers: [{ type: "label", forge: "github" }] } }));
   for (const id of ["egress", "provider", "forge"]) {
@@ -430,10 +436,10 @@ test("first run: among results of one level the newest host's judges, and a step
   }
 });
 
-test("first run: an empty deployment folder is not a found one; an unreadable registry with a trigger is the overview, not the checklist", () => {
+test("first run: an empty deployment folder is not a found one; an unreadable registry says so in its step, and is no run on record", () => {
   assert.equal(stepOf(firstRunState(firstRun(), { deployment: { folder: "" } }), "deployment").state, "check");
   const blind = firstRun({ triggers: { triggers: [{ type: "cron" }] }, queue: { counts: {}, workers: 0, fleetDegraded: "registry unreadable" } });
-  assert.equal(firstRunState(blind).applies, false, "no row read is not no host");
+  assert.equal(stepOf(firstRunState(blind), "worker").state, "check", "no row read is not no host");
   assert.equal(firstRunState({ ...blind, queue: { counts: {}, workers: 0, fleetDegraded: null } }).applies, true, "a read registry with no row is");
 });
 

@@ -1252,6 +1252,7 @@ def built11(card):
 
 # Issue #1359: what a card says once its page is built, in place of P11.
 BUILT11 = {
+    "WorkEventCheck": "**Built (#1359)**, at `/automation/check`, with a whole triggers file checked there too.",
     "WorkAutomations": ("**Built (#1359)**, at `/automation`, which the Triggers list's old addresses open, `/automation/starters` and "
                         "`/automation/starters/<name>`, with a starter's upgrade, its roll back and its five states (#1324). Not yet in the console: "
                         "a workflow that stopped for a person above the Learning line, which its dispatcher's page says."),

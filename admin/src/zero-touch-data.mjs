@@ -8,7 +8,7 @@ import { makeRedisClient, parseConnection } from "@edgehero/pi-dispatch/connecti
 import { makeQueue, closeWithin, enqueueQuestionGroupJob } from "@edgehero/pi-dispatch/queue";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { makeQuestionGroupStore } from "@edgehero/pi-dispatch/question-groups";
-import { fixIdOf, makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
+import { fixIdOf, fixVerdictOf, makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { FIX_DRAFTS_DAY, FIX_DRAFTS_IN_HAND, FIX_DRAFT_WAIT_MS, fixDraftJobId, isFixDraftId, makeFixDrafts } from "@edgehero/pi-dispatch/fix-draft";
 import { makeZeroTouchOutcomes, ZERO_TOUCH_OUTCOMES_DIR } from "@edgehero/pi-dispatch/zero-touch-outcomes";
 import { makeTouchStore } from "@edgehero/pi-dispatch/touch-state";
@@ -142,6 +142,12 @@ export function askedIn(group, records) {
   const asked = (r) => (Number.isSafeInteger(r.request?.questions) && r.request.questions > 0 ? r.request.questions : 1);
   return { runs: runs.length, questions: runs.reduce((n, r) => n + asked(r), 0), runIds: runs.slice(0, 5).map((r) => r.jobId) };
 }
+
+/**
+ * The fixes of a report whose question groups were read in part: a count that may miss a question is compared with nothing, so a group's fix is
+ * observed while its runs are few and not known after that (issue #1314), by the one rule every verdict has. Pure.
+ */
+export const fixesInPart = (fixes, partial) => (!partial ? fixes : fixes.map((f) => (!f.groupId ? f : { ...f, partial: true, worked: false, status: fixVerdictOf({ before: f.beforeCount, beforeRuns: f.beforeRuns, after: f.afterCount, afterRuns: f.subsequentRuns, partial: true, undone: typeof f.undoneAt === "number" }) })));
 
 /** What a read that ran out of time throws: its page says unavailable, its preview that it failed; nothing was written for it. */
 const READ_LATE = Symbol("read-late");
@@ -393,7 +399,7 @@ export function makeZeroTouchService({ paths, env = {}, fs = nodeFs, now = Date.
         report.ungroupedRunIds = selectedSources.filter((r) => !r.groupId).map((r) => r.runId);
         report.groupingStatuses = [...selectedSources.filter((r) => !r.groupId).map((r) => ({ runId: r.runId, status: r.status })), ...missingSources];
         report.grouping.partial = questions.partial || missingSources.length > 0;
-        report.fixes = report.fixes.map((f) => f.groupId && report.grouping.partial ? { ...f, partial: true, worked: false, status: "observing" } : f);
+        report.fixes = fixesInPart(report.fixes, report.grouping.partial);
         report.fixesPartial = changes.partial;
         // What waits for a settle (issue #1076): touches this host's outbox holds as applied, ones it holds as pending
         // (unknown, which a settle cannot prove), and fixes whose change is proved landed.

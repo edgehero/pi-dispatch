@@ -25,6 +25,8 @@ export const FIRST_RUN_WORDS = Object.freeze({
   sub: FIRST_RUN_SUB,
   title: "Three steps to your first finished task",
   connect: "GitHub, GitLab, Forgejo, Azure DevOps or a plain folder: any of them works.",
+  connectFolder: "No forge is connected on this machine yet. Connect one in Setup, or let pi work in a plain folder.",
+  azure: "On Azure DevOps, start from scratch: it asks for the project too.",
   choose: "Pick one or more; you can add others later under Automations. Each says what it costs.",
   limit: "Shows a preview first, with every file. Its project may cost $5.00 a day until you change it.",
   task: "Write it in a sentence. pi drafts the issue, you confirm, and you watch it move across the board.",
@@ -71,14 +73,18 @@ export function firstRunSteps(view) {
   const state = firstRunOf(view);
   const needs = state.steps.filter((s) => ["queue", "worker", "provider", "egress", "forge"].includes(s.id));
   const left = needs.filter((s) => s.state !== "ready" && s.state !== "optional" && !(s.id === "egress" && s.state === "to-do"));
-  const connect = left.length === 0;
+  // Nothing is missing, and still nothing says where the work lives: no forge that doctor or a worker names, and no automation on a folder.
+  const snap = view?.data?.snapshot ?? {};
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const placed = state.steps.find((s) => s.id === "forge")?.state === "ready" || list(snap.hostBudgets).some((h) => typeof h?.githubLogin === "string") || list(snap.triggers?.triggers).some((t) => t && typeof t.forge !== "string");
+  const connect = left.length === 0 && placed;
   const choose = state.steps.find((s) => s.id === "trigger")?.state === "ready";
   const first = !connect ? 0 : !choose ? 1 : 2;
-  return { state, left, needs, done: [connect, choose, false], now: first, count: [connect, choose].filter(Boolean).length };
+  return { state, left, needs, placed, done: [connect, choose, false], now: first, count: [connect, choose].filter(Boolean).length };
 }
 
 function chooseForm() {
-  const forges = [{ value: "github", label: "GitHub" }, { value: "gitlab", label: "GitLab" }, { value: "forgejo", label: "Forgejo" }, { value: "azure", label: "Azure DevOps" }];
+  const forges = [{ value: "github", label: "GitHub" }, { value: "gitlab", label: "GitLab" }, { value: "forgejo", label: "Forgejo" }];
   const options = FIRST_RUN_CHOICES.map((c, i) => html`<label class="wf-opt"><input type="checkbox" name="starter:${c.starter}"${i === 0 ? html` checked` : null}><span class="wf-tpl__i">${ui.icon(c.icon)}</span><span><b>${c.title}</b><small>${parts(c.text)}</small></span></label>`);
   const leave = JSON.stringify(Object.fromEntries(FIRST_RUN_CHOICES.map((c) => [c.starter, c.leaveOut])));
   const where = html`<div class="wf-fields">${ui.field({ id: "wfr-forge", label: "Forge", control: ui.select({ id: "wfr-forge", name: "forge", value: "github", options: forges }) })}${ui.field({ id: "wfr-repo", label: "Repository", hint: "owner/name on that forge", control: ui.input({ id: "wfr-repo", name: "repo", code: true, placeholder: "acme/web", required: true }) })}</div>`;
@@ -86,13 +92,13 @@ function chooseForm() {
 }
 
 export const firstRunPanel = onFirstRun((view) => {
-  const { state, left, needs, done, now, count } = firstRunSteps(view);
+  const { state, left, needs, placed, done, now, count } = firstRunSteps(view);
   const acts = operatorOf(view) && canAct(view);
   const mark = (i) => (done[i] ? ui.icon("done", { size: "sm" }) : String(i + 1));
   const li = (i, title, body) => html`<li class="wf-setup__s${done[i] ? " wf-setup__s--done" : i === now ? " wf-setup__s--now" : ""}"${i === now ? html` aria-current="step"` : null}><span class="wf-setup__n">${mark(i)}</span><div><b>${title}</b>${body}</div></li>`;
-  const facts = html`<ul class="wf-next">${(done[0] ? needs.filter((s) => s.state === "ready" && s.id !== "queue") : left).map((s) => html`<li>${ui.mark(s.state === "ready" ? "ready" : s.unread ? undefined : "fix")}<span><b>${s.title}</b><small>${parts(s.sentence)}</small></span></li>`)}</ul>`;
-  const connect = li(0, "Connect where the work lives", html`${done[0] ? null : html`<p>${FIRST_RUN_WORDS.connect}</p>`}${facts}${acts ? html`<div class="wf-setup__a">${ui.btn({ href: "/setup", label: done[0] ? "Setup" : "Finish this in Setup", kind: done[0] ? ["sm", "ghost"] : ["primary"] })}<span class="muted">Every step has its button there.</span></div>` : null}`);
-  const choose = li(1, "Choose what pi may do on its own", done[1] ? html`<p>${parts(state.steps.find((s) => s.id === "trigger").sentence)}</p>` : html`<p>${FIRST_RUN_WORDS.choose}</p>${acts && now === 1 ? html`${chooseForm()}<p class="muted">Each runs on the model you call strong, and small work on the cheap one: <a class="link" href="${hrefOf("models-edit")}">choose both</a> first.</p><p class="muted">More on <a class="link" href="${hrefOf("starters")}">Starters</a>, for a folder too, or <a class="link" href="${hrefOf("trigger-add")}">start from scratch</a>.</p>` : null}`);
+  const facts = html`<ul class="wf-next">${(left.length === 0 ? needs.filter((s) => s.state === "ready" && s.id !== "queue") : left).map((s) => html`<li>${ui.mark(s.state === "ready" ? "ready" : s.unread ? undefined : "fix")}<span><b>${s.title}</b><small>${parts(s.sentence)}</small></span></li>`)}</ul>`;
+  const connect = li(0, "Connect where the work lives", html`${done[0] ? null : html`<p>${left.length === 0 && !placed ? FIRST_RUN_WORDS.connectFolder : FIRST_RUN_WORDS.connect}</p>`}${facts}${acts ? html`<div class="wf-setup__a">${ui.btn({ href: left.length === 0 && !placed ? "/setup#p-wsu-github" : "/setup", label: done[0] ? "Setup" : left.length === 0 ? "Connect GitHub" : "Finish this in Setup", kind: done[0] ? ["sm", "ghost"] : left.length === 0 ? ["sm"] : ["primary"] })}${left.length === 0 && !placed ? ui.btn({ href: hrefOf("trigger-add"), label: "Use a folder", kind: ["sm", "ghost"] }) : null}<span class="muted">Every step has its button there.</span></div>` : null}`);
+  const choose = li(1, "Choose what pi may do on its own", done[1] ? html`<p>${parts(state.steps.find((s) => s.id === "trigger").sentence)}</p>` : html`<p>${FIRST_RUN_WORDS.choose}</p>${acts && left.length === 0 ? html`${chooseForm()}<p class="muted">Each runs on the model you call strong, and small work on the cheap one: <a class="link" href="${hrefOf("models-edit")}">choose both</a> first.</p><p class="muted">More on <a class="link" href="${hrefOf("starters")}">Starters</a>, for a folder too, or <a class="link" href="${hrefOf("trigger-add")}">start from scratch</a>. ${FIRST_RUN_WORDS.azure}</p>` : null}`);
   const task = li(2, "Give pi its first task", html`<p>${FIRST_RUN_WORDS.task}</p>${workUnderWay(view) && !view.data.snapshot.activeUnreachable ? html`<p>${ui.mark("ready")} Your first task is under way. Home shows it here once it ends.</p>` : null}`);
   const who = operatorOf(view) ? (canAct(view) ? null : html`<p class="wf-say">${FIRST_RUN_WORDS.readOnly}</p>`) : html`<p class="wf-say">${FIRST_RUN_WORDS.watch}</p>`;
   return wfCard({ title: FIRST_RUN_WORDS.title, sub: `${count} of 3 done`, body: html`${who}<ol class="wf-setup">${connect}${choose}${task}</ol>` });

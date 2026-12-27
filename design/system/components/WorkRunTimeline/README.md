@@ -1,6 +1,6 @@
 Home's run timeline, expanded: runs by project or machine left of now, what waits right of now, zoom and history, and a run on hover.
 
-**Planned (#1352).** Not built. One of the eight largest carry-over items, drawn whole because the owner decided on 9 Dec that they get cards before the builds start. Everything here is a person's, in the browser, with a preview and Confirm; a command is only ever a folded fallback.
+**Built (#1356)**, at `/timeline`, opened from Home.
 
 **How a person uses it.**
 - **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.

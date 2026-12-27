@@ -3,6 +3,11 @@ import { SETUP_REASONS } from "@edgehero/pi-dispatch/setup-contract";
 
 export const SETUP_REASON_WORDS = Object.freeze(Object.fromEntries(SETUP_REASONS.map(reason => [reason, {
   "setup-busy": "Another setup operation holds the deployment lock. Wait for it. After a crash, inspect its PID and external effects on the host; remove .pi-dispatch-setup.lock only when no setup operation remains.",
+  "foreign-service": "A service of that name is there already, and another deployment or a person made it. It is left as it is: remove it in the terminal if it is not needed, then preview again.",
+  "unsafe-entry": "The files the service would run can be changed by another account on this machine. Give them to your own account and take away write access from the others, then preview again.",
+  "unsafe-dependencies": "The files that start Valkey and the egress proxy were changed outside this console or by another version, or another account can change them, so this console leaves them alone. Run pi-dispatch up in the deployment folder: it shows what it would change.",
+  "manager-unavailable": "This machine's service manager (systemd, or launchd on a Mac) does not answer for your account. On Linux, sign in to the machine itself once, or run the worker in a terminal with pi-dispatch worker.",
+  "unsupported": "This machine has no service manager that this console can use: Windows, or a service for the whole system. Run the worker with the command under the step.",
   "provider-shadowed": "Another credential source takes precedence; use the host's terminal to review it.",
   "provider-managed": "This provider uses a managed subscription. Review its connection on Connections.",
   "provider-host-auth": "This provider requires its supported host authentication flow. Follow its setup guide; do not paste a general token here.",

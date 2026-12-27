@@ -375,7 +375,7 @@ test("/setup over a read snapshot: an unreadable triggers file makes the trigger
   assert.match(unread, /of 8 ready, 2 not known/);
   for (const said of ["Not yet: The triggers file", "Only label, comment, issue and pull request triggers need them"]) assert.ok(!unread.includes(said), said);
   const none = await draw({ triggers: [] });
-  assert.match(none, /To do: A matching trigger starts a scheduled or forge job/);
+  assert.match(none, /To do: An automation starts work by itself/);
   assert.match(none, /Optional: Only label, comment, issue and pull request triggers need them/);
   assert.ok(!/ready, \d+ not known/.test(none) && !none.includes("Not known:"), "the control: a file that was read and holds none");
 });

@@ -167,7 +167,7 @@ export const REASON_FAMILIES = Object.freeze([
   family("project", "Its project", /^(council-|roadmap-|portfolio-|merge-review-|login-project-)/, to("Open the project", "project")),
   family("watch", "A watch rule", /^watch-/, to("Open Watch", "watch")),
   family("dispatcher", "A dispatcher or one of its workflows", /^(dispatcher-|workflow-|decide-)/, to("Open the dispatchers", "dispatchers")),
-  family("zero-touch", "How questions are grouped", /^question-group-/, to("Open Zero touch", "zero-touch")),
+  family("zero-touch", "How questions are grouped, and the fixes pi drafts", /^(question-group-|fix-draft-)/, to("Open Zero touch", "zero-touch")),
   family("recovery", "Its recovery", /^recovery-/),
 ]);
 

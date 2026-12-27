@@ -18,6 +18,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { field } from "./config-ui.mjs";
 import { ageText, canAct, hostOperation, hostSealBlocked, settingHosts, timeHtml } from "./common.mjs";
+import { exactTimeHtml } from "../when.mjs";
 import { acts, note, tableOf } from "./fleet-parts.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { providerKeyEditor } from "./provider-keys.mjs";
@@ -53,7 +54,10 @@ export const SETUP_WORDS = Object.freeze({
   readOnly: "This console is read-only, so it changes nothing here. The commands under each step still work on the machine.",
   noGrant: "No page can switch this on: whoever starts the console decides whether it may set its machine up.",
 });
-export const SETUP_GITHUB_NOTICE = "Create the GitHub App on this page: GitHub's own form asks you to confirm it, and its key is written on this machine only after a second Confirm. Give your receiver's public address, or choose no webhook when the poller brings its events.";
+export const SETUP_GITHUB_NOTICE = Object.freeze([
+  "GitHub's own form asks you to confirm the App, and its key is written on this machine only after a second Confirm here.",
+  "Give your receiver's public address, or choose no webhook when the poller brings its events.",
+]);
 // The deployment folder's wrapper, then the installed binary, the pair the sign-in page offers (signin.mjs): a local
 // install has no `pi-dispatch` on its PATH, so a bare one would fail for the install the Quickstart makes.
 export const SETUP_BOOTSTRAP_COMMAND = Object.freeze(["./pi-dispatch", "up", "--console"]);
@@ -105,7 +109,7 @@ function progressLine(view, progress) {
   if (!progress) return null;
   const said = SETUP_PROGRESS_STATES[progress.state][1];
   const stage = progress.stage === null ? null : SETUP_PROGRESS_STAGES[progress.stage];
-  return html`<small role="status">${said}${stage === null || progress.state !== "starting" ? null : `: ${stage}`}${progress.atMs === null ? null : html`, ${timeHtml(progress.atMs, view.now)}`}${progress.reason === null ? null : ` ${SETUP_REASON_TEXT[progress.reason]}`}</small>`;
+  return html`<small role="status">${said}${stage === null || progress.state !== "starting" ? null : `: ${stage}`}${progress.atMs === null ? null : html`, ${exactTimeHtml(progress.atMs)}`}${progress.reason === null ? null : ` ${SETUP_REASON_TEXT[progress.reason]}`}</small>`;
 }
 function stepRow(view, state, step) {
   const word = step.state === "ready" ? null : `${wordOf(step)}: `;
@@ -121,7 +125,7 @@ export function setupList(view) {
   const unread = !view.data?.snapshot || Boolean(view.data.snapshot.doctor?.unreachable);
   const doctor = state.doctor ? html`Doctor last ran on ${state.doctor.host}${state.doctor.at === null ? null : html`, ${timeHtml(state.doctor.at, view.now)}`}.` : unread ? "The doctor results could not be read." : "Doctor has not run yet.";
   const who = operator(view) ? (view.readOnly ? html`<p class="wf-say">${SETUP_WORDS.readOnly}</p>` : null) : html`<p class="wf-say">${SETUP_WORDS.viewerRole}</p>`;
-  return wfCard({ title: "Getting ready", sub, body: html`${who}<ol class="su-list">${state.steps.map((step) => stepRow(view, state, step))}</ol><p class="wf-say">${state.sub}</p>${note(html`${doctor} ${SETUP_WORDS.judged}`)}` });
+  return wfCard({ title: "Getting ready", sub, body: html`${who}<ol class="su-list">${state.steps.map((step) => stepRow(view, state, step))}</ol><p class="wf-say">${state.sub}</p>${note(doctor)}${note(SETUP_WORDS.judged)}` });
 }
 
 // ---- services ----------------------------------------------------------------------------------------------------------------
@@ -198,13 +202,13 @@ export function setupServices(view) {
     ["pi-dispatch", "service", "install"], ["pi-dispatch", "service", "install", "--receiver"], ["pi-dispatch", "service", "install", "--relay"], ["pi-dispatch", "up"], ["pi-dispatch-receiver", "poll"], ["pi-dispatch-receiver", "watch"], ["pi-dispatch", "service", "uninstall"],
     ...(state.facts.enabled ? [] : [[...SETUP_BOOTSTRAP_COMMAND], [...SETUP_BOOTSTRAP_INSTALLED], [...GRANT_COMMAND]]),
   ];
-  const linger = "On Linux a user service stops when you sign out, unless an administrator runs loginctl enable-linger with your account's name once. That needs root, so no button does it.";
+  const linger = "On Linux a user service stops when you sign out, unless an administrator once runs loginctl enable-linger with your account's name. No button can do that.";
   const refusals = html`<details class="wf-fold" data-live-fold><summary>${ui.icon("chev-r", { size: "sm" })}<b>When a step is refused</b><span>and what to do</span></summary><div class="wf-fold__b"><ul class="wf-next">${SETUP_REFUSALS.map(([reason, title]) => html`<li>${ui.mark("fix")}<span><b>${title}</b><small>${SETUP_REASON_WORDS[reason]}</small></span></li>`)}</ul></div></details>`;
   const table = tableOf("Services", ["Service", "State", { name: "What you can do" }], rows, { stack: true });
   if (!operator(view)) return wfCard({ title: host === null ? "Services" : `Services on ${host}`, body: table });
   return wfCard({
     title: host === null ? "Services" : `Services on ${host}`,
-    body: html`${off}${table}${note(`${SETUP_WORDS.previews} ${SETUP_WORDS.start} ${SETUP_WORDS.uninstall}`)}${doctorAction(view, state)}${doctorEnd(view, state)}${refusals}${ui.fallback(more, { host: linger })}`,
+    body: html`${off}${table}${[SETUP_WORDS.previews, SETUP_WORDS.start, SETUP_WORDS.uninstall].map((said) => note(said))}${doctorAction(view, state)}${doctorEnd(view, state)}${refusals}${ui.fallback(more, { host: linger })}`,
   });
 }
 
@@ -219,7 +223,7 @@ export function setupModel(view) {
   const links = html`<a class="btn btn--sm" href="${hrefOf("connections")}#p-wce-subs">${ui.icon("key", { size: "sm" })}Sign in with ChatGPT or Claude</a><a class="btn btn--sm btn--ghost" href="${hrefOf("connections")}#p-provider-keys">Every key</a><a class="btn btn--sm btn--ghost" href="${hrefOf("models-edit")}">Strong and cheap model</a>`;
   return wfCard({
     title: "Sign in to a model",
-    body: html`${props([["Set up now", has], ["Used by default", inventory.defaultProvider ?? "not published"], ["Saved", `write-only${selfOf(view) === null ? "" : ` on ${selfOf(view)}`}: never shown again, never in a chat`]])}${providerKeyEditor(view, inventory)}<div class="tk__acts">${links}</div>${note(`${SETUP_WORDS.noKey} ${SETUP_WORDS.subscription}`)}`,
+    body: html`${props([["Set up now", has], ["Used by default", inventory.defaultProvider ?? "not published"], ["Saved", `write-only${selfOf(view) === null ? "" : ` on ${selfOf(view)}`}: never shown again, never in a chat`]])}${providerKeyEditor(view, inventory)}<div class="tk__acts">${links}</div>${note(SETUP_WORDS.noKey)}${note(SETUP_WORDS.subscription)}`,
   });
 }
 
@@ -289,13 +293,13 @@ export function setupGithubApp(view) {
   }
   const ended = flow && !flow.running ? html`<p class="wf-sys__l" role="status">The last setup${flow.app ? `, of ${flow.app.slug} (id ${flow.app.id}),` : ""} ended: ${githubAppReasonWords(flow.ended ?? "session-ended", { host })}</p>` : null;
   if (view.readOnly) return wfCard({ title: "GitHub App", body: html`<p class="wf-sys__l">This console is read-only, so it creates no GitHub App.</p>${fold}` });
-  if (!facts.available) return wfCard({ title: "GitHub App", body: html`<p class="wf-sys__l">This console has no host setup grant, so the GitHub App is created on the host.</p>${fold}` });
+  if (!facts.available) return wfCard({ title: "GitHub App", body: html`<p class="wf-sys__l">This console cannot make a GitHub App, so it is made on the machine itself.</p>${fold}` });
   if (!flow || !flow.running) {
     const shapes = [{ value: "webhook", label: "Its webhook goes to my receiver" }, { value: "no-webhook", label: "No webhook: the poller brings its events" }];
     const nameHint = "Optional: GitHub's App names are unique; by default pi-dispatch and this host's name.";
     const jobs = actForm("github-app-create", { label: "Preview creating the App", fields: html`${field("shape", "Its events", { options: shapes, value: "webhook" })}${field("webhookUrl", "Your receiver's public address, for the webhook", { placeholder: "https://", max: 512 })}${field("org", "An organization (optional)", { max: 39, hint: "Leave empty to create it under the GitHub account the browser is signed in to." })}${field("name", "Its name (optional)", { max: 64, hint: nameHint })}` });
     const merge = html`<details class="wf-fold" data-live-fold><summary>${ui.icon("chev-r", { size: "sm" })}<b>The merge identity's App</b></summary><div class="wf-fold__b"><p class="wf-sys__l">A second App, held by the worker alone, that approves and merges what a merge grant's gate decided: no events and no webhook.</p>${actForm("github-app-create", { label: "Preview creating it", hidden: [["shape", "merge-identity"]], fields: html`${field("org", "An organization (optional)", { max: 39, id: "gh-merge-org" })}${field("name", "Its name (optional)", { max: 64, id: "gh-merge-name", hint: nameHint })}` })}</div></details>`;
-    return wfCard({ title: "GitHub App", sub: `on ${host}`, body: html`${ended}<p class="wf-sys__l">${SETUP_GITHUB_NOTICE}</p>${jobs}${merge}${fold}` });
+    return wfCard({ title: "GitHub App", sub: `on ${host}`, body: html`${ended}${SETUP_GITHUB_NOTICE.map((said) => html`<p class="wf-sys__l">${said}</p>`)}${jobs}${merge}${fold}` });
   }
   const id = [["id", flow.id]];
   const who = html`<p class="wf-sys__l">${flow.person} started it${Number.isSafeInteger(flow.startedAt) ? html` ${timeHtml(flow.startedAt, view.now)}` : null}: ${flow.name}, ${SHAPE_WORDS[flow.shape]}${flow.org ? `, for ${flow.org}` : ""}. Only that sign-in takes its next step.</p>`;

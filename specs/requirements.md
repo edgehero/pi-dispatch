@@ -4878,7 +4878,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     from the oldest slot a gone job holds there, in that slot's lane", and the rest), `admin/test/console-kit.test.mjs`
     ("schedulerRunOf: ...", "waitBar: ..."), `admin/test/console-stylesheet.test.mjs` ("the overview's spacing: ...", a
     long id wrapping in its waitlist row, and "the overview's long names: ..."), `admin/test/doctor-view.test.mjs`
-    ("first run applies only on a read snapshot with no run on record and no host row or no trigger", "first run: with
+    ("first run applies on a read snapshot until a run is on record, and not where the deployment is in use without one", "first run: with
     no host beating, the worker step names the host that beat last, its age as Valkey measured it", "first run: egress
     and provider take the worst any host published ...", "first run: a check that did not pass is quoted as the check it
     failed or warned on, never as what doctor says is so", "first run: every command with a placeholder has the sentence
@@ -8417,7 +8417,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   job a group and trigger, and shall read, may change and confirms it in Add to instructions. No model, tool or job shall write `run.instructions`. The page
   shall say where a draft stands, why one came to nothing, the room left for it, and what trying that exact text on kept runs said; the command that
   tries it is copied, never run by the console. A fix shall be judged by how often its own automation's runs asked, before and after over equal spans:
-  nothing under 10 runs, then helping (at most half as often), no change or worse, and unknown where a day is not covered. Undo shall say both rates. A deployment
+  nothing under 10 runs, then helping (at most half as often), no change or worse, and unknown where a day is not covered or the questions were read in part. Undo shall say both rates. A deployment
   turns drafting off by a cap of 0 and a project by `fix-drafts` in its `optOut`. A drafted fix, a grouping and every canary's replay shall be in history and
   spend and in no rate, and a replay's record, which has no touch tracking, shall not end the covered window. Acceptance: `worker/test/zero-touch.test.mjs`,
   `worker/test/fix-draft.test.mjs`, `admin/test/console-zero-touch.test.mjs`, and the "#1314" tests of `admin/test/console-actions.test.mjs`.
@@ -14224,8 +14224,10 @@ What a person answered on a task stays settled for its later runs and reviews (i
   `p-wsu-model`, `p-wsu-first`, `p-wsu-viewer`, `p-wsu-github`, `p-wsu-ask`) and Home before the first task the WorkFirstRun card
   (`p-wfr-steps`, `p-wfr-new`, `p-wfr-lanes`, `p-wfr-ask`). Where an acceptance below names the SetupScreen or JourneySetup card, these two and their
   ledgers stand in its place.
-  - Home's three steps shall be judged from the same eight steps as Setup's list, and never from a click. The first run shall also
-    end for a deployment that keeps an always-on automation other than the Assistant.
+  - Home's three steps shall be judged from the same eight steps as Setup's list, and never from a click, and stand until a run is
+    on record. It shall also end for a deployment with a machine and an automation where a question, a goal's decision or a task past In progress waits or could not be read, or that keeps an
+    always-on automation other than the Assistant, so nothing that needs a person is ever behind it. Step 1 shall be done only once a forge is connected or an
+    automation works in a folder, and offer both until then.
   - Several starters shall be applied by one preview that shows every file, through the starters' own planner; the parts of a
     starter that a choice does not name shall be left out, and an always-on automation shall never be among what a choice turns on.
   - A step that another machine's doctor judged shall offer no action of this console's own host: it asks that machine, or says it is done there.
@@ -15341,7 +15343,8 @@ instead of drifting.
 - **AMENDED 2026-12-26 (#1314): a canary of an instruction.** `pi-dispatch canary --instructions --trigger <n> [--group <id>] --candidate <base64url> --cap-usd <amount>
   [--count <1..5>]` shall replay retained runs of one trigger with one more sentence of `run.instructions`, under every refusal, bound, lease and boundary of the
   model canary, and shall change no file.
-  - Its sources are the trigger's completed runs and, with a group, the runs that parked on it, of one provider and the last seven days.
+  - Its sources are the trigger's completed runs and, with a group, the runs that parked on it, of one provider and the last seven days. Each shall be held to its own
+    retained job, by the trigger's identity and place there; a run that was another automation's shall be passed over for the next, and nothing reserved for it.
   - The instructions region of the retained prompt, and no other byte, is replaced; a prompt where that region is not certain is refused.
   - A replay that asks ends there: nothing is posted, parked or paused. With a group its question is compared once by the group's own classifier, in a container of
     its own that reaches that provider's host alone. Where that cannot be done the question is counted and the report says why.

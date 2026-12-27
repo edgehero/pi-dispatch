@@ -117,7 +117,7 @@ const CLASSIFIER = builtinClassifierRefs().map((r) => (typeof r === "string" ? r
 const chat = (provider, host) => builtinChatModels(provider).find((m) => new URL(m.baseUrl).hostname === host).id;
 
 /** One deployment with a trigger, its retained runs and a kept group, and a stand-in Docker: `ends(jobId, args)` says how each container ended. */
-async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null }) {
+async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null, jobOf = (_id, job) => job }) {
 	const root = tempDir("canary-instructions-"), logs = join(root, "logs"), jobs = join(root, "jobs");
 	mkdirSync(logs);
 	const git = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } }).trim();
@@ -144,7 +144,7 @@ async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, mo
 	const asked = [];
 	const make = () => createCanaryRuntime({
 		env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_DAILY_COST_USD: "50", PI_MAX_COST_USD: "5", GITHUB_TOKEN: "never-pass", PI_AUTH_FROM_PI: "0", ANTHROPIC_API_KEY: "key-a", OPENAI_API_KEY: "key-o", ...env },
-		options, now, redisFactory: () => redis, queueFactory: () => ({ async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), groupStoreFactory: () => store,
+		options, now, redisFactory: () => redis, queueFactory: () => ({ async getJob(id) { const data = jobOf(id, { kind: "github", flow: "edit", repo: "acme/web", trigger: { matched: { index: 0, type: "label", label: "pi" } } }); return data === null ? undefined : { data }; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), groupStoreFactory: () => store,
 		imagePreflightFactory: () => async (job) => { asked.push(job); return { ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid", "awaitInput", "questions", "questionGrouping", ...capabilities] }; },
 		execCommand: async (file, args, opts) => { if (file !== "docker") return realExec(file, args, opts); docker.push(args); return { stdout: "", stderr: "" }; },
 		containerFactory: (made) => async (args) => {
@@ -209,6 +209,24 @@ test("what a comparison says: another question, one that fits nowhere, one that 
 		assert.equal(w.containers.length, 2);
 		assert.equal(w.records().find((r) => r.canary).canary.asked, asked);
 	}
+});
+
+test("a run is replayed only where its own retained job says this trigger started it, and nothing is reserved for one that was another's", async () => {
+	const matched = (over, job = {}) => (_id, own) => ({ ...own, ...job, trigger: { matched: { ...own.trigger.matched, ...over } } });
+	const others = {
+		"another place in the file": matched({ index: 1 }), "another flow": matched({}, { flow: "review" }), "another label": matched({ label: "other" }), "another kind of event": matched({ type: "comment", label: undefined, phrase: "@pi" }),
+		"another forge": matched({}, { kind: "gitlab" }), "no trigger named": (_id, own) => ({ ...own, trigger: undefined }), "a job that is gone": () => null,
+	};
+	for (const [what, jobOf] of Object.entries(others)) {
+		const w = await trialWorld({ ends: () => null, jobOf });
+		await assert.rejects(w.go(), /were not started by the trigger as it is now/, what);
+		assert.deepEqual([w.containers.length, w.docker.length, [...w.counters.keys()].filter((k) => k.startsWith("budget:"))], [0, 0, []], what);
+	}
+	// One of another trigger makes room for the next of this one, and never counts for it.
+	const w = await trialWorld({ ends: () => null, jobOf: (id, own) => (id === "one" ? { ...own, flow: "review" } : own), runs: [{ id: "one" }, { id: "two", reason: "awaiting-input" }, { id: "three" }] });
+	assert.deepEqual((await w.go()).rows.map((r) => r.sourceJobId), ["two", "three"]);
+	// A queue that does not answer is not a run that is gone.
+	await assert.rejects((await trialWorld({ ends: () => null, jobOf: () => { throw new Error("down"); } })).go(), /cannot check which trigger started the kept runs/);
 });
 
 test("where a question cannot be compared it is still counted, and the report says why", async () => {

@@ -3,7 +3,7 @@ import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { ANSWERER_CSS } from "../src/console/answerer-css.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { specificity } from "./helpers/css-specificity.mjs";
 import { TRIGGERS_CSS } from "../src/console/triggers-css.mjs";
@@ -42,10 +42,25 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "d35526e7a0cd070338d1647dd644a7b29944f5175c2ae1195cc240593e5f4d22", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "c84575211f5b43600d38cb9e73dc220f85a8d5b7e244646b88f30a339cf41eba", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
+});
+
+/** Classes a page draws that no rule names: a test, the script or a colour of its parent's reads each. One that gains a rule comes off. */
+const NO_RULE = new Set("as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-items rm-lane rm-lanes rm-move run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done tone-fleet transcript undo up-look vwc__strip wf-slot--free wl__do wt--ven".split(" "));
+test("every class a recorded page draws has a rule in the stylesheet, so a join or a clean-up that drops a block of them shows (#1366)", () => {
+  const GOLDENS = new URL("./fixtures/console/", import.meta.url);
+  const ruled = new Set([...[CONSOLE_CSS, ...Object.values(PAGE_CSS)].join("\n").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
+  const bare = new Map();
+  for (const name of readdirSync(GOLDENS, { recursive: true }).map(String).filter((file) => file.endsWith(".html"))) {
+    for (const [, classes] of readFileSync(new URL(name, GOLDENS), "utf8").matchAll(/ class="([^"]*)"/g)) {
+      for (const cls of classes.split(/\s+/)) if (cls !== "" && !ruled.has(cls) && !bare.has(cls)) bare.set(cls, name);
+    }
+  }
+  assert.deepEqual([...bare].filter(([cls]) => !NO_RULE.has(cls)), [], "drawn with no rule");
+  assert.deepEqual([...NO_RULE].filter((cls) => !bare.has(cls)), [], "listed, and it has a rule or no page draws it");
 });
 
 test("the stylesheet is the tokens, then bundle.css, the shell and pages (their breakpoints moved for the sidebar), and it fetches nothing", () => {

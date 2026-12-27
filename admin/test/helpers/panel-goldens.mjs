@@ -1034,7 +1034,15 @@ export const firstRun = (doctor = []) => overviewSnapshot({
 export const firstRunConnected = () => ({
   ...firstRun([doctorRow("mini1", 2 * MIN, { ok: 31, checks: [{ id: "egress.proxy", level: "ok", label: "the egress proxy is running" }, { id: "provider.key", level: "ok", label: "Provider key (anthropic: ANTHROPIC_API_KEY) set" }] })]),
   queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 1, queues: 1, fleetDegraded: null },
-  hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000, ttlAgeMs: 2000 }],
+  hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000, ttlAgeMs: 2000, githubLogin: "app" }],
+});
+/** The same machine, with nothing yet that says where the work lives: no forge, and no automation on a folder. */
+export const firstRunUnplaced = () => ({ ...firstRunConnected(), hostBudgets: [{ name: "mini1", concurrency: "2", jobs: [], staleMs: 2000, ttlAgeMs: 2000 }] });
+/** The automations are chosen and nothing ran yet: the first task is what is left. */
+export const firstRunChosen = () => ({
+  ...firstRunConnected(),
+  doctor: { hosts: [doctorRow("mini1", 2 * MIN, { ok: 32, checks: [{ id: "egress.proxy", level: "ok", label: "the egress proxy is running" }, { id: "provider.key", level: "ok", label: "Provider key (anthropic: ANTHROPIC_API_KEY) set" }, { id: "github.app", level: "ok", label: "GitHub App token works" }] })], more: 0 },
+  triggers: { triggers: [{ index: 0, type: "label", forge: "github", name: "Fix issues labelled pi:fix" }] },
 });
 
 /**
@@ -1049,10 +1057,10 @@ const SETUP_PARTIAL_DOCTOR = Object.freeze([
  * The overview over `snapshot`, as serve draws it for `session` with the stream open (the pill Live): the deployment
  * its folder's last part, as `cli.mjs` passes it.
  */
-async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false, insights = null, dispatchers = null, fleetChat = null } = {}) {
+async function overviewLive(snapshot, { session = OPERATOR, query = "", fleet = null, page: name = "overview", readOnly = false, insights = null, dispatchers = null, fleetChat = null, zeroTouch = null } = {}) {
   const parsed = parsePageQuery(name, query);
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(name, parsed.query, { ...(fleetChat === null ? {} : { fleetChat }), fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(dispatchers === null ? {} : { dispatchers }), ...(insights === null ? {} : { insights: async () => { if (insights instanceof Error) throw insights; return insights(); } }) }, fleet || dispatchers || fleetChat ? { role: session.role } : {});
+  const data = await loadPageData(name, parsed.query, { ...(fleetChat === null ? {} : { fleetChat }), ...(zeroTouch === null ? {} : { zeroTouch }), fleet: fleet ?? { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, ...(dispatchers === null ? {} : { dispatchers }), ...(insights === null ? {} : { insights: async () => { if (insights instanceof Error) throw insights; return insights(); } }) }, fleet || dispatchers || fleetChat || zeroTouch ? { role: session.role } : {});
   const ctx = { query: parsed.query, session: { name: session.name, role: session.role }, data, readOnly, theme: null, flash: null, maxStreams: MAX_STREAMS };
   const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
@@ -1401,6 +1409,8 @@ const FOLLOW_HOME = Object.freeze({
   "overview-health-unread.operator": async () => homeHealthPage(OPERATOR, async () => { throw new Error("ECONNREFUSED"); }),
   // Issue #1268: what the learning automations suggest, on Home for an operator alone.
   "overview-suggestions.operator": async () => homeSuggests(),
+  "overview-asks-drafted.operator": async () => homeAsks(true),
+  "overview-asks.operator": async () => homeAsks(false),
   "overview-suggestions-read-only.operator": async () => homeSuggests({ readOnly: true }),
   "overview-suggestions-unread.operator": async () => homeSuggests({}, { proposed: async () => ({ rows: [], unreadable: "valkey" }) }),
   "overview-follow-ups.operator": async () => homeOver(await followedSnapshot()),
@@ -1420,6 +1430,8 @@ function customViewWorld() {
   });
 }
 const homeSuggests = (opts = {}, dispatchers = startsFixture(NOW).service) => overviewLive(overviewSnapshot(CALM), { ...opts, dispatchers });
+/** Issue #1314: Home where runs keep asking: over the learning automations' suggestions, with pi's draft to read, or none yet and a fix to have drafted. */
+const homeAsks = (drafted) => homeSuggests({ zeroTouch: async () => { const report = zeroTouchFixture(NOW); if (!drafted) for (const g of report.groups) g.draft = null; return report; } });
 const homeOver = (snapshot, opts) => overviewLive(overviewSnapshot({ ...CALM, work: snapshot.work, parked: snapshot.parked }), opts);
 const FILE_FORM_CONFIRM = Object.freeze({
   "watch-forms.operator": () => watchFormsPage(),
@@ -2529,6 +2541,8 @@ const DRAW = {
   "setup-partial.viewer": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR), { session: VIEWER }),
   // Issue #1365, the WorkFirstRun card's own moment: a worker, a model and the proxy are there, and no automation yet.
   "setup-connected.operator": async () => overviewLive(firstRunConnected(), { fleetChat: { state: async () => ({ state: "running" }) } }),
+  "setup-unplaced.operator": async () => overviewLive(firstRunUnplaced()),
+  "setup-chosen.operator": async () => overviewLive(firstRunChosen()),
   "setup-connected.viewer": async () => overviewLive(firstRunConnected(), { session: VIEWER }),
   ...Object.fromEntries(DEFER_BUCKETS.map((b) => [`waitlist-${b}.operator`, () => waitlist(b)])),
   "system-host-skew.operator": async () => systemLive(overviewSnapshot({ hostBudgets: hostsWith("build3", { staleMs: 120_000, ttlAgeMs: 12_000, skewMs: 108_000 }) })),

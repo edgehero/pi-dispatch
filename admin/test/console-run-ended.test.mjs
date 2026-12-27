@@ -35,7 +35,7 @@ import { driveJobFields } from "../../worker/src/roadmap-drive-start.mjs";
  * Issue #1360, the WorkRun card: when a run's page is an ended run's, that every part of the page agrees on it, and that a page
  * open while its run ends turns into it, over a real server and its real live stream.
  */
-const { enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMainCheckJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
+const { enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFixDraftJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMainCheckJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
 const ENDED_AT = Date.parse(endedRecord().endedAt);
 const viewOf = (data) => ({ role: "operator", data });
 const snap = (over = {}) => ({ v: 1, turn: 3, steps: 2, failed: 0, interrupted: 0, running: [], recent: [], phase: null, phases: [], note: null, prior: null, startedAt: ENDED_AT - 60_000, updatedAt: ENDED_AT - 1_000, ended: false, outcome: null, ...over });
@@ -316,6 +316,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     ["a dispatcher's decision", await queued((q) => enqueueDispatcherDecisionJob(q, { dispatcherId: "ops", eventId: hex("7", 64) })), "dispatcher-decision", { dispatcherDecision: { dispatcherId: "ops" } }, "pi-dispatch: a dispatcher that had to decide"],
     ["a dispatcher's step", await queued((q) => enqueueWorkflowStepJob(q, { dispatcherId: "ops", wfId: hex("8", 32), step: 2 })), "dispatcher-step", { workflowStep: { dispatcherId: "ops" } }, "pi-dispatch: a step of a dispatcher's workflow"],
     ["a task's draft", await queued((q) => enqueueTaskDraftJob(q, { id: hex("9", 16) })), "task-draft", { taskDraft: { id: hex("9", 16) } }, "pi-dispatch: a draft of a task"],
+    ["a drafted fix", await queued((q) => enqueueFixDraftJob(q, { id: hex("a", 16) })), "fix-draft", { fixDraft: { id: hex("a", 16) } }, "pi-dispatch: a draft of a fix, for a question runs keep asking"],
     ["a watch rule", await watch("dispatch"), undefined, { watch: { findingId: hex("2", 64), ruleId: "errors" } }, "a watch rule, for something it found"],
     ["a watch rule's action", await watch("action"), undefined, { watch: { findingId: hex("2", 64), ruleId: "errors" } }, "a watch rule, for something it found"],
   ];
@@ -333,7 +334,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     assert.equal(viewer, typeof words === "string" ? words.replace("rosa,", "a person,").replace(/ (?:gh-parent|gh-7|gh-console-task-[0-9a-f]+)(?=,|$)/, "") : said, `${how}, to a viewer`);
   }
   // Every builder that puts a paid run in line stands above: one that is added has to be given its sentence here.
-  const used = new Set(["enqueueLocalJob", "enqueueMainCheckJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob"]);
+  const used = new Set(["enqueueLocalJob", "enqueueMainCheckJob", "enqueueLateForgeJob", "enqueueFolderTaskJob", "enqueueWatchJob", "enqueueCouncilJob", "enqueueMergeReviewJob", "enqueueAnswerDraftJob", "enqueueQuestionGroupJob", "enqueueModelPoolCheckJob", "enqueueDispatcherDecisionJob", "enqueueWorkflowStepJob", "enqueueTaskDraftJob", "enqueueFixDraftJob"]);
   // The same forge job under a window, and a step of the merge gate or on a protected change, which starts no container and writes no record.
   const others = new Set(["enqueueForgeJob", "enqueueGitHubJob", "enqueueGitLabJob", "enqueueMergeGateJob", "enqueueOutcomeJob", "enqueueProtectedChangeJob"]);
   assert.deepEqual(Object.keys(workerQueue).filter((name) => /^enqueue.*Job$/.test(name) && !used.has(name) && !others.has(name)), []);

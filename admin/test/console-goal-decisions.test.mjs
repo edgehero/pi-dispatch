@@ -45,7 +45,8 @@ test("Home draws a goal's decisions above Needs you, the one that holds up the m
 });
 
 test("Home's words for one goal, several, none, and a read that failed: never all clear over a decision, never none for not read", async () => {
-  const clear = await tasksSnapshot({ list: [], running: [], waiting: [], parked: [] });
+  // One finished run, so Home is the usual page and not the first run's (#1365).
+  const clear = { ...(await tasksSnapshot({ list: [], running: [], waiting: [], parked: [] })), runs: [{ jobId: "gh-1", kind: "github", target: "acme/web#12", project: "web", host: "build3", outcome: "completed", reason: null, startedAt: new Date(NEEDS_NOW - 2 * HOUR).toISOString(), endedAt: new Date(NEEDS_NOW - HOUR).toISOString() }] };
   const on = async (opts) => { const w = await decisionWorld({ snapshot: clear, ...opts }); const { html } = await drawDecisions({ world: w }); return { head: text(html, "p-headline"), goal: panel(html, "p-wh-goal"), you: text(html, "p-wh-you"), list: text((await drawDecisions({ page: "parked", world: w })).html, "p-wrq-needs") }; };
   const none = await on({ records: { billing: recordOf([]) } });
   assert.match(none.head, /^All clear\./);

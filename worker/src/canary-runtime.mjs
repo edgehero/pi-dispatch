@@ -28,6 +28,7 @@ import { readQuestionHandoff } from "./question-runtime.mjs";
 import { requestHandoffDir } from "./request-images.mjs";
 import { MODEL_ROLE_RE } from "./model-roles.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
+import { isForgeTriggerOf } from "./trigger-identity.mjs";
 import { CONTAINER_HOME } from "./container-spec.mjs";
 import { readAuthPolicy } from "./subscription-config.mjs";
 import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
@@ -109,7 +110,7 @@ function askedText({ out, prepared }) {
 }
 
 /** What a trial runs on and is compared with: `{ text, digest, originals, comparison, check, checkMicros }`, `comparison` "group" or why there is none. */
-async function planTrial({ options, entry, candidate, records, config, zeroTouch, now, routeFor, store }) {
+async function planTrial({ options, entry, entries, candidate, records, config, zeroTouch, now, routeFor, store, retainedJob }) {
 	let kept = null;
 	if (options.group !== null) {
 		const seen = await store.publicSnapshot();
@@ -117,11 +118,27 @@ async function planTrial({ options, entry, candidate, records, config, zeroTouch
 		kept = seen.groups.find((group) => group.id === options.group) ?? null;
 		if (kept !== null && kept.triggerIndex !== options.index) fail("the question group belongs to another trigger; copy the command again from Zero touch");
 	}
+	const strangers = new Set();
 	const retained = (record) => {
+		if (strangers.has(record.jobId)) return false;
 		const source = readManifest({ sandboxDir: config.sandboxDir, jobId: record.jobId });
 		return Boolean(source) && !sandboxExpiry(source, { at: now(), retentionHours: config.sandboxRetentionHours }).expired;
 	};
-	const originals = selectInstructionSources(records, { index: options.index, kind: entry.run.kind, groupRuns: new Set(kept?.runIds ?? []), count: options.count }, { now: now(), retained });
+	// A record names its trigger by a place in the file, where another may stand by now: the file reordered, or the trigger edited. So each run
+	// is held to its own retained job, by the rule every other use of an old run's trigger asks (trigger-identity.mjs), and one that fails, or
+	// whose job is gone, makes room for the next. Nothing is reserved yet.
+	const isOurs = async ({ jobId }) => {
+		const job = await retainedJob(jobId);
+		return job !== null && job.trigger?.matched?.index === options.index && isForgeTriggerOf(entries, entry, job);
+	};
+	const pick = () => selectInstructionSources(records, { index: options.index, kind: entry.run.kind, groupRuns: new Set(kept?.runIds ?? []), count: options.count }, { now: now(), retained });
+	const proven = new Set();
+	let originals = pick();
+	for (let next; (next = originals.find((r) => !proven.has(r.jobId))) !== undefined;) {
+		if (await isOurs(next)) proven.add(next.jobId);
+		else { strangers.add(next.jobId); originals = pick(); }
+	}
+	if (originals.length === 0 && strangers.size > 0) fail("the kept runs under this trigger's number were not started by the trigger as it is now; let it run again first");
 	const none = (comparison) => ({ ...candidate, originals, comparison, check: null, checkMicros: 0 });
 	if (options.group === null) return none("no-group");
 	if (zeroTouch?.capture !== true) return none("off");
@@ -253,7 +270,16 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		};
 		// Issue #1314: which runs a sentence is tried on is asked of the kept groups first, and what they ran on says where the containers go.
 		if (trying) await connect();
-		const trial = trying ? await planTrial({ options, entry, candidate, records, config, zeroTouch: document.zeroTouch, now, routeFor, store: groupStoreFactory({ redis, now }) }) : null;
+		const openQueues = async () => (await canaryQueueNames(redis)).map((name) => queueFactory(parseConnection(config.valkeyUrl, { failFast: true }), { name }));
+		if (trying) queues = await openQueues();
+		/** The data of the job a kept run was, from whichever queue still holds it, or null. */
+		const retainedJob = async (jobId) => {
+			try {
+				for (const queue of queues) { const job = await queue.getJob(jobId); if (job) return job.data ?? null; }
+				return null;
+			} catch { fail("canary cannot check which trigger started the kept runs; check Valkey and run it again"); }
+		};
+		const trial = trying ? await planTrial({ options, entry, entries: entriesAsWritten(document.triggers), candidate, records, config, zeroTouch: document.zeroTouch, now, routeFor, store: groupStoreFactory({ redis, now }), retainedJob }) : null;
 		if (trying) route = routeFor(trial.originals.length === 0 ? fail("no retained run of this trigger in the last seven days; let it run with sandbox retention enabled first") : `${trial.originals[0].provider}/${trial.originals[0].model}`);
 		await run(["image", "inspect", CANARY_PROXY_IMAGE]);
 		const preflight = imagePreflightFactory({ image: config.jobImage });
@@ -267,7 +293,9 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		stoppedHere();
 		const loseLease = () => { leaseLost = true; for (const stop of stops) stop(); };
 		renewTimer = setInterval(() => { void lease.renew().then((ok) => { if (!ok) loseLease(); }, loseLease); }, 10_000);
-		queues = (await canaryQueueNames(redis)).map((name) => queueFactory(parseConnection(config.valkeyUrl, { failFast: true }), { name }));
+		// Asked again under the lease, since a host may have made its queue meanwhile; what the look above opened is closed first.
+		for (const queue of queues) await queue.close().catch(() => {});
+		queues = await openQueues();
 		// Issue #1567: a job that only waits in a paused sandbox runs nothing, and its answer waits its turn while this lease stands (index.mjs
 		// `mayStart`). One that began to go on just before the lease was taken says so by the second look.
 		const resting = async () => {

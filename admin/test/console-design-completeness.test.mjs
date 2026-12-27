@@ -72,7 +72,9 @@ test("the design holds one layout: no card draws the old bar, and no old card is
 /** The recorded pages that stand outside the one shell: nobody is signed in there, or there is no page to draw it around. */
 const OUTSIDE_SHELL = /^(?:panels\/)?(?:login|error)[\w-]*\.anonymous\.html$/;
 /** What the old layout drew, and no page may draw again: its bar, its end, its More menu and its title bar. */
-const OLD_LAYOUT = /class="(?:[^"]* )?(?:pillnav|pillnav__more|who|top--ro|titlebar|titlebar__\w+|topbar)(?: [^"]*)?"|<details class="more"/;
+const OLD_LAYOUT = /class="(?:[^"]* )?(?:pillnav|pillnav__more|who|top--ro|titlebar|titlebar__\w+|topbar|legacy|sectabs|su-seg)(?: [^"]*)?"|<details class="more"/;
+/** Its top bar and the mark on it, which the pages outside the shell still have as their own head. */
+const OLD_HEAD = /<header class="top[" ]|class="(?:[^"]* )?brandpill(?: [^"]*)?"/;
 
 test("every recorded page of the console stands in the one shell, draws nothing of the old layout, and holds only panels a page has today (#1366)", () => {
   // Beside each page's own: the shell's, an error's, the signed-out pages', and a project's own views, numbered as it orders them.
@@ -83,6 +85,7 @@ test("every recorded page of the console stands in the one shell, draws nothing 
   for (const name of recorded) {
     const text = readFileSync(new URL(name, PAGE_GOLDENS), "utf8");
     assert.doesNotMatch(text, OLD_LAYOUT, `${name}: draws the old layout`);
+    if (!OUTSIDE_SHELL.test(name)) assert.doesNotMatch(text, OLD_HEAD, `${name}: draws the old top bar`);
     for (const [, id] of text.matchAll(/<section id="(p-[\w-]+)" data-panel/g)) assert.ok(known.has(id) || /^p-pv-[1-9]\d*$/.test(id), `${name}: ${id} is no panel of any page today`);
     if (/<!doctype html>/i.test(text) && !text.includes('<div class="wf')) outside.push(name);
   }
