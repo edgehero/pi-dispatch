@@ -581,7 +581,7 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.long != 'false' }}
     runs-on: ubuntu-latest
-    # The width check's own step may take 37 minutes and took 19 to 28 in December 2026; the ten checks beside it take
+    # The width check's own step may take 45 minutes and took 19 to 36 in December 2026; the ten checks beside it take
     # about three together, and each step has its own limit.
     timeout-minutes: 60
     services:
@@ -662,17 +662,17 @@ jobs:
       # `success() || failure()` runs each check here after a red one too, so one push reports all of them;
       # `steps.install.outcome` keeps it from running with no node_modules, where its own failure would only bury the real one.
       #
-      # timeout-minutes: the script has its own deadlines (20 s a navigation, 36 minutes a run).
+      # timeout-minutes: the script has its own deadlines (20 s a navigation, 44 minutes a run).
       # #751 adds full-content exceptional states at nineteen widths in both themes, beside the unchanged shell
       # sweep. The measured expanded run reached the old 12-minute bound; main's run on 2026-12-04 took 17.5 of the
       # next 20, and issue #1193 adds the starters pages and the setup phases; a run on 2026-12-14 took 22.8 of the
-      # next 24 (issue #1453). Thirty-seven minutes
+      # next 24 (issue #1453), and one on 2026-12-27 reached the next 36 with every page passed (issue #1366). Forty-five minutes
       # leaves its bounded run a minute to start and to report, while a wait nothing ends still frees the job long before
       # its overall deadline.
       # Quoted: unquoted, YAML reads " #737)" as a comment and the step is named "...(issue".
       - name: "The console under its CSP at two phone widths and fifteen desktop widths (issue #737)"
         if: (success() || failure()) && steps.install.outcome == 'success'
-        timeout-minutes: 37
+        timeout-minutes: 45
         run: CHROME="$RUNNER_TEMP/cft/chrome-linux64/chrome" node .github/scripts/console-width-check.mjs --require
 
       - name: "Sandbox controls work in the real browser under the console CSP (#771)"

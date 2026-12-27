@@ -284,8 +284,9 @@ const STEP_MS = 20_000;
 /** The longest the whole run may take; the workflow step's own `timeout-minutes` is the backstop above this. */
 // Five Spend routes and their exceptional states expand both the CSP sweep and the shell matrix. Thirty-six minutes
 // since issue #1453: two runs of about the same pages on 2026-12-14 took 18.5 and 22.8 of the earlier 24, so the runner
-// decides a quarter of it, and New task, the council and follow-ups add pages.
-export const RUN_MS = 36 * 60_000;
+// decides a quarter of it, and New task, the council and follow-ups add pages. Forty-four since issue #1366: on
+// 2026-12-27 one commit's two runs of 2,669 pages took 34 minutes and more than 36, the second cut off with no page failed.
+export const RUN_MS = 44 * 60_000;
 /**
  * Separate processes and origins let their frame waits overlap without sharing focus, streams or request ownership.
  * Four since issue #1605 (three since #966, two before): the same runs, dealt over one more browser, inside the same deadline. On
