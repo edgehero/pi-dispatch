@@ -1161,6 +1161,8 @@ For an operator, from a machine's Settings, and from the page of a machine that 
   Valkey, while an upgrade of the fleet is open, and while a rename or a retirement runs there.
 - **When its workspaces go** names each finished run whose workspace is still kept there with its time, and when the last one goes. No button removes one; how to have them go
   sooner is [here](multi-host.md#rename-or-retire-a-machine).
+- **Its logins** names each subscription login that lives there, what uses it, and what is left and set aside of its included credit. Neither a
+  rename nor a retirement takes a login along ([what happens to it](multi-host.md#a-machine-that-keeps-a-login)).
 - **How it is now** says whether it is live, late, gone, retired or goes by another name now. While it is renamed or retired it has no beat for a moment, and the page says so. A
   machine without a beat for 90 seconds is retired by the console itself, without its worker.
 
@@ -2931,8 +2933,8 @@ change, each with its audit row:
   package it stages (a danger confirm where it stages any, since their code loads in every job), and refuses a host with
   no overlay folder, no pi setup, or a key written into its models.json. The card says an import was asked until what
   it staged shows.
-- **Sign in**, **Sign out**, **Read usage** and **Authorize one quota trial** for a subscription connection, on
-  Connections' Subscription authentication card (Read usage and the trial on Change models, under Plans, too), done
+- **Sign in**, **Sign out**, **Read usage** and **Authorize one quota trial** for a login of a subscription, on its
+  card under Connections' Subscriptions (Read usage and the trial on Change models, under Plans, too), done
   by the worker of the host that owns the connection, where its credentials are kept
   ([signing in from the browser](subscription-auth.md#signing-in-from-the-browser)). Sign in starts that host's own
   `auth login` for at most five minutes, one at a time on a host; the connection's box then shows the provider's page as
@@ -4303,7 +4305,9 @@ confirm refuses, with nothing changed, a cooldown that ended or was cleared sinc
 set again; then it deletes the cooldown, only while it is the one the preview read, and moves every job held by it to
 be picked up now, each of which asks for its model again (a job another model still holds waits again as it did). Each
 such job also asks again within a minute by itself. The next failure of that model sets a new cooldown as usual. The
-audit log's line has the kind `cooldown-clear` and names the model. It is a person's (agent policy `person`); an agent
+audit log's line has the kind `cooldown-clear` and names the model. A cooldown belongs to who paid for the refused call:
+a [login](subscription-auth.md#which-work-uses-which-login) or an API key. Where a login has one, the card and the
+preview name it by its id, and Clear ends all of that model's cooldowns together. It is a person's (agent policy `person`); an agent
 names Models' Cooling down card.
 
 ### Steering a running job
@@ -4789,7 +4793,8 @@ do](questions.md#a-to-do) the run asked, which is answered for as long as the To
 the history. A `question` whose answer came back because its run did not start carries `returned`, when and the reason's
 word, for every role. Once a person reported a To do, the `question` of the run that asked carries `answer` (`{outcome, at}`),
 `outcome` `done` or `cannot`, for every role too. `outcome`, beside `run`, is [what became of the run's work](outcomes.md)
-on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. This is what
+on its forge, for every role: null for a run nobody followed, `{ unread: true }` when it could not be read. `run.logins` is the
+[subscription logins](subscription-auth.md#which-work-uses-which-login) it ran on, `[{ provider, id, why }]`, by their ids for every role, and is left out of a run on none. This is what
 `pi-dispatch chat` asks. The fields are `INT-CONSOLE-STATE-API`'s. A run id is a `404` only when everywhere a run is
 kept was read and holds none of it, the run page's run-not-found rule; when one of those could not be read, the answer
 is a `503` whose sentence names what the console could not read ("whether a run with that id exists could not be
@@ -4827,6 +4832,12 @@ has `atLeast` true, `coverage` says whether every run was read, and a number nob
 could not be put together are a `503`; Zero touch and Outcomes say it in `state` (`ready`, or `unavailable`, `not-started`,
 Zero touch's `waiting` or Outcomes' `off` with no totals), as their pages do. An automation is its row and its kind, never the name you gave it; a folder is its last
 part. Zero touch's question groups are in an operator's body alone, by id and without their names.
+
+Spend says apart what a plan carried and what [the credit it includes](subscription-auth.md#the-credit-that-comes-with-a-plan) paid: `byLogin` (runs, and
+what they would have cost at list price) and `byCredit` (runs, and `creditMicros`), a row for each login by its id and its `machine`, null
+where the runs were not read. Neither is in `paid`. `credits` is how each credit stands now: `rows` with `amountMicros`, `spentMicros`,
+`setAsideMicros`, `leftMicros` (null while the count is not known), `renewsAtMs` and `closed`, and `unsaid`, the logins whose machine did not
+say; it is null where no machine's word was read.
 
 Outcomes has `totals` and the same numbers `byProject`, `byAutomation`, `bySkill`, `byModel` and `byForge`, in one body for every
 role. A count is `n`, null where a zero is not known, with `atLeast` true where a run may be missing; `of` is how many a share,
@@ -5364,7 +5375,11 @@ own body), with the digest of the entry the page drew, so one preview and one Co
 | Limits | `maxCostUsd`, `maxSubscriptionUsd`, `maxTurns`, `memory`, `cpus` | Dollars a run with an API key, list price a run on a plan and turns a run, each with **No limit**, and what still stops a run with No limit ticked. Then the memory and CPUs each of its jobs gets, empty for its project's; a size that takes more room is said on a line of its own. |
 | Its jobs get | `mcp`, `excludeTools`, `excludeExtensionTools`, `packages`, `excludeExtensions` | A switch per MCP server and the machines that have it, a chip per tool of pi's own and of each extension, and a switch for the staged packages and each extension. |
 
-Five parts keep forms of their own, after the one form, each with its own preview: **Its chain** (issue #1310: Plan, Build, Checks,
+Six parts keep forms of their own, after the one form, each with its own preview: **Its login and included credit** (the
+[login](subscription-auth.md#which-work-uses-which-login) its jobs run on for each provider, and whether they go on with
+[the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) when it is full, which needs dollars a run, with each
+credit named that they use whatever the switch says; a person's
+alone, and there only with a second login of a provider or a credit; the preview names its jobs in line and the machine they go to), **Its chain** (issue #1310: Plan, Build, Checks,
 Review, Repair and Land as this automation's fields set them, and its own review, `run.review`, switched with its skill and what
 one may cost, through `trigger-run-set`, a person's; under a merge grant the grant's review is this one and reads only, set on
 its Merging tab), **Follow-ups** ([follow-ups](follow-ups.md)),
@@ -5978,9 +5993,22 @@ these extra file/lease reads.
   Phone rows stack their labels. These facts are read on page load; reload to see a later beat.
   Provider rows name the first candidate set in the `.env`, or say none is set there, with the configured
   source at the row's end. Actual per-host credentials remain unpublished.
-- **Subscription authentication:** selected adapter and exact version, owner host, compatibility, credential health, expiry and refresh time. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
+- **Subscriptions:** a card for every [login](subscription-auth.md#several-logins-of-one-provider) of a Claude, ChatGPT or Google plan: its name, plan, id and
+  machine, whether it is the default, its state, its own limits (one that holds for some models apart), the credit its plan includes and the work that uses it.
+  Then when its sign-in ends, from what share its machine keeps a reserve, and whether a full plan may go on as paid extra usage, and up to what a job. An
+  operator adds a login here, makes one the default, edits its name and plan, signs it in or out, reads its usage where its provider reports it, authorizes
+  one trial of a full plan whose reset nobody knows, and removes it. **Change** beside the reserve opens that machine's setting. Paid extra usage is set in
+  the machine's [connections file](subscription-auth.md). A machine that takes no request from the console has the fold below open, with the commands. A viewer reads a login's id in place of its name and plan. An agent token reads the state
+  of each login alone.
+- **Which work uses which login:** everything, then the projects, automations and always-on automations that chose one, each linked to its page. A choice
+  that names a login no machine has says so. There only with a second login of a provider, or a choice.
+- **Go on with the next login:** [the ordered list](subscription-auth.md#going-on-with-the-next-login) of each machine and provider, off from the start.
+- **One amount for each login:** [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan), what is left of it by our count, when it renews,
+  whether its key is stored and who may use it. **Set the count**, **Change**, the key and **Stop using it** stand under each. Beside it: what pi-dispatch can't see.
+- **Sign-in and its details,** a fold on each login's card: selected adapter and exact version, owner machine, compatibility, credential health, token expiry, refresh time and what the provider says of extra usage. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
   A [Google AI Ultra](subscription-auth.md#the-weekly-sign-in) card shows pi's client or your own, acceptance of Google's
   Unpaid Services terms, Google's notice and the expected end of the weekly sign-in, separate from the short-lived token.
+  **How each provider signs in**, under the cards, folds the three guides.
   A writable operator can [sign in from the browser](subscription-auth.md#signing-in-from-the-browser) or copy
   `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only where the adapter reads usage, never for ChatGPT or
   Google AI Ultra) or an offered `trial` command to the owning host's terminal. Viewers, agents and read-only operators
@@ -5999,7 +6027,7 @@ these extra file/lease reads.
 With Valkey not answering, the page still shows what the deployment's files hold: the forges and the triggers that arm
 them, private endpoint grants, which triggers keep a status comment, the MCP servers and the staged packages. A banner
 says the host registry and doctor's records could not be read. The egress card says the hosts' doctor results could not
-be read, and Subscription authentication says "Subscription status not known" (it says "not published" only where the
+be read, and Subscriptions says "Subscription status not known" (it says "not published" only where the
 status was read and holds none). Models says the same of its subscription quota. The provider key card says a source of
 provider references "does not load" where a file that names them was read and is refused, and "could not be read" where
 nobody could read it.
@@ -6172,6 +6200,11 @@ The side column:
 - **Members**: each repository or folder with its runs this week and its last run. **Edit** opens the members and the name people read.
 - **Share of the budget**: weight, floor, share, the split in force with who applied it and until when, and what it refused this week.
 - **Limits**, **Secrets** (names only) and **Delete**, which names everything that refuses it before any press.
+- **Choose a login**: the [login](subscription-auth.md#which-work-uses-which-login) its work runs on for each subscription provider, or
+  Same as everyone, with the default beside it, the machine the login is kept on and what is left of its included credit. An automation
+  with a login of its own keeps it, and is named. The preview names the automations that change, the jobs in line, the machine they go to
+  and who pays; Undo puts the last choice back. A viewer reads the choice by the login's id, and an agent token none. There only with a
+  second login of a provider, or a choice. Who may use a credit is set on Connections and on an automation.
 
 A link to a panel of the page before this one (`#p-proj-members`, `#p-proj-sizing` and the rest) lands on the panel that took its
 part. An agent's token reads counts, ids and closed words of the page, never the name of a host a job was refused.
@@ -6537,7 +6570,8 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 | pi's advice | The change the numbers speak for, and the bar an advice must pass. Nothing changes unless a person makes the change. |
 | Who does what | Every role with its model, its fallbacks in order and the automations on it. |
 | Cooling down | Each model a provider refused and until when, with **Clear cooldown**, and each job that waits for a model: every model it tried, what holds each and when the first is free. |
-| Plans and the key | What each plan's windows have used, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
+| Each on its own login | Where automations with the same pool run on [different logins](subscription-auth.md#which-work-uses-which-login): which model can run on which login, which is left out and until when, and which goes on with its plan's included credit. |
+| Plans and the key | What each login's plan has used, what is left of the credit it includes, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
 | Models in use | Every model a role, a pool or an automation names: its provider, its price, its dollar windows and its state. |
 
 What could not be read is said as not known. It is never drawn as nothing or as zero.

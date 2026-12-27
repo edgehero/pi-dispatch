@@ -19,7 +19,7 @@ import { NO_REPOSITORY, OUTCOME_STATES, countText, outcomeNumbers } from "./outc
 import { WHAT_IT_IS, runLink, tableOf, taskOf } from "./fleet-parts.mjs";
 import { slotOf } from "./overview.mjs";
 import { projectTag } from "./runs.mjs";
-import { NOT_KNOWN, facts, fold, note, say, stateTiles, stats, usd, wholeTime } from "./spend-parts.mjs";
+import { NOT_KNOWN, creditOf, facts, fold, note, say, stateTiles, stats, usd, wholeTime } from "./spend-parts.mjs";
 
 export const OUTCOMES_DESCRIPTION = "Every attempt, what it delivered, and how often it needed a person";
 
@@ -168,7 +168,7 @@ function rowOf(view, r) {
   const paid = r.billedMicros === null ? NOT_KNOWN : usd(r.billedMicros);
   return [slotOf(view, markOf(r)), small(task, endedWord(r)), runLink(r.runId), pullCell(view, r),
     untouched ? "" : r.checksEditable === true ? small(checks, "it changed CI or review files") : checks, untouched ? "" : outcomeReviewText(r.review, r.pending),
-    r.pull?.delivery === "merged" ? outcomeAfterText(r.pull.after, r.pending) : "", r.notionalMicros > 0 ? small(paid, `${usd(r.notionalMicros)} on a plan`) : paid];
+    r.pull?.delivery === "merged" ? outcomeAfterText(r.pull.after, r.pending) : "", r.creditMicros > 0 ? small(paid, creditOf(r.creditMicros)) : r.notionalMicros > 0 ? small(paid, `${usd(r.notionalMicros)} on a plan`) : paid];
 }
 const WORDS = Object.freeze([
   ["Passed at the head", "The repository's own checks, at the commit the run left. Never \"verified\"."],

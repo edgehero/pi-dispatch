@@ -120,8 +120,8 @@ test("the pickup's own wiring: a Google AI Ultra job bound on this host, on a re
 		subscriptionProviders: async (job) => boundSubscriptionProviders(job, check),
 	};
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	assert.ok(start.includes("subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider))).length > 0 : false),"), "start.mjs builds the first from the helper");
-	assert.ok(start.includes("subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, (provider) => subscriptions.auth.check(provider)) : []),"), "and the second");
+	assert.ok(start.includes("subscriptionAuthRequired: async (job) => (subscriptions ? (await boundSubscriptionProviders(job, subscriptions.auth.check)).length > 0 : false),"), "start.mjs builds the first from the helper");
+	assert.ok(start.includes("subscriptionProviders: async (job) => (subscriptions ? boundSubscriptionProviders(job, subscriptions.auth.check) : []),"), "and the second");
 	// A real preflight over a fake daemon: the image's label without the plan's capability, then with it.
 	const image = (caps) => makeImagePreflight({ image: "pi-job:v", spawnFn: (_cmd, _args, opts) => {
 		const child = new EventEmitter();

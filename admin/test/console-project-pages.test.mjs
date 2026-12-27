@@ -439,10 +439,25 @@ test("what a plan carried stands beside what a project paid, at list price and i
   assert.match(await said("p-wps-grid", { data: (d) => ({ ...d, projectSplit: splitFacts({ state: "no-envelope", window: "week", projects: { api: spend } }) }) }, "projects"), /Its runs on a plan are \$2\.50 at list price, not paid\./);
 });
 
-test("a project's delivered numbers are its own group's, null where the report does not know, and short by Outcomes' own rule", () => {
+test("#1606 what the credit of a plan paid for a project is said beside what it paid, and such a run never reads $0.00", async () => {
+  const spend = { window: "week", settledMicros: 4_000_000, usedMicros: 4_000_000, heldMicros: 0, planListMicros: 0, creditMicros: 1_250_000, shareMicros: null, floor: false };
+  const read = { ...PROJECT_READ, spend, recent: [{ jobId: "gh-1", target: "acme/api#1", outcome: "completed", at: PAGES_NOW - 60_000, micros: 0, planListMicros: null, creditMicros: 1_250_000, costFloor: false }] };
+  const SAYS = /The credit a plan includes paid \$1\.25 more, which is on no bill\./;
+  assert.match(await said("p-wp-spend", { read }), SAYS);
+  assert.match(await said("p-wp-runs", { read }), /, \$1\.25 of included credit/);
+  assert.match(await said("p-wps-grid", { data: (d) => ({ ...d, projectSplit: splitFacts({ state: "no-envelope", window: "week", projects: { api: spend } }) }) }, "projects"), SAYS);
+  assert.doesNotMatch(await said("p-wp-spend"), /credit/);
+});
+
+test("a project's delivered numbers are its own group's, null where the report does not know, and short by Outcomes' own rule", async () => {
   assert.deepEqual(deliveredOf(null), { state: "unread", partial: false, cutFromMs: null, projects: {} });
   assert.deepEqual(deliveredOf({ state: "off" }), { state: "off", partial: false, cutFromMs: null, projects: {} });
   const got = deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"], fromMs: 5 } });
+  // #1606: what a plan's credit paid of a merged one stands beside what was billed, on both pages, and nowhere where none did.
+  const credited = { ...OUTCOMES, groups: { project: OUTCOMES.groups.project.map((g) => (g.key === "api" ? { ...g, creditPerMergedMicros: 420_000 } : g)) } };
+  assert.deepEqual([deliveredFacts(deliveredOf(credited)).projects.api.creditPerMergedMicros, Object.hasOwn(deliveredFacts(got).projects.api, "creditPerMergedMicros")], [420_000, false]);
+  assert.match(await said("p-wp-delivered", { outcomes: credited }), /and \$0\.42 of included credit, all its runs/);
+  assert.match(await said("p-wps-grid", { outcomes: credited }, "projects"), /\$\d+\.\d\d and \$0\.42 of included credit/);
   assert.deepEqual([got.partial, got.cutFromMs, got.projects.api.merged, got.projects.billing.costPerMergedMicros], [false, 5, 23, null]);
   assert.equal(deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut", "run-history-partial"], fromMs: 5 } }).partial, true);
   assert.deepEqual(deliveredFacts(deliveredFacts(got)), deliveredFacts(got), "put through it twice is the same");

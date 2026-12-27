@@ -33,7 +33,7 @@ test("readSnapshot never rotates or writes a marker when the existing bearer can
 });
 
 test("auth policy rejects unknown version, cross-provider binding, relative roots and unreviewed credit", () => {
-	for (const input of [{ ...policy, version: 2 }, { ...policy, bindings: { anthropic: "chatgpt" } }, { ...policy, connections: [{ ...policy.connections[0], extraUsageCreditMicros: -1 }] }, { ...policy, connections: [{ id: "claude", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", ownerHost: "host-a", root: "relative", digest: "a".repeat(64) }] }]) assert.throws(() => parseAuthConnections(input), /auth-/);
+	for (const input of [{ ...policy, version: 3 }, { ...policy, bindings: { anthropic: "chatgpt" } }, { ...policy, connections: [{ ...policy.connections[0], extraUsageCreditMicros: -1 }] }, { ...policy, connections: [{ id: "claude", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", ownerHost: "host-a", root: "relative", digest: "a".repeat(64) }] }]) assert.throws(() => parseAuthConnections(input), /auth-/);
 	assert.equal(parseAuthConnections(policy).connections[0].adapter, "openai-chatgpt");
 });
 
@@ -188,27 +188,32 @@ test("all unknown policy keys and malformed monitor selections fail closed", () 
 	assert.deepEqual(parseAuthConnections({ ...policy, connections: [{ ...policy.connections[0], quotaWindows: ["five-hour"] }] }).connections[0].quotaWindows, ["five-hour"]);
 });
 
-test("credit/monitor policy edits and provider rebindings invalidate already prepared snapshots", async () => {
+test("credit and monitor policy edits and a removed login invalidate already prepared snapshots, and a default that moves does not", async () => {
 	let current = structuredClone(policy);
 	const storeDir = join(tempDir("auth-rebind-"), "private");
 	const service = createAuthService({ readPolicy: () => current, storeDir, host: "host-a", now, adapters: { "openai-chatgpt": { async login() { return fresh(); } } } });
 	await service.login("chatgpt");
 	const { snapshot } = await service.prepareSnapshot("openai", { deadlineAt: instant + 30 * 60_000 });
 	assert.equal(await service.validateSnapshot(snapshot), true);
-	current = { ...current, connections: [{ ...current.connections[0], extraUsageCreditMicros: 1_000_000 }] };
+	const signed = current;
+	current = { ...signed, bindings: {} };
+	assert.equal(await service.validateSnapshot(snapshot), true, "issue #1605: the job keeps the login it was admitted on");
+	current = { ...signed, connections: [{ ...signed.connections[0], extraUsageCreditMicros: 1_000_000 }] };
 	assert.equal(await service.validateSnapshot(snapshot), false);
-	current = { ...current, bindings: {} };
+	current = { ...signed, connections: [], bindings: {} };
 	assert.equal(await service.validateSnapshot(snapshot), false);
 });
 
-test("binding edits during remote renewal refuse the old prepared connection after preserving rotation", async () => {
+test("a login changed or removed during remote renewal refuses the old prepared connection after preserving rotation", async () => {
+	for (const edited of [{ ...policy, connections: [], bindings: {} }, { ...policy, connections: [{ ...policy.connections[0], extraUsageCreditMicros: 1_000_000 }] }]) {
 	let current = structuredClone(policy);
 	const storeDir = join(tempDir("auth-renew-rebind-"), "private");
 	const store = createAuthStore({ dir: storeDir });
-	const service = createAuthService({ readPolicy: () => current, store, host: "host-a", now, adapters: { "openai-chatgpt": { async login() { return { ...fresh(), expires: instant + 10_000 }; }, async refresh() { current = { ...current, bindings: {} }; return { ...fresh(), refresh: "rotated" }; } } } });
+	const service = createAuthService({ readPolicy: () => current, store, host: "host-a", now, adapters: { "openai-chatgpt": { async login() { return { ...fresh(), expires: instant + 10_000 }; }, async refresh() { current = edited; return { ...fresh(), refresh: "rotated" }; } } } });
 	await service.login("chatgpt");
 	assert.equal((await service.prepareSnapshot("openai", { deadlineAt: instant + 30 * 60_000 })).reason, "auth-binding-changed");
 	assert.equal(store.read("chatgpt").credential.refresh, "rotated");
+	}
 });
 
 test("API-key-shaped OpenAI values cannot enter through login, refresh or an edited private store", async () => {
@@ -332,4 +337,51 @@ test("a ChatGPT connection refuses a model its Codex catalog does not offer, bef
 	assert.equal((await service.check("openai", { model: "gpt-5.6-luna", api: "openai-responses", baseUrl: "https://api.openai.com/v1" })).ok, true);
 	assert.equal((await service.check("openai")).ok, true, "a check that names no model (doctor's, the binding's) is not judged");
 	assert.deepEqual(await service.check("anthropic", { model: "gpt-5.4-mini" }), { ok: true, managed: false }, "an unbound provider stays unmanaged");
+});
+
+// ── Several logins of one provider on one host (issue #1605) ────────────────────────────────────────────────────────
+
+test("whether two logins are one account is one closed word, and nothing of the account is said", async () => {
+	const row = (id, more = {}) => ({ id, provider: "openai", adapter: "openai-chatgpt", ownerHost: "host-a", ...more });
+	const claude = (id) => ({ id, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", ownerHost: "host-a", root: `/opt/${id}`, digest: "a".repeat(64) });
+	const connections = [row("one"), row("two"), row("three"), row("four"), row("far", { ownerHost: "host-b" }), claude("claude-one"), claude("claude-two")];
+	const SUBJECTS = { one: "user-secret-1", two: "user-secret-2", three: "user-secret-1", four: undefined, "claude-one": undefined, "claude-two": undefined };
+	const adapter = { async login({ connection }) { return { credential: { ...fresh(), access: connection.provider === "openai" ? "access-secret" : "sk-ant-oat01-secret" }, registration: { hostId: "h", ...(SUBJECTS[connection.id] ? { subject: SUBJECTS[connection.id] } : {}) } }; } };
+	const serviceOf = (rows) => createAuthService({ policy: { version: 1, connections: rows, bindings: {} }, host: "host-a", now, storeDir: join(tempDir("auth-same-"), "private"), adapters: { "openai-chatgpt": adapter, "pi-anthropic-oauth@0.3.6": adapter } });
+	const service = serviceOf(connections);
+	const words = async (from = service) => Object.fromEntries((await from.status()).map(({ id, sameAccount = null }) => [id, sameAccount]));
+	assert.deepEqual(await words(), { one: "unknown", two: "unknown", three: "unknown", four: "unknown", far: null, "claude-one": "unknown", "claude-two": "unknown" }, "nobody signed in");
+	for (const id of Object.keys(SUBJECTS)) await service.login(id);
+	assert.deepEqual(await words(), { one: "same-as:three", two: "unknown", three: "same-as:one", four: "unknown", far: null, "claude-one": "unknown", "claude-two": "unknown" }, "a different subject proves nothing, so nobody is told that the account is another");
+	assert.doesNotMatch(JSON.stringify(await service.status()), /user-secret|subject/);
+	await service.logout("three");
+	assert.equal((await words()).one, "unknown", "a login that is signed out is no login of that account now");
+	// The only login of its provider: there is nothing to say, and its row is what it always was.
+	const alone = serviceOf([row("one"), row("far", { ownerHost: "host-b" }), claude("claude-one")]);
+	await alone.login("one");
+	assert.equal((await alone.status()).some((entry) => Object.hasOwn(entry, "sameAccount")), false);
+});
+
+test("a login's name and plan are on its owner's status alone, never on a check, a snapshot or another host's row", async () => {
+	const named = { version: 2, connections: [{ ...policy.connections[0], name: "Work-name", plan: "Pro-plan" }, { ...policy.connections[0], id: "far", ownerHost: "host-b", name: "Far-name", plan: "Far-plan" }], bindings: { openai: "chatgpt" } };
+	const service = createAuthService({ policy: named, storeDir: join(tempDir("auth-named-"), "private"), host: "host-a", now, adapters: { "openai-chatgpt": { async login() { return fresh(); } } } });
+	await service.login("chatgpt");
+	const rows = await service.status();
+	assert.deepEqual(rows.map(({ id, name = null, plan = null }) => [id, name, plan]), [["chatgpt", "Work-name", "Pro-plan"], ["far", null, null]]);
+	const checked = await service.check("openai");
+	const prepared = await service.prepareSnapshot("openai", { deadlineAt: instant + 30 * 60_000 });
+	assert.equal(prepared.ok, true);
+	assert.doesNotMatch(JSON.stringify([checked, prepared]), /Work-name|Pro-plan/);
+	assert.equal(await service.validateSnapshot(prepared.snapshot), true);
+	named.connections[0] = { ...named.connections[0], name: "Renamed", plan: "Other" };
+	assert.equal(await service.validateSnapshot(prepared.snapshot), true, "a new name leaves a running job alone");
+});
+
+test("a file of a version this build does not know stops every provider of the host, one on a key too, and is no provider without a login", async () => {
+	let current = structuredClone(policy);
+	const service = createAuthService({ readPolicy: () => current, storeDir: join(tempDir("auth-newer-"), "private"), host: "host-a", now, adapters: { "openai-chatgpt": { async login() { return fresh(); } } } });
+	await service.login("chatgpt");
+	current = { ...current, version: 3 };
+	for (const provider of ["openai", "openrouter"]) assert.deepEqual(await service.check(provider), { ok: false, managed: true, reason: "auth-policy-invalid", unavailable: false });
+	await assert.rejects(service.status(), { code: "auth-policy-invalid" }, "so nothing is published, and the last status runs out");
 });

@@ -331,7 +331,7 @@ test("auth-logout, auth-usage and auth-trial: request and response on the owner 
 	assert.deepEqual(auth.calls.find(([k]) => k === "grant"), ["grant", "claude-work", 7], "on the version read at the apply");
 	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ quota: { version: 1, blockedUnknownReset: false, trialAvailable: false, windows: [] } }) }).plan("auth-trial", c)).reason, "trial-not-needed");
 	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ quota: { version: 1, blockedUnknownReset: true, trialAvailable: true, windows: [] } }) }).plan("auth-trial", c)).reason, "trial-not-needed", "one waits already");
-	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ row: { active: false } }) }).plan("auth-trial", c)).reason, "auth-connection-inactive");
+	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ row: { active: false } }) }).plan("auth-trial", c)).state, "planned", "issue #1605: work may run on a login that is no default");
 	assert.equal((await makeAuthOperations({ host: "mini2", auth: authFake({ grant: { ok: false, reason: "subscription-stale-state" } }) }).apply("auth-trial", c, trial.digest)).reason, "plan-stale");
 	for (const op of ["auth-logout", "auth-usage", "auth-trial"]) assert.equal((await makeHostOperations({ host: "mini2" }).plan(op, c)).reason, "unsupported");
 });

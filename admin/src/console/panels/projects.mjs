@@ -20,6 +20,7 @@ import { setsOnBoard } from "../../work-set-view.mjs";
 import { setName, setSay } from "../set-part.mjs";
 import { datedGoals, goalDays, slackWords } from "../goal-part.mjs";
 import { usd2 } from "../../panel.mjs";
+import { creditOf } from "./spend-parts.mjs";
 import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
@@ -184,7 +185,7 @@ function deliveredHtml(view, id) {
   const least = got?.partial === true ? "at least " : "";
   const none = got?.state === "off" ? "not followed" : got?.state === "ready" || got?.state === "not-started" ? null : "not known";
   const merged = none ?? (own === null || !(own.merged > 0) ? (least === "" ? "none" : "not known") : `${least}${count(own.merged)}`);
-  const each = none ?? (own === null || !(own.merged > 0) ? (least === "" ? "none" : "not known") : own.costPerMergedMicros === null ? "not known" : usd2(own.costPerMergedMicros));
+  const each = none ?? (own === null || !(own.merged > 0) ? (least === "" ? "none" : "not known") : own.costPerMergedMicros === null ? "not known" : `${usd2(own.costPerMergedMicros)}${own.creditPerMergedMicros > 0 ? ` and ${creditOf(own.creditPerMergedMicros)}` : ""}`);
   return html`<dl class="pc__n"><div><dt>${W.merged}</dt><dd>${merged}</dd></div><div><dt>${W.perMerged}</dt><dd>${each}</dd></div></dl>`;
 }
 
@@ -217,7 +218,7 @@ function projectCard(view, p, { marks, c, goals, t }) {
   const s = view.data.snapshot;
   const split = view.data.projectSplit ?? null;
   const spend = split?.projects?.[p.id] ?? null;
-  const { held, plans } = spendWords(spend);
+  const { held, plans, credit } = spendWords(spend);
   const health = healthShort(view.data.healthByProject, p.id);
   const named = typeof p.name === "string" && p.name !== "" && p.name !== p.id ? html`<b>${p.name}</b> ` : null;
   return html`<article class="pc">
@@ -225,7 +226,7 @@ function projectCard(view, p, { marks, c, goals, t }) {
 ${goalHtml(view, p, goals)}
 ${lanesHtml(view, p.id, c)}
 ${deliveredHtml(view, p.id)}
-${spendRow({ label: windowWords(split?.window), spend })}${held === null ? null : line(held)}${plans === null ? null : line(plans)}
+${spendRow({ label: windowWords(split?.window), spend })}${held === null ? null : line(held)}${plans === null ? null : line(plans)}${credit === null ? null : line(credit)}
 <div class="pc__f"><p class="${health.tone === null ? "pc__h pc__h--none" : `pc__h tone-${health.tone}`}">${health.tone === null ? null : html`<span class="dot"></span>`}${health.words}</p>${councilChip(view, p)}${roadmapChip(view, p, t)}${nowChip(view, p)}</div>
 </article>`;
 }

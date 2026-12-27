@@ -44,6 +44,7 @@ import { HOST_LIMITS } from "./setup-contract.mjs";
 import { PROVIDER_KEY_NAMES } from "./provider-key-names.mjs";
 import { apiKeyVariable, needsHostAuthentication } from "./provider-key.mjs";
 import { DEFAULT_MAX_TURNS, NO_LIMIT, isNoLimit } from "./no-limit.mjs";
+import { isCreditKeyName } from "./plan-credit.mjs";
 import { TASK_DRAFT_CAP_MICROS, taskDraftCap } from "./task-draft-cap.mjs";
 
 export const ENV_CLASSES = Object.freeze(["remote", "local", "never"]);
@@ -363,8 +364,11 @@ const PROVIDER_SLOTS = (() => {
 	return new Map([...slots].map(([slot, providers]) => [slot, Object.freeze({ ...key(W, `The API key pi reads for ${providers.join(", ")}.`, SECRET), providers: Object.freeze(providers), input: null })]));
 })();
 export const providerSlotOf = (name) => (typeof name === "string" && PROVIDER_SLOTS.has(name) ? PROVIDER_SLOTS.get(name) : null);
-/** A key a sealed value may name: the registry's entry, else a provider's API key slot (`providerSlotOf`), else null. */
-export const envKeyOrSlotOf = (name) => envKeyOf(name) ?? providerSlotOf(name);
+/** Issue #1606: the slot of the key a login's included credit is on, read at each use, so a new one needs no restart. */
+const CREDIT_SLOT = Object.freeze({ ...key(W, "The API key a provider plan's included credit is on.", { ...SECRET, restart: [] }), input: null });
+export const creditSlotOf = (name) => (isCreditKeyName(name) ? CREDIT_SLOT : null);
+/** A key a sealed value may name: the registry's entry, a provider's API key slot, a login's credit slot, or null. */
+export const envKeyOrSlotOf = (name) => envKeyOf(name) ?? providerSlotOf(name) ?? creditSlotOf(name);
 
 /**
  * Why `value` cannot be written to `name`, or null: `"invalid-value"` for one its reader refuses, or that no `.env`

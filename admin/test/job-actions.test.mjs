@@ -44,7 +44,8 @@ import {
 } from "../src/read-model.mjs";
 import { APPROVAL_JOB_GONE, APPROVAL_NOT_PENDING, APPROVAL_POLICY_MOVED, RUN_GONE_AFTER_MS, CONFIRM_READ_TIMEOUT_MS, endApproval, FAILED_PLAN_TIMEOUT_MS, planApprovalEnd, STEER_PLAN_TIMEOUT_MS, failedActNotTried, failedActUnconfirmed, steerUnconfirmed } from "../src/job-actions.mjs";
 import { readJobsData } from "../src/console/job-data.mjs";
-import { mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
+import { loginPinKey, writeLoginPin } from "@edgehero/pi-dispatch/login-pins";
+import { loginsRowDigest, mergePolicyDigest } from "@edgehero/pi-dispatch/merge-policy";
 import { parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { createHash } from "node:crypto";
 import { approvalConfigDigest, makeCheckApprovalPolicy } from "../../worker/src/approval-policy.mjs";
@@ -67,6 +68,7 @@ import { filter } from "../../receiver/src/filter.mjs";
 import { filterGitLab } from "../../receiver/src/filter-gitlab.mjs";
 import { filterForgejo } from "../../receiver/src/filter-forgejo.mjs";
 import { reloadTriggers } from "../../receiver/src/config.mjs";
+import { withAskedLogins } from "../../receiver/src/trigger-groups.mjs";
 
 // Issue #642: the console's job funnels against a LIVE Valkey (VALKEY_TEST_URL, required in CI), on database 12 of it,
 // flushed before each test: BullMQ's queue names are fixed (`pi-jobs`, `pi-jobs@<host>`), so a database of its own is
@@ -421,12 +423,13 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
     assert.equal(planned.plan.kind, "forge", JSON.stringify(planned));
     assert.equal(planned.plan.deliveryId, "console-abababababababab");
     assert.equal(planned.plan.job.mayMerge, true);
+    assert.equal(planned.plan.job.loginsRow, loginsRowDigest(parseTriggers(JSON.stringify({ version: 19, triggers: [{ on: { type: "label", any: ["pi"] }, run: LABEL_RUN }] }), "/t")[0]), "which row it was (#1605)");
     assert.equal(planned.plan.job.mayMergePolicy, mergePolicyDigest(parseTriggers(JSON.stringify({ version: 19, triggers: [{ on: { type: "label", any: ["pi"] }, run: LABEL_RUN }] }), "/t")[0]));
     assert.equal(planned.plan.queue, "pi-jobs@mini1", "a secret profile only mini1 serves: routed to its queue, as the receiver would");
     // An unchanged trigger: the re-run is the receiver's job for the same delivery, but for the delivery id.
     const cfg = {};
     assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
-    const fresh = filter("issues", { action: "labeled", sender: { id: 9 }, repository: { full_name: "org/repo" }, issue: { number: 7, title: "T", body: "B", labels: [{ name: "pi" }] } }, cfg, 1, "orig-1").job;
+    const fresh = withAskedLogins(cfg.triggers, filter("issues", { action: "labeled", sender: { id: 9 }, repository: { full_name: "org/repo" }, issue: { number: 7, title: "T", body: "B", labels: [{ name: "pi" }] } }, cfg, 1, "orig-1").job);
     assert.deepEqual(planned.plan.job, { ...fresh, trigger: { ...fresh.trigger, deliveryId: "console-abababababababab" } }, "field for field the receiver's job");
     assert.deepEqual(planned.plan.runFields, { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: null, maxCostUsd: "1.5", secretsProfile: "prod", image: "pi-job:v1", backend: null, privateEndpoints: ["dev-board"], locks: ["web-test-stack"], mayMerge: true });
     assert.equal(JSON.stringify(planned.plan.runFields).includes("op://"), false, "names only: no secret reference in what the preview shows");
@@ -879,6 +882,14 @@ test("issue #1357: an approval whose trigger changed is planned and ended by a p
     await v.redis.set(`run:approval:request:${requestId}`, JSON.stringify({ ...JSON.parse(kept), change: JSON.stringify({ v: 1, step: "ask", files: [] }) }));
     assert.match((await approve()).refusal, /approved on its task's page, under its lines \(approval-change-console\); nothing was queued/);
     assert.ok((await approve("/decline not this way")).plan, "a decline goes as any other");
+    // Issue #1606: it goes on with the payer of the run that asked, so on a plan's included credit it holds nothing in the dollar windows.
+    const held = async () => (await approve("/decline not this way")).plan.reserve;
+    assert.equal((await held()).onCredit, undefined);
+    await writeLoginPin(v.redis, { runId: jobId, queuedAt: 1, logins: { anthropic: "claude-own" }, payers: { anthropic: "credit" } });
+    assert.deepEqual(await held(), { slots: 1, dollarsMicros: 0, capMicros: 5_000_000, zeroRated: false, onCredit: "claude-own" });
+    await v.redis.set(loginPinKey(jobId), "{");
+    assert.deepEqual(await held(), { unknown: true });
+    await v.redis.del(loginPinKey(jobId));
     await v.redis.set(`run:approval:request:${requestId}`, kept);
     write({ gateBudgetRaiseUsd: 20 });
     assert.equal((await approve()).refusal, APPROVAL_POLICY_MOVED);
@@ -943,12 +954,12 @@ function receiverReply(kind, triggersPath, body) {
   const loaded = reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg);
   assert.deepEqual(loaded, { ok: true });
   if (kind === "github") {
-    return filter("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: "org/repo" }, issue: { ...ISSUE, labels: [{ name: PARKED }] }, comment: { body, author_association: "MEMBER" } }, cfg, 1, "gh-delivery-1").job;
+    return withAskedLogins(cfg.triggers, filter("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: "org/repo" }, issue: { ...ISSUE, labels: [{ name: PARKED }] }, comment: { body, author_association: "MEMBER" } }, cfg, 1, "gh-delivery-1").job);
   }
   if (kind === "gitlab") {
-    return filterGitLab({ objectKind: "note", action: "create", user: { id: 42 }, project: { id: 99, path: "org/repo" }, noteableType: "Issue", note: body, target: { iid: ISSUE.number, title: ISSUE.title, description: ISSUE.body, labels: [{ name: PARKED }] } }, cfg.triggers.gitlab, cfg.triggers.knownFlows, 1, true, "gl-delivery-1").job;
+    return withAskedLogins(cfg.triggers, filterGitLab({ objectKind: "note", action: "create", user: { id: 42 }, project: { id: 99, path: "org/repo" }, noteableType: "Issue", note: body, target: { iid: ISSUE.number, title: ISSUE.title, description: ISSUE.body, labels: [{ name: PARKED }] } }, cfg.triggers.gitlab, cfg.triggers.knownFlows, 1, true, "gl-delivery-1").job);
   }
-  return filterForgejo("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: "org/repo" }, isPull: false, issue: { ...ISSUE, labels: [{ name: PARKED }] }, comment: { body } }, cfg.triggers.forgejo, cfg.triggers.knownFlows, 1, true, "fj-delivery-1").job;
+  return withAskedLogins(cfg.triggers, filterForgejo("issue_comment", { action: "created", sender: { id: 42 }, repository: { full_name: "org/repo" }, isPull: false, issue: { ...ISSUE, labels: [{ name: PARKED }] }, comment: { body } }, cfg.triggers.forgejo, cfg.triggers.knownFlows, 1, true, "fj-delivery-1").job);
 }
 
 for (const kind of ["github", "gitlab", "forgejo"]) {
@@ -2004,7 +2015,7 @@ test("planRerun of a forge run whose trigger sets run.maxSubscriptionUsd: the re
     assert.equal(planned.plan.kind, "forge", JSON.stringify(planned));
     const cfg = {};
     assert.deepEqual(reloadTriggers({ PI_TRIGGERS_FILE: triggersPath }, cfg), { ok: true });
-    const fresh = filter("issues", { action: "labeled", sender: { id: 9 }, repository: { full_name: "org/repo" }, issue: { number: 7, title: "T", body: "B", labels: [{ name: "pi" }] } }, cfg, 1, "orig-1008").job;
+    const fresh = withAskedLogins(cfg.triggers, filter("issues", { action: "labeled", sender: { id: 9 }, repository: { full_name: "org/repo" }, issue: { number: 7, title: "T", body: "B", labels: [{ name: "pi" }] } }, cfg, 1, "orig-1008").job);
     assert.equal(fresh.maxSubscriptionUsd, "12.50", "the premise: the receiver carries it");
     assert.deepEqual(planned.plan.job, { ...fresh, trigger: { ...fresh.trigger, deliveryId: "console-cdcdcdcdcdcdcdcd" } }, "field for field the receiver's job");
     assert.equal(planned.plan.runFields.maxSubscriptionUsd, "12.50", "what the preview shows of the run it starts");

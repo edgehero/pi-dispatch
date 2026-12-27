@@ -223,6 +223,7 @@ The reasons a durable run can end with:
 |---|---|---|
 | `recovery-enqueued` | failed | the attempt was lost and its recovery was queued; nothing is posted |
 | `subscription-limit-after-tools` | failed | its subscription's limit was reached after its tools ran, and it had no checkpoint to go on from (or recovery is not on); commented and paged |
+| `plan-credit-after-tools` | failed | it ran on [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) and failed after it may have used its tools, with no checkpoint to go on from; commented and paged |
 | `recovery-failed` | failed | a recovery's container was lost too and no further recovery could be queued; commented and paged |
 | `recovery-host-lost` | failed | the machine holding the checkpoint is gone (or seven days passed); commented and paged |
 | `recovery-unsafe-extensions` | policy | the recovery's repository has pi extensions; commented |

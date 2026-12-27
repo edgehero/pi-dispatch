@@ -1043,7 +1043,7 @@ export const CONSOLE_SCRIPT = `"use strict";
         if (kind === "failed") live.appendChild(el("p", "The sign-in ended: " + f.code + "."));
       });
       if (state.ask) {
-        var form = el("form", null, "sa-login__ask");
+        var form = el("form", null, "lgn-in__ask");
         var label = el("label", state.ask.kind === "select" ? "Choose one" : state.ask.hint === "callback-url" ? "Paste the whole address the browser ended on, its page on this computer (127.0.0.1)" : "Paste the code the provider shows");
         var input;
         if (state.ask.kind === "select") {
@@ -1054,7 +1054,7 @@ export const CONSOLE_SCRIPT = `"use strict";
           input.className = "input input--code";
           input.autocomplete = "off";
         }
-        input.id = "sa-login-answer-" + connection;
+        input.id = "login-answer-" + connection;
         label.htmlFor = input.id;
         var send = el("button", "Send", "btn btn--sm");
         send.type = "submit";
@@ -1115,14 +1115,16 @@ export const CONSOLE_SCRIPT = `"use strict";
     var refusal = "";
     var follow = false;
     function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = text; if (cls) e.className = cls; return e; }
-    function say(text) { live.hidden = false; live.textContent = text; }
+    // Issue #1605: a login's box stands in its card's fold, which opens for it.
+    function reveal() { var fold = closestOf(box, "details"); if (fold) fold.open = true; live.hidden = false; }
+    function say(text) { reveal(); live.textContent = text; }
     function show(state) {
       var key = JSON.stringify([state, refusal]);
       if (key === shown) return;
       shown = key;
       var now = document.activeElement;
       var here = follow && (!now || now === document.body || (typeof box.contains === "function" && box.contains(now)));
-      live.hidden = false;
+      reveal();
       live.textContent = "";
       var opens = null;
       (mcp && state.outcome ? [] : state.frames || []).forEach(function (f) {
@@ -1137,7 +1139,7 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (state.state === "gone") live.appendChild(el("p", "The sign-in on " + host + " is no longer kept: it ended a while ago. Reload to see the connection's state."));
       if (state.state === "running" && state.ask) {
         var ask = state.ask;
-        var form = el("form", null, "sa-login__ask");
+        var form = el("form", null, "lgn-in__ask");
         var label = el("label", ask.kind === "select" ? "Choose one" : ask.hint === "callback-url" ? "Paste the whole address the browser ended on, the page on 127.0.0.1 that did not load" : ask.hint === "client-id" ? "Client id of the app you made" : ask.hint === "client-secret" ? "Client secret of that app, or a single - if it has none" : "Paste the code the provider shows");
         var input;
         if (ask.kind === "select") {
@@ -1150,7 +1152,7 @@ export const CONSOLE_SCRIPT = `"use strict";
           input.setAttribute("data-host-login-answer", "");
           if (ask.hint === "client-secret") { input.setAttribute("type", "password"); input.autocomplete = "new-password"; }
         }
-        input.id = "sa-host-login-answer-" + (mcp ? "mcp-" : "") + host + "-" + connection;
+        input.id = "host-login-answer-" + (mcp ? "mcp-" : "") + host + "-" + connection;
         label.htmlFor = input.id;
         var send = el("button", "Send", "btn btn--sm");
         send.setAttribute("type", "submit");
@@ -3109,6 +3111,8 @@ ${FIT_JS}
   var ENTRY_FORM = 'form[data-structured="resident-entry"]';
   function entryMoved(el) {
     if (el.type === "checkbox" || el.type === "radio") return el.checked !== el.defaultChecked;
+    // A choice from a list has no value of its own to go back to: the option the page drew as chosen is.
+    if (el.options) { for (var i = 0; i < el.options.length; i++) if (el.options[i].selected !== el.options[i].defaultSelected) return true; return false; }
     return String(el.value).trim() !== String(el.defaultValue).trim();
   }
   function entryValue(el) {
@@ -3248,6 +3252,15 @@ ${FIT_JS}
   document.addEventListener("reset", function (ev) {
     var form = ev.target;
     if (form && typeof form.querySelectorAll === "function" && form.querySelector("[data-shown-with]")) later(function () { shownWith(form); }, 0);
+  });
+  // Issue #1605: a row of an ordered list goes one up. The list is sent as its ticked rows stand (\`data-in-list\`), so nothing else keeps the order.
+  document.addEventListener("click", function (ev) {
+    var button = closestOf(ev.target, "[data-order-move]");
+    var row = button ? closestOf(button, "li") : null, list = row && row.parentElement;
+    if (!list || !row.previousElementSibling) return;
+    list.insertBefore(row, row.previousElementSibling);
+    for (var i = 0; i < list.children.length; i++) list.children[i].firstElementChild.textContent = String(i + 1);
+    (row.previousElementSibling ? button : row.querySelector("input")).focus();
   });
   // Issue #1475: the photo of a To do's report. The file goes to the server on its own, smaller where it is large, and the report's form
   // carries the digest the server answered with: a file that is refused leaves nothing in the form, and nothing on the server.

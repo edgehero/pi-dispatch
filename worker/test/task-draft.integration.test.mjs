@@ -20,6 +20,7 @@ import { makeTaskDraftRuntime } from "../src/task-draft-runtime.mjs";
 import { readTaskDraft } from "../../image/runner/src/task-draft.mjs";
 import { makeDraftFolder } from "../src/folder-look.mjs";
 import { FOLDER_TASK_AGREE_MS, makeFolderTaskTaker } from "../src/folder-task-taker.mjs";
+import { neverOnCredit } from "../src/plan-credit.mjs";
 import { folderSite, git as gitIn, put } from "./helpers/folder-site.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -186,6 +187,7 @@ test("two workers that resolved the same draft: one begins it", { skip }, async 
 	const [a, b] = [w.runtime("mini1"), w.runtime("mini2")];
 	const data = { kind: "task-draft", taskDraft: { id: draft.id } };
 	const [one, two] = [(await a.resolve(data)).data, (await b.resolve(data)).data];
+	assert.equal(neverOnCredit(one), true, "a plan's included credit pays for no draft");
 	assert.deepEqual((await Promise.all([a.begin(one), b.begin(two)])).sort(), [false, true]);
 	const stored = JSON.parse(JSON.stringify(one));
 	assert.deepEqual([stored.taskDraft, JSON.stringify(stored).includes("clicked")], [{ id: draft.id }, false], "a deferral keeps the id, never the words");

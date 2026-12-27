@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { renderHeldJobs } from "../src/render.mjs";
 import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
+import { loginPinKey } from "@edgehero/pi-dispatch/login-pins";
 import { HELD_PRUNE_SCRIPT, HELD_SET } from "@edgehero/pi-dispatch/wait-state";
 
 /**
@@ -314,7 +315,8 @@ test("cancelHeldJob removes the hold FIRST, then the job, and only a lease it ow
 		}),
 		queueFn: () => ({ getJob: async () => ({ getState: async () => "delayed", remove: async () => {} }), close: async () => {} }),
 	});
-	assert.deepEqual(dels2, ["wait:job:gh-1"], "the sibling's lease survives");
+	// The logins of the job that is gone go with it (issue #1605): a job queued again under its id is another one.
+	assert.deepEqual(dels2, ["wait:job:gh-1", loginPinKey("gh-1")], "the sibling's lease survives");
 });
 
 test("issue #1136: cancelHeldJob writes the removed held job's ended line through the surface's feed, after its remove; none when the remove fails", async () => {

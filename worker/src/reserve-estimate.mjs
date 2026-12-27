@@ -78,15 +78,19 @@ export function notionalProvidersOf(checked) {
 	return new Set(checked.managed.filter((row) => notionalConnection(row) && typeof row.provider === "string").map((row) => row.provider));
 }
 
+/** Whether a subscription check let its job start on the credit that comes with its login's plan (issue #1606): the whole job then, and no window is its. */
+export const paidByCredit = (checked) => checked?.ok === true && Array.isArray(checked.managed) && checked.managed.some((row) => row?.onCredit === true);
+
 /**
  * What a pickup candidate's model windows are judged against (index.mjs's `reservationFor`, model-selection.mjs and
  * model-failover.mjs `modelWindowHasRoom`): 0, so no window is checked, for a zero-rated candidate and (issue #1008)
  * for one whose own provider its subscription check admitted on a notional connection, since the reserve step drops
- * that provider's model rows (`billedModelRows`); its cap otherwise. `checked` is the candidate's `check` result, or
+ * that provider's model rows (`billedModelRows`), and (issue #1606) for one the credit that comes with its plan pays for, which has a
+ * count of its own (`paidByCredit`); its cap otherwise. `checked` is the candidate's `check` result, or
  * null when no subscription check ran, which keeps the window.
  */
 export function candidateWindowReservation(candidate, checked = null, { modelEndpoints = null, builtinModel = () => null } = {}) {
-	if (notionalProvidersOf(checked).has(candidate?.provider)) return 0;
+	if (paidByCredit(checked) || notionalProvidersOf(checked).has(candidate?.provider)) return 0;
 	return zeroRatedFor(candidate, { modelEndpoints, builtinModel }).zeroRated ? 0 : candidate.maxCostMicros;
 }
 
@@ -145,6 +149,8 @@ function envUsd(raw) {
  *     dollar invariant). With no dollar window set the worker holds nothing in dollars, and the runner still stops
  *     the job at `capMicros`.
  *   - `zeroRated`: whether the job can spend nothing at all.
+ *   - `onCredit` (issue #1606, only where the caller says it): the id of the login whose included credit the job goes on with. It holds
+ *     up to `capMicros` of that and nothing in any dollar window.
  *   - `unreserved` (issue #1008, only when true): the job reaches no billed route, so it holds nothing in any dollar
  *     window (`dollarsMicros` 0) and still runs under `capMicros`, `reserveVerdict`'s "none" for a job that can spend.
  *
@@ -202,7 +208,7 @@ export function estimateReserve(jobData, options = {}) {
 	return isNoLimit(jobData?.maxCostUsd) && r && !r.invalid ? { ...r, noLimit: true } : r;
 }
 
-function estimateReserveOf(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null } = {}) {
+function estimateReserveOf(jobData, { overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, drawn = null, onCredit = null } = {}) {
 	const data = jobData ?? {};
 	const o = overlay ?? {};
 	// The deployment's allowed-model list (PI_ALLOWED_MODELS, env only, never the overlay), the worker's `effectiveJobOf`
@@ -224,6 +230,9 @@ function estimateReserveOf(jobData, { overlay = {}, env = {}, modelEndpoints = n
 	} catch (e) {
 		return { invalid: e?.message ?? String(e) };
 	}
+	// Issue #1606: held to the credit its first container was asked for on (login-pins.mjs `creditLoginOf`), so whatever it may call, its
+	// limit is set aside of that credit and nothing in a dollar window (dollar-budget.mjs).
+	if (typeof onCredit === "string") return { slots: 1, dollarsMicros: 0, capMicros, zeroRated: false, onCredit };
 	// Issue #1457: a continuation or retry of a pool job that already drew its model evaluates that drawn model and
 	// reports it on `drawn`, so Confirm says it keeps its drawn model and shows only that model's billing kind.
 	const drawnRef = drawn && typeof drawn.provider === "string" && typeof drawn.model === "string" && splitModelEntry(`${drawn.provider}/${drawn.model}`) !== null

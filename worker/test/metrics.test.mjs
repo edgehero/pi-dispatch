@@ -13,6 +13,7 @@ import { makeOutcomeStore } from "../src/outcome-store.mjs";
 import { hostQueueName, makeQueue } from "../src/queue.mjs";
 import { RUNS_INDEX, makeRunMirror } from "../src/run-mirror.mjs";
 import { spendSummaryOf } from "../src/spend-money.mjs";
+import { subscriptionStatusKey } from "../src/subscription-status.mjs";
 import { makeTouchStore } from "../src/touch-state.mjs";
 import { cliDeploymentEnv } from "../src/service-env.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -123,6 +124,10 @@ test("a touch report or an outcome report that is not whole gives no number, wha
 	const good = lines(touch(), outcome());
 	assert.deepEqual([pick(good, "parked_runs")[0].value, pick(good, "waiting_hours")[0].value, pick(good, "touch_rate").map((l) => [l.labels.project, l.value])], [2, 3.5, [["web", 0.25]]], "a project no run of which ended has no rate");
 	assert.deepEqual([total(pick(good, "pull_requests")), pick(good, "cost_per_merged_pr_usd")[0].value, evidence(good).touch, evidence(good).outcomes], [6, 0.41, 1, 1]);
+	assert.deepEqual(pick(good, "credit_per_merged_pr_usd"), []);
+	const credited = outcome();
+	credited.totals.creditPerMergedMicros = 250_000;
+	assert.deepEqual(["cost", "credit"].map((what) => pick(lines(touch(), credited), `${what}_per_merged_pr_usd`).map((l) => [l.labels.window, l.labels.state, l.value])), [[["7d", "merged", 0.41]], [["7d", "merged", 0.25]]], "#1606 beside what was billed, not in it");
 	for (const bad of [touch({ coverage: { partial: true } }), touch({ coverage: { unknownRuns: 1 } }), { ...touch(), state: "unavailable" }, null]) {
 		const got = lines(bad, outcome());
 		assert.deepEqual([pick(got, "parked_runs"), pick(got, "waiting_hours"), pick(got, "touch_rate"), evidence(got).touch], [[], [], [], 0]);
@@ -154,7 +159,7 @@ const opts = { skip: base ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
 const url = base ? Object.assign(new URL(base), { pathname: "/15" }).href : null;
 const redis = url ? makeRedisClient(url) : null;
 async function forget() {
-	for (const own of ["budget:usd:*", "bull:pi-jobs@bob:*", "host:*", "outcome:*", "runs:*", "touch:*"]) {
+	for (const own of ["budget:usd:*", "bull:pi-jobs@bob:*", "host:*", "outcome:*", "runs:*", "touch:*", subscriptionStatusKey("*")]) {
 		const keys = await redis.keys(own);
 		if (keys.length > 0) await redis.del(...keys);
 	}
@@ -218,12 +223,40 @@ async function command(dir, args = [], over = {}) {
 }
 
 
+test("a run on a login counts by its id and its payer, and what its plan's credit paid is in no other line (#1605, #1606)", () => {
+	const at = (id, host, why = "default") => ({ host, provider: "anthropic", model: "opus", logins: [{ provider: "anthropic", id, why }] });
+	const usage = { models: [row("anthropic", "opus", 2)], truncated: 0 };
+	const records = [
+		run("paid", 1, 0.5),
+		run("plan-1", 1, 2, { ...at("claude-a", "ada"), usage, notionalProviders: ["anthropic"], tokens: { input: 100, output: 10, total: 110, cost: 2, costNotional: 2, metered: true }, dollars: { basis: "metered", settledMicros: 0 } }),
+		run("plan-2", 30, 2, { ...at("claude-b", "bob", "automation"), usage, notionalProviders: ["anthropic"], tokens: { input: 100, output: 10, total: 110, cost: 2, costNotional: 2, metered: true }, dollars: { basis: "metered", settledMicros: 0 } }),
+		run("credit", 1, 2, { ...at("claude-a", "ada"), usage, dollars: null, planCredit: { login: "claude-a", start: NOW - DAY, end: NOW + DAY, reservedMicros: 3_000_000, settledMicros: 2_000_000, basis: "metered" } }),
+	];
+	const held = { login: "claude-a", host: "ada", amountMicros: 100e6, spentMicros: 34_100_000, setAsideMicros: 4e6, leftMicros: 61_900_000 };
+	const lines = (over = {}) => linesOf(metricsText(metricsOf({ nowMs: NOW, hosts: [ADA], localHost: "ada", read: readOf(records), ...over })));
+	const all = lines({ credits: { rows: [held], whole: true } });
+	const runs = (list) => pick(list, "login_runs").map((l) => [l.labels.window, l.labels.payer, l.labels.login, l.labels.host, l.value]).sort();
+	assert.deepEqual(runs(all), [["24h", "credit", "claude-a", "ada", 1], ["24h", "plan", "claude-a", "ada", 1], ["7d", "credit", "claude-a", "ada", 1], ["7d", "plan", "claude-a", "ada", 1], ["7d", "plan", "claude-b", "bob", 1]]);
+	assert.deepEqual(pick(all, "credit_settled_usd", { window: "day" }).map((l) => [l.labels.login, l.labels.host, l.value]), [["claude-a", "ada", 2]]);
+	assert.deepEqual([total(pick(all, "settled_usd", { window: "day" })), total(pick(all, "notional_usd", { window: "day" }))], [0.5, 2], "the credit is in neither");
+	assert.deepEqual(pick(all, "credit_usd").map((l) => [l.labels.login, l.labels.host, l.labels.part, l.value]), [["claude-a", "ada", "amount", 100], ["claude-a", "ada", "spent", 34.1], ["claude-a", "ada", "set-aside", 4], ["claude-a", "ada", "left", 61.9]]);
+	assert.equal(evidence(all).credit, 1);
+	// A count nobody can read is no line and never a zero, and its source says so; so does a read that failed.
+	const unknown = lines({ credits: { rows: [{ ...held, spentMicros: null, setAsideMicros: null, leftMicros: null }], whole: true } });
+	assert.deepEqual([pick(unknown, "credit_usd").map((l) => l.labels.part), evidence(unknown).credit], [["amount"], 0]);
+	assert.deepEqual([pick(lines({ credits: null }), "credit_usd"), evidence(lines({ credits: null })).credit], [[], 0]);
+	assert.equal(evidence(lines({ credits: { rows: [held], whole: false } })).credit, 0);
+	// With no login's credit anywhere the file is what it was.
+	const none = linesOf(metricsText(metricsOf({ nowMs: NOW, hosts: [ADA], localHost: "ada", read: readOf([run("paid", 1, 0.5)]), credits: { rows: [], whole: true } })));
+	assert.ok(!none.some((l) => /login|credit/.test(l.name) || l.labels.source === "credit"));
+});
+
 test("two machines: every number whose evidence is whole is printed, and today's money is Spend's", opts, async () => {
 	const { dir, records, tag } = await deployment();
 	const { code, out, err } = await command(dir);
 	assert.equal(code, 0, err);
 	const lines = linesOf(out);
-	assert.deepEqual(evidence(lines), Object.fromEntries(METRIC_SOURCES.map((s) => [s, 1])), out);
+	assert.deepEqual(evidence(lines), Object.fromEntries(METRIC_SOURCES.filter((s) => s !== "credit").map((s) => [s, 1])), out);
 	assert.equal(pick(lines, "hosts_online")[0].value, 2);
 	assert.deepEqual(pick(lines, "host_beat_age_seconds").map((l) => [l.labels.host, l.value]), [["ada", 5], ["bob", 5]]);
 	assert.equal(pick(lines, "queue_jobs", { queue: "pi-jobs@bob", state: "waiting" })[0].value, 1);
@@ -247,6 +280,21 @@ test("two machines: every number whose evidence is whole is printed, and today's
 	const names = [...new Set(lines.map((l) => l.name))].sort();
 	assert.deepEqual(names, ["cap_usd", "cost_per_merged_pr_usd", "evidence_complete", "host_beat_age_seconds", "hosts_online", "parked_runs", "pull_requests", "queue_jobs", "queue_wait_seconds", "run_seconds", "runs", "runs_by_reason", "settled_usd", "touch_rate", "waiting_hours"]);
 	assert.ok(!/secret-repo|ada-1|waiting-1/.test(out));
+
+	// Issue #1606: with a login's credit published, each number of it by the login's id, and nothing a person called it.
+	const credit = { usedBy: "marked", renews: "monthly", amount: 100e6, key: "ok", spent: 1e6, reserved: 0, left: 99e6, before: 0, sure: null, start: NOW - DAY, end: NOW + DAY, closed: null, opens: null, counted: null };
+	const row_ = { id: "claude-a", provider: "anthropic", ownerHost: "ada", active: true, state: "connected", name: "My own plan", plan: "Claude Max", credit };
+	const publish = (row) => redis.set(subscriptionStatusKey("ada"), JSON.stringify({ state: "ready", partial: false, connections: [row] }));
+	await publish(row_);
+	const said = await command(dir), more = linesOf(said.out);
+	assert.deepEqual(pick(more, "credit_usd").map((l) => [l.labels.login, l.labels.part, l.value]), [["claude-a", "amount", 100], ["claude-a", "spent", 1], ["claude-a", "set-aside", 0], ["claude-a", "left", 99]], said.err);
+	assert.equal(evidence(more).credit, 1);
+	assert.ok(!/My own plan|Claude Max/.test(said.out));
+	await publish({ ...row_, credit: { amount: "much" } });
+	assert.equal(evidence(linesOf((await command(dir)).out)).credit, 0, "a damaged one is not none");
+	await publish({ ...row_, ownerHost: "gone", state: "other-host" });
+	const away = linesOf((await command(dir)).out);
+	assert.deepEqual([pick(away, "credit_usd"), evidence(away).credit], [[], 0], "its machine is away, so whether it has one is not known");
 });
 
 test("a run mirror that does not answer costs the run counts only", opts, async () => {

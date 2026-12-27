@@ -21,6 +21,7 @@ import { scrubCredentials } from "./redact.mjs";
 import { FORK_SESSION_KEY_PATTERN, SESSION_KEY_PATTERN, sessionKeyFor } from "./session-key.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { UNATTRIBUTED_BACKEND } from "./backends.mjs";
+import { billingValid } from "./billing-class.mjs";
 import { MODEL_REF_PATTERN, splitModelEntry } from "./model-ref.mjs";
 
 /**
@@ -1597,7 +1598,7 @@ export function makeSessionStore({
 			if (row?.version > 1) return { newer: true };
 			const identity = readIdentity(canonicalFile(key));
 			const parkedSource = readBoundParkedSource(key, identity);
-			if (row?.version !== 1 || !splitModelEntry(row.ref) || ![null, "api", "subscription"].includes(row.billing) || !(row.billing === "subscription" ? /^[a-f0-9]{64}$/.test(row.binding) : row.binding === null) || !identity || row.transcriptIdentity !== identity || !parkedSource) return refused;
+			if (row?.version !== 1 || !splitModelEntry(row.ref) || !billingValid(row.billing, row.binding) || !identity || row.transcriptIdentity !== identity || !parkedSource) return refused;
 			// A queued answer cannot answer a replacement question merely because it shares the issue's
 			// session key. Approval has an exact origin; ordinary replies have their host receipt instant.
 			if (sourceRunId !== null && parkedSource.runId !== sourceRunId) return refused;

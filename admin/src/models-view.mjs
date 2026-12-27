@@ -15,6 +15,8 @@ import { failoverModelStatus } from "@edgehero/pi-dispatch/model-status";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { resolveConfiguredModelRuns, cooldownModelRefs, RADIUS_COST_CAP_LABEL, RADIUS_COST_CAP_FIX } from "@edgehero/pi-dispatch/model-observation";
 import { readModelCooldowns } from "@edgehero/pi-dispatch/model-cooldowns";
+import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { modelProposalOf } from "@edgehero/pi-dispatch/model-proposal-protocol";
 import { CANNOT_RUN_STATES, keyReadOf, paidResultOf, poolCheckLine, poolRowDigest, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
 import { apiKeyVariable, declaredKeyName } from "@edgehero/pi-dispatch/provider-key";
@@ -23,11 +25,12 @@ import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failov
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
+import { creditOfDraw, loginsOfWork, planPaysOf } from "./login-reach.mjs";
 import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
 import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
 import { doctorStale } from "./doctor-view.mjs";
-import { meteredRunMicros } from "./costs.mjs";
+import { meteredRunMicros, recordCreditMicros } from "./costs.mjs";
 import { newerSkippedSentence, readableRecords } from "./newer-release.mjs";
 import { FILE_WORDS, fileCaseOfError, fileCaseOfView } from "./file-case.mjs";
 import { mirrorStateOf } from "./mirror-words.mjs";
@@ -72,7 +75,8 @@ function comparisonRecord(record) {
   if (!record) return null;
   const ref = typeof record.provider === "string" && typeof record.model === "string" ? `${record.provider}/${record.model}` : null;
   // A recorded numeric lower bound is not an exact comparison price. Share every floor and meter rule with Spend.
-  const costMicros = finite(record.tokens?.cost) === null ? null : meteredRunMicros(record);
+  // One that a plan's included credit paid for (#1606) has no price to compare: it was billed nothing, which is not what it cost.
+  const costMicros = finite(record.tokens?.cost) === null || recordCreditMicros(record) !== null ? null : meteredRunMicros(record);
   return { model: splitModelEntry(ref) ? ref : null, outcome: ["completed", "policy", "failed", "error"].includes(record.outcome) ? record.outcome : "unknown",
     cost: costMicros === null ? null : costMicros / 1_000_000, turns: integer(record.turns), tokens: integer(record.tokens?.total) };
 }
@@ -136,7 +140,7 @@ function authoredRefs(entry, deployment, envList) {
 }
 
 /** Caller-supplied clock and I/O facts. No policy oracle here can authorize a run. */
-export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], deployment = {}, envList = null, forwardEnv = [], overlay = null, overlayUnknown = false, configUnknown = false, configProblem = null, cooldowns = [], records = [], sourceRecords = [], snapshot, windows = [], coverage = {}, now, status: statusFn = failoverModelStatus, resolveFolder } = {}) {
+export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], deployment = {}, envList = null, forwardEnv = [], overlay = null, overlayUnknown = false, configUnknown = false, configProblem = null, cooldowns = [], subscriptionAuth = null, records = [], sourceRecords = [], snapshot, windows = [], coverage = {}, now, status: statusFn = failoverModelStatus, resolveFolder } = {}) {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("modelsViewOf requires the caller's clock");
   const statuses = new Map();
   const status = ref => {
@@ -147,7 +151,11 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const banners = facts.checks.map(check => ({ kind: "role-conflict", reason: check.reason, index: check.sourceIndex, project: check.project, ...(check.projectUnknown === true ? { projectUnknown: true } : {}), label: check.label, fix: check.fix }));
   if (configUnknown) banners.unshift({ kind: "configuration-unavailable", reason: "model-roles-invalid", label: configProblem ? `The ${configProblem.file} ${configProblem.word}, so the model policy is not known. Roles and routing are unknown.` : "The model policy could not be read and validated. Roles and routing are unknown.", fix: "Check the triggers, projects and settings files before editing a role." });
   if (overlayUnknown) banners.push({ kind: "catalog-unavailable", reason: "model-unknown", label: "The model catalog overlay could not be read. Price status is unknown.", fix: "Check models.json in the global pi overlay; no default routing is assumed." });
-  const observedCooldowns = Array.isArray(cooldowns) ? cooldowns.filter(row => splitModelEntry(row?.ref) && ["rate-limited", "quota-exhausted", "overloaded"].includes(row.kind) && integer(row.until) !== null && row.until > now && row.until <= 253402300799999).map(row => ({ ref: row.ref, kind: row.kind, until: row.until })) : [];
+  const observedCooldowns = Array.isArray(cooldowns) ? cooldowns.filter(row => splitModelEntry(row?.ref) && ["rate-limited", "quota-exhausted", "overloaded"].includes(row.kind) && integer(row.until) !== null && row.until > now && row.until <= 253402300799999).map(row => ({ ref: row.ref, kind: row.kind, until: row.until, ...(typeof row.login === "string" && LOGIN_ID_RE.test(row.login) && { login: row.login }) })) : [];
+  // Issue #1605: a cooldown belongs to its payer. A model is called cooling down here where the payer of work that chose no login is: a
+  // provider's default on any host, else the API key. A subscription status nobody could read leaves every one of them standing.
+  const connections = subscriptionAuth?.state === "ready" && Array.isArray(subscriptionAuth.connections) ? subscriptionAuth.connections.filter(row => row.active === true) : null;
+  const generalCooldowns = connections === null ? observedCooldowns : observedCooldowns.filter(row => { const defaults = connections.filter(one => one.provider === splitModelEntry(row.ref).provider); return row.login === undefined ? defaults.length === 0 : defaults.some(one => one.id === row.login); });
   if (cooldowns === null) banners.push({ kind: "cooldowns-unavailable", reason: "model-cooldown", label: "Model cooldowns could not be read. Current failover routing is unknown.", fix: "Check Valkey and reload; no model was selected." });
   const scopes = Object.keys(modelRoles).sort((a, b) => a === "default" ? -1 : b === "default" ? 1 : a.localeCompare(b));
   const roles = scopes.flatMap(scope => Object.entries(modelRoles[scope]).map(([role, entry]) => {
@@ -159,10 +167,10 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       fallbackModels: [...(run.fallbackModels ?? [])], model: `${run.provider}/${run.model}` }));
     const fallbackGroups = [...new Set(triggers.map(trigger => JSON.stringify(trigger.fallbackModels)))].map(key => {
       const group = triggers.filter(trigger => JSON.stringify(trigger.fallbackModels) === key);
-      return { triggers: group, fallbackModels: JSON.parse(key), next: nextOf(model, JSON.parse(key), observedCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
+      return { triggers: group, fallbackModels: JSON.parse(key), next: nextOf(model, JSON.parse(key), generalCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
     });
     return { scope, role, model, fallbackGroups, candidates: candidates.map(ref => ({ ref, known: status(ref).known, priced: status(ref).priced })), fallbackModels: refs.map(ref => ({ ref, known: status(ref).known, priced: status(ref).priced, skipped: status(ref).priced === false })),
-      triggers, next: nextOf(model, refs, observedCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
+      triggers, next: nextOf(model, refs, generalCooldowns, status, cooldowns === null, overlayUnknown || configUnknown) };
   }));
   const resolvedRefs = new Set(roles.flatMap(row => [row.model, ...row.candidates.map(item => item.ref), ...row.fallbackModels.map(item => item.ref)]));
   // A pool's run has no one model, so it adds its candidates and its list alone.
@@ -185,10 +193,16 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   let roleCap = null; try { roleCap = effectiveCostCapMicros(undefined, deployment.maxCostUsd); } catch {}
   if (roleCap !== null) for (const role of roles) for (const ref of [role.model, ...role.fallbackModels.map(item => item.ref)]) if (status(ref).api === "pi-messages") radius.add(ref);
   if (radius.size) banners.unshift({ kind: "radius-cost-cap", reason: "cost-cap", label: `${RADIUS_COST_CAP_LABEL}: ${[...radius].join(", ")}`, fix: RADIUS_COST_CAP_FIX });
+  const stateFor = (ref, cooling) => {
+    const price = status(ref), rows = modelWindows(ref, windows);
+    return configUnknown || overlayUnknown || cooldowns === null || rows.some(window => window.unavailable) ? "unknown" : refusedRefs.has(ref) && !resolvedRefs.has(ref) ? "policy-refused" : cooling ? "cooling-down" : price.priced === null ? "unknown" : !price.known ? "unknown-model" : !price.priced ? "unpriced" : rows.some(window => window.spentMicros >= window.capMicros) ? "window-full" : "available";
+  };
+  /** A model's state but for the cooldown of work that chose no login, for an automation with one of its own. */
+  const stateWithout = ref => stateFor(ref, false);
   const models = [...namedRefs].map(ref => {
     const parsed = splitModelEntry(ref), price = status(ref), modelWindowsRows = modelWindows(ref, windows);
     return { ref, provider: parsed.provider, model: parsed.model, known: price.known, priced: price.priced, reason: price.reason,
-      windows: modelWindowsRows, state: configUnknown || overlayUnknown || cooldowns === null || modelWindowsRows.some(window => window.unavailable) ? "unknown" : refusedRefs.has(ref) && !resolvedRefs.has(ref) ? "policy-refused" : observedCooldowns.some(row => row.ref === ref) ? "cooling-down" : price.priced === null ? "unknown" : !price.known ? "unknown-model" : !price.priced ? "unpriced" : modelWindowsRows.some(window => window.spentMicros >= window.capMicros) ? "window-full" : "available" };
+      windows: modelWindowsRows, state: stateFor(ref, generalCooldowns.some(row => row.ref === ref)) };
   });
   // Issue #996: a weighted pool says so, and each of its candidates carries its share of the whole pool in whole percent (the doctor's
   // rule); a pool without weights keeps exactly its keys.
@@ -203,38 +217,47 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   // Issue #1457: subscription connections as published on hosts, so each pool candidate knows its plan or key and
   // whether its plan stops it now (needs signing in again, window exhausted, reserve reached), and today's UTC draws.
   const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
-  const activeSubByProvider = new Map();
-  for (const conn of subAuth?.connections ?? []) {
-    if (conn.active === true && conn.provider !== null) activeSubByProvider.set(conn.provider, [...(activeSubByProvider.get(conn.provider) ?? []), conn]);
-  }
+  const rawConnections = Array.isArray(snapshot?.subscriptionAuth?.connections) ? snapshot.subscriptionAuth.connections : [];
+  // Issue #1605: by the logins the automation's own jobs run on, which need not be a provider's default.
+  const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment }, provider));
   const todayUtcStart = now - (now % DAY);
   const { records: historyRecords, newerSkipped } = readableRecords(Array.isArray(records) ? records : []);
   const ordered = historyRecords.filter(record => runId(record?.jobId) && Number.isFinite(atOf(record)) && atOf(record) <= now).sort((a, b) => atOf(b) - atOf(a));
   const dedup = new Map(); for (const record of ordered) if (!dedup.has(record.jobId)) dedup.set(record.jobId, record);
   const retained = [...dedup.values()].slice(0, MODELS_LIMITS.records);
-  const subBlockerOf = (conn, marked) => {
-    if (!conn) return null;
-    if (conn.state === "reauth-required" || conn.expired === true) return { code: "plan-reauth", text: "Plan needs signing in again" };
-    if (conn.state === "disconnected") return { code: "plan-disconnected", text: "Plan disconnected" };
-    if (conn.state === "refresh-uncertain") return { code: "plan-refresh", text: "Plan refresh uncertain" };
-    if (conn.state === "adapter-unavailable") return { code: "plan-adapter", text: "Plan adapter unavailable" };
-    if (conn.quota?.state === "exhausted") return { code: "plan-window-full", text: "Plan window full", until: conn.quota.until };
-    // The worker's own rule (`quotaReserveBlock`): held at or above the percent, by a window whose reset is ahead; a job of a trigger with
-    // `run.quotaReserve` is not. Only the whole account's windows count here, since a scoped one may not be this model's.
-    const over = marked || !Number.isInteger(conn.reservePercent) ? [] : (conn.quota?.windows ?? []).filter((w) => w.scope === "account" && w.usedPercent !== null && w.usedPercent >= conn.reservePercent && (w.resetAt === null ? conn.quota.fresh === true : w.resetAt > now));
-    if (over.length > 0) return { code: "plan-reserve", text: "Plan quota reserve reached", until: over.every((w) => w.resetAt !== null) ? Math.max(...over.map((w) => w.resetAt)) : null };
-    return null;
-  };
-  const candidateBlockerOf = (ref, state, check, marked) => {
-    if (state === "cooling-down") return { code: "cooling-down", text: "Cooling down", until: observedCooldowns.find((row) => row.ref === ref)?.until ?? null };
+  const coolingOf = (ref, login) => { const row = observedCooldowns.find((one) => one.ref === ref && one.login === login); return row === undefined ? null : { code: "cooling-down", text: "Cooling down", until: row.until }; };
+  const candidateBlockerOf = (ref, state, check, entry, work, capMicros) => {
+    const marked = entry.run.quotaReserve === true;
+    // Whose cooldown counts is the payer's: a login's own, else the key's. Where no login was read, any of the model's stands.
+    if (work === null && state === "cooling-down") return { code: "cooling-down", text: "Cooling down", until: observedCooldowns.find((row) => row.ref === ref)?.until ?? null };
+    const cooling = work === null ? [] : work.logins.length === 0 ? [coolingOf(ref)] : work.logins.map((at) => coolingOf(ref, at.id));
+    if (cooling.length > 0 && cooling.every((row) => row !== null)) return cooling.reduce((first, row) => (row.until < first.until ? row : first));
     if (state === "window-full") return { code: "window-full", text: "Dollar window full" };
     if (state === "policy-refused") return { code: "policy-refused", text: "Trigger policy refused" };
     if (state === "unknown-model") return { code: "unknown-model", text: "Unknown model" };
     if (CANNOT_RUN_STATES.includes(check?.state)) return { code: check.state, text: check.text };
-    const parsed = splitModelEntry(ref);
-    // Each machine signs in for itself: a plan stops a model only where none of the machines bound to it can use it.
-    const plans = parsed ? (activeSubByProvider.get(parsed.provider) ?? []).map((conn) => subBlockerOf(conn, marked)) : [];
-    if (plans.length === 0 || plans.some((stop) => stop === null)) return null;
+    if (work === null) return null;
+    // The login its automation chose is on no machine: its jobs are refused, and no other login or key takes its place.
+    if (work.logins.length === 0) return work.lost.length > 0 && !work.unsure ? { code: "login-missing", text: "Its login is on no machine" } : null;
+    // Each machine signs in for itself, and a list goes on with the next: a model is stopped only where none of its logins can use it.
+    const { provider } = splitModelEntry(ref);
+    const plans = work.logins.map((at) => {
+      const mine = (conn) => conn?.provider === provider && conn.id === at.id && conn.ownerHost === at.host;
+      // The published reading itself: the view leaves out which window is one model's own.
+      const conn = subAuth.connections.find(mine), quota = rawConnections.find(mine)?.quota ?? conn?.quota;
+      const plan = planPaysOf(conn && { ...conn, quota }, { now, marked, next: at.next, modelRef: ref });
+      const stop = plan.stop ?? coolingOf(ref, at.id);
+      if (stop === null && plan.pays === "extra-usage") return { onExtraUsage: at, upToMicros: plan.upTo, planUntil: Number.isSafeInteger(quota?.until) ? quota.until : null };
+      // Issue #1606: a login whose plan is full keeps its model in the draw while its credit could pay for the run.
+      const credit = stop?.code !== "plan-window-full" ? null : creditOfDraw({ status: snapshot.subscriptionAuth, run: entry.run, deployment, at, provider, ref, capMicros, priced: status(ref).priced === true });
+      return stop === null ? null : { ...stop, at, ...(credit === null ? {} : credit.ok ? { onCredit: true } : credit.unsaid ? { creditUnsaid: credit.unsaid } : credit.why === "none" ? {} : { creditWhy: credit.why, ...(Number.isSafeInteger(credit.until) ? { creditUntil: credit.until } : {}) }) };
+    });
+    // The first that takes a job: its plan, or paid extra usage past it, which only a login of its own has.
+    const start = plans.find((stop) => stop === null || stop.onExtraUsage);
+    if (start !== undefined) return start;
+    // Every plan goes first, then the credits in the same order (login-next.mjs).
+    const paid = plans.find((stop) => stop.onCredit);
+    if (paid !== undefined) return { onCredit: paid.at, planUntil: paid.until ?? null };
     // It is free again when the first machine's plan is, which nobody knows where one of them says no time.
     return { ...plans[0], until: plans.every((stop) => Number.isSafeInteger(stop.until)) ? Math.min(...plans.map((stop) => stop.until)) : null };
   };
@@ -243,12 +266,16 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
     const sel = entry.run.modelSelection;
     const shares = sel.weights === undefined ? null : new Map(modelSelectionShares(sel).map(row => [row.ref, row.share]));
     const refs = sel.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16);
+    let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
     const prelim = refs.map(ref => {
       const parsed = splitModelEntry(ref);
-      const state = models.find(model => model.ref === ref)?.state ?? "unknown";
+      const work = loginsFor(entry, parsed.provider);
+      const general = models.find(model => model.ref === ref)?.state ?? "unknown";
       const check = poolCheckOf(entry, ref, index);
-      const blocker = candidateBlockerOf(ref, state, check, entry.run.quotaReserve === true);
-      const planOrKey = providerPlanOrKey(parsed.provider, { subscription: activeSubByProvider.has(parsed.provider) });
+      const stop = candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros);
+      const { onCredit = null, onExtraUsage = null, upToMicros = null, planUntil = null } = stop ?? {}, blocker = onCredit === null && onExtraUsage === null ? stop : null;
+      const state = work === null ? general : blocker?.code === "cooling-down" ? "cooling-down" : general === "cooling-down" ? stateWithout(ref) : general;
+      const planOrKey = providerPlanOrKey(parsed.provider, { subscription: work !== null && (work.logins.length > 0 || work.lost.length > 0) });
       // A recovery goes on with the model its run drew, so it is no draw of its own.
       const drawsToday = retained.filter(r =>
         ["random", "random-subscription-limit"].includes(r.modelWhy) && typeof r.recoveryOf !== "string"
@@ -256,7 +283,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
         && atOf(r) >= todayUtcStart
         && (Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex === index : !entry.run.flow || r.flow === entry.run.flow)
       ).length;
-      return { ref, state, ...(shares ? { share: shares.get(ref) } : {}), check, planOrKey, blocker, drawsToday };
+      return { ref, state, ...(shares ? { share: shares.get(ref) } : {}), check, planOrKey, blocker, drawsToday, ...(work !== null && work.logins.length > 0 ? { logins: work.logins } : {}), ...(work?.unsure ? { loginsUnsure: true } : {}), ...(onCredit === null ? {} : { onCredit }), ...(onExtraUsage === null ? {} : { onExtraUsage, upToMicros }), ...(Number.isSafeInteger(planUntil) ? { planUntil } : {}) };
     });
     const eligibleRefs = prelim.filter(c => c.blocker === null).map(c => c.ref);
     const liveShares = eligibleRefs.length > 0
@@ -266,7 +293,6 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
           ...(sel.weights !== undefined ? { weights: Object.fromEntries(eligibleRefs.map(r => [r, modelSelectionWeight(sel, r)])) } : {}),
         }).map(row => [row.ref, row.share]))
       : new Map();
-    let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
     return [{ index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}),
       // Issue #1361: what one run may cost, the weights as the file has them, and the row as this page read it, for the weights' form.
       capMicros, planCapUsd: ["string", "number"].includes(typeof entry.run.maxSubscriptionUsd) ? String(entry.run.maxSubscriptionUsd) : null, weights: sel.weights ?? null, pageDigest: triggerEntryDigest(entry),
@@ -276,6 +302,9 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
         stoppedBy: blocker?.text ?? null,
         stoppedCode: blocker?.code ?? null,
         ...(Number.isSafeInteger(blocker?.until) ? { stoppedUntil: blocker.until } : {}),
+        ...(blocker?.at ? { stoppedOn: blocker.at } : {}),
+        ...(blocker?.creditUnsaid ? { creditUnsaid: blocker.creditUnsaid } : {}),
+        ...(blocker?.creditWhy ? { creditWhy: blocker.creditWhy, ...(blocker.creditUntil === undefined ? {} : { creditUntil: blocker.creditUntil }) } : {}),
       })),
     }];
   });
@@ -511,7 +540,7 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   const windows = specs.map(spec => ({ ...spec, counterMicros: counters?.get(spec.key) ?? null }));
   const [subscriptionAuth, delivery] = await Promise.all([readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now }), deliveryRead]);
   const forwardEnv = String(env.PI_FORWARD_ENV ?? "").split(",").map(name => name.trim()).filter(name => name !== "");
-  const view = modelsViewOf({ entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) });
+  const view = modelsViewOf({ subscriptionAuth, entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) });
   if (delivery === null) return { subscriptionAuth, ...view };
   const live = Array.isArray(snapshot?.hostBudgets) && snapshot.queue?.fleetDegraded === false ? snapshot.hostBudgets.map(row => row.name) : null;
   const rows = (() => { try { return readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []; } catch { return []; } })();
@@ -542,7 +571,8 @@ export function modelsForAgent(view) {
   return { subscriptionAuth: subscriptionAuthForAgent(view?.subscriptionAuth), scopes: (view?.scopes ?? []).filter(scope => safeId(scope)), state: view?.state === "ready" ? "ready" : "unreadable", partial: view?.partial !== false, now: integer(view?.now),
     // `share` (issue #996): a weighted pool's candidate's share of the whole pool in whole percent, null in a pool without weights.
     // `shareNow`, `stoppedCode`, `drawsToday` (issue #1457): live share after leaving out stopped candidates, and today's draws.
-    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
+    // `onExtraUsage`: the login that goes on past its full plan on paid extra usage, `upToMicros` a job. `onCredit` (issue #1606): the login whose included credit keeps the model in the draw while its plan is full, by its id alone.
+    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), ...(LOGIN_ID_RE.test(candidate.onCredit?.id ?? "") ? { onCredit: { id: candidate.onCredit.id }, planUntil: integer(candidate.planUntil) } : {}), ...(LOGIN_ID_RE.test(candidate.onExtraUsage?.id ?? "") ? { onExtraUsage: { id: candidate.onExtraUsage.id }, upToMicros: integer(candidate.upToMicros), planUntil: integer(candidate.planUntil) } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
     recentRandom: (view?.recentRandom ?? []).slice(0, 20).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelWhy: ["random", "random-subscription-limit"].includes(row.modelWhy) ? row.modelWhy : null })),
     roles: (view?.roles ?? []).map(row => ({ scope: safeId(row.scope), role: roleValid(row.role) ? row.role : null, model: model(row.model),
       candidates: (row.candidates ?? []).slice(0, 8).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null })),
@@ -554,7 +584,7 @@ export function modelsForAgent(view) {
       reason: modelReason(row.reason),
       state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(row.state) ? row.state : "unknown",
       windows: (row.windows ?? []).map(window => ({ window: ["day", "week", "month"].includes(window.window) ? window.window : null, scope: splitModelEntry(window.scope?.slice(6)) ? window.scope : null, capMicros: integer(window.capMicros), spentMicros: integer(window.spentMicros), unavailable: window.unavailable === true })) })),
-    cooldowns: (view?.cooldowns ?? []).map(row => ({ ref: model(row.ref), kind: ["rate-limited", "quota-exhausted", "overloaded"].includes(row.kind) ? row.kind : null, until: integer(row.until) })),
+    cooldowns: (view?.cooldowns ?? []).map(row => ({ ref: model(row.ref), kind: ["rate-limited", "quota-exhausted", "overloaded"].includes(row.kind) ? row.kind : null, until: integer(row.until), ...(typeof row.login === "string" && LOGIN_ID_RE.test(row.login) && { login: row.login }) })),
     proposals: (view?.proposals ?? []).flatMap(row => modelProposalOf(row) ? [{ ...modelProposalOf(row), id: safeId(row.id), host: safeId(row.host), at: integer(row.at), ageMs: integer(row.ageMs), stale: row.stale === true, level: ["ok", "warn", "fail"].includes(row.level) ? row.level : null }] : []),
     canaries: (view?.canaries ?? []).map(row => ({ id: safeId(row.id), digest: /^[a-f0-9]{64}$/.test(row.digest ?? "") ? row.digest : null, role: roleValid(row.role) ? row.role : null, candidate: model(row.candidate), flow: safeId(row.flow),
       candidateStats: metrics(row.candidateStats), sourceStats: metrics(row.sourceStats), partial: row.partial === true,

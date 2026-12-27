@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
-import { PRESSES, clickOn, loadPage, watchRequests } from "./browser-input.mjs";
+import { PRESSES, clickOn, loadPage, readAgain, sendOn, watchRequests } from "./browser-input.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
 
 const PAGE = `<!doctype html><title>input</title><style>body{margin:0;height:3000px}#b{position:absolute;left:200px;top:1200px;width:120px;height:30px}#cover{position:fixed;inset:0;z-index:9}</style>
@@ -217,6 +217,26 @@ export async function checkBrowserInput({ chrome, sandbox = process.env.GITHUB_A
 			while (!requests.slice(from).some((r) => r.url === "/hang?poll")) await new Promise((resolve) => setTimeout(resolve, 10));
 			await load("/next", silent(1));
 			assert.equal(lines.length, 1);
+		});
+		await on("a read that a leaving page takes with it is asked again, within its time, and no other failure is", async () => {
+			// The answer comes long after the page has left, so the first ask never gets one.
+			const slow = "new Promise((done)=>setTimeout(()=>done(location.pathname),400))";
+			const lost = assert.rejects(evaluate(slow), /navigated|context/);
+			const kept = readAgain(evaluate, slow);
+			await load("/next");
+			await lost;
+			assert.equal(await kept, "/next");
+			await assert.rejects(readAgain(evaluate, "nothing.here"), /ReferenceError/);
+			const asked = Date.now();
+			let times = 0;
+			await assert.rejects(readAgain(async () => { times++; throw new Error("Runtime.evaluate: Inspected target navigated or closed"); }, "1", { ms: 200 }), /navigated/);
+			assert.ok(times > 1 && Date.now() - asked < 5000, "a page that never settles ends the check");
+		});
+		await on("an act that sends the page on is done once, and that the page left is no failure", async () => {
+			let times = 0;
+			await sendOn((source) => (times++, evaluate(source)), "location.assign('/next');new Promise(()=>{})");
+			assert.deepEqual([times, await readAgain(evaluate, "location.pathname")], [1, "/next"]);
+			await assert.rejects(sendOn(evaluate, "nothing.here"), /ReferenceError/);
 		});
 		await on("a load that leaves a frozen page fails, and is not tried again", async () => {
 			// A page that wants a word before it is left, and whose script then runs on: Chrome waits for it and asks the server nothing.

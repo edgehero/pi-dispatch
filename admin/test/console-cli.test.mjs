@@ -2203,6 +2203,17 @@ test("serve hands the Secrets page's read the file views beside the snapshot, wi
   assert.deepEqual([asked[1].snapshot, asked[1].files], [{ settings: {} }, null], "and none is invented beside a snapshot");
 });
 
+test("issue #1606: the console's command reads the models of its .env as the file is now, for a credit's preview", async () => {
+  const dep = deployment(), modules = fakeModules(), asked = [];
+  modules.readModel.readModelsEnv = (args) => (asked.push(args), null);
+  let captured;
+  modules.server = { ...server, createConsoleServer: (opts) => { captured = opts; return server.createConsoleServer(opts); } };
+  const r = await cli(["serve"], { dir: dep.dir, env: dep.env, modules, platform: "linux", until: Promise.resolve() });
+  assert.equal(r.code, 0, r.err.join(" "));
+  assert.equal(captured.actionDeps.modelsEnv(), null);
+  assert.deepEqual([asked.length, asked[0].deploymentDir, asked[0].platform], [1, dep.dir, "linux"], "asked at the preview, not as the console starts");
+});
+
 test("issue #1008: the console's command wires the published subscription status, outside a snapshot, into the trigger page and the reserve estimates", async () => {
   const dep = deployment();
   const modules = fakeModules();

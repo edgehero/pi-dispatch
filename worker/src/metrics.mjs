@@ -10,16 +10,17 @@
  * ledger's own sum: `pidispatch_settled_usd` with a run whose cost is not known, and then `spend` is 0.
  *
  * LABELS ARE BOUNDED. Every value is a closed word, or a name the deployment's own files hold (a project id, a flow, a
- * host's name, a model), and past a metric's bound the rest are added into `other`. No repository, branch, number, title
+ * host's name, a model, a login's id and never what a person called it), and past a metric's bound the rest are added into `other`. No repository, branch, number, title
  * or text is ever a label.
  */
 import { computeCapacity, occupancyOf } from "./capacity.mjs";
 import { recordsWholeFrom } from "./capacity-records.mjs";
 import { deploymentWindowsAt } from "./dollar-budget.mjs";
+import { LOGIN_ID_RE } from "./login-choice.mjs";
 import { PROJECT_ID_RE } from "./project-id.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { readableRecords } from "./run-history.mjs";
-import { moneyByModel, recordInstant, recordSpendOf, todaysRecord } from "./spend-money.mjs";
+import { moneyByModel, paidPartsOf, recordInstant, recordSpendOf, todaysRecord } from "./spend-money.mjs";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
@@ -28,16 +29,16 @@ export const METRIC_RUN_WINDOWS = Object.freeze({ "24h": DAY_MS, "7d": 7 * DAY_M
 /** The Zero touch and outcome windows printed, in days. */
 export const METRIC_REPORT_DAYS = Object.freeze([7, 30]);
 /** How many values of each label one metric names before the rest are `other`. */
-export const METRIC_LABEL_LIMITS = Object.freeze({ flow: 32, project: 64, model: 16, reason: 20, host: 64, queue: 65 });
+export const METRIC_LABEL_LIMITS = Object.freeze({ flow: 32, project: 64, model: 16, reason: 20, host: 64, queue: 65, login: 64 });
 export const METRIC_OTHER = "other";
 /** A run of no project, or with no flow or model on record: a character no project id, flow or model starts with. */
 export const METRIC_NONE = "~";
 export const METRIC_QUEUE_STATES = Object.freeze(["waiting", "active", "delayed", "failed", "paused"]);
-export const METRIC_SOURCES = Object.freeze(["history", "mirror", "touch", "spend", "capacity", "outcomes"]);
+export const METRIC_SOURCES = Object.freeze(["history", "mirror", "touch", "spend", "capacity", "outcomes", "credit"]);
 
 const LABEL_SHAPES = Object.freeze({
 	flow: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, project: PROJECT_ID_RE, model: /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,159}$/,
-	host: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, queue: /^[A-Za-z0-9][A-Za-z0-9._@-]{0,99}$/, outcome: /^[a-z][a-z-]{0,31}$/, reason: RECORD_REASON_RE,
+	host: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, login: LOGIN_ID_RE, queue: /^[A-Za-z0-9][A-Za-z0-9._@-]{0,99}$/, outcome: /^[a-z][a-z-]{0,31}$/, reason: RECORD_REASON_RE,
 });
 /** A value as a label: itself where its shape allows, `~` for none on record, `other` for anything else. */
 const labelOf = (kind, value) => (value === null || value === undefined || value === METRIC_NONE ? METRIC_NONE : typeof value === "string" && LABEL_SHAPES[kind].test(value) ? value : METRIC_OTHER);
@@ -87,9 +88,11 @@ const usd = (micros) => micros / 1_000_000;
  *   caps       { day, week, month } | null   micro-dollars; `capsUnread` where the settings hold a cap nobody can read
  *   dayCounterRead                           whether the day's cap is set and its counter was read (Spend's rule)
  *   subscriptions, pricing                   as Spend is given them
+ *   credits    `{ rows: [{ login, host, amountMicros, spentMicros, setAsideMicros, leftMicros }], whole }` of the credit each login's
+ *              plan includes (issue #1606), null amounts where its machine cannot say; null where it was not read, absent where nobody asked
  *   touch      [{ days, report }]            `readZeroTouch`; `outcomes` the same of `readOutcomes`
  */
-export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = null, valkeyTag = null, caps = null, capsUnread = false, dayCounterRead = false, subscriptions = [], pricing, touch = [], outcomes = [] }) {
+export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = null, valkeyTag = null, caps = null, capsUnread = false, dayCounterRead = false, subscriptions = [], pricing, touch = [], outcomes = [], credits = undefined }) {
 	const metrics = [];
 	const metric = (name, help, samples) => metrics.push({ name: `pidispatch_${name}`, help, samples });
 	const evidence = {};
@@ -148,6 +151,16 @@ export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = nu
 		if (w.n > 0) for (const [quantile, value] of [["0.5", w.p50Ms], ["0.95", w.p95Ms]]) waits.push({ labels: { window, quantile }, value: value / 1000 });
 	}
 	evidence.capacity = capacityWhole;
+	// Issues #1605 and #1606: whose plan or whose credit each run was on, by the login's id and its machine.
+	const loginRuns = inWindow.flatMap(({ window, runs }) => runs.flatMap((r) => {
+		const parts = paidPartsOf(r, { subscriptions, pricing });
+		return [...(parts.logins ?? []).map((at) => ({ window, payer: "plan", login: at.key, host: at.host })), ...(parts.credits ?? []).map((at) => ({ window, payer: "credit", login: at.key, host: at.host }))];
+	}));
+	const loginOf = bounded("login", loginRuns.map((r) => [r.login, 1]));
+	const loginHostOf = bounded("host", loginRuns.map((r) => [r.host, 1]));
+	const byLogin = summed();
+	for (const r of loginRuns) byLogin.add({ window: r.window, payer: r.payer, login: loginOf(r.login), host: loginHostOf(r.host) }, 1);
+	metric("login_runs", "Runs that ended in the window on a subscription login, by whether its plan or the credit it includes paid.", byLogin.samples());
 	metric("queue_wait_seconds", "How long first attempts that started in the window waited for a slot.", waits);
 	metric("run_seconds", "How long runs that ended in the window took, by flow.", seconds);
 
@@ -181,6 +194,7 @@ export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = nu
 	const at = deploymentWindowsAt(nowMs);
 	const isToday = todaysRecord({ nowMs, counted: dayCounterRead, valkeyTag });
 	const money = [];
+	const credited = [];
 	let spendWhole = true;
 	for (const window of ["day", "week", "month"]) {
 		if (!wholeSince(at[window].startMs)) { spendWhole = false; continue; }
@@ -190,6 +204,7 @@ export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = nu
 			const amount = recordSpendOf(r, { subscriptions, pricing });
 			if (amount.micros === null || amount.floor || amount.unknown) spendWhole = false;
 			const project = r.project ?? null;
+			for (const part of paidPartsOf(r, { subscriptions, pricing }).credits ?? []) credited.push({ window, login: part.key, host: part.host, micros: part.creditMicros });
 			if (amount.micros !== null) for (const p of moneyByModel(r, amount.micros)) money.push({ kind: "settled", window, project, ...p });
 			if (amount.notionalMicros > 0) for (const p of moneyByModel(r, amount.notionalMicros, { notional: true })) money.push({ kind: "notional", window, project, ...p });
 		}
@@ -203,10 +218,23 @@ export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = nu
 		for (const m of rows) sum.add({ window: m.window, project: project(m.project), model: model(m.model) }, m.micros);
 		metric(name, help, sum.samples().map((s) => ({ ...s, value: usd(s.value) })));
 	}
+	// What a plan's included credit paid is billed to nobody and is no plan's use, so it is in neither line above.
+	const creditSum = summed();
+	const creditLogin = bounded("login", [...credited, ...(credits?.rows ?? [])].map((m) => [m.login, 1]));
+	const creditHost = bounded("host", [...credited, ...(credits?.rows ?? [])].map((m) => [m.host, 1]));
+	for (const m of credited) creditSum.add({ window: m.window, login: creditLogin(m.login), host: creditHost(m.host) }, m.micros);
+	metric("credit_settled_usd", "Dollars runs took of the credit a plan includes, in the UTC day, week and month so far; in no other line.", creditSum.samples().map((s) => ({ ...s, value: usd(s.value) })));
+	const held = summed();
+	for (const row of credits?.rows ?? []) for (const [part, micros] of [["amount", row.amountMicros], ["spent", row.spentMicros], ["set-aside", row.setAsideMicros], ["left", row.leftMicros]]) if (Number.isSafeInteger(micros)) held.add({ login: creditLogin(row.login), host: creditHost(row.host), part }, micros);
+	metric("credit_usd", "The credit each login's plan includes in its own cycle, by our own count: the amount, what was spent, set aside and left.", held.samples().map((s) => ({ ...s, value: usd(s.value) })));
+	// Said only where there is a credit, or where nobody could say whether there is one.
+	if (credits === null) evidence.credit = false;
+	else if (credits !== undefined && (credits.rows.length > 0 || credited.length > 0 || !credits.whole)) evidence.credit = credits.whole && credits.rows.every((row) => row.leftMicros !== null) && spendWhole;
 	metric("cap_usd", "The deployment's dollar cap of the window; no line where none is set.", ["day", "week", "month"].filter((w) => Number.isSafeInteger(caps?.[w])).map((window) => ({ labels: { window }, value: usd(caps[window]) })));
 
 	const pulls = [];
 	const cost = [];
+	const creditEach = [];
 	const outcomesWhole = [];
 	for (const { days, report } of outcomes) {
 		const window = `${days}d`;
@@ -215,13 +243,17 @@ export function metricsOf({ nowMs, queues = [], hosts = [], read, localHost = nu
 		if (reasonsShort.length > 0) continue;
 		const t = report.totals;
 		for (const [state, value] of [["merged", t.merged], ["closed", t.closedUnmerged], ["open", t.open]]) pulls.push({ labels: { window, state }, value });
-		if (t.costUnknown === 0 && t.costPerMergedMicros !== null) cost.push({ labels: { window, state: "merged" }, value: usd(t.costPerMergedMicros) });
+		if (t.costUnknown === 0 && t.costPerMergedMicros !== null) {
+			cost.push({ labels: { window, state: "merged" }, value: usd(t.costPerMergedMicros) });
+			if (t.creditPerMergedMicros > 0) creditEach.push({ labels: { window, state: "merged" }, value: usd(t.creditPerMergedMicros) });
+		}
 	}
 	evidence.outcomes = outcomes.length > 0 && outcomesWhole.every(Boolean);
 	metric("pull_requests", "Pull requests that runs of the window worked on, by what became of them.", pulls);
-	metric("cost_per_merged_pr_usd", "Dollars billed for every run on a merged pull request, divided by the merged ones.", cost);
+	metric("cost_per_merged_pr_usd", "Dollars billed for every run on a merged pull request, divided by the merged ones. What a plan's included credit paid is not billed: credit_per_merged_pr_usd has it.", cost);
+	metric("credit_per_merged_pr_usd", "Dollars that plans' included credits paid for runs on a merged pull request, divided by the merged ones, beside what was billed. There only where one paid any.", creditEach);
 
-	metric("evidence_complete", "1 where every number from this source is whole, 0 where one is left out or may be short.", METRIC_SOURCES.map((source) => ({ labels: { source }, value: evidence[source] ? 1 : 0 })));
+	metric("evidence_complete", "1 where every number from this source is whole, 0 where one is left out or may be short.", METRIC_SOURCES.filter((source) => evidence[source] !== undefined).map((source) => ({ labels: { source }, value: evidence[source] ? 1 : 0 })));
 	return { metrics };
 }
 

@@ -981,11 +981,14 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `egress-grant-too-long` | Its hosts, private endpoints and model endpoints come to more than 14: list fewer |
 | `starter-missing` | Its starter is not applied on this machine: apply it on Starters, or delete the desk |
 | `auth-reauth-required`, `auth-refresh-uncertain`, `auth-snapshot-too-short`, `auth-binding-changed`, `subscription-stale-binding` | Its subscription sign-in needs signing in again: sign in on its owner machine (Connections, or `pi-dispatch auth login`) |
+| `auth-connection-missing` | The login it uses is not in its machine's connections file: add it there and sign it in, or let the entry use one that is there |
 | `auth-owner-host` | Its subscription connection belongs to another machine: run it on that machine's worker |
 | `auth-adapter-unavailable`, `auth-adapter-conflicting`, `auth-adapter-unapproved`, `auth-adapter-unsupported`, `auth-adapter-disabled` | Its Claude sign-in's reviewed adapter is not staged as its connection names it: run `pi-dispatch import-pi --with-packages` |
 | `auth-store-unavailable`, `auth-usage-unavailable`, `subscription-observation-required` | The subscription's store or usage could not be read; it tries again |
 | `auth-policy-invalid`, `auth-model-unverified`, `auth-capability-unsupported`, `auth-endpoint-unsupported`, `auth-venue-unsupported`, `auth-route-unbounded`, `auth-mixed-billing` | Its models and its subscription connection do not fit together: check the connection policy and the entry's models |
 | `auth-policy-google-client` | The connections file has a Google AI Ultra row without a valid client, which stops every subscription on its machine: fix the row's `client` |
+| `auth-policy-next-terms` | The connections file has a list of next logins without the word that a person read the plans' terms, which stops every subscription on its machine: say so or remove the list |
+| `auth-policy-credit` | The connections file has a login whose included credit is not one, which stops every subscription on its machine: correct it or take it out |
 | `auth-policy-unpaid-terms` | The connections file has a Google AI Ultra row that does not accept Google's Unpaid Services terms, which stops every subscription on its machine: fix or remove the row |
 | `auth-model-not-offered` | It names a model its ChatGPT or Google AI Ultra sign-in does not offer: change its entry's models to ones the sign-in offers (doctor lists them) |
 | `auth-credit-cap-required`, `subscription-extra-usage` | Its connection has paid extra usage: lower `dayHoldUsd` to its credit, or turn extra usage off |
@@ -1159,7 +1162,7 @@ and **Delete**:
 
 Its **Edit** tab (an operator's, on a console that takes changes) holds every field of its entry in eight groups, each a
 line that says what it holds until a person opens it: what it is (what it does, its command and project; its name is fixed),
-models and money (or, for an entry with a forge, its forge token and file secrets), where it runs (its image, machine,
+models and money, with the [login](subscription-auth.md#which-work-uses-which-login) its models run on where a provider has several (or, for an entry with a forge, its forge token and file secrets), where it runs (its image, machine,
 venue and folder), size and restarts, what it may reach (its hosts, its secrets by name, the profile that reads them, its
 private endpoints), what it reads and hears (its repositories, schedules, folders, issue text and messages), its exchange,
 and its page. A group only a person sets carries a shield; the Assistant may propose a change of the others, as a card.

@@ -99,7 +99,7 @@
  * #284's class): Chrome for Testing at the exact version `.github/chrome-for-testing.json` pins, the pin itself checked
  * before anything is downloaded (`--check-pin`, which prints the url derived from the pinned version) and the zip
  * against its sha256 before it is unzipped (`--verify-zip`); time zone UTC, locale en-US and the page's clock fixed one
- * minute after the fixture's instant, over the DevTools protocol; `BROWSER_LANES` isolated browser/server lanes (three),
+ * minute after the fixture's instant, over the DevTools protocol; `BROWSER_LANES` isolated browser/server lanes (four),
  * each with one tab at a time (the held streams would otherwise run into Chrome's six connections per origin). Every
  * lane calibrates against both negative controls. The complete page and shell run lists are partitioned, never shortened. A deadline
  * per navigation and per run means a wait that never ends fails
@@ -288,10 +288,12 @@ const STEP_MS = 20_000;
 export const RUN_MS = 36 * 60_000;
 /**
  * Separate processes and origins let their frame waits overlap without sharing focus, streams or request ownership.
- * Three since issue #966 (two before): the same runs, dealt over one more browser, inside the same deadline. Nothing
+ * Four since issue #1605 (three since #966, two before): the same runs, dealt over one more browser, inside the same deadline. On
+ * three, the runs of December 2026 took 62 to 89 % of it with 12,900 golden runs, and 97 % and more than all of it with 14,500: a
+ * slow runner decided whether the check ended. The longer deadline was not taken, since a pull request waits for this check. Nothing
  * below needs a particular number; the worker tests derive theirs from this one.
  */
-export const BROWSER_LANES = 3;
+export const BROWSER_LANES = 4;
 /** How often a lane says where it is, between runs: a slow runner's log then shows which part is slow while it runs. */
 export const PROGRESS_MS = 60_000;
 /** The share of `RUN_MS` above which a run that finished still warns: the next slow runner would not finish. */

@@ -14,7 +14,8 @@ const on = (ref) => ({ provider: ref.slice(0, ref.indexOf("/")), model: ref.slic
 const HOST = { name: "mini1", venue: "local", credProviders: ["openrouter"], reservePercent: null };
 const SETTINGS = { provider: "openrouter", model: "qwen/qwen3-coder", maxTurns: 30, maxCostUsd: "8.00" };
 const FREE = new Map([KEY, OTHER, PLAN].map((ref) => [ref, null]));
-const facts = (more = {}) => ({ now: NOW, settings: SETTINGS, limits: [], cooldowns: FREE, spentOf: () => 0, status: { state: "ready", connections: [], hosts: { mini1: { bound: {} } } }, ...more });
+const NONE = new Map([...FREE.keys()].map((ref) => [ref, new Map()]));
+const facts = (more = {}) => ({ now: NOW, settings: SETTINGS, limits: [], cooldowns: FREE, loginCooldowns: NONE, spentOf: () => 0, status: { state: "ready", connections: [], hosts: { mini1: { bound: {} } } }, ...more });
 const at = (more = {}) => ({ host: HOST, project: null, first: null, slots: true, ...more });
 const job = (run = {}) => ({ kind: "github", repo: "acme/web", flow: "fix", maxCostUsd: "2.00", ...run });
 const pool = (candidates, more = {}) => job({ models: candidates, modelSelection: { strategy: "random", candidates }, ...more });
@@ -103,4 +104,46 @@ test("what an answer turns on is said by the way that tells two worlds apart", (
 	assert.deepEqual(turns([world(null, "a", KEY, 1), world(null, "a", OTHER, 2)]), ["model"]);
 	assert.deepEqual(turns([world(null, "a", KEY, 1), world("web", "a", KEY, 2), world(null, "b", KEY, 2)]), ["repository", "machine"]);
 	assert.deepEqual([...PICKUP_OPEN], ["repository", "machine", "model", "server"]);
+});
+
+test("the step is read for the login the job uses, machine by machine, and never for one its data names (issue #1605)", async () => {
+	const claude = job({ ...on(PLAN), models: [PLAN], logins: { anthropic: "queued" } });
+	const row = (id, more = {}) => ({ id, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: false, state: "connected", quota: QUOTA, ...more });
+	const status = {
+		state: "ready",
+		connections: [row("max", { active: true }), row("two", { quota: { ...QUOTA, state: "exhausted", until: NOW + HOUR } }), row("out", { state: "disconnected" })],
+		hosts: { mini1: { bound: { anthropic: { id: "max", ownerHost: "mini1" } }, logins: Object.fromEntries(["max", "two", "out"].map((id) => [id, { provider: "anthropic", ownerHost: "mini1" }])) }, mini2: { bound: {}, logins: {} } },
+	};
+	const read = async (login, project = null) => (await readModelWorlds(claude, facts({ status, jobLogins: (_data, { project: of }) => (login === null || of === "plain" ? null : { anthropic: login }) }), { hosts: [HOST, { ...HOST, name: "mini2", credProviders: ["anthropic"] }], projects: [project] })).map((w) => [w.at.host.names.join(), w.state, w.why ?? w.reason ?? w.plans.map((p) => p.id).join()]);
+	assert.deepEqual(await read(null), [["mini1", "go", "max"], ["mini2", "go", ""]], "each machine's default, and a key where it has none");
+	assert.deepEqual(await read("two"), [["mini1", "holds", "subscription-quota"], ["mini2", "refuses", "auth-connection-missing"]], "a machine without the login does not run it on its key");
+	assert.deepEqual(await read("out"), [["mini1", "holds", "login-signed-out"], ["mini2", "refuses", "auth-connection-missing"]]);
+	assert.deepEqual(await read("two", "plain"), [["mini1", "go", "max"], ["mini2", "go", ""]], "and it is asked for each project");
+	// A source that answers later is waited for, as the pickup waits for it: in what each machine answers and in which are alike.
+	const later = async (hosts) => (await readModelWorlds(claude, facts({ status, jobLogins: async () => ({ anthropic: "two" }) }), { hosts })).map((w) => w.why ?? w.reason ?? w.state);
+	assert.deepEqual(await later([HOST, { ...HOST, name: "mini2" }]), ["subscription-quota", "auth-connection-missing"]);
+	assert.equal((await readModelStep(claude, facts({ status, jobLogins: async () => ({ anthropic: "two" }) }), at())).why, "subscription-quota");
+	// Two machines whose defaults and keys are alike still answer apart where only one of them knows the login.
+	const alike = { ...status, hosts: { mini2: { bound: {}, logins: {} }, mini3: { bound: {}, logins: { max: { provider: "anthropic", ownerHost: "mini1" } } } } };
+	const apart = await readModelWorlds(claude, facts({ status: alike, jobLogins: async () => ({ anthropic: "max" }) }), { hosts: ["mini2", "mini3"].map((name) => ({ ...HOST, name })) });
+	assert.deepEqual(apart.map((w) => [w.at.host.names.join(), w.why ?? w.reason]), [["mini2", "auth-connection-missing"], ["mini3", "subscription-owner"]]);
+	// The key that would be missing is the login's to say too, not that of a default which is signed out.
+	const outFirst = { ...status, hosts: { mini1: { ...status.hosts.mini1, bound: { anthropic: { id: "out", ownerHost: "mini1" } } } } };
+	const signed = await readModelStep(claude, facts({ status: outFirst, jobLogins: () => ({ anthropic: "max" }) }), at());
+	assert.deepEqual([signed.state, signed.keyless], ["go", []]);
+	// A role goes on to its next plan by the login: the default has room, the job's own login has none.
+	const LUNA = "openai/gpt-5.6-luna";
+	const both = { ...status, connections: [...status.connections, row("codex", { provider: "openai", adapter: "openai-chatgpt", active: true })], hosts: { mini1: { bound: { ...status.hosts.mini1.bound, openai: { id: "codex", ownerHost: "mini1" } }, logins: { ...status.hosts.mini1.logins, codex: { provider: "openai", ownerHost: "mini1" } } } } };
+	let cooling = new Map([PLAN, LUNA].map((ref) => [ref, new Map()]));
+	const role = async (login) => (await readModelStep(job({ model: "role:worker" }), facts({ status: both, cooldowns: new Map([...FREE, [LUNA, null]]), loginCooldowns: cooling, modelRoles: { default: { worker: { candidates: [PLAN, LUNA] } } }, jobLogins: () => login }), at())).ref;
+	assert.deepEqual([await role(null), await role({ anthropic: "two" })], [PLAN, LUNA]);
+	// Where the list of the machine that keeps it says so, a full default's job is read on the next login, and not without the list.
+	const lists = (next) => ({ ...status, hosts: { mini1: { ...status.hosts.mini1, bound: { anthropic: { id: "two", ownerHost: "mini1" } }, ...(next && { next: { anthropic: next } }) } } });
+	const onNext = async (next, login = null) => { const got = await readModelStep(claude, facts({ status: lists(next), jobLogins: () => login }), at()); return got.plans?.[0]?.id ?? got.why; };
+	assert.deepEqual([await onNext(["two", "max"]), await onNext(["two", "out", "max"]), await onNext(null), await onNext(["max", "out"])], ["max", "max", "subscription-quota", "subscription-quota"]);
+	// A cooldown is of the login too: the default's holds the work that chose none, and no other login's does.
+	cooling = new Map([[PLAN, new Map([["max", NOW + HOUR]])], [LUNA, new Map()]]);
+	assert.deepEqual([await role(null), await role({ anthropic: "max" })], [LUNA, LUNA]);
+	cooling = new Map([[PLAN, new Map([["two", NOW + HOUR], ["codex", NOW + HOUR]])], [LUNA, new Map()]]);
+	assert.equal(await role(null), PLAN);
 });

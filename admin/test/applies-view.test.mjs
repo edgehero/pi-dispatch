@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
+import { loginCooldownsKey, modelCooldownKey } from "@edgehero/pi-dispatch/model-cooldowns";
 import { lockClaimKey, lockFactsKey, lockQueueKey } from "@edgehero/pi-dispatch/named-locks";
 import { PICKUP_BOUNDS, PICKUP_BOUND_GROUPS, firstPickupBound } from "@edgehero/pi-dispatch/pickup-bounds";
 import { parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
@@ -48,12 +48,12 @@ const LABEL = { on: { type: "label", any: ["pi:frontend"] }, run: { kind: "githu
 const NIGHTLY = { on: { type: "cron", id: "tidy", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "Tidy" } };
 const factsOf = (trigger, { snapshot = {}, env = ENV, ...more } = {}) => appliesFacts({ triggersPath: "/d/triggers.json", fs: { readFileSync: () => JSON.stringify({ version: more.version ?? 20, triggers: [trigger].flat(), ...(more.modelRoles ? { modelRoles: more.modelRoles } : {}) }) }, env, snapshot: snapshot === null ? null : snapshotOf(snapshot), now: NOW, ...(more.endpoints ? { endpoints: more.endpoints } : {}) });
 const EVENT = { kind: "github", repo: "acme/web", type: "issue", number: 41, matched: { index: 0, type: "label" }, flow: "fix" };
-const READS = { canary: false, cooldowns: new Map(), locks: new Map(), windows: [{ jobId: null, leftMs: -2 }] };
+const READS = { canary: false, cooldowns: new Map(), loginCooldowns: new Map(), locks: new Map(), windows: [{ jobId: null, leftMs: -2 }] };
 /** The answer for one trigger; a model's cooldown the case does not name was read and is none. */
 const judge = async (trigger, { event = EVENT, reads = READS, index = 0, place, branch, ...more } = {}) => {
   const facts = factsOf(trigger, more);
   const needs = appliesNeeds(facts, { index, event, place });
-  return appliesTo(facts, { index, event, place, branch, reads: reads === null ? null : { ...reads, cooldowns: new Map([...needs.refs.map((ref) => [ref, null]), ...reads.cooldowns]) } });
+  return appliesTo(facts, { index, event, place, branch, reads: reads === null ? null : { ...reads, cooldowns: new Map([...needs.refs.map((ref) => [ref, null]), ...reads.cooldowns]), loginCooldowns: new Map([...needs.refs.map((ref) => [ref, new Map()]), ...reads.loginCooldowns]) } });
 };
 const rowOf = (view, key) => view.rows.find((r) => r.key === key);
 const spoken = (view, key) => [rowOf(view, key)?.says, rowOf(view, key)?.state];
@@ -238,12 +238,39 @@ test("a fallback list says which model runs, and who it walked past", async () =
   assert.equal(rowOf(await judge(list, { reads: { ...READS, cooldowns: new Map([["openrouter/z-ai/glm-5", NOW + HOUR]]) } }), "drawn").says, "openrouter/qwen/qwen3-coder, the first that can run of 2. openrouter/z-ai/glm-5 is left out: cooling down after its provider refused it");
 });
 
+test("a run is judged by the login its automation or its project chose, not by the default (#1605)", async () => {
+  const row = plan().connections[0];
+  const two = { ...plan(), connections: [{ ...row, quota: EXHAUSTED }, { ...row, id: "two", active: false }] };
+  const claude = (logins) => ({ ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"], ...(logins && { logins }) } });
+  const at = (trigger, projects) => judge(trigger, { version: 24, snapshot: { hostBudgets: [{ ...HOST, caps: [...HOST.caps, "a:anthropic:max", "a:anthropic:two"], triggersVersion: "24", jobDataVersion: "28" }], subscriptionAuth: two, ...(projects && { projects }) } });
+  const byDefault = await at(claude());
+  assert.deepEqual([byDefault.verdict, byDefault.plans.map((p) => p.id)], ["holds", ["max"]]);
+  const own = await at(claude({ anthropic: "two" }));
+  assert.deepEqual([own.verdict, own.plans.map((p) => p.id)], ["clear", ["two"]]);
+  const chose = { ...PROJECTS, projects: PROJECTS.projects.map((p) => (p.id === "web" ? { ...p, logins: { anthropic: "two" } } : p)) };
+  const projects = await at(claude(), chose);
+  assert.deepEqual([projects.verdict, projects.plans.map((p) => p.id)], ["clear", ["two"]]);
+  assert.deepEqual((await at(claude({ anthropic: "max" }), chose)).plans.map((p) => p.id), ["max"], "the automation's before its project's");
+  // Issue #1605: and its cooldown is the login's.
+  const list = ["anthropic/claude-sonnet-5-5", "openrouter/qwen/qwen3-coder"];
+  const cools = (login, id) => judge(poolOf(list, login ? { logins: { anthropic: login } } : {}), { version: 24, reads: { ...READS, loginCooldowns: new Map([[list[0], new Map([[id, NOW + HOUR]])]]) }, snapshot: { hostBudgets: [{ ...HOST, caps: [...HOST.caps, "a:anthropic:max", "a:anthropic:two"], triggersVersion: "24", jobDataVersion: "28" }], subscriptionAuth: { ...two, connections: two.connections.map((one) => ({ ...one, quota: row.quota })) } } });
+  const said = async (login, id) => /cooling down/.test(rowOf(await cools(login, id), "drawn").says);
+  assert.deepEqual([await said(null, "max"), await said("two", "two"), await said(null, "two"), await said("two", "max")], [true, true, false, false]);
+  const gone = await at(claude({ anthropic: "gone" }));
+  assert.notEqual(gone.verdict, "clear", "a login no machine keeps never reads as the default's");
+  assert.deepEqual(gone.plans, []);
+});
+
 test("the quota this deployment keeps back holds a job, but not one that may use it", async () => {
   const near = { subscriptionAuth: plan({ reservePercent: 80, quota: { ...USAGE, windows: [{ id: "w", observedAt: NOW, window: "five-hour", scope: "account", usedPercent: 86, resetAt: NOW + HOUR, state: "available" }] } }) };
   const claude = { ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"] } };
   const held = await judge(claude, { snapshot: near });
   assert.equal(held.bound, "subscription");
   assert.equal(rowOf(held, "drawn").until, NOW + HOUR);
+  // Another machine's login may have the same id: what is kept back is its own machine's to say (#1605).
+  const [row] = near.subscriptionAuth.connections;
+  const twins = { ...near.subscriptionAuth, connections: [{ ...row, ownerHost: "mini0", active: false, reservePercent: 50 }, row], hosts: { mini1: { bound: { anthropic: { id: "max", ownerHost: "mini1" } }, logins: { max: { provider: "anthropic", ownerHost: "mini1" } } } } };
+  assert.match(rowOf(await judge(claude, { snapshot: { subscriptionAuth: twins } }), "drawn").says, /at the 80% this deployment keeps back/);
   assert.equal((await judge({ ...claude, run: { ...claude.run, quotaReserve: true } }, { snapshot: near })).verdict, "clear");
   assert.equal(rowOf(await judge(claude, { snapshot: { subscriptionAuth: { state: "unavailable", partial: true, connections: [] } } }), "drawn").state, "unknown", "a status nobody read does not say it runs on a key");
 });
@@ -532,10 +559,14 @@ test("a budget split, a rule's secrets and a branch somebody read are said as th
 
 test("a plan's refusal is said after a full machine, as the worker says it", async () => {
   const claude = { ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"] } };
-  const snapshot = { subscriptionAuth: plan({ state: "reauth-required" }), hostBudgets: [{ ...HOST, usedMemMiB: "14336" }] };
-  const view = await judge(claude, { snapshot });
+  const without = { ...claude, run: { ...claude.run, packages: false } };
+  const full = { hostBudgets: [{ ...HOST, usedMemMiB: "14336" }] };
+  const view = await judge(without, { snapshot: { subscriptionAuth: plan({ state: "connected" }), ...full } });
   assert.deepEqual([view.first, view.verdict], ["machines", "holds"]);
-  assert.deepEqual([(await judge(claude, { snapshot: { subscriptionAuth: snapshot.subscriptionAuth } })).first, rowOf(view, "drawn").state], ["drawn", "refuses"]);
+  assert.deepEqual([(await judge(without, { snapshot: { subscriptionAuth: plan({ state: "connected" }) } })).first, rowOf(view, "drawn").state], ["drawn", "refuses"]);
+  // Issue #1605: a login that is signed out is a wait of the plan's own, which the worker meets before it looks at the machine.
+  const out = await judge(claude, { snapshot: { subscriptionAuth: plan({ state: "reauth-required" }), ...full } });
+  assert.deepEqual([out.first, out.verdict, rowOf(out, "drawn").state], ["drawn", "holds", "holds"]);
 });
 
 test("a rule with no limit says so, and never as a number", async () => {
@@ -574,24 +605,25 @@ function fakeRedis(values = {}) {
   return { asked, trips: 0, pipeline(commands) { this.trips += 1; asked.push(...commands); return { exec: async () => commands.map(([command, key]) => [null, command === "time" ? [String(SERVER_NOW / 1000), "0"] : command === "pttl" ? (key in values ? 240_000 : -2) : values[key] ?? null]) }; } };
 }
 
-test("beside the page's snapshot it is one round trip: a read for the canary, one a model, three a lock and Valkey's time, two for an event", async () => {
+test("beside the page's snapshot it is one round trip: a read for the canary, two a model (an API key's cooldown and its logins'), three a lock and Valkey's time, two for an event", async () => {
   const trigger = poolOf(BOTH, { locks: ["deploy", "release"] });
   const facts = factsOf(trigger);
   const needs = appliesNeeds(facts, { index: 0 });
   assert.deepEqual(needs, { refs: BOTH, locks: ["deploy", "release"], windows: [] });
   const id = semanticWindowIdOf("github", { repo: "acme/web", target: { type: "issue", number: 41 }, flow: "fix", trigger: { matched: EVENT.matched } });
   const window = `bull:pi-jobs:de:${id}`;
-  const redis = fakeRedis({ [modelCooldownKey(BOTH[1])]: JSON.stringify({ kind: "rate-limited", until: NOW + HOUR }), [lockClaimKey("deploy")]: "mini1#gh-9/a1", [lockQueueKey("deploy")]: ["gh-10", "gh-11"], [lockFactsKey("deploy")]: { "gh-10": `${SERVER_NOW - 9000}:${SERVER_NOW - 5000}` }, [window]: "gh-7" });
+  const redis = fakeRedis({ [modelCooldownKey(BOTH[1])]: JSON.stringify({ kind: "rate-limited", until: NOW + HOUR }), [loginCooldownsKey(BOTH[0])]: { one: JSON.stringify({ kind: "rate-limited", until: NOW + 7 }) }, [lockClaimKey("deploy")]: "mini1#gh-9/a1", [lockQueueKey("deploy")]: ["gh-10", "gh-11"], [lockFactsKey("deploy")]: { "gh-10": `${SERVER_NOW - 9000}:${SERVER_NOW - 5000}` }, [window]: "gh-7" });
   await readAppliesNow(redis, needs);
-  assert.deepEqual([redis.trips, redis.asked.length], [1, 10]);
+  assert.deepEqual([redis.trips, redis.asked.length], [1, 12]);
   const event = appliesNeeds(facts, { index: 0, event: EVENT });
   assert.deepEqual(event.windows, [id], "the window's id is the one a producer adds under");
   redis.asked.length = 0;
   const reads = await readAppliesNow(redis, event);
-  assert.deepEqual([redis.trips, redis.asked.length], [2, 12]);
+  assert.deepEqual([redis.trips, redis.asked.length], [2, 14]);
   assert.ok(redis.asked.every(([command]) => ["get", "pttl", "zrange", "hgetall", "time"].includes(command)), "it writes nothing");
   assert.equal(reads.canary, false);
   assert.equal(reads.cooldowns.get(BOTH[1]), NOW + HOUR);
+  assert.deepEqual([[...reads.loginCooldowns.get(BOTH[0])], reads.loginCooldowns.get(BOTH[1]).size], [[["one", NOW + 7]], 0]);
   assert.deepEqual(reads.locks.get("deploy"), { held: true, jobId: "gh-9", asked: [5000, null] });
   assert.deepEqual(reads.windows, [{ jobId: "gh-7", leftMs: 240_000 }]);
   const view = await appliesTo(facts, { index: 0, event: EVENT, reads });
@@ -671,7 +703,7 @@ function readerOf(triggers, { env = ENV, readNow = async () => READS, unread = [
     triggersPath: "/d/triggers.json",
     fs: { readFileSync: () => { asked.files += 1; return JSON.stringify({ version: 20, triggers }); } },
     readEnv: (keys) => { asked.env += 1; assert.deepEqual(keys, APPLIES_ENV_KEYS); if (env === null) throw new Error("unreadable"); return { env, unread, hazardLine: null }; },
-    readNow: async (needs) => { asked.needs.push(needs); const reads = await readNow(needs); return reads === null ? null : { ...reads, cooldowns: new Map(needs.refs.map((ref) => [ref, null])) }; },
+    readNow: async (needs) => { asked.needs.push(needs); const reads = await readNow(needs); return reads === null ? null : { ...reads, cooldowns: new Map(needs.refs.map((ref) => [ref, null])), loginCooldowns: new Map(needs.refs.map((ref) => [ref, new Map()])) }; },
     now: () => at,
   });
   return { reader, asked };

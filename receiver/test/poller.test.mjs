@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
 import { filter } from "../src/filter.mjs";
+import { withAskedLogins } from "../src/trigger-groups.mjs";
 import { parseSubset } from "../src/receiver.mjs";
 import { loadReceiverConfig } from "../src/config.mjs";
 import { loadPollerConfig } from "../src/poller-config.mjs";
@@ -360,7 +361,7 @@ test("SUBSET PARITY: every polled REST shape enqueues field-for-field what its w
 		assert.equal(verdict.enqueue, true, `the webhook twin of ${pollDelivery} must clear the gate`);
 		const polled = byDelivery.get(pollDelivery);
 		assert.ok(polled, `the poller must have enqueued ${pollDelivery} (got ${[...byDelivery.keys()].join(", ")})`);
-		assert.deepEqual(stripDelivery(polled), stripDelivery(verdict.job), `${pollDelivery}: enqueue payloads must match field-for-field`);
+		assert.deepEqual(stripDelivery(polled), stripDelivery(withAskedLogins(cfg.triggers, verdict.job)), `${pollDelivery}: enqueue payloads must match field-for-field`);
 	}
 
 	// The comment twins exercised both flow resolutions: default ("@pi do it" -> triage) and the
@@ -691,7 +692,7 @@ test("SUBSET PARITY for a review, including the case GitHub itself is inconsiste
 	};
 	const verdict = filter("pull_request_review", parseSubset(webhookPayload), cfg, SELF, "wh-poll-rv600");
 	assert.equal(verdict.enqueue, true, "the webhook twin must clear the gate");
-	assert.deepEqual(stripDelivery(polled), stripDelivery(verdict.job), "REST and webhook must land the identical job");
+	assert.deepEqual(stripDelivery(polled), stripDelivery(withAskedLogins(cfg.triggers, verdict.job)), "REST and webhook must land the identical job");
 	assert.equal(polled.trigger.review.state, "changes_requested", "the upper-case REST spelling is folded, not carried");
 });
 
@@ -1278,7 +1279,7 @@ test("SUBSET PARITY for a close: issue and PR `closed` events enqueue what their
 		assert.equal(verdict.enqueue, true, `the webhook twin of ${pollDelivery} must clear the gate`);
 		const polled = byDelivery.get(pollDelivery);
 		assert.ok(polled, `the poller must have enqueued ${pollDelivery} (got ${[...byDelivery.keys()].join(", ")})`);
-		assert.deepEqual(stripDelivery(polled), stripDelivery(verdict.job), `${pollDelivery}: enqueue payloads must match field-for-field`);
+		assert.deepEqual(stripDelivery(polled), stripDelivery(withAskedLogins(cfg.triggers, verdict.job)), `${pollDelivery}: enqueue payloads must match field-for-field`);
 	}
 	assert.equal(byDelivery.get("poll-e700").flow, "post-close");
 	assert.equal(byDelivery.get("poll-e700").target.type, "issue");

@@ -14,7 +14,9 @@ export function effectiveJobOf(data, settings, allowedModels = null, log = () =>
 	const models = data.models ?? allowedModels ?? null;
 	// Issue #1008: `maxSubscriptionMicros` is this function's answer and never the queued data's, so a stray key of that
 	// name on the data is dropped here rather than spread into the job the container env is built from.
-	const { maxSubscriptionMicros: _stray, ...fields } = data;
+	// Issue #1605: `logins` likewise, and issue #1606: `payers`. Which login a job uses and what pays there is the worker's to say
+	// (job-logins.mjs), never the queue's.
+	const { maxSubscriptionMicros: _stray, logins: _queuedLogins, payers: _queuedPayers, ...fields } = data;
 	const allowance = effectiveAllowanceMicros(data.maxSubscriptionUsd, (key) => log("job_subscription_allowance_malformed", { key }));
 	return {
 		...fields,

@@ -1,7 +1,7 @@
 import { historyFrame } from "../history-view.mjs";
 import { libraryTimelineHtml } from "../timeline-view.mjs";
 import { timelineSeed } from "../timeline-data.mjs";
-import { partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
+import { loginMachine, partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
 /**
  * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone, SetupScreen,
  * TimelineAndWaitlists, Status and CardsAndBanners cards), re-exported by `../panels.mjs`. The rules every panel keeps
@@ -62,7 +62,7 @@ import { FORGE_LABELS, docsHref, outcomeKey, recordReason, shortRef, wholeRef } 
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_ZOOMS, timelineHtml, timelineLegend, timelineModel } from "../timeline.mjs";
-import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, WAITING_CUT_TEXT, registryReadInPart, waitBucketOf, waitingFloor, RUN_ID_RE, ageText, beatFresh, canAct, count, durText, unaskedQueuesText, moneyHtml, residentQuestionHref, residentWordsOf, timeHtml, workersOnline, hostOperation, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
+import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, WAITING_CUT_TEXT, registryReadInPart, waitBucketOf, waitingFloor, RUN_ID_RE, ageText, dayText, beatFresh, canAct, count, durText, unaskedQueuesText, moneyHtml, residentQuestionHref, residentWordsOf, timeHtml, workersOnline, hostOperation, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
@@ -416,11 +416,22 @@ export function needsUnreadText(need) {
   return said.length === 0 ? null : said.join(" ");
 }
 
+/** A login as this page names it: by the name a person gave it for an operator, else its id, with its machine where two machines keep one of that id. */
+function loginAt(view, id, host) {
+  const own = (list) => (Array.isArray(list) ? list : []).filter((c) => c?.id === id);
+  const name = view.role === "operator" ? own(view.data?.loginText?.connections).find((c) => host === null || host === undefined || c.ownerHost === host)?.name : undefined;
+  const machines = new Set(own(view.data?.snapshot?.subscriptionAuth?.connections).filter((c) => c.state !== "other-host").map((c) => c.ownerHost));
+  return `${typeof name === "string" && name !== "" ? name : id}${machines.size > 1 && typeof host === "string" ? `, on ${host}` : ""}`;
+}
+
 /**
  * Issue #1298 (the owner's decision of 8 Dec): the waits only a person can clear (`waitNeedsPerson`, wait-words.mjs, the
  * one rule In line's words and the chat use too), one need per subscription connection or trigger with how many jobs
  * wait on it and `since`, when the first of them was queued: `subscription-used`, `subscription-sign-in` (with the connection's `state`) and `wait-unclear`. A
  * connection is one need however many hosts publish a row for it. A wait that clears by itself is not here.
+ *
+ * Issue #1605: two machines may each keep a login of one id, so a need is one login on its machine (`host`), and `endsAt` is when the first of
+ * its jobs ends where nobody acts. Issue #1606: `included-credit` is a need of its own beside its login's.
  */
 export function waitsNeedingAPerson(s, now = null) {
   if (Array.isArray(s?.personWaits)) return s.personWaits;
@@ -431,8 +442,9 @@ export function waitsNeedingAPerson(s, now = null) {
   for (const r of w.rows) {
     const kind = waitNeedsPerson(r, ctx);
     if (kind === null) continue;
-    const key = kind === "wait-unclear" ? `t:${Number.isSafeInteger(r.trigger) ? r.trigger : ""}` : `c:${r.connection}`;
-    const need = needs.get(key) ?? (kind === "wait-unclear" ? { kind, trigger: Number.isSafeInteger(r.trigger) ? r.trigger : null, count: 0 } : { kind, id: r.connection, count: 0 });
+    const key = kind === "wait-unclear" ? `t:${Number.isSafeInteger(r.trigger) ? r.trigger : ""}` : `${kind === "included-credit" ? "i" : "c"}:${loginMachine(r) ?? ""}:${r.connection}`;
+    const need = needs.get(key) ?? (kind === "wait-unclear" ? { kind, trigger: Number.isSafeInteger(r.trigger) ? r.trigger : null, count: 0 } : { kind, id: r.connection, host: loginMachine(r), count: 0 });
+    if (kind !== "wait-unclear" && Number.isSafeInteger(r.giveUpAt) && (need.endsAt === undefined || r.giveUpAt < need.endsAt)) need.endsAt = r.giveUpAt;
     need.count += 1;
     if (kind === "wait-unclear") need.streak = Math.max(need.streak ?? 0, r.streak);
     // Issue #1357: how long the first of them has waited, which is how long it has waited for a person at the most.
@@ -450,7 +462,7 @@ export function waitsNeedingAPerson(s, now = null) {
  * and handed on without it. With them whether the subscriptions were read for every wait, and how many machines make the number a floor, without a name.
  */
 export const needsForAgent = (s, now = null) => ({
-  personWaits: waitsNeedingAPerson(s, now).map(({ id, ...wait }) => wait), subscriptionsRead: subscriptionsReadFor(s, waitingOf(s)),
+  personWaits: waitsNeedingAPerson(s, now).map(({ id, host, ...wait }) => wait), subscriptionsRead: subscriptionsReadFor(s, waitingOf(s)),
   ...(Array.isArray(s?.olderWorkers) ? { olderWorkers: s.olderWorkers.map(() => null) } : {}),
 });
 
@@ -1075,9 +1087,18 @@ export function needsItemsOf(need, view, projects) {
     }
     const page = hrefTo(view, "connections");
     // An agent reads the kind; a person the connection's id, as Connections names it.
-    const name = typeof w.id === "string" ? w.id : "A subscription";
+    // Issue #1605: an operator the name a person gave it, and its machine where another machine keeps a login of that id.
+    const login = typeof w.id !== "string" ? null : loginAt(view, w.id, w.host);
+    const name = login ?? "A subscription";
+    const ends = Number.isSafeInteger(w.endsAt) ? html`If nobody does that, ${w.count === 1 ? "its job" : "the first of its jobs"} ends at ${exactTimeHtml(w.endsAt)}.` : null;
+    const by = Number.isSafeInteger(w.endsAt) ? ` by ${dayText(w.endsAt, view.now)}, or ${w.count === 1 ? "its job ends" : "its first job ends"}` : "";
+    if (w.kind === "included-credit") {
+      // Issue #1606: a run that started on its plan's credit is held to it, and what closed that credit is a person's to put right.
+      items.push({ ...row, kind: "included-credit", say: `Its included credit needs a person${by}`, rowHref: page === null ? null : `${page}#p-wpc-each`, ref: name, title: `${login === null ? "A subscription's" : `${login}'s`} included credit needs a person; ${jobs}`, why: NEED_WHY["included-credit"], todo: "put its credit right on Connections: its key, or what was spent", after: ends, acts: page === null ? null : ui.btn({ href: `${page}#p-wpc-each`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+      continue;
+    }
     const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
-    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : "Needs signing in again", rowHref: page === null ? null : `${page}#p-subscription-auth`, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : "Signing in happens on Connections.", acts: page === null ? null : ui.btn({ href: `${page}#p-subscription-auth`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : `Needs signing in again${by}`, rowHref: page === null ? null : `${page}#p-wce-subs`, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : ends === null ? "Signing in happens on Connections." : html`Signing in happens on Connections. ${ends}`, acts: page === null ? null : ui.btn({ href: `${page}#p-wce-subs`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
   }
   // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
   // residents page's own action, whose preview says what it starts and refuses while the kill switch holds it (#1356:
@@ -1129,7 +1150,7 @@ export function needsItemsOf(need, view, projects) {
 }
 
 /** The Needs you kinds that are the machinery's problems (issue #1356); a request or a failed job is not one. */
-const HEALTH_KINDS = Object.freeze(["fault", "doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "resident"]);
+const HEALTH_KINDS = Object.freeze(["fault", "doctor", "subscription-sign-in", "subscription-used", "included-credit", "wait-unclear", "resident"]);
 /** The reads those problems stand on (`NEEDS_READS`). */
 const HEALTH_READS = Object.freeze(["faults", "doctor", "registry", "residents", "subscriptions", "waiting"]);
 

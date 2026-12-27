@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync, symlinkSync, chmodSync, realpathSync, statSyn
 import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { configuredSubscriptions, readAuthPolicy } from "../src/subscription-config.mjs";
+import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 
 function fixture() {
 	const root = tempDir("subscription-config-");
@@ -63,4 +64,31 @@ test("known co-loaded Claude replacements are a conflict, while unrelated extens
 	const secondary = { name: "@gotgenes/pi-anthropic-auth", version: "3.4.3" };
 	assert.equal(stagedAuthConflict({ packages: [primary, secondary] }, "pi-anthropic-oauth@0.3.6"), true);
 	assert.equal(stagedAuthConflict({ packages: [primary, { name: "other-tools", version: "1.0.0" }] }, "pi-anthropic-oauth@0.3.6"), false);
+});
+
+test("a worker does not start on a connections file of a version it does not know", () => {
+	const { path, config } = fixture();
+	writeFileSync(path, JSON.stringify({ version: 3, connections: [], bindings: {} }), { mode: 0o600 });
+	assert.throws(() => configuredSubscriptions({ config }), { code: "auth-policy-invalid" });
+});
+
+test("each login's own row says which staged package it runs on, never the first row of the same adapter (issue #1605)", async () => {
+	const { path, config } = fixture();
+	const stagedRoot = join(config.globalPiDir, "packages", "claude-adapter");
+	mkdirSync(stagedRoot, { recursive: true });
+	const manifest = (...packages) => writeFileSync(join(config.globalPiDir, "packages", "packages.json"), JSON.stringify({ stagedAt: "2026-12-24T00:00:00.000Z", packages }));
+	const own = { name: "pi-anthropic-oauth", version: "0.3.6", dir: "claude-adapter" };
+	manifest(own);
+	const row = (id, root, digest) => ({ id, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.6", ownerHost: "host1", root, digest: digest.repeat(64) });
+	writeFileSync(path, JSON.stringify({ version: 1, connections: [row("elsewhere", join(config.globalPiDir, "packages", "not-staged"), "c"), row("one", stagedRoot, "a"), row("two", stagedRoot, "b")], bindings: { anthropic: "elsewhere" } }), { mode: 0o600 });
+	const now = () => 1_800_000_000_000;
+	const adapters = { "pi-anthropic-oauth@0.3.6": { async login() { return { access: "sk-ant-oat01-x", refresh: "r", expires: now() + 8 * 3_600_000 }; }, async usage() { return { five_hour: { utilization: 1, resets_at: null }, seven_day: { utilization: 1, resets_at: null }, extra_usage: { is_enabled: false } }; } } };
+	const { auth, runtime } = configuredSubscriptions({ config, redis: modelSelectionRedis(), now, adapters });
+	for (const id of ["elsewhere", "one", "two"]) await auth.login(id);
+	const job = (login) => ({ provider: "anthropic", model: "claude-opus-5-5", models: ["anthropic/claude-opus-5-5"], ...(login ? { logins: { anthropic: login } } : {}) });
+	const prepared = async (login) => { const answer = await runtime.prepare(job(login), { deadlineAt: now() + 3_600_000, attemptId: "j" }); return answer.ok ? answer.snapshots.map((snapshot) => [snapshot.connectionId, snapshot.root.split("/").at(-1), snapshot.digest[0]]) : answer.reason; };
+	assert.deepEqual([await prepared("one"), await prepared("two")], [[["one", "claude-adapter", "a"]], [["two", "claude-adapter", "b"]]]);
+	assert.deepEqual([await prepared("elsewhere"), await prepared()], ["auth-adapter-unavailable", "auth-adapter-unavailable"], "and one whose package is not staged is refused for itself");
+	manifest(own, { name: "@gotgenes/pi-anthropic-auth", version: "3.4.3", dir: "other-adapter" });
+	assert.equal(await prepared("one"), "auth-adapter-conflicting", "two Claude adapters on one host stay refused");
 });

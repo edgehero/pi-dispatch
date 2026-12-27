@@ -620,6 +620,18 @@ test("a chained child inherits the PARENT'S thinking level with its model, never
 	assert.equal(cap.enqueued[0].args.thinkingLevel, "xhigh");
 });
 
+test("a chained child says which logins a person chose for its parent, from the worker and never from the request file (#1605)", async () => {
+	const fs = makeFakeFs({ files: { "request-1.json": { content: req({ flow: "ok", task: "do it", loginsAsked: { openai: "mine" }, logins: { openai: "mine" } }) } } });
+	const collectWith = async (parentLogins) => {
+		const cap = makeCapture();
+		await makeCollectChain({ queue: cap.queue, enqueue: cap.enqueue, readFlowGate: makeGate().gate, config: { chainMaxPerJob: 2, chainDepthMax: 1 }, fs })({ job: localJob(), prepared: PREPARED, ...(parentLogins && { parentLogins }) });
+		return cap.enqueued[0].args;
+	};
+	assert.deepEqual((await collectWith({ openai: "gpt-b" })).loginsAsked, { openai: "gpt-b" });
+	const none = await collectWith();
+	assert.deepEqual([Object.hasOwn(none, "loginsAsked"), Object.hasOwn(none, "logins")], [false, false]);
+});
+
 test("a parent whose trigger named no model chains a child with none either, so it resolves the default at its own start (#502)", async () => {
 	const fs = makeFakeFs({ files: { "request-1.json": { content: req({ flow: "ok", task: "do it", model: "MARKER-m", models: ["MARKER/x"] }) } } });
 	const cap = makeCapture();

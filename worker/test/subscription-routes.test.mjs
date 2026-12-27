@@ -324,6 +324,8 @@ const SCAN_EXEMPTIONS = [
 	["worker/src/subscription-quota.mjs", 'return observation("openai", at, [...rows.values()]);'],
 	// pi's own rules for the provider, whatever pays for the call: which input is Anthropic's, and pi's ChatGPT sign-in
 	// (openai-responses.js `isChatGPTSignIn`), which leaves out the output cap.
+	// The words of Anthropic's own API for a balance that is too low, which say it for no other provider (issue #1606).
+	["image/runner/src/provider-failure.mjs", 'const head = terminal.provider === "anthropic" ? STATUS_WITH_BODY.exec(text) : null;'],
 	["image/runner/src/usage-meter.mjs", 'if (model?.api !== "anthropic-messages" || model.provider !== "anthropic") return false;'],
 	["image/runner/src/usage-meter.mjs", 'if (model.provider === "openai" && model.baseUrl === "https://api.openai.com/v1"'],
 ];
@@ -344,6 +346,8 @@ const COUNT_SCANNED = [...new Set([...BOUNDS.map(([file]) => file), "worker/src/
 const COUNT_EXEMPTIONS = [
 	// A connection's quota windows, five-hour and seven-day, not subscriptions.
 	["worker/src/auth-policy.mjs", "quotaWindows.length > 2 ||"],
+	// A list of next logins, which are logins of one provider: two at least, and a limit of its own (issue #1605).
+	["worker/src/auth-policy.mjs", "logins.length < 2 || logins.length > NEXT_LOGINS_MAX"],
 	["admin/src/subscription-auth-view.mjs", "row.quotaWindows.length <= 2 &&"],
 	// A command's length: a slash and at least one letter.
 	["worker/src/resident-container.mjs", 'command.length < 2) throw new TypeError("residentEnv: command'],
