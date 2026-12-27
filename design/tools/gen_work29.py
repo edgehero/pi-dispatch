@@ -42,30 +42,29 @@ def machine_calm():
     room = wcard("Room", meterrow("Memory", "promised to jobs", 16 / 24, "16", "24 GiB", hold=None) + meterrow("CPU", "promised to jobs", 8 / 12, "8", "12 cores", hold=None), id_="p-whc-room", cls="whc-room", end='<a class="link" href="#">How it is set</a>')
     keeps = OURS - MAY
     disk = wcard("Disk", f'<div class="dk"><p class="wdk-n"><b>{FREE} GB free</b> of {TOTAL} GB</p>' + disk_bar([("other", OTHER), ("keep", keeps), ("may", MAY), ("free", FREE)], f"{OTHER} GB of other files, {keeps} GB that pi-dispatch keeps, {MAY} GB it may remove, {FREE} GB free") +
-                 disk_key([("other", OTHER, "other files"), ("keep", keeps, "stays"), ("may", MAY, "can go")]) + "</div>", id_="p-whc-disk", end=btn("Free space now", "", "clock"))
+                 disk_key([("other", OTHER, "other files"), ("keep", keeps, "stays"), ("may", MAY, "can go")]) + "</div>", id_="p-whc-disk", end='<a class="link" href="#">What fills it</a>' + btn("Free space now", "", "clock"))
     chart = week_chart(3).split('<p class="wf-sys__l hw-key">')[0]
-    week = wcard("Last 7 days", '<p class="hs"><span><b>1.3 of 3</b> slots in use</span><span><b>6m</b> wait for one</span></p>' + chart + '<p class="hx"><span>7 days ago</span><span>now</span></p>' + worked_on([("billing", 19.7, "19h 40m"), ("api", 6.1, "6h 05m"), ("web", 2.2, "2h 10m")]), id_="p-whc-week", end='<a class="link" href="#">Every machine</a>')
-    rest = wcard("The rest of it", says([(mark("fix"), "Doctor", "1 check fails, 1 warns", "2m ago"), (sm("box"), "Where jobs run here", "podman", "checked"), (sm("queue"), "Who takes its jobs", "its own line and the shared one", "both served"),
-                                          (sm("terminal"), "Kept sandboxes", "for 24 hours each", "2"), (sm("tag"), "Labels and versions", "arch:amd64, big-disk", "5.9.0 is out"), (sm("beat"), "Health probes", "error-rate", "1")]), id_="p-whc-rest")
+    week = wcard("Last 7 days", '<p class="hs"><span><b>1.3 of 3</b> slots in use</span><span><b>6m</b> wait for one</span></p>' + chart + '<p class="hx"><span>7 days ago</span><span>now</span></p>' + worked_on([("billing", 19.7, "19h 40m"), ("api", 6.1, "6h 05m"), ("web", 2.2, "2h 10m")]), id_="p-whc-week", end='<a class="link" href="#">In numbers</a><a class="link" href="#">Every machine</a>')
+    rest = ways("p-whc-rest", [(mark("fix"), "Doctor", "1 check fails, 1 warns"), ("box", "Where jobs run here", "podman, checked"), ("queue", "Who takes its jobs", "both lines are served"), ("terminal", "Kept sandboxes", "2, for 24 hours each"), ("tag", "Labels and versions", "arch:amd64, big-disk"),
+                               ("rerun", "Upgrade to 5.9.0", "it runs 5.6.1"), ("beat", "Health probes", "error-rate"), ("edit", "Rename or retire", "")])
     # under the line: the same parts, opened
-    full = old_("p-who-jobs", "p-whc-list", "The list, and who takes its jobs, opened")
-    fix = wcard("The proxy, opened", props([("Since", "14:02"), ("Refused so far", "billing#260. It is not tried again by itself"), ("What the doctor saw", f'no answer on {code("127.0.0.1:3128")}'), ("On build3 itself", code("npx pi-dispatch egress-proxy"))]) +
+    full = old_("p-who-jobs", "p-whc-list", "Open the list opens this")
+    fix = wcard("Its network proxy is down since 14:02, opened", props([("Since", "14:02"), ("Refused so far", "billing#260. It is not tried again by itself"), ("What the doctor saw", f'no answer on {code("127.0.0.1:3128")}'), ("On build3 itself", code("npx pi-dispatch egress-proxy"))]) +
                 acts(btn("Start the proxy", "primary", "play")) + note("A restart of the proxy cuts the connections of running jobs."), id_="p-whc-proxy")
     restart = old_("p-who-restart", "p-whc-restart", "Restart opens this")
     pause = old_("p-who-pause", "p-whc-pause", "Pause its own queue opens this")
     rund = old_("p-who-run", "p-whc-run", "Run doctor opens this")
-    more = wcard("Under More", says([(sm("doctor"), "Run doctor", "reads everything, and changes nothing", ""), (sm("rerun"), "Upgrade to 5.9.0", "opens Upgrade the fleet", ""), (sm("rerun"), "Restart its worker", "says first what it closes", ""), (sm("edit"), "Rename or retire", "with what is still bound to it", "")]), id_="p-whc-more")
-    opened = cols2_(old_("p-who-room", "p-whc-room-open", "Room, opened") + old_("p-who-labels", "p-whc-labels", "Labels and versions, opened") + old_("p-who-doctor", "p-whc-doctor", "Doctor, opened"),
-                    old_("p-who-week", "p-whc-week-open", "Last 7 days, opened") + old_("p-who-probes", "p-whc-probes", "Health probes, opened") + old_("p-who-kept", "p-whc-kept", "Kept sandboxes, opened"))
+    opened = cols2_(old_("p-who-room", "p-whc-room-open", "How it is set, opened") + old_("p-who-labels", "p-whc-labels", "Labels and versions, opened") + old_("p-who-doctor", "p-whc-doctor", "Doctor, opened"),
+                    old_("p-who-week", "p-whc-week-open", "In numbers, opened") + old_("p-who-probes", "p-whc-probes", "Health probes, opened") + old_("p-who-kept", "p-whc-kept", "Kept sandboxes, opened"))
     help_ = wcard("Behind the ?", says([(sm("box"), "What a slot is", "Room for one job at a time. How many there are is set in Settings.", ""), (sm("parked"), "Why a question holds no slot", "Its sandbox sleeps. It keeps its memory, until you answer or the disk is nearly full.", ""),
                                          (sm("info"), "What promised means", "What jobs may use at most, not what they use now.", "")]), id_="p-whc-help")
     was = "Its worker beats, its queues are served and doctor found nothing that fails."
     states = old_("p-who-states", "p-whc-states", "In every state")
     assert was in states
     states = states.replace(was, "The first panel is gone, and its slots lead. " + was)
-    return calm("System", "build3", "Linux build box in the office", look + jobs + cols2_(room, disk) + cols2_(week, rest), crumbs=("System", "Fleet"), tabs=views(["Overview", "Settings"], "Overview", "Machine views"),
-                end=btn("Pause its own queue", "", "pause", sm=False) + btn("More", "", "chev", sm=False),
-                below=full + cols2_(fix + more, restart + help_) + opened + '<div class="dk">' + old_("p-wdk-now", "p-whc-disk-open", "Disk, opened") + "</div>" + old_("p-who-venues", "p-whc-venues", "Where jobs run here, opened") + cols2_(pause, rund) + states)
+    return calm("System", "build3", "Linux build box in the office", look + jobs + cols2_(week, room + disk) + rest, crumbs=("System", "Fleet"), tabs=views(["Overview", "Settings"], "Overview", "Machine views"),
+                end=btn("Run doctor", "", "doctor", sm=False) + btn("Pause its own queue", "", "pause", sm=False),
+                below=full + cols2_(fix + help_, restart) + opened + '<div class="dk">' + old_("p-wdk-now", "p-whc-disk-open", "What fills it, opened") + "</div>" + old_("p-who-venues", "p-whc-venues", "Where jobs run here, opened") + cols2_(pause, rund) + states)
 
 
 CSS29 = """
@@ -81,10 +80,10 @@ README29 = {
                        "- **Needs a look** leads: each thing that keeps it from work or will soon, with what it stops and one button. Its worker carries the button out (#1293). A line opens what doctor saw and the command for the machine itself.\n"
                        "- **Jobs on it** draws its slots: what works there and for how long, what is held by a job that ended, and what is free. A question that waits for you holds no slot, so it stands under them with what is in line. Open the list has every attempt, with Cancel and Remove.\n"
                        "- **Room**: memory and CPU promised to jobs, a bar each. How it is set opens the split over jobs, paused, leftover and free.\n"
-                       "- **Disk** (#1422): how much is free, and one bar for other files, what stays, what can go and what is free. Free space now opens its preview.\n"
-                       "- **Last 7 days**: slots in use by six hours, with the most at once, time without history, and the hours its jobs ran by project.\n"
-                       "- **The rest of it** is a line for each part that is fine or seldom needed: Doctor, Where jobs run here, Who takes its jobs, Kept sandboxes, Labels and versions, Health probes. A line opens in place, and shows the part as WorkHost draws it today.\n"
-                       "- **Under More**: Run doctor, the upgrade, a restart, and Rename or retire (WorkHostRetire). **Settings** is WorkHostSettings.\n"
+                       "- **Disk** (#1422): how much is free, and one bar for other files, what stays, what can go and what is free. What fills it opens the table by kind, and Free space now its preview.\n"
+                       "- **Last 7 days**: slots in use by six hours, with the most at once, time without history, and the hours its jobs ran by project. In numbers opens the rest.\n"
+                       "- **The rest of it** is a line for each part that is fine or seldom needed: Doctor, Where jobs run here, Who takes its jobs, Kept sandboxes, Labels and versions, the upgrade, Health probes, Rename or retire (WorkHostRetire). A line opens in place, and shows the part as WorkHost draws it today.\n"
+                       "- **Run doctor** and **Pause its own queue** stand on top, as today. **Settings** is WorkHostSettings.\n"
                        "- **On a phone** the slots stand under each other, and the order stays.\n"
                        "- **Its other parts and states** stand under the page on this card, never on it.",
                        ["p-whc-look", "p-whc-jobs", "p-whc-room", "p-whc-disk", "p-whc-week", "p-whc-rest", "p-whc-list", "p-whc-proxy", "p-whc-more", "p-whc-restart", "p-whc-help", "p-whc-room-open", "p-whc-week-open", "p-whc-labels", "p-whc-probes", "p-whc-doctor", "p-whc-kept", "p-whc-disk-open", "p-whc-venues", "p-whc-pause", "p-whc-run", "p-whc-states"],

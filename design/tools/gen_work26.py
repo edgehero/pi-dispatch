@@ -40,12 +40,12 @@ def settings_calm():
                                              (sm("key"), "Secrets and network", "what a job gets and may reach", "2 keys, 2 hosts"), (sm("folder"), "Repositories", "members, name and Delete", "2")]), id_="p-wpsc-rest")
     # what each section shows once it is open
     cell = lambda a, b: f'<span class="wt__t">{a}<small>{b}</small></span>'
-    kept = wcard("Answers, opened", '<ul class="cl cl--act cl--say">' + "".join(f'<li><a href="#">{sm("done")}<span>{q}<small><b>{a}</b>, {w}</small></span></a>{btn("Let pi ask again")}</li>' for q, a, w in KEPT) + "</ul>", id_="p-wpsc-kept-open")
+    kept = wcard("What pi does not ask again, opened", '<ul class="cl cl--act cl--say">' + "".join(f'<li><a href="#">{sm("done")}<span>{q}<small><b>{a}</b>, {w}</small></span></a>{btn("Let pi ask again")}</li>' for q, a, w in KEPT) + "</ul>", id_="p-wpsc-kept-open")
     health = wcard("Health targets, opened", plain_wt([("Target", False), ("Limit", False), ("Now", False)], [
         [cell("Main is red", "acme/api"), "at most 4 hours", cell("6 hours", 'off since 09:30, filed as <a class="link" href="#">api#171</a>')], [cell("Open with the label security", "acme/api"), "none", cell("0", "met")],
         [cell("Oldest open bug", "acme/api"), "at most 14 days", cell("9 days", "met")], [cell("Coverage", "a script on mini1"), "at least 85", cell("Not known", "88 before 14:00")]], "wt--wrap") + acts(btn("Change targets")) +
         note("Measured every 30 minutes, without a model. A target that is off keeps one issue open until it is met."), id_="p-wpsc-health")
-    money = wcard("Money and size, opened", props([("A day, at most", "$6.00"), ("Jobs at once", "3"), ("Jobs a day", "no limit"), ("Its share", "$40.00 of $120.00 a week, weight 3 of 7"), ("Never less than", "$10.00 a week"), ("One job gets", "8 GiB and 4 CPUs")]) + size_chart() +
+    money = wcard("What it may spend, opened", props([("A day, at most", "$6.00"), ("Jobs at once", "3"), ("Jobs a day", "no limit"), ("Its share", "$40.00 of $120.00 a week, weight 3 of 7"), ("Never less than", "$10.00 a week"), ("One job gets", "8 GiB and 4 CPUs")]) + size_chart() +
                   acts(btn("Preview 4 GiB and 2 CPUs"), btn("Change the limits", "ghost"), btn("Budget split", "ghost", "chev-r")) + note("An automation may set a size of its own. Review has 6 GiB, and its runs suggest 4."), id_="p-wpsc-money")
     kinds = wcard("Kinds of work, opened", lines([(sm("tag"), "The label customer", "Product", ""), (sm("tag"), "The label dependencies", "Upkeep", ""), (sm("bolt"), "The automation Repair main", "The pipeline itself", "")]) + acts(btn("Add a rule", "", "plus")) +
                   note("The first rule that fits wins. A task that no rule fits is not sorted, and is never counted as product."), id_="p-wpsc-kinds")
@@ -56,11 +56,11 @@ def settings_calm():
     states = wcard("In every state", tile_row(
         state_tile("ready", "Nothing needs a look", "The first panel is gone.", ""),
         state_tile("ready", "Turned off", "It applies at once. A switch that lets pi do more opens a preview first.", btn("Undo", "", "rerun")),
-        state_tile(None, "Runs, and what they load", "These are no settings. They stand on the project&#39;s Runs, under More.", ""),
+        state_tile(None, "Runs, and what they load", "These are no settings. They stand on the project&#39;s tab Runs.", ""),
         state_tile(None, "Its goal and its roadmap", "How the roadmap is kept is set on the Roadmap.", ""),
         state_tile("fix", "A setting could not be read", "Its line says so, and its button is off. It never shows a default in its place.", ""),
         state_tile(None, "As a viewer", "The switches and counts, with no names of keys, hosts or answers. Nothing can be pressed.", "")), id_="p-wpsc-states")
-    return calm("Projects", "Settings", f'{ptag("api")} acme/api and acme/api-docs', look + cols2_(may, spend) + cols2_(answers, rest), crumbs=("Projects", "api"), tabs=views(MORE_TABS, "More", "Project views"),
+    return calm("Projects", "Settings", f'{ptag("api")} acme/api and acme/api-docs', look + cols2_(may, spend) + cols2_(answers, rest), crumbs=("Projects", "api"), tabs=views(PROJECT_TABS, "Settings", "Project views"),
                 below=cols2_(kept + health + kinds, money + secret + repos) + states)
 
 
@@ -75,7 +75,7 @@ def ten(s):
 def council_calm():
     step = lambda n, w, st="": f'<li><label class="ld{(" ld--" + st) if st else ""}"><b>{sm("slot-held") if st == "off" else ""}{n}</b><small>{w}</small></label></li>'
     ladder = wcard("How far it may go", '<ol class="lad">' + step("Off", "Every request comes to you.") + step("Advise", "Its vote marks one choice.") + step("Shadow", "It notes its choice, and you decide.", "on") +
-                   step("Decide", "It settles what it may, without asking you.", "off") + "</ol>", id_="p-wpcc-mode")
+                   step("Decide", "It settles what it may, without asking you.", "off") + "</ol>", id_="p-wpcc-mode", help_="Council")
     record = wcard("It chose as you did 8 of 9 times", ten("ooooxoooo.") + '<p class="ask1__t">It may decide at 9 of 10.</p>' +
                    says([(mark("fix"), "Drop the v1 client?", "It would have kept it.", "api#122"), (sm("comment"), "7 more came to you", "Outside what it may decide, or split.", "")]), id_="p-wpcc-record")
     who = wcard("Its members", says([(sm("shield"), "Risk", "what can&#39;t be undone", "claude-opus-5-5"), (sm("info"), "Maintainer", "what earlier answers already say", "gpt-5.2"), (sm("spend"), "Cost", "what each choice spends", "claude-haiku-5-5")]) +
@@ -84,7 +84,7 @@ def council_calm():
                 swrow("A raise within the cap", "within the automation&#39;s limit") + swrow("Roadmap", "a move into or out of Now", False) + swrow("Product", "what customers get or pay for", False) +
                 '<li class="setr"><span><b>Security, and money over a cap</b></span><span class="muted">always yours</span></li></ul>', id_="p-wpcc-may")
     notes = wcard("How you decide", '<div class="field"><textarea class="textarea" aria-label="Your notes for the members" rows="4">Keep API behaviour stable and documented. Ask me about anything customers pay for. A raise under $5 is fine when tests are the reason.</textarea></div>' +
-                  acts(btn("Let pi draft it", "", "comment")), id_="p-wpcc-notes")
+                  acts(btn("Ask pi to draft them", "", "comment")), id_="p-wpcc-notes")
     caps = wcard("Its limits", lines([(sm("spend"), "One council", "$0.30", ""), (sm("spend"), "A day", "$3.00", ""), (sm("clock"), "Time", "5 minutes, 2 rounds", ""), (sm("done"), "To agree", "all 3 the same", "")]), id_="p-wpcc-caps", sub="$0.87 in 30 days", end='<a class="link" href="#">Change</a>')
     one = wcard("A member, opened", '<div class="ae-form">' + field("Role", "maintainer") + field("Model", "openai/gpt-5.2", "No two members share a model: one model asked twice agrees with itself.") + field("Looks for", "what the repository and earlier answers already decide") + "</div>" + acts(btn("Preview the change", "primary", "eye"), btn("Take it out", "ghost")), id_="p-wpcc-one")
     never = wcard("Behind the ?", says([(sm("shield"), "What no council decides", "secrets, permissions and network reach, money over a cap, merging, how a task ends, and a request with no named choices", ""), (sm("folder"), "What it reads", "the instructions and the README of api, 14 standing answers, 23 earlier decisions of yours, and your notes", ""),

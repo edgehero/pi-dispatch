@@ -9,7 +9,7 @@ Automations, calm: what needs a look, what starts pi, the next 7 days, and say w
 - **The next 7 days**: ran, will start, will be refused.
 - **Say what you want**: a sentence, and the Assistant drafts it. The templates stand under it.
 - **New automation** opens the form, to fill in by hand (WorkAutomationEdit). Say what you want is the same with pi's draft in it.
-- **Under More**: the map, check an event, the starters with their upgrade and the way back, workflows and dispatchers, quiet hours, and the files.
+- **The rest of it** is a line each: the map, check an event, the starters with their upgrade and the way back, workflows and dispatchers, quiet hours, and the files. New automation offers a sentence, a template, the form, and a whole file.
 - **The switch** of one that is always on pauses and resumes it.
 - **Its other states** stand under the page on this card, never on it.
 
@@ -19,6 +19,6 @@ Automations, calm: what needs a look, what starts pi, the next 7 days, and say w
 
 **Why it works this way.** 25 automations in six groups are a list to search, not to read. A person comes here for what is wrong, or to switch or add one.
 
-It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

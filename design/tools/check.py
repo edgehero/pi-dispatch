@@ -6,16 +6,21 @@ phone; a console error; or a marker height more than 60 px off the measured page
 1 if any card fails. build.py runs it after every build.
 
 A page drawn calm (#1675: [data-calm], the part of a card that is the page itself) also fails past its bounds: at most 7
-panels and 220 words, and no longer than two screens of 1440 by 900, or three of a 390 px phone. Home had 12 panels and
+panels and 260 words, and no longer than 2,000 px at 1440 (two screens of 900 and a bit) or 2,900 px on a phone (three and a bit). Home had 12 panels and
 1,650 words over five screens. Three panels and 105 words were too clean for the owner, six were right but for the pinned
-pages (27 Dec). The fullest calm page has 7 panels and about 205 words, so 220 leaves room for real names and no more."""
+pages (27 Dec). The fullest calm page has 7 panels and about 205 words, so 220 left room for real names and no more. The same
+evening he found that much could not be reached: 33 functions hid behind a button More. They came back as a list in sight, of up to 9
+lines, and 260 words and the extra height are what that list takes.
+
+Last, reach.py asks whether every function of a page that is replaced has a way on the new one."""
 import re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
 from paths import COMPONENTS
+import reach
 from playwright.sync_api import sync_playwright
 
-CALM = {"words": 220, "panels": 7, "wide": 1800, "phone": 2535}
+CALM = {"words": 260, "panels": 7, "wide": 2000, "phone": 2900}
 CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) return null;
   const n = (e) => e.innerText.trim().split(/\\s+/).filter(Boolean).length, asks = [...c.querySelectorAll("[data-ask]")].reduce((a, e) => a + n(e), 0);
   return [n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom)]; })()"""
@@ -60,6 +65,13 @@ def main():
                     if theme == "dark" and w == W and H and abs(sh - H) > 60: flags.append(f"height {H} vs {sh}")
             failed += bool(flags)
             print(f"{group:<22} {d.name:<22} {W}x{H:<5} {' '.join(flags) or 'ok'}")
+        page = b.new_page(viewport={"width": 1440, "height": 900})
+        def card(n):
+            page.goto(harness(COMPONENTS / n / "preview.html", "light").as_uri())
+            return page
+        lost = reach.problems(card)
+        print("\n".join(["", *lost]) if lost else "every function of an old page has a way on the new one")
+        failed += len(lost)
         b.close()
     print(f"{failed} cards with problems")
     return 1 if failed else 0

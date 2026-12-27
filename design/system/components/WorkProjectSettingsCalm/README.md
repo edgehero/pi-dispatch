@@ -20,6 +20,6 @@ A project's Settings, calm: what needs a look, what pi may do here, what it may 
 
 **What left the page**: what its runs load, and its runs and triggers of 24 hours, are reports and no settings. They stand on the project's Runs. What needs a look of them stands here. The change as a call, to copy, is on the preview of that change.
 
-It stays inside the bounds of a calm page: at most 7 panels and 220 words, two screens of 1440 by 900 and three of a phone. check.py measures it.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
