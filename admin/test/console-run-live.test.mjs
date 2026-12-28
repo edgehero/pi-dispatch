@@ -370,7 +370,7 @@ test("a run refused for a model its sign-in does not offer names it: its own by 
   };
   const own = await said({ provider: "openai", model: "gpt-5-nano", modelRole: "editor" });
   assert.match(cardText(own), /The model it does not offer: openai\/gpt-5-nano\s*\. It came from the role editor\s*\./);
-  assert.match(own, /href="\/spend\/models#p-wm2-roles">editor<\/a>/);
+  assert.match(own, /href="\/spend\/models#p-wpls-roles">editor<\/a>/);
   const listed = await said({ provider: "openrouter", model: "deepseek/deepseek-v3.2", triggerIndex: 0 }, [{ index: 0, models: ["openrouter/deepseek/deepseek-v3.2", "openai/gpt-5-nano"], fallbackModels: ["openai/gpt-5-nano"] }]);
   assert.match(cardText(listed), /Its automation names a model now that a sign-in does not offer: openai\/gpt-5-nano\s*\./);
   for (const text of [await said({ provider: "openrouter", model: "deepseek/deepseek-v3.2" }), await said({ reason: "egress-proxy-missing", provider: "openai", model: "gpt-5-nano" })]) assert.doesNotMatch(cardText(text), /does not offer:/);

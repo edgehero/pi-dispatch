@@ -3,7 +3,7 @@
  * over a triggers file with shared pools, so a page here shows what the readers make of a file and never a shape a test made up.
  */
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
-import { drawAutomation } from "./automation-page-goldens.mjs";
+import { GRANT, drawAutomation } from "./automation-page-goldens.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { renderPage } from "../../src/console/pages.mjs";
@@ -12,6 +12,8 @@ import { collectModelPolicies, comparedPools, modelsForAgent, modelsViewOf } fro
 import { readTriggers } from "../../src/read-model.mjs";
 import { followed } from "./comparison-fixture.mjs";
 import { readerOf } from "./draw-as.mjs";
+import { drawEnded, endedRecord } from "./run-ended-goldens.mjs";
+import { inLine, liveFacts } from "./run-live-goldens.mjs";
 import { consoleSubscriptionFixture } from "./subscription-auth-fixture.mjs";
 
 const DAY = 86_400_000, list = (v) => (Array.isArray(v) ? v : []);
@@ -24,15 +26,17 @@ export const POOLS_FILE = Object.freeze({
   },
   ops: { light: { candidates: [GEMINI, DEEPSEEK] } },
 });
-const auto = (name, flow, folder, pool, over = {}) => ({ on: { type: "label", any: [flow], repository: `acme/${folder}` }, name, run: { kind: "github", flow, modelSelection: { strategy: "random", pool }, ...over } });
+const auto = (name, flow, pool, over = {}) => ({ on: { type: "label", any: [flow] }, name, run: { kind: "github", flow, modelSelection: { strategy: "random", pool }, ...over } });
 export const POOLS_ENTRIES = Object.freeze([
-  auto("Fix api issues", "fix-api", "api", "strong", { maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" }),
-  auto("Fix frontend issues", "fix-web", "web", "strong", { maxCostUsd: "5.00", maxSubscriptionUsd: "20.00" }),
-  auto("Fix billing issues", "fix-billing", "billing", "strong", { maxCostUsd: "3.00", maxSubscriptionUsd: "20.00" }),
-  auto("Answer @pi in comments", "answer", "web", "light", { maxCostUsd: "1.00" }),
-  { on: { type: "cron", id: "tidy", pattern: "0 6 * * 1" }, name: "Tidy the site folder", run: { kind: "github", repository: "acme/ops", task: "Tidy the site folder.", modelSelection: { strategy: "random", pool: "light" }, maxCostUsd: "none" } },
-  { on: { type: "label", any: ["docs"], repository: "acme/docs" }, name: "Docs nightly", run: { kind: "github", flow: "docs", provider: "openrouter", model: "deepseek/deepseek-v3.2", models: [DEEPSEEK] } },
+  auto("Fix api issues", "fix-api", "strong", { maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" }),
+  auto("Fix frontend issues", "fix-web", "strong", { maxCostUsd: "5.00", maxSubscriptionUsd: "20.00" }),
+  auto("Fix billing issues", "fix-billing", "strong", { maxCostUsd: "3.00", maxSubscriptionUsd: "20.00" }),
+  auto("Answer @pi in comments", "answer", "light", { maxCostUsd: "1.00" }),
+  { on: { type: "cron", id: "tidy", pattern: "0 6 * * 1" }, name: "Tidy the site folder", run: { kind: "github", repository: "acme/ops", flow: "tidy", task: "Tidy the site folder.", modelSelection: { strategy: "random", pool: "light" }, maxCostUsd: "none" } },
+  { on: { type: "label", any: ["docs"] }, name: "Docs nightly", run: { kind: "github", flow: "docs", provider: "openrouter", model: "deepseek/deepseek-v3.2", models: [DEEPSEEK] } },
 ]);
+/** The project each automation of the story last worked on, by its name: a label automation runs on every repository, so its entry names none. */
+const PROJECT_OF = Object.freeze({ "Fix api issues": "api", "Fix frontend issues": "web", "Fix billing issues": "billing", "Answer @pi in comments": "web", "Tidy the site folder": "ops", "Docs nightly": "docs" });
 const PROJECTS = Object.freeze(["api", "web", "billing", "ops", "docs"].map((id) => ({ id, members: [`github:acme/${id}`], repositories: [`acme/${id}`] })));
 const PRICES = { [SONNET]: 0.4, [SOL]: 0.5, [GEMINI]: 0.2, [QWEN]: 0.62, [HAIKU]: 0.1, [DEEPSEEK]: 0.12, [OPUS]: 0.9 };
 const work = (rows) => rows.flatMap(([ref, merged, decided, open = 0]) => [[ref, "first", merged], [ref, "closed", decided - merged], [ref, "open", open]]).filter(([, , n]) => n > 0);
@@ -73,7 +77,7 @@ const rowsOf = (entries, pools) => readTriggers({ triggersPath: "/triggers.json"
 export const poolsSnapshot = (entries = POOLS_ENTRIES, pools = POOLS_FILE) => ({
   doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1, sealKeyId: "k1" }], waiting: { rows: [] },
   projects: { projects: PROJECTS.map(({ id, repositories }) => ({ id, repositories })) },
-  triggers: { count: entries.length, triggers: list(rowsOf(entries, pools).triggers).map((row) => ({ ...row, project: (entries[row.index].on.repository ?? entries[row.index].run.repository)?.split("/")[1] })) },
+  triggers: { count: entries.length, triggers: list(rowsOf(entries, pools).triggers).map((row) => ({ ...row, project: PROJECT_OF[entries[row.index].name] })) },
 });
 export async function drawPools(name, { role = "operator", readOnly = false, query = {}, view = poolsView(), entries = POOLS_ENTRIES, data = {} } = {}) {
   role = readerOf(name, role);
@@ -82,9 +86,65 @@ export async function drawPools(name, { role = "operator", readOnly = false, que
   return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
 
-/** An automation of the story on its own pages, with the pools of this file and a published ChatGPT and Google login: `run` is what its entry adds. */
+/** An automation of the story on its own pages, with the pools of this file and a published ChatGPT and Google login: `run` is what its entry adds. `sawFile` is handed the file it was drawn from. */
 export const drawPoolAutomation = (over = {}) => (page) => drawAutomation({
   page, logins: (status) => { status.connections = poolsView().subscriptionAuth.connections; }, ...over, file: { pools: POOLS_FILE, roles: { default: { planner: OPUS } }, ...over.file },
-  models: (doc) => poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false }),
+  models: (doc) => { over.sawFile?.(doc); return poolsView({ entries: doc.triggers, pools: doc.modelPools, roles: doc.modelRoles, drawn: [], comparison: false }); },
   state: { ...over.state },
 });
+
+// ---- the stored states ----------------------------------------------------------------------------------------------------------------
+
+const models = (over) => drawPools("models", over);
+const pool = (query = {}, over = {}) => drawPools("model-pool", { ...over, query: { name: "strong", ...query } });
+const adviceOf = (view, kind) => view.comparison.advice.find((a) => a.kind === kind);
+/** Ten pools under two scopes: past eight each is one row, with the scopes above the list. */
+const MANY = Object.freeze({ default: { ...POOLS_FILE.default, ...Object.fromEntries(["cheap", "docs", "fast", "long", "nightly"].map((name, i) => [name, { candidates: [[HAIKU, SONNET, SOL, QWEN, GEMINI][i], DEEPSEEK] }])) }, ops: { light: POOLS_FILE.ops.light, runbooks: { candidates: [OPUS, GEMINI] } } });
+const without = (change) => poolsView({ change });
+const unread = (m) => { Object.assign(m, { state: "unreadable", partial: true, configProblem: { file: "triggers file", word: "does not load" }, sharedPools: [], randomPools: [] }); };
+const SHARED = Object.freeze({ modelSelection: { strategy: "random", pool: "strong" }, provider: undefined, model: undefined, models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" });
+const REVIEWED = Object.freeze({ ...SHARED, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: "reviewers" } } });
+const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { run } })(page);
+
+/** Models with shared pools, the page of one, and an automation that draws from one (the WorkPools, WorkPool and WorkPoolPick cards). */
+export const POOLS_DRAW = Object.freeze({
+  "pools-populated.operator": () => models(),
+  "pools-populated.viewer": () => models({ role: "viewer" }),
+  "pools-agent.viewer": () => models({ role: "agent" }),
+  "pools-readonly.operator": () => models({ readOnly: true }),
+  "pools-many.operator": () => models({ view: poolsView({ pools: MANY }), query: { show: "every" } }),
+  "pools-none.operator": () => models({ view: poolsView({ pools: {}, entries: POOLS_ENTRIES.slice(-1), drawn: [] }), entries: POOLS_ENTRIES.slice(-1) }),
+  "pools-none.viewer": () => models({ role: "viewer", view: poolsView({ pools: {}, entries: POOLS_ENTRIES.slice(-1), drawn: [] }), entries: POOLS_ENTRIES.slice(-1) }),
+  "pools-unreadable.operator": () => models({ view: without(unread) }),
+  "pools-cooldowns-unread.operator": () => models({ view: without((m) => { m.cooldownsUnread = true; }) }),
+  "pool-page.operator": () => pool(),
+  "pool-page.viewer": () => pool({}, { role: "viewer" }),
+  "pool-agent.viewer": () => pool({}, { role: "agent" }),
+  "pool-unused.operator": () => pool({}, { view: poolsView({ entries: POOLS_ENTRIES.slice(-1), drawn: [] }), entries: POOLS_ENTRIES.slice(-1) }),
+  "pool-gone.operator": () => pool({ name: "nobody" }),
+  "pool-unreadable.operator": () => pool({}, { view: without(unread) }),
+  "pool-change-weights.operator": () => pool({ change: "weights" }),
+  "pool-change-models.operator": () => pool({ change: "models" }),
+  "pool-copy.operator": () => { const view = poolsView(); return pool({ copy: "0", days: "30", advice: adviceOf(view, "shared-own").digest }, { view }); },
+  "pool-use.operator": () => pool({ use: "1" }),
+  "pool-versions.operator": () => pool({ name: "light", versions: "1" }),
+  "pool-delete.operator": () => pool({ remove: "1" }),
+  "pool-new.operator": () => drawPools("model-pool", { query: { new: "1" } }),
+  "pool-new.viewer": () => drawPools("model-pool", { role: "viewer", query: { new: "1" } }),
+  "pool-new-from.operator": () => drawPools("model-pool", { query: { new: "1", from: "light" } }),
+  "automation-pool-shared.operator": () => edit("", REVIEWED),
+  "automation-pool-pick.operator": () => edit("pick=shared&pool=light", {}),
+  "automation-pool-role.operator": () => edit("pick=role", {}),
+  "automation-pool-own.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", candidates: [SOL, QWEN] }, models: [SOL, QWEN] }),
+  "automation-pool-gone.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", pool: "nobody" } }),
+  "automation-draws.operator": () => edit("", REVIEWED, {}, "trigger"),
+  "automation-draws.viewer": () => edit("", REVIEWED, { role: "viewer" }, "trigger"),
+});
+
+const DREW = [SONNET, SOL, QWEN], WEIGHTS = { [SONNET]: 3, [SOL]: 2 };
+/** A run that draws from a shared pool: in line, by the pool as it is now, and ended, by the pool as its record kept it. */
+export const POOL_RUN_DRAW = Object.freeze({
+  "pool-run-in-line.operator": () => drawEnded(inLine(null, { fleet: { runLiveFacts: async () => liveFacts({ host: null, backend: null, provider: null, model: null, maxTurns: null, startedAt: null, modelPool: { name: "strong", scope: "default", candidates: DREW, weights: WEIGHTS }, maxCostUsd: "2.00" }) } })),
+  "pool-run-ended.operator": () => drawEnded({ record: endedRecord({ provider: "openai", model: "gpt-6.2-sol", modelWhy: "random", notionalProviders: ["openai"], modelSelection: { strategy: "random", candidates: DREW, pool: "strong", weights: WEIGHTS } }) }),
+});
+export const POOLS_PANEL_STATES = Object.freeze([...Object.keys(POOLS_DRAW), ...Object.keys(POOL_RUN_DRAW)]);

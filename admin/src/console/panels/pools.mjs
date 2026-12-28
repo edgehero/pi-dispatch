@@ -9,8 +9,9 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { clockHtml } from "../when.mjs";
+import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING } from "../../pool-cost-words.mjs";
 import { mixLine, mixNow, mixParts, payerOf, poolTitleOf, shortOf, splitOf } from "../pool-mix.mjs";
-import { changesOffered, plural, waitingFloor } from "./common.mjs";
+import { canAct, changesOffered, noChangeText, plural, waitingFloor } from "./common.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { CONFLICT_WORDS, MODELS_WORDS, comparisonDays, editHref, editOffered, list, modelsOf, modelsPlans, poolName, stopOf } from "./models.mjs";
 import { acts, card, field, note, pick, say, usd, wholeTime } from "./spend-parts.mjs";
@@ -73,15 +74,17 @@ function poolRow(view, m, pool) {
 const FILTERS = Object.freeze({ all: () => true, every: (p) => p.shared && p.scope === "default", unused: (p) => p.shared && p.uses.length === 0, own: (p) => !p.shared });
 const filterOf = (view) => view.query?.show ?? "all";
 const shownBy = (key) => FILTERS[key] ?? ((p) => p.shared && p.scope === key);
+/** Where an operator would have been offered a change, and this read of the deployment allows none: said once. */
+export const noChangeHere = (view) => (canAct(view) && !changesOffered(view) ? note(noChangeText(view)) : null);
 export function poolsList(view) {
   const m = modelsOf(view);
-  if (!readyOf(view)) return card("Not read", say(m.configProblem ? MODELS_WORDS.fileProblem(m.configProblem) : MODELS_WORDS.unreadable));
+  if (!readyOf(view)) return card("Not read", html`${say(m.configProblem ? MODELS_WORDS.fileProblem(m.configProblem) : MODELS_WORDS.unreadable)}${noChangeHere(view)}`);
   const pools = poolsOf(view), offered = editOffered(view);
   const end = offered ? ui.btn({ label: "New pool", href: `${hrefOf("model-pool", { new: "1" })}#p-wpl-new`, kind: "sm", icon: "plus" }) : null;
   const help = { what: "Pool", body: html`<p><b>What a pool is.</b> A few models under one name. Each run draws one by chance when it starts, by the shares you set.</p><p><b>Who can use it.</b> Any number of automations. Change it once, and all of them follow from their next run.</p><p><b>What a run may cost.</b> Set on each automation, never on the pool.</p><p><b>A version for one project.</b> It has the same name, and only that project draws from it.</p>`, docs: "docs/model-pools.md#a-pool-in-the-file" };
   const known = m.cooldownsUnread !== true;
-  if (pools.length === 0) return card("Pools", html`${say("No pool yet. A pool is a few models under one name, and each run draws one of them.")}${offered ? null : note("An operator makes one.")}`, { end, help });
-  if (pools.length <= POOL_LINES) return card("Pools", html`<ul class="pl">${pools.map((pool) => poolLine(view, m, pool))}</ul>`, { sub: known ? "who draws now" : "as you set them", end, help });
+  if (pools.length === 0) return card("Pools", html`${say("No pool yet. A pool is a few models under one name, and each run draws one of them.")}${offered ? null : canAct(view) ? noChangeHere(view) : note("An operator makes one.")}`, { end, help });
+  if (pools.length <= POOL_LINES) return card("Pools", html`<ul class="pl">${pools.map((pool) => poolLine(view, m, pool))}</ul>${noChangeHere(view)}`, { sub: known ? "who draws now" : "as you set them", end, help });
   const scopes = [...new Set(pools.filter((p) => p.shared && p.scope !== "default").map((p) => p.scope))].sort();
   const chips = [["all", `All ${pools.length}`], ["every", "Every project"], ...scopes.map((s) => [s, s]), ["unused", "Not used"], ["own", "One automation"]].filter(([key]) => pools.some(shownBy(key)));
   const at = chips.some(([key]) => key === filterOf(view)) ? filterOf(view) : "all", shown = pools.filter(shownBy(at));
@@ -162,7 +165,9 @@ export function poolsTips(view) {
   if (!readyOf(view)) return html``;
   const tips = poolTips(view), c = modelsOf(view).comparison ?? null;
   const why = c === null || c.unreadRuns === true || c.state !== "ready" ? "What the models delivered is not known here, so pi suggests nothing from it." : c.costsUncertain === true ? "What some merged ones cost is not known for certain, so pi suggests nothing on those models." : `Nothing now: no model beats another by enough in ${c.days} days.`;
-  return card("pi suggests", tips.length === 0 ? say(why) : html`${tipLines(tips.slice(0, 3))}${tips.length > 3 ? note(html`${tips.length - 3} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-advice">Models in full</a>.`) : null}`);
+  // An agent's copy has the advice without its numbers, and only a person takes it.
+  const kept = tips.length === 0 && c?.state === "ready" && list(c.advice).length > 0;
+  return card("pi suggests", kept ? say(`${plural(c.advice.length, "change")}, with ${c.advice.length === 1 ? "its" : "their"} numbers on this page for an operator.`) : tips.length === 0 ? say(why) : html`${tipLines(tips.slice(0, 3))}${tips.length > 3 ? note(html`${tips.length - 3} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-advice">Models in full</a>.`) : null}`);
 }
 
 // ---- who does what, and the plans ---------------------------------------------------------------------------------------------------
@@ -192,15 +197,16 @@ export function poolsPlans(view) {
     for (const w of windows) rows.push(row(`${planOf(all, login)}, ${PLAN_WINDOWS[w.window]}`, resets(w.resetAt), { value: Math.min(100, Math.round(w.usedPercent)), max: 100, words: `${Math.round(w.usedPercent)}%`, of: "100%" }));
   }
   for (const k of list(m.keyReads)) if (Number.isSafeInteger(k.limitMicros) && k.limitMicros > 0 && Number.isSafeInteger(k.remainingMicros)) { const used = Math.max(0, k.limitMicros - k.remainingMicros); rows.push(row(`${k.provider === "openrouter" ? "OpenRouter" : k.provider} key`, resets(k.resetsAt), { value: Math.min(used, k.limitMicros), max: k.limitMicros, words: usd(used), of: usd(k.limitMicros) })); }
-  if (rows.length === 0) return card("Used of each plan and key", say(all.auth.unread || all.auth.state !== "ready" ? "What the plans have left could not be read." : "No plan or key says what is used of it."), { end });
-  return card("Used of each plan and key", html`${rows}${silent.length === 0 ? null : note(`${commasText(silent)} ${silent.length === 1 ? "does" : "do"} not say.`)}${all.auth.partial ? note("Not every machine answered, so a plan may be missing.") : null}`, { end });
+  const missing = all.auth.unread || all.auth.state !== "ready" ? "What the plans have left could not be read." : all.auth.partial ? PLAN_MAY_BE_MISSING : null;
+  if (rows.length + silent.length === 0) return card("Used of each plan and key", say(missing ?? (all.auth.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.")), { end });
+  return card("Used of each plan and key", html`${rows}${silent.length === 0 ? null : note(`${commasText(silent)} ${silent.length === 1 ? "does" : "do"} not say.`)}${missing === null ? null : note(missing)}`, { end });
 }
 
 /** The ways to what is not on the page, each one click. */
 export function poolsRest(view) {
   if (!readyOf(view)) return html``;
   const m = modelsOf(view), full = (id) => `${hrefOf("models-all")}#${id}`, own = poolsOf(view).filter((p) => !p.shared).length;
-  const ways = [["bolt", "Pools of one automation", String(own), full("p-wm2-pools")], ["layers", "Every model", String(list(m.models).length), full("p-wm2-use")], ["pie", "Compare in full", "first pass, sent back, time", full("p-wm2-compare")], ["play", "Try a model first", "it replays runs you kept", `${editHref()}#p-wme-canary`], ["shield", "Check the models", "one small paid call to each", full("p-wm2-pools")], ["clock", "Models that retire", "what doctor asks the providers", `${editHref()}#p-wme-checks`], ["clock", "What cools down and waits", String(list(m.cooldowns).length + waitsOf(m)), full("p-wm2-cool")], ["key", "Plans and the key in full", "included credit too", full("p-wm2-plans")]];
+  const ways = [["bolt", "Pools of one automation", String(own), full("p-wm2-pools")], ["layers", "Every model", String(list(m.models).length), full("p-wm2-use")], ["pie", "Compare in full", "first pass, sent back, time", full("p-wm2-compare")], ["play", "Try a model first", "it replays runs you kept", `${editHref()}#p-wme-canary`], ["shield", "Check the models", "one small paid call to each", full("p-wm2-pools")], ["clock", "Models that retire", "what doctor asks the providers", `${editHref()}#p-wme-watch`], ["clock", "What cools down and waits", String(list(m.cooldowns).length + waitsOf(m)), full("p-wm2-cool")], ["key", "Plans and the key in full", "included credit too", full("p-wm2-plans")]];
   return card("The rest of it", html`<ul class="ways">${ways.map(([glyph, title, words, href]) => html`<li><a href="${href}">${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b><small>${words}</small></span></a></li>`)}</ul>`);
 }
 

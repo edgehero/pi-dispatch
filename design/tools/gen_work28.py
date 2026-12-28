@@ -149,7 +149,7 @@ CSS28 = """
   .pk-o.pk-o { grid-template-columns: auto minmax(0, 1fr) auto; } .pk-o .mx1.mx1 { grid-column: 2 / -1; grid-row: 2; } .pk-o .mx1.mx1, #p-wpp-named .mx1.mx1, #p-wpl-project .mx1.mx1, #p-wpls-many .mx1.mx1 { grid-template-columns: 72px auto; } #p-wpls-many .pk-n { order: -1; } #p-wpls-many .cl a > .ic { order: -3; } #p-wpls-many .cl a > span:not(.mx1) { order: -2; flex: 1 1 0; } .pk-u { grid-column: 3; grid-row: 1; } #p-wpp-choose .seg { flex-wrap: wrap; } }
 """
 
-NB = "**Planned (#1683).** Not built. Today a pool belongs to one automation: its models and weights are written in that automation, and a second one that wants the same mix has a copy."
+NB = "**Built (#1683).** An automation still can keep a pool of its own; a shared one is chosen by its name."
 README28 = {
     "WorkPools": rd("Spend > Models once a pool has a name: every pool a line, with who draws from it now and which automations use it.",
                     "- **Pools** lists all of them, the most used first: its name, for which projects, who draws now, how much of that runs on plans and on OpenRouter, what is left out, and who uses it. A line opens the pool (WorkPool). Past 8 pools a line is one row, and the projects stand above the list.\n"
@@ -161,7 +161,7 @@ README28 = {
                     "- **Who does what** has the roles and the automations on one model. They draw nothing.\n"
                     "- **The models of a pool** are not on this page. Each pool would take a table of its own, and three of them filled two screens.",
                     ["p-wpls-look", "p-wpls-tips", "p-wpls-pools", "p-wpls-roles", "p-wpls-plans", "p-wpls-new", "p-wpls-many", "p-wpls-more", "p-wpls-help", "p-wpls-states"], "`modelPools` in the triggers file, by project; the automations that name each; which models can run now, as Models reads them today; and what each model merged for each automation (#1313).",
-                    "The owner asked on 27 Dec for pools that many automations can use, and for a design that holds many of them. A list does: a pool more is a line more. A panel for each, as WorkModelsCalm draws them while a pool belongs to one automation, does not.\n\n" + BOUND, NB + " It takes the place of WorkModelsCalm once pools have a name."),
+                    "The owner asked on 27 Dec for pools that many automations can use, and for a design that holds many of them. A list does: a pool more is a line more. A panel for each, as WorkModelsCalm draws them while a pool belongs to one automation, does not.\n\n" + BOUND, NB + " It took the place of WorkModelsCalm. What the old page had in full is one click away, on WorkModels."),
     "WorkPool": rd("Spend > Models > one shared pool: its mix, the automations that draw from it, and what each model does for each of them.",
                    "- **Its mix** is WorkPoolMix in full: what you set, who draws now, and the split over plans and OpenRouter. It has no limit in it, because a pool has none.\n"
                    "- **What it merges for each automation**: a line for each, with what a run of it may cost on a plan and on OpenRouter, and what each model merged there with the count behind it. Read along a line. Two models are only compared on the same work, so there is no total for the pool.\n"

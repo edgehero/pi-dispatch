@@ -12,11 +12,11 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { mixChange, mixFull, mixLine, poolTitleOf } from "../pool-mix.mjs";
-import { canAct, noChangeText, plural } from "./common.mjs";
+import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
 import { ptagHtml } from "./home.mjs";
 import { clockHtml } from "../when.mjs";
 import { MODELS_WORDS, comparisonDays, editOffered, list, modelsOf, poolName, stopOf } from "./models.mjs";
-import { partsOf, poolHref, poolTips, poolsOf, tipLines, usersOf } from "./pools.mjs";
+import { noChangeHere, partsOf, poolHref, poolTips, poolsOf, tipLines, usersOf } from "./pools.mjs";
 import { acts, box, card, field, fold, note, pick, say, usd, wholeTime } from "./spend-parts.mjs";
 
 const COLUMNS = 6;
@@ -38,14 +38,14 @@ export function poolHead(view) {
   const n = pool.uses.length, title = poolTitleOf(pool.name), { n: many } = usersOf(view, pool);
   return { title, crumb: pool.scope === "default" ? title : `${title} of ${pool.scope}`, description: `${pool.scope === "default" ? "Every project can use it." : `Only ${pool.scope} draws from this version.`} ${n === 0 ? "Nothing does yet." : `${many} ${n === 1 ? "does" : "do"}.`}` };
 }
-const goneCard = (view) => card("Not here", html`${say(`There is no pool ${view.query?.name ? poolTitleOf(view.query.name) : ""}${view.query?.scope && view.query.scope !== "default" ? ` of ${view.query.scope}` : ""} in the file.`)}${acts(ui.btn({ label: "Every pool", href: `${hrefOf("models")}#p-wpls-pools`, kind: "sm" }))}`);
+const goneCard = (view) => card("Not here", html`${say(`There is no pool ${view.query?.name ? poolTitleOf(view.query.name) : ""}${view.query?.scope && view.query.scope !== "default" ? ` of ${view.query.scope}` : ""} in the file.`)}${noChangeHere(view)}${acts(ui.btn({ label: "Every pool", href: `${hrefOf("models")}#p-wpls-pools`, kind: "sm" }))}`);
 
 // ---- what it is, and what it did ----------------------------------------------------------------------------------------------------
 
 export function poolMix(view) {
   if (isNew(view)) return html``;
   const m = modelsOf(view), pool = poolOf(view);
-  if (!readyOf(view)) return card("Not read", say(m.configProblem ? MODELS_WORDS.fileProblem(m.configProblem) : MODELS_WORDS.unreadable));
+  if (!readyOf(view)) return card("Not read", html`${say(m.configProblem ? MODELS_WORDS.fileProblem(m.configProblem) : MODELS_WORDS.unreadable)}${noChangeHere(view)}`);
   if (pool === null) return goneCard(view);
   const parts = partsOf(m, pool), title = poolTitleOf(pool.name), none = parts.every((p) => p.now === 0);
   const back = list(pool.candidates).map((c) => c.stoppedUntil).filter(Number.isSafeInteger);
@@ -56,7 +56,9 @@ export function poolMix(view) {
 
 const limitWords = (row) => [row?.planCapUsd ? `$${row.planCapUsd} on a plan` : null, row === undefined || row.capMicros === undefined ? null : row.capMicros === null ? "no dollar limit" : `${usd(row.capMicros)} on a key`].filter(Boolean).join(", ");
 const rowOf = (m, pool, use) => list(m.randomPools).find((r) => r.index === use.index && r.part === use.part && r.shared?.name === pool.name && r.shared.scope === pool.scope);
-const groupOf = (m, pool, use) => list(m.comparison?.groups).find((g) => g.shared?.name === pool.name && g.shared.scope === pool.scope && g.index === use.index && g.part === use.part);
+/** Whether a group of the comparison is of this pool; an agent's copy names it by `pool` and `scope`. */
+const ofPool = (g, pool) => (g.shared?.name ?? g.pool) === pool.name && (g.shared?.scope ?? g.scope) === pool.scope;
+const groupOf = (m, pool, use) => list(m.comparison?.groups).find((g) => ofPool(g, pool) && g.index === use.index && g.part === use.part);
 function mergedCell(row, letter) {
   const at = (body) => html`<span class="pu__c" data-l="${letter}">${body}</span>`;
   if (row === undefined) return at(html`<b class="pu__few">not known</b>`);
@@ -78,13 +80,13 @@ export function poolUsed(view) {
     const small = [use.part === "review" ? "its review" : null, use.off ? "off" : null, limit].filter(Boolean).join(", ");
     return html`<li><a href="${hrefOf("trigger", { index: use.index })}"><span class="pu__n"><b>${poolName(view, use.index)}</b>${typeof project === "string" && project !== "" ? html` ${ptagHtml(project, view.data?.snapshot)}` : null}<small>${small}${g?.together ? `${small === "" ? "" : ". "}Counted with every review of its skill` : null}</small></span>${shown.map((p) => mergedCell(g?.rows.find((r) => r.ref === p.ref), p.letter))}</a></li>`;
   });
-  return card("What it merges for each automation", html`<div class="pu pu--${shown.length}"><p class="pu__h" aria-hidden="true"><span>What a run may cost</span>${shown.map((p) => html`<span>${p.name}</span>`)}</p><ul>${rows}</ul></div>${parts.length > COLUMNS ? note(`The other ${parts.length - COLUMNS} models stand in Compare in full.`) : null}${unread ? note("The runs could not be read, so what they merged is not known.") : null}`, { sub, end });
+  return card("What it merges for each automation", html`<div class="pu${shown.length === 4 ? "" : ` pu--${shown.length}`}"><p class="pu__h" aria-hidden="true"><span>What a run may cost</span>${shown.map((p) => html`<span>${p.name}</span>`)}</p><ul>${rows}</ul></div>${parts.length > COLUMNS ? note(`The other ${parts.length - COLUMNS} models stand in Compare in full.`) : null}${unread ? note("The runs could not be read, so what they merged is not known.") : null}`, { sub, end });
 }
 
 export function poolModels(view) {
   const m = modelsOf(view), pool = poolOf(view);
   if (isNew(view) || !readyOf(view) || pool === null) return html``;
-  const groups = list(m.comparison?.groups).filter((g) => g.shared?.name === pool.name && g.shared.scope === pool.scope && g.together !== true);
+  const groups = list(m.comparison?.groups).filter((g) => ofPool(g, pool) && g.together !== true);
   const runs = (ref) => (!m.comparison || m.comparison.unreadRuns === true ? null : groups.reduce((n, g) => n + (g.rows.find((r) => r.ref === ref)?.runs ?? 0), 0));
   const full = `${hrefOf("models-all")}#p-wm2-pools`;
   const lines = partsOf(m, pool).map((p, i) => {
@@ -108,7 +110,7 @@ export function poolRest(view) {
     offered ? ["layers", "Make a copy", "under a new name", `${hrefOf("model-pool", { new: "1", from: pool.name, fromScope: pool.scope })}#p-wpl-new`] : null,
     ["folder", "A version for one project", versions === 0 ? "none yet" : plural(versions, "version"), `${poolHref(pool, { versions: "1" })}#p-wpl-project`],
     ["shield", "Check its models", "one small paid call to each", `${hrefOf("models-all")}#p-wm2-pools`],
-    ["rerun", "Who changed it", "each change, in the audit log", `${hrefOf("audit", { action: "model-pool-edit" })}`],
+    canAct(view) ? ["rerun", "Who changed it", "each change, in the audit log", hrefOf("audit", { q: "model-pool-edit" })] : null,
     offered ? ["failed", "Delete", uses === 0 ? "nothing draws from it" : "once nothing draws from it", `${poolHref(pool, { remove: "1" })}#p-wpl-delete`] : null,
   ].filter(Boolean);
   return card("The rest of it", html`<ul class="ways">${ways.map(([glyph, title, words, href]) => html`<li><a href="${href}">${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b><small>${words}</small></span></a></li>`)}</ul>`);
@@ -210,7 +212,7 @@ export function poolDelete(view) {
 export function poolNew(view) {
   if (!isNew(view)) return html``;
   if (!readyOf(view)) return card("Not read", say(MODELS_WORDS.unreadable));
-  if (!editOffered(view)) return card("New pool", say(canAct(view) ? noChangeText(view) : "An operator makes a pool."));
+  if (!editOffered(view)) return card("New pool", say(!canAct(view) ? "An operator makes a pool." : changesOffered(view) ? "The triggers file could not be read, so no pool can be made now." : noChangeText(view)));
   const m = modelsOf(view), q = view.query, from = q.from === undefined ? null : list(m.sharedPools).find((p) => p.name === q.from && p.scope === (q.fromScope ?? "default")) ?? null;
   const own = list(m.randomPools).filter((p) => !p.shared && typeof p.pageDigest === "string"), sharing = q.share === undefined ? null : own.find((p) => String(p.index) === q.share) ?? null;
   const href = (query) => `${hrefOf("model-pool", { new: "1", ...query })}#p-wpl-new`, pools = list(m.sharedPools);

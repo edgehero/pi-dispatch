@@ -165,14 +165,14 @@ test("Adopt, as Models draws it, writes the role beside an automation with a poo
   const page = async (path) => { const got = await call(path, { cookie }); assert.equal(got.status, 200, got.text.slice(0, 300)); return got.text; };
   // Whether outcomes are followed is the worker's line in the deployment's `.env`, which Models' own switch changes: the page after it says
   // what the file says now, with no restart of the console, and offers the switch where it is off. What the machines followed still shows.
-  const followed = async () => { const text = await page("/spend/models?days=30"); return { off: text.includes("own machine does not follow its runs"), form: text.includes('name="key" value="PI_OUTCOMES"'), shares: text.includes(">Paid, each merged<") }; };
+  const followed = async () => { const text = await page("/spend/models/all?days=30"); return { off: text.includes("own machine does not follow its runs"), form: text.includes('name="key" value="PI_OUTCOMES"'), shares: text.includes(">Paid, each merged<") }; };
   for (const [line, want] of [["PI_OUTCOMES=0", { off: true, form: true, shares: true }], ["PI_OUTCOMES=1", { off: false, form: false, shares: true }]]) {
     writeFileSync(join(dir, ".env"), `${line}\n`, { mode: 0o600 });
     assert.deepEqual(await followed(), want, line);
   }
   const roleNow = () => JSON.parse(readFileSync(file, "utf8")).modelRoles.default.editor;
 
-  const models = await page("/spend/models?days=30");
+  const models = await page("/spend/models/all?days=30");
   const link = /href="([^"]*\/spend\/models\/edit\?[^"]*)"[^>]*>(?:<[^>]*>)*\s*Adopt/.exec(models)?.[1].replaceAll("&amp;", "&");
   assert.ok(link, "an advice with its Adopt");
   const body = sentBy(await page(link), "model-role-edit", { scope: "default" });
@@ -188,7 +188,7 @@ test("Adopt, as Models draws it, writes the role beside an automation with a poo
   };
   const { done } = await act("model-role-edit", body);
   assert.equal(roleNow(), as(SONNET));
-  assert.doesNotMatch(await page("/spend/models?days=30"), />\s*Adopt\s*</, "the role is on it now, so the page after it advises it no more");
+  assert.doesNotMatch(await page("/spend/models/all?days=30"), />\s*Adopt\s*</, "the role is on it now, so the page after it advises it no more");
   const late = await call("/api/act/model-role-edit/preview", { cookie, body });
   assert.deepEqual([late.status, JSON.parse(late.text).unchanged, JSON.parse(late.text).ticket], [200, true, undefined], "a second person's form of the same advice has nothing to confirm");
   await act(done.change.inverse.action, done.change.inverse.body);

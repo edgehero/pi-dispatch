@@ -11,6 +11,7 @@ import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { POOL_A, comparisonWorld } from "./helpers/comparison-fixture.mjs";
 import { assertClean } from "./helpers/console-pages-harness.mjs";
 import { MODELS_DRAW, MODELS_EDIT_DRAW, MODELS_PANEL_STATES, adviceOf, consoleModelsFixture, drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
+import { drawPools } from "./helpers/pools-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
 
 // Issue #1361 (the WorkModels and WorkModelsEdit cards), with #1313: the page that reads and the page that changes.
@@ -19,23 +20,24 @@ const text = (markup) => cardText(markup).replace(/&#39;/g, "'").replace(/&quot;
 const panel = (doc, id) => { const d = cardDocument(String(doc)); return d.byId.has(id) ? d.within(d.byId.get(id)) : null; };
 const said = (doc, id) => text(panel(doc, id));
 /** The page over a view the caller holds, with no snapshot beside it. */
-const render = async (m, { role = "operator", readOnly = false } = {}) => String((await renderPage("models", { session: { name: "test", role }, query: {}, data: { now: AT, models: m }, readOnly })).html);
+const render = async (m, { role = "operator", readOnly = false } = {}) => String((await renderPage("models-all", { session: { name: "test", role }, query: {}, data: { now: AT, models: m }, readOnly })).html);
 const formsOf = (markup, action) => [...String(markup).matchAll(new RegExp(`<form class="[^"]*" data-action="${action}"[^]*?</form>`, "g"))].map((x) => x[0]);
 
 test("both pages are a viewer's static read, and each takes only its own parameters", async () => {
   assert.deepEqual(PAGES.models, { path: "/spend/models", auth: "viewer", live: false, title: "Models", nav: null, icon: "spend", section: "spend" });
+  assert.deepEqual(PAGES["models-all"], { path: "/spend/models/all", auth: "viewer", live: false, title: "Models in full", nav: null, icon: "spend", section: "spend" });
   assert.deepEqual(PAGES["models-edit"], { path: "/spend/models/edit", auth: "viewer", live: false, title: "Change models", nav: null, icon: "spend", section: "spend" });
   for (const query of ["scope=web", "role=planner", "model=openai%2Fgpt-5", "canary=secret", "limit=1000000", "days=7"]) assert.ok(parsePageQuery("models", query).refusal, query);
   assert.deepEqual(parsePageQuery("models", new URLSearchParams("days=90")).query.days, "90");
   for (const query of ["model=openai%2Fgpt-5", "advice=not-a-digest", "canary=<script>", "try=1", "role=%3Cb%3E", "pool=-1", "pool=x", "days=31", "add=2"]) assert.ok(parsePageQuery("models-edit", new URLSearchParams(query)).refusal, query);
   const doc = await MODELS_DRAW["models-populated.operator"]();
-  assert.match(String(doc), /href="\/spend\/models">.*?Reload/s); assert.doesNotMatch(String(doc), /data-live="models"/);
+  assert.match(String(doc), /href="\/spend\/models\/all">.*?Reload/s); assert.doesNotMatch(String(doc), /data-live="models/);
   for (const page of [doc, await MODELS_EDIT_DRAW["models-edit-populated.operator"]()]) {
     const row = /<nav class="wf-views" aria-label="Spend views">[^]*?<\/nav>/.exec(String(page))?.[0] ?? "";
     assert.deepEqual([...row.matchAll(/<a href="([^"?]*)[^"]*"( aria-current="page")?>/g)].map((x) => [x[1], x[2] !== undefined]), [["/spend", false], ["/spend/budget-split", false], ["/spend/capacity", false], ["/spend/breakdown", false], ["/spend/models", true]], "both stand under Spend's views, as their cards draw them");
   }
   const own = (name) => panelIds(name).filter((p) => p !== "p-nav-parked" && p !== "p-headline");
-  assert.deepEqual(own("models"), ["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"]);
+  assert.deepEqual(own("models-all"), ["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"]);
   assert.deepEqual(own("models-edit"), ["p-wme-states", "p-wme-role", "p-wme-pools", "p-wme-canary", "p-wme-quota", "p-wme-watch"]);
 });
 
@@ -50,11 +52,12 @@ test("only these pages pay the models' reader; the comparison is asked for where
   assert.deepEqual(calls[0], ["snapshot", { waiting: true }]);
   assert.deepEqual([first.data.models, first.days], [m, [30]]);
   assert.deepEqual((await loads("models", { days: "90" })).days, [90]);
+  assert.deepEqual((await loads("models-all", { days: "90" })).days, [90]);
   assert.deepEqual((await loads("models-edit", {})).days, [null], "an edit opened by hand reads no comparison");
   assert.deepEqual((await loads("models-edit", { advice: "a".repeat(64), days: "90" })).days, [90]);
   const agent = await loads("models", {}, { role: "agent" });
   assert.deepEqual(agent.data.models, modelsForAgent(m));
-  const doc = String(await drawModels("models", { role: "agent" }));
+  const doc = String(await drawModels("models-all", { role: "agent" }));
   assert.match(doc, /editor/); assert.match(doc, /claude-opus-5-5/);
   assert.doesNotMatch(doc, /data-action=/);
   assert.match(String(await drawModels("models-edit", { role: "agent" })), /131,900/);
@@ -106,8 +109,8 @@ test("the comparison draws the count behind every share, no winner where a model
   const few = /gpt-5 4 75% completed 3 of 4 too few to compare/;
   assert.match(compared, few); assert.ok(!/gpt-5 4 75% completed \d+%/.test(compared), "no share is drawn on four");
   assert.ok(compared.includes(MODELS_WORDS.counts));
-  assert.match(panel(doc, "p-wm2-compare"), /href="\/spend\/models\?days=90"/);
-  assert.match(said(await drawModels("models", { query: { days: "90" }, change: (m) => { m.comparison = { ...m.comparison, days: 90, groups: [], advice: [] }; } }), "p-wm2-compare"), /Nothing to compare in 90 days/);
+  assert.match(panel(doc, "p-wm2-compare"), /href="\/spend\/models\/all\?days=90"/);
+  assert.match(said(await drawModels("models-all", { query: { days: "90" }, change: (m) => { m.comparison = { ...m.comparison, days: 90, groups: [], advice: [] }; } }), "p-wm2-compare"), /Nothing to compare in 90 days/);
 });
 
 test("where what runs delivered was not read, no share, no zero and no advice is drawn, and the runs stand", async () => {
@@ -123,7 +126,7 @@ test("where what runs delivered was not read, no share, no zero and no advice is
   const off = formsOf(panel(await MODELS_DRAW["models-outcomes-off.operator"](), "p-wm2-compare"), "host-env-set");
   assert.equal(off.length, 1); assert.match(off[0], /name="key" value="PI_OUTCOMES"/); assert.match(off[0], /name="value"><option value="1">On<\/option>/);
   assert.equal(formsOf(await MODELS_DRAW["models-outcomes-unread.operator"](), "host-env-set").length, 0);
-  for (const who of [{ role: "viewer" }, { readOnly: true }]) assert.equal(formsOf(await drawModels("models", { ...who, change: (m) => { m.comparison = { ...m.comparison, state: "off", advice: [] }; } }), "host-env-set").length, 0);
+  for (const who of [{ role: "viewer" }, { readOnly: true }]) assert.equal(formsOf(await drawModels("models-all", { ...who, change: (m) => { m.comparison = { ...m.comparison, state: "off", advice: [] }; } }), "host-env-set").length, 0);
   const runs = await MODELS_DRAW["models-runs-unread.operator"]();
   assert.doesNotMatch(said(runs, "p-wm2-compare"), /\d+% completed/);
   assert.match(said(await MODELS_DRAW["models-in-part.operator"](), "p-wm2-compare"), /In part\. Every machine's runs are here since 2026-09-26 15:39 UTC\. What is missing is in no row\./);
@@ -205,7 +208,7 @@ test("viewers, agents and a read-only operator see every panel's facts and no ed
   assert.match(op, /127\.0\.0\.1:3128/, "the operator's own form holds the proxy");
   for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) {
     const where = JSON.stringify(over);
-    const [models, edit] = [String(await drawModels("models", over)), String(await drawModels("models-edit", over))];
+    const [models, edit] = [String(await drawModels("models-all", over)), String(await drawModels("models-edit", over))];
     for (const fact of ["Who does what", "Cooling down", "$32.46 of $80.00", "Compared by what they delivered"]) assert.ok(text(models).includes(fact), `${where} ${fact}`);
     for (const fact of ["Proposals and canaries", "131,900", "Model lifecycle checks", "Project override"]) assert.ok(text(edit).includes(fact), `${where} ${fact}`);
     for (const doc of [models, edit]) assert.doesNotMatch(doc, /data-action="(?:model|host-canary|trigger-env|cooldown)|pi-dispatch canary/, where);
@@ -318,18 +321,19 @@ test("what one merged pull request cost is not certain where a run on them was n
 
 test("a mean a run may be missing from is said to be in part beside it, for each reader (#1313)", async () => {
   for (const role of ["operator", "agent"]) {
-    const doubt = cardText(panel(await drawModels("models", { role, change: (m) => { for (const g of m.comparison.groups) for (const r of g.rows) if (r.ref === POOL_A && r.pulls) r.pulls.costInDoubt = 3; } }), "p-wm2-compare"));
-    assert.match(doubt, /\$0\.28\s*in part/, role); assert.doesNotMatch(cardText(panel(await drawModels("models", { role }), "p-wm2-compare")), /\$0\.28\s*in part/);
+    const doubt = cardText(panel(await drawModels("models-all", { role, change: (m) => { for (const g of m.comparison.groups) for (const r of g.rows) if (r.ref === POOL_A && r.pulls) r.pulls.costInDoubt = 3; } }), "p-wm2-compare"));
+    assert.match(doubt, /\$0\.28\s*in part/, role); assert.doesNotMatch(cardText(panel(await drawModels("models-all", { role }), "p-wm2-compare")), /\$0\.28\s*in part/);
   }
 });
 
-test("every anchor of the old Models page opens what took its part, on this page or on Change", async () => {
+test("every anchor of the old Models page opens what took its part: on the new page, on Models in full or on Change (#1683)", async () => {
   const { OLD_PAGE_ANCHORS } = await import("../src/console/addresses.mjs");
-  const old = { "p-model-problems": "#p-wm2-states", "p-roles": "#p-wm2-roles", "p-model-pools": "#p-wm2-pools", "p-cooldowns": "#p-wm2-cool", "p-models": "#p-wm2-use", "p-subscription-quota": "/spend/models/edit#p-wme-quota", "p-proposals": "/spend/models/edit#p-wme-canary" };
+  const full = "/spend/models/all", kept = ["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"];
+  const old = { ...Object.fromEntries(kept.map((id) => [id, `${full}#${id}`])), "p-model-problems": `${full}#p-wm2-states`, "p-roles": "#p-wpls-roles", "p-model-pools": "#p-wpls-pools", "p-cooldowns": `${full}#p-wm2-cool`, "p-models": `${full}#p-wm2-use`, "p-subscription-quota": "/spend/models/edit#p-wme-quota", "p-proposals": "/spend/models/edit#p-wme-canary" };
   assert.deepEqual({ ...OLD_PAGE_ANCHORS["/spend/models"] }, old);
-  const models = String(await MODELS_DRAW["models-populated.operator"]()), edit = String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]());
+  const models = String(await drawPools("models")), all = String(await MODELS_DRAW["models-populated.operator"]()), edit = String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]());
   for (const [id, to] of Object.entries(old)) {
-    assert.ok((to.startsWith("#") ? models : edit).includes(`id="${to.split("#")[1]}" data-panel`), `${to} is drawn`);
+    assert.ok((to.startsWith("#") ? models : to.startsWith(full) ? all : edit).includes(`id="${to.split("#")[1]}" data-panel`), `${to} is drawn`);
     const w = runConsoleScript(CONSOLE_SCRIPT, models, { url: `/spend/models#${id}` });
     const went = w.location.replaced[0] ?? w.history.states.at(-1);
     assert.equal(went, to.startsWith("#") ? `/spend/models${to}` : to, id);

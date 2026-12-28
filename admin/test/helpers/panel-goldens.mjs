@@ -5,6 +5,7 @@ import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver 
 import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 import { MODELS_DRAW, MODELS_EDIT_DRAW } from "./models-goldens.mjs";
+import { POOLS_DRAW, POOL_RUN_DRAW } from "./pools-goldens.mjs";
 import { ANSWERER_DRAW, AGENT_OVERVIEW_DRAW } from "./answerer-goldens.mjs";
 import { SANDBOX_DRAW } from "./sandbox-goldens.mjs";
 import { UPDATES_CANARY_RECORD, UPDATES_DRAW, updatesFacts } from "./updates-goldens.mjs";
@@ -1989,6 +1990,8 @@ const DRAW = {
   ...TRIGGER_GETS_CONFIRM,
   ...MODELS_DRAW,
   ...MODELS_EDIT_DRAW,
+  ...POOLS_DRAW,
+  ...POOL_RUN_DRAW,
   ...OUTCOMES_DRAW,
   ...NETWORK_DRAW,
   ...MODEL_ROLE_CONFIRM,

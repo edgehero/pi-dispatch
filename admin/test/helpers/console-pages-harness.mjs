@@ -71,6 +71,9 @@ export const SHOTS = Object.freeze([
   ["models", "models", ""],
   // Issue #1361: what is changed there, over a deployment with no file of checks yet.
   ["models-edit", "models-edit", ""],
+  // Issue #1683: the page before it, whole; the form of a new shared pool, over a deployment that has none.
+  ["models-all", "models-all", ""],
+  ["model-pool", "model-pool", "new=1"],
   ["overview", "overview", ""],
   // Issue #1356: the run timeline, a page of its own; and by machine over its widest window, its other grouping, through
   // its query (issue #737, the overview's until #1356).

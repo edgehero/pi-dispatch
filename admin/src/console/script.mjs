@@ -2700,6 +2700,62 @@ ${FIT_JS}
     var all = typeof document.querySelectorAll === "function" ? document.querySelectorAll("img[data-week-picture]") : [];
     for (var i = 0; i < all.length; i++) if (all[i].complete && all[i].naturalWidth === 0) weekPictureGone(all[i]);
   })();
+  // Issue #1683: the rows of a pool's form that count, in their order: \`{ at, ref, weight }\`, a weight null where it is no whole number
+  // from 1 to ${MAX_MODEL_WEIGHT}. A row whose tick is out, and an empty one, is no row. \`at\` is its place among all of them, as its segment has.
+  function poolRowsOf(form) {
+    var rows = form.querySelectorAll("[data-pool-row]"), out = [];
+    for (var i = 0; i < rows.length; i++) {
+      var keep = rows[i].querySelector ? rows[i].querySelector("[data-pool-keep]") : null, box = rows[i].querySelector ? rows[i].querySelector("[data-pool-ref]") : null;
+      var ref = box ? box.value.trim() : rows[i].getAttribute("data-pool-row");
+      if (ref === "" || (keep && !keep.checked)) continue;
+      var weigh = rows[i].tagName === "INPUT" ? rows[i] : rows[i].querySelector("[data-pool-weight]"), text = weigh ? weigh.value.trim() : "";
+      var n = text === "" ? 1 : Number(text);
+      out.push({ at: i, ref: ref, weight: isFinite(n) && Math.floor(n) === n && n >= 1 && n <= ${MAX_MODEL_WEIGHT} ? n : null });
+    }
+    return out;
+  }
+  // The mix after the change, redrawn from what the form says now (pool-mix.mjs's \`mixChange\`, whose widths these are).
+  function redrawMix(form) {
+    var mix = form.querySelector("[data-mix]");
+    if (!mix) return;
+    var rows = poolRowsOf(form), after = mix.querySelector("[data-mix-after]"), groups = after.querySelectorAll("g"), bands = mix.querySelectorAll("[data-mix-bands] path");
+    var plans = mix.getAttribute("data-mix-plans").split(" "), sum = 0, raw = [], total = 0, x = 0, plan = 0, px = after.getBoundingClientRect ? after.getBoundingClientRect().width || 430 : 430;
+    for (var i = 0; i < rows.length; i++) { if (rows[i].weight === null) return; sum += rows[i].weight; }
+    for (var g = 0; g < groups.length; g++) raw.push({ share: 0, w: 0, ref: null });
+    for (var r = 0; r < rows.length; r++) if (raw[rows[r].at]) raw[rows[r].at] = { share: 100 * rows[r].weight / sum, w: Math.max(400 / px, 100 * rows[r].weight / sum), ref: rows[r].ref };
+    for (var t = 0; t < raw.length; t++) total += raw[t].w;
+    var spoken = [], shares = form.querySelectorAll("[data-pool-share]");
+    for (var s = 0; s < groups.length; s++) {
+      var one = raw[s], w = total > 0 ? 100 * one.w / total : 0, texts = groups[s].querySelectorAll("text"), name = one.ref === null ? "" : one.ref.slice(one.ref.lastIndexOf("/") + 1);
+      var paid = one.ref !== null && plans.indexOf(one.ref.split("/")[0]) === -1, kind = paid ? "paid" : "plan", said = Math.round(one.share) + "%", wide = w * px / 100;
+      if (one.ref !== null) { groups[s].setAttribute("class", "mx__g--" + kind); spoken.push(name + " " + said); if (!paid) plan += one.share; }
+      groups[s].querySelector("rect").setAttribute("x", x.toFixed(2) + "%");
+      groups[s].querySelector("rect").setAttribute("width", w.toFixed(2) + "%");
+      for (var k = 0; k < texts.length; k++) texts[k].setAttribute("x", x.toFixed(2) + "%");
+      texts[0].textContent = name;
+      texts[0].setAttribute("class", "mx__n" + (wide > name.length * 7.2 + 20 ? "" : " mx__n--s"));
+      texts[1].textContent = one.ref !== null && wide > said.length * 7.4 + 14 ? said : "";
+      texts[2].textContent = w < 6 ? "" : String.fromCharCode(65 + s) + (w > 16 ? " " + said : "");
+      if (bands[s]) {
+        var bx = Number(bands[s].getAttribute("data-x")), bw = Number(bands[s].getAttribute("data-w")), l = bx.toFixed(2), rr = (bx + bw).toFixed(2), m = x.toFixed(2), n = (x + w).toFixed(2);
+        bands[s].setAttribute("class", "mx__w--" + (one.ref === null ? "out" : kind));
+        bands[s].setAttribute("d", bw === 0 && w === 0 ? "" : "M" + l + " 0 L" + rr + " 0 C" + rr + " 12 " + n + " 8 " + n + " 20 L" + m + " 20 C" + m + " 8 " + l + " 12 " + l + " 0 Z");
+      }
+      if (shares[s]) shares[s].textContent = shares[s].textContent.split(",")[0] + ", " + (one.ref === null ? "taken out" : said + " after");
+      x += w;
+    }
+    after.setAttribute("aria-label", mix.getAttribute("data-mix") + " after the change: " + (spoken.join(", ") || "no model"));
+    var was = mix.getAttribute("data-mix-was"), will = Math.round(plan), other = rows.length === 0 ? 0 : 100 - will;
+    var words = function (before, now) { return was === null || before === now ? now + "%" : before + "% to " + now + "%"; };
+    mix.querySelector("[data-mix-plan]").textContent = words(Number(was), will);
+    mix.querySelector("[data-mix-paid]").textContent = words(100 - Number(was), other);
+  }
+  ["input", "change"].forEach(function (kind) {
+    document.addEventListener(kind, function (event) {
+      var form = event.target && typeof event.target.closest === "function" ? event.target.closest('form[data-structured="pool"]') : null;
+      if (form) redrawMix(form);
+    });
+  });
   function getsLists(form) {
     var lists = Object.create(null);
     function listOf(key) { return lists[key] || (lists[key] = { was: [], now: [], weights: {} }); }
@@ -3148,62 +3204,6 @@ ${FIT_JS}
     photoSays(box, "Your report goes without a photo.");
     photoSend(photoPart(box, "file").form, false);
     photoPart(box, "file").focus();
-  });
-  // Issue #1683: the rows of a pool's form that count, in their order: \`{ at, ref, weight }\`, a weight null where it is no whole number
-  // from 1 to ${MAX_MODEL_WEIGHT}. A row whose tick is out, and an empty one, is no row. \`at\` is its place among all of them, as its segment has.
-  function poolRowsOf(form) {
-    var rows = form.querySelectorAll("[data-pool-row]"), out = [];
-    for (var i = 0; i < rows.length; i++) {
-      var keep = rows[i].querySelector ? rows[i].querySelector("[data-pool-keep]") : null, box = rows[i].querySelector ? rows[i].querySelector("[data-pool-ref]") : null;
-      var ref = box ? box.value.trim() : rows[i].getAttribute("data-pool-row");
-      if (ref === "" || (keep && !keep.checked)) continue;
-      var weigh = rows[i].tagName === "INPUT" ? rows[i] : rows[i].querySelector("[data-pool-weight]"), text = weigh ? weigh.value.trim() : "";
-      var n = text === "" ? 1 : Number(text);
-      out.push({ at: i, ref: ref, weight: isFinite(n) && Math.floor(n) === n && n >= 1 && n <= ${MAX_MODEL_WEIGHT} ? n : null });
-    }
-    return out;
-  }
-  // The mix after the change, redrawn from what the form says now (pool-mix.mjs's \`mixChange\`, whose widths these are).
-  function redrawMix(form) {
-    var mix = form.querySelector("[data-mix]");
-    if (!mix) return;
-    var rows = poolRowsOf(form), after = mix.querySelector("[data-mix-after]"), groups = after.querySelectorAll("g"), bands = mix.querySelectorAll("[data-mix-bands] path");
-    var plans = mix.getAttribute("data-mix-plans").split(" "), sum = 0, raw = [], total = 0, x = 0, plan = 0, px = after.getBoundingClientRect ? after.getBoundingClientRect().width || 430 : 430;
-    for (var i = 0; i < rows.length; i++) { if (rows[i].weight === null) return; sum += rows[i].weight; }
-    for (var g = 0; g < groups.length; g++) raw.push({ share: 0, w: 0, ref: null });
-    for (var r = 0; r < rows.length; r++) if (raw[rows[r].at]) raw[rows[r].at] = { share: 100 * rows[r].weight / sum, w: Math.max(400 / px, 100 * rows[r].weight / sum), ref: rows[r].ref };
-    for (var t = 0; t < raw.length; t++) total += raw[t].w;
-    var spoken = [], shares = form.querySelectorAll("[data-pool-share]");
-    for (var s = 0; s < groups.length; s++) {
-      var one = raw[s], w = total > 0 ? 100 * one.w / total : 0, texts = groups[s].querySelectorAll("text"), name = one.ref === null ? "" : one.ref.slice(one.ref.lastIndexOf("/") + 1);
-      var paid = one.ref !== null && plans.indexOf(one.ref.split("/")[0]) === -1, kind = paid ? "paid" : "plan", said = Math.round(one.share) + "%", wide = w * px / 100;
-      if (one.ref !== null) { groups[s].setAttribute("class", "mx__g mx__g--" + kind); spoken.push(name + " " + said); if (!paid) plan += one.share; }
-      groups[s].querySelector("rect").setAttribute("x", x.toFixed(2) + "%");
-      groups[s].querySelector("rect").setAttribute("width", w.toFixed(2) + "%");
-      for (var k = 0; k < texts.length; k++) texts[k].setAttribute("x", x.toFixed(2) + "%");
-      texts[0].textContent = name;
-      texts[0].setAttribute("class", "mx__n" + (wide > name.length * 7.2 + 20 ? "" : " mx__n--s"));
-      texts[1].textContent = one.ref !== null && wide > said.length * 7.4 + 14 ? said : "";
-      texts[2].textContent = w < 6 ? "" : String.fromCharCode(65 + s) + (w > 16 ? " " + said : "");
-      if (bands[s]) {
-        var bx = Number(bands[s].getAttribute("data-x")), bw = Number(bands[s].getAttribute("data-w")), l = bx.toFixed(2), rr = (bx + bw).toFixed(2), m = x.toFixed(2), n = (x + w).toFixed(2);
-        bands[s].setAttribute("class", "mx__w mx__w--" + (one.ref === null ? "out" : kind));
-        bands[s].setAttribute("d", bw === 0 && w === 0 ? "" : "M" + l + " 0 L" + rr + " 0 C" + rr + " 12 " + n + " 8 " + n + " 20 L" + m + " 20 C" + m + " 8 " + l + " 12 " + l + " 0 Z");
-      }
-      if (shares[s]) shares[s].textContent = shares[s].textContent.split(",")[0] + ", " + (one.ref === null ? "taken out" : said + " after");
-      x += w;
-    }
-    after.setAttribute("aria-label", mix.getAttribute("data-mix") + " after the change: " + (spoken.join(", ") || "no model"));
-    var was = mix.getAttribute("data-mix-was"), will = Math.round(plan), other = rows.length === 0 ? 0 : 100 - will;
-    var words = function (before, now) { return was === null || before === now ? now + "%" : before + "% to " + now + "%"; };
-    mix.querySelector("[data-mix-plan]").textContent = words(Number(was), will);
-    mix.querySelector("[data-mix-paid]").textContent = words(100 - Number(was), other);
-  }
-  ["input", "change"].forEach(function (kind) {
-    document.addEventListener(kind, function (event) {
-      var form = event.target && typeof event.target.closest === "function" ? event.target.closest('form[data-structured="pool"]') : null;
-      if (form) redrawMix(form);
-    });
   });
   // \`opener\` is the button that was pressed: of a form's named buttons only that one says anything (New task's Only open
   // the issue beside Create task), where every one of them stands in the form's elements.

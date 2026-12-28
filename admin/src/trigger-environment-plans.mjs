@@ -705,6 +705,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       return `this trigger's jobs in ${where}`;
     };
     const warnings = [];
+    // Issue #1683: the models a shared pool holds for these jobs, where the entry has its name alone.
+    const drawnOf = (job) => (job.modelSelection === undefined ? {} : { modelSelection: job.modelSelection });
     const added = delta(wasNames, names).added;
     const refusals = new Map();
     for (const name of added) {
@@ -713,7 +715,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
         failedRead = null;
         let answer;
         try {
-          answer = check({ ...run, mcp: [name], excludeTools: undefined, provider: job.provider, model: job.model, ...(list === null ? {} : { models: list }) });
+          answer = check({ ...run, ...drawnOf(job), mcp: [name], excludeTools: undefined, provider: job.provider, model: job.model, ...(list === null ? {} : { models: list }) });
         } catch {
           warnings.push(failedRead ? `This host's ${failedRead} could not be read, so the worker's pickup check could not judge ${name}.` : `The worker's pickup check could not judge ${name} on this host.`);
           continue;
@@ -728,7 +730,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     // Issue #1264: servers whose sign-ins are kept on different hosts, which no server shows on its own, so asked of the list.
     if (added.length > 0 && names.length > 1) {
       try {
-        const answer = check({ ...run, mcp: names, excludeTools: undefined, provider: jobs[0].provider, model: jobs[0].model });
+        const answer = check({ ...run, ...drawnOf(jobs[0]), mcp: names, excludeTools: undefined, provider: jobs[0].provider, model: jobs[0].model });
         if (answer.refused === "mcp-sign-in-split") refusals.set("mcp-sign-in-split", { answer, hit: new Set(jobs) });
       } catch {
         // A read that failed was said above, for each server.

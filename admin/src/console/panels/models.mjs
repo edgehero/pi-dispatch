@@ -11,6 +11,7 @@ import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-compa
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
 import { unsaidWords } from "../../login-reach.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { poolTitleOf } from "../../pool-names.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";

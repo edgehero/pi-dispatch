@@ -7,6 +7,7 @@ import { FIXTURES, assertValuesSaid } from "./helpers/console-pages-harness.mjs"
 import { drawnAs } from "./helpers/draw-as.mjs";
 import { FLEET_DRAW, drawFleetPage, fleetSnapshot, machineRow } from "./helpers/fleet-goldens.mjs";
 import { MODELS_DRAW } from "./helpers/models-goldens.mjs";
+import { POOLS_DRAW } from "./helpers/pools-goldens.mjs";
 import { NETWORK_DRAW } from "./helpers/network-goldens.mjs";
 import { OUTCOMES_DRAW } from "./helpers/outcome-goldens.mjs";
 import { SANDBOX_DRAW } from "./helpers/sandbox-goldens.mjs";
@@ -19,7 +20,7 @@ import { wordsOf } from "./helpers/real-console.mjs";
  * operator and a viewer; an agent's copy of the data leaves fields out, so a page made only from those two said "undefined of 3" slots
  * to an agent and no file showed it. Every state of Fleet, Spend, Models, Network, Outcomes, Zero-touch and Sandboxes is drawn for both.
  */
-const STATES = Object.entries({ ...FLEET_DRAW, ...SPEND_DRAW, ...MODELS_DRAW, ...NETWORK_DRAW, ...OUTCOMES_DRAW, ...ZERO_TOUCH_DRAW, ...SANDBOX_DRAW });
+const STATES = Object.entries({ ...FLEET_DRAW, ...SPEND_DRAW, ...MODELS_DRAW, ...POOLS_DRAW, ...NETWORK_DRAW, ...OUTCOMES_DRAW, ...ZERO_TOUCH_DRAW, ...SANDBOX_DRAW });
 
 test("every stored page says what it does not know in words", () => {
   const files = readdirSync(FIXTURES, { recursive: true }).filter((f) => f.endsWith(".html"));

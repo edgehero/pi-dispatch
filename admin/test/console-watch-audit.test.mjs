@@ -31,3 +31,12 @@ test("driver metadata has no meaning on an ordinary row or with malformed/extra 
   assert.equal(auditDriver({ ...entry, kind: "pause" }), null);
   for (const changed of [{ ...driver, token: "PRIVATE" }, { ...driver, role: "viewer" }, { ...driver, session: "PRIVATE" }, { ...driver, name: "<script>" }]) assert.equal(auditDriver({ ...entry, driver: changed }), null);
 });
+
+test("the search finds a row by the kind of its write, which is what a page's Who changed it asks for (#1683)", async () => {
+  const logsDir = tempDir("pd-kind-audit-"), audit = makeConsoleAudit({ logsDir, now: () => AT });
+  audit.append({ actor: watcher, action: "write", kind: "model-pool-edit", target: "strong", outcome: "ok" });
+  audit.append({ actor: watcher, action: "write", kind: "model-role-edit", target: "planner", outcome: "ok" });
+  const read = (args) => readConsoleAudit({ logsDir, ...args, positions: true }), verify = () => verifyConsoleAudit({ logsDir, withLast: true });
+  const data = await readAuditView({ read, verify, query: parseAuditQuery("q=model-pool-edit").query });
+  assert.deepEqual(data.rows.map((row) => row.entry?.target ?? row.target), ["strong"]);
+});

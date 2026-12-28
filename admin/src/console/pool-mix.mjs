@@ -27,7 +27,9 @@ const planKind = (ref, on) => (isPlanName(String(ref).split("/")[0], on) ? "plan
 export function mixParts({ candidates, weights = null }, { known = true } = {}) {
   const rows = list(candidates), refs = rows.map((c) => c.ref), name = shortOf(refs);
   const shares = refs.length === 0 ? new Map() : new Map(modelSelectionShares({ strategy: "random", candidates: refs, ...(weights === null || weights === undefined ? {} : { weights }) }).map((row) => [row.ref, row.share]));
-  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: c.planOrKey ?? providerPlanOrKey(c.ref.split("/")[0]), kind: c.onExtraUsage ? "paid" : planKind(c.ref, c.planOrKey), set: Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0, now: known && Number.isFinite(c.shareNow) ? c.shareNow : null, stop: c.stoppedBy ?? null }));
+  // An agent's copy says only whether a model runs on a plan (`onPlan`): the plan's own name follows from it.
+  const on = (c) => c.planOrKey ?? providerPlanOrKey(c.ref.split("/")[0], { subscription: c.onPlan === true });
+  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: on(c), kind: c.onExtraUsage ? "paid" : planKind(c.ref, on(c)), set: Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0, now: known && Number.isFinite(c.shareNow) ? c.shareNow : null, stop: c.stoppedBy ?? null }));
 }
 /** The same of a pool nobody read the state of: a run's record, a proposal. */
 export const mixOfRefs = (candidates, weights = null) => mixParts({ candidates: candidates.map((ref) => ({ ref, planOrKey: providerPlanOrKey(ref.split("/")[0], { subscription: false }) })), weights });
@@ -49,15 +51,15 @@ function bar(parts, { h, names = null, label, px = 1030 }) {
       : names === "over" ? html`<text class="mx__n${wide > p.name.length * 7.2 + 20 ? "" : " mx__n--s"}" x="${f2(p.x)}%" dx="12" y="${h / 2 - 3}">${p.name}</text>${wide > share.length * 7.4 + 14 ? html`<text class="mx__v" x="${f2(p.x)}%" dx="12" y="${h / 2 + 14}">${share}</text>` : null}`
         : wide > share.length * 7.4 + 14 ? html`<text class="mx__v mx__v--one" x="${f2(p.x)}%" dx="12" y="${h / 2 + 5}">${names === "line" && wide > (p.name.length + share.length + 1) * 7.4 + 20 ? `${p.name} ` : ""}${share}</text>` : null;
     const key = h <= 20 || p.letter === "" || p.w < 6 ? null : html`<text class="mx__c" x="${f2(p.x)}%" dx="${p.w > 16 ? 8 : 6}" y="${h / 2 + 4}">${p.letter}${p.w > 16 ? ` ${share}` : ""}</text>`;
-    return html`<g class="mx__g mx__g--${p.kind}"><title>${p.name}: ${share}</title><rect x="${f2(p.x)}%" width="${f2(p.w)}%" height="${h}" rx="${h > 20 ? 8 : 4}"/>${words}${key}</g>`;
+    return html`<g class="mx__g--${p.kind}"><title>${p.name}: ${share}</title><rect x="${f2(p.x)}%" width="${f2(p.w)}%" height="${h}" rx="${h > 20 ? 8 : 4}"/>${words}${key}</g>`;
   });
-  return html`<svg class="mx__b" height="${h}" role="img" aria-label="${label}">${segments.length > 0 ? segments : html`<g class="mx__g mx__g--out"><rect width="100%" height="${h}" rx="${h > 20 ? 8 : 4}"/></g>`}</svg>`;
+  return html`<svg class="mx__b" height="${h}" role="img" aria-label="${label}">${segments.length > 0 ? segments : html`<g class="mx__g--out"><rect width="100%" height="${h}" rx="${h > 20 ? 8 : 4}"/></g>`}</svg>`;
 }
 const bandPath = (p, q) => { const [l, r, m, n] = [p.x, p.x + p.w, q.x, q.x + q.w].map(f2); return `M${l} 0 L${r} 0 C${r} 12 ${n} 8 ${n} 20 L${m} 20 C${m} 8 ${l} 12 ${l} 0 Z`; };
 /** What each segment of the upper bar becomes in the lower one. */
 function bands(top, low, px = 1030) {
   const [a, b] = [laid(top, px), laid(low, px)];
-  const paths = a.map((p, i) => html`<path class="mx__w mx__w--${b[i].w > 0 ? b[i].kind : "out"}" d="${bandPath(p, b[i])}"/>`);
+  const paths = a.map((p, i) => html`<path class="mx__w--${b[i].w > 0 ? b[i].kind : "out"}" d="${bandPath(p, b[i])}"/>`);
   return html`<svg class="mx__j" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>`;
 }
 const spoken = (parts) => parts.filter((p) => p.share > 0).map((p) => `${p.name} ${pctText(p.share)}`).join(", ") || "no model";
@@ -91,9 +93,9 @@ export function mixChange(rows, title, { today = true, plans = [] } = {}) {
   const top = shareAt(rows, "today"), low = shareAt(rows, "after"), px = 1030, h = 46;
   const [was, will] = [splitOf(rows, "today"), splitOf(rows, "after")];
   const after = laid(low, px), before = laid(top, px);
-  const segments = after.map((p) => { const wide = (p.w * px) / 100, share = pctText(p.share); return html`<g class="mx__g mx__g--${p.kind}"><rect x="${f2(p.x)}%" width="${f2(p.w)}%" height="${h}" rx="8"/><text class="mx__n${wide > p.name.length * 7.2 + 20 ? "" : " mx__n--s"}" x="${f2(p.x)}%" dx="12" y="${h / 2 - 3}">${p.name}</text><text class="mx__v" x="${f2(p.x)}%" dx="12" y="${h / 2 + 14}">${wide > share.length * 7.4 + 14 ? share : ""}</text><text class="mx__c" x="${f2(p.x)}%" dx="8" y="${h / 2 + 4}">${p.w < 6 ? "" : `${p.letter}${p.w > 16 ? ` ${share}` : ""}`}</text></g>`; });
+  const segments = after.map((p) => { const wide = (p.w * px) / 100, share = pctText(p.share); return html`<g class="mx__g--${p.kind}"><rect x="${f2(p.x)}%" width="${f2(p.w)}%" height="${h}" rx="8"/><text class="mx__n${wide > p.name.length * 7.2 + 20 ? "" : " mx__n--s"}" x="${f2(p.x)}%" dx="12" y="${h / 2 - 3}">${p.name}</text><text class="mx__v" x="${f2(p.x)}%" dx="12" y="${h / 2 + 14}">${wide > share.length * 7.4 + 14 ? share : ""}</text><text class="mx__c" x="${f2(p.x)}%" dx="8" y="${h / 2 + 4}">${p.w < 6 ? "" : `${p.letter}${p.w > 16 ? ` ${share}` : ""}`}</text></g>`; });
   const bar_ = html`<svg class="mx__b" height="${h}" role="img" aria-label="${title} after the change: ${spoken(low)}" data-mix-after>${segments}</svg>`;
-  const bands_ = html`<svg class="mx__j" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true" data-mix-bands>${before.map((p, i) => html`<path class="mx__w mx__w--${after[i].w > 0 ? after[i].kind : "out"}" data-x="${f2(p.x)}" data-w="${f2(p.w)}" d="${p.w === 0 && after[i].w === 0 ? "" : bandPath(p, after[i])}"/>`)}</svg>`;
+  const bands_ = html`<svg class="mx__j" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true" data-mix-bands>${before.map((p, i) => html`<path class="mx__w--${after[i].w > 0 ? after[i].kind : "out"}" data-x="${f2(p.x)}" data-w="${f2(p.w)}" d="${p.w === 0 && after[i].w === 0 ? "" : bandPath(p, after[i])}"/>`)}</svg>`;
   const changed = (key) => (today ? (was[key] === will[key] ? `${was[key]}%` : `${was[key]}% to ${will[key]}%`) : `${will[key]}%`);
   return html`<div data-mix="${title}" data-mix-plans="${plans.join(" ")}"${today ? html` data-mix-was="${was.plan}"` : null}><div class="mx">${today ? html`<span class="mx__l">Today</span>${bar(top, { h: 34, label: `${title} today: ${spoken(top)}` })}<span></span>${bands_}` : null}<span class="mx__l">${today ? "After" : "Mix"}</span>${bar_}</div>${keyRow([["plan", html`Plans <b data-mix-plan>${changed("plan")}</b>`], ["paid", html`API keys <b data-mix-paid>${changed("paid")}</b>`]])}</div>`;
 }

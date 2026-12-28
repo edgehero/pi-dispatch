@@ -356,8 +356,9 @@ it, and starts nothing that costs money. The switch that stops new work everywhe
 </picture>
 
 **Models and fallbacks:** name a job for what it needs (a planner, an editor) and choose the model per project, with fallbacks in
-order. The page shows which model is resting and why, and suggests a cheaper model with the numbers to compare
-([model roles](docs/model-roles.md), [fallback models](docs/model-failover.md), [canaries](docs/canary.md)).
+order. The page shows which model is resting and why, and suggests a cheaper model with the numbers to compare.
+A **pool** is a mix of models under one name: each run draws one, and a change reaches every automation that uses it
+([model roles](docs/model-roles.md), [model pools](docs/model-pools.md), [fallback models](docs/model-failover.md), [canaries](docs/canary.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-models-dark.png?v=2026-12-24">
@@ -696,7 +697,8 @@ jobs until its reset, and the Models page shows each window. Subscription jobs n
 ### Roles and fallback models
 
 A **role** is a name a trigger selects (`planner`, `editor`), which you map to a model per project in `triggers.json`, so moving a project to another
-model is one reviewed edit ([`docs/model-roles.md`](docs/model-roles.md)).
+model is one reviewed edit ([`docs/model-roles.md`](docs/model-roles.md)). A **shared pool** is a mix of models under a name:
+each run draws one of them by weight, and one edit reaches every trigger that names it ([`docs/model-pools.md`](docs/model-pools.md)).
 
 ```json
 { "run": { "kind": "github", "flow": "fix", "provider": "anthropic", "model": "claude-sonnet-5-5",
@@ -1023,7 +1025,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 [portfolio manager](docs/portfolio-manager.md), [roadmaps](docs/roadmaps.md), [project views](docs/project-views.md), [progress](docs/progress.md), [sizing](docs/sizing.md).
 
 **Models and keys:** [provider keys](docs/provider-keys.md), [model relay](docs/model-relay.md), [subscription auth](docs/subscription-auth.md),
-[model roles](docs/model-roles.md), [model failover](docs/model-failover.md), [model proposals](docs/model-proposals.md),
+[model roles](docs/model-roles.md), [model pools](docs/model-pools.md), [model failover](docs/model-failover.md), [model proposals](docs/model-proposals.md),
 [secrets](docs/secrets.md).
 
 **Isolation:** [backends](docs/backends.md), [Podman](docs/podman.md), [egress](docs/egress.md),

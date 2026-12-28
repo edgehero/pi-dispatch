@@ -266,9 +266,10 @@ test("no golden points a person at a file, a variable or a command but those lis
  * no browser may make (REQ-SANDBOX-BROWSER-GATEWAY). And (issue #1361) a lost spend counter beside an always-on
  * automation with a day hold: no machine can say what it spent, so no button may write a number for it. And (issue #1314) the trial of a
  * drafted sentence: it pays for replays on the machine that keeps the runs, and a person starts it there; the page shows what it found.
+ * Issue #1683's sentence on a shared pool that is gone says how it went, and the way on is the choice under it.
  */
 const SECTION_D_PAGES = /^(?:login|login-code|panels\/login-[a-z-]+|error-503|error-421|panels\/venue-[a-z-]+|(?:panels\/)?host-add(?:-[a-z-]+)?|panels\/restart-needed(?:-managed)?)$/;
-const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "It is off by default and enabled by hand per host.", "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.", "pi-dispatch canary --instructions --trigger <arg> --group <arg> --candidate"]);
+const SECTION_D_WORDS = Object.freeze(["PI_CONSOLE_READ_ONLY=1", "Somebody took it out of the file by hand, so this automation starts nothing until you choose.", "It is off by default and enabled by hand per host.", "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets.", "pi-dispatch canary --instructions --trigger <arg> --group <arg> --candidate"]);
 
 test("section D is what stays outside the browser for good, and every other entry names the pull request that removes it", () => {
   const list = readList();

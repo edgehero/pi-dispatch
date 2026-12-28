@@ -1,0 +1,72 @@
+// Issue #1683 (the WorkPoolMix card): the drawing of a pool's mix, in every size and state, and what a screen reader is told.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mixChange, mixDrawn, mixFull, mixLine, mixNow, mixOfRefs, mixParts, shortOf, splitOf } from "../src/console/pool-mix.mjs";
+
+const PLAN = { planOrKey: "Claude" }, KEY = { planOrKey: "OpenRouter" };
+const row = (ref, share, shareNow, more = {}) => ({ ref, share, shareNow, ...(ref.startsWith("openrouter/") ? KEY : PLAN), ...more });
+const POOL = [row("anthropic/a", 60, 0), row("anthropic/b", 20, 50), row("openrouter/x/c", 20, 50)];
+const widths = (svg) => [...String(svg).matchAll(/<rect x="([\d.]+)%" width="([\d.]+)%"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+const labels = (doc) => [...String(doc).matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]);
+const words = (doc) => String(doc).replace(/<svg[^]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+test("two bars: what a person set, and who draws now, with the split by who pays under them", () => {
+  const doc = mixFull(mixParts({ candidates: POOL }), "Strong");
+  assert.deepEqual(labels(doc), ["Strong, as you set it: a 60%, b 20%, c 20%", "Strong, who draws now: b 50%, c 50%. Left out: a"]);
+  assert.equal(words(doc), "Set Now Plans 50% OpenRouter 50% Left out");
+  assert.match(String(doc), /mx__g--out"><title>a: 60%/, "a model that is left out keeps its place above, dashed");
+  assert.match(String(doc), /mx__g--paid"><title>c/); assert.match(String(doc), /mx__g--plan"><title>b/);
+});
+
+test("who draws now is not known: what a person set stands alone, and nothing says now", () => {
+  const doc = mixFull(mixParts({ candidates: POOL }, { known: false }), "Strong");
+  assert.deepEqual(labels(doc), ["Strong, as you set it: a 60%, b 20%, c 20%"]);
+  assert.equal(words(doc), "Set Plans 80% OpenRouter 20%");
+  assert.deepEqual(labels(mixNow(mixParts({ candidates: POOL }, { known: false }), "Strong")), ["Strong, as you set it: a 60%, b 20%, c 20%"]);
+});
+
+test("none can run: an empty outline, and no share of anything", () => {
+  const parts = mixParts({ candidates: POOL.map((c) => ({ ...c, shareNow: 0 })) }), doc = mixFull(parts, "Strong");
+  assert.match(labels(doc)[1], /who draws now: no model\. Left out: a, b, c/);
+  assert.match(String(doc), /mx__g--out"><rect width="100%"/);
+  assert.deepEqual([splitOf(parts).none, words(mixLine(parts, "now"))], [true, "3 models, none can run"]);
+});
+
+test("a model with a very small share is never thinner than 4 pixels, and the bar still ends where it ends", () => {
+  const parts = mixParts({ candidates: [row("anthropic/a", 100, 100), row("openrouter/x/c", 0.2, 0.2)] }), drawn = widths(mixNow(parts, "Strong"));
+  assert.ok((drawn[1][1] / 100) * 520 >= 3.9, `${drawn[1][1]}% of 520 px`);
+  assert.ok(Math.abs(drawn[1][0] + drawn[1][1] - 100) < 0.05);
+});
+
+test("weights nobody gave count as one, by the worker's own share", () => {
+  assert.deepEqual(mixOfRefs(["anthropic/a", "openrouter/x/c"], { "anthropic/a": 3 }).map((p) => [p.name, p.set, p.kind]), [["a", 75, "paid"], ["c", 25, "paid"]], "a proposal read no login, so nobody says a plan pays");
+});
+
+test("colour says who pays: paid extra usage costs dollars on a plan's login, and an agent's copy says a plan pays without whose", () => {
+  assert.deepEqual(mixParts({ candidates: [row("anthropic/a", 100, 100, { onExtraUsage: { id: "x" } })] }).map((p) => p.kind), ["paid"]);
+  assert.deepEqual(mixParts({ candidates: [{ ref: "anthropic/a", onPlan: true }, { ref: "openai/b", onPlan: false }] }).map((p) => [p.kind, p.on]), [["plan", "Claude"], ["paid", "OpenAI API"]]);
+});
+
+test("two models that end the same are told apart, and no name is longer than it has to be", () => {
+  const name = shortOf(["openrouter/x/large", "openrouter/y/large", "anthropic/a"]);
+  assert.deepEqual(["openrouter/x/large", "openrouter/y/large", "anthropic/a"].map(name), ["x/large", "y/large", "a"]);
+});
+
+test("a run shows the model it drew and what share it had then; a record that does not say which draws no one", () => {
+  const parts = mixOfRefs(["anthropic/a", "openrouter/x/c"], { "anthropic/a": 3 });
+  assert.match(words(mixDrawn(parts, "anthropic/a")), /drew a, 75% then/);
+  assert.equal((String(mixDrawn(parts, "anthropic/a")).match(/mx__g--rest/g) ?? []).length, 1, "the others are grey");
+  assert.equal(words(mixDrawn(parts, "openai/gone")), "2 models");
+});
+
+test("a name is text, never markup", () => {
+  for (const doc of [mixFull, mixNow].map((draw) => String(draw(mixParts({ candidates: [row("anthropic/<img src=x>", 100, 100)] }), "<b>")))) assert.doesNotMatch(doc, /<img|<b>S|label="<b/);
+});
+
+test("while weights change every row has its segment, one that is out a segment of no width, which the page's script moves", () => {
+  const rows = [{ letter: "A", name: "a", kind: "plan", today: 60, after: 0 }, { letter: "B", name: "c", kind: "paid", today: 40, after: 100 }];
+  const doc = mixChange(rows, "Strong", { plans: ["anthropic"] });
+  assert.deepEqual(labels(doc), ["Strong today: a 60%, c 40%", "Strong after the change: c 100%"]);
+  assert.match(words(doc), /Plans 60% to 0% API keys 40% to 100%/);
+  assert.equal(widths(String(doc).slice(String(doc).indexOf("data-mix-after"))).length, 2);
+});

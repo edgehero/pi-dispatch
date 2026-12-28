@@ -1566,6 +1566,17 @@ test("each of the check's other answers is said, by the reason it would refuse w
   const drawn = (candidates) => fixture({ settings: { provider: "anthropic", model: "claude-opus-4-5" }, mcpJson: { mcpServers: { a: { url: "https://k.example.com/mcp", description: "A", headers: { Authorization: "Bearer ${ANTHROPIC_API_KEY}" } }, o: { url: "https://k.example.com/mcp", description: "O", headers: { Authorization: "Bearer ${OPENAI_API_KEY}" } } } }, run: { provider: undefined, model: undefined, models: candidates, modelSelection: { strategy: "random", candidates }, maxCostUsd: "1", secrets: { ANTHROPIC_API_KEY: "op://v/r", OPENAI_API_KEY: "op://v/o" } }, deps: { readHosts: async () => ({ hosts: [] }) } });
   const said1619 = async (candidates, name) => { const f = drawn(candidates); const out = await f.service.preview(ask(f, { mcp: [name] }), operator); assert.ok(out.plan, JSON.stringify(out)); return /mcp-secret-reserved/.test(out.plan.warnings.join(" ")); };
   assert.deepEqual([await said1619(["openai/gpt-5-mini", "mistral/mistral-small-latest"], "a"), await said1619(["mistral/mistral-small-latest", "openai/gpt-5-mini"], "o"), await said1619(["anthropic/claude-haiku-4-5", "openai/gpt-5-mini"], "a")], [false, true, true]);
+  // Issue #1683: a shared pool's models are asked the same way, where the entry holds its name alone.
+  const shared = async (candidates, name) => {
+    const servers = { a: "ANTHROPIC_API_KEY", o: "OPENAI_API_KEY" };
+    const f = fixture({ settings: { provider: "anthropic", model: "claude-opus-4-5" }, mcpJson: { mcpServers: Object.fromEntries(Object.entries(servers).map(([id, key]) => [id, { url: "https://k.example.com/mcp", description: id, headers: { Authorization: `Bearer \${${key}}` } }])) },
+      doc: { version: 27, modelPools: { default: { strong: { candidates } } }, triggers: [cron, comment({ provider: undefined, model: undefined, models: undefined, modelSelection: { strategy: "random", pool: "strong" }, maxCostUsd: "1", secrets: { ANTHROPIC_API_KEY: "op://v/r", OPENAI_API_KEY: "op://v/o" } })] }, deps: { readHosts: async () => ({ hosts: [] }) } });
+    const out = await f.service.preview(ask(f, { mcp: [name] }), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    assert.doesNotMatch(out.plan.warnings.join(" "), /could not judge/);
+    return /mcp-secret-reserved/.test(out.plan.warnings.join(" "));
+  };
+  assert.deepEqual([await shared(["openai/gpt-5-mini", "mistral/mistral-small-latest"], "a"), await shared(["mistral/mistral-small-latest", "openai/gpt-5-mini"], "o")], [false, true]);
   // A server already on the trigger that this host refuses neither speaks nor hides the one being added.
   const both = fixture({ run: { mcp: ["linear"] }, env: { PI_FORWARD_ENV: "" } });
   const said = await quiet(both, { mcp: ["linear", "docs"] });
