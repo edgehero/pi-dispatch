@@ -203,3 +203,26 @@ test("a person's other changes: made, ended, helping, reached by their word, and
 	const undone = changeOf(read(), { gone: [id(3)], who: OPS });
 	assert.deepEqual([undone.write.gone, undone.write.kept.has(id(3)), undone.goals.has(id(3))], [[id(3)], false, false]);
 });
+
+test("a subgoal that is reached holds up nothing: a task of it that is still open is on no path but its own project's", () => {
+	const goals = [goal(1, { day: day(10), projects: [] }), goal(2, { helps: [id(1)], projects: [], reached: OPS })];
+	const read = (more) => readOf({ goals: [...goals, goal(3, { helps: [id(1)], projects: [] })], tasks: { 1: { goal: 3, days: 2 }, 2: { goal: 2, days: 30, ...more } } });
+	assert.deepEqual([rows(read()).get(id(1)).path.map((p) => p.ref), says(read())], [[ref(1)], ["work", "slack", 9]]);
+	assert.deepEqual(says(read({ lane: "later" })), ["work", "slack", 9]);
+});
+
+test("where two goals under one moved at once, neither is said to have done it above", () => {
+	const goals = [goal(1, { day: day(10) }), goal(2, { day: day(10), helps: [id(1)] }), goal(3, { day: day(10), helps: [id(1)] })];
+	const tasks = { 1: { goal: 2, days: 2 }, 2: { goal: 3, days: 2 } };
+	const lines = linesOf(later({ goals, tasks }, { tasks: { 1: { goal: 2, days: 14 }, 2: { goal: 3, days: 13 } } }));
+	assert.deepEqual(lines.map((e) => [e.goal, e.k, e.above, e.under]), [id(2), id(3), id(1)].map((g) => [g, "late", undefined, undefined]));
+});
+
+test("a finished task is forgotten after 400 days, and one closed because nobody will do it was never finished", () => {
+	const first = { goals: [goal(1)], tasks: { 1: { goal: 1 } } };
+	const closed = (reason) => { const read = later(first, { tasks: {}, done: [1] }); read.reads[0].facts.done[0].reason = reason; return turnOf(read).write; };
+	assert.deepEqual([[...closed("completed").done.keys()], [...closed("not-planned").done.keys()]], [[ref(1)], []]);
+	assert.deepEqual(closed("not-planned").events, []);
+	const kept = (ago) => [...turnOf(readOf({ goals: [goal(1)], was: { [ref(9)]: { goal: id(1), project: "api", at: NOW - ago * DAY_MS, micros: 3 } } })).write.done];
+	assert.deepEqual([kept(400), kept(401)], [[], [[ref(9), null]]]);
+});

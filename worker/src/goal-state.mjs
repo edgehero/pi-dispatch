@@ -192,7 +192,6 @@ export function heldUp(now) {
 	const out = new Map();
 	for (const row of now.values()) for (const h of row.holds) {
 		const at = out.get(h.id) ?? { goals: [], slack: null };
-		if (at.goals.includes(row.id)) continue;
 		at.goals.push(row.id);
 		if (row.slack.days !== null) at.slack = at.slack === null ? row.slack.days : Math.min(at.slack, row.slack.days);
 		out.set(h.id, at);

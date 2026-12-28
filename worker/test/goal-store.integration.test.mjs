@@ -71,6 +71,9 @@ test("without its audit row nothing is written, and a goal of a newer release is
 	assert.deepEqual([got.goals, got.unread], [[], [id(1)]]);
 	await makeGoalLook({ store: storeOf(), read: readerOf() }).look();
 	assert.equal(await redis.hget(goalKeys.all, id(1)), newer);
+	await redis.hset(goalKeys.all, id(3), JSON.stringify(goal(4)));
+	assert.deepEqual((await storeOf().read()).unread.sort(), [id(1), id(3)], "a record under another goal's id is nobody's");
+	assert.deepEqual([await storeOf().claim("one"), await storeOf().claim("two")], [true, false], "one worker looks at a time");
 });
 
 test("forty goals are read with as many calls as four", { skip }, async () => {

@@ -142,6 +142,19 @@ test("a goal with subgoals is reached once they are, an ended one leaves its sub
   assert.deepEqual((await state(alone)).helps, [one]);
 });
 
+test("only a goal that was just made is taken out: not one something belongs to, and not one of the file", { skip }, async () => {
+  const goals = serviceOf();
+  const refused = async (id) => (await act("goal-unmake").preview({ goal: id }, ctxOf(goals))).refusal ?? "";
+  assert.match(await refused(fileGoalId("The docs stay true")), /comes from projects.json or a plan/);
+  const a = await make(goals, { name: "A" });
+  const given = await both(goals, "goal-task", { ref: REF(1), goal: a });
+  assert.match(await refused(a), /belong to this one by now/);
+  await both(goals, given.undo.action, given.undo.body);
+  assert.equal(await refused(a), "");
+  await make(goals, { name: "B", helps: [a] });
+  assert.match(await refused(a), /belong to this one by now/);
+});
+
 test("a task is for one goal: given, for none, and taken back, and a task nobody knows is refused", { skip }, async () => {
   const goals = serviceOf();
   const [a, b] = [await make(goals, { name: "A", parts: ["api/exports"] }), await make(goals, { name: "B" })];
@@ -170,6 +183,11 @@ test("what somebody else changed since the preview is never written over", { ski
   const late = await act("goal-change").preview({ goal: a, day: day(7) }, ctxOf(goals));
   await both(goals, "goal-change", { goal: a, name: "A, renamed" });
   assert.match((await act("goal-change").apply({ payload: late.payload, target: late.target }, ctxOf(goals))).invalid, /changed since the preview/);
+  // The same for a task somebody else gave to a goal in between.
+  const task = await act("goal-task").preview({ ref: REF(1), goal: a }, ctxOf(goals));
+  await both(goals, "goal-task", { ref: REF(1), goal: other });
+  assert.match((await act("goal-task").apply({ payload: task.payload, target: task.target }, ctxOf(goals))).invalid, /changed since/);
+  assert.deepEqual((await goals.shown()).tasks[REF(1)], { goal: other, by: "set" });
   // A link somebody made in between that would close a circle.
   const link = await act("goal-help").preview({ goal: a, helps: other }, ctxOf(goals));
   await redis.hset(goalKeys.all, other, JSON.stringify({ ...JSON.parse(await redis.hget(goalKeys.all, other)), helps: [a] }));
