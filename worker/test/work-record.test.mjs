@@ -128,6 +128,20 @@ test("issue #1309: merging runs counts each attempt's spend once, ends a run on 
 	assert.equal(many.spentMicros, (WORK_RUNS_KEPT + 3) * 10);
 });
 
+test("issue #1706: a run's attempts add the time each worked, once, and keep when the first began; one that started no container worked not at all", () => {
+	const at = (min) => new Date(AT + min * 60_000).toISOString();
+	const on = (record, over, final) => mergeWorkRun(record, workRunOf({ job: forgeJob(), record: runRecord(over), final, runId: "gh-d-1" }), AT + 1);
+	const first = on(emptyWorkRecord("github:acme/web#12", AT), { attempt: 1, outcome: "failed", reason: "infra", exitCode: 3, startedAt: at(0), endedAt: at(10) }, false);
+	const both = on(first, { attempt: 2, exitCode: 0, startedAt: at(30), endedAt: at(35) }, true);
+	assert.deepEqual([both.runs[0].workedMs, both.runs[0].startedAt], [15 * 60_000, AT]);
+	assert.equal(on(both, { attempt: 2, exitCode: 0, startedAt: at(30), endedAt: at(35) }, true).runs[0].workedMs, 15 * 60_000, "a second copy of an attempt adds nothing");
+	const never = on(emptyWorkRecord("github:acme/web#12", AT), { outcome: "failed", reason: "container-never-started", startedAt: at(0), endedAt: at(10) }, true);
+	assert.deepEqual(["workedMs" in never.runs[0], "startedAt" in never.runs[0]], [false, false]);
+	const old = on(emptyWorkRecord("github:acme/web#12", AT), { exitCode: 0 }, true);
+	assert.equal("workedMs" in old.runs[0], false, "a record without its start says no time");
+	assert.equal("workedMs" in on(emptyWorkRecord("github:acme/web#12", AT), { exitCode: 0, startedAt: at(10), endedAt: at(0) }, true).runs[0], false, "and one whose clock went back none either");
+});
+
 test("issue #1309: a recovery's cost counts beside the attempt it continues, though each recovery's first record is attempt 1 again", () => {
 	assert.equal(attemptKeyOf({ jobId: "gh-d-1", attempt: 2 }, "gh-d-1"), "2");
 	assert.equal(attemptKeyOf({ jobId: "gh-d-1.r1", attempt: 1 }, "gh-d-1"), "r1/1");

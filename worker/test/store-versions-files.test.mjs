@@ -414,6 +414,7 @@ test("closed domains: a question option added after issue #917 needs a record ve
 	// record version either: it stands in the record's private request beside a free-text question's whole text, and a reader of
 	// an earlier release takes no more of a request than the fields it knows. Issue #1568's `changed`, under PI_REQUEST_SETTLED, is the same,
 	// and issue #1416's `egressHosts`, under PI_REQUEST_EGRESS: an earlier console draws the question without them, and no answer opens one.
+	// Issue #1706's `read`, under PI_REQUEST_READ, is the same: an earlier console draws the question without it.
 	assert.equal(QUESTION_FILE_VERSION, 1);
 });
 

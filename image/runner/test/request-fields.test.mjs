@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_EGRESS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_READ_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { readSettled, REQUEST_SETTLED_WORDS } from "../src/settled.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -836,4 +836,42 @@ test("await_human_input takes one to four hosts with one free-text question, jud
 	const text = readFileSync(join(dir, "question.json"), "utf8");
 	assert.equal(digest, askDigestOf(text));
 	assert.deepEqual(parseQuestionFile(text, { forge: FORGE }).ask, tool.state.ask, "the worker's copy of the contract reads it back");
+});
+
+// Issue #1706: the files a question rests on, which a person sees beside it.
+test("PI_REQUEST_READ: absent is off, 1 beside PI_REQUEST_FIELDS is on in both modes, anything else is a config error", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
+	assert.equal(parseRunnerEnv(armed).requestRead, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_READ: "1" }).requestRead, true);
+	assert.equal(parseRunnerEnv({ ...armed, PI_AWAIT_INPUT: "fresh", PI_REQUEST_READ: "1" }).requestRead, true);
+	const refused = (env, pattern) => assert.throws(() => parseRunnerEnv(env), (error) => error.piDispatchExit === EXIT_POLICY && pattern.test(error.message));
+	for (const bad of ["0", "true", " 1"]) refused({ ...armed, PI_REQUEST_READ: bad }, /invalid PI_REQUEST_READ/);
+	refused({ ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_READ: "1" }, /PI_REQUEST_FIELDS is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_READ"), "an always-on automation tells of none");
+});
+
+test("await_human_input takes the files a question rests on where its worker reads them, and refuses them where it does not", async () => {
+	const dir = tempDir("read-ask-");
+	const sessionFile = join(dir, "current.jsonl");
+	const make = (read) => {
+		const tool = createAwaitInput({ sessionFile, mode: "resume", choice: true, request: FORGE, read });
+		const tools = [];
+		for (const { factory } of tool.factories) factory({ registerTool: (t) => tools.push(t), on: () => {} });
+		return { tool, ask: tools.find((t) => t.name === "await_human_input") };
+	};
+	const CALL = { key: "limit", cue: "decision", options: "free-text", question: "Who does the limit count for?", read: [{ path: "logs/refused-1212.csv", found: "214 by one key" }] };
+	const off = make(false);
+	assert.equal(off.ask.parameters.properties.read, undefined);
+	assert.ok(!off.ask.description.includes(REQUEST_READ_WORDS));
+	assert.equal((await off.ask.execute("q0", CALL)).content[0].text, requestRefusalText(["read is not offered here: leave it out."]), "a worker that does not read it is sent none");
+	assert.equal(off.tool.state.called, false);
+	const { tool, ask } = make(true);
+	assert.ok(ask.description.includes(REQUEST_READ_WORDS));
+	assert.equal(REQUEST_READ_WORDS, "Name in read the files your question rests on, each with what you found there: a person sees them beside it.");
+	assert.match((await ask.execute("q1", { ...CALL, read: [{ path: "a.md", found: "f".repeat(81) }] })).content[0].text, /read\[0\]\.found is longer than 80 characters/);
+	assert.equal(tool.state.called, false, "nothing waits");
+	assert.equal((await ask.execute("q2", CALL)).terminate, true);
+	assert.deepEqual(tool.state.ask.request, { read: CALL.read });
+	writeQuestionFile({ sessionFile, state: tool.state, parked: true });
+	assert.deepEqual(parseQuestionFile(readFileSync(join(dir, "question.json"), "utf8"), { forge: FORGE }).ask, tool.state.ask, "the worker's copy of the contract reads it back");
 });

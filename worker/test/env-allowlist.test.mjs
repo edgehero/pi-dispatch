@@ -998,6 +998,7 @@ test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, ab
 			assert.equal(env.PI_REQUEST_QUESTIONS, env.PI_REQUEST_SUMMARY, "and a set's (issue #1566)");
 			assert.equal(env.PI_REQUEST_SETTLED, env.PI_REQUEST_SUMMARY, "and that of what is settled (issue #1568)");
 			assert.equal(env.PI_REQUEST_EGRESS, env.PI_REQUEST_SUMMARY, "and that of hosts to reach (issue #1416)");
+			assert.equal(env.PI_REQUEST_READ, env.PI_REQUEST_SUMMARY, "and that of what a question rests on (issue #1706)");
 		}
 	}
 	const { NON_SECRET_ENV_KEYS } = await import("../src/redact-secrets.mjs");
@@ -1020,6 +1021,9 @@ test("PI_REQUEST_SUMMARY is \"1\" exactly where PI_REQUEST_FIELDS is written, ab
 	// Issue #1416: PI_REQUEST_EGRESS on the same terms: this worker reads the hosts a question asks to reach.
 	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_EGRESS") && NON_SECRET_ENV_KEYS.has("PI_REQUEST_EGRESS"));
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_EGRESS" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_EGRESS/.test(e.message));
+	// Issue #1706: PI_REQUEST_READ on the same terms: this worker reads the files a question rests on.
+	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_READ") && NON_SECRET_ENV_KEYS.has("PI_REQUEST_READ"));
+	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_READ" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_READ/.test(e.message));
 	// Issue #1405: PI_REQUEST_IMAGES on the same terms: this worker reads a detail's images.
 	assert.ok(CONTAINER_ENV_NAMES.has("PI_REQUEST_IMAGES") && NON_SECRET_ENV_KEYS.has("PI_REQUEST_IMAGES"));
 	assert.throws(() => loadConfig({ PI_FORWARD_ENV: "PI_REQUEST_IMAGES" }), (e) => e.piDispatchConfig === true && /PI_FORWARD_ENV must not forward PI_REQUEST_IMAGES/.test(e.message));
