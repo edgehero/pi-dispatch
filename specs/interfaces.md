@@ -15222,6 +15222,10 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   What the job reads otherwise is unchanged: done items (`INT-ROADMAP-ITEMS`) never reach it, and the 128 KiB bound
   holds.
 
+- **AMENDED 2026-12-28 (#1674), the goals of the project's items** (`REQ-GOALS`): the snapshot always holds `goalList: [{ id, name, day, slack, helps }]` after `goal`, at most `FLOW_GOALS_MAX` (40), in the order of the page Goals: the goals that name the project, are about a part of it or hold one of its tasks, without what is reached or ended. `day` is null without one, `slack` whole days, below 0 when late, null where it is no number, `helps` how many goals that go on it helps. Each item holds `goal`, the id of the goal it is for, or null.
+  `goalList` is null, and every item's `goal`, where the goals could not be read (`roadmap_goals_unread`; the flow still keeps the roadmap) or where the snapshot with them is over the 128 KiB bound: they make way before anything else does, so no project that fitted before is refused. The update may hold `forGoal: { ref: id }`, which goal it places an item for: `ref` one the update places (`unknown-ref`), `id` the shape of a goal's (`isGoalId`, else `type`).
+  It is no part of the roadmap or its id and gives no item a goal. The log row's change then holds `goal`, only for a goal the snapshot would name; another is left out and the change stands. **Mixed versions**: a worker of an earlier release refuses an update that holds `forGoal` whole (`plan`, `unknown-key`), so a flow writes it only where its snapshot holds `goalList` as a list. No `JOB_DATA_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS` or triggers row moves (UNCHANGED, checked).
+
 - **AMENDED 2026-12-24 (#1573), the decisions a goal waits for** (`REQ-GOAL-DECISIONS`): the update may hold `decisions: [{ id, question, why, choices, suggested?,
   unblocks?, changed? }]`, at most `DECISIONS_MAX` (20; `range`). `id` 1 to 24 of `A-Za-z0-9._-`, a letter or digit first (`decisions.id`); `question` one line of at most 200 characters and `why` of at most 280 (`missing`, `text`); `choices` 2 to 4 (`range`),
   each its label or `{ label, effect? }`, the label at most 80 characters and the effect 140, no two alike (`duplicate`); `suggested` one of the labels (`range`) or null; `unblocks` at most 20 of the project's open items (`unknown-ref`,
@@ -15274,7 +15278,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   An older release never reads or removes the key.
 - **A roadmap**: `{ version: 1, project, lanes: { now, next, later, notPlanned }, why, forecast, dependsOn, waitsFor? }`
   (`waitsFor` AMENDED 2026-12-07, only while an item waits); its id is the first 16 hex of the SHA-256 of its canonical
-  JSON.
+  JSON. **AMENDED 2026-12-28 (#1674)**: a person's or an agent's move writes the forecasts it changes (`shiftForecasts`, `worker/src/roadmap-shift.mjs`) and beside them `shifts`, the newest 10 such moves, each with the forecasts that were there, so its Undo puts them back; the key is absent where none is kept. The flow's update writes a roadmap without it. An earlier release neither reads nor needs it.
 - **A write**: the lock, then a row appended to `PI_LOGS_DIR/roadmaps/YYYY-MM.jsonl` (`0600`, its folder `0700`), then
   one Lua script that sets the roadmap and its id only if the stored id is the one the writer read (`stale`
   otherwise), and pushes the log row. A row that cannot be appended applies nothing.
@@ -15306,7 +15310,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   and `position` before the move (`{ ref, lane, position }` for one, `{ places }` for several). No key, field or file
   is new: a row with `changes` is the shape an update's row already has, and an earlier console draws the first item
   of such a row. `GET /api/roadmap/board?id=<p>&repo=&view=` (viewer, the page's own query rules) answers
-  `{ panels: [{ id, html }] }`, the Roadmap tab's `p-wrm-lanes`, `p-wrm-timeline` and `p-wrm-changed` as the page draws
+  `{ panels: [{ id, html }] }`, the Roadmap tab's panels a move changes (`ROADMAP_BOARD_PANELS`: since 2026-12-28 (#1674) `p-wrc-road`, `p-wrc-tip`, `p-wrc-changed`, `p-wrc-rest`, `p-wrc-more`, `p-wrm-changed` and `p-wrm-timeline`) as the page draws
   them for the session's role (AMENDED 2026-12-21, #1363: the WorkRoadmap card's ids, where they were `p-roadmap-lanes`,
   `p-roadmap-timeline` and `p-roadmap-changes`; it also takes `range`, the timeline's), and takes the session's flash.
 - **A person's ask of the host that keeps the roadmap (AMENDED 2026-12-08, #1294, the add half)**: `roadmap:<p>:asks`,
@@ -18789,7 +18793,7 @@ in.
 ## INT-CONSOLE-AUDIT-LOG
 
 - **Goals (AMENDED 2026-12-28, #1674)**: `goal-make`, `goal-change`, `goal-help`, `goal-reached`, `goal-end`, `goal-task` and `goal-unmake`, each a person's alone and through `auditedWrite`, a `write` row whose `kind` names it and whose target is the goal's id, or the task's
-  reference where a task is given to none. No row holds a goal's words; those are in the roadmap audit (`INT-GOALS`). `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
+  reference where a task is given to none. `goal-place` (`{ project, ref, goal, lane, position | above | below, back? }`, `goal` empty for none) is the same row, and the lane's change is a person's move of the roadmap's own (`INT-ROADMAP-STATE`); its preview's `goals: true` in `extra`, as `roadmap-move`'s, says that the change is felt by a goal. No row holds a goal's words; those are in the roadmap audit (`INT-GOALS`). `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **A change to a protected file (AMENDED 2026-12-23, #1571)**: two action names, `change-approve` and `change-take-back`, each a person's alone, each a `write` row whose target is the run that asked. The worker writes what became of it, one `write-applied` row a file, `kind` `change-applied` or
   `change-taken-back`, with the person's name, the repository, the pull request, the path and the commit. `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **The merge stop (AMENDED 2026-12-05, #1228, LANDED)**: `merge-gate-stop` and `merge-gate-resume`, each through
@@ -25207,6 +25211,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1674, the Roadmap by goal) | **`INT-ROADMAP-CONTRACT` AMENDED**: the snapshot's `goalList` and each item's `goal`, the update's `forGoal` and the log's `goal`. **`INT-ROADMAP-STATE` AMENDED**: `shifts` on a roadmap, and the panels the board reads again. **`INT-GOALS` UNCHANGED, checked**: `goal-place` writes the keys that `goal-task` does. |
 | 2026-12-28 (#1674, goals with subgoals) | **NEW `INT-GOALS`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: nothing writes `goal` any more; the field, its version and its readers stay. **`INT-ROADMAP-CONTRACT` AMENDED**: which goal the snapshot holds, and which goals the path rule is of. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the seven kinds of goals. The job data's, the triggers file's and the projects file's versions are UNCHANGED, checked. |
 | 2026-12-27 (#1662, a canary past a run without its sandbox) | **`INT-HOST-REQUESTS` AMENDED**: the canary's plan refuses `canary-sandbox`, and `sources` leaves out runs whose sandbox is gone. |
 | 2026-12-27 (#1650) | **`INT-HOST-REQUESTS` AMENDED**: the canary's plan refuses `canary-window`, `canary-room` and `canary-scope`, its last ending gained `window`, `room`, `limit` and `limits`, and `canary-venue` no longer covers limits, pause windows or a machine budget. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a replay's record carries the `project` and `size` every job's does). |

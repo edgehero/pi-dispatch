@@ -11,8 +11,8 @@
  */
 import { councilHas } from "./council-stands.mjs";
 import { councilId } from "./council-record.mjs";
-import { goalsNow, partKey } from "./goal-state.mjs";
-import { goalOfProject, goalsOf, isEnded, makeTaskGoals } from "./goals.mjs";
+import { goalOrder, goalsNow, partKey } from "./goal-state.mjs";
+import { goalOfProject, goalsOf, helpedBy, isEnded, makeTaskGoals } from "./goals.mjs";
 import { planOf, plansKey } from "./goal-plan.mjs";
 import { pathIndex } from "./goal-path.mjs";
 import { partAt } from "./part-state.mjs";
@@ -29,6 +29,8 @@ export const DAY_MS = 86_400_000;
 export const dayOf = (at) => Math.floor(at / DAY_MS);
 const HOLDS_MAX = 1000;
 const LINE_MAX = 200;
+/** The most goals a roadmap flow is told of, the ones that come first. */
+export const FLOW_GOALS_MAX = 40;
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const parsed = (raw) => { try { return typeof raw === "string" ? JSON.parse(raw) : null; } catch { return null; } };
@@ -131,6 +133,24 @@ export async function goalForFlow(id, { store, projects }) {
 	const goals = goalsOf({ stored, projects });
 	for (const gone of unread) goals.delete(gone);
 	return goalOfProject(goals, id, { kept, projects });
+}
+
+/**
+ * The goals the flow of project `id` weighs its moves by, over what `makeGoalReader` read: `{ list, of }`. `list` `[{ id, name, day, slack, helps }]`, the ones that name the project, are
+ * about a part of it or hold one of its tasks, without what is over, in the pages' own order: `day` null for one without a day, `slack` its days of slack, below zero for one that is late, null where
+ * nobody can say, and `helps` how many goals it helps. `of` a Map of a task in small letters to its goal's id.
+ */
+export function goalsForFlow(id, read) {
+	const now = standing(read);
+	const of = new Map([...now.tasks].filter(([ref, at]) => at.goal !== null && now.index.projectOf(ref) === id).map(([ref, at]) => [lower(ref), at.goal]));
+	const held = new Set(of.values());
+	const over = (g) => isEnded(g) || now.goals.get(g.id).state === "reached";
+	const about = (g) => held.has(g.id) || g.projects.includes(id) || g.parts.some((p) => p.project === id);
+	const list = goalOrder(read.goals, now.goals).map((x) => read.goals.get(x)).filter((g) => !over(g) && about(g)).slice(0, FLOW_GOALS_MAX).map((g) => {
+		const { day, slack } = now.goals.get(g.id);
+		return { id: g.id, name: g.name, day, slack: slack.days, helps: helpedBy(read.goals, g).filter((x) => !over(x)).length };
+	});
+	return { list, of };
 }
 
 /** The pull request of a task by its facts, as a reference, or null. */

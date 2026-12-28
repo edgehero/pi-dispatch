@@ -1,5 +1,5 @@
 /**
- * A goal as the pages of the work draw it (issue #1363, the WorkRoadmap card's `p-wrm-goal` and the WorkTimeline card's
+ * A goal as the pages of the work draw it (issue #1363, the WorkRoadmapCalm card's `p-wrm-goal` and the WorkTimeline card's
  * `p-wtl-path`; issue #1674): its name and day, the days of slack, the path of items it still needs, and what keeps the slack unknown. One
  * way for every page that draws one: a project's Roadmap tab, Projects > Timeline and the Projects list.
  *

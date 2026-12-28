@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { Redis } from "ioredis";
 import { makeGoalLook } from "../src/goal-look.mjs";
-import { DAY_MS, goalForFlow, makeGoalReader, readHolds, standing } from "../src/goal-read.mjs";
+import { DAY_MS, goalForFlow, goalsForFlow, makeGoalReader, readHolds, standing } from "../src/goal-read.mjs";
 import { goalKeys, makeGoalStore } from "../src/goal-store.mjs";
 import { changeOf } from "../src/goal-turn.mjs";
 import { fileGoalId, goalRecordOf, planGoalId } from "../src/goals.mjs";
@@ -127,6 +127,16 @@ test("the flow's goal is read from the goals as they are kept, and one of a newe
 	assert.deepEqual(await at(), { name: "Launch", day: day(9) });
 	await redis.hset(goalKeys.all, launch, JSON.stringify({ v: 2, id: launch }));
 	assert.equal(await at(), null, "not as the file has it");
+});
+
+test("the goals a flow weighs its moves by: the ones of its project that go on, with their slack and how many each helps, and which item is for which", { skip }, async () => {
+	await roadmap([1, 2, 3], { "github:acme/api#1": { start: day(0), days: 3 } });
+	const [top, stable, other, ended, web] = [goal(1, { day: day(30) }), goal(2, { day: day(5), helps: [id(1), id(4)] }), goal(3, { projects: [] }), goal(4, { ended: { at: 1, by: "ops", role: "person" } }), goal(5, { projects: ["web"] })];
+	await storeOf().write({ rev: "0", goals: [top, stable, other, ended, web], set: new Map([["github:acme/api#1", { goal: id(2), at: 1, ...SAM }], ["github:acme/api#2", { goal: id(3), at: 1, ...SAM }], ["github:acme/api#3", { goal: null, at: 1, ...SAM }]]) });
+	const { list, of } = goalsForFlow("api", await readerOf()());
+	assert.deepEqual(list, [{ id: id(2), name: "Goal 2", day: day(5), slack: 3, helps: 1 }, { id: id(1), name: "Goal 1", day: day(30), slack: 28, helps: 0 }, { id: id(3), name: "Goal 3", day: null, slack: null, helps: 0 }]);
+	assert.deepEqual([...of], [["github:acme/api#1", id(2)], ["github:acme/api#2", id(3)]]);
+	assert.deepEqual(goalsForFlow("docs", await readerOf()()), { list: [], of: new Map() });
 });
 
 test("one worker looks for the fleet: it keeps the plan's goal, a slack a day, and the line of what changed, and asks nothing twice", { skip }, async () => {

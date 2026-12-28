@@ -14,8 +14,10 @@
  * (planned by the worker's own `planPersonMove` over the lanes the server holds, so a wrong body is refused as the console
  * would refuse it), the confirm, and `GET /api/roadmap/board`, which draws the board's panels from the new lanes with the
  * page's own renderers. With real mouse events it drags an item of Later into Next, between two items, then one item of
- * Next above another, and then, on the same page's timeline (drawn by the server since #1363), one row above another by
- * its label, and Escape putting a row back with nothing sent; and then, on
+ * Next above another, and then, on the timeline's own tab (drawn by the server since #1363, a tab since #1674), one row above
+ * another by its label, and Escape putting a row back with nothing sent; and then, on
+ * a Roadmap with goals (issue #1674), an item from one goal's row to the row without one and another lane: it is put back, and
+ * the preview says what that does to the goal, before Confirm sends anything; and then, on
  * Projects > Lists (`panels/lists-board.operator.html`), one item of a central list's Later into its Next, whose drop
  * the script sends as `list-move` and draws again from `GET /api/roadmap/list-board`; and last a roadmap item's page
  * (`panels/roadmap-item-asked.operator.html`, issue #1363) with an ask of the host still waiting, which reads itself again
@@ -40,6 +42,9 @@ import { pagePanels, renderPage } from "../../admin/src/console/pages.mjs";
 import { LIST_BOARD_PANELS, ROADMAP_BOARD_PANELS } from "../../admin/src/console/server.mjs";
 import { ROADMAP_KEPT_LANES, keptContext } from "../../admin/test/helpers/roadmap-goldens.mjs";
 import { LISTS_BOARD_LANES, listsContext } from "../../admin/test/helpers/list-goldens.mjs";
+import { PLACED, byGoalContext } from "../../admin/test/helpers/roadmap-by-goal-goldens.mjs";
+import { SAMPLE } from "../../admin/test/helpers/goals-goldens.mjs";
+import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
 import { emptyRoadmap } from "../../worker/src/roadmap-plan.mjs";
 import { planPersonMove } from "../../worker/src/roadmap-person.mjs";
 
@@ -48,6 +53,8 @@ const LIST_A3 = "github:acme/api#3";
 const LIST_A99 = "github:acme/api#99";
 const GOLDEN = new URL("../../admin/test/fixtures/console/panels/roadmap-kept.operator.html", import.meta.url);
 const PAGE = "/projects/web/roadmap";
+const GOALS_PAGE = "/projects/api/roadmap";
+const A = (n) => `github:acme/api#${n}`;
 const LIST_GOLDEN = new URL("../../admin/test/fixtures/console/panels/lists-board.operator.html", import.meta.url);
 const LIST_PAGE = "/projects/lists";
 // Issue #1363: a roadmap item's page with an ask of the host that keeps the roadmap still waiting (#44 being added).
@@ -59,6 +66,8 @@ async function listen() {
 	const requests = [];
 	let lanes = structuredClone(ROADMAP_KEPT_LANES);
 	let listLanes = structuredClone(LISTS_BOARD_LANES);
+	// Issue #1674: a Roadmap by goal, as the sample has it: which item is in which lane, and for which goal.
+	const byGoal = { placed: structuredClone(PLACED), set: { ...SAMPLE.set } };
 	const pending = new Map();
 	let tickets = 0;
 	const server = createServer((req, res) => {
@@ -73,6 +82,24 @@ async function listen() {
 			const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
 			try {
 				if (req.method === "GET" && url.pathname === PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(GOLDEN));
+				if (req.method === "GET" && url.pathname === PAGE && url.search === "?view=timeline") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(String((await renderPage("project-roadmap", keptContext(lanes, "timeline"))).html));
+				if (req.method === "GET" && url.pathname === GOALS_PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(String((await renderPage("project-roadmap", await byGoalContext(byGoal))).html));
+				if (req.method === "POST" && url.pathname === "/api/act/goal-place/preview") {
+					const ticket = `t-${++tickets}`;
+					pending.set(ticket, { place: entry.body });
+					return json(200, { ticket, goals: true, overNow: false, summary: [`Take ${entry.body.ref} from its goal`], html: String(previewBarHtml({ title: `Take ${entry.body.ref} from its goal`, lines: ["Exports are stable: 3 days of slack now, 5 then"], confirmLabel: "Move it and change its goal", expiresAt: 300_000, now: 0 })) });
+				}
+				if (req.method === "POST" && url.pathname === "/api/act/goal-place/confirm") {
+					const held = pending.get(entry.body?.ticket)?.place;
+					if (!held) return json(409, { error: "no such ticket" });
+					pending.delete(entry.body.ticket);
+					const n = Number(held.ref.split("#")[1]);
+					for (const lane of ["now", "next", "later"]) byGoal.placed[lane] = byGoal.placed[lane].filter((x) => x !== n);
+					byGoal.placed[held.lane].push(n);
+					byGoal.set[held.ref] = { goal: held.goal === "none" ? null : held.goal, by: "ops", role: "person", at: 0 };
+					return json(200, { ok: true, change: { summary: "It is for no goal", inverse: null } });
+				}
+				if (req.method === "GET" && url.pathname === "/api/roadmap/board" && url.searchParams.get("id") === "api") return json(200, { panels: (await pagePanels("project-roadmap", await byGoalContext(byGoal))).filter((p) => ROADMAP_BOARD_PANELS.includes(p.id)) });
 				if (req.method === "GET" && Object.hasOwn(STATIC_ASSETS, url.pathname)) return answerStatic(req, res, STATIC_ASSETS[url.pathname]);
 				if (req.method === "GET" && url.pathname === "/favicon.ico") return res.writeHead(204).end();
 				if (req.method === "POST" && url.pathname === "/api/act/roadmap-move/preview") {
@@ -175,10 +202,9 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		await until("document.querySelector('.rm-lanes.rm-lanes--board') !== null", "the board's drag to mount");
 		await evaluate("window.__notReloaded = 1");
 		const order = (lane) => evaluate(`[...document.querySelectorAll('.rm-items[data-lane="${lane}"] > li.rm-item')].map((li) => li.getAttribute('data-ref'))`);
-		// The middle of an item's lane badge (no control, so a drag starts there: a project's item's reference is the link to its
-		// own page since #1363, which a drag leaves alone), else of a list's item's reference (`.tk__ref`, the WorkLists card's,
-		// no link since #1363), or a point `dy` below an item's top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
-		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = (li.querySelector(':scope > .tk__acts > .badge') || li.querySelector(':scope > .tk__ref')).getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
+		// The middle of an item's link to its own page, which since #1674 is the item and is dragged by it (`.rg-i`), else of a list's item's
+		// reference (`.tk__ref`, the WorkLists card's, no link since #1363), or a point `dy` below an item's top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
+		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = (li.querySelector(':scope > .rg-i') || li.querySelector(':scope > .tk__ref')).getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
 		const drag = async (ref, onto, dy) => {
 			await evaluate("document.querySelector('.rm-lanes').scrollIntoView({ block: 'start' })");
 			const a = await point(ref);
@@ -187,7 +213,7 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 			await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: a.x, y: a.y, button: "left", buttons: 1, clickCount: 1 });
 			// Issue #1363: up or down the item's own lane to the target's height first, then across to it, so the pointer enters
 			// the target from its side at its top and never passes over the items above it in that lane: the place the item will
-			// land opens as tall as the item, and the WorkRoadmap card's items are tall enough that crossing one on the way would
+			// land opens as tall as the item, and the WorkRoadmapCalm card's items are tall enough that crossing one on the way would
 			// move the place there.
 			const steps = [[a.x, a.y, a.x, b.y, 10], [a.x, b.y, b.x, b.y, 20]];
 			for (const [x0, y0, x1, y1, n] of steps) {
@@ -233,10 +259,17 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 
 		// The timeline (#1294, drawn by the server since #1363): a row dragged by its label within its lane sends the same move,
 		// and the drawing comes back from the server's lanes with the board, the page never reloaded.
+		const open = async (address, what) => {
+			const done = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `${what}'s load`, 20_000);
+			await tab.send("Page.navigate", { url: server.origin + address });
+			await done;
+		};
+		await open(`${PAGE}?view=timeline`, "the timeline's tab");
 		await until("document.querySelector('svg[data-roadmap-rows].gt--rows') !== null", "the timeline's row drag mounted");
+		await evaluate("window.__notReloaded = 1");
 		const rows = (lane) => evaluate(`[...document.querySelectorAll('svg[data-roadmap-rows] g.gt-row[data-lane="${lane}"]')].map((g) => g.getAttribute('data-ref'))`);
 		const label = (ref) => evaluate(`(() => { const g = [...document.querySelectorAll('svg[data-roadmap-rows] g.gt-row[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = g.querySelector('.gt-hit').getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; })()`);
-		assert.deepEqual(await rows("next"), [R(9), R(15), R(21)], "the timeline drawn again with the board");
+		assert.deepEqual(await rows("next"), [R(9), R(15), R(21)], "the timeline over the lanes as they are now");
 		await evaluate("document.querySelector('#p-wrm-timeline .gt-wrap').scrollIntoView({ block: 'center' })");
 		const ra = await label(R(21));
 		const rb = await label(R(9));
@@ -271,6 +304,29 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.deepEqual(moves(from), [], "nothing sent");
 		assert.equal(await evaluate("window.__notReloaded"), 1, "the page was never reloaded");
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
+
+		// Issue #1674, by goal: Next's #163 of Exports are stable onto the last row's Now, above #159. The drop names the row's goal; it is put
+		// back and its preview says what it does to the goal, and only Confirm sends the move.
+		await open(GOALS_PAGE, "the Roadmap by goal");
+		await until("document.querySelector('.rm-lanes.rm-lanes--board') !== null", "the board by goal's drag to mount");
+		const inRow = (goal, lane) => evaluate(`[...document.querySelectorAll('.rm-items[data-goal="${goal}"][data-lane="${lane}"] > li.rm-item')].map((li) => li.getAttribute('data-ref'))`);
+		const stable = await evaluate(`document.querySelector('li.rm-item[data-ref="${A(163)}"]').closest('.rm-items').getAttribute('data-goal')`);
+		assert.deepEqual([await inRow(stable, "next"), await inRow("none", "now")], [[A(163), A(170)], [A(159)]]);
+		from = server.requests.length;
+		await drag(A(163), A(159), 6);
+		await until("document.querySelector('#confirm-slot [data-confirm]') !== null && !document.querySelector('[data-roadmap-board]').hasAttribute('aria-busy')", "the preview of the drop on another goal's row");
+		const placed = moves(from);
+		assert.deepEqual(placed.map((r) => `${r.method} ${r.path}`), ["POST /api/act/goal-place/preview", "GET /api/roadmap/board"], "nothing is made before Confirm");
+		assert.deepEqual(placed[0].body, { project: "api", lane: "now", ref: A(163), above: A(159), goal: "none" }, "the drop names the row's goal");
+		assert.deepEqual([await inRow(stable, "next"), await inRow("none", "now")], [[A(163), A(170)], [A(159)]], "until then the item stands where it stood");
+		assert.match(await evaluate("document.querySelector('#confirm-slot').textContent"), /Exports are stable: 3 days of slack now, 5 then/);
+		assert.equal(await evaluate("location.pathname"), GOALS_PAGE, "a drag of an item is no press on its link");
+		await evaluate("document.querySelector('#confirm-slot [data-confirm]').click()");
+		await until(`[...document.querySelectorAll('.rm-items[data-goal="none"][data-lane="now"] > li.rm-item')].length === 2`, "the move made after Confirm");
+		assert.deepEqual([await inRow(stable, "next"), (await inRow("none", "now")).sort()], [[A(170)], [A(159), A(163)]]);
+		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
+		// And a plain press on an item opens its page.
+		assert.equal(await evaluate(`document.querySelector('li.rm-item[data-ref="${A(170)}"] > a.rg-i').getAttribute('href')`), "/projects/api/roadmap/github%3Aacme%2Fapi%23170");
 
 		// A central list's board (Projects > Lists): the same drag, sent as list-move, drawn again from its own panels.
 		const listLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the Lists tab's load", 20_000);
@@ -317,7 +373,7 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");
 		assert.deepEqual(server.requests.filter((r) => r.stray).map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
-		return { ok: true, drops: [across[0].body, within[0].body, timeline[0].body, listed[0].body], next: server.lanes().next, listNext: server.listLanes().next, browser: (await tab.send("Browser.getVersion")).product };
+		return { ok: true, drops: [across[0].body, within[0].body, timeline[0].body, placed[0].body, listed[0].body], next: server.lanes().next, listNext: server.listLanes().next, browser: (await tab.send("Browser.getVersion")).product };
 	} finally {
 		try {
 			await browser?.close();

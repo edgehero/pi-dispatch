@@ -18,6 +18,11 @@ const roadmapOf = (placed = PLACED, more = {}) => { const read = road("api", pla
 const KEPT_BY = { mode: "keep", nowLimit: 5, movesPerUpdate: 5, alone: ["reorder", "next-later"] };
 export const sampleOf = ({ placed, read, ...more } = {}) => ({ projects: SAMPLE.projects.map((p) => (p.id === "api" ? { ...p, roadmap: KEPT_BY } : p)), roadmaps: { ...SAMPLE.roadmaps, api: roadmapOf(placed, read) }, ...more });
 const draw = (sample = {}, { query = "id=api", ...opts } = {}) => async () => { const got = await drawGoals("project-roadmap", { query, sample: sampleOf(sample), ...opts }); if (got.status !== 200) throw new Error(`HTTP ${got.status}`); return got.html; };
+/** `renderPage`'s and `pagePanels`' context of api's Roadmap over the sample, for the drag check, which draws the board again after each move it makes. */
+export async function byGoalContext(sample = {}) {
+  const got = await drawGoals("project-roadmap", { query: "id=api", sample: sampleOf(sample) });
+  return { query: { id: "api" }, session: { name: "ops", role: "operator" }, data: got.data, readOnly: false, theme: null, flash: null, maxStreams: 4 };
+}
 const goalsWith = (more) => [...GOALS, ...more];
 export const extra = (n, words, day, more = {}) => ({ v: 1, id: `g0000000001${String(n).padStart(2, "0")}`, name: words, ...(day !== null && { day: dayOn(day) }), helps: [], projects: ["api"], parts: [], made: sam, ...more });
 /** Seven of one goal in one lane, one of a goal that is reached, and one of another project's goal. */

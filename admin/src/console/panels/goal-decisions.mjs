@@ -1,6 +1,6 @@
 /**
  * The decisions a project's goal waits for (issue #1573, `REQ-GOAL-DECISIONS`): on Home above Needs you, the WorkHome card's `p-wh-goal`,
- * and on the project's Roadmap with what was decided, the WorkRoadmap card's `p-wrm-decisions`. One module, so both say one thing.
+ * and on the project's Roadmap with what was decided, the WorkRoadmapCalm card's `p-wrm-decisions`. One module, so both say one thing.
  *
  * ONE STANDS OPEN, the one that holds up the most, and the others beside it to pick: its question, why it is asked, its choices, what the
  * roadmap suggests and what it unblocks. Four show and the rest unfold. Which stands open is the browser's to change, with no script

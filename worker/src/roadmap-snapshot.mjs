@@ -27,9 +27,10 @@ const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 /**
  * The snapshot's body for one project: `{ body }`, or `{ outcome: "policy", reason }`. `settings` the project's roadmap
  * settings, `goal` its goal (`{ name, date }`, or null), `current` the stored `{ id, roadmap }` (or null), `pins` `{ ref: lane }`, `last` the last outcome (or null),
- * `read` `readRoadmapItems`' answer, `decisions` the decisions' record (`decisionsOf`), or null where it could not be read.
+ * `read` `readRoadmapItems`' answer, `decisions` the decisions' record (`decisionsOf`), or null where it could not be read,
+ * `workGoals` what `goalsForFlow` made of the goals (issue #1674), or null where they could not be read.
  */
-export function buildRoadmapSnapshot({ project, settings, goal = null, current, pins = {}, last = null, read, decisions = decisionsOf(null) }) {
+export function buildRoadmapSnapshot({ project, settings, goal = null, current, pins = {}, last = null, read, decisions = decisionsOf(null), workGoals = null }) {
 	const roadmap = current?.roadmap ?? null;
 	const at = roadmap ? positionsOf(roadmap) : new Map();
 	const body = {
@@ -40,6 +41,9 @@ export function buildRoadmapSnapshot({ project, settings, goal = null, current, 
 		goals: typeof settings.goals === "string" ? settings.goals : null,
 		// Issue #1363: what the project works towards and by when, beside the words its flow steers by. Read as data, never applied.
 		goal: goal && typeof goal.name === "string" && typeof goal.date === "string" ? { name: goal.name, date: goal.date } : null,
+		// Issue #1674: every goal this project's items work for, and below at each item which. Its presence says that this worker takes `forGoal` in the update: an
+		// earlier one refuses the key. Null where the goals could not be read, or where there was no room for them.
+		goalList: workGoals === null ? null : workGoals.list,
 		// Issue #1242's decision notes join here once a project's council keeps them.
 		decisionNotes: [],
 		limits: { now: settings.nowLimit, movesPerUpdate: settings.movesPerUpdate },
@@ -62,6 +66,7 @@ export function buildRoadmapSnapshot({ project, settings, goal = null, current, 
 			lane: at.get(i.ref)?.lane ?? null,
 			position: at.get(i.ref)?.index ?? null,
 			pinned: Object.hasOwn(pins, i.ref) ? pins[i.ref] : null,
+			goal: workGoals?.of.get(i.ref.toLowerCase()) ?? null,
 			draft: i.draft === true,
 			updatedAt: iso(i.updatedAt),
 			blockedBy: i.blockedBy,
@@ -71,7 +76,13 @@ export function buildRoadmapSnapshot({ project, settings, goal = null, current, 
 			closes: i.closes,
 		})),
 	};
-	const text = JSON.stringify(body);
+	let text = JSON.stringify(body);
+	// The goals make way first: without them an update says of no move which goal it is for, and nothing else is lost.
+	if (Buffer.byteLength(text, "utf8") > ROADMAP_SNAPSHOT_MAX_BYTES && body.goalList !== null) {
+		body.goalList = null;
+		for (const item of body.items) item.goal = null;
+		text = JSON.stringify(body);
+	}
 	// What a person decided makes way for the items, the oldest first, and the flow is told how many it does not see. Then the choices of
 	// what is open, of the one that holds up the least first: they are never why an update is refused.
 	if (Buffer.byteLength(text, "utf8") > ROADMAP_SNAPSHOT_MAX_BYTES && body.decisions !== null) {
@@ -117,9 +128,10 @@ function orderOf(items, at) {
  * The builder prepare.mjs asks for a confirmed roadmap job: `(job, project) => { body } | { outcome: "policy", reason }`.
  * `projects()` is the live parsed projects.json, `store` the roadmap store, `readItems(members)` `readRoadmapItems` over
  * the host's readers. A store that does not answer throws, and the job's attempt retries; a forge that does not answer
- * is an unread repository the snapshot says, never a refusal. `goalOf(project)` the goal it is kept for, `{ name, day }` or null (issue #1674).
+ * is an unread repository the snapshot says, never a refusal. `goalOf(project)` the goal it is kept for, `{ name, day }` or null, `workGoalsOf(project)` its goals
+ * (`goalsForFlow`; issue #1674): where those do not read, the flow is told so and still keeps the roadmap.
  */
-export function makeRoadmapSnapshot({ projects = () => [], store, readItems, goalOf = async () => null, now = () => Date.now(), log = () => {} }) {
+export function makeRoadmapSnapshot({ projects = () => [], store, readItems, goalOf = async () => null, workGoalsOf = async () => null, now = () => Date.now(), log = () => {} }) {
 	return async function roadmapSnapshot(job, project) {
 		const entry = (projects() ?? []).find((p) => p.id === project);
 		if (!entry) return { outcome: "policy", reason: ROADMAP_NO_PROJECT };
@@ -131,10 +143,13 @@ export function makeRoadmapSnapshot({ projects = () => [], store, readItems, goa
 			// Valkey did not answer: the attempt retries (`CONST-RETRY-INFRA-ONLY`), as a portfolio snapshot's does.
 			throw new InfraRetry("the roadmap snapshot could not be read", { cause: error });
 		}
-		const read = await readItems(entry.members);
+		const [read, workGoals] = await Promise.all([
+			readItems(entry.members),
+			Promise.resolve().then(() => workGoalsOf(project)).catch((error) => { log("roadmap_goals_unread", { project, code: typeof error?.code === "string" ? error.code : "error" }); return null; }),
+		]);
 		// The Roadmap page's facts, from the read this job's snapshot is built from (issue #1254, the Roadmap tab).
 		const mirrorRef = last && !last.corrupt && typeof last.mirror?.ref === "string" ? last.mirror.ref : null;
 		await keepRoadmapFacts(store, project, mirrorRef === null ? read : { ...read, items: (read?.items ?? []).filter((i) => i.ref !== mirrorRef), ...(Array.isArray(read?.done) && { done: read.done.filter((i) => i.ref !== mirrorRef) }) }, now(), log, { roadmap: current && !current.corrupt ? current.roadmap ?? null : null });
-		return buildRoadmapSnapshot({ project, settings: entry.roadmap, goal: goal === null ? null : { name: goal.name, date: goal.day }, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read, decisions });
+		return buildRoadmapSnapshot({ project, settings: entry.roadmap, goal: goal === null ? null : { name: goal.name, date: goal.day }, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read, decisions, workGoals });
 	};
 }

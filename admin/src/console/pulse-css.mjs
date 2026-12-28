@@ -1254,7 +1254,7 @@ input.cst-n { width: 76px; }
 @container (max-width: 400px) { .wps-axis { font-size: 19px; } }
 @container (max-width: 295px) { .wps-axis { font-size: 25px; } }
 
-/* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmap, WorkRun, WorkBoard, #1470, #1310) ============ */
+/* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmapCalm, WorkRun, WorkBoard, #1470, #1310) ============ */
 /* Moved from the Work cards' page style, so the console can paste them: a To do's mark, steps and what Done asks, and a goal's
    tasks. With them, what those cards draw since: a tag that is no state, a task of a goal as a form, and a review's findings. */
 /* a To do (#1470): the parcel, the steps a person ticks, and the fields of the choice that is picked */
@@ -1538,7 +1538,7 @@ input.cst-n { width: 76px; }
   .rsum .tax--wide { display: none; }
 }
 
-/* ============ a project's roadmap (WorkRoadmap, WorkTimeline, WorkRoadmapItem, #1363): Now, Next and Later, and the timeline ============ */
+/* ============ a project's roadmap (WorkRoadmapCalm, WorkTimeline, WorkRoadmapItem, #1363): Now, Next and Later, and the timeline ============ */
 /* Moved from the Work cards' page style. The lanes are three columns of their items that stack on a narrow screen; the
    timeline is an SVG whose every position is an attribute, so it needs no style attribute, and it scrolls inside its frame. */
 .rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

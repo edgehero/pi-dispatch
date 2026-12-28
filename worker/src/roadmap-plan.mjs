@@ -14,7 +14,7 @@
  * itself, and none closing a cycle with the others or the forge's own links (`cycle`); a wait (`waitsFor`) an item the
  * update places on Now, Next or Later, whom it waits for and since when; a goals proposal at most 600 characters, never
  * applied; a decision a goal waits for held to its bounds, with 2 to 4 choices and only open items to unblock
- * (`roadmap-decisions.mjs`). Then `roadmapRefusal`'s ladder: a basis that is not the current roadmap's id is stale, and
+ * (`roadmap-decisions.mjs`); which goal an item is placed for (`forGoal`, issue #1674), an item the update places and a goal's id. Then `roadmapRefusal`'s ladder: a basis that is not the current roadmap's id is stale, and
  * a plan within `ROADMAP_MIN_GAP_MS` of the last is too soon. Nothing a flow writes reaches a refusal's words: a refusal
  * names the field and the rule.
  *
@@ -29,6 +29,7 @@
 import { createHash } from "node:crypto";
 import { canonicalJson } from "./priorities.mjs";
 import { oneLine, parseDecisions } from "./roadmap-decisions.mjs";
+import { isGoalId } from "./goal-id.mjs";
 import { outOfSight } from "./unseen.mjs";
 
 export const ROADMAP_VERSION = 1;
@@ -56,7 +57,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  * The keys a plan's top level may hold, in the contract's order; any other is refused (`unknown-key`). Exported so an update's
  * page (issue #1363, the WorkRoadmapRun card) lists the contract from the judge's own list, never a copy of it.
  */
-export const ROADMAP_PLAN_KEYS = Object.freeze(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror", "decisions"]);
+export const ROADMAP_PLAN_KEYS = Object.freeze(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror", "decisions", "forGoal"]);
 /** What `applyRoadmapPlan` makes of each change, and the kinds of change it names (issue #1363: the update's page says each). */
 export const ROADMAP_CHANGE_OUTCOMES = Object.freeze(["applied", "clamped", "pinned", "request", "proposed"]);
 export const ROADMAP_CHANGE_KINDS = Object.freeze(["reorder", "next-later", "add-later", "into-now", "out-of-now", "drop"]);
@@ -144,8 +145,8 @@ function hasCycle(edges) {
 
 /**
  * Judge a plan's text against the project's open items: `{ ok: true, plan }` (`plan` canonical: `{ basis, roadmap,
- * goalsProposal, mirror, decisions }`, its roadmap holding every reference the plan placed, in order, and `decisions` null where
- * the update says nothing of them; they are kept beside the roadmap and are no part of its id) or `{ ok: false, reason, field, rule }`.
+ * goalsProposal, mirror, decisions, forGoal }`, its roadmap holding every reference the plan placed, in order, and `decisions` null where
+ * the update says nothing of them; they are kept beside the roadmap and are no part of its id, as is `forGoal`, `{ ref: goal id }`) or `{ ok: false, reason, field, rule }`.
  * `items` are the project's open items (`readRoadmapItems`' `items`, whose `blockedBy` are the forge's own links).
  */
 export function parseRoadmapPlan(text, { project, items, current = null, pins = {}, now = null }) {
@@ -258,9 +259,16 @@ export function parseRoadmapPlan(text, { project, items, current = null, pins = 
 		if (raw.mirror.ref !== null && mirrorClashes(raw.mirror.ref, { current, pins, placed })) return refuse("mirror.ref", "range");
 		mirror = { ref: raw.mirror.ref, outcome: raw.mirror.outcome };
 	}
+	// Which goal a move is for: said in the log beside the move, and it gives no item a goal. An id no goal has is left out by whoever keeps the row.
+	const forGoal = raw.forGoal ?? {};
+	if (!plain(forGoal)) return refuse("forGoal", "type");
+	for (const [ref, id] of Object.entries(forGoal)) {
+		if (!placed.has(ref)) return refuse("forGoal", "unknown-ref");
+		if (!isGoalId(id)) return refuse("forGoal", "type");
+	}
 	const asked = parseDecisions(raw.decisions, open);
 	if (asked.rule !== undefined) return refuse(asked.field, asked.rule);
-	return { ok: true, plan: { basis: raw.basis, roadmap, goalsProposal, mirror, decisions: asked.decisions } };
+	return { ok: true, plan: { basis: raw.basis, roadmap, goalsProposal, mirror, decisions: asked.decisions, forGoal: { ...forGoal } } };
 }
 
 /**
