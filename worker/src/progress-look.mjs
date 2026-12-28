@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import { taskFits } from "./progress-record.mjs";
 import { PROGRESS_LOOK_MS } from "./progress-store.mjs";
 import { partsOf } from "./project-parts.mjs";
-import { roadmapKeys } from "./roadmap-store.mjs";
+import { roadmapKeys, storedRoadmapOf } from "./roadmap-store.mjs";
 import { WORK_ITEM_RE, workAliasKey, workFactsKey, workLabelOf, workLabelsKey, workLabelsOf, workOpenKey } from "./work-record.mjs";
 
 export const PROGRESS_TICK_MS = 60_000;
@@ -49,7 +49,7 @@ export function makeProgressLook({ redis, store, projects, busy, running, readPa
 	async function tasksOf(project, live) {
 		const [followed, itemsRaw, roadmapRaw] = await Promise.all([redis.zrange(workOpenKey(project.id), 0, -1), redis.get(roadmapKeys(project.id).items), redis.get(roadmapKeys(project.id).roadmap)]);
 		const facts = parsed(itemsRaw);
-		const lanes = parsed(roadmapRaw)?.lanes ?? {};
+		const lanes = storedRoadmapOf(roadmapRaw).roadmap?.lanes ?? {};
 		const onRoadmap = new Set(LANES.flatMap((lane) => (Array.isArray(lanes[lane]) ? lanes[lane] : [])).map(lower).filter(isItem));
 		const known = new Map((Array.isArray(facts?.items) ? facts.items : []).filter((i) => isItem(lower(i?.ref))).map((i) => [lower(i.ref), i]));
 		const members = new Set(project.members.map(lower));

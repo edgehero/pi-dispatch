@@ -15,6 +15,7 @@ import { roadmapKeys } from "../src/roadmap-store.mjs";
 import { makeWeekReader } from "../src/week-store.mjs";
 import { weekAt } from "../src/week-record.mjs";
 import { workAliasKey, workFactsKey, workLabelsKey, workOpenKey } from "../src/work-record.mjs";
+import { storeRoadmap } from "./helpers/stored-roadmap.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1668: what is kept of a project's parts, over a real Valkey.
@@ -62,7 +63,7 @@ test("a part is planned from the roadmap or the line, built by a run or an open 
 	const w = await world(t);
 	await w.look.tick();
 	assert.deepEqual(await Promise.all(PARTS.map(async (p) => (await w.state(p.id)).state)), ["none", "none", "none"]);
-	await w.redis.set(roadmapKeys("progress-lab").roadmap, JSON.stringify({ lanes: { now: ["github:Progress-Lab/web#7"], next: [], later: [] } }));
+	await storeRoadmap(w.redis, "progress-lab", { lanes: { now: ["github:Progress-Lab/web#7"] } }, w.clock);
 	await w.redis.set(roadmapKeys("progress-lab").items, JSON.stringify({ items: [{ ref: "github:Progress-Lab/web#7", kind: "issue", labels: ["invoices"] }] }));
 	await w.task(1, {}, ["checkout"]);
 	await w.lookAgain();

@@ -236,6 +236,10 @@ const KEY_FAMILIES = new Map([
 	// Central lists: the index of every list's id, each list's declaration and roadmap, and its write's lock.
 	["roadmap-lists", [["worker/src/roadmap-store.mjs", 'ROADMAP_LISTS_KEY = "roadmap-lists"']]],
 	["roadmap-list:*", [["worker/src/roadmap-store.mjs", "config: `roadmap-list:${l}:config`"], ["worker/src/roadmap-store.mjs", "roadmap: `roadmap-list:${l}`"]]],
+	// Issue #1674: the goals, what each task was given to, how each stood, what is done, what happened, and the slack a day.
+	...["all", "items", "now", "done", "sorted", "events", "rev", "look"].map((k) => [`goals:${k}`, [["worker/src/goal-store.mjs", `${k}: "goals:${k}"`]]]),
+	["goals:events:*", [["worker/src/goal-store.mjs", "eventsOf: (id) => `goals:events:${id}`"]]],
+	["goals:slack:*", [["worker/src/goal-store.mjs", "slackOf: (id) => `goals:slack:${id}`"]]],
 	["counter-restore:usd", [["worker/src/dollar-budget.mjs", 'COUNTER_RESTORE_KEY = "counter-restore:usd"']]],
 	["roadmap-list-lock:*", [["worker/src/roadmap-store.mjs", "lock: `roadmap-list-lock:${l}`"]]],
 	// Issue #1416: what the egress proxies refused, a display of seven days.

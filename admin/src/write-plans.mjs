@@ -1415,7 +1415,7 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.followUps === false ? { followUps: false } : {}),
     // Issue #1240: nor its council, which a person sets and this edit never changes.
     ...(cur.council ? { council: cur.council } : {}),
-    // Issue #1363: nor its goal, a person's own action's (project-goal-plan.mjs).
+    // Issue #1363: nor its goal, which the file alone changes (a change on the pages is kept apart, goals-actions.mjs).
     ...(cur.goal ? { goal: cur.goal } : {}),
     // Issue #1416: nor its egress lists, whose loss would open a host the project blocks.
     ...(cur.egress ? { egress: cur.egress } : {}),

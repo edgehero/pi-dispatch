@@ -25,6 +25,7 @@ import { agentResidents } from "./residents-view.mjs";
 import { agentDispatchers, agentWorkflowsStopped } from "./dispatchers-view.mjs";
 import { agentFaults } from "./faults-view.mjs";
 import { countsAlone } from "./open-plans.mjs";
+import { agentGoalDetail, agentGoalStory, agentGoals } from "./goals-agent.mjs";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { PROJECT_VIEW_AUTHORS } from "@edgehero/pi-dispatch/project-view-store";
 import { judgeProjectView, projectViewWithoutText } from "@edgehero/pi-dispatch/project-view";
@@ -454,6 +455,11 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1573: a snapshot's counts and a page's words go by this name, and both come out as counts.
   if (key === "goalDecisions") return value !== null && typeof value === "object" && !Array.isArray(value) ? agentGoalDecisions(value) : undefined;
   if (key === "decisionTitles") return undefined;
+  // Issue #1674: the goals as days, states, ids and references. A text goes by the name `goals` too, a roadmap's own words, which the rules below drop.
+  if (key === "goals" && value !== null && typeof value === "object" && !Array.isArray(value) && (Array.isArray(value.goals) || "unreadable" in value)) return agentGoals(value);
+  if (key === "goalNews" || key === "goalStory") return agentGoalStory(value);
+  if (key === "goalDetail") return agentGoalDetail(value);
+  if (key === "goalTitles" || key === "goalParts") return undefined;
   // Issue #1645: Home's open plans, as counts: a plan's words and its date are a person's.
   if (key === "openPlans") return agentOpenPlans(value);
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the

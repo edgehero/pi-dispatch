@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { goalsDeps } from "./goal-reads.mjs";
 import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -138,7 +139,7 @@ export const PROJECT_READ = Object.freeze({
 export const WITH_ASSISTANT = Object.freeze({ state: "read", unreadable: null, rows: [{ name: "fleet-chat", entry: { worker: "mini1", venue: "local", side: "model", models: [], dayHoldMicros: 3_000_000, restart: { maxRestarts: 5, withinMinutes: 10 }, console: true }, status: { state: "running", reason: null, host: "mini1", at: ago(0), heartbeatAgeMs: 1000, restarts: 0 }, paused: null, lease: { generation: 1, host: "mini1" }, segments: [], elsewhere: null }] });
 
 /** A deployment as both pages' loads read it. Each read may be replaced; one that is `null` answers as a read that failed. */
-export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, parts = {}, views = API_VIEWS, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, settled = { settled: [] }, now = PAGES_NOW } = {}) {
+export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, parts = {}, views = API_VIEWS, goals = {}, story = {}, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, settled = { settled: [] }, now = PAGES_NOW } = {}) {
   const at = await tasksSnapshot(tasks);
   const snapshot = { ...at, recordsWhole: true, projects: { projects }, triggers: { triggers }, goalDecisions: decisions, residents: WITH_ASSISTANT, ...over };
   if (snapshot.hostBudgets?.some((h) => Array.isArray(h.jobs))) snapshot.hostBudgets = withHolds(snapshot.hostBudgets);
@@ -158,6 +159,8 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
     },
     // Issue #1668: the card's parts, week by week; `parts: null` a store that did not answer.
     projectProgress: progressWorld({ now, projects, ...parts }),
+    // Issue #1674: every goal, over the same projects and roadmaps.
+    goals: roadmaps === null ? { shown: async () => ({ unreadable: "timeout" }) } : goalsDeps({ projects, roadmaps: roadmapRead, now, ...goals }, story),
     knowledge: { read: async (ask) => { if (knowledge === null) throw new Error("no answer"); return typeof knowledge === "function" ? knowledge(ask) : knowledge; } },
     // Issue #1572: last week as the WorkWeek card has it for api, and a week nobody counted yet for the others.
     ...(outcomes !== null && { weeks: { lastOf: async (ids) => new Map(ids.map((id) => [id, id === "api" ? weekKept(WEEK_ROWS[3]) : null])) } }),

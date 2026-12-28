@@ -24,11 +24,10 @@ import { hrefOf } from "../addresses.mjs";
 import { councilHref, councilModeText } from "../council-part.mjs";
 import { councilKindNamed } from "../../council-words.mjs";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
-import { goalDays, GOAL_DATE_WORDS, missingWords, slackWords } from "../goal-part.mjs";
+import { goalDays, goalLinkTo, GOAL_DATE_WORDS, missingWords, newGoalHref, slackWords } from "../goal-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, itemMark, itemWordOf } from "../needs-you.mjs";
-import { projectGoalForm } from "../project-goal-actions.mjs";
 import { madeText, projectViewCard, projectViewsSaid, shapeText, viewName } from "../project-view-draw.mjs";
 import { customViewNumbers } from "../project-view-custom-draw.mjs";
 import { VIEW_FORM_FIRST } from "../project-view-form.mjs";
@@ -150,7 +149,7 @@ const laneLine = (view, m, lane, max) => {
   return html`${joined(items.slice(0, max).map((i) => itemWords(view, m, i)), ", ")}${items.length > max ? ` and ${items.length - max} more` : null}`;
 };
 
-/** `p-wp-goal`: its goal with the day, the slack and the path, the decisions it waits for, Now and Next, and the form that sets it. */
+/** `p-wp-goal`: its goal with the day, the slack and the path, the decisions it waits for, Now and Next, and the way to its own page. */
 export const overviewGoal = (view) => {
   const m = roadmapModel(view);
   const id = idOf(view);
@@ -160,7 +159,7 @@ export const overviewGoal = (view) => {
   const on = m.settings !== null && m.settings.mode !== "off";
   const got = goalOf(view);
   const parts = [];
-  if (got === null) parts.push(line(GOAL_DATE_WORDS.none));
+  if (got === null) parts.push(line(!Array.isArray(view.data.goals?.goals) ? GOAL_DATE_WORDS.unread : GOAL_DATE_WORDS.none));
   else {
     const g = got.goal;
     parts.push(html`<p class="wf-q">${m.operator && g.name !== null ? g.name : "Its goal"}, ${goalDays(g, m.now)}</p>`);
@@ -170,15 +169,14 @@ export const overviewGoal = (view) => {
       parts.push(html`<div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="${`${done} of ${done + open} on the roadmap closed`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${done === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((done / (done + open)) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${done} of ${done + open} closed in ${ROADMAP_DONE_DAYS} days</small></div>`);
     }
     const slack = slackWords(g);
-    const path = g.got?.path ?? [];
+    const { path } = g.got;
     const named = path.slice(0, 4).map((r) => `${got.short(r.ref)}${got.waits.has(r.ref) ? ` (waits for ${youOf(view)})` : got.council.has(r.ref) ? ` (${WITH_COUNCIL})` : ""}`);
     const way = path.length === 0 ? null : ` On its path: ${named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")}, then ${named.at(-1)}`}${path.length > named.length ? ` and ${path.length - named.length} more` : ""}.`;
     parts.push(goalLine("flag", html`<b>${slack.charAt(0).toUpperCase()}${slack.slice(1)}.</b>${way}`));
-    if (g.got === null) parts.push(line(GOAL_DATE_WORDS.unshared));
     // A roadmap that is on and has had no update yet is said once, below, and not as one that is not kept.
     const first = on && !m.unreadable && m.roadmap === null;
-    parts.push(...missingWords(first && g.got !== null ? { ...g, got: { ...g.got, projects: g.got.projects.filter((p) => p.id !== id) } } : g, got.short).map(line));
-    if (g.projects.length > 1) parts.push(line(`Shared with ${g.projects.filter((p) => p !== id).join(", ")}: one goal, by its name.`));
+    parts.push(...missingWords(first ? { ...g, got: { ...g.got, projects: g.got.projects.filter((p) => p.id !== id) } } : g, got.short).map(line));
+    if (g.projects.length > 1) parts.push(line(`Work in ${g.projects.filter((p) => p !== id).join(", ")} is for it too.`));
   }
   const waits = decisionsOpenOf(view, id);
   if (decisionsUnreadOf(view, id)) parts.push(line(W.decisionsUnread));
@@ -194,7 +192,8 @@ export const overviewGoal = (view) => {
     const change = m.act ? line(link(`${roadmap}#p-wrm-goal`, "Change these words on its roadmap")) : null;
     parts.push(m.operator ? foldHtml(W.steers, html`${m.settings.goals.split("\n").filter((l) => l.trim() !== "").map((l) => html`<p class="gps__goal">${l}</p>`)}${change}`) : line(W.steersViewer));
   }
-  if (m.act) parts.push(foldHtml(got === null ? GOAL_DATE_WORDS.set : GOAL_DATE_WORDS.change, projectGoalForm({ id, goal: m.project.goal ?? null, prefix: "wp" }), { sub: "its name and its day" }));
+  if (got !== null) parts.push(line(html`${goalLinkTo(got.goal, GOAL_DATE_WORDS.change)}${got.more > 0 ? html`. It has ${plural(got.more, "more goal")}: <a class="link" href="${hrefOf("goals", { project: id })}">all its goals</a>` : null}`));
+  else if (m.act) parts.push(start(newGoalHref(id), GOAL_DATE_WORDS.set, "flag"));
   return card({ title: W.goalTitle, end: link(roadmap, "Roadmap"), body: html`${parts}` });
 };
 

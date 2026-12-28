@@ -4,6 +4,7 @@ import { ROADMAP_ALONE_DEFAULT, ROADMAP_ALONE_VERSIONS, ROADMAP_DEFAULTS, ROADMA
 import { dayNumberOf, goalKeyOf, sharedGoals } from "../src/project-goal.mjs";
 import { ROADMAP_ALONE } from "../src/roadmap-plan.mjs";
 import { makeRoadmapSnapshot } from "../src/roadmap-snapshot.mjs";
+import { goalOfProject, goalsOf } from "../src/goals.mjs";
 
 // Issue #1363: a project's goal in projects.json, and the words of a roadmap's `alone` a person may add.
 
@@ -79,9 +80,25 @@ test("projects whose goals have the same name share it, and two dates for one na
 	assert.equal(dayNumberOf("2027-01-02") - dayNumberOf("2027-01-01"), 1);
 });
 
-test("the roadmap flow reads the project's goal from the file as it stands", async () => {
+test("the roadmap flow reads the goal its project works toward, as the goals have it (issue #1674)", async () => {
 	const store = { current: async () => null, pins: async () => ({}), last: async () => null, items: async () => null, setItems: async () => {}, decisions: async () => null };
-	const snap = (projects) => makeRoadmapSnapshot({ projects: () => parse(projects), store, readItems: async () => ({ items: [], repos: [], cut: false }) })({}, "web");
+	const snap = (projects, stored = []) => makeRoadmapSnapshot({ projects: () => parse(projects), store, goalOf: async (id) => goalOfProject(goalsOf({ stored, projects: parse(projects) }), id), readItems: async () => ({ items: [], repos: [], cut: false }), now: () => Date.UTC(2026, 11, 28) })({}, "web");
 	assert.deepEqual(JSON.parse((await snap([web({ goal: GOAL, roadmap: { mode: "keep" } })])).body).goal, GOAL);
 	assert.equal(JSON.parse((await snap([web({ roadmap: { mode: "keep" } })])).body).goal, null);
+	// Changed on the Goals page: the record counts, and the file stays as it was.
+	const [id] = [...goalsOf({ stored: [], projects: parse([web({ goal: GOAL })]) }).keys()];
+	const moved = { ...goalsOf({ stored: [], projects: parse([web({ goal: GOAL })]) }).get(id), day: "2027-02-01" };
+	assert.deepEqual(JSON.parse((await snap([web({ goal: GOAL, roadmap: { mode: "keep" } })], [moved])).body).goal, { ...GOAL, date: "2027-02-01" });
+});
+
+test("the flow gets the goal that is still to be reached, and of a goal with two days the project's own", () => {
+	const two = parse([web({ goal: { name: "Launch", date: "2027-01-15" } }), { ...web({ goal: { name: "launch", date: "2027-02-01" } }), id: "docs", members: ["github:acme/docs"] }]);
+	const goals = goalsOf({ projects: two });
+	assert.deepEqual([goalOfProject(goals, "web", { projects: two }), goalOfProject(goals, "docs", { projects: two })], [{ name: "Launch", day: "2027-01-15" }, { name: "Launch", day: "2027-02-01" }]);
+	const one = parse([web({ goal: GOAL })]);
+	const [[id, goal]] = [...goalsOf({ projects: one })];
+	const at = (state, more = {}) => goalOfProject(new Map([[id, { ...goal, ...more }]]), "web", { kept: new Map([[id, { state }]]), projects: one })?.name ?? null;
+	assert.deepEqual([at("work"), at("reached")], [GOAL.name, null], "reached by its parts, which no record says");
+	assert.equal(at("work", { reached: { at: 1, by: "ann", role: "person" } }), GOAL.name, "said reached once, and it went back");
+	assert.equal(goalOfProject(new Map([[id, { ...goal, ended: { at: 1, by: "ann", role: "person" } }]]), "web", { projects: one }), null);
 });

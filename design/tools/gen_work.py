@@ -2111,6 +2111,8 @@ def firstrun_page():
 # holds the titles, the addresses and the old addresses to the console, both ways.
 MAP_PAGES = [
     ("Home", "/", [], "Home", "WorkHome"),
+    ("Goals", "/goals", [], "Goals", "WorkGoals"),
+    ("Goal", "/goals/:id", [], "Goals &gt; one goal", "WorkGoalPage"),
     ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
     ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
     ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkBoard"),
@@ -2122,8 +2124,6 @@ MAP_PAGES = [
     ("One fault, one request", "/parked/fault", [], "Tasks &gt; Needs you &gt; a fault", "WorkFault"),
     ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
     ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
-    ("Goals", "/goals", [], "Goals", "WorkGoals", "#1674"),
-    ("One goal", "/goals/:id", [], "Goals &gt; a goal", "WorkGoalPage", "#1674"),
     ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),
     ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
     ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmap"),

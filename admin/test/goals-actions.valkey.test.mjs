@@ -1,0 +1,260 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { after, beforeEach, test } from "node:test";
+import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
+import { goalKeys } from "@edgehero/pi-dispatch/goal-store";
+import { fileGoalId } from "@edgehero/pi-dispatch/goals";
+import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
+
+import { GOAL_SET_ACTIONS, GOAL_SET_WRITE_RULES } from "../src/console/goals-actions.mjs";
+import { makeGoalsService } from "../src/goals-service.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+import { storeRoadmap } from "../../worker/test/helpers/stored-roadmap.mjs";
+
+// Issue #1674: what a person changes of the goals, each act previewed, confirmed and undone against a real Valkey, whose one script writes a change whole. The goals' keys have fixed
+// names, so this file takes a database no other test keeps goals in, and removes only what it wrote. Gated on VALKEY_TEST_URL.
+const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the goals' actions REQUIRE VALKEY_TEST_URL");
+const skip = url ? false : "needs VALKEY_TEST_URL";
+const NOW = Date.UTC(2026, 11, 9, 15, 13);
+const day = (n) => new Date(NOW + n * 86_400_000).toISOString().slice(0, 10);
+const REF = (n) => `github:acme/api#${n}`;
+const redis = skip ? null : makeRedisClient(url, { db: 2 });
+let logs = null;
+let clock = NOW;
+let projects = [];
+/** Only what this file writes: other files' tests run on this database at the same time. */
+const wipe = async () => { for (const pattern of ["goals:*", "roadmap:api*", "progress:part:api:*", "work:f:github:acme/api#*"]) { const keys = await redis.keys(pattern); if (keys.length > 0) await redis.del(...keys); } };
+after(async () => { if (redis) { await wipe(); redis.disconnect(); } });
+
+const open = (n, more = {}) => ({ ref: REF(n), kind: "issue", title: `Task ${n}`, labels: [], blockedBy: [], closes: [], ...more });
+async function roadmap(lanes, items, forecast = {}) {
+  await storeRoadmap(redis, "api", { lanes, forecast }, clock);
+  await redis.set(roadmapKeys("api").items, JSON.stringify({ at: clock, items, done: [], repositories: [{ repo: "github:acme/api", ok: true, truncated: false }] }));
+}
+beforeEach(async () => {
+  clock = NOW;
+  projects = [{ id: "api", members: ["github:acme/api"], roadmap: { mode: "keep" }, progress: { parts: [{ id: "exports", name: "Exports", label: "exports" }] } }, { id: "docs", members: ["github:acme/docs"], goal: { name: "The docs stay true", date: day(20) } }];
+  if (skip) return;
+  await wipe();
+  logs = tempDir("goals-act-");
+  await roadmap({ now: [REF(1)], next: [REF(2)] }, [open(1), open(2)], { [REF(1)]: { start: day(0), days: 2 }, [REF(2)]: { start: day(2), days: 3 } });
+});
+const serviceOf = () => makeGoalsService({ redis, logsDir: logs, projects: () => projects, now: () => clock });
+const session = { role: "operator", name: "sam" };
+const ctxOf = (goals) => ({ a: { goals }, now: () => clock, session });
+const act = (name) => GOAL_SET_ACTIONS.find((a) => a.name === name);
+const audited = () => { const dir = join(logs, "roadmaps"); return existsSync(dir) ? readdirSync(dir).flatMap((f) => readFileSync(join(dir, f), "utf8").trim().split("\n").map(JSON.parse)) : []; };
+/** An act previewed and confirmed: its preview, with the Undo as the pipeline makes one. */
+async function both(goals, name, body) {
+  const out = await act(name).preview(body, ctxOf(goals));
+  assert.equal(out.refusal ?? out.unchanged, undefined, `${name} ${JSON.stringify(body)}`);
+  const said = await act(name).apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: out.target }, ctxOf(goals));
+  assert.deepEqual(said, { ok: true });
+  return { ...out, undo: GOAL_SET_WRITE_RULES[name].inverse(out) };
+}
+const make = async (goals, body) => (await both(goals, "goal-make", body)).target;
+
+test("a goal is made with what it helps, its effect said before it is, and one Undo takes it out", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await both(goals, "goal-make", { name: "Billing launch", why: "Customers pay.", day: day(30), projects: ["api"] });
+  assert.match(launch.target, /^g[0-9a-f]{12}$/);
+  assert.deepEqual(launch.summary.slice(0, 3), ["Make the goal Billing launch, by 8 Jan 2027", "It helps no other goal", "What belongs to it: the project api"]);
+  const later = await act("goal-make").preview({ name: "Exports are stable", day: day(40), helps: [launch.target], parts: ["api/exports"] }, ctxOf(goals));
+  assert.ok(later.summary.includes("18 Jan 2027 is after Billing launch, 8 Jan 2027. That goal would wait for it"), later.summary.join("\n"));
+  const exports_ = await make(goals, { name: "Exports are stable", day: day(4), helps: [launch.target], parts: ["api/exports"] });
+  const shown = await goals.shown({ operator: true });
+  assert.deepEqual(shown.goals.map((g) => [g.name, g.subgoals.length, g.helps]).sort((x, y) => x[0].localeCompare(y[0])), [["Billing launch", 1, []], ["Exports are stable", 0, [launch.target]], ["The docs stay true", 0, []]]);
+  assert.equal(shown.goals.find((g) => g.id === launch.target).subgoals[0], exports_);
+  assert.deepEqual(audited().map((r) => [r.outcome, r.goal, r.writer]), [["goal-made", launch.target, { kind: "person", by: "sam" }], ["goal-made", exports_, { kind: "person", by: "sam" }]]);
+  // Other goals help it by now, so its own Undo is refused, and the subgoal's is not.
+  assert.match((await act("goal-unmake").preview({ goal: launch.target }, ctxOf(goals))).refusal, /End it instead/);
+  await both(goals, "goal-unmake", { goal: exports_ });
+  assert.equal((await goals.shown()).goals.some((g) => g.id === exports_), false);
+  assert.deepEqual(await redis.keys(`goals:*${exports_}`), [], "with its story");
+  assert.deepEqual(launch.undo, { action: "goal-unmake", body: { goal: launch.target } });
+});
+
+test("a circle, a fourth level and a ninth subgoal are refused with the goals they are about, and nothing is written", { skip }, async () => {
+  const goals = serviceOf();
+  const a = await make(goals, { name: "A" });
+  const b = await make(goals, { name: "B", helps: [a] });
+  const c = await make(goals, { name: "C", helps: [b] });
+  const rev = await redis.get(goalKeys.rev);
+  const refusal = async (name, body) => (await act(name).preview(body, ctxOf(goals))).refusal;
+  assert.equal(await refusal("goal-help", { goal: a, helps: b }), "B already helps A, so A can't help it. Nothing was saved.");
+  assert.equal(await refusal("goal-help", { goal: a, helps: c }), "C already helps A through B, so A can't help it. Nothing was saved.");
+  assert.equal(await refusal("goal-help", { goal: a, helps: a }), "A can't help itself. Nothing was saved.");
+  assert.equal(await refusal("goal-make", { name: "D", helps: [c] }), "Goals go three levels deep. This would be the fourth. Nothing was saved.");
+  assert.equal(await redis.get(goalKeys.rev), rev);
+  for (let i = 0; i < 7; i++) await make(goals, { name: `S${i}`, helps: [a] });
+  assert.equal(await refusal("goal-make", { name: "S8", helps: [a] }), "A has 8 subgoals, the most one goal can have. Nothing was saved.");
+});
+
+test("a day that moves is one line with who, and the slack before and after of the goal and the ones it helps", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Launch", day: day(10), projects: ["api"] });
+  const sub = await make(goals, { name: "Exports", day: day(6), helps: [launch], projects: ["api"] });
+  await both(goals, "goal-task", { ref: REF(1), goal: sub });
+  await both(goals, "goal-task", { ref: REF(2), goal: sub });
+  clock += 60_000;
+  const moved = await both(goals, "goal-change", { goal: sub, day: day(9) });
+  assert.deepEqual(moved.summary, ["Change the goal Exports", `Its day: 15 Dec becomes 18 Dec`, "Exports: 2 days of slack now, 5 days of slack then"]);
+  const { events } = await goals.story(sub, { operator: true });
+  const lines = events.filter((e) => e.at === clock);
+  assert.deepEqual(lines, [{ at: clock, goal: sub, k: "day", by: "sam", role: "person", from: day(6), to: day(9), slack: [2, 5] }]);
+  assert.deepEqual((await goals.story(sub)).events[0].by, undefined, "a viewer reads when and what, not who");
+  // Its Undo puts every field back.
+  await both(goals, moved.undo.action, moved.undo.body);
+  assert.equal((await goals.shown()).goals.find((g) => g.id === sub).own, day(6));
+});
+
+test("a goal of projects.json is changed here, and the file stays as it is", { skip }, async () => {
+  const goals = serviceOf();
+  const id = fileGoalId("The docs stay true");
+  const before = JSON.stringify(projects);
+  const out = await both(goals, "goal-change", { goal: id, day: day(25) });
+  assert.ok(out.summary.includes("projects.json stays as it is: from now on this goal is changed here, also after an Undo"));
+  const shown = (await goals.shown({ operator: true })).goals.find((g) => g.id === id);
+  assert.deepEqual([shown.name, shown.own, shown.fileDay, JSON.stringify(projects)], ["The docs stay true", day(25), day(20), before]);
+  const viewer = (await goals.shown()).goals.find((g) => g.id === id);
+  assert.deepEqual([viewer.name, viewer.own, viewer.made], [null, day(25), null]);
+  assert.doesNotMatch(JSON.stringify(await goals.shown()), /docs stay true|sam/);
+  assert.equal(shown.made, null, "sam changed it, and nobody knows who made it");
+});
+
+test("a goal of projects.json has its record once anything points at it, so another name in the file takes nothing from it", { skip }, async () => {
+  const goals = serviceOf();
+  const id = fileGoalId("The docs stay true");
+  const given = await both(goals, "goal-task", { ref: REF(1), goal: id });
+  assert.ok(given.summary.includes("projects.json stays as it is: from now on this goal is changed here, also after an Undo"), given.summary.join("\n"));
+  // A goal made with a link to one of the file, and one changed to have it.
+  const docs = (name) => { projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: { name, date: day(20) } } : p)); };
+  docs("By making");
+  const made = await make(goals, { name: "Made", helps: [fileGoalId("By making")] });
+  docs("By changing");
+  const changed = await act("goal-change").preview({ goal: made, helps: [fileGoalId("By making"), fileGoalId("By changing")] }, ctxOf(goals));
+  assert.ok(changed.summary.includes("projects.json stays as it is: from now on By changing is changed here, also after an Undo"), changed.summary.join("\n"));
+  await both(goals, "goal-change", { goal: made, helps: [fileGoalId("By making"), fileGoalId("By changing")] });
+  docs("Gone");
+  assert.deepEqual((await goals.shown()).goals.find((g) => g.id === made).helps.length, 2);
+  await both(goals, "goal-change", { goal: made, why: "It can still be changed" });
+  const under = await make(goals, { name: "Under" });
+  projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: { name: "Another name", date: day(20) } } : p));
+  assert.deepEqual((await goals.shown()).tasks[REF(1)], { goal: id, by: "set" });
+  const helped = await both(goals, "goal-help", { goal: under, helps: fileGoalId("Another name") });
+  assert.ok(helped.summary.includes("projects.json stays as it is: from now on Another name is changed here, also after an Undo"), helped.summary.join("\n"));
+  projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: undefined } : p));
+  assert.deepEqual((await goals.shown()).goals.find((g) => g.id === under).helps, [fileGoalId("Another name")]);
+  await both(goals, "goal-change", { goal: under, why: "Still one that can be changed" });
+  // Two days in the file: its record has none, and the preview says so.
+  projects = [projects[0], { ...projects[1], goal: { name: "Two days", date: day(5) } }, { id: "web", members: ["github:acme/web"], goal: { name: "two days", date: day(9) } }];
+  const two = await act("goal-task").preview({ ref: REF(2), goal: fileGoalId("Two days") }, ctxOf(goals));
+  assert.ok(two.summary.includes("Two days has two days in projects.json, and none from now on until you give it one"), two.summary.join("\n"));
+});
+
+test("what a preview says of another goal is never left out for how the two are called", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch" });
+  const billing = await make(goals, { name: "Billing", helps: [launch] });
+  const said = await act("goal-reached").preview({ goal: billing, on: true }, ctxOf(goals));
+  assert.deepEqual(said.summary.slice(0, 2), ["Say that Billing is reached", "Billing launch is reached then"]);
+});
+
+test("Undo of a task given to another goal gives it back to its plan's, though the plan is gone", { skip }, async () => {
+  const goals = serviceOf();
+  const [plan, other] = ["p0123456789abcdef", await make(goals, { name: "Other" })];
+  await redis.hset(goalKeys.all, plan, JSON.stringify({ v: 1, id: plan, name: "Plan", helps: [], projects: [], parts: [], made: { at: 1, by: "ops", role: "person" } }));
+  await redis.hset(goalKeys.items, REF(1), JSON.stringify({ goal: plan, by: "ops", role: "plan", at: NOW }));
+  const of = async () => (await serviceOf().shown()).tasks[REF(1)];
+  const given = await both(goals, "goal-task", { ref: REF(1), goal: other });
+  assert.deepEqual(await of(), { goal: other, by: "set" });
+  await both(goals, given.undo.action, given.undo.body);
+  assert.deepEqual(await of(), { goal: plan, by: "plan" });
+});
+
+test("a goal with subgoals is reached once they are, an ended one leaves its subgoals to the others, and both have a way back", { skip }, async () => {
+  const goals = serviceOf();
+  const [one, two] = [await make(goals, { name: "One" }), await make(goals, { name: "Two" })];
+  const both_ = await make(goals, { name: "Shared", helps: [one, two] });
+  const alone = await make(goals, { name: "Alone", helps: [one] });
+  assert.match((await act("goal-reached").preview({ goal: one, on: true }, ctxOf(goals))).refusal, /has subgoals: it is reached once they all are/);
+  const said = await both(goals, "goal-reached", { goal: both_, on: true });
+  assert.ok(said.summary.includes("Two is reached then"), said.summary.join("\n"));
+  const state = async (id) => (await goals.shown({ operator: true })).goals.find((g) => g.id === id);
+  assert.deepEqual([(await state(two)).state, (await state(one)).state], ["reached", "work"]);
+  await both(goals, said.undo.action, said.undo.body);
+  assert.notEqual((await state(two)).state, "reached");
+  const ended = await both(goals, "goal-end", { goal: one });
+  assert.deepEqual(ended.summary.slice(0, 3), ["End One", "Shared stays with the other goals it helps", "Alone then helps no other goal"]);
+  assert.deepEqual([(await state(both_)).helps, (await state(alone)).helps], [[two], []]);
+  assert.match((await act("goal-change").preview({ goal: one, day: day(1) }, ctxOf(goals))).refusal, /was ended/);
+  await both(goals, ended.undo.action, ended.undo.body);
+  assert.deepEqual((await state(alone)).helps, [one]);
+});
+
+test("only a goal that was just made is taken out: not one something belongs to, and not one of the file", { skip }, async () => {
+  const goals = serviceOf();
+  const refused = async (id) => (await act("goal-unmake").preview({ goal: id }, ctxOf(goals))).refusal ?? "";
+  assert.match(await refused(fileGoalId("The docs stay true")), /comes from projects.json or a plan/);
+  const a = await make(goals, { name: "A" });
+  const given = await both(goals, "goal-task", { ref: REF(1), goal: a });
+  assert.match(await refused(a), /belong to this one by now/);
+  await both(goals, given.undo.action, given.undo.body);
+  assert.equal(await refused(a), "");
+  await make(goals, { name: "B", helps: [a] });
+  assert.match(await refused(a), /belong to this one by now/);
+});
+
+test("a task is for one goal: given, for none, and taken back, and a task nobody knows is refused", { skip }, async () => {
+  const goals = serviceOf();
+  const [a, b] = [await make(goals, { name: "A", parts: ["api/exports"] }), await make(goals, { name: "B" })];
+  await roadmap({ now: [REF(1)] }, [open(1, { labels: ["exports"] })]);
+  const of = async () => (await goals.shown()).tasks[REF(1)];
+  assert.deepEqual(await of(), { goal: a, by: "part" });
+  const given = await both(goals, "goal-task", { ref: REF(1), goal: b });
+  assert.deepEqual(given.summary.slice(0, 2), [`${REF(1)} is for B`, "It was for A, and is for B then"]);
+  assert.deepEqual(await of(), { goal: b, by: "set" });
+  const none = await both(goals, "goal-task", { ref: REF(1), goal: "none" });
+  assert.deepEqual(await of(), { goal: null, by: "set" });
+  assert.deepEqual(none.undo.body, { ref: REF(1), goal: b });
+  await both(goals, given.undo.action, given.undo.body);
+  assert.deepEqual(await of(), { goal: a, by: "part" });
+  assert.match((await act("goal-task").preview({ ref: REF(99), goal: b }, ctxOf(goals))).refusal, /no open task/);
+});
+
+test("what somebody else changed since the preview is never written over", { skip }, async () => {
+  const goals = serviceOf();
+  const a = await make(goals, { name: "A", day: day(5) });
+  const other = await make(goals, { name: "Other" });
+  const mine = await act("goal-change").preview({ goal: a, day: day(6) }, ctxOf(goals));
+  await both(goals, "goal-change", { goal: other, day: day(3) });
+  const ok = await act("goal-change").apply({ payload: mine.payload, target: mine.target }, ctxOf(goals));
+  assert.deepEqual(ok, { ok: true }, "another goal's change is in nobody's way");
+  const late = await act("goal-change").preview({ goal: a, day: day(7) }, ctxOf(goals));
+  await both(goals, "goal-change", { goal: a, name: "A, renamed" });
+  assert.match((await act("goal-change").apply({ payload: late.payload, target: late.target }, ctxOf(goals))).invalid, /changed since the preview/);
+  // The same for a task somebody else gave to a goal in between.
+  const task = await act("goal-task").preview({ ref: REF(1), goal: a }, ctxOf(goals));
+  await both(goals, "goal-task", { ref: REF(1), goal: other });
+  assert.match((await act("goal-task").apply({ payload: task.payload, target: task.target }, ctxOf(goals))).invalid, /changed since/);
+  assert.deepEqual((await goals.shown()).tasks[REF(1)], { goal: other, by: "set" });
+  // A link somebody made in between that would close a circle.
+  const link = await act("goal-help").preview({ goal: a, helps: other }, ctxOf(goals));
+  await redis.hset(goalKeys.all, other, JSON.stringify({ ...JSON.parse(await redis.hget(goalKeys.all, other)), helps: [a] }));
+  assert.match((await act("goal-help").apply({ payload: link.payload, target: link.target }, ctxOf(goals))).invalid, /changed since/);
+});
+
+test("a goal a newer release wrote is left alone, and a projects file that does not read changes nothing", { skip }, async () => {
+  const goals = serviceOf();
+  const id = fileGoalId("The docs stay true");
+  await redis.hset(goalKeys.all, id, JSON.stringify({ v: 2, id }));
+  assert.match((await act("goal-change").preview({ goal: id, day: day(3) }, ctxOf(goals))).refusal, /newer release/);
+  assert.equal((await goals.shown()).newer, 1);
+  projects = null;
+  const fresh = serviceOf();
+  assert.deepEqual(await fresh.shown(), { unreadable: "projects-unread" });
+  const out = await act("goal-make").preview({ name: "X" }, ctxOf(fresh));
+  assert.deepEqual([out.status, out.state], [503, "valkey"]);
+});

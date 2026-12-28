@@ -49,8 +49,8 @@ and the worker logs `projects_reload_invalid`.
   Other `members` make it [another council](council.md#let-it-decide), though: its record starts again, and one that decided is back in `shadow`.
 - `goal`: optional, what the project works towards and by when: `{ "name": "Billing launch", "date": "2027-01-15" }`. Both are
   required. `name` is one line of 1 to 120 characters, `date` a real day from 2000 to 2099 as `YYYY-MM-DD`. Projects whose goals have the same name
-  share it. The file then needs `"version": 5`. Set it on the project's Roadmap tab in the console
-  ([a goal and its day](roadmaps.md#a-goal-and-its-day)); the tools below keep it and cannot change it. The name never
+  share it. The file then needs `"version": 5`. It is one of the [goals](goals.md), and pi-dispatch only reads it: a goal you make or change
+  in the console is kept in Valkey, and from its first change there the file's words no longer count. The tools below keep the field and cannot change it. The name never
   appears in a run record or a log line, and a viewer of the console does not see it.
 - `roadmap`: optional, how a flow keeps the project's roadmap ([roadmaps](roadmaps.md#turn-it-on)). The file then needs
   `"version": 2`, or 5 where its `alone` holds `into-now`, `out-of-now` or `drop`.
@@ -141,7 +141,7 @@ project.
 
 ## See how a project is going
 
-The console's [Projects](console.md#the-projects-list) lists every project with its goal, its open tasks, what it merged, its
+The console's [Projects](console.md#the-projects-list) lists every project with its [goal](goals.md), its open tasks, what it merged, its
 health and this week's money. A project's own page, its [Overview](console.md#a-projects-overview), has its goal and board,
 what starts work in it, what it delivered, its [views](project-views.md), what waits for a person, its health, what it knows,
 its council and its recent runs. Its [Progress](progress.md) says which parts of it work, week by week. **New project** on the list writes the entry into the projects file for you, after a preview.

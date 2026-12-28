@@ -14,7 +14,7 @@ import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
 import { makePlans, planMoving } from "@edgehero/pi-dispatch/goal-plan";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { makeListsService } from "./list-view.mjs";
-import { countsAlone, nearestFirst, openPlanOf } from "./open-plans.mjs";
+import { countsAlone, nearestFirst, plansAsGoals, openPlanOf } from "./open-plans.mjs";
 
 /** How many of the newest log rows a Roadmap page lists. */
 export const ROADMAP_LOG_ROWS = 10;
@@ -243,9 +243,9 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
      * first, and `unread` the projects whose plans did not read, or that hold a plan this release does not read: a nearer one may be
      * missing there, and it is never "no plan". A roadmap that does not read leaves its plan's slack not known. Every project asked about
      * is read, `ROADMAP_WAITING_MAX` at a time, and its roadmap only where it has an open plan with a date. Kept as `nowOf` keeps its own, never where
-     * Valkey did not answer for one. `words`, for an operator's page alone; without it only the counts (`countsAlone`).
+     * Valkey did not answer for one. `words`, for an operator's page alone; without it only the counts (`countsAlone`). `goals` the goals as the page read them, whose name, day and slack count (`plansAsGoals`).
      */
-    async nearestPlans(projects, { words = false } = {}) {
+    async nearestPlans(projects, { words = false, goals = null } = {}) {
       const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
       const key = ids.join("\n");
       const at = now();
@@ -263,7 +263,8 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
         value = { plans: nearestFirst(got.flatMap((g) => g.plans ?? [])), unread: ids.filter((_, i) => got[i].unreadable !== undefined || got[i].unread) };
         if (epoch === plansEpoch && got.every((g) => g.unreadable === undefined)) openPlansKept = { key, at, value };
       }
-      return words ? value : countsAlone(value);
+      const shown = goals === null ? value : { ...value, plans: nearestFirst(plansAsGoals(value.plans, goals)) };
+      return words ? shown : countsAlone(shown);
     },
     /**
      * Where one project's roadmap has `item`, whole lanes however long (issue #1357): `{ lane }`, `now`, `next` or null for

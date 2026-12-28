@@ -1316,6 +1316,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       work: fleet.work,
       // Issue #1254: a project\'s Roadmap tab (roadmap-view.mjs).
       roadmap: fleet.roadmap,
+      // Issue #1674: the goals (goals-service.mjs).
+      goals: fleet.goals,
       // Issue #1328: a project's own views (project-views.mjs), and its spend as the Spend page folds it.
       projectViews: fleet.projectViews,
       projectSpend: m.insights.makeProjectSpendReader?.({ paths: side.paths, pricing, now }),
@@ -1472,6 +1474,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     mainCheck: fleet.mainCheck,
     // Issue #1254: a person\'s changes to a roadmap (roadmap-actions.mjs).
     roadmap: fleet.roadmap,
+    // Issue #1674: a person's changes to the goals (goals-actions.mjs).
+    goals: fleet.goals,
     // Issue #1328: a project's views changed (project-view-actions.mjs), and one drawn small in the preview that makes it.
     projectViews: fleet.projectViews,
     // Issue #1329: the page a custom view names, read as anyone may open it, and what this console draws of one.

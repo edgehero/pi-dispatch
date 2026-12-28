@@ -442,6 +442,21 @@ Then remove the ones older than a few minutes whose command is `cat /p/cpu.max` 
 `sh -c 'echo "<number> 100000" > /p/cpu.max'` with `docker rm <ID> ...`. They never ran, so removing them changes
 nothing.
 
+## 5.10.0
+
+### Goals have subgoals and a page of their own (#1674)
+
+[Goals](goals.md) is a new page in the sidebar, and each goal has one too: its subgoals, its tasks, its slack from day to day and what happened to it.
+
+- **Your goals are there at once.** The `goal` of each project in `projects.json` is one, and so is every plan of New task that is still kept. Nothing is written to `projects.json`, now or later.
+- **A goal is set in another place.** The form on a project's Roadmap tab is gone: a goal is made on Goals, and changed on its own page. A goal that a project no longer has is ended there. From its first
+  change in the console what you saved counts, and a later edit of the file changes that goal no more; its page says so where the two have another day.
+- **A goal with a task of its own in Later is not reached in time**, on every page. Give no task to a goal and nothing of its slack changes.
+- **A part on [Progress](progress.md) counts its tasks on the roadmap.** 5.9.0 never saw them there, so a part whose tasks were only on the roadmap read as not started. It says planned after the upgrade.
+- **The story starts with the first look** of an upgraded worker. Every worker may look, one does, every 10 minutes. It asks no forge and no model, and starts nothing.
+- **Upgrade the consoles together.** One of 5.9.0 still shows the goals of `projects.json` alone, and its form still writes that file.
+- **Going back to 5.9.0**: `projects.json` is as it was, so the goals it holds are back. The goals you made here and the tasks you gave them stay in Valkey, unread, until you upgrade again.
+
 ## 5.9.0: goals and parts of a project, merging you can grade, also on GitLab, several logins, and every page in the one layout
 
 5.9.0 ships everything since 5.8.1. This part is one story: what to do and in which order, what each step gives, what changes by itself, and how
@@ -2284,6 +2299,19 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 ## What each release changed in stored state
 
 Release numbers come from the git tags.
+
+### 5.10.0
+
+#### Goals with subgoals (#1674)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `goals:all`, `goals:items`, `goals:now`, `goals:done`, `goals:events`, `goals:events:*`, `goals:slack:*`, `goals:rev`, `goals:look` in Valkey | NEW ([what each holds](backup.md)). Written by a person's change and by one worker's look. An earlier release reads none of them. A goal carries `v: 1`; one with a higher number is shown by none and changed by none. |
+| Roadmap audit | NEW rows for a change to a goal. An earlier release reads none of them. |
+| `projects.json` | Nothing, and it is never written: a project's `goal` is read as before. |
+| Job data, triggers file, settings, job image | Nothing. |
+| The roadmap snapshot | `goal` is the first goal with a day that names the project or a part of it, in the same two fields, and null where there is none. |
+
 
 ### 5.10.0
 

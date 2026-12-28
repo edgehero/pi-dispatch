@@ -22,6 +22,7 @@ const KNOWN = {
 	"worker/src/budget.mjs": ["incr", "decr", "incrby"], // job counts, and the day's tokens
 	"worker/src/dispatch-run.mjs": ["incr"], // runs asked for in an hour
 	"worker/src/draft-store.mjs": ["incr"], // a day's drafts, of tasks and of fixes
+	"worker/src/goal-store.mjs": ["incr"], // the count of the goals' writes
 	"worker/src/knowledge-looks.mjs": ["incrby"], // what a day may read of the knowledge files
 	"worker/src/protected-change-store.mjs": ["incr"], // tries at one protected change
 	"worker/src/resident-lease.mjs": ["incr"], // a lease's generation

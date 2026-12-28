@@ -1,0 +1,242 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { goalEventOf } from "@edgehero/pi-dispatch/goal-story";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { GOAL_SET_ACTION_NAMES } from "../src/console/goals-actions.mjs";
+import { eventWords } from "../src/console/goals-draw.mjs";
+import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
+import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
+import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
+import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
+import { dayOn, drawGoals, EVENTS, goalDepsOf, GOALS, ID, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
+import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
+
+// Issue #1674 (REQ-GOALS): the page Goals and the page of one goal. How a goal stands is the worker's to say and is tested there (`goals.test.mjs`, `goal-turn.test.mjs`); here is
+// what a person reads of it, who reads whose words, and that a page of many goals costs as much as a page of few.
+
+const DAY = 86_400_000;
+const panel = (html, id) => { const from = html.indexOf(`<section id="${id}"`); return from < 0 ? "" : html.slice(from, html.indexOf("</section>", from)); };
+const said = (html) => html.replace(/<title>[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
+const page = async (name, query = "", more = {}) => (await drawGoals(name, { query, ...more })).html;
+const rowNames = (html) => [...panel(html, "p-wgl-time").matchAll(/<b[^>]*>([^<]+)<\/b>/g)].map((m) => m[1]).filter((w) => !/^\d+ [A-Z][a-z]{2}$/.test(w));
+const NAMES = Object.fromEntries(GOALS.map((g) => [g.id, g.name]));
+const goalMany = (n) => Array.from({ length: n }, (_, i) => ({ v: 1, id: `g${String(i + 100).padStart(12, "0")}`, name: `Goal number ${i}`, day: dayOn(40 + i), helps: [], projects: [], parts: [], made: { at: PAGES_NOW - 30 * DAY, by: "sam", role: "person" } }));
+
+test("a subgoal under two goals has a row under each, says so, and is one goal in every count", async () => {
+  const html = await page("goals", `open=${ID.launch},${ID.self}`);
+  const names = rowNames(html);
+  for (const twice of [NAMES[ID.exports], NAMES[ID.signin]]) assert.equal(names.filter((n) => n === twice).length, 2, `${twice}: under both goals it helps`);
+  assert.match(said(panel(html, "p-wgl-time")), /also helps 1 other goal/);
+  assert.match(said(html), /9 goals: 3 need you, 1 is late\./);
+  assert.match(said(panel(html, "p-wgl-time")), /All 9 Needs you 3 Late 1/, "each once, however many rows it has");
+  const map = panel(await page("goals", "view=map"), "p-wgl-map");
+  const [drawn, list] = [map.slice(0, map.indexOf("gm-list")), map.slice(map.indexOf("gm-list"))];
+  const times = (html) => html.split(`href="/goals/${ID.signin}"`).length - 1;
+  assert.deepEqual([times(drawn), times(list)], [1, 2], "the map has it once, and a phone's list under each goal it helps");
+  assert.equal(map.match(/class="gm-l gm-l--/g).length, GOALS.filter((g) => !g.ended).flatMap((g) => g.helps).length, "a line for each help");
+});
+
+test("each filter shows its own goals and counts them, and a project's goals are the ones that work there", async () => {
+  const goals = goalsData(SAMPLE);
+  const view = (query) => ({ query, role: "operator", data: { now: PAGES_NOW, goals } });
+  const shown = Object.fromEntries(GOAL_FILTERS.map((show) => [show, goalRows(view({ show })).map((r) => r.g.id).sort()]));
+  assert.deepEqual(shown, {
+    you: [ID.launch, ID.exports, ID.self].sort(), late: [ID.fast], ontime: [ID.launch, ID.exports, ID.invoices, ID.vat, ID.checkout, ID.signin].sort(), noday: [], unknown: [ID.self, ID.answers].sort(),
+    reached: [ID.checkout, ID.signin].sort(), ended: [ID.old],
+  });
+  const chips = said(panel(await page("goals"), "p-wgl-time"));
+  for (const [words, show] of [["Needs you", "you"], ["Late", "late"], ["On time", "ontime"], ["Not known", "unknown"], ["Reached", "reached"], ["Ended", "ended"]]) assert.match(chips, new RegExp(`${words} ${shown[show].length}\\b`), show);
+  assert.doesNotMatch(chips, /No day/, "a filter with nothing in it is not offered");
+  assert.deepEqual(new Set(goalRows(view({ project: "docs" })).map((r) => r.g.id)), new Set([ID.self, ID.answers]));
+  assert.match(said(await page("goals", "show=late")), /Pages load in a second/);
+});
+
+test("forty goals ask for as much as four, and what needs a person or is late stands on the first rows", async () => {
+  const read = async (n) => {
+    const asked = [];
+    const own = await goalDepsOf({ goals: [...goalMany(n), ...GOALS] });
+    const count = (of, at) => Object.fromEntries(Object.entries(of).map(([k, v]) => [k, typeof v === "function" ? (...args) => { asked.push(`${at}.${k}`); return v(...args); } : v]));
+    const deps = { ...own, fleet: count(own.fleet, "fleet"), goals: count(own.goals, "goals") };
+    for (const [name, query] of [["goals", ""], ["goal", `id=${ID.exports}`]]) await loadPageData(name, parsePageQuery(name, new URLSearchParams(query)).query, deps, { role: "operator" });
+    return asked.sort();
+  };
+  assert.deepEqual(await read(40), await read(4));
+  assert.ok((await read(4)).includes("goals.shown"));
+  const rows = rowNames(await page("goals", "", { sample: { goals: [...goalMany(40), ...GOALS] } }));
+  // The first goal is open, so its own subgoals stand between it and the next: nine rows are half a screen.
+  const first = rows.filter((w) => w !== "Reached").slice(0, 9);
+  for (const id of [ID.launch, ID.self, ID.fast]) assert.ok(first.includes(NAMES[id]), `${NAMES[id]} in ${first.join(", ")}`);
+  const many = { sample: { goals: [...goalMany(40), ...GOALS] } };
+  assert.match(said(panel(await page("goals", "", many), "p-wgl-time")), /35 more/, "8 of the 43 goals that help no other");
+  const every = panel(await page("goals", "rows=all", many), "p-wgl-time");
+  assert.match(said(every), /Goal number 39/);
+  assert.doesNotMatch(said(every), /\d+ more/);
+  assert.match(said(panel(await page("goals", "show=unknown", many), "p-wgl-time")), /Goal number 39/, "a filter leaves none out");
+});
+
+test("a viewer and an agent read days, states, slack, counts and references, and no word a person wrote, on any state of either page", async () => {
+  const parts = ["Exports", "Rate limits", "Checkout"];
+  const words = [...GOALS.flatMap((g) => [g.name, g.why, g.label]), ...Object.values(TITLES), ...EVENTS.map((e) => e.line), ...SAMPLE.holds.map((h) => h.line), "sam", "alice"].filter((w) => typeof w === "string");
+  const states = [["goals", ""], ["goals", "view=map"], ["goals", "show=ended"], ["goals", "all=1"], ["goals", `open=${ID.launch},${ID.invoices}`], ...Object.values(ID).map((id) => ["goal", `id=${id}&all=1`])];
+  for (const role of ["viewer", "agent"]) {
+    for (const [name, query] of states) {
+      const html = await page(name, query, { role });
+      const text = html.slice(html.indexOf("<main"));
+      for (const word of words) assert.ok(!new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text), `${role} ${name}?${query} says "${word}"`);
+      for (const word of parts) assert.ok(!panel(html, "p-wgp-rest").includes(`the part ${word}`), `${role}: ${word}`);
+      assert.doesNotMatch(text, /data-action="goal-|form=/, `${role} ${name}?${query}: nothing to change`);
+    }
+  }
+  const text = said(await page("goal", `id=${ID.exports}`, { role: "viewer" }));
+  assert.match(text, /By 24 Oct, 6 days of slack|24 Oct/);
+  assert.match(text, /It waits for a person/);
+  assert.match(text, /api#131/);
+  assert.doesNotMatch(text, /\b(?:waits for|on) you\b/i, "nobody tells a viewer that it waits for them");
+});
+
+test("an agent token's copy of an operator's read holds no word a person wrote, keeps every fact, and draws the page a viewer reads", async () => {
+  const deps = await goalDepsOf();
+  const load = (name, query, who) => loadPageData(name, parsePageQuery(name, new URLSearchParams(query)).query, deps, who);
+  for (const [name, query] of [["goals", ""], ["goal", `id=${ID.exports}`]]) {
+    const full = await load(name, query, { role: "operator" });
+    const copy = agentReadProjection(Object.fromEntries(["goals", "goalNews", "goalDetail", "goalStory", "goalTitles", "goalParts"].filter((k) => full[k] !== undefined).map((k) => [k, full[k]])));
+    const text = JSON.stringify(copy);
+    for (const word of ["Exports are stable", "Billing launch", "Export limit", "How many rows", "Pull request #171", "sam", "alice", "speed", "Every export finishes"]) assert.ok(!text.includes(word), `${name}: ${word}`);
+    assert.deepEqual(copy.goals.goals.map((g) => [g.id, g.day, g.state, g.slack, g.helps]), full.goals.goals.map((g) => [g.id, g.day, g.state, g.slack, g.helps]));
+    const events = full.goalNews?.events ?? full.goalStory.events;
+    assert.deepEqual((copy.goalNews ?? copy.goalStory).events.map((e) => [e.at, e.goal, e.k, e.slack]), events.map((e) => [e.at, e.goal, e.k, e.slack]));
+    const drawn = await drawGoals(name, { query, deps, role: "agent", live: true });
+    assert.doesNotMatch(drawn.html, /Exports are stable|Billing launch|Export limit/);
+    assert.match(said(drawn.html), /6 days of slack|24 Oct/);
+  }
+});
+
+test("a name with markup in it is text on both pages, the map, the forms and the page's title", async () => {
+  const evil = `<img src=x onerror=alert(1)>"'&`;
+  const sample = { goals: GOALS.map((g) => (g.id === ID.exports ? { ...g, name: evil, why: evil } : g)) };
+  for (const [name, query] of [["goals", ""], ["goals", "view=map"], ["goals", "form=new"], ["goal", `id=${ID.exports}`], ["goal", `id=${ID.exports}&form=change`], ["goal", `id=${ID.invoices}&form=help`]]) {
+    const html = await page(name, query, { sample });
+    assert.ok(!html.includes("<img src=x"), `${name}?${query}`);
+    assert.ok(html.includes("&lt;img src=x"), `${name}?${query} says it`);
+  }
+});
+
+test("an address keeps what it asks, and one that asks something else is refused without repeating it", () => {
+  for (const [name, query] of [["goals", "view=map"], ["goals", "show=late"], ["goals", "project=api"], ["goals", `open=${ID.launch}`], ["goals", "open=none"], ["goals", "rows=all"], ["goals", "news=moved&all=1"], ["goals", "project=web&form=new"], ["goal", `id=${ID.exports}&form=help`], ["goal", `id=${ID.exports}&all=1`]]) {
+    const parsed = parsePageQuery(name, new URLSearchParams(query));
+    assert.ok(parsed.query, `${name}?${query}: ${parsed.refusal}`);
+    const again = new URLSearchParams(pageQueryString(name, parsed.query));
+    assert.deepEqual(parsePageQuery(name, again).query, parsed.query, `${name}?${query} came back as ${again}`);
+  }
+  for (const [name, query] of [["goals", "view=evil-word"], ["goals", "show=evil-word"], ["goals", "project=Evil%20word"], ["goals", "open=evil-word"], ["goals", "news=evil-word"], ["goals", "form=evil-word"], ["goal", ""], ["goal", "id=evil-word"], ["goal", `id=${ID.exports}&form=evil-word`], ["goals", "extra=evil-word"]]) {
+    const { refusal, query: got } = parsePageQuery(name, new URLSearchParams(query));
+    assert.ok(typeof refusal === "string" && got === undefined, `${name}?${query} is refused`);
+    assert.doesNotMatch(refusal, /evil/i);
+  }
+});
+
+test("each kind of event is said in one line: what, why, and what it did to the slack or to the goals above", () => {
+  const goals = goalsData(SAMPLE).goals;
+  const ctx = { by: new Map(goals.map((g) => [g.id, g])), parts: new Map([["api/exports", "Exports"]]), titles: { "github:acme/api#1": "Export limit" }, today: Math.floor(PAGES_NOW / DAY), operator: true };
+  const base = { at: PAGES_NOW, goal: ID.exports };
+  const sam = { by: "sam", role: "person" };
+  const ref = "github:acme/api#1";
+  const rows = [
+    [{ k: "made", ...sam }, "sam made Exports are stable", null, null], [{ k: "ended", ...sam }, "sam ended Exports are stable", null, null], [{ k: "again", ...sam }, "sam went on with Exports are stable", null, null],
+    [{ k: "reached", on: "api/exports" }, "Exports are stable is reached", "Exports is proven", null], [{ k: "reached", ...sam }, "Exports are stable is reached", "sam said so", null], [{ k: "reached", on: ID.checkout }, "Exports are stable is reached", "Checkout works is reached", null],
+    [{ k: "back", on: "api/exports", slack: ["reached", 3], above: [{ goal: ID.launch, count: [1, 4] }] }, "Exports are stable is not reached any more", "Exports broke", "Billing launch: 1 of 4"],
+    [{ k: "part", on: "api/exports", to: "broke" }, "Exports broke", "for Exports are stable", null], [{ k: "late", ref, slack: [2, -3] }, "Exports are stable is late", "Export limit", "2 days of slack, then 3 days late"],
+    [{ k: "intime", ref, slack: [-1, 2] }, "Exports are stable is on time again", "Export limit", "1 day late, then 2 days of slack"], [{ k: "slack", ref, slack: [8, 1] }, "Export limit changed its forecast", null, "8 to 1 day"],
+    [{ k: "day", ...sam, from: dayOn(12), to: dayOn(16), slack: [1, 5] }, "sam moved Exports are stable", "from 20 Oct to 24 Oct", "1 to 5 days"], [{ k: "waits", ref, line: "How many?" }, "Exports are stable waits for you", "How many?", null],
+    [{ k: "waited", ref, ms: 3 * 3_600_000 }, "Exports are stable has its answer", "after 3 hours", null], [{ k: "done", ref }, "Export limit is done", null, null],
+    [{ k: "helps", on: ID.launch, ...sam }, "sam let Exports are stable help Billing launch", null, null], [{ k: "unhelps", on: ID.launch, ...sam }, "Exports are stable no longer helps Billing launch", null, null], [{ k: "words", ...sam }, "sam changed what Exports are stable says", null, null],
+  ];
+  for (const [event, title, text, effect] of rows) {
+    const e = goalEventOf({ ...base, ...event });
+    assert.ok(e !== null, `${event.k} is an event the store keeps`);
+    assert.deepEqual(eventWords(e, ctx), { title, text, effect }, event.k);
+    // Without the names nothing breaks, and nothing of them is said.
+    const plain = eventWords(e, { ...ctx, by: new Map(), parts: new Map(), titles: {}, operator: false });
+    assert.doesNotMatch(JSON.stringify(plain), /Exports|Billing|Checkout|Export limit|undefined|null of/, event.k);
+  }
+  assert.deepEqual(new Set(rows.map(([e]) => e.k)).size, 16, "every kind there is");
+});
+
+test("a request that holds up two goals stands before one that holds up one, and each is named once", async () => {
+  const goals = goalsData(SAMPLE).goals;
+  const holds = holdsOf(goals);
+  assert.deepEqual(holds.map((h) => h.ref ?? h.h?.ref).sort(), ["github:acme/api#131", "github:acme/api#170"]);
+  const only = [{ ...goals[0], id: "g1", holds: [{ id: "x", kind: "question", ref: "github:acme/web#1", at: 1, next: true }] }, ...["g2", "g3"].map((id) => ({ ...goals[0], id, holds: [{ id: "y", kind: "approval", ref: "github:acme/web#2", at: 2, next: true }] }))];
+  assert.deepEqual(holdsOf(only).map((h) => h.ref ?? h.h?.ref), ["github:acme/web#2", "github:acme/web#1"]);
+});
+
+test("what a person can do is one form at a time, and a console that takes no changes, or a goal that is ended, offers what still can be done", async () => {
+  const formOf = async (form, id = ID.exports, more = {}) => panel(await page("goal", `id=${id}&form=${form}`, more), "p-wgp-form");
+  const actions = (html) => [...new Set([...html.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]))];
+  assert.deepEqual(await Promise.all(["change", "help", "task", "end"].map(async (form) => actions(await formOf(form)))), [["goal-change"], ["goal-help"], ["goal-task"], ["goal-end"]]);
+  assert.deepEqual(actions(await formOf("reached", ID.answers)), ["goal-reached"]);
+  assert.equal(await formOf("reached", ID.launch).then(actions).then((a) => a.length), 0, "a goal with subgoals is reached by them alone");
+  assert.deepEqual(actions(await formOf("end", ID.old)), ["goal-end"], "an ended goal can go on");
+  assert.equal(actions(await formOf("change", ID.old)).length, 0);
+  for (const form of GOAL_FORMS) assert.equal((await formOf(form, ID.exports, { readOnly: true })).includes("<form"), false, form);
+  assert.deepEqual(actions(panel(await page("goals", "form=new"), "p-wgl-new")), ["goal-make"]);
+  for (const name of ["goal-make", "goal-change", "goal-help", "goal-task", "goal-end", "goal-reached"]) assert.ok(GOAL_SET_ACTION_NAMES.includes(name));
+});
+
+test("a goal of projects.json is a goal at once with its tasks, and once it was changed here the page says that the file has another day", async () => {
+  const projects = SAMPLE.projects.map((p) => (p.id === "web" ? { ...p, goal: { name: "Autumn release", date: dayOn(20) } } : p));
+  const sample = { projects, goals: [], set: {}, kept: {}, done: {} };
+  const own = goalsData({ ...SAMPLE, ...sample }).goals;
+  assert.deepEqual(own.map((g) => [g.name, g.from, g.day, g.path.map((t) => t.ref)]), [["Autumn release", "file", dayOn(20), ["github:acme/web#520", "github:acme/web#415"]]]);
+  const id = own[0].id;
+  assert.match(said(await page("goal", `id=${id}`, { sample })), /Autumn release/);
+  const stored = { v: 1, id, name: "Autumn release", day: dayOn(25), helps: [], projects: ["web"], parts: [], made: { at: PAGES_NOW - DAY, by: "sam", role: "person" } };
+  const html = said(await page("goal", `id=${id}`, { sample: { ...sample, goals: [stored] } }));
+  assert.match(html, /projects\.json/, "says where the other day stands");
+  assert.match(html, new RegExp(`${Number(dayOn(20).slice(8))} Oct`));
+});
+
+test("goals that could not be read are not none: both pages say so, offer no form, and one that is gone answers 404", async () => {
+  const down = { ...(await goalDepsOf()), goals: { shown: async () => ({ unreadable: "timeout" }), news: async () => ({ unreadable: "timeout" }) } };
+  const goals = await page("goals", "form=new", { deps: down });
+  assert.match(said(goals), /could not be read/);
+  assert.doesNotMatch(goals, /No goals yet|data-action="goal-make"/);
+  const one = await drawGoals("goal", { query: `id=${ID.exports}`, deps: down });
+  assert.equal(one.status, 200, "not known is not gone");
+  assert.doesNotMatch(said(one.html), /There is no such goal/);
+  assert.equal((await drawGoals("goal", { query: "id=g00000000beef" })).status, 404);
+  assert.match(said(await page("goals", "", { sample: { unread: ["g0000000000ff"] } })), /1 goal[^.]*newer release/);
+});
+
+test("Projects, a project and the Timeline show the same goals, by the same slack", async () => {
+  const deps = await goalDepsOf();
+  const shown = goalsData(SAMPLE).goals.find((g) => g.id === ID.exports);
+  assert.equal(shown.slack.days, 6);
+  const panels = await livePanels("projects-timeline", "", deps);
+  assert.match(said(Object.values(panels).join(" ")), /Exports are stable/);
+  for (const [name, query] of [["projects", ""], ["project-home", "id=api"]]) {
+    const html = said(Object.values(await livePanels(name, query, deps)).join(" "));
+    assert.match(html, /Exports are stable/, name);
+    assert.match(html, /6 days of slack/, name);
+  }
+});
+
+test("a part's name leaves in no id: an agent reads which project has the part, and its state", () => {
+  const part = "acme-corp-buyout-page-e414fc";
+  const goal = { ...{ id: ID.exports, state: "work", slack: { word: "none", days: null } }, parts: [{ project: "api", part, name: "Acme Corp buyout page", state: "broke", since: 5 }] };
+  const copy = agentReadProjection({ goals: { at: 1, today: 1, newer: 0, goals: [goal], free: [{ ref: "github:acme/api#9", project: "api", two: [ID.exports, ID.launch] }] }, goalNews: { events: [{ at: 1, goal: ID.exports, k: "back", on: `api/${part}` }, { at: 1, goal: ID.exports, k: "back", on: ID.vat }] } });
+  assert.doesNotMatch(JSON.stringify(copy), /buyout/i);
+  assert.deepEqual(copy.goals.goals[0].parts, [{ project: "api", part: null, name: null, state: "broke", since: 5 }]);
+  assert.deepEqual(copy.goalNews.events.map((e) => e.on), ["api/part", ID.vat]);
+  assert.deepEqual(copy.goals.free, [{ ref: "github:acme/api#9", project: "api", two: [ID.exports, ID.launch] }]);
+});
+
+test("a task that fits two goals is said with both, and to a viewer with how many", () => {
+  const free = [140, 141, 142, 143].map((n) => ({ ref: `github:acme/api#${n}`, project: "api", two: [ID.exports, ID.launch] }));
+  const seen = (role, tasks = free) => said(String(goalsHolds({ query: {}, role, data: { now: PAGES_NOW, goals: { ...goalsData(SAMPLE, role === "operator"), free: tasks }, goalTitles: {}, snapshot: { projects: { projects: SAMPLE.projects } } } })));
+  assert.match(seen("operator"), /api#140 fits Exports are stable and Billing launch, so it is for none of them\./);
+  assert.match(seen("operator"), /1 more task fits two goals or more/);
+  assert.doesNotMatch(seen("operator", free.slice(0, 3)), /more task/);
+  assert.match(seen("viewer"), /api#140 fits 2 goals, so it is for none of them\./);
+  assert.doesNotMatch(seen("viewer"), /Exports are stable|Billing launch/);
+});
