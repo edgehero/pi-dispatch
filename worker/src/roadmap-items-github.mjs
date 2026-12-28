@@ -15,7 +15,7 @@ const GITHUB_DONE_PAGES = ROADMAP_DONE_PAGES;
 
 const PAGE = 50;
 /** The most pages of each list one repository's read asks for. */
-export const GITHUB_ITEM_PAGES = 4;
+export const GITHUB_ITEM_PAGES = 8;
 
 /** An item's labels (issue #1668): a part of the project may be told by one. */
 const LABELS = `labels(first: 30) { nodes { name } }`;

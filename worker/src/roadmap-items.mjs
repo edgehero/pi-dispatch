@@ -25,7 +25,7 @@
 /** The most member repositories one project's read visits. */
 export const ROADMAP_REPOS_MAX = 10;
 /** The most open items one project's read keeps, across its repositories. */
-export const ROADMAP_ITEMS_MAX = 200;
+export const ROADMAP_ITEMS_MAX = 400;
 /** The most entries of one link list (blocked by, blocks, parts) an item keeps. */
 export const ROADMAP_LINKS_MAX = 20;
 /** The most items whose links a forge without a list-wide link read (GitLab, Forgejo) is asked about, per repository. */
@@ -257,7 +257,8 @@ export function readersOverOneRequest({ requestFor, readers, doneReaders = {}, s
  * `readerFor(kind)` answers that forge's reader, `async (repo, { limit }) => { items, cut }` (a reader that throws
  * leaves its repository unread, the error's HTTP `status` kept when it has one), or null where this host cannot read
  * that forge. `repos` says, member by member, `read` (with `count`, and `cut` where its reader stopped at its bound),
- * `unread`, `no-reader`, `not-a-repository` (a folder member) or `skipped` (past the repository or item bound). `cut` is
+ * `unread`, `no-reader`, `not-a-repository` (a folder member) or `skipped` (past the repository or item bound). A row that is
+ * cut says `itemsWhole` where its reader answered `itemsCut: false`: it holds every open item, and only links went unread. `cut` is
  * whether the project's read stopped short anywhere. Never throws.
  *
  * With `doneReaderFor(kind)` (that forge's done reader, `async (repo, { since, limit, context }) => { items, cut }`), each
@@ -331,7 +332,8 @@ export async function readRoadmapItems({ members, readerFor, doneReaderFor = nul
 			count += 1;
 		}
 		if (got?.cut === true) cut = true;
-		const row = { member, state: "read", count, ...((got?.cut === true || trimmed) && { cut: true }) };
+		// Issue #1688: a read cut by links alone left no item out, and a goal's days left are then still of all the work.
+		const row = { member, state: "read", count, ...((got?.cut === true || trimmed) && { cut: true }), ...(got?.cut === true && got.itemsCut === false && !trimmed && { itemsWhole: true }) };
 		if (withDone) doneOf.push({ m, row });
 		repos.push(row);
 	}

@@ -37,6 +37,7 @@
  * that could not be fired stays due, for the next tick.
  */
 import { ROADMAP_DUE_JOB_PREFIX, customJobIdAllowed } from "./bullmq-internals.mjs";
+import { leftOut } from "./goal-path.mjs";
 import { keepRoadmapFacts, readIsIncomplete } from "./roadmap-collect.mjs";
 import { positionsOf } from "./roadmap-plan.mjs";
 
@@ -251,7 +252,8 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 		/**
 		 * Read `project`'s open items again: an item on its lanes that was open and a whole read no longer holds was
 		 * closed (or merged), an event. "Was open" is the last facts' when they came from a whole read, else every item on
-		 * the lanes (an update then drops what closed). Only a whole read is kept as the facts, the mirror left out.
+		 * the lanes (an update then drops what closed). Only a whole read is kept as the facts, the mirror left out, or one that
+		 * holds every open item where the kept one does not.
 		 */
 		async poll(project, at = now()) {
 			const entry = entryOf(project);
@@ -260,7 +262,11 @@ export function makeRoadmapCadence({ redis, projects = () => [], served = () => 
 			const raw = await readItems(entry.members);
 			const mirrorRef = last && !last.corrupt && typeof last.mirror?.ref === "string" ? last.mirror.ref : null;
 			const read = { ...raw, items: (Array.isArray(raw?.items) ? raw.items : []).filter((i) => i.ref !== mirrorRef), ...(Array.isArray(raw?.done) && { done: raw.done.filter((i) => i.ref !== mirrorRef) }) };
-			if (readIsIncomplete(read)) return false;
+			if (readIsIncomplete(read)) {
+				// Issue #1688: links alone went unread, and what is kept lacks open items: this read is the better one. It is no event, as before.
+				if (!leftOut(read) && facts && !facts.corrupt && leftOut(facts)) await keepRoadmapFacts(store, project, read, at, log, { previous: facts, roadmap: stored && !stored.corrupt ? stored.roadmap ?? null : null });
+				return false;
+			}
 			let closed = [];
 			if (stored && !stored.corrupt) {
 				const open = new Set(read.items.map((i) => i.ref));

@@ -11435,7 +11435,7 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   text. The key is ABSENT on every other record, so no other record changes shape. **`roadmap-no-project`**,
   **`roadmap-off`** and **`roadmap-snapshot-oversize`** are prepare-stage policy refusals of a roadmap job, before the
   reserve and with `budgetReserved: false`: its project is gone from projects.json, its roadmap's mode is off, or its
-  snapshot `/job/roadmap.json` would be larger than 128 KiB.
+  snapshot `/job/roadmap.json` would be larger than 256 KiB.
 
   `viewProposal` (issue #1328, `INT-PROJECT-VIEW`) is what became of the view a job proposed of its project: every value a closed
   word or an id, never the spec's title or labels. ABSENT where the job proposed none, so no other record changes shape.
@@ -14943,11 +14943,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   children, closes }`: `title` at most 300 characters, for an operator's page alone; `updatedAt` epoch ms or null;
   `author` the forge handle; each link list references, at most `ROADMAP_LINKS_MAX` (20); `closes` the issues a pull
   request closes.
-- **Bounds**: at most `ROADMAP_REPOS_MAX` (10) member repositories and `ROADMAP_ITEMS_MAX` (200) items a project, each
+- **Bounds**: at most `ROADMAP_REPOS_MAX` (10) member repositories and `ROADMAP_ITEMS_MAX` (400; 200 until 2026-12-28, #1688) items a project, each
   repository's reader handed what is left; GitLab and Forgejo read the links of at most `ROADMAP_LINK_READS_MAX` (100)
   issues a repository, ten at once and within 60 seconds in all (`readLinks`); one link read that fails, or answers no
   list leaves that issue's links unread and the read cut, never the repository's items. Each repository is `read` (`count`, `cut` where its reader stopped at a bound, or, since 2026-12-20 (#1310), where the project's
-  item bound cut its items short). An item whose "blocked by" links were not read whole says `linksUnread` (since 2026-12-20,
+  item bound cut its items short). A cut row says `itemsWhole` where links alone went unread and it holds every open item (since 2026-12-28, #1688: the reader answers `itemsCut` beside `cut`). An item whose "blocked by" links were not read whole says `linksUnread` (since 2026-12-20,
   #1310): GitHub's when the connection's `totalCount`, asked beside its first `ROADMAP_LINKS_MAX`, is more than it listed, or an
   answer with no count listed a full page;
   Forgejo's and GitLab's one-item read when its `/dependencies` or `/links` read failed, or Forgejo's filled its page, `unread` (its HTTP
@@ -14959,12 +14959,12 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   decides only `REQ-WORK-SETS`. Not yet tried with an App's token.
 - **GitHub**: GraphQL, one query a page of 50: `repository.issues(states: OPEN)` with `parent`, `subIssues`,
   `blockedBy`, `blocking`; `repository.pullRequests(states: OPEN)` with `isDraft`, `closingIssuesReferences`. An answer
-  with `errors` and no `data` is unread. At most 4 pages of each. Measured (github.com, 2026-12-08): every field answers
+  with `errors` and no `data` is unread. At most 8 pages of each. Measured (github.com, 2026-12-08): every field answers
   with no `GraphQL-Features` header; `parent` and `subIssues` both ways, `blockedBy` and `blocking` both ways and across
   repositories, a draft's `isDraft`, a `Closes #n` body in `closingIssuesReferences`. Measured again 2026-12-21 (#1310):
   `blockedBy` keeps listing, and its `totalCount` counting, a blocker that has closed; which blocker is open is the read's own
   judgement (`blockersOf`, `INT-ROADMAP-DRIVE`), never this list's.
-- **GitLab**: `/projects/:id/issues?state=opened` and `/merge_requests?state=opened`, 100 a page, at most 4 pages;
+- **GitLab**: `/projects/:id/issues?state=opened` and `/merge_requests?state=opened`, 100 a page, at most 5 pages;
   `/issues/:iid/links`, `link_type` `blocks` or `is_blocked_by` (a `relates_to` link is no dependency), the other end by
   `references.full`. Measured on 19.6.2 (Free): Free refuses a `blocks` or `is_blocked_by` link at creation (400,
   "link_type does not have a valid value", a paid tier's feature), so there an item carries no dependency and only
@@ -14991,11 +14991,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   `errors[].extensions.code` `undefinedField`; `iids` answers its items newest first, so they are matched by `iid`. The
   answers are `worker/test/fixtures/roadmap-lab/gitlab-hierarchy.json`, replayed through the real readers.
 - **Forgejo**: `/repos/{owner}/{repo}/issues?state=open&type=issues` and `/pulls?state=open`, read until an empty page
-  (the instance pages at its own maximum), at most 8 pages; `/issues/{index}/dependencies` (blocked by) and
+  (the instance pages at its own maximum), at most 41 pages, until the bound or an empty one; `/issues/{index}/dependencies` (blocked by) and
   `/issues/{index}/blocks`, the other end by `repository.full_name`. Measured on 14.0.5: both directions across
   repositories, a `WIP:` title's `draft`, and pull requests numbered in the issues' sequence. A repository whose
   dependencies are switched off answers 404 to `/dependencies` and a list to `/blocks`, which left every read of it cut
-  (and the cadence, which keeps whole reads only, never kept its facts); the reader reads the repository before its
+  (and the cadence, which kept whole reads only until 2026-12-28, #1688, never kept its facts); the reader reads the repository before its
   links (`GET /repos/{owner}/{repo}`, its `internal_tracker.enable_issue_dependencies`, readable with the read token)
   and, where they are off, reads `/blocks` alone and is not cut for the dependencies. A repository read that fails, or
   an answer with no `internal_tracker`, changes nothing.
@@ -15168,7 +15168,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   with an item open), `dates` (its projects say more than one day) or `unknown`. **Unknown is not late**: `missing` names each
   item and why, one of `no-forecast`, `forecast-passed` (it ended with the item open), `item-unread`, `links-unread` (`linksUnread`
   on its fact, or more links than a fact holds) and `blocker-unread` (with `on`), and `projects` each project whose roadmap did not
-  read (`unread`), that keeps none (`none`), or whose items did not read whole while no item is on the path (`items-unread`): what
+  read (`unread`), that keeps none (`none`), or of which open items were left out (`items-unread`, `leftOut`: a repository unread, passed over, without a reader here or with its items cut; **AMENDED 2026-12-28 (#1688)**: also with items on the path, where the days would come from a part of the work. Links alone and a folder leave none out). With nothing on the path a folder or unread links do it too: what
   was not read is not known, never done. A day gone by with an item open is `past` whatever is missing. Tests:
   `worker/test/goal-path.test.mjs`. **AMENDED 2026-12-28 (#1674)**: this is the path of a goal that names projects in which no task was given one; which tasks a goal needs otherwise, `later`, `none` and `reached` are `INT-GOALS`' (`goalsNow`), on the same parts (`pathIndex`, `pathFrom`, `heldOf`).
   The snapshot's `goal` is the first with a day that names the project or a part of it.
@@ -15177,12 +15177,12 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
 - **The job**: a cron entry with `kind: "local"` and `run.roadmap: { project }` (`INT-TRIGGERS-FILE-CONTRACT`). It is a
   roadmap job only when the live triggers file still has that schedule keep that project at pickup and at collection,
   and only when prepare wrote its snapshot.
-- **In, `/job/roadmap.json`** (`0444`, at most 128 KiB, else `roadmap-snapshot-oversize` before the reserve):
+- **In, `/job/roadmap.json`** (`0444`, at most 256 KiB, else `roadmap-snapshot-oversize` before the reserve):
   `{ version: 1, project, roadmap (the id in force, 16 hex, or null), mode, goals, decisionNotes: [], limits: { now,
   movesPerUpdate }, alone, last: { at, outcome } | null, cut, repos: [{ member, state, cut? }], items: [{ ref, kind,
   lane, position, pinned, draft, updatedAt, blockedBy, blocks, parent, children, closes }] }`. Items in the roadmap's
   order, then the items no lane holds. No title, no issue text, no author.
-- **Out, `/outbox/roadmap.json`** (at most 64 KiB, a regular file): `{ version: 1, basis, lanes: { now, next, later,
+- **Out, `/outbox/roadmap.json`** (at most 128 KiB, a regular file): `{ version: 1, basis, lanes: { now, next, later,
   notPlanned: [{ ref, why }] }, why: { ref: text }, forecast: { ref: { start, days } }, dependsOn: { ref: [ref] },
   goalsProposal }`. Each ref once and an open item of the project; each reason one line of at most 140 characters;
   `days` 1 to 90; at most 8 dependencies a ref, no cycle with the forge's own links; `goalsProposal` at most 600
@@ -15211,7 +15211,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   and stays on no lane where it does not, its request (if the update places it) from no lane.
 - **AMENDED 2026-12-07 (#1254, what waits for a person; the owner's ask of that day)**: the update may hold `waitsFor:
   { ref: { who, since, why? } }`, what an item waits for: each `ref` one the update places on Now, Next or Later
-  (`unknown-ref` otherwise, a dropped item too), at most `ROADMAP_WAITS_MAX` (200, the item bound; `range`); `who`
+  (`unknown-ref` otherwise, a dropped item too), at most `ROADMAP_WAITS_MAX` (400, the item bound; `range`); `who`
   `owner`, `person` (`ROADMAP_WAIT_WHO`) or the flow's own one-line label of at most `ROADMAP_WAIT_WHO_MAX` (40)
   characters (`waitsFor.who` `missing` or `text`); `since` a `YYYY-MM-DD` day (`waitsFor.since` `missing` or `type`), never one later than the day after the collect's (`waitsFor.since` `range`);
   `why` optional, one line of at most 140 (`waitsFor.why` `text`); any other key `unknown-key`. Kept on the roadmap
@@ -15224,11 +15224,11 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   earlier release refuses an update holding `waitsFor` whole as `plan-invalid` (`plan`, `unknown-key`) and applies
   nothing; the example flow writes waits only when its snapshot holds the key. `waitsFor` is the outbox file's and
   Valkey's, so no `JOB_DATA_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS` or triggers row moves (UNCHANGED, checked).
-  What the job reads otherwise is unchanged: done items (`INT-ROADMAP-ITEMS`) never reach it, and the 128 KiB bound
+  What the job reads otherwise is unchanged: done items (`INT-ROADMAP-ITEMS`) never reach it, and the snapshot's bound
   holds.
 
 - **AMENDED 2026-12-28 (#1674), the goals of the project's items** (`REQ-GOALS`): the snapshot always holds `goalList: [{ id, name, day, slack, helps }]` after `goal`, at most `FLOW_GOALS_MAX` (40), in the order of the page Goals: the goals that name the project, are about a part of it or hold one of its tasks, without what is reached or ended. `day` is null without one, `slack` whole days, below 0 when late, null where it is no number, `helps` how many goals that go on it helps. Each item holds `goal`, the id of the goal it is for, or null.
-  `goalList` is null, and every item's `goal`, where the goals could not be read (`roadmap_goals_unread`; the flow still keeps the roadmap) or where the snapshot with them is over the 128 KiB bound: they make way before anything else does, so no project that fitted before is refused. The update may hold `forGoal: { ref: id }`, which goal it places an item for: `ref` one the update places (`unknown-ref`), `id` the shape of a goal's (`isGoalId`, else `type`).
+  `goalList` is null, and every item's `goal`, where the goals could not be read (`roadmap_goals_unread`; the flow still keeps the roadmap) or where the snapshot with them is over its bound: they make way before anything else does, so no project that fitted before is refused. The update may hold `forGoal: { ref: id }`, which goal it places an item for: `ref` one the update places (`unknown-ref`), `id` the shape of a goal's (`isGoalId`, else `type`).
   It is no part of the roadmap or its id and gives no item a goal. The log row's change then holds `goal`, only for a goal the snapshot would name; another is left out and the change stands. **Mixed versions**: a worker of an earlier release refuses an update that holds `forGoal` whole (`plan`, `unknown-key`), so a flow writes it only where its snapshot holds `goalList` as a list. No `JOB_DATA_FIELD_VERSIONS`, `PROJECTS_FIELD_VERSIONS` or triggers row moves (UNCHANGED, checked).
 
 - **AMENDED 2026-12-24 (#1573), the decisions a goal waits for** (`REQ-GOAL-DECISIONS`): the update may hold `decisions: [{ id, question, why, choices, suggested?,
@@ -25118,7 +25118,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 - **Status**: **LANDED** (2026-12-28): `worker/src/goals.mjs`, `goal-store.mjs`, `goal-story.mjs`, `goal-state.mjs`, `goal-read.mjs`, `goal-turn.mjs`.
 - **`goals:all`**: a hash of an id to `{ v: 1, id, name, why?, day?, helps, projects, parts: [{ project, part }], label?, made?, reached?, ended? }`, the last three `{ at, by, role }`, `made` left out for one of `projects.json`. `id` is `g` and 12 hex digits for one made on the pages, `f` and 12 for one of `projects.json` (of `goalKeyOf` its name), `p` and the plan's id for a plan's.
   `name` 1 to 120 characters on one line, `why` at most 600, `day` a real day from 2000 to 2099, `helps` and `parts` at most 20, `projects` at most 50, 8 subgoals under one goal, 3 levels. A record is rebuilt from its known fields; one with a higher `v`, or that does not read, is listed as unread and never written.
-- **`goals:items`**: a hash of a task's reference in small letters to `{ goal, by, role, at, plan?, before? }`, `goal` null for "for none". `role` `plan` is what a look kept of a plan's tasks, and stands below a person's word, which keeps that goal in `plan`, and in `before` the goal the task was for by itself. One of a task that is known to be closed goes 400 days after it was said, unless its plan is still there.
+- **`goals:items`**: a hash of a task's reference in small letters to `{ goal, by, role, at, plan?, before?, shut? }`, `goal` null for "for none". `shut` is true once a read saw the task closed as not planned, until one sees it open: it finishes nothing, so no other key says it is over (#1688). `role` `plan` is what a look kept of a plan's tasks, and stands below a person's word, which keeps that goal in `plan`, and in `before` the goal the task was for by itself. One of a task that is known to be closed goes 400 days after it was said, unless its plan is still there.
 - **`goals:now`**: a hash of a goal to how it stood at the last look (`keptNext`). **`goals:done`**: a hash of a finished task to `{ goal, project, at, pull?, micros }`, 400 days. One closed as not planned is none; one that is open again is taken out. One whose goal is not there stays, and one a person says is for none stays with `goal` null. **`goals:sorted`**: a hash of a project to the task, in small letters, by which its tasks are sorted; without it a goal that names the project counts all of its Now and Next. In `goals:now` a request stays in `holds` from the line that says it waits until it waits for nobody, or its task is another goal's or none's.
 - **`goals:events`** the newest 1000 lines the page Goals lists, **`goals:events:<id>`** the newest 200 of one goal. A line is `{ at, goal, k }` with `k` one of `GOAL_EVENTS` and, where known, `by`, `role`, `ref`, `line`, `ms`, `on`, `from`, `to`, `pulls`, `slack: [before, after]`, `above: [{ goal, slack?, count? }]` and `under`. A slack is a number of days, below 0 when late, or a word of `GOAL_SLACKS`. One that does not read is left out.
 - **`goals:slack:<id>`**: a hash of a UTC day to the last slack of that day, 400 days.
@@ -25237,6 +25237,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1688, days left of a part of the work) | **`INT-ROADMAP-ITEMS` AMENDED**: 400 items a project, the pages of each forge with it, Azure's items in calls of 200, and `itemsWhole` on a row cut by links alone. **`INT-ROADMAP-CONTRACT` AMENDED**: `items-unread` also with items on the path; the snapshot at most 256 KiB, the update 128 KiB and 400 waits. No version moved. **`INT-GOALS` UNCHANGED, checked**: `goalsNow` asks it of every project a goal names, has a part in or a task in, its subgoals' with them, and of one that holds a task kept as its own (`goals:items`, `own` in `goals:now`) which no read holds. A look at the forge between two updates keeps a read that holds every item over facts that do not, and that is no event. `shut` in `goals:items` is new, and nothing released reads that key yet. |
 | 2026-12-28 (#1674, pi organises the goals) | **NEW `INT-GOALS-DRAFTS`**: `goals:drafts`, `goals:pi` and its keys, a look's fields, its job at data version 31, what the runner gets and gives back. **`INT-NEW-TASK-ASKS` AMENDED**: `goal`, no version moved. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: the capability `goalsDraft`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `job-image-goals-draft-unsupported` joins `reason`. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the kinds `goals-organise`, `goals-organise-stop`, `goals-keep`, `goals-leave`, `goals-undo` and `goals-may`. |
 | 2026-12-28 (#1674, the Roadmap by goal) | **`INT-ROADMAP-CONTRACT` AMENDED**: the snapshot's `goalList` and each item's `goal`, the update's `forGoal` and the log's `goal`. **`INT-ROADMAP-STATE` AMENDED**: `shifts` on a roadmap, and the panels the board reads again. **`INT-GOALS` UNCHANGED, checked**: `goal-place` writes the keys that `goal-task` does. |
 | 2026-12-28 (#1674, goals with subgoals) | **NEW `INT-GOALS`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: nothing writes `goal` any more; the field, its version and its readers stay. **`INT-ROADMAP-CONTRACT` AMENDED**: which goal the snapshot holds, and which goals the path rule is of. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the seven kinds of goals. The job data's, the triggers file's and the projects file's versions are UNCHANGED, checked. |

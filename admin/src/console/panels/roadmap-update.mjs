@@ -20,6 +20,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { leftOut } from "@edgehero/pi-dispatch/goal-path";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { ROADMAP_UPDATE_REASONS } from "@edgehero/pi-dispatch/run-history";
 import { ROADMAP_CHANGE_OUTCOMES, ROADMAP_DEPENDS_MAX, ROADMAP_FORECAST_DAYS_MAX, ROADMAP_GOALS_MAX, ROADMAP_MIN_GAP_MS, ROADMAP_MIRROR_OUTCOMES, ROADMAP_PLAN_KEYS, ROADMAP_PLAN_MAX_BYTES, ROADMAP_WHY_MAX } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -354,7 +355,7 @@ export function roadmapUpdateRead(view) {
     nextRow("folder", html`${m.id}'s goals and the roadmap as it stood`, html`${stood}, ${goals ? "its goals" : "no goals set"}${readAt}`),
     m.facts === null
       ? nextRow("issue", "The open items and their lanes", "not read yet: the forge is read when an update starts")
-      : nextRow("issue", `${plural(items.length, "open item")} and their lanes`, html`from the forge's read of ${plural(repos.length, "repository", "repositories")}${unread > 0 ? `, ${unread} not read` : ""}${m.facts.cut === true ? ", cut at its bound" : ""}; each with its lane, its place and a pin`),
+      : nextRow("issue", `${plural(items.length, "open item")} and their lanes`, html`from the forge's read of ${plural(repos.length, "repository", "repositories")}${unread > 0 ? `, ${unread} not read` : ""}${m.facts.cut !== true ? "" : leftOut(m.facts) ? ", cut at its bound" : ", some of their links not read"}; each with its lane, its place and a pin`),
     nextRow("git", "Dependencies from the forge", m.facts === null ? "not read yet" : `${links}, from issue links`),
     nextRow("info", "What it may change alone", aloneWords(m.settings, m.you)),
     nextRow("clock", "What happened since the last update", u.last === null ? "no update has run yet" : sinceWords(u) ?? "not known: the update's time was not recorded"),

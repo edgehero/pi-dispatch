@@ -77,7 +77,7 @@ forecasts the flow wrote count, never the three days a timeline draws for an ite
 | 7 days of slack, or no slack left | every item on the path has a forecast, and the last one ends in time |
 | 3 days late | the last forecast ends after the goal's day, or the day went by with an item still open |
 | Not reached in time | a task of the goal itself stands in Later, so nothing says when its turn comes |
-| Slack not known | something is missing, and the page names it: an item without a forecast, one whose forecast went by while it is still open, one whose links were not read whole, a project without a roadmap, or items that were not read whole |
+| Slack not known | something is missing, and the page names it: an item without a forecast, one whose forecast went by while it is still open, one whose links were not read whole, a project without a roadmap, or a project of which open items were not read: a repository that did not answer, that this worker has no credentials for, one past the first 10 of the project, or more than 400 open items. With nothing of the goal in Now or Next, also a project that was not read whole for another reason, such as a folder or links that were not read |
 | Nothing in Now or Next | the goal has no open item with a place there |
 | No day | neither the goal nor one it helps has a day |
 | No one day | two projects give one goal two days in `projects.json`. Give it a day here |

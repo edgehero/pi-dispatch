@@ -40,8 +40,21 @@ function forgotten(read, index) {
 	return [...read.set].filter(([item, v]) => {
 		if (read.at - v.at <= GOAL_DONE_KEPT_MS || open.has(item) || (v.role === "plan" && planned.has(v.goal))) return false;
 		const [, member, number] = /^(.*)([#!]\d+)$/.exec(item) ?? [];
-		return index.closed(`${spelled.get(member) ?? member}${number}`);
+		return v.shut === true || index.closed(`${spelled.get(member) ?? member}${number}`);
 	}).map(([item]) => [item, null]);
+}
+
+/**
+ * What was said of a task that a read sees closed as nothing anybody will do, with `shut`: that finishes nothing, so no list of finished tasks says it is over once the read has
+ * forgotten it, and in a repository of which open items are left out it would look like one of those for good (#1688). Open again, it goes.
+ */
+function shutSince(read, set, index) {
+	const open = new Set([...index.open.keys()].map(lower));
+	const dropped = new Set(read.reads.flatMap((p) => (Array.isArray(p.facts?.done) ? p.facts.done : []).filter((d) => d?.reason === "not-planned").map((d) => lower(d.ref))));
+	return [...set].flatMap(([item, v]) => {
+		if (v.shut === true) { if (!open.has(item)) return []; const { shut, ...rest } = v; return [[item, rest]]; }
+		return dropped.has(item) && !open.has(item) ? [[item, { ...v, shut: true }]] : [];
+	});
 }
 
 /** What `was` had of a goal that no read can say anything of now is still the goal's: it may be finished once it is read again. */
@@ -98,6 +111,7 @@ export function turnOf(read) {
 	const goals = applied(read.goals, own.goals.map((g) => [g.id, { ...g, from: "store" }]));
 	const first = standing(read, { goals, set: applied(read.set, own.set) });
 	for (const [item, gone] of forgotten(read, first.index)) own.set.set(item, gone);
+	for (const [item, v] of shutSince(read, applied(read.set, own.set), first.index)) own.set.set(item, v);
 	const set = applied(read.set, own.set);
 	const { done, fresh } = finished(read, first, { goals, set });
 	const all = applied(read.done, done);
@@ -159,8 +173,9 @@ export function changeOf(read, { goals: given = [], gone = [], set: words = new 
 		const old = was.set.get(ref);
 		const plan = (old?.role === "plan" ? old.goal : old?.plan) ?? null;
 		const itself = (old === undefined ? was.done.get(ref)?.goal ?? before(turn, ref) : old.before) ?? null;
-		if (v === null) return [ref, plan === null ? null : { goal: plan, at: who.at, by: who.by, role: "plan" }];
-		return [ref, { ...v, ...(plan !== null && { plan }), ...(itself !== null && { before: itself }) }];
+		const shut = old?.shut === true ? { shut: true } : {};
+		if (v === null) return [ref, plan === null ? null : { goal: plan, at: who.at, by: who.by, role: "plan", ...shut }];
+		return [ref, { ...v, ...shut, ...(plan !== null && { plan }), ...(itself !== null && { before: itself }) }];
 	}));
 	// Of a finished task, whose labels nobody reads any more: the goal it was for, or gone where it was for none.
 	const back = (ref) => (set.get(ref) !== null ? set.get(ref).goal : was.set.get(ref)?.before ?? null);
@@ -170,12 +185,15 @@ export function changeOf(read, { goals: given = [], gone = [], set: words = new 
 	const moved = new Map([...was.done].filter(([ref, d]) => set.has(ref) && back(ref) !== d.goal).map(([ref, d]) => [ref, back(ref) === null && set.get(ref) === null ? null : { ...d, goal: back(ref) }]));
 	const sorted = new Map([...was.sorted].filter(([, ref]) => words.get(ref) !== null));
 	const done = applied(was.done, moved);
-	const after = standing(was, { goals: next, set: said, done, sorted });
+	// What only a look knew to be a goal's was so by its label or a part: where that is another now, nothing says it of a task no read holds.
+	const other = (g) => { const old = was.goals.get(g.id); return old !== undefined && ((old.label ?? null) !== (g.label ?? null) || old.parts.some((p) => !g.parts.some((q) => q.project === p.project && q.part === p.part))); };
+	const looked = applied(was.kept, goals.filter((g) => other(g) && was.kept.has(g.id)).map((g) => [g.id, { ...was.kept.get(g.id), own: {} }]));
+	const after = standing(was, { goals: next, set: said, done, sorted, kept: looked });
 	const events = goals.flatMap((g) => saidOf(was.goals.get(g.id), g, who));
 	const kept = new Map();
 	for (const [id, row] of after.goals) {
 		const goal = next.get(id);
-		const old = was.kept.get(id) ?? null;
+		const old = looked.get(id) ?? null;
 		if (isEnded(goal)) continue;
 		kept.set(id, carried(keptNext(row, old, { at: who.at, parts: was.parts, goal, asked, tasks: after.tasks, under: row.subgoals.map((s) => after.goals.get(s)) }), old, { done, set: said, index: after.index }));
 		if (old === null) continue;

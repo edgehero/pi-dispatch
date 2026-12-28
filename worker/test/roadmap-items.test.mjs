@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ROADMAP_LINKS_MAX, closesOfBranch, itemRef, memberRepo, readRoadmapItems } from "../src/roadmap-items.mjs";
+import { ROADMAP_ITEMS_MAX, ROADMAP_LINKS_MAX, closesOfBranch, itemRef, memberRepo, readRoadmapItems } from "../src/roadmap-items.mjs";
 import { ISSUES_QUERY, PULLS_QUERY, githubRoadmapReader } from "../src/roadmap-items-github.mjs";
 import { HIERARCHY_QUERY, gitlabRoadmapItemReader, gitlabRoadmapReader, makeGitLabRoadmapRequest } from "../src/roadmap-items-gitlab.mjs";
 import { forgejoRoadmapReader } from "../src/roadmap-items-forgejo.mjs";
 import { azureRoadmapReader } from "../src/roadmap-items-azure.mjs";
 import { roadmapFactsOf } from "../src/roadmap-collect.mjs";
+import { ROADMAP_WAITS_MAX } from "../src/roadmap-plan.mjs";
 
 // Issue #1254: a project's open items and their links, read on the host from each member's forge. Every forge's
 // answers are faked here: no test reaches a network.
@@ -64,6 +65,10 @@ test("the item budget is handed down and kept across members, a repository past 
   const over = async () => ({ items: Array.from({ length: 4 }, (_, i) => ({ kind: "issue", number: i + 1 })) });
   const trimmed = await readRoadmapItems({ members: ["github:a/one"], readerFor: () => over, maxItems: 3, now });
   assert.deepEqual(trimmed.repos, [{ member: "github:a/one", state: "read", count: 3, cut: true }]);
+  // Issue #1688: cut by links alone, it holds every open item and says so; not where the bound cut it short as well.
+  const linksOnly = (n) => async () => ({ items: Array.from({ length: n }, (_, i) => ({ kind: "issue", number: i + 1 })), cut: true, itemsCut: false });
+  const rows = async (n) => (await readRoadmapItems({ members: ["gitlab:a/one"], readerFor: () => linksOnly(n), maxItems: 3, now })).repos;
+  assert.deepEqual([await rows(3), await rows(4)], [[{ member: "gitlab:a/one", state: "read", count: 3, cut: true, itemsWhole: true }], [{ member: "gitlab:a/one", state: "read", count: 3, cut: true }]]);
 });
 
 test("GitHub: the issues with their parts and dependencies, and the pull requests with what they close, a page of fifty a call", async () => {
@@ -206,6 +211,37 @@ test("two Azure repositories of one project: the work items read once, each repo
   assert.equal(many.cut, true);
   const exact = await azureRoadmapReader({ request: async (m, path) => (path.includes("/wiql") ? { workItems: [{ id: 1 }, { id: 2 }] } : path.includes("/workitems") ? { value: [{ id: 1, fields: {} }, { id: 2, fields: {} }] } : { value: [] }) })("proj/a", { limit: 3 });
   assert.equal(exact.cut, false, "no more than it kept");
+  // Issue #1688: past Azure's 200 items a call the rest are asked for in the next one.
+  const sizes = [];
+  const wide = await azureRoadmapReader({ request: async (m, path) => {
+    if (path.includes("/wiql")) return { workItems: Array.from({ length: Number(/top=(\d+)/.exec(path)[1]) }, (_, i) => ({ id: i + 1 })) };
+    const ids = /ids=([\d,]+)/.exec(path)?.[1].split(",").map(Number) ?? null;
+    if (ids !== null) sizes.push(ids.length);
+    return { value: ids === null ? [] : ids.map((id) => ({ id, fields: {} })) };
+  } })("proj/a", { limit: 450 });
+  assert.deepEqual([sizes, new Set(wide.items.map((i) => i.number)).size, wide.cut], [[200, 200, 50], 450, true]);
+});
+
+test("every forge's pages, and one update's waits, reach the bound of a project's items (#1688)", async () => {
+  assert.equal(ROADMAP_WAITS_MAX, ROADMAP_ITEMS_MAX);
+  const issues = Array.from({ length: ROADMAP_ITEMS_MAX }, (_, i) => i + 1);
+  const slice = (path) => { const [size, page] = [Number(/(?:per_page|limit)=(\d+)/.exec(path)[1]), Number(/[?&]page=(\d+)/.exec(path)[1])]; return issues.slice((page - 1) * size, page * size); };
+  const github = async (_route, { query, variables }) => {
+    const field = query.includes("pullRequests(") ? "pullRequests" : "issues", from = Number(variables.after ?? 0), size = Number(/first: (\d+), after/.exec(query)[1]);
+    const nodes = field === "issues" ? issues.slice(from, from + size).map((number) => ({ number })) : [];
+    return { data: { data: { repository: { [field]: { pageInfo: { hasNextPage: field === "issues" && from + size < issues.length, endCursor: String(from + size) }, nodes } } } } };
+  };
+  const gitlab = async (_m, path) => (path.includes("/issues?") ? slice(path).map((iid) => ({ iid })) : []);
+  const forgejo = async (_m, path) => (path.includes("/issues?") ? slice(path).map((number) => ({ number })) : path.includes("?") ? [] : {});
+  for (const [name, reader] of Object.entries({ github: githubRoadmapReader({ request: github }), gitlab: gitlabRoadmapReader({ request: gitlab }), forgejo: forgejoRoadmapReader({ request: forgejo }) })) {
+    const got = await reader("acme/web", { limit: ROADMAP_ITEMS_MAX });
+    assert.deepEqual([got.items.length, got.itemsCut ?? got.cut], [ROADMAP_ITEMS_MAX, false], name);
+  }
+  // Azure at the bound still asks whether there is a pull request, and an instance of Forgejo that pages by ten is read to its end.
+  const azure = (pulls) => azureRoadmapReader({ request: async (_m, path) => (path.includes("/wiql") ? { workItems: issues.map((id) => ({ id })) } : { value: path.includes("/pullrequests") ? pulls : /ids=([\d,]+)/.exec(path)[1].split(",").map((id) => ({ id: Number(id), fields: {} })) }) })("proj/a", { limit: ROADMAP_ITEMS_MAX });
+  assert.deepEqual([await azure([]), await azure([{ pullRequestId: 1 }])].map((got) => [got.items.length, got.cut]), [[ROADMAP_ITEMS_MAX, false], [ROADMAP_ITEMS_MAX, true]]);
+  const small = await forgejoRoadmapReader({ request: async (_m, path) => (path.includes("/issues?") ? issues.slice((Number(/[?&]page=(\d+)/.exec(path)[1]) - 1) * 10, Number(/[?&]page=(\d+)/.exec(path)[1]) * 10).map((number) => ({ number })) : path.includes("?") ? [] : {}) })("acme/web", { limit: ROADMAP_ITEMS_MAX });
+  assert.deepEqual([small.items.length, small.itemsCut], [ROADMAP_ITEMS_MAX, false]);
 });
 
 test("a link to the item's own repository in the forge's spelling carries the member's, and one failed link read leaves that issue's links unread", async () => {
@@ -266,7 +302,7 @@ test("Forgejo: a repository whose dependencies are switched off reads its blocks
   assert.deepEqual([off.items[0].blockedBy, off.items[0].blocks], [[], [{ path: "human/web", number: 4 }]], "what it blocks is still read");
   assert.ok(!asked.some((p) => p.includes("/dependencies")), "the dependencies are not asked for");
   const on = await forgejoRoadmapReader({ request: answer(true) })("human/docs", { limit: 10 });
-  assert.equal(on.cut, true, "dependencies on and their read failing: cut, as before");
+  assert.deepEqual([on.cut, on.itemsCut], [true, false], "dependencies on and their read failing: cut, as before, with every item in it");
   const unknown = await forgejoRoadmapReader({ request: answer("throws") })("human/docs", { limit: 10 });
   assert.equal(unknown.cut, true, "a repository read that fails changes nothing");
 });
@@ -370,7 +406,9 @@ test("GitLab: the hierarchy query uses every variable it declares and reads the 
   const request = Object.assign(async (m, path) => (path.includes("/issues?state=opened") && path.endsWith("page=1") ? issues : []), { graphql: async (q, v) => (sent.push(v), { data: { project: { workItems: { nodes: [] } } } }) });
   const got = await gitlabRoadmapReader({ request, linkReads: 3 })("acme/sub/web", { limit: 10 });
   assert.deepEqual(sent, [{ path: "acme/sub/web", iids: ["5", "4", "3"] }], "the project by its whole path, the newest issues up to the link reads' bound");
-  assert.equal(got.cut, true, "past that bound the read is cut already, by the links");
+  assert.deepEqual([got.cut, got.itemsCut], [true, false], "past that bound the read is cut already, by the links");
+  const less = await gitlabRoadmapReader({ request })("acme/sub/web", { limit: 4 });
+  assert.deepEqual([less.cut, less.itemsCut], [true, true], "and here an issue is left out");
 });
 
 test("GitLab: the roadmap's request posts GraphQL to the same GitLab with the same token header, bounded, no redirects, and start.mjs reads through it", async () => {

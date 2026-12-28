@@ -16,7 +16,7 @@ import { decisionsOf, misread, openDecisions } from "./roadmap-decisions.mjs";
 import { ROADMAP_ALONE, ROADMAP_LANES, positionsOf, roadmapId } from "./roadmap-plan.mjs";
 
 export const ROADMAP_SNAPSHOT_VERSION = 1;
-export const ROADMAP_SNAPSHOT_MAX_BYTES = 128 * 1024;
+export const ROADMAP_SNAPSHOT_MAX_BYTES = 256 * 1024;
 export const ROADMAP_SNAPSHOT_OVERSIZE = "roadmap-snapshot-oversize";
 /** A roadmap job whose project is gone from projects.json, or whose roadmap is off, before it spends. */
 export const ROADMAP_NO_PROJECT = "roadmap-no-project";

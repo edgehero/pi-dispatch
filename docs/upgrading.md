@@ -471,6 +471,12 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Upgrade the consoles together.** One of 5.9.0 still shows the goals of `projects.json` alone, and its form still writes that file.
 - **Going back to 5.9.0**: `projects.json` is as it was, so the goals it holds are back. The goals you made here and the tasks you gave them stay in Valkey, unread, until you upgrade again.
 
+### A project of more than 200 open items, and what its goals say (#1688)
+
+- **A roadmap now reads 400 open items of a project**, it was 200. In a project with more than 200 the next update sees the rest for the first time and may move and forecast them, so its snapshot is larger and that run costs more.
+- **The days left of a goal are "not known" where open items of one of its projects were not read**: a repository that did not answer, one this worker has no credentials for, or more than 400 open items. Before, the days came from the part that was read, and nothing said so. The goal's page names the project.
+- **Right after the upgrade a goal may say "not known" for about half an hour**, until the worker that keeps the roadmap has looked at the forge again. Where the roadmap's automation is switched off nobody looks, and it stays so until it is on. That is where a read from before the upgrade was cut, on GitLab and Forgejo also where only links were not read. That look costs nothing.
+
 ## 5.9.0: goals and parts of a project, merging you can grade, also on GitLab, several logins, and every page in the one layout
 
 5.9.0 ships everything since 5.8.1. This part is one story: what to do and in which order, what each step gives, what changes by itself, and how
@@ -2333,6 +2339,16 @@ Release numbers come from the git tags.
 | `roadmap:<p>` in Valkey | NEW, only after a person moved an item that has a forecast: `shifts`, the forecasts of the newest 10 moves, for their Undo. An earlier release ignores it and keeps the roadmap as it reads it; the flow's next update writes one without it. |
 | `/outbox/roadmap.json` and the roadmap's log | NEW `forGoal` in an update, and `goal` beside a change of the log. A worker of an earlier release refuses an update that holds `forGoal` whole, so a flow writes it only where the snapshot has `goalList`. An earlier console ignores the log's. |
 
+
+### 5.10.0
+
+#### 400 open items a project (#1688)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `roadmap:<p>` and `roadmap:<p>:items` in Valkey | Up to 400 items, it was 200. NEW `itemsWhole` on a repository of the last read that was cut by links alone. An earlier release ignores the field and reads the rest; its own next read keeps 200 items again. |
+| `/job/roadmap.json` | At most 256 KiB, it was 128. |
+| `/outbox/roadmap.json` | At most 128 KiB, it was 64, and at most 400 waits. A worker of an earlier release refuses a larger one whole, so upgrade the worker that keeps the roadmap first. The job image does not matter to this. |
 
 ### 5.10.0
 

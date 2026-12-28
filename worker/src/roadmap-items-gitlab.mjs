@@ -16,7 +16,7 @@ import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_LINK_READS_MAX, ROADMAP_LINKS
 
 const PAGE = 100;
 /** The most pages of each list one project's read asks for. */
-export const GITLAB_ITEM_PAGES = 4;
+export const GITLAB_ITEM_PAGES = 5;
 
 const project = (repo) => `/projects/${encodeURIComponent(repo)}`;
 
@@ -146,7 +146,8 @@ export function gitlabRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_MA
 		});
 		const linksCut = read.cut || hierarchy === null;
 		for (const mr of merges.list) items.push({ kind: "pr", closes: closesOfBranch(mr?.source_branch), number: mr?.iid, title: mr?.title, updatedAt: mr?.updated_at, draft: mr?.draft === true || mr?.work_in_progress === true, author: mr?.author?.username ?? null, labels: mr?.labels });
-		return { items, cut: issues.cut || merges.cut || linksCut };
+		const itemsCut = issues.cut || merges.cut;
+		return { items, cut: itemsCut || linksCut, itemsCut };
 	};
 }
 

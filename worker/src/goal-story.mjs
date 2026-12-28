@@ -99,7 +99,10 @@ function movedBy(row, was) {
 	const [before, after] = [last(was.path), last(now)];
 	// Later: what ends last now. Sooner: what ended last before, and is over or ends sooner.
 	const later = after !== null && (before === null || now[after] > was.path[before]);
-	return later ? after : before !== null && now[before] !== was.path[before] ? before : after;
+	const ref = later ? after : before !== null && now[before] !== was.path[before] ? before : after;
+	if (ref !== null && now[ref] !== was.path[ref]) return ref;
+	// Where nothing about that one changed: the task whose forecast was missing. Else what is known did (a read that left items out, or holds them again), and no task did that.
+	return typeof was.slack === "number" ? null : last(Object.fromEntries(Object.entries(now).filter(([on]) => !Number.isSafeInteger(was.path[on]))));
 }
 
 /**
@@ -133,7 +136,9 @@ export function goalChanges({ goal, was, row, at, parts = new Map(), done = [], 
 		const ref = moved ? movedBy(row, was) : null;
 		const by = ref === null ? {} : { ref };
 		const lateNow = isLate(slack[1]);
-		if (lateNow && !was.lates) line("late", { ...by, ...effect });
+		// What makes it late is what ends last, whatever changed.
+		const ends = row.path.filter((p) => Number.isSafeInteger(p.end)).sort((a, b) => b.end - a.end)[0]?.ref;
+		if (lateNow && !was.lates) line("late", { ...(ends !== undefined ? { ref: ends } : by), ...effect });
 		else if (was.lates && typeof slack[1] === "number" && !lateNow) line("intime", { ...by, ...effect });
 		else if (moved) line("slack", { ...by, ...effect });
 	}
