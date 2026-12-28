@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendDetail",
   "pr": 1361,
-  "words": "27a994be9ec1d43d1f8ff6bf78e415d9b6e2d2f81233510b1ff4dc2e91eb5ac0",
+  "words": "79b50c69b5fd86cd9047b61607306d96c7e9a03d3ff646a10ed7ef102a6db1f2",
   "elements": [
     {"el":"p-wsp-days","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendDays","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":"Held for jobs that run now"},
     {"el":"p-caps","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendCaps","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["new starts stop at 80%","its own limit"]},

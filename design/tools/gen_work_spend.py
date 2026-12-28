@@ -65,7 +65,7 @@ def key(*items):
 
 # ---------------------------------------------------------------- WorkSpendDetail
 def detail_page():
-    days = [("Fri", 8.10, 7), ("Sat", 1.20, 1), ("Sun", 0.60, 0), ("Mon", 12.40, 9), ("Tue", 14.90, 11), ("Wed", 14.40, 8), ("Thu", 11.04, 5)]
+    days = [("Thu", 11.90, 4), ("Fri", 9.10, 3), ("Sat", 2.20, 0), ("Sun", 1.40, 1), ("Mon", 12.80, 5), ("Tue", 14.20, 6), ("Wed", 15.04, 5)]
     chart = wcard("Paid in the last 7 days, by day", days_svg(days, 25.0, 4.0) +
                   key(("sp-k", "Paid"), ("sp-k sp-k--held", "Held for jobs that run now")).replace("</p>", '<span class="sp-nw">Under each day: how many were merged</span></p>') +
                   fold("Each day in numbers", props([(d, f"${v:.2f}, {m} merged") for d, v, m in days])) +
@@ -88,7 +88,7 @@ def detail_page():
         f'<rect class="sp-hbin" x="{i * 12.1 + 1:.1f}%" y="{120 - h}" width="9.5%" height="{h}" rx="4"/><text class="sp-v" x="{i * 12.1 + 5.7:.1f}%" y="{113 - h}" text-anchor="middle">{c}</text>' for i, (h, c) in enumerate([(90, 14), (62, 9), (34, 5), (20, 3), (14, 2), (7, 1), (7, 1), (0, 0)])) +
         '<line class="sp-base" x1="0" x2="100%" y1="120" y2="120"/><line class="sp-cap" x1="99%" x2="99%" y1="10" y2="120"/><text class="sp-ll" x="98%" y="10" text-anchor="end">job cap $2.00</text><text class="sp-d" x="0" y="140">$0.00</text><text class="sp-d" x="98%" y="140" text-anchor="end">$2.00</text></svg>' +
         note("The largest run paid $1.62. Each run holds its cap before it starts."), id_="p-sizes", end='<a class="link" href="#">Change the job cap</a>', sub="paid runs")
-    flows = wcard("By skill", rows_([("frontend-fix", "31 runs", 24.1, 0, "$24.10"), ("fix", "28 runs", 18.2, 0, "$18.20"), ("review", "40 runs, on a plan", 0, 21, "$0.00")]) + note("Dashed: what plans carried, at list price."), id_="p-byflow")
+    flows = wcard("By skill", rows_([("fix", "28 runs", 34.4, 0, "$34.40"), ("frontend-fix", "31 runs", 5.2, 0, "$5.20"), ("review", "40 runs, on a plan", 0, 21, "$0.00")]) + note("Dashed: what plans carried, at list price."), id_="p-byflow")
     models = wcard("By model", rows_([("qwen3-coder", "openrouter", 27.4, 0, "$27.40"), ("deepseek-v3.2", "openrouter", 9.9, 0, "$9.90"), ("claude-sonnet-5-5", "on Claude Max", 0, 61, "$0.00")]), id_="p-bymodel")
     plan = wcard("Paid and on plans", wt([("Model", False), ("How", False), ("Runs", True), ("Paid", True), ("At list price", True)], [
         ["qwen3-coder", "paid", "14", "$6.10", ""], ["claude-sonnet-5-5", "on Claude Max", "22", "$0.00", "$14.20"]]), id_="p-plan", sub="last 24 hours")
@@ -180,19 +180,19 @@ def capacity_page():
 
 # ---------------------------------------------------------------- WorkSpendBreakdown
 def breakdown_page():
-    top = wcard("Breakdown", stats([("Paid", "≥$66.64", "2 runs could not be priced", ""), ("Runs", "214", "209 with every call recorded", ""), ("On plans", "148 runs", "$188.40 at list price, not paid", ""), ("Most", "frontend-fix", "$24.10, 36% of what was paid", "")]) +
-                wt([("By", False), ("Top", False), ("Paid", True), ("On plans, at list price", True)], [["Automation", "Fix frontend issues", "$5.20", "$61.80"], ["Repository", "acme/web", "$9.60", "$74.10"], ["Model", "qwen3-coder", "$27.40", ""], ["Plan", "Claude Max", "nothing", "$112.30"], ["Skill", "frontend-fix", "$5.10", "$58.20"]]), id_="p-wsv-breakdown")
-    days = [("Fri", 8.10, 7), ("Sat", 1.20, 1), ("Sun", 0.60, 0), ("Mon", 12.40, 9), ("Tue", 14.90, 11), ("Wed", 14.40, 8), ("Thu", 11.04, 5)]
+    top = wcard("Breakdown", stats([("Paid", "≥$66.64", "2 runs could not be priced", ""), ("Runs", "214", "209 with every call recorded", ""), ("On plans", "148 runs", "$188.40 at list price, not paid", ""), ("Most", "fix", "$34.40, 52% of what was paid", "")]) +
+                wt([("By", False), ("Top", False), ("Paid", True), ("On plans, at list price", True)], [["Automation", "Fix billing issues", "$20.10", ""], ["Repository", "acme/web", "$9.60", "$74.10"], ["Model", "qwen3-coder", "$27.40", ""], ["Plan", "Claude Max", "nothing", "$112.30"], ["Skill", "fix", "$34.40", "$38.10"]]), id_="p-wsv-breakdown")
+    days = [("Thu", 11.90, 4), ("Fri", 9.10, 3), ("Sat", 2.20, 0), ("Sun", 1.40, 1), ("Mon", 12.80, 5), ("Tue", 14.20, 6), ("Wed", 15.04, 5)]
     run, pts = 0, []
     for i, (_, v, _m) in enumerate(days):
         run += v
-        pts.append(((i + .5) / 7 * 100, 74 - run / 62.64 * 52))
+        pts.append(((i + .5) / 7 * 100, 74 - run / 66.64 * 52))
     line = "".join(f'<line class="sp-line" x1="{a[0]:.1f}%" y1="{a[1]:.0f}" x2="{b[0]:.1f}%" y2="{b[1]:.0f}"/>' for a, b in zip(pts, pts[1:])) + "".join(f'<circle class="sp-dot" cx="{x:.1f}%" cy="{y:.0f}" r="3"/>' for x, y in pts)
-    daily = wcard("Paid by day", days_svg(days, 25.0, 0) + f'<svg class="sp-chart" height="80" role="img" aria-label="Paid, added up day by day, to $62.64"><line class="sp-base" x1="0" x2="100%" y1="76" y2="76"/>{line}<text class="sp-v" x="{pts[-1][0]:.1f}%" y="14" text-anchor="middle">$62.64</text></svg>' + key(("sp-k", "Paid that day"), ("sp-k sp-k--line", "Added up")), id_="p-daily")
+    daily = wcard("Paid by day", days_svg(days, 25.0, 0) + f'<svg class="sp-chart" height="80" role="img" aria-label="Paid, added up day by day, to $66.64"><line class="sp-base" x1="0" x2="100%" y1="76" y2="76"/>{line}<text class="sp-v" x="{pts[-1][0]:.1f}%" y="14" text-anchor="middle">$66.64</text></svg>' + key(("sp-k", "Paid that day"), ("sp-k sp-k--line", "Added up")), id_="p-daily")
     flow = wcard("By day, for each skill", "".join(f'<div class="wf-sys__l"><b>{n}</b> {v}</div><svg class="sp-chart" height="34" role="img" aria-label="{n} by day">' + "".join(f'<rect class="sp-hbin" x="{i * 14.3 + 2:.1f}%" y="{32 - h}" width="10%" height="{h}" rx="3"/>' for i, h in enumerate(hs)) + "</svg>"
-                 for n, v, hs in [("frontend-fix", "$24.10", [12, 2, 1, 26, 30, 24, 18]), ("fix", "$18.20", [9, 0, 0, 16, 22, 20, 14]), ("review", "$9.90", [6, 1, 1, 8, 9, 12, 10]), ("docs", "$2.19", [1, 0, 0, 2, 3, 2, 1])]) + note("One scale for all four. The other skills come to $12.25."), id_="p-daily-flow")
+                 for n, v, hs in [("fix", "$34.40", [24, 18, 3, 1, 26, 29, 31]), ("frontend-fix", "$5.20", [4, 3, 1, 0, 4, 4, 5]), ("answer", "$2.19", [2, 1, 0, 0, 2, 3, 2]), ("triage", "$1.20", [1, 1, 0, 0, 1, 1, 1])]) + note("One scale for all four. The other skills come to $23.65."), id_="p-daily-flow")
     head5 = [("", False), ("Runs", True), ("Paid", True), ("On plans, at list price", True)]
-    tables = wcard("Every row", '<h3 class="wf-h3">By automation</h3>' + wt(head5, [["Fix frontend issues", "31", "$5.20", "$61.80"], ["No automation: a person or another run started it", "4", "≥$1.10", ""]]) +
+    tables = wcard("Every row", '<h3 class="wf-h3">By automation</h3>' + wt(head5, [["Fix billing issues", "11", "$20.10", ""], ["Fix api issues", "17", "$14.30", "$38.10"], ["Fix frontend issues", "31", "$5.20", "$61.80"], ["No automation: a person or another run started it", "4", "≥$1.10", ""]]) +
                    '<h3 class="wf-h3">By repository</h3>' + wt([("", False), ("Project", False), ("Runs", True), ("Paid", True), ("On plans, at list price", True)], [["acme/web", ptag("web"), "88", "$9.60", "$74.10"], ["portfolio, a folder", "no project", "1", "$0.75", ""]]) +
                    '<h3 class="wf-h3">By model</h3>' + wt(head5, [["openrouter/qwen3-coder", "64", "$27.40", ""], ["anthropic/claude-sonnet-5-5", "88", "$0.00", "$112.30"], ["ollama/qwen3", "3", "not known", ""]]), id_="p-breakdown", end='<a class="link" href="#">Full paths</a>')
     what = wcard("What if, for one skill", '<div class="sp-form">' + field("Model", text("moonshotai/kimi-k2")) + field("Skill", text("frontend-fix")) + acts(btn("Estimate", "primary")) + "</div>" + props([("A run", "about $0.31"), ("In 7 days", "about $9.60 for 31 runs"), ("Runs it could price", "94%"), ("Rates of", "pi-ai 1.11.0")]) + note("With no priced run yet it gives a range, and says so."), id_="p-whatif-flow")
