@@ -555,13 +555,11 @@ the whole sum: a deployment with an always-on automation that has a day hold
 ([when a counter resets](costs.md#when-a-counter-resets)).
 
 **The preview bar.** A preview opens in one bar right after the card whose button you pressed, never inside a table.
-On [the board](#tasks) it opens above the lanes, as wide as the board, with a yellow ring round the card whose button you
-pressed, and the board holds still until you confirm or close it. In the open task's panel it opens right under the question
-or the buttons it is for. On every page its Confirm and Cancel are in view when it opens, clear of a phone's tab bar, however
+On [Tasks](#tasks) it opens above the lanes, with a ring round the card whose button you pressed, and above the list where the request that is open asked. On a task's page it opens right under the request. What is open holds still until you confirm or close it. On every page its Confirm and Cancel are in view when it opens, clear of a phone's tab bar, however
 much the bar says and however low the window is: a bar that fits shows whole, and a taller one opens at its foot, with the
 rest of its lines a scroll up.
-On Home a button in its two columns (Needs you's Retry or Answer, Pinned's Unpin), and on the System page one in its row of
-Machines, In line and Limits, opens it under the whole row, never between two of its cards; elsewhere it opens right after
+On the System page a button in its row of
+Machines, In line and Limits opens it under the whole row, never between two of its cards; elsewhere it opens right after
 its card. Wherever it opens, the page scrolls just enough to bring the bar into view and puts the keyboard focus on its title, so a screen
 reader and the Tab key go on from the bar; an answer that redraws the bar while the focus is in it puts the focus on
 its new title, and never takes a focus you moved elsewhere meanwhile. Each time the bar's contents change while it is
@@ -1368,70 +1366,47 @@ less neatly, and a page titled with a very long unbroken run id can scroll sidew
 
 ### Home
 
-Home, at `/`, is what needs you, what pi is doing, what comes next, and one line of health (issue #1356, the WorkHome
-card). Its heading greets you by the console's clock, which is UTC on every page, and the name you signed in with. Then:
+Home, at `/`, says whether something needs you, whether your goals are on time, and how today goes (issue #1706, the
+WorkHomeCalm card). Its heading greets you by the console's clock, which is UTC on every page, and the name you signed in
+with. What is fine says nothing. Then:
 
-- **Where the work is**: the six lanes of the work in flight (In line, Working, Needs you, In review, Ready to merge,
-  Done), one strip left to right, each with its count, a line and up to three references, from each task's work record
-  ([work.md](work.md)). Each lane opens the board at that lane ([Tasks](#tasks)), and **Open the board** the whole of it. A lane counts tasks, and an issue an [automation that is always on](residents.md#its-questions) asks about is one. Needs you's line says how many more things Needs you lists that are no task's, such as a failed job, a machine or a question that names no issue ("and 2 requests without a task"); Working's line says the runs that work on no task (a local or a
-  scheduled run), which pi is working on lists. Under it one line of health: the machines' problems Needs you counts
-  (a failing doctor, a subscription to sign in to or used up, a wait check nobody can read, an automation that
-  stopped), what of those it could not read, how many machines and how many of their slots are busy, and today's
-  spend against its cap, with a link to System. Lanes that could not be read say so, never 0. Under it stands each project with a
-  [health target](watch.md#health-targets) that is off and for how long, three at most (issue #1316). A target that is not known gets a line
-  only after a day; health that could not be read is said. No line means that no target is known to be off, not that all are met.
-  While there is such a line, the line of health above it is not green and does not say "No problems."
-- **What ran, and what is next** (issue #1476): the run timeline as a summary, one row per project, the last 3 hours left
-  of now and the next 90 minutes right of it. Each run is a thin bar: done grey, running blue, waiting for you purple with
-  a dotted tail to now, failed red, refused a dot, and what is in line a short dashed mark right of now. **1h**, **3h** and
-  **24h** change the window (`/?window=1h`; an address with a timeline's `zoom` opens the Timeline page instead), and
-  **Timeline** opens the full chart at the same window. A sentence under it counts the window and, for an operator, names
-  the two jobs in line due first; projects past the rows drawn are counted and are on the Timeline. An operator's bar says
-  what it was on hover and opens the run; a viewer's draws the same bars without words. What could not be read is said as the Timeline
-  page says it, and only a window read whole says it is quiet.
-- **What should pi do next?**: a sentence, its project and **Write the task**, which opens [New task](#new-task) with both
-  filled in; nothing is made here. The buttons under it start the sentence for you. An operator's alone.
-- **What works now** (issue #1668): each project that named its [parts](progress.md), with how many work, a mark for each and what broke, a project with a broken part first. A project without parts is not there, and without any the card is not either.
-- **What a goal waits for** (issue #1573): first on the page, one card for each project whose [roadmap](roadmaps.md#what-a-goal-waits-for) asks a person to decide something, the goal whose decision holds up the most
-  first. A card shows four decisions, the rest under **Show more**. Open one to read why it is asked, what each choice does, what pi suggests and what it unblocks; pick a choice or write your own words, and
-  **Decide**. At most three goals stand here, the others by a link. They are counted apart from Needs you. A viewer reads how many and since when.
-- **Needs you**: under three tabs, **Decide**, **Do** and **Approve a change**, each with its number ([the three kinds](#the-three-kinds)): each Needs you item of the open tab, the most urgent first, five at most (a question an automation that is always on
-  asked is in its own words, as on the board, issue #1462), with **All on Tasks** ([Tasks' Needs you](#needs-you), which
-  lists them all); then
-  what is to fix on Fleet past those five, the questions not shown or being answered now, the failures a later run
-  superseded, each read that failed by name, and the last 24 hours' failed and refused runs. All clear only when the
-  line under the heading says so.
-- **pi is working on**: each running job, the oldest first, with its project and reference, for an operator the tool
-  it runs now, its step, how long it has run, its limit (what its run reserved) and that its spend is shown when the
-  run ends. A list of running jobs that was not read whole says so. **On the board** opens [Tasks](#tasks).
-- **pi suggests**: the question your runs asked most this week, where pi [drafted a fix](zero-touch.md#let-pi-draft-the-fix) or can: **Read the draft**
-  or **Draft a fix** opens it on Zero touch. Then up to three schedules that your [learning automations](dispatchers.md#what-its-steps-may-start)
-  suggest, each with its reason in pi's words: **Look at it** opens New automation, filled in, and **Not now** takes it away. Where neither
-  has one, it says so. An operator's alone.
-- **Pinned**: the pins ([Pinned](#pinned)).
-- **What pi did**: today's runs (UTC), newest first, as sentences of how each ended, and among them what your always-on
-  automations did: started, stopped (why, for an operator) and asked a question; under them **Always on**, one chip
-  per automation that runs all the time (its state, its open questions, one line and its machine), waiting on a person
-  first, six at most and then how many more; and for an operator the agent writes today on this console's host.
-- **Last 7 days**: the pull requests merged on each of the last 7 UTC days as bars, the part on pi's first push apart, and
-  what the day cost under it, as Spend draws both: "at least" where a day is not known whole, and "merges not known", never
-  0, on a day whose runs nobody followed. Today (`/?week=today`) shows the deployment's spend against
-  its cap and each UTC hour's settled spend as a bar.
-- **Coming up**: the jobs in line with what holds each, what is next on each roadmap, and each project's Now with each
-  item's lane and a link to its roadmap. Under it stands the open [plan](#a-goal-as-several-tasks) with the nearest date over all
-  projects: its words, its date, how many of its tasks are done, how much slack it has by the roadmap's forecasts, and
-  its first task that is not done. No open plan with a date, no line. A plan closed before its date is not named, and one
-  that is past its date stands first until it is done or closed. A project whose roadmap is switched off has no plan here. Where the
-  plans of a project could not be read, it says so. A viewer reads the project and how many tasks are done.
+- **What should pi do next?**: one line to type in. **Write the task** opens [New task](#new-task) with your sentence filled in;
+  nothing is made here. The buttons under it start the sentence for you. An operator's alone.
+- **Needs you**: the first request, to answer here: what it holds up, what it is about, what pi suggests and why, up to three choices, **Something
+  else** for your own words, and **Details**, which opens it whole on [Tasks](#needs-you). Two more are a line each, and the rest a number.
+  A goal that waits for a [decision](roadmaps.md#what-a-goal-waits-for) is one of these lines. It is the list Tasks has, in the same order, so the two never say different things.
+- **Goals**: the first two with subgoals, each with its day, the projects that work toward it, how much slack it has, and a mark for each
+  subgoal; under them the goals whose day comes first. **All** opens [Goals](goals.md).
+- **Where the work is**: the six lanes of the work in flight (In line, Working, Needs you, In review, Ready to merge, Done), each its number, from each
+  task's work record ([work.md](work.md)). Each opens the board at that lane ([Tasks](#tasks)). Needs you is the number in the sidebar: everything that waits for a
+  person, on a task or not. Lanes that could not be read say so, never 0. Under them stands only what is wrong and has no other place: a
+  [default branch](outcomes.md) that is red, a [health target](watch.md#health-targets) that is off and for how long (issue #1316), and a
+  fault that was mended in the last day.
+- **Today** (issue #1476): what ran and what is next, one row for each project, the last 3 hours left of now and the next 90 minutes right of
+  it. Each run is a bar, and the ? says what each colour is. **1h**, **3h** and **24h** change the window (`/?window=1h`; an address
+  with a timeline's `zoom` opens the Timeline page instead), **What pi did** opens the same as a list, and **Timeline** the full chart. An
+  operator's bar says what it was on hover and opens the run; a viewer's draws the same bars without words. What could not be read is said, and only
+  a window read whole says it is quiet.
+- **Pinned**: the first five [pins](#pinned), each a small picture with its name, three on a phone. Who pinned it and how long it stays are on hover. **Unpin** is on
+  [every kept page and file](#every-kept-page-and-file). One whose machine no longer has the file says **No longer kept**.
+- **pi suggests**: first the question your runs asked most this week, where pi [drafted a fix](zero-touch.md#let-pi-draft-the-fix) or can. Then the schedules that your
+  [learning automations](dispatchers.md#what-its-steps-may-start) suggest: the first with its reason, **Look at it** and **Not now**, two more as lines. With
+  nothing to suggest it is not there. An operator's alone.
+- **Last 7 days**: the pull requests merged on each of the last 7 UTC days as bars, and what each day paid, as Spend draws both: "at least" where a
+  day is not known whole, and "merges not known", never 0, on a day whose runs nobody followed. **The week** opens Spend, which has it by hour, window, project and machine.
 
-A viewer sees references, counts and states: no composer, no suggestions and no writes, a running job without the tool
-it runs, and a request's kind without its words. On a read-only console an operator sees no button. The machinery the
-overview drew before (what waits and why, the machines, the limits and the kill switch) is on the [System](#system) page.
+What stood on Home before has its own place: the plans and the parts of a project on its [Overview](#a-projects-overview), the always-on automations on
+[Automations](#the-automations-list), what runs now in the lane Working, the agents' writes on [the audit log](#the-audit-log), and the machines, the limits and the kill switch
+on [System](#system). A problem with one of those marks System in the sidebar.
 
-The line under its heading says what may need you, and stays current while the page is open. It is one of four
-lines:
+A viewer sees references, counts and states: no line to type in, no suggestions and no writes, and a request's kind without its words. On a read-only console
+an operator sees no button.
 
-- "All clear. 4 jobs running, nothing needs you.", only when the Needs you card says All clear (below); when jobs
+The line under its heading stays current while the page is open. Where a goal has a day, it says how the goal that is late or ends first stands, and
+what it needs from you: "Billing launch: on time, 5 days of slack. One answer from you keeps it that way." A machine that does not answer is said before
+it. Without such a goal, or where something could not be read, it is one of four lines:
+
+- "All clear. 4 jobs running, nothing needs you.", only when nothing is in Needs you and all of it was read; when jobs
   still wait to start it says so after it, with the reason where they all share one, so a long line is never hidden:
   "All clear. Nothing is running, nothing needs you; 8 wait on a time or a check, the longest 8h 24m.";
 - "Needs you: 1 question, 1 roadmap to decide and 3 to fix. 4 jobs running.", for what it counted;
@@ -1446,8 +1421,6 @@ lines:
   counted);
   A goal's decisions are said first and apart: "billing's goal waits for 6 decisions. Also needs you: 1 question." While
   one is open, or that could not be read, the line is never All clear;
-  An operator reads after that what the first request of the open tab holds up, where that says so: "The first request blocks api#140, a
-  task of api's plan, by 15 Jan.";
 - "Nothing needs you. 4 jobs running.", when nothing is to answer or fix but the last 24 hours had a failed or refused
   run, or could not be read back a whole day (the card's last line says which).
 
@@ -1904,74 +1877,52 @@ the page says that too, and searches the numbers.
 
 ### Tasks
 
-Tasks, at `/tasks`, is every task pi works on across the projects, by where it stands (issue #1357, the WorkBoard card).
-A task is an issue or a pull request with its runs on it, the same six lanes Home counts ([which lane](work.md#lanes)).
+Tasks, at `/tasks`, is what needs you, with the first request open, and under it every task pi works on across the projects, by
+where it stands (issue #1706, the WorkTasksCalm card). One row of tabs has **Board**, **[Needs you](#needs-you)**, **List** and
+**Timeline** ([every project's timeline](roadmaps.md)).
 
-**The board** has one lane for each: In line, Working, Needs you, In review, Ready to merge and Done. A card names its
-project, its reference and, for an operator, its title ([where titles come from](work.md#what-the-record-holds)); then
-what is so now:
+**What narrows it** stands under the tabs, and narrows the board and Needs you alike: one project or all, one [goal](goals.md) with everything
+that helps it, all goals or no goal, and on the board and the list **Everyone / pi / People** (a pull request a person opened). The
+[search](#the-search) of this page narrows both while you type, by number or title; Enter keeps the words in the address. Every choice is in the address.
 
-- **In line**: what it waits for, in the words Home uses, with when that ends where it is known. A dated task and one
-  held on a check offer **Start now** ([what it skips](#starting-a-held-job-now)); a wait only a person can clear links
-  the page that clears it. A red pull request that goes back to pi is here too, with what for and what it waits for: "Goes
+**The board** has a lane for each place a task can be, but for Needs you, which stands over it: In line, Working, In review and Ready to merge, and
+Done flat under them ([which lane](work.md#lanes)). A card is one press: its project, a few words on what is so now, its title for an operator
+([where titles come from](work.md#what-the-record-holds)) and else its number, its goal, and how far it is. Its number is on hover.
+
+- **In line**: what it waits for, in the words [In line](#in-line) uses. A dated task and one held on a check have **Start now**
+  ([what it skips](#starting-a-held-job-now)). A red pull request that goes back to pi is here too, with what for and what it waits for: "Goes
   back to pi for 2 failed checks on PR #167, once its other checks end", or "once mini2 runs again" where the machine it was placed
   on is gone ([which machine runs it](triggers.md#which-machine-runs-it)).
-- **Working**: what pi says it does, the step it is on ("step 3 of 5" for a skill that
-  [declares its steps](workflows.md#say-what-a-skills-steps-are), "phase 2 of 4" for one that does not), how long, and
-  its run's limit. What it spent shows once the run ends. A [follow-up](follow-ups.md) says what it went back for and which
-  round it is: "Fixing 2 failed checks on PR #167", "round 1 of 3", or "the last round". One that went back for a review's findings says how many
-  ("Fixing 3 findings on PR #822") and, for an operator, folds them, a key and a line each (issue #1310).
-- **Needs you**: the question or the approval with its choices, as [everywhere](#the-needs-you-item): the two a person
-  needs first, and the rest in the open task. A task whose last run could not start for
-  [the setup](work.md#lanes) is here with why, and its run, which has the buttons. So is a pull request its merge gate
-  left to you, one whose checks failed, and one that no longer merges cleanly, each with its page on the forge and, where
-  its follow-ups have a say, why none goes back to pi: every round used, the same failure again, its machine gone for an hour, someone else's push, what
-  its trigger may spend, a person who stopped them, or follow-ups in shadow. The same review findings twice say so ("Stopped: the
-  reviewer found the same 3 things again on PR #823") and fold what it found, twice. One whose rounds ended leads to its page with
-  **Choose how it ends** ([below](#how-a-task-ends)); one that someone else pushed to has **Stop following**. Where pi asks about a task and its checks failed or it no
-  longer merges meanwhile, the question says that too, here, in the open task and in Needs you. A question answered since the
-  lanes were read says that its answer is being worked on.
-- **In review**: its pull request, its checks ("7 of 9 done") and its review. On an automation with a review of a second agent,
-  "its review is next" once the checks passed, an approval's findings folded for an operator, and a rejection from a job image
-  from before findings said as such (issue #1310). A viewer reads the word and how many, never a finding.
-- **Ready to merge**: **Merge on GitHub** (or its forge) opens the pull request there. pi-dispatch merges nothing from
+- **Working**: how long, what pi says it does, and how far it is as a thin bar, by the steps of a skill that
+  [declares them](workflows.md#say-what-a-skills-steps-are) or by its phases. A [follow-up](follow-ups.md) says what it went back for and which
+  round it is: "Fixing 2 failed checks on PR #167", or "the last round".
+- **In review**: what its pull request waits for or what is wrong with it: "checks running", "checks failed", "its review is next", "review pending",
+  "changes requested". Its task has the numbers and an operator's findings.
+- **Ready to merge**: why it is, and **Merge on GitHub** (or its forge), which opens the pull request there. pi-dispatch merges nothing from
   this page. A task its merge gate is about to merge says so.
-- **Done**: what merged or closed in the last 24 hours, folded to a count; **Show** opens it.
+- **Done**: what merged or closed in the last 24 hours, the newest first.
 
-**A change in several repositories** (issue #1319) is one card, with its parts on it in the order they merge: each part's
-repository, its task and how it stands ("ready", "its checks have not passed", "merged"). The card stands in Ready to merge where every part is
-ready and a person merges them, in Needs you where it stopped after another part merged or a part needs a person first, else in the
-lane of its slowest part, and in Done once nothing is left. The lanes still count the tasks. A part that asks you something of its own keeps its own card beside it. What makes tasks one change is in
-[merge grants](merge-grant.md#merging-a-change-in-several-repositories-together). A task's own page has the same card,
+A lane draws its first cards, the longest waiting first (Done the newest first), and says how many more there are; **more** draws up to forty, and a project or a goal
+shows past that. On a phone each lane folds to its name and its number, and Working is open. The board keeps your place: an update leaves the page where you scrolled it.
+
+**On the board, by goal** has one bar for each goal in the colours of the lanes, five goals at most, and one for the tasks with no goal. Press a
+goal to see its tasks alone. A viewer has no goals here, since a goal's name is a person's words.
+
+**A change in several repositories** (issue #1319) is one card: how many parts, how many are ready, and which of its parts needs you. It stands in the lane of its slowest part that needs nobody,
+and in Done once nothing is left. Each part that asks something is a request of its own in Needs you. What makes tasks one change is in
+[merge grants](merge-grant.md#merging-a-change-in-several-repositories-together). The parts, in the order they merge, are on the page of each of its tasks,
 and the [Projects list](#the-projects-list) lists the open ones. Where pi-dispatch could not read which tasks belong together, the page says so.
 
-A lane draws ten cards, the longest waiting first (Needs you has what holds up the most goals first, then Blocking and High; Done the newest first), and
-**Show all** draws forty; pick a project to see past that. Under Needs you the questions of automations that are always
-on that name no issue or pull request stand apart, since they are no task's (one that names one is that task's card, also
-when pi-dispatch keeps no record of it, and its words are an operator's), and one line says how many more things need you that are not on the board, such
-as a failed job, and how many that makes in all, and leads to [Needs you](#needs-you), which lists them. The lane's own count is
-its tasks.
+**List** is every task as a row, those that need you among them, each with what it asks and its buttons.
 
-**List** is the same cards as rows, **Timeline** opens [every project's timeline](roadmaps.md). **Project** and
-**Everyone / pi / People** (a pull request a person opened) leave cards out, and the [search](#the-search) leaves the tasks it finds. Every choice is in the address.
-
-**A task beside the board.** A card's reference or title opens it on the right (`?open=<item>`), with no script needed:
-**Open page**, which opens [its own page](#a-tasks-page); what happens now; for a task that needs you what it needs,
-whole: every question and approval open on it with every way
-to answer ([below](#answering-a-request)), its [images](#the-needs-you-item) drawn where its card says how many there are,
-what to do about the setup, or the pull request; **Merge on GitHub** for one that is ready; then
-its status, project, who works on it, the trigger that started it, its pull request, checks, review and follow-ups, what it cost so
-far and its place on the roadmap; the steps of its skill, done, now and next; **Message pi** (to
-[its run's chat](#steering-a-running-job)) and **Cancel**, the run page's own; its story, the newest eight lines; and
-under the hood its run, machine, model and session. The board opens on that task's lane. On a phone the panel stands
-under the board. Cancel and Start now move the task within a second or two.
-
-The board keeps your place: an update leaves the lanes, and the page, where you scrolled them.
+**A task beside the board.** A card opens its task on the right (`?open=<item>`), with no script needed: what happens now, the steps of its skill, done, now and next,
+the last lines of what happened, and its buttons: **Message pi** (to [its run's chat](#steering-a-running-job)), **Cancel** or **Start now** or its merge, and **Open the task**, which opens
+[its own page](#a-tasks-page) with all the rest. A task that needs you opens in Needs you instead. On a phone it stands under the board. Cancel and Start now move the task within a second or two.
 
 A viewer sees the same lanes, counts, references, pi-dispatch's own facts, times and amounts: no title, nothing pi
 wrote, no question's words and no buttons. On a read-only console nobody has a button. A part that could not be read
 is said above the board, and a lane then may hold more; a board that could not be read at all says so, never an empty
-one. A page of many tasks reads each card it draws and no more.
+one.
 
 A task pi works on whose issue closed meanwhile says so on its card and on its page: the attempt runs on unless a person
 cancels it, with **Cancel** beside the words. A job asked for after the close, such as the deploy test labelled on a
@@ -1989,24 +1940,36 @@ may come a look late, and never for an issue.
 
 ### Needs you
 
-Tasks' second page, at `/parked`, is everything that waits for a person, in one list (issue #1357, the WorkRequests card).
-The most urgent is first: Blocking, then High, then what has waited longest. Home draws the first five of the same items.
-A question has waited since it opened under its key (its first ask, or the ask that opened it again after an answer), and
-keeps its place when it is asked again: an automation that is always on asks again when it rewords a question, and a run
-asks again when its issue or pull request already has the same question open. A run's question asked again says both
-times on its Asked line: when it opened, and when and by which run it was asked last.
+Needs you is everything that waits for a person: over the board on Tasks, and on a tab of its own at `/parked`, which has all of it (issue #1706, the
+WorkTasksCalm card). At the left is the list, and beside it the request that is open, [in full](#a-request-in-full). The most urgent is open first, and a press on another
+opens that one; which one is open is in the address (`?pick=`), so a link opens it. Home draws the first three of the same list.
+
+The list has two parts, so what takes a moment doesn't hide what takes thought:
+
+- **Your attention**: a question, an approval, a [To do](questions.md#a-to-do), a change to a protected file, a roadmap's request, or a task that can't go on by itself. Each has its question, its
+  project, how long it waits, and what it holds up.
+- **One press**: what one button settles, with that button on its line: a failed job, a machine, a sign-in, an automation that stopped, or [one fault that several runs stopped for](#one-fault-one-request).
+
+What holds up the most [goals](goals.md) is first, then what is Blocking, then High, then what has waited longest. A question has waited since it opened under its key (its
+first ask, or the ask that opened it again after an answer), and keeps its place when it is asked again: an automation that is always on asks again when it rewords a question, and a
+run asks again when its issue or pull request already has the same question open.
+
+**A goal waits** has a line for each project whose roadmap asks for a [decision](roadmaps.md#what-a-goal-waits-for). Open it to read why it is asked, what each choice does, what pi suggests
+and what it unblocks, and to decide there. The same decisions are on the [goal's own page](goals.md). They are not in the count.
+
+**Not yours yet** is what a [council](council.md) still votes on, which is in no count either.
 
 #### The three kinds
 
-Each item is one of three (issue #1573), a tab each with its number, on Home too. The page opens the first that holds something, or the one its address names (`?kind=decide`, `do` or `change`):
+Each request is one of three (issue #1573):
 
 - **Decide**: pi waits for your word. A question, an approval, a raise of a limit, a roadmap's request, a merge left to you, or [how a task should end](#how-a-task-ends).
 - **Do**: something only a person can do or fix. A To do, a failed job, a machine, a sign-in, a setup problem, or checks that nothing goes back for.
 - **Approve a change**: a job proposes [a change to a protected file](merge-grant.md#changes-to-protected-files).
 
-The three add up to the one count that the sidebar, search, Home, the board, the Assistant and `/api/state` show. A card on the board, a row of Tasks as a list and a task's own page say the kind too.
+The three add up to the one count that the sidebar, search, Home, Tasks, the Assistant and `/api/state` show. The request that is open and a row of Tasks as a list say the kind.
 
-**A task that only waits for a test is not here** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)). One line under the list says how many there are. **What a goal waits for** stands on Home, not in this count, and a line here says so.
+**A task that only waits for a test is not here** ([a test nobody ran](follow-ups.md#a-test-nobody-ran)). One line under the list says how many there are.
 
 **What is on it.** A question a run asked; an approval; a question of an automation that is always on, in its own words;
 a [roadmap](roadmaps.md) that waits for a person, with the move it asks for or the proposal to apply; a failed job; a
@@ -2047,79 +2010,66 @@ console says this only where it read the run's own record, on this machine and i
 the newest the list shows is answered as any other, one asked in the last ten minutes or whose record could not be read is never
 called gone.
 
-**A [To do](questions.md#a-to-do)** is something a person does outside pi-dispatch, so its row has no answer. An operator
-reads how far its steps are and the day it is needed by, and **Done…** opens [its task](#a-to-do-on-its-task) with that
-choice picked. One somebody holds until a day is not on the list before that day: its task is In line with the day, and a
+**A [To do](questions.md#a-to-do)** is something a person does outside pi-dispatch. Open, it has its steps to tick, the day it is needed by, what it costs outside, and the
+[report](#a-to-do-on-its-task). One somebody holds until a day is not on the list before that day: its task is In line with the day, and a
 line under the list counts it.
 
-**A row** says what it is (its mark), what it says, its priority, what it blocks and how long it has waited, and has its
-one action. A question's **Answer** opens [its task's page](#a-tasks-page), with the request whole and every way to answer it;
-where a rule drafted an answer it says **Open the draft**. An approval has **Approve**, with the amount where it raises a
-limit, and **Decline** in its row (or **End this request**, where its automation changed or moved in the triggers file since pi asked): each opens its preview above the list, with the row that asked ringed, and nothing
-happens until you confirm. **Decide** opens the project's roadmap. A request's own words are the agent's: quoted, plain
-text, cut at 160 characters here and whole on its task. A request of an older runner says where to read it. An approval
-whose run named choices of its own says that they are on its task. A row about an issue or a pull request also links it on
-its forge, and names the repository whole where two on the list share a short name. A failing machine says when its doctor
-last ran ("checked Mon 15:39"), and stands in the list by that time.
+**A question that waits its turn** stays on the list and in the count. Where an approval or a change to a protected file on the same task comes first, it
+says so and takes no answer yet; [why](merge-grant.md#changes-to-protected-files).
 
-**A question that waits its turn** stays on the list and in the count. Where an approval or a change to a protected file on the same task comes first, its row has
-**Open its task** in place of an answer and says what comes first; [why](merge-grant.md#changes-to-protected-files).
-
-The list draws 20 rows at a time, with **More urgent** and **Less urgent** under it. A question a run is already
-answering is not on it: a line under the list names it with that run. A line says how many more open questions the
-console did not read, and one for each read that failed; the count is then "at least", and an empty list never says that
+The tab draws 20 rows at a time, with **More urgent** and **Less urgent** under them; over the board stand the first seven, four of One press, and how many more
+there are. A question a run is already answering is not on the list: **Answered, and in line** names it, with who answered and **Undo** while no worker took it. A line says how many more open
+questions the console did not read, and one for each read that failed; the count is then "at least", and an empty list never says that
 nothing needs you unless every part of it was read, the projects file among them: which projects keep a roadmap is in it.
 
-**Checked by pi-dispatch** is about the most urgent question or approval: when it was asked and by which run (for a question asked again, also when it opened), what waits
-in line behind it on the same item, what an answer holds (a job slot and up to the run's limit; for a raise, the new
-limit; nothing where it cannot be answered here), when it ends by itself, and what the worker replaced or left out of its
-words. An approval ends at the deadline it was asked with, whatever its trigger says now. Beside it, **How a request reaches
-you** says the way from the agent to you, with a link to [the answer rule](answer-rules.md), and **Every state a request
-can be in** explains each. Where a [council](council.md) looked at the request, its members, rounds, time and cost are among the facts.
+On a phone the list comes first and the request under it, up to why pi suggests what it does. What pi found, what it holds up and what happened are one line that opens.
 
-On a window of 1438 px and wider these two stand beside the list; on a narrower one they go under it, so that no row's
-buttons are cut off. Below 1181 px the list scrolls sideways.
+A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many tasks it holds up and its wait: no
+title, no words and no button. A read-only console keeps each ask, an always-on automation's among them, and offers no choice.
 
-A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many items it blocks and its wait: no
-title, no words and no button. A read-only console keeps each ask, an always-on automation's among them, and **Open**,
-and offers no choice.
-
-**With the council** lists the requests a project's [council](council.md) has now: each with its votes so far ("2 of 3 voted, 40s of
-5m"), a link to [the council's own page](#a-projects-council) and **Decide now**, which gives the request to you and stops the council's job;
+**With the council**, on the tab, lists the requests a project's [council](council.md) has now: each with its votes so far ("Round 1: 2 of 3 voted, 40s of
+5m"), the way to [the council's own page](#a-projects-council) and **Decide now**, which gives the request to you and stops the council's job;
 the votes so far stay as advice. The press waits up to 10 seconds for a worker to stop it and says so; the banner after it names who
-has the request now and opens it. These are not in the list above, not on Home and not in the count in the sidebar, since they are
-not a person's yet. A council that has not started keeps a request there for 10 minutes at most, and one that votes until 15 minutes
-past its own end: after that the request is yours again, whatever the council does. On the board the task keeps its place in
-the Needs you lane, last in it, and says *With the council*. The lane's number, Home's strip and a project's board count the tasks
-only a person can move and say the others beside it: "5, and 3 with a council".
+has the request now and opens it. These are in no count, since they are not a person's yet. A council that has not started keeps a request there for 10 minutes at most, and one that votes until 15 minutes
+past its own end: after that the request is yours again, whatever the council does.
 
-**Settled by the council, 7 days** lists what the councils would have settled in shadow, the newest first: the choice, the vote, the
-way to the votes, and what a person then chose. "A person agreed: web 6 of 10" counts the same council's requests: after a change of its members,
-mandate or notes it starts again. Past ten rows a line leads to each project's own. While the projects file does not load, what was
+**Settled by the council** has a line for each project: how many its council settled in 7 days, how many of those in shadow, where the choice stayed a person's, and how many a person
+said no to. It opens the council's page, where each has its votes, its run and what a person then chose. While the projects file does not load, what was
 settled is not known.
 
-A council you [let decide](council.md#let-it-decide) settles some requests by itself, and they never reach you. Their rows say *nobody was asked*, with a link to
-the run that went on, or how a person said no: *said no: stopped its run*. Where no machine has said that such a run stopped, the row says that too. Under the rows
-stands what the worker wrote on the issue of the newest one. Above them, for 7 days, stands each council that **went back to shadow by itself**, with why
-and the way to its settings. What a council settled is on no line of the Audit log page, which holds what people did in the console: each worker keeps it
+A council you [let decide](council.md#let-it-decide) settles some requests by itself, and they never reach you. Above those lines, for 7 days, stands each council that **went back to
+shadow by itself**, with why and the way to its settings. What a council settled is on no line of the Audit log page, which holds what people did in the console: each worker keeps it
 in `councils/YYYY-MM.jsonl` in its logs folder ([what is kept](council.md#what-is-kept)).
 
 Where a council's records could not be read, every request is in the first list and a line says so.
 
+#### A request in full
+
+The open request, and the top of [a task's page](#a-tasks-page), have everything a person decides by, and nothing of it is folded (issue #1706). A part that a request lacks is not there.
+
+- **What it is about**: who asks and where, how long it waits, the question as the title, and what pi wrote with it. The first picture that came with it is large.
+- **What pi found**: its details with their pictures, what a change does, the steps of a To do, and its links, each with its host beside it. Each picture says what it shows, its size and
+  the run that kept it, and opens in full size in a new tab. One that was held back, or that is no longer kept, says so and why ([images in a request](questions.md#images-in-a-request)).
+  Nothing took a secret out of a picture, and a line says so.
+- **Your answer**: each choice with what it does, pi's suggestion marked and picked; your own words; and **Use it for other tasks too**, which makes it a [standing answer](answer-rules.md).
+  Every way to answer is in [Answering a request](#answering-a-request).
+- **Why pi suggests it**: its reason, how sure it is, and what would change its mind. Where the project has a [council](council.md), each member's vote with its reason stands there too.
+- **It holds up**: the tasks that wait for it, and the goals, each with its slack.
+- **What happened** until now, a line for each thing with its time. A task's own page has this as a part of its own.
+
+The words are the agent's, or those of whoever wrote the issue: plain text, with the job's secrets taken out by the worker and cut to their bounds, and never instructions. The console never fetches a link. Where the words
+could not be read, the request says so and where to read them.
+
 ### A task's page
 
-A task's own page, `/tasks/<item>` (issue #1357, the WorkTask card), is where everything of one task is, and where a
-person answers pi. Home, the board, Needs you and the run page lead to it. It is found by the item, so it stands before a
-first run ended, while the lanes could not be read and after the task left the board; a cron run and a local run are on
-no task, so they have none. Its head names the title and who opened it (an operator's, and not Azure DevOps' for now:
-[work](work.md)), the project, the reference and how long pi has been on it, with **Open on GitHub** (or its forge) and, while its run takes a message, **Message pi**.
+A task's own page, `/tasks/<item>` (issue #1706, the WorkTaskCalm card), has what the task asks you, in full, and everything that happened until now. Home, the board, Needs you and the run page
+lead to it. It is found by the item, so it stands before a first run ended, while the lanes could not be read and after the task left the board; a cron run and a local run are on
+no task, so they have none. Its title is the question while it asks one, and else the task's own title. Under it stand its project and its goal.
 
-**Where it is** stands first, in [five steps](#where-a-task-is).
+Beside the title stand **Message pi**, while its run takes a message, and **Stop this task**. Stop says how the task stands and asks what should happen: withdraw the question, cancel the attempt that
+runs, or take it out of line.
 
-**Needs you** is [the Needs you item](#the-needs-you-item) in full: the ask, quoted, with the run that asked; In short;
-why it came to you; the gate and what it allows, for an approval; what pi suggests and what would change its mind; what it
-blocks; what the run spent of its limit. Each part pi wrote ends with "the agent". Under it one form holds every way to
-answer, and a box for your own words shows once you pick its row:
+**Needs you** is [the request in full](#a-request-in-full), with every way to answer:
 
 - **A question with choices**: a row for each, with what it does, pi's suggestion marked and picked; and **Something
   else**, in your own words.
@@ -2129,35 +2079,24 @@ answer, and a box for your own words shows once you pick its row:
   give one, each choice the request named, and **Ask a question back**. The last two and Decline approve nothing.
 - **A question asked without a conversation** ([questions](questions.md)): the same, each starting a new run of the flow
   that asked.
-- **Withdraw the question**, when its item needs no answer any more. The question closes, and nothing starts.
+
+How a task [should end](#how-a-task-ends) and [a change to a protected file](#a-change-to-a-protected-file-on-its-task) stand in the same place, each with its own buttons.
 
 **The line under a question** says where the sandbox that asked is, on an automation that [lets it wait](questions.md#a-sandbox-that-waits)
 (`run.pauseHours`): Paused, Gave its turn, In line, Holds a lock, Asleep or Time is over, with how long pi keeps its place, and Working once it goes
 on. **Keep a day longer** and **Free it now** are beside it for as long as it waits; one that holds a lock can only be freed. A viewer reads the line and has no button. The preview of an answer says which of
 the two happens: the same run goes on where it stopped, or a new run starts. A question that never waited says why, where its automation asks for it.
 
-**Why you** says in plain words why a person decides. Where the project has a [council](council.md) that is what the council made of
-it: who chose another, who was unsure, what stopped it, or that it votes now. A council in advise mode marks the choice it
-advises in place of pi's, whose own suggestion stays beside it, on the board too: "The council advises Per account, 3 of 3". One in
-shadow marks nothing. A request a member flagged says **Flagged by the council**, and nothing of it is picked.
-
-Nothing is picked before you are where neither suggests anything. The button opens the
-[preview](#answering-a-parked-run), right under the form: it quotes what pi asked, and only its Confirm sends.
+**Its council.** A council in advise mode marks the choice it advises, and pi's own suggestion stays with its reason. One in shadow marks nothing. A request a member flagged says **Flagged by the council**, and nothing of
+it is picked. Nothing is picked before you are where neither suggests anything. **Send answer**, or **Decide** on an approval, opens the [preview](#answering-a-parked-run), and only its button sends.
 
 **What an answer rule drafted** stands above the form with its sources, why it might draft it and which run wrote it:
 **Open the draft** fills the answer, **Answer myself** leaves it aside, **Drop the draft** removes it, **Don't draft
 these** opens the [rule](answer-rules.md), and *Keep it as a standing answer* opens that answer's own preview after the
-send. A draft that was not made says why at the top of the page. A question that cannot be answered here says why, where
-to answer it, how often it was resumed and the end of its transcript, and lists the other reasons it can say this. An
-approval whose automation changed or moved since pi asked takes no decision, here or on the forge: the page says so, and
+send. A draft that was not made says why. A question that cannot be answered here says why and where
+to answer it. An approval whose automation changed or moved since pi asked takes no decision, here or on the forge: the page says so, and
 **End this request** stands in place of every answer ([below](#answering-a-request)). So it does on an approval whose run has
 left the run history, which a reply on its item can still decide while pi's saved conversation is kept.
-
-**Under the form**, folded: pi's details with the line breaks it wrote and [their images](#the-needs-you-item), its links each with its host, the council, where its
-project has one (each member's last vote, how sure it was, why, and the way to [the council's own page](#a-projects-council)),
-what pi-dispatch checked (who asked and when, what waits behind it, what answering holds, until
-when it is open), what an approval cannot do, how the draft was classed, and the
-[terminal route](chat.md).
 
 **Once it is answered** the question stays to be read, and in place of the form the page says your answer (the choice, the
 raise, or your first words), who sent it, its audit row and where its run is: in line, with **Withdraw**
@@ -2166,15 +2105,31 @@ what it waits for. An answer that decides nothing, since the deadline passed fir
 through the [Assistant](fleet-chat.md#answering-for-you) says who confirmed it, to operators only. An answer given on the
 forge says which run takes it.
 
-**The rest of the page.** Its other states are lines at the top, each only while it holds: its issue closed while pi
+**When is it done?** has [where the task is](#where-a-task-is) in five steps, [Done means](#when-a-task-is-done) under them, and beside them the rounds it used, its cost against its limit, and its place on the roadmap.
+
+**What happened** is the story, oldest first: a line for each thing that happened, with its time and what came of it, who answered, and for a To do who ordered it, gave it another day and reported it. While pi works, its own steps are the last
+lines. **Transcript** opens the run. Beside it **So far** says how long pi worked and how long it waited for a person, from its runs and its answers, and for an operator **What pi read**: the files, each with what pi says it
+found there, for a question a run asked. pi tells of up to eight files with its question ([questions](questions.md)); the others are the paths its transcript has, while that is kept. A run of an earlier
+job image tells of none.
+
+**The rest of it** is a line each, and each opens:
+
+- **Its automation**, and **Runs of this task** ([This work](#this-work)).
+- **Everything that happened**: each event with its source.
+- **What was checked**, by pi-dispatch: when and by which run it was asked, what waits behind it, what an answer holds, and until when it is open. An approval ends at the deadline it was asked with, whatever its trigger says now.
+- **What is settled** ([below](#what-is-settled-on-a-task)).
+- **Cost, model and machine**: its status, what it spent, the run, its machine, its model and its session.
+- **Open on GitHub**, or its forge.
+- **Answers pi may draft**: the page of the [answer rules](answer-rules.md), at `/parked/rules`.
+- **How it travels**, for a change to a protected file: who moves each step on.
+- **Or answer from your own pi**: the [terminal route](chat.md).
+- **Pass it to someone**: name the person who should answer. The name stands beside the request in Needs you, for operators alone. It gives no rights, sends no message and changes nothing on the forge, and every operator can still answer. It is
+  there where someone else can sign in as an operator, and its Undo puts the name of before back.
+
+Its other states are lines at the top, each only while it holds: its issue closed while pi
 works (with Cancel the attempt) or before it started, that a council settled what pi asked without asking you (while the run that goes on by it works), where its follow-ups stand
 ([below](#a-task-whose-follow-ups-stopped)), checks that failed or a pull request that no longer merges while it waits, and what
-could not be read, which is never drawn as nothing. While pi works, **Where it is** names the
-step it is on ("Step 3 of 5: Change
-the code") and a card has the whole list, done, now and next; while it waits, it says what it waits for, with Start now or Cancel. **Story** is
-what happened, in order, with who answered, and for a To do who ordered it, gave it another day and reported it, and what a council settled by itself and a person's no to that. Beside it are its facts, [This work](#this-work) and what is under the hood. While a request
-waits, two cards explain requests: who writes each part and who reads it, what pi may send and its bounds, where each part
-goes, and the six steps an answer travels, as they are for this request.
+could not be read, which is never drawn as nothing. A change in several repositories has its parts there, in the order they merge.
 
 A viewer sees the same page without the title, pi's words, the choices and any button: the request's kind, priority and
 wait, how many blocks, choices, details, images and links it carries, that a draft stands, who answered from one and when,
@@ -2201,12 +2156,12 @@ If the branch moved in the meantime, nothing was applied and the page says so ab
 it, the page gives you the patch. If the forge stopped answering, the page says whether the change is on the branch or that nobody can say yet
 ([what happens then](merge-grant.md#changes-to-protected-files)). Afterwards the page says **Applied to #N** with the commit, who approved it, and **Take it back** until the pull request is merged.
 
-Needs you lists it with **See the change**; it has no Approve there, since the lines are not. A viewer and an agent see that a change waits
+Needs you has it with its lines, and Home sends you there. **How it travels**, under The rest of it, says who moves each step on. A viewer and an agent see that a change waits
 and for how long, and neither its files nor its lines. A read-only console shows an operator the lines and no buttons.
 
 ### Where a task is
 
-The first card of a task's page says where the task is in five steps (issue #1568, the WorkChain card), and in a sixth where main is tested after a merge. One of them is where it stands now.
+**When is it done?** on a task's page says where the task is in five steps (issue #1568, the WorkChain card), and in a sixth where main is tested after a merge. One of them is where it stands now.
 
 | Step | What happens there | When it is dashed |
 |---|---|---|
@@ -2271,7 +2226,7 @@ A viewer reads how many lines there are and how many were true at the last revie
 
 ### What is settled on a task
 
-Under what a task needs or does now, its page lists every answer that [stands](questions.md#what-is-settled) on it, the newest first (issue
+**What is settled**, under The rest of it on a task's page, lists every answer that [stands](questions.md#what-is-settled) on it, the newest first (issue
 #1568): what was asked, when it was answered, and the answer. Later runs and reviews of the task work by them, and pi cannot ask one of them
 again unless it says what changed since. Such a question comes with **What changed** as the first of its facts, or under its question in a
 set. More than eight answers, and an answer over 280 characters, are folded.
@@ -2417,7 +2372,7 @@ phone and Home's composer. An operator's alone, on a console that takes changes.
 An automation is named by its skill and its row, "frontend-fix (Trigger 2)".
 
 **Create task**, or Enter in a field, shows a preview: the issue's title and text as they will be written, its run and what it holds, and
-who it is recorded as. **Confirm** asks a machine for it, and the page follows it: waiting for a machine, opening the issue,
+who it is recorded as. The preview's button asks a machine for it, and the page follows it: waiting for a machine, opening the issue,
 open and in line with a link to the task and the issue, or why not. **Only open the issue** makes the issue with no label
 and no run. How it is made exactly once, and what an unknown answer means, is in [work items](work.md#one-press-one-run).
 
@@ -2453,7 +2408,7 @@ where a task's text on GitLab has a line that starts with `/` (GitLab would take
 merge grant would leave every task to a person (`author-not-writer`) because pi-dispatch opens GitHub's issues as its App. The same
 goal confirmed again within 15 minutes, from a second tab or a form sent again, opens the page of the plan the first made.
 
-After **Confirm** the page is the plan's, at `/tasks/new?goal=1&project=<id>&plan=<id>`: what became of each task as the machine
+After the preview's button the page is the plan's, at `/tasks/new?goal=1&project=<id>&plan=<id>`: what became of each task as the machine
 that keeps the roadmap makes them (made, with its number and its place; not known, never asked again, with **Look on GitHub** and
 **Add it by its number**; refused, with **Try this one again** after its own preview), then the plan's record: the goal, how many
 are done, its state (open, done, closed), who confirmed it and when, what it moved by itself, and each issue with where it is and
@@ -2506,13 +2461,12 @@ When there is no draft, the page says why, what that cost and what you can do, a
 
 ### Pinned
 
-Home's Pinned, the kept files and pages someone pinned (issue #1192; "Nothing is pinned." where none is): at most 8, the same on
-every console, for every operator and viewer. An operator pins from a run's Kept files, a resident's Pages card or
+The kept files and pages someone pinned (issue #1192): at most 8, the same on
+every console, for every operator and viewer. Home draws the first five, each a small picture with its name, and [every kept page and file](#every-kept-page-and-file) starts with all of them. An operator pins from a run's Kept files, a resident's Pages card or
 a kept file's own page (Pin beside the file, Pinned once it is), an agent through `dispatch_artifact_pin`, and a
-resident its own pages through its `pin_page` tool ([residents](residents.md#its-pins)). Each pin says whose file it
-is, its host, who pinned it and when. A page or text is drawn in the sealed frame of
-[A kept file inside the console](#a-kept-file-inside-the-console), 150 pixels high, with Open for the whole page; an
-image small; anything else is a download. A resident's page follows its latest copy; a run's file is that one file,
+resident its own pages through its `pin_page` tool ([residents](residents.md#its-pins)). There each pin says who pinned it, its host and how long it stays, and has **Unpin**. On Home that is on hover. A page or text is
+drawn small in the sealed frame of [A kept file inside the console](#a-kept-file-inside-the-console), an image as itself, and anything else is a download. A
+resident's page follows its latest copy; a run's file is that one file,
 and the pin stays until someone unpins it. A pin whose machine no longer has the file says **No longer kept**, with no frame and no
 link. Home learns that on the side: opening it starts a look at each pin, at most once in ten minutes, and never waits for it;
 no live update asks another machine. Pin and Unpin each open a preview first, audited as `artifact-pin` and `artifact-unpin`. A ninth pin is
@@ -2522,7 +2476,7 @@ pin and where it points, never the file.
 
 ### The Needs you item
 
-The board counts **tasks**. Home and the Needs you list count **requests**. One task can carry several requests.
+The board's lanes count **tasks**. Needs you counts **requests**. One task can carry several requests.
 The card links up to four additional requests by name. Open the task to see them all. For a question about a pull
 request joined to an issue, the operator sees the pull request first and the linked task beneath it.
 
@@ -2536,12 +2490,11 @@ your answer. A fresh question starts a new run. An answer to a waiting conversat
 the answer on its own page without starting a run. The preview tells you whether a comment goes to the forge and
 what the next run can spend. If the question changed, reopen it to read the new version.
 
-Everything Needs you lists is drawn as one item (issue #1356), the same one [the board](#tasks) draws in its Needs you
-lane, narrower: two choices, the task for the rest, and why in its first words; the open task and [its own
-page](#a-tasks-page) draw it in full, with every way to answer, and [Needs you](#needs-you) as a row. Its top line has its mark (asks you, yours to decide, yours to do, or a problem to fix), its project, its reference (a forge item as
+Home, Tasks and a task's page draw a request as [Needs you](#needs-you) says: a line, or [in full](#a-request-in-full). An automation's page, an always-on automation's page, a run's page, a dispatcher's
+starts and Tasks as a list still draw it as one item (issue #1356), each what follows here. Its top line has its mark (asks you, yours to decide, yours to do, or a problem to fix), its project, its reference (a forge item as
 `api#131`, the whole name on hover), its kind, its priority when it is Blocking or High, and how long it has waited
 (on hover, what began it and when, as "Asked 8 Oct, 15:13 UTC"). Then a title: a question's cue words ("Needs a
-decision") or an approval's action, and on the board the task's own title; and the text it says first.
+decision") or an approval's action, and the text it says first.
 
 An always-on automation's question that names a task (issue #1495) is that task's item: its reference, project and title as
 a run's, with "triage asked on its page" under its words, and its choices, or Approve and Decline, as buttons that open the
@@ -2560,15 +2513,13 @@ it was not scrubbed. All of the agent's text is scrubbed of the job's secrets an
 and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
 
 A [To do](#a-to-do-on-its-task) says in place of **pi suggests** and **Blocks** its steps, the day it is needed by and why,
-and what it costs outside pi-dispatch, each only where pi wrote it; on the board two short lines. On Home an operator
-ticks its steps where they stand. Its buttons, **Done…**, **Remind me…** and **Can't do this**, open its form on its task,
+and what it costs outside pi-dispatch, each only where pi wrote it. Its buttons, **Done…**, **Remind me…** and **Can't do this**, open its form on its task,
 and **Send it again…** stands before them where the run of a report did not start.
 
-A question an [automation that is always on](residents.md#its-questions) asked on its page is drawn the same way on Home,
-the board and Needs you (issue #1462): for an operator its words, quoted, with the automation that asked on its page, and
+A question an [automation that is always on](residents.md#its-questions) asked on its page is in Home and Needs you too
+(issue #1462): for an operator in its own words, with the automation that asked, and
 **Answer**, which opens it there and starts no run. On a read-only console the operator reads its words and gets no
-**Answer**: the item says the choices are made on a console that takes changes. Home reads them for the rows it draws,
-five at most. Where they could not be read the item says its cue ("Awaiting input.") and "Its words could not be read just
+**Answer**: the item says the choices are made on a console that takes changes. Where they could not be read the item says its cue ("Awaiting input.") and "Its words could not be read just
 now.", never the cue alone.
 
 Where the console can take the answer, the item's choices are one row of small buttons, pi's suggestion first, each
@@ -3011,7 +2962,7 @@ change, each with its audit row:
   (the umask of 002 Debian and Ubuntu give, issue #1354) are refused, with what to do; nothing is installed. The page
   says the upgrade was asked until the worker is back on the new release.
 
-The preview is what the host itself planned: it asks the host for a plan, and Confirm sends the plan's digest back,
+The preview is what the host itself planned: it asks the host for a plan, and its button sends the plan's digest back,
 so a host that changed since the preview refuses and nothing is done. A restart cannot be taken back.
 
 Two more are buttons on other pages and done by the console itself: **Pin** on a host's page beside a kept workspace
@@ -3334,7 +3285,7 @@ updates by itself.
   [once more](sizing.md#when-docker-stops-while-a-job-runs), by itself, when that machine is well again. **Cancel** in the head stops
   that. Run again and Fork are not offered until it has ended or was cancelled, since each would start a second run beside it.
   The queue decides this, and the run's record only where the queue does not answer. Where neither tells, the preview says so; where the
-  preview could tell and Confirm cannot, nothing is queued.
+  preview could tell and the press cannot, nothing is queued.
 - **Recovering.** An infrastructure fault ended the attempt, such as a lost machine, and the run goes on from its last checkpoint under another id
   ([durable runs](durable-runs.md)). The card leads to that run, and **Recovery**, an operator's, shows both attempts on one line with
   their checkpoints, each attempt with its own cost and never a sum. A recovery in line says how long it waits for its machine.
@@ -3665,7 +3616,7 @@ the strip.
 
 ### Every kept page and file
 
-**Runs > Kept pages** (`/runs/kept-pages`, issue #1271) lists what every host keeps, newest first, 50 to a page: the file
+**Runs > Kept pages** (`/runs/kept-pages`, issue #1271) starts with what is [pinned on Home](#pinned), with who pinned each and **Unpin**. Under it stands what every host keeps, newest first, 50 to a page: the file
 and its kind, whose it is (a run or an always-on automation), the host, its size, when it was kept, until when, and
 **Open**, which draws that host's file as above. Nothing about the files is stored for it. This console reads its own host's store, and
 asks every other running host for its list over the deployment's own Valkey, as it does for one file, each time the page is
@@ -3896,8 +3847,8 @@ which address they can open it, the comment about kept files links to the run's 
 ## Actions
 
 Operators can change the deployment from the pages that show it. Every action is the same two steps as any write
-([Writes](#writes)): **Preview** shows exactly what will happen (a diff for a file, the list of jobs for a job
-action) and **Confirm** does it. Nothing happens on a preview: like opening a page, it only reads, so it creates no
+([Writes](#writes)): the preview shows what will happen (with a diff for a file or the list of jobs for a job
+action under **Every detail**) and its button does it. Nothing happens on a preview: like opening a page, it only reads, so it creates no
 queue key in Valkey and removes no stale entry (signing in, which writes its audit row, is the one exception; the zero
 touch page settles nothing either, 2026-11-25, #1076). If something changed in between, the confirm is
 refused with "changed since the preview" and nothing is done; preview again and you see the new state. Every action
@@ -3943,10 +3894,11 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A fault's page, Needs you, Home | Try one job now, Let jobs go on | `fault-try` and `fault-go-on`, for [one fault behind several stopped runs](#one-fault-one-request). Both can cost money, since jobs start. A person's actions, which no tool reaches, and neither has an undo: cancel the run that tries it, or let the next stopped runs hold the jobs again. |
 | Needs you, Home, a task | End this request | Ends an approval request whose automation changed or moved in the triggers file since pi asked ([below](#answering-a-request)), or whose run has left the run history: nothing is approved and nothing starts. Free, a person's alone, and it has no undo. Refused where the request still follows its trigger and its run is there to answer it. It also ends a request whose answer was taken by a job that is gone ([when](approval-gates.md#a-trigger-that-changes)). |
 | A task's page, the run page | Answer, Approve, Decline, Ask a question back | Every way to answer one request ([A task's page](#a-tasks-page)), through `parked-answer` or, for a question asked without a conversation, `question-answer`. Costs money. Its banner offers Withdraw. |
+| A task's page, The rest of it | Pass it to someone, Undo | `request-pass`: puts the name of an operator beside a request that waits, or takes it away ([above](#a-tasks-page)). It gives no rights, tells nobody and writes nothing to the forge, and every operator can still answer. Free. The audit row names the request, never its words. A person's action, which no tool reaches. |
 | A task's page, under a question | Keep a day longer, Free it now | `question-keep`: the sandbox that asked waits 24 hours longer, and never past 48 hours after the run first waited. It is not there once that is reached. `question-free`: it is closed and its lock is free, and the answer then starts a new run. Both free, neither has an undo. A person's actions, which no tool reaches. |
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
-| Home, a project's Roadmap | Decide | `decision-answer`: keeps what you decided of something the project's goal waits for ([above](#home)). Free, and it starts nothing. Every later run of the project and the next roadmap update get it. Refused where the roadmap asks it otherwise since the page was drawn, or somebody decided it. The audit row names the project and none of the words. A person's action, which no tool reaches. |
-| Home, a project's Roadmap | Undo, Take the answer back | `decision-undo`: the decision is open again, or the answer before it stands again. Free, and it starts nothing. A run that works keeps what it was told. A person's action, which no tool reaches. |
+| Needs you, a goal's page, a project's Roadmap | Decide | `decision-answer`: keeps what you decided of something the project's goal waits for ([above](#needs-you)). Free, and it starts nothing. Every later run of the project and the next roadmap update get it. Refused where the roadmap asks it otherwise since the page was drawn, or somebody decided it. The audit row names the project and none of the words. A person's action, which no tool reaches. |
+| A project's Roadmap | Undo, Take the answer back | `decision-undo`: the decision is open again, or the answer before it stands again. Free, and it starts nothing. A run that works keeps what it was told. A person's action, which no tool reaches. |
 | A project's Settings, Settled for the whole project | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A project's views | Save view, Delete, Open the project with it, Adopt, Replace, Dismiss | `project-view-set` and its neighbours, for a [project's own views](project-views.md). Free, each after a Confirm whose preview draws the view, and Delete, Save and Adopt have an Undo, but not over a view this release cannot read. Such a view can only be deleted or replaced, and such a proposal only dismissed. A person's actions, but for two: an agent may propose a view (`project-view-propose`) and choose which of the ones that stand the project opens with (`project-view-default`). The pages that hold these buttons come next. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
@@ -4030,8 +3982,7 @@ the fleet at most 10 seconds, as a held job's cancel does, then says the fleet d
 ### Answering a request
 
 Every way to answer a question or an approval is on its task: on [the task's own page](#a-tasks-page), where [Needs
-you](#needs-you), Home and the board lead, and on the task open beside the board (`/tasks?open=<item>`), under the request
-itself. A run on no task is answered on its run's page. Where two requests wait on one task, both are there.
+you](#needs-you), Home and the board lead, and beside the list of Needs you, where the request is open. A run on no task is answered on its run's page. Where two requests wait on one task, both are there.
 
 - **A question** has an answer box ("Your answer, as the reply on the issue", **Preview the answer**), or one button per
   choice where it names its choices.
@@ -4048,7 +3999,7 @@ requests can carry the same words; the banner after it names the same.
 An approval belongs to its trigger as that was when it asked: its gates, their deadline, the raise and the job cap. Once one
 of those changes, the trigger has no gates any more or it moved in the file, nothing can decide it until that is put back, and while it stands every other run on its
 item is refused ([a trigger that changes](approval-gates.md#a-trigger-that-changes)). **End this request** then stands in
-place of Approve, Decline, the choices and a question back, on its row, on Home, on the board and on its task: it approves
+place of Approve, Decline, the choices and a question back, wherever the request stands: it approves
 nothing and starts nothing, and the task can run again. Where it cannot be answered from the console
 the task says why, in full, with a link to its item on the forge; one whose check could not be read says so and links its
 run. A viewer, and a read-only console, read the request's state and get no control.
@@ -4101,7 +4052,7 @@ the same moment start one run: the first answer goes, and the other person is to
 
 ### Answering a parked run
 
-On [its task's page](#a-tasks-page), on the task open beside the board and on the run's own page, an operator can answer a
+On [its task's page](#a-tasks-page), in [Needs you](#needs-you) and on the run's own page, an operator can answer a
 run that is waiting on an issue. The page offers the answer
 box only where the console has checked, as it will before it queues anything, that it can build the answer (for the rows
 Needs you draws and the task you open, each check kept 15 seconds, one that refused or could not be read 5): a park it
@@ -4499,7 +4450,7 @@ On a desktop, **Open in Terminal** follows a credential-free `pi-dispatch-open:/
 `attach` verb, workspace id and host, and to open a shell at most one port. The locally installed opener checks its own approved host configuration and
 opens a terminal with the command shown. **Nothing runs until you press Enter.** The copied command stays available;
 on a phone it is the opening route. Without JavaScript the commands stay selectable, and navigation and **Review
-settings** remain ordinary GET forms. Writes require JavaScript for Preview and Confirm.
+settings** remain ordinary GET forms. Writes require JavaScript for the preview and its button.
 
 **Publish a port** reaches a server you start in the shell. Type a port on an opened workspace: `3000`, or `8080:3000` for
 port 3000 of the shell on port 8080 of the host. **Preview the port** opens nothing: it says where the port will answer, and
@@ -6353,7 +6304,7 @@ run its one time: it starts no job now, so Given leaves it out, and only its job
 ### A project's members, its share and Delete
 
 Existing records keep the project recorded at pickup, also after its members change. A local folder appears by its last folder.
-Editing members uses the usual preview and Confirm, with the lines of the projects file it changes: a member that joins counts from the
+Editing members uses the usual preview, with the lines of the projects file it changes under **Every detail**: a member that joins counts from the
 next pickup, one that leaves can widen what it may spend, and written records keep their id. The name is previewed by itself; the id
 never changes. While a secret bundle names the project the planner's refusal stands in place of the members' form, and the name can
 still be changed. Triggers that are invalid or unreadable make the bundle's state unknown, never absent, and what the page says
@@ -6578,7 +6529,7 @@ Opening the Zero touch page, or the touched runs list, writes nothing (2026-11-2
 accounting unfinished on this host (an action that ran and whose touch was not recorded, or a fix whose change landed
 and whose completion was lost), the page says how many wait. Where that is all that keeps the touch rate from being
 counted, the rate card alone says so: "Zero touch is waiting for 2 actions to be settled". An operator on a writable
-console settles them with **Preview settling**, then **Confirm**: the preview lists what it records, and the confirm
+console settles them with **Preview settling**, then the preview's button: the preview lists what it records, and the press
 records each once and never runs an action again. Settling twice records nothing twice, and the worker's daily sweep
 also records unfinished touches on a host that shares the logs folder. A viewer, and an operator on a read-only
 console, see who can settle. An action interrupted before it said whether it ran stays unknown: a settle cannot prove
@@ -6648,11 +6599,10 @@ counts as a human intervention for Zero touch.
 
 ## Cited answer drafts
 
-[Answer rules](answer-rules.md) start an isolated, capped draft job when an eligible run parks. Its row in
-[Needs you](#needs-you) says that an answer is drafted for you, that the draft job is on its way, or why none was made,
-and its open task shows an operator the sources it cites, its class and both probabilities against the rule, and every
-class it weighed. The question and draft stand on [the task's page](#a-tasks-page), where Open the
-draft fills the answer, and on the pages of the run that asked and the run that wrote the draft. Preview and Confirm send
+[Answer rules](answer-rules.md) start an isolated, capped draft job when an eligible run parks. Its line in
+[Needs you](#needs-you) says that an answer is drafted; opened, it says too that the draft job is on its way, or why none was
+made, and shows an operator the draft, the sources it cites, and its class with both probabilities against the rule. The
+question and draft stand on [the task's page](#a-tasks-page) too, with every class it weighed, and Open the draft fills the answer, and on the pages of the run that asked and the run that wrote the draft. Preview and Confirm send
 it as the signed-in person’s answer, naming its draft run.
 Editing it is allowed. Dropping it changes no question. “Don’t draft these” opens the rule at that kind of question, with
 a narrower rule a person previews and confirms, or classify-only when it is the rule's last kind.

@@ -151,13 +151,13 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   // Issue #737: the overview's panels say so; the first run's three draw nothing (no snapshot is never a first run).
   // Issue #1356: Home's nine beside them, and issue #1476's run summary, ten. Issue #1573: and what a goal waits for, which draws nothing then: the headline says what was not read. Issue #1668: and What works now.
   const none = (await pagePanels("overview", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
-  assert.equal(none.length, 16);
+  assert.equal(none.length, 12);
   // Issue #1360: and the System page's five that a snapshot draws, and the Timeline page's chart, each says so too; Go deeper
   // reads nothing, and a viewer's Pause everything says who can.
   const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id) && !["p-ws-deeper", "p-ws-pause"].includes(p.id)).map((p) => p.html);
   assert.equal(sysNone.length, 6);
   for (const h of sysNone) assert.match(h, /could not be read/);
-  assert.equal(none.filter((h) => h === "").length, 9, "the first run's four panels (#1365), what a goal waits for, what works now (#1668), the composer and pi suggests (an operator's), and the pins (issue #1192: none read here)");
+  assert.equal(none.filter((h) => h === "").length, 8, "the first run's four panels (#1365), the goals, the line to type in and pi suggests (an operator's), and the pins (issue #1192: none read here)");
   for (const h of none.filter((x) => x !== "")) assert.match(h, /could not be read/);
   const some = [...(await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))), ...(await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() })))].map((p) => p.html).join("");
   assert.match(some, /Part paused: /);
@@ -171,8 +171,8 @@ test("panels state degraded reads instead of drawing nothing: no snapshot, a flo
   const inbox = (await pagePanels("parked", ctxOf("viewer", { snapshot: lost }))).map((p) => p.html).join("");
   assert.match(inbox, /The parked runs could not be read, so the questions are not counted\./);
   // Issue #1309: without the questions there is no number, here or anywhere, and never a 0.
-  assert.match(inbox, /<h2>Needs you, most urgent first<\/h2><details class="wf-tip"[^]*?<\/details><span class="wf-card__sub">not known<\/span>/);
-  assert.doesNotMatch(inbox.slice(0, inbox.indexOf("Every state a request can be in")), /Nothing needs you|All clear/);
+  assert.match(inbox, /<h2>Waits for a person<\/h2><details class="wf-tip"[^]*?<\/details><b>not known<\/b>/);
+  assert.doesNotMatch(inbox, /Nothing waits for a person|All clear/);
 });
 
 test("pages are a function of (data, now): no renderer reads the clock", async () => {
@@ -1539,9 +1539,9 @@ test("the chain's children carry their reason through loadPageData, so a waiting
 // timeline the overview drew until then.
 const overviewOf = async (snap, role = "viewer") => [...(await pagePanels("overview", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("system", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("timeline", ctxOf(role, { snapshot: snap })))].map((p) => [p.id, p.html]);
 
-test("Home: the first run's four, then the WorkHome card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
+test("Home: the first run's four, then the WorkHomeCalm card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
   const ids = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
-  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wfr-steps", "p-wfr-new", "p-wfr-lanes", "p-wfr-ask", "p-wh-flow", "p-wh-runs", "p-wh-new", "p-wh-goal", "p-wh-you", "p-wh-work", "p-wh-suggest", "p-wh-progress", "p-wh-pins", "p-wh-activity", "p-wh-week", "p-wh-next"]);
+  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wfr-steps", "p-wfr-new", "p-wfr-lanes", "p-wfr-ask", "p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week"]);
   // Issue #1356: the timeline, on a page of its own.
   assert.deepEqual((await pagePanels("timeline", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id).filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wrt-chart"]);
   assert.deepEqual(ids.filter((id) => SHELL_PANEL_IDS.includes(id)).sort(), [...SHELL_PANEL_IDS].sort(), "and the shell's Parked count and headline");
@@ -1550,10 +1550,10 @@ test("Home: the first run's four, then the WorkHome card's panels in its order; 
   assert.deepEqual(system.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]);
 });
 
-test("the day's failed and refused runs are Needs you's foot line, linked, a floor said once, cancels not counted (#710, #737)", async () => {
-  const needs = async (over) => new Map(await overviewOf({ ...snapshot(), ...over })).get("p-wh-you");
+test("the day's failed and refused runs are a line under Today, linked, a floor said, cancels not counted (#710, #737)", async () => {
+  const needs = async (over) => new Map(await overviewOf({ ...snapshot(), ...over })).get("p-whc-today");
   const html = await needs({ failures24h: 2, failures24hFloor: false, refusals24h: { count: 9, top: [{ reason: "scope-cap", count: 5 }] } });
-  assert.match(html, /Last 24 hours: <a href="\/runs\?outcome=failed">2 failed<\/a> and <a href="\/runs\?outcome=refused">9 refused<\/a>, not counting runs an operator cancelled\./);
+  assert.match(html, /Last 24 hours: <a href="\/runs\?outcome=failed">2 failed<\/a> and <a href="\/runs\?outcome=refused">9 refused<\/a>\./);
   const floor = await needs({ failures24h: 3, failures24hFloor: true, refusals24h: { count: 0, top: [] } });
   assert.match(floor, /Last 24 hours: <a href="\/runs\?outcome=failed">at least 3 failed<\/a>\./);
   assert.ok(!/Last 24 hours:[^.]*refused/.test(floor), "no refused runs, none said");
@@ -1635,11 +1635,6 @@ test("readable numbers: money in one fixed form with the exact amount on hover, 
   for (const bad of [-1, 1.5, null, "3"]) assert.equal(String(moneyHtml(bad)), "-");
   const snap = { ...snapshot(), dollars: { rows: [{ ledger: "deployment", name: "deployment", window: "day", counterMicros: 1_234_567, capMicros: 50_000_000, full: false }, { ledger: "deployment", name: "deployment", window: "month", counterMicros: 99_999_000, capMicros: 100_000_000, full: false }] } };
   const panels = new Map(await overviewOf(snap));
-  // Spend today (issue #1356: Home's health line, and its Last 7 days on Today): the day window's spent and held, rounded
-  // down, the exact amount on hover; the cap beside it.
-  assert.match(panels.get("p-wh-flow"), /<span title="\$1\.234567">\$1\.23<\/span> of <span title="\$50\.00">\$50\.00<\/span> today/);
-  const today = (await pagePanels("overview", ctxOf("viewer", { snapshot: snap }, { week: "today" }))).find((x) => x.id === "p-wh-week").html;
-  assert.match(today, /<span><b><span title="\$1\.234567">\$1\.23<\/span><\/b> of <span title="\$50\.00">\$50\.00<\/span><\/span>/);
   // Caps: jobs started against their caps, a bar per window with a cap; the windows are UTC, and say so.
   const caps = panels.get("p-ws-limits");
   assert.match(caps, /aria-valuenow="30" aria-valuemin="0" aria-valuemax="100" aria-label="Jobs today, the deployment"/, "3 started of 10");

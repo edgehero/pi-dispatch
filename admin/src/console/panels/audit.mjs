@@ -33,7 +33,7 @@ import { AUDIT_ACTOR_ROLES, AUDIT_EXAMINE_MAX, AUDIT_OUTCOME_WORDS, AUDIT_Q_MAX,
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { ageText, msOf, exactTimeHtml, usdText } from "./common.mjs";
+import { ageText, msOf, exactTimeHtml, plural, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /** What a role that is not an operator reads in the log's panel (the belt; see the header). */
@@ -510,6 +510,12 @@ export function auditFilter(view) {
   return html`${tabs === null ? null : html`<div class="wal-whose">${tabs}</div>`}<form class="filterbar" method="get" action="${hrefOf("audit")}" role="search" aria-label="Filter the audit log"><label class="search">${ui.icon("search")}<input type="search" name="q" value="${q.q ?? ""}" maxlength="${AUDIT_Q_MAX}" placeholder="Search targets and reasons" aria-label="Search targets and reasons" autocomplete="off" spellcheck="false"></label>${pick("au-who", "who", "Who", names, q.who)}${whose === "always-on" ? null : html`${pick("au-role", "role", "Role", AUDIT_ACTOR_ROLES, q.role, (v) => ROLE_WORDS.get(v) ?? v)}${pick("au-action", "action", "Action", CONSOLE_AUDIT_ACTIONS, q.action)}${pick("au-outcome", "outcome", "Outcome", CONSOLE_AUDIT_OUTCOMES, q.outcome)}`}${whose === "people" || (machines.length === 0 && !q.machine) ? null : pick("au-machine", "machine", "Machine", machines, q.machine)}${q.whose ? html`<input type="hidden" name="whose" value="${q.whose}">` : null}${ui.btn({ label: "Filter", type: "submit" })}${reset}</form>`;
 }
 
+/** What agents wrote through this host today (UTC), of its own log: a count, a floor where the read stopped, or that it could not be checked. */
+function agentWritesText(got) {
+  if (!Number.isSafeInteger(got.count) || got.count < 0 || got.unavailable === true) return "Not known: this host's log could not be checked.";
+  return html`<a class="link" href="${hrefOf("audit", { role: "agent", action: "write-applied" })}">${got.partial ? "At least " : ""}${plural(got.count, "confirmed write")}</a>, UTC today${got.partial ? ". Not every row was read" : ""}`;
+}
+
 /** What the log is (the WorkSecurity card's side card): the verified range, the damage, the last check, who sees it. */
 export function auditAbout(view) {
   if (view.role !== "operator") return html``;
@@ -528,11 +534,13 @@ export function auditAbout(view) {
     // any (the check counts them only on an intact chain).
     ...(ok && c.unknown > 0 ? [["Not known to this console", `${rowsText(c.unknown)} (a newer release writes such rows)`]] : []),
     ...(Number.isFinite(c?.checkedAt) ? [["Checked at", exactTimeHtml(c.checkedAt)]] : []),
+    // Issue #1706: what agents wrote today, which stood on Home: never a zero that nobody could check.
+    ...(view.data?.agentWrites === undefined ? [] : [["Agents wrote today", agentWritesText(view.data.agentWrites)]]),
     ["Each row keeps", "who, what, target, outcome, reason and a hash of the row before"],
     ["Whose rows", "this console's, which the chain holds, and a copy of what each machine's always-on automations did, which it does not"],
     ["Who sees it", "operators only; viewers do not see this page"],
     // Issue #1241: what nobody pressed is not here. A worker writes it, in a file of its own beside its run history.
-    ["Not in it", html`what a project's council settles by itself: each worker keeps that in <span class="code">councils/</span> in its logs, and <a class="link" href="${hrefOf("parked")}#p-wrq-settled">Needs you</a> shows it for 7 days`],
+    ["Not in it", html`what a project's council settles by itself: each worker keeps that in <span class="code">councils/</span> in its logs, and <a class="link" href="${hrefOf("parked")}#p-wtc-all">Needs you</a> shows it for 7 days`],
   ];
   return wfCard({ title: "About this log", body: ui.facts(pairs, { cols: 1 }) });
 }

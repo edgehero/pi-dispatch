@@ -3,16 +3,17 @@ import assert from "node:assert/strict";
 import { DEFER_BUCKETS, DEFER_TIME_MAX_MS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { HOST_SKEW_CLAIM_MS } from "@edgehero/pi-dispatch/host-registry";
 import {
-  COUNT_WINDOWS_UTC_TEXT, DAY_FLOOR_TEXT, FREE_SLOT_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT, NEEDS_EMPTY,
-  NEEDS_ROWS_MAX, NEEDS_UNKNOWN_PROJECT_TEXT, NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT,
-  REGISTRY_UNREAD_TEXT, RUNNING_EMPTY, SPEND_EMPTY, SPEND_HOURS_TEXT,
+  COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT, NEEDS_EMPTY,
+  NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT,
+  REGISTRY_UNREAD_TEXT, RUNNING_EMPTY, SPEND_EMPTY,
   STALE_BEATS_TEXT, WAITING_EMPTY, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, hostSkewText, overviewHeadline,
   supersededText, overviewTimeline, JOBS_UNREAD_TEXT,
-  JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, SPEND_SUM_TEXT, WAITING_CUT_TEXT, waitingSentence, CAPS_EMPTY_TEXT,
+  JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, WAITING_CUT_TEXT, waitingSentence, CAPS_EMPTY_TEXT,
   LAST_SEEN_WORDS, needsItemsOf, needsNotes, needsOf, OLDER_MACHINE_TEXT,
 } from "../src/console/panels/overview.mjs";
 import { BEAT_FRESH_MS, WAIT_BUCKET_WORDS } from "../src/console/panels/common.mjs";
-import { HOME_WORDS, homeActivity, homeFlow, homeNext, homeWeek, homeWork, homeYou } from "../src/console/panels/home.mjs";
+import { homeFlow, homeRuns, homeWeek, homeYou } from "../src/console/panels/home.mjs";
+import { NEEDS_WORDS_OF_PAGE, needsPanel } from "../src/console/panels/needs.mjs";
 import { FIRST_RUN_CHOICES, FIRST_RUN_WORDS, afterFirstRun, firstRunAsk, firstRunLanes, firstRunNew, firstRunPanel, workUnderWay } from "../src/console/panels/first-run.mjs";
 import { FIRST_RUN_SUB } from "../src/console/first-run-words.mjs";
 import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
@@ -32,10 +33,14 @@ import { H, M, NOW, RUNS, WAITING, at, draw, esc, row, snapshot, viewOf, waiting
  * them, for both roles.
  */
 
-// Home's panels, which draw Needs you and the day's spend (Home's Last 7 days on Today: `spendToday`), and the Timeline page's
-// card. The System page's (issue #1360) are in console-system.test.mjs.
-const HOME = [homeFlow, homeYou, homeWork, homeActivity, homeWeek, homeNext];
-const spendToday = (view) => homeWeek({ ...view, query: { ...view.query, week: "today" } });
+// Home's panels that draw from the snapshot alone (issue #1706), and the Timeline page's card. The System page's (issue #1360) are
+// in console-system.test.mjs, and the list Needs you is on Tasks in console-needs.test.mjs.
+const HOME = [homeFlow, homeYou, homeRuns, homeWeek];
+/** The list on Tasks over a snapshot, which holds every request Home says the first few of. */
+const listed = (snap, opts) => draw((view) => needsPanel({ ...view, page: "parked" }), snap, opts);
+const W = NEEDS_WORDS_OF_PAGE;
+/** Whether a card says that nothing waits, in either role's words. */
+const saysClear = (card) => card.includes(W.emptyTitle) || card.includes(W.emptyViewer) || /all clear/i.test(card);
 const SETUP = [firstRunPanel, firstRunNew, firstRunLanes];
 
 // ---- the frame of the rules -------------------------------------------------------------------------------------------
@@ -45,7 +50,7 @@ test("the overview links to its pages by PAGES' names: the copy of their paths i
 });
 
 test("every sentence is plain: no em dash, no emoji, no control byte", () => {
-  const all = [COUNT_WINDOWS_UTC_TEXT, DAY_FLOOR_TEXT, FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NEEDS_UNKNOWN_PROJECT_TEXT, NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, SPEND_HOURS_TEXT, SPEND_SUM_TEXT, STALE_BEATS_TEXT, WAITING_CUT_TEXT, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, ...[NEEDS_EMPTY, WAITING_EMPTY, RUNNING_EMPTY, SPEND_EMPTY, HOSTS_EMPTY].flatMap((e) => [e.title, e.body])];
+  const all = [COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, WAITING_CUT_TEXT, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, CAPS_EMPTY_TEXT, LAST_SEEN_WORDS, ...[NEEDS_EMPTY, WAITING_EMPTY, RUNNING_EMPTY, SPEND_EMPTY, HOSTS_EMPTY].flatMap((e) => [e.title, e.body])];
   for (const s of all) assert.match(s, /^[\x20-\x7e]+$/, s);
 });
 
@@ -58,9 +63,8 @@ test("no snapshot: the timeline and Home's panels say the one fixed sentence, th
 test("no panel carries inline style, script or a handler, and every one is a card, never a section: the page draws each panel's section", () => {
   for (const role of ["operator", "viewer"]) {
     for (const render of [overviewTimeline, ...HOME]) {
-      const out = draw(render, snapshot(), { role });
+      const out = draw(render, snapshot({ work: CALM.work }), { role });
       assert.doesNotMatch(out, /<script|<style|\sstyle=|\son[a-z]+=|javascript:/i, render.name);
-      // Issue #1356: Home's are the WorkHome card's frames.
       assert.match(out, HOME.includes(render) ? /^<div class="wf-card[ "]/ : /^<div class="card">/, render.name);
       assert.doesNotMatch(out, /<section/, render.name);
     }
@@ -69,8 +73,8 @@ test("no panel carries inline style, script or a handler, and every one is a car
 
 // ---- the headline ----------------------------------------------------------------------------------------------------
 
-/** Nothing needs the person and the day had no failure or refusal: All clear, on the card and in the headline. */
-const CALM = { parked: [], failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } };
+/** Nothing needs the person and the day had no failure or refusal: All clear in the headline, and Nothing needs you on the card. */
+const CALM = { work: { read: "whole", cards: {}, lanes: {}, byItem: {} }, parked: [], failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } };
 
 /** Each read Needs you rests on, failed, with a reader's message that names a host (never drawn). */
 const LOST = Object.freeze({
@@ -99,22 +103,17 @@ test("the headline counts what needs the person, or says All clear, or on a firs
   assert.equal(String(overviewHeadline(viewOf(fresh))), FIRST_RUN_SUB, "the WorkFirstRun card's own line (issue #1365)");
 });
 
-test("the headline and Needs you say All clear by one rule: never over the day's failures, refusals, a floor or an unread day", () => {
+test("the headline says All clear never over the day's failures, refusals, a floor or an unread day; the card says of the requests alone that none waits", () => {
   const calm = snapshot(CALM);
-  const both = (snap) => [String(overviewHeadline(viewOf(snap))), draw(homeYou, snap)];
-  const [head, card] = both(calm);
-  assert.ok(head.startsWith("All clear.") && card.includes("<b>All clear</b>"));
+  assert.ok(String(overviewHeadline(viewOf(calm))).startsWith("All clear."));
+  assert.ok(draw(homeYou, calm).includes(W.emptyTitle) && draw(homeYou, calm, { role: "viewer" }).includes(W.emptyViewer));
   for (const day of [{ failures24h: 1 }, { refusals24h: { count: 1, top: [] } }, { failures24hFloor: true }, { failures24h: null, refusals24h: null }]) {
-    const [h, c] = both({ ...calm, ...day });
-    assert.ok(!h.includes("All clear") && !c.includes("All clear"), JSON.stringify(day));
+    assert.ok(!String(overviewHeadline(viewOf({ ...calm, ...day }))).includes("All clear"), JSON.stringify(day));
   }
-  // A floor that holds no failure or refusal is the one day with no count to show: the card says why it is no All clear.
-  assert.ok(draw(homeYou, { ...calm, failures24hFloor: true }).includes(DAY_FLOOR_TEXT));
 });
 
-test("with any read behind Needs you failed, neither the headline nor the card says All clear or 0: each says what was not read", () => {
+test("with any read behind Needs you failed, neither the headline nor the card says that nothing waits: each says what was not read", () => {
   const calm = snapshot(CALM);
-  // Issue #1356: Home's Needs you draws no two numbers; what was not read is said in its notes, by name, never as 0.
   const cases = [...Object.entries(LOST).map(([key, over]) => [[key], over]), [Object.keys(LOST), Object.assign({}, ...Object.values(LOST))]];
   for (const [keys, over] of cases) {
     for (const role of ["operator", "viewer"]) {
@@ -123,7 +122,7 @@ test("with any read behind Needs you failed, neither the headline nor the card s
       const head = String(overviewHeadline(viewOf(snap, { role })));
       const card = draw(homeYou, snap, { role });
       assert.ok(!/all clear|nothing needs you/i.test(head), `${what}: ${head}`);
-      assert.ok(!card.includes("All clear") && !card.includes(HOME_WORDS.clearSub), `${what}: no All clear and no 0 on the card`);
+      assert.ok(!saysClear(card) && card.includes(W.emptyRead), `${what}: not that nothing waits`);
       assert.match(card, /could not be read/, `${what}: what was not read is said, never 0`);
       assert.ok(!head.includes("build3.lan") && !card.includes("build3.lan"), `${what}: a reader's message is never drawn`);
     }
@@ -136,25 +135,25 @@ test("with any read behind Needs you failed, neither the headline nor the card s
   // What was read is counted, and what was not may add to it: build3's failing doctor is read, the failed jobs are not.
   const part = { ...snapshot(), ...LOST.failed };
   assert.equal(String(overviewHeadline(viewOf(part))), "Needs you: 1 question and 1 to fix. The failed jobs could not be read, so more may need you. 4 jobs running.");
-  const partCard = draw(homeYou, part) + draw(homeYou, part, { query: { kind: "do" } });
-  assert.ok(partCard.includes('<span class="ny__kind">Question</span>') && partCard.includes('<span class="ny__kind">Doctor failing</span>'), "what was read is drawn");
+  const partCard = draw(homeYou, part);
+  assert.ok(partCard.includes("Awaiting input, api#12") && partCard.includes("build3&#39;s doctor fails") && partCard.includes("At least 2 on Tasks"), "what was read is drawn");
   assert.match(partCard, /failed jobs could not be read/, "and what may add to it is said");
   const none = draw(homeYou, { ...calm, ...LOST.parked, ...LOST.failed, ...LOST.doctor });
-  assert.ok(!none.includes(HOME_WORDS.clearSub) && !none.includes('<li class="ny"'), "nothing drawn as if read");
+  assert.ok(!saysClear(none) && !none.includes("data-ask"), "nothing drawn as if read");
   assert.match(none, /could not be read/);
   // A snapshot without one of the fields was not read either, never an empty list.
-  assert.ok(!draw(homeYou, { ...calm, failed: undefined }).includes("All clear"));
+  assert.ok(!saysClear(draw(homeYou, { ...calm, failed: undefined })));
   assert.ok(!String(overviewHeadline(viewOf({ ...calm, doctor: null }))).includes("All clear"));
 });
 
-test("no worker online is no All clear: the headline leads with it and Needs you draws no 0 and no All clear beside it", () => {
+test("no worker online is no All clear: the headline leads with it, and beside it the card says that no work starts", () => {
   // An established deployment (runs on record, a trigger) whose every worker is gone, with jobs in line.
   const quiet = { ...CALM, hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, staleMs: 5 * M, ttlAgeMs: 5 * M })), queue: { ...snapshot().queue, workers: 0 }, active: [] };
   for (const over of [quiet, { ...quiet, hostBudgets: [] }]) {
     const snap = snapshot(over);
     assert.equal(String(overviewHeadline(viewOf(snap))), `${NO_WORKER_TEXT} Nothing is running.`);
-    const card = draw(homeYou, snap);
-    assert.ok(!card.includes("All clear") && !card.includes(HOME_WORDS.clearSub) && card.includes(NO_WORKER_TEXT));
+    assert.ok(!saysClear(draw(homeYou, snap)) && draw(homeYou, snap).includes(W.emptyStopped));
+    assert.ok(!saysClear(listed(snap)) && listed(snap).includes(W.emptyStopped) && listed(snap).includes(NO_WORKER_TEXT));
   }
   assert.equal(String(overviewHeadline(viewOf(snapshot({ ...quiet, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } })))), `${NO_WORKER_TEXT} Needs you: 1 to fix. Nothing is running.`);
   // The queue still sees a worker connected (a clock behind, say): the hosts card's softer note, and All clear may stand.
@@ -165,7 +164,7 @@ test("a host registry that could not be read is no All clear and no whole to fix
   const blind = { ...snapshot(CALM), ...LOST.registry };
   assert.equal(String(overviewHeadline(viewOf(blind))), "The machine registry could not be read, so what needs you is not known. 4 jobs running.");
   const card = draw(homeYou, blind);
-  assert.ok(!card.includes("All clear") && !card.includes(HOME_WORDS.clearSub) && card.includes(REGISTRY_UNREAD_NO_WORKER));
+  assert.ok(!saysClear(card) && card.includes(REGISTRY_UNREAD_NO_WORKER));
   assert.equal(String(overviewHeadline(viewOf({ ...blind, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } }))), "Needs you: 1 to fix. The machine registry could not be read, so more may need you. 4 jobs running.");
   const floor = draw(homeYou, { ...blind, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } });
   assert.ok(floor.includes("gh-f1") && floor.includes(REGISTRY_UNREAD_NO_WORKER), "what was read, and that more may need you");
@@ -176,10 +175,10 @@ test("a host registry that could not be read is no All clear and no whole to fix
     const head = String(overviewHeadline(viewOf(seen)));
     const seenCard = draw(homeYou, seen);
     assert.equal(head, "The machine registry could not be read, so what needs you is not known. 4 jobs running.");
-    assert.ok(!seenCard.includes("All clear") && !seenCard.includes(HOME_WORDS.clearSub), "no All clear and no 0 over the unread registry");
+    assert.ok(!saysClear(seenCard), "not that nothing waits over the unread registry");
     assert.match(seenCard, /machine registry (was read in part|could not be read)/);
     assert.ok(seenCard.includes(REGISTRY_UNREAD_SEEN) && !seenCard.includes(REGISTRY_UNREAD_NO_WORKER) && !seenCard.includes(NO_WORKER_TEXT), "a worker is online, and only the doctors go uncounted");
-    assert.ok(!seenCard.includes("<span>doctor fails</span>"), "no failing host's row drawn from a registry not read");
+    assert.ok(!seenCard.includes("doctor fails"), "no failing host's row drawn from a registry not read");
   }
   // Read again, the same failing doctor is one to fix.
   assert.equal(String(overviewHeadline(viewOf({ ...snapshot(CALM), doctor }))), "Needs you: 1 to fix. 4 jobs running.");
@@ -201,7 +200,8 @@ test("a machine that cannot read everyone's blocked hosts is one to fix, from it
   assert.ok(String(overviewHeadline(viewOf(quiet))).startsWith("All clear."));
   const snap = snapshot({ ...CALM, hostBudgets: hosts("unreadable") });
   assert.match(String(overviewHeadline(viewOf(snap))), /^Needs you: 1 to fix\./);
-  for (const role of ["operator", "viewer"]) assert.match(draw(homeYou, snap, { role }), new RegExp(`<b class="ny__t">${says} on mini1</b>`), role);
+  assert.ok(draw(homeYou, snap).includes(`<p class="ask1__q">${says} on mini1</p>`));
+  assert.ok(draw(homeYou, snap, { role: "viewer" }).includes(`${says} on mini1`), "pi-dispatch's own words, for a viewer too");
   assert.match(draw(homeYou, snap), /Its jobs run as if no host were blocked for everyone/);
   // Its doctor has said it by now: one item, not two.
   const doctor = { hosts: [{ name: "mini1", at: NOW - 2 * M, ageMs: 2 * M, counts: { ok: 2, warn: 0, fail: 1 }, checks: [{ id: "egress.lists", level: "fail", label: "podman: Everyone's blocked hosts cannot be read: egress-blocklist.conf in this folder is a folder" }], more: 0 }], more: 0 };
@@ -212,54 +212,34 @@ test("a machine that cannot read everyone's blocked hosts is one to fix, from it
 
 // ---- Needs you -------------------------------------------------------------------------------------------------------
 
-test("Needs you: questions, failed jobs and failing doctors, each with its project and one action; the day's failures as the foot", () => {
-  // Issue #1573: a question is one to decide, a failed job and a doctor are to do: the two tabs together.
-  const both = (over = {}) => draw(homeYou, snapshot(), over) + draw(homeYou, snapshot(), { ...over, query: { kind: "do" } });
-  const op = both();
+test("Needs you on Home: the most urgent request with its own button, the next two as lines, and all of them on Tasks; a viewer reads what each is about, and a read-only console writes nothing", () => {
+  const s = snapshot({ work: CALM.work });
+  const op = draw(homeYou, s);
   assert.match(op, /<h2>Needs you<\/h2>/);
-  // The question (issue #1356, the Needs you item): its project from its record, its item, which leads to its task (#1357), its kind, Answer there.
-  assert.match(op, /<span class="wf-ptag">api<\/span><a class="ny__ref" title="acme\/api#12" href="\/tasks\/github%3Aacme%2Fapi%2312">api#12<\/a><span class="ny__kind">Question<\/span>/);
+  // The question: its project, how long it waits, and Answer where it is asked (the words of this one were not read, so its cue and its task).
+  assert.match(op, /<span class="wf-ptag">api<\/span><span><time [^>]*>26m ago<\/time><\/span><\/p><p class="ask1__q">Awaiting input, api#12<\/p>/);
   assert.match(op, /<a class="btn btn--sm" href="\/tasks\/github%3Aacme%2Fapi%2312"><svg[^>]*><use href="#i-comment"><\/use><\/svg>Answer<\/a>/);
-  // The failed job: Retry as the card draws it, with the fields the action reads and what its preview says; never
-  // BullMQ's text.
-  assert.match(op, /<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm" type="submit"><svg[^>]*><use href="#i-rerun"><\/use><\/svg>Retry<\/button><\/form>/);
-  assert.match(op, /<span class="ny__after">Retry opens a preview first, which says what it holds until it settles\.<\/span>/);
-  assert.ok(!op.includes("REASON-TEXT"));
-  // The failing doctor: the host, Open on Fleet (no host page yet).
-  assert.match(op, /<span class="ny__ref" title="build3">build3<\/span><span class="ny__kind">Doctor failing<\/span>/, "the host's name whole in its title, cut with an ellipsis where it is long");
-  assert.match(op, /<b class="ny__t">build3&#39;s doctor fails<\/b>[^]*?href="\/fleet"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the machine<\/a>/);
-  assert.match(op, /Last 24 hours: <a href="\/runs\?outcome=failed">2 failed<\/a> and <a href="\/runs\?outcome=refused">1 refused<\/a>, not counting runs an operator cancelled\./);
-  // Issue #1356: the definition of what needs you is behind the card's ?, which #1325 draws; Home draws no two numbers.
-  assert.ok(!op.includes("big__n"));
-  // A viewer: the same counts and ids, no write, no Answer, and a question's item without a control (the card's viewer
-  // row), its reference leading to its task as an operator's does.
-  const viewer = both({ role: "viewer" });
-  assert.ok(!viewer.includes("data-action") && !viewer.includes(">Answer<"));
-  assert.ok(!viewer.includes('href="/run?id=gh-2f6a"'), "no Open on a request's item");
-  assert.match(viewer, /<a class="ny__ref" title="acme\/api#12" href="\/tasks\/github%3Aacme%2Fapi%2312">api#12<\/a>/);
-  assert.match(viewer, /href="\/run\?id=gh-5d10"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the run<\/a>/);
-  // A read-only console: an operator reads, and writes nothing; a question says where its choices are made, as the
-  // card's read-only row does, since its run page's Chat panel takes no answer on a console that takes no change.
-  const ro = both({ readOnly: true });
-  assert.ok(!ro.includes("data-action") && !ro.includes(">Answer<"));
-  assert.match(ro, /<p class="ny__s">This console is read-only: the choices are made on one that takes changes\.<\/p>/);
-  // A host page, once PAGES has one, is where the doctor row goes.
-  const pages = { ...OVERVIEW_LINKS, host: { path: "/fleet/host" } };
-  assert.match(both({ pages }), /href="\/fleet\/host\?name=build3"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the machine</);
+  // A failing doctor and a failed job as lines, each opened by its own address.
+  assert.match(op, /<ul class="cl cl--say"><li><a href="\/tasks\?pick=[0-9a-f]{12}#need">[^]*?build3&#39;s doctor fails<small>Docker daemon unreachable\.<\/small>[^]*?gh-5d10 stopped after 3 attempts<\/span>/);
+  assert.match(op, /<a class="cl-more" href="\/parked">All 3 on Tasks<\/a>/);
+  assert.ok(!op.includes("REASON-TEXT"), "never the queue's own text");
+  // A failed job that is first: Retry with the fields the action reads.
+  const failed = draw(homeYou, snapshot({ ...CALM, failed: snapshot().failed }));
+  assert.match(failed, /<form class="act" data-action="retry-failed" autocomplete="off"><input type="hidden" name="jobId" value="gh-5d10"><input type="hidden" name="queue" value="pi-jobs"><button class="btn btn--sm" type="submit"><svg[^>]*><use href="#i-rerun"><\/use><\/svg>Retry<\/button><\/form>/);
+  const viewer = draw(homeYou, s, { role: "viewer" });
+  assert.ok(!viewer.includes("data-action") && !viewer.includes("Answer"));
+  for (const said of ["<h2>Waits for a person</h2>", "Question, api#12", "build3&#39;s doctor fails", "Failed job, gh-5d10", "All 3 on Tasks"]) assert.ok(viewer.includes(said), said);
+  const ro = draw(homeYou, s, { readOnly: true });
+  assert.ok(!ro.includes("data-action") && !ro.includes("Answer"));
 });
 
-test("Needs you: at most five items and the rest counted; one being answered is said, not counted; a floor says at least", () => {
+test("Needs you on Home: three at most and the rest a number; two questions whose words are not read never read alike; a read that failed makes the number a floor", () => {
   const parked = ["gh-p1", "gh-p2", "gh-p3", "gh-p4", "gh-p5"].map((jobId, i) => ({ target: `acme/api#${i}`, kind: "github", jobId, parkedAt: NOW - i * M, answered: false, answering: false }));
   parked.push({ target: "acme/api#9", kind: "github", jobId: "gh-p6", parkedAt: NOW, answered: false, answering: "gh-ans" });
-  const out = draw(homeYou, snapshot({ parked, failures24hFloor: true }));
-  assert.equal((out.match(/<li class="ny"/g) ?? []).length, NEEDS_ROWS_MAX);
-  assert.equal(NEEDS_ROWS_MAX, 5, "Home shows the 5 most urgent (the WorkNeedsYou card)");
-  assert.match(out, /<span class="wf-card__sub">7 requests, the most urgent first<\/span><span class="wf-card__end"><a class="link" href="\/parked">All on Tasks<\/a><\/span>/, "the one number, and every one to decide is shown");
-  assert.match(out, /aria-current="page">Decide <b>5<\/b><\/a><a href="\/\?kind=do">Do <b>2<\/b><\/a><a href="\/\?kind=change">Approve a change <b>0<\/b>/, "each of the three with its count (issue #1573)");
-  const six = draw(homeYou, snapshot({ parked: [...parked.slice(0, 5), { ...parked[5], answering: false }] }));
-  assert.match(six, />8 requests, 5 of 6 to decide shown</);
-  assert.match(out, /1 more question is being answered now\./);
-  assert.match(out, />at least 2 failed</);
+  const out = draw(homeYou, snapshot({ work: CALM.work, parked }));
+  assert.deepEqual([...out.matchAll(/Awaiting input, (api#\d)/g)].map((m) => m[1]), ["api#4", "api#3", "api#2"], "the longest waiting first");
+  assert.ok(out.includes("All 7 on Tasks"), "one that is being answered is not counted");
+  assert.ok(draw(homeYou, snapshot({ work: CALM.work, parked, doctor: { unreachable: "x" } })).includes("At least 6 on Tasks"));
 });
 
 test("Home over a machine on a release that keeps no list of open approvals: every read answered, so nothing says that one failed, and one may be missing", () => {
@@ -272,10 +252,7 @@ test("Home over a machine on a release that keeps no list of open approvals: eve
 test("Needs you: the failed jobs past the list's bound count to fix and in the rest", () => {
   const snap = snapshot({ ...CALM, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 5 } });
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 6 to fix. 4 jobs running.");
-  const out = draw(homeYou, snap);
-  assert.match(out, /6 requests, 1 of 6 to do shown/);
-  assert.match(out, /What is to fix past these is in <a class="link" href="\/parked\?kind=do">Needs you<\/a>\./, "Home sends nobody past the list that holds them all");
-  assert.ok(!out.includes('href="/fleet">Fleet</a>'), out);
+  assert.match(draw(homeYou, snap), /All 6 on Tasks/);
   // Needs you lists every item there is, and says where the failed jobs past the ones it reads are.
   const view = viewOf(snap);
   const need = needsOf(snap, { now: NOW });
@@ -283,19 +260,19 @@ test("Needs you: the failed jobs past the list's bound count to fix and in the r
   assert.match(String(needsNotes(snap, view, need, items, items.length, { whole: true })), /The failed jobs past these are on <a class="link" href="\/fleet\/jobs#p-wj-failed">Fleet, Jobs<\/a>\./);
 });
 
-test("Needs you: a failed job whose work a later run has since done is not to fix, not a row and not in the headline; the card says how many it left out (issue #897)", () => {
+test("Needs you: a failed job whose work a later run has since done is not to fix, not a row and not in the headline; the list says how many it left out (issue #897)", () => {
   const done = { jobId: "repeat:nightly:1794691800000", queue: "pi-jobs@host-a", supersededBy: "manual:nightly:1794692940000" };
   const open = { jobId: "gh-f1", queue: "pi-jobs" };
   const snap = snapshot({ ...CALM, failed: { rows: [done, { ...done, jobId: "manual:nightly:1794691140000" }, open], more: 0 } });
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 1 to fix. 4 jobs running.");
-  const out = draw(homeYou, snap);
+  const out = listed(snap);
   assert.ok(out.includes("gh-f1") && !out.includes("repeat:nightly:1794691800000") && !out.includes("manual:nightly:1794691140000"), "only the open one is a row");
   assert.ok(out.includes(`<a class="link" href="/fleet/jobs#p-wj-failed">${esc(supersededText(2))}</a>`), "the left-out ones are said once, linked to Fleet's failed jobs");
   assert.equal(supersededText(1), "1 failed job is not counted: the same work ran again later and completed. Fleet still lists it.");
-  // Every failed job superseded, and a quiet day: nothing needs the person, and the card can be All clear.
+  // Every failed job superseded, and a quiet day: nothing needs the person.
   const quiet = snapshot({ ...CALM, failed: { rows: [done], more: 0 } });
   assert.equal(String(overviewHeadline(viewOf(quiet))), "All clear. 4 jobs running, nothing needs you; 11 wait to start, the longest 2h 14m.");
-  assert.ok(draw(homeYou, quiet).includes(esc(supersededText(1))));
+  assert.ok(listed(quiet).includes(esc(supersededText(1))) && draw(homeYou, quiet).includes(W.emptyTitle));
   // A null or a value that is not a run id does not hide anything.
   for (const supersededBy of [null, "", "<b>x</b>", 7]) {
     const odd = snapshot({ ...CALM, failed: { rows: [{ ...open, supersededBy }], more: 0 } });
@@ -306,94 +283,28 @@ test("Needs you: a failed job whose work a later run has since done is not to fi
   assert.equal(String(overviewHeadline(viewOf(past))), "Needs you: 3 to fix. 4 jobs running.");
 });
 
-test("Needs you: a job's row carries its project where a run record names it, and a row without one is said once", () => {
-  const out = draw(homeYou, snapshot(), { query: { kind: "do" } });
-  assert.match(out, /<span class="wf-ptag">api<\/span><span class="ny__ref" title="gh-5d10">gh-5d10<\/span>/, "a failed job's project from its record");
-  assert.ok(!out.includes(NEEDS_UNKNOWN_PROJECT_TEXT), "every row has its tag");
+test("Needs you: a job's row carries its project where a run record names it, and none where no record does", () => {
   const failed = { rows: [{ jobId: "gh-zz99", queue: "pi-jobs" }, { jobId: "gh-5d10", queue: "pi-jobs" }], more: 0 };
   for (const role of ["operator", "viewer"]) {
-    const untagged = draw(homeYou, snapshot({ failed }), { role, query: { kind: "do" } });
-    assert.match(untagged, /<li class="ny" data-slot-here><div class="ny__top"><span class="mk mk--fix"[^>]*>[^]*?<\/span><span class="ny__ref" title="gh-zz99">gh-zz99<\/span>/, "no tag where no record names its project");
-    assert.equal(untagged.split(NEEDS_UNKNOWN_PROJECT_TEXT).length, 2, `${role}: said once`);
+    const rows = draw(homeYou, snapshot({ ...CALM, failed }), { role });
+    assert.equal((rows.match(/<span class="wf-ptag">api<\/span>/g) ?? []).length, 1, role);
+    assert.ok(rows.includes("gh-zz99") && rows.includes("gh-5d10"), role);
   }
-  // A row past the five shown is not one the line speaks of.
-  const parked = ["gh-p1", "gh-p2", "gh-p3", "gh-p4", "gh-p5"].map((jobId) => ({ target: "acme/api#1", kind: "github", jobId, answered: false, answering: false }));
-  const runs = parked.map((p) => ({ ...RUNS[1], jobId: p.jobId }));
-  assert.ok(!draw(homeYou, snapshot({ parked, runs, failed: { rows: [{ jobId: "gh-zz99", queue: "pi-jobs" }], more: 0 } })).includes(NEEDS_UNKNOWN_PROJECT_TEXT));
 });
 
-test("Needs you: all clear only when its sentence is true; a read that failed is a fixed sentence, never its message", () => {
-  const calm = snapshot({ parked: [], failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } });
-  const clear = draw(homeYou, calm);
-  // Issue #1356: the WorkHome card's All clear: 0 in the head, the tile with its sentence.
-  assert.ok(clear.includes(`<span class="wf-card__sub">${HOME_WORDS.clearSub}</span>`));
-  assert.ok(clear.includes(`<b>${HOME_WORDS.clearTitle}</b><p>${HOME_WORDS.clearText}</p>`));
-  // Nothing to fix, but the day had a failure: no "All clear" over it.
-  const day = draw(homeYou, { ...calm, failures24h: 1 });
-  assert.ok(!day.includes("All clear") && day.includes("1 failed"));
+test("Needs you says that nothing waits only when it is true; a read that failed is a fixed sentence, never its message", () => {
+  const calm = snapshot(CALM);
   // A park already answered is no question; a doctor result that cannot be read is no failing host, whatever it counts.
-  assert.ok(draw(homeYou, { ...calm, parked: [{ target: "acme/api#1", kind: "github", jobId: "gh-p1", answered: true, answering: false }] }).includes("<b>All clear</b>"));
-  assert.ok(draw(homeYou, { ...calm, doctor: { hosts: [{ name: "build3", unreadable: true, counts: { fail: 2 } }], more: 0 } }).includes("<b>All clear</b>"));
+  assert.ok(draw(homeYou, { ...calm, parked: [{ target: "acme/api#1", kind: "github", jobId: "gh-p1", answered: true, answering: false }] }).includes(W.emptyTitle));
+  assert.ok(draw(homeYou, { ...calm, doctor: { hosts: [{ name: "build3", unreadable: true, counts: { fail: 2 } }], more: 0 } }).includes(W.emptyTitle));
   // A failed job whose queue is not known gets no Retry (the action reads the queue), and still its run's page.
   const noQueue = draw(homeYou, { ...calm, failed: { rows: [{ jobId: "gh-f1", queue: null }], more: 0 } });
   assert.ok(!noQueue.includes("retry-failed") && /href="\/run\?id=gh-f1"><svg[^>]*><use href="#i-chev-r"><\/use><\/svg>Open the run</.test(noQueue));
   const lost = draw(homeYou, { ...calm, parkedUnreachable: "connect ECONNREFUSED build3.lan:6379", failed: { unreachable: "build3.lan said no" }, doctor: { unreachable: "timeout at build3.lan" } });
-  assert.ok(!lost.includes("build3.lan") && !lost.includes("All clear"));
+  assert.ok(!lost.includes("build3.lan") && !saysClear(lost));
   assert.match(lost, /The parked runs could not be read/);
   assert.match(lost, /The failed jobs could not be read/);
   assert.match(lost, /The doctor results could not be read/);
-});
-
-// ---- Spend today -----------------------------------------------------------------------------------------------------
-
-test("Spend today (Home's Last 7 days on Today, issue #1356): the day window's spent and held of its cap, the hours' settled spend as the card's bars, said under them", () => {
-  const out = draw(spendToday, snapshot());
-  assert.match(out, /<p class="wk__tot"><span><b><span title="\$15\.04">\$15\.04<\/span><\/b> of <span title="\$25\.00">\$25\.00<\/span><\/span><span><b>60%<\/b> of the cap<\/span><\/p>/);
-  assert.equal((out.match(/<title>\d\d:00 UTC: /g) ?? []).length, 16, "one bar's place per hour of the UTC day so far");
-  assert.ok(out.includes(esc(SPEND_HOURS_TEXT)) && out.includes("1 run today carries no settled amount."));
-  const full = draw(spendToday, snapshot({ dollars: { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 25_000_000, counterMicros: 24_000_000, full: true }] } }));
-  assert.match(full, /<span><b>96%<\/b> of the cap<\/span>/);
-  const plain = draw(spendToday, snapshot({ dollars: null }));
-  assert.match(plain, /<span><b><span title="\$[\d.]+">\$[\d.]+<\/span><\/b> settled today<\/span>/);
-  assert.ok(!plain.includes("of the cap"));
-  const quiet = draw(spendToday, snapshot({ dollars: null, spendByHour: { hours: Array.from({ length: 24 }, (_, i) => (i > 15 ? null : 0)), unpriced: 0 } }));
-  assert.ok(quiet.includes(SPEND_EMPTY.body));
-  assert.ok(draw(spendToday, snapshot({ spendByHour: null })).includes("The run records could not be read"));
-  assert.ok(draw(spendToday, snapshot({ dollars: { rows: [], unreachable: "build3.lan" } })).includes("The dollar counters could not be read."));
-});
-
-test("Spend today with each read behind it failed: the note says where its number comes from, and what could not be read", () => {
-  // The day window read: its spent and held, and the note says so.
-  const win = draw(spendToday, snapshot());
-  assert.ok(win.includes(esc(SPEND_HOURS_TEXT)) && !win.includes(esc(SPEND_SUM_TEXT)));
-  // No day window (no day dollar cap): the dots' sum, never "the day window's".
-  const sum = draw(spendToday, snapshot({ dollars: { rows: [] } }));
-  assert.match(sum, /<\/b> settled today<\/span>/);
-  assert.ok(sum.includes(esc(SPEND_SUM_TEXT)) && !sum.includes(esc(SPEND_HOURS_TEXT)));
-  // The counters could not be read (the reader's failure, or the day window's counter null): the sum, and the line.
-  for (const dollars of [{ rows: [], unreachable: "connect build3.lan" }, { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 25_000_000, counterMicros: null, full: false }] }]) {
-    const out = draw(spendToday, snapshot({ dollars }));
-    assert.match(out, /<\/b> settled today<\/span>/, JSON.stringify(dollars));
-    assert.ok(out.includes(esc(SPEND_SUM_TEXT)) && out.includes("The dollar counters could not be read.") && !out.includes("of the cap") && !out.includes("build3.lan"), JSON.stringify(dollars));
-  }
-  // The run records could not be read, and no window either: a dash and "not known", never "no runs".
-  const blind = draw(spendToday, snapshot({ dollars: { rows: [] }, spendByHour: null }));
-  assert.match(blind, /<p class="wk__tot"><span><b>-<\/b> not known<\/span><\/p>/);
-  assert.ok(!blind.includes(SPEND_EMPTY.title) && blind.includes("The run records could not be read"));
-  // A day of records not read whole (only the newest, or a side of them): its hours may be short, said.
-  for (const over of [{ floor: true }, { partial: true }]) assert.ok(draw(spendToday, snapshot({ spendByHour: { ...snapshot().spendByHour, ...over } })).includes("Not every run record of today was read, so these hours may be missing spend."), JSON.stringify(over));
-  assert.ok(!win.includes("Not every run record"));
-  // The empty sentence only over the hours read whole: over a day read in part, no settled spend among the records read
-  // is not "no run has settled any spend", so the note names its number's source as for any sum.
-  const zero = { hours: Array.from({ length: 24 }, (_, i) => (i > 15 ? null : 0)), unpriced: 0, floor: false, partial: false };
-  assert.ok(draw(spendToday, snapshot({ dollars: { rows: [] }, spendByHour: zero })).includes(SPEND_EMPTY.body), "read whole: the empty sentence");
-  for (const over of [{ floor: true }, { partial: true }]) {
-    for (const dollars of [{ rows: [] }, snapshot().dollars]) {
-      const out = draw(spendToday, snapshot({ dollars, spendByHour: { ...zero, ...over } }));
-      assert.ok(!out.includes(SPEND_EMPTY.body), `${JSON.stringify(over)}: no empty sentence`);
-      assert.ok(out.includes(esc(dollars.rows.length > 0 ? SPEND_HOURS_TEXT : SPEND_SUM_TEXT)) && out.includes("Not every run record of today was read"), JSON.stringify(over));
-    }
-  }
 });
 
 // ---- the timeline ----------------------------------------------------------------------------------------------------
@@ -498,8 +409,8 @@ test("a scheduler's run is named by its trigger and its run time wherever a row 
   const shown = `<span class="code" title="${id}">hourly-sync, <time datetime="2026-10-08T15:00:00.000Z" data-time="exact">2026-10-08 15:00 UTC</time> run</span>`;
   const triggers = { triggers: [{ type: "cron", id: "hourly-sync", index: 3 }] };
   assert.ok(draw(systemLine, snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) })).includes(shown));
-  // In Needs you the reference is the item's one cut element, so its time is words, never an element inside it.
-  assert.ok(draw(homeYou, snapshot({ failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } }), { query: { kind: "do" } }).includes(`<span class="ny__ref" title="${id}">hourly-sync, 2026-10-08 15:00 UTC run</span>`), "a failed scheduler run in Needs you too");
+  // In Needs you it is the words of a line, so its time is words, never an element inside them.
+  assert.ok(draw(homeYou, snapshot({ ...CALM, failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } })).includes("hourly-sync, 2026-10-08 15:00 UTC run stopped"), "a failed scheduler run in Needs you too");
   const far = draw(systemLine, snapshot({ waiting: waitingOf([row({ jobId: "repeat:x:9999999999999999", bucket: "none" })]) }));
   assert.ok(far.includes('<span class="code">repeat:x:9999999999999999</span>'), "with no date to show, the raw id");
 });
@@ -558,11 +469,11 @@ test("first run (#1365): its panels stand for Home's, and give way as soon as a 
   assert.equal(draw(overviewTimeline, fresh()), "");
   for (const render of HOME) assert.equal(draw(afterFirstRun(render), fresh()), "", render.name);
   for (const render of SETUP) assert.notEqual(draw(render, fresh()), "", render.name);
-  const ran = fresh({ runs: [{ jobId: "gh-1", outcome: "completed", endedAt: new Date(NOW - 5 * 86_400_000).toISOString() }] });
+  const ran = fresh({ work: CALM.work, runs: [{ jobId: "gh-1", outcome: "completed", endedAt: new Date(NOW - 5 * 86_400_000).toISOString() }] });
   for (const render of SETUP) assert.equal(draw(render, ran), "", render.name);
   for (const render of HOME) assert.notEqual(draw(afterFirstRun(render), ran), "", render.name);
   // The first task shows in the lanes while it runs or waits, before any run is on record.
-  const going = fresh({ active: [snapshot().active[0]] });
+  const going = fresh({ work: CALM.work, active: [snapshot().active[0]] });
   assert.notEqual(draw(afterFirstRun(homeFlow, workUnderWay), going), "");
   assert.match(draw(firstRunPanel, going), /Your first task is under way/);
   assert.equal(draw(afterFirstRun(homeFlow, workUnderWay), fresh({ waiting: waitingOf([]), parked: [] })), "");
@@ -659,12 +570,8 @@ test("Needs you: a used-up subscription past its retest, a sign-in to renew, a w
     unclear(3, 4), unclear(2, 5),
   ];
   const s = snapshot({ ...CALM, waiting: waitingOf(rows), subscriptionAuth: { state: "ready", connections: conns } });
-  const out = draw(homeYou, s);
-  assert.match(out, /<span class="ny__ref" title="chatgpt-main">chatgpt-main<\/span><span class="ny__kind">Used up<\/span>[^]*?<b class="ny__t">chatgpt-main used up six hours or more, no reset known; 2 jobs wait<\/b>/, "used up past the six-hour retest, no reset known, no trial granted");
-  assert.equal((out.match(/title="chatgpt-main"/g) ?? []).length, 1, "one need for a connection two hosts publish");
-  assert.match(out, /<b class="ny__t">claude-max needs signing in again; 1 job waits<\/b>/);
-  assert.match(out, /<b class="ny__t">claude-unsure needs signing in again; 1 job waits<\/b>/, "an uncertain renewal needs a person too");
-  assert.match(out, /<b class="ny__t">Trigger #5 answers its wait check unreadably; 1 job waits<\/b>/);
+  const out = listed(s);
+  for (const said of ["chatgpt-main used up six hours or more, no reset known; 2 jobs wait", "claude-max needs signing in again; 1 job waits", "claude-unsure needs signing in again; 1 job waits", "Trigger #5 answers its wait check unreadably; 1 job waits"]) assert.equal((out.match(new RegExp(`<b>${said}</b></span></a>`, "g")) ?? []).length, 1, `${said}: one need, also where two hosts publish it`);
   for (const absent of ["chatgpt-fresh", "claude-trial", "claude-team", "Trigger #6"]) assert.ok(!out.includes(absent), `${absent}: the retest is still ahead, a trial is granted, a reset is known, or the check failed twice only`);
   assert.equal(String(overviewHeadline(viewOf(s))), "Needs you: 4 to fix. 4 jobs running.");
   // System's In line says the same of those jobs: a person-only wait is no wait that clears itself.

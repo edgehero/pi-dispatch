@@ -86,7 +86,8 @@ async function cancelActionById(fleet, jobId, snapshot) {
 // no tool runs.
 // Issue #1359: `residentLivingPage` too, the questions a resident's delete withdraws, which its preview counts; and
 // `triggerSkew`, which of the jobs in line are an automation's, which its Delete cancels (`automation-delete`, a person's).
-export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "resumeDeployment", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf", "councilRecord", "residentLivingPage", "triggerSkew"]);
+// Issue #1706: `workTitles` too, the title of the task a preview is about, which the preview names in its question.
+export const TOOL_FLEET_METHODS = Object.freeze(["snapshot", "pause", "resume", "resumeDeployment", "knownSilent", "cancelActive", "pauseQueue", "jobStatus", "supersededOf", "councilRecord", "residentLivingPage", "triggerSkew", "workTitles"]);
 
 /** The tool's vocabulary is translated once; all validation and writes belong to the action. */
 export async function toolActionRequest(name, params = {}, { fleet } = {}) {

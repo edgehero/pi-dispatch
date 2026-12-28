@@ -17,7 +17,7 @@ const RUNNING_ON = ["running", "What runs now goes on", ""];
 const LANES_ONLY = ["done", "It starts nothing by itself", ""];
 const READS = ["No Undo needed", "it only reads"];
 const MAYBE_TWICE = ({ has }) => (has(/already queued or running/) ? ["attention", "One like it runs or is in line already", ""] : null);
-const NO_COPY = ["No Undo", "add it again by hand: Every detail has its lines"];
+const NO_COPY = ["No Undo", "to have it back, add it again: Every detail has its lines"];
 const SECRET_STAYS = ["shield", "The value is never shown", "it is sealed to that machine alone"];
 const val = (v) => (v === undefined || v === null || v === "" ? "not set" : String(v));
 const fileSet = (a) => (/^(Delete|Remove)/.test(a.t) ? [["done", "It is gone from the next job on", "what it found or ran is kept"], a.has(/rows after it move up/) ? ["layers", "The rows after it move up by one", ""] : null] : [NEW_JOBS, FILE_COPIES]);
@@ -72,6 +72,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "change-approve": ask(null, "Add", [["pr", "They go in as one commit", "with your name in it"], ["play", "The checks run again, and pi goes on", ""]], ["Take it back undoes it", "with a commit, until somebody changes the same file"], { wide: true }),
   "change-take-back": ask(null, "Take back", [["pr", "One more commit puts the files as they were", ""], ["done", "Nothing else on the branch changes", ""]], ["No Undo", ""]),
   "standing-answer-add": ask(({ t }) => (/^Adopt "/.test(t) ? t.replace(/, about .*$/, "") : "Adopt this answer"), "Adopt", [["comment", "Later runs may use these words", "and a council may, to decide"], ["comment", "pi no longer has to ask this", ""]], ["No Undo here", "take it out in the project's Knowledge"]),
+  "request-pass": ask(null, ({ plan }) => (plan.to === null ? "Take it back" : plan.own ? "Take it" : "Pass this request"), ({ plan }) => [plan.before === null || plan.to === null ? null : ["hourglass", `${plan.before} has it now`, ""], plan.to === null ? ["hourglass", "It waits for whoever comes first", ""] : ["eye", `Every operator reads ${plan.own ? "your" : "that"} name beside it`, "any of them can still answer it"], ["comment", "Nobody gets a message", "and nothing changes on the forge"]]),
   "settled-drop": ask(null, null, [["comment", "Later runs no longer get your answer", "one of them may ask you again"], RUNNING_ON], ["No Undo", "answer it again when pi asks"]),
   "settled-project-drop": ask(null, null, [["comment", "Later runs no longer get this answer", "one of them may ask you again"], ["issue", "The task where you gave it keeps it", ""]], ["No Undo", "answer it again when pi asks"]),
   "decision-answer": ask(({ plan }) => `Decide “${cutTo(plan.answer, 48)}” for ${plan.project}`, "Decide", ({ has }) => [["comment", "Later runs of the project work with it", ""], has(/^This replaces/m) ? ["attention", "It takes the place of an earlier answer", ""] : null, LANES_ONLY]),

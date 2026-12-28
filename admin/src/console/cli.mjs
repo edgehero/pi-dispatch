@@ -61,6 +61,7 @@ import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost"
 import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
 import { goalsDraftWeighed } from "../goals-draft-view.mjs";
 import { draftTermsOf, goalsTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
+import { makePassedService } from "../needs-passed.mjs";
 import { makePinsService } from "../pins-view.mjs";
 import { makePinChecks } from "./pin-checks.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
@@ -1203,6 +1204,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       consoleVersion: ownVersion,
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
       pins: makePinsService({ redis, now }),
+      // Issue #1706: who a request was passed to, and who it can go to, for an operator's pages.
+      passed: redis ? makePassedService({ redis, readTokens, now }) : null,
       // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true, customViews: config.customViews === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
@@ -1513,6 +1516,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     residents: makeResidentsService({ triggersPath: side.paths.triggersPath, redis, fs, now }),
     // Issue #1192: the pins Overview shows, over the same held client.
     pins: makePinsService({ redis, now }),
+    passed: redis ? makePassedService({ redis, readTokens, now }) : null,
     // Issue #1362: read again wherever an action asks, so a person's change of the limits counts at once.
     get grantsEnv() { return agentLimits(); },
     fleet,

@@ -185,6 +185,7 @@ import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 // The live transcript's key, kinds, outcomes and tool charset (issue #643), the worker's own, so the reader and the
 // publisher cannot drift on the stream's contract.
 import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
+import { makeTranscriptFiles } from "./transcript-files.mjs";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, parseStepsKey, progressKeyFor, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
 import { noStepKeyFor, noStepText, parseNoStep } from "@edgehero/pi-dispatch/no-step";
@@ -6584,6 +6585,8 @@ export function createFleetReader(
       return { state: "unreadable", counts, ...where };
     }
   };
+  // Issue #1706: the files a run read, off its transcript, kept by its cursor between two looks.
+  const transcriptFiles = makeTranscriptFiles({ transcriptSince: (jobId, after) => readTranscriptSince(redis, jobId, after, { timeoutMs: FLEET_READ_TIMEOUT_MS }) });
   // One run's record, for `runById`.
   // `timeoutMs` (issue #988) is the mirror read's bound where a caller names one (a page hands it what is left of its
   // deadline), `readRunById`'s own otherwise. `within` is the caller's deadline as a function (a bound's own, or what
@@ -8428,6 +8431,8 @@ export function createFleetReader(
     async transcriptMeta(jobId) {
       return readTranscriptMeta(redis, jobId, { timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
+    // Issue #1706: which files the run read, off the same stream, for an operator's page of its task.
+    transcriptFiles: (jobId) => transcriptFiles.of(jobId),
     async transcriptTail(jobId, { count = 3 } = {}) {
       return readTranscriptTail(redis, jobId, { count, timeoutMs: FLEET_READ_TIMEOUT_MS });
     },
@@ -8750,24 +8755,6 @@ export function createFleetReader(
     /** Issue #1571: what became of the changes to protected files on one forge item (`readChangesOn`): an operator's read. Never throws. */
     async changesOn(item) {
       return withTimeout(readChangesOn(redis, item), FLEET_READ_TIMEOUT_MS, { unreachable: true });
-    },
-    /**
-     * Issue #1357: when the approval requests `ids` names end by themselves, `{ ends }`, request id to the request's own
-     * `expiresAt` in millis, or null for one asked with no deadline; a request gone or unreadable is left out, and
-     * `{ unreachable: true }` where the store did not answer. The request's, never the trigger's: a trigger may change, or
-     * another stand at its place, and the request ends when it was asked to. A time and no word, for every role. Never throws.
-     */
-    async approvalEnds(ids) {
-      const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => typeof id === "string" && /^[a-f0-9]{64}$/.test(id)))].slice(0, OPEN_QUESTIONS_MAX);
-      if (wanted.length === 0) return { ends: {} };
-      try {
-        const store = makeApprovalStore({ redis });
-        const got = await withTimeout(Promise.all(wanted.map((id) => store.read(id))), FLEET_READ_TIMEOUT_MS, null);
-        if (!Array.isArray(got) || got.every((read) => read?.error !== undefined)) return { unreachable: true };
-        return { ends: Object.fromEntries(got.flatMap((read, i) => (read?.ok && read.request ? [[wanted[i], Number.isSafeInteger(read.request.expiresAt) ? read.request.expiresAt : null]] : []))) };
-      } catch {
-        return { unreachable: true };
-      }
     },
     /**
      * Issue #1356: what the open requests `questions` (question record ids) and `approvals` (approval request ids) say in
@@ -9733,8 +9720,6 @@ function dayRunOf(r) {
     startedAt: msOf(r.startedAt),
     endedAt: msOf(r.endedAt),
     parentJobId: typeof r.parentJobId === "string" && RUN_ID_RE.test(r.parentJobId) ? r.parentJobId : null,
-    // Issue #1240: a project's council, which did no work on its item: it looked at what another run asked there.
-    ...(r.purpose === "council" ? { ofCouncil: true } : {}),
   };
 }
 

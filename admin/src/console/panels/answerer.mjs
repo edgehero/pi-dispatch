@@ -9,7 +9,6 @@ import * as ui from "../kit.mjs";
 import { canAct, RUN_ID_RE } from "./common.mjs";
 import { listed } from "../../words.mjs";
 import { actForm } from "./config-ui.mjs";
-import { askHref } from "./overview.mjs";
 
 export const ANSWERER_PASS_WORDS = Object.freeze({
   "product-decision": "a product decision", product_decision: "a product decision", security: "security", money: "money", scope: "scope", approval: "an approval", "category-not-allowed": "the category is outside this rule", "low-confidence": "the confidence is below the rule's minimum", "no-sources": "no cited source covers it", "not-answerable": "the sources do not cover it", "invalid-result": "the draft result was invalid", "source-unavailable": "the source is no longer retained", "rule-changed": "the reviewed answer rule changed", "source-stale": "a standing answer it cites waits for a person to agree to it again: a file it rests on changed, or its review date passed", "classification-only": "this rule only classifies questions", "draft-expired": "the draft is no longer retained", "no-question": "the posted question is unavailable", "unsupported-forge": "this forge cannot supply a safe read-only source", "budget-refused": "the draft job was refused by its cap", failed: "the draft job could not finish", "outside-projects": "this run is outside the rule projects", "source-oversize": "the bounded source is too large", "category-disallowed": "the category is outside this rule", uncovered: "the cited sources do not cover it", "classify-only": "this rule only classifies", "config-changed": "the reviewed answer configuration changed", "output-invalid": "the model result was invalid", "cap-refused": "the draft job was refused by a cap", "choice-question": "it asks a person to choose",
@@ -75,70 +74,6 @@ export const ANSWER_RULE_PERSON_TEXT = "Only a person changes this rule, here: e
 export const RULE_PLACEHOLDER = '{"id": "docs", "projects": ["web"], "categories": ["how-to"], "confidence": 0.8, "mode": "draft", "flow": "answer", "model": "anthropic/claude-haiku-4-5", "decisionModel": "anthropic/claude-haiku-4-5", "maxCostUsd": "0.50"}';
 // ---- one question's draft (issue #1357) --------------------------------------------------------------------------------------
 
-/** What the answer rule has of the question run `p` asked: `{ row, rule, draft }`, or null where it has nothing to say. */
-function draftOf(view, p) {
-  const state = view.data?.answerer ?? null;
-  if (state === null || !resultsRead(state) || typeof p?.jobId !== "string") return null;
-  const row = (Array.isArray(state.rows) ? state.rows : []).find((r) => r?.runId === p.jobId) ?? null;
-  if (row === null) return null;
-  return { row, rule: state.rules?.find((r) => r.id === row.ruleId) ?? null, draft: row.draftExists === true && p.reason !== "awaiting-approval" };
-}
-
-/** Why no draft was made for a question, or that one is on its way: an operator's words. */
-const passText = (row) => (row.status === "pending" ? "The draft job is queued or running." : row.status === "dropped" ? "You dropped the draft. Yours to answer." : `Not answered for you: ${ANSWERER_PASS_WORDS[row.passReason] ?? "no eligible draft was produced"}.`);
-
-/** The line a question's row says of its draft, `{ text, draft }`, or null: a viewer reads that one exists and no more. */
-export function draftLine(view, p) {
-  const d = draftOf(view, p);
-  if (d === null) return null;
-  if (view.role !== "operator") return d.draft ? { text: "A draft is ready", draft: true } : null;
-  return d.draft ? { text: "Drafted for you", draft: true } : { text: passText(d.row), draft: false };
-}
-
-/** Where a question's draft is opened: its task's own page with the draft in the answer, or its run's page for a run on no task. */
-export const draftHref = (view, p) => askHref(view, p, { draft: "open" });
-
-/**
- * A question's draft on its open task (the WorkTask card's "pi drafted an answer"): what it cites, why it might draft it,
- * and Open the draft, which fills the answer on the task's own page; or why none was made. The words themselves are never here.
- */
-export function draftPart(view, p) {
-  const d = draftOf(view, p);
-  if (d === null) return null;
-  if (view.role !== "operator") return d.draft ? html`<p class="ny__s">A draft is ready. An operator reads and sends it.</p>` : null;
-  const run = d.row.draftRunId ? html` ${runLink(d.row.draftRunId, "Open draft run")}` : null;
-  if (!d.draft) return html`<p class="ny__s">${passText(d.row)}${run}</p>`;
-  const { row, rule } = d;
-  const shown = (n) => (Number.isFinite(n) ? n.toFixed(2) : "not recorded");
-  // Against the rule as it is now: it may have been narrowed since the draft was made.
-  const bar = !Number.isFinite(rule?.confidence) ? "" : row.confidence >= rule.confidence && row.answerableConfidence >= rule.confidence ? `: both reach the rule's ${rule.confidence.toFixed(2)}` : `; the rule asks ${rule.confidence.toFixed(2)} of both now`;
-  const facts = [
-    ["From", html`${(Array.isArray(row.sources) ? row.sources : []).map((source, i) => html`${i > 0 ? ", " : null}${sourceLink(source)}`)}`],
-    ["Why it may draft", `${row.category ?? "no class recorded"}, ${shown(row.confidence)}, and answerable from its sources, ${shown(row.answerableConfidence)}${bar}`],
-    ["When you send it", "it posts as your console token's answer, naming the draft run it came from"],
-    ["Drafted", html`by ${runLink(row.draftRunId)}`],
-  ];
-  const acts = html`${ui.btn({ href: draftHref(view, p), kind: ["sm", "answer"], icon: "edit", label: "Open the draft" })}${rule === null ? null : ui.btn({ href: `/parked/rules#narrow-${encodeURIComponent(rule.id)}-${encodeURIComponent(row.category ?? "unknown")}`, kind: ["sm", "ghost"], label: "Don't draft these" })}`;
-  return html`<h3 class="wf-h4">Drafted for you</h3><p class="ny__s">The question and the draft are on the task's own page, where the draft fills your answer.</p><dl class="ny__f">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl><div class="ny__acts">${acts}</div>${decidedFold(row)}`;
-}
-
-/** Every class the draft job weighed, folded; only a whole, well-formed distribution is drawn. */
-function decidedFold(row) {
-  const recorded = row.probabilities;
-  if (!wholeDistribution(recorded)) return null;
-  const at = Number.isFinite(row.answerableConfidence) ? row.answerableConfidence : null;
-  const rows = ANSWER_CLASSIFICATIONS.map((label) => html`<tr><td>${label === row.category ? ui.icon("done", { size: "sm" }) : null}</td><td>${label === row.category ? html`<b>${label}</b>` : label}</td><td class="num">${recorded[label].toFixed(2)}</td></tr>`);
-  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>What was decided</b><span>${row.category} ${recorded[row.category]?.toFixed(2) ?? ""}</span></summary><div class="wf-fold__b"><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Its class</th><th scope="col" class="num">Probability</th></tr></thead><tbody>${rows}</tbody></table></div>${at === null ? null : html`<p class="ny__s">Is it answerable from its sources: yes ${at.toFixed(2)}, no ${(1 - at).toFixed(2)}. Both decisions are inside the draft job's reserve.</p>`}</div></details>`;
-}
-
-/** A cited source, linked where it has an address, with the revision it was read at. */
-function sourceLink(source) {
-  let link = null;
-  try { link = source?.url ? ui.outLink({ href: source.url, label: sourceName(source) }) : null; } catch { link = null; }
-  const revision = typeof source?.revision === "string" && source.kind !== "standing" ? source.revision : null;
-  return html`${source?.kind === "standing" ? "the standing answer " : null}${link ?? sourceName(source)}${revision === null ? null : html` at <span class="code">${/^[a-f0-9]{40,64}$/.test(revision) ? revision.slice(0, 7) : revision}</span>`}`;
-}
-
 /** The questions answered from a draft on the page clock's own day (UTC). */
 function sentToday(view) {
   const state = view.data?.answerer ?? null;
@@ -158,7 +93,7 @@ export function answererNotes(view) {
 }
 
 /**
- * A drafted answer on its question's own page (issue #1357, the WorkTask card's `p-wt-draft`): its words quoted with the
+ * A drafted answer on its question's own page (issue #1357): its words quoted with the
  * sources they cite under them, then why it might draft it, what sending it does, and which run wrote it. An operator's
  * alone: the caller holds the draft only then (`offeredAnswerDraft`). `row` is its public row, `rule` the rule as it is now.
  */

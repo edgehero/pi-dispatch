@@ -9,7 +9,7 @@ import { html } from "../src/console/html.mjs";
 import { STREAMS_OPERATOR_RESERVE, STREAMS_TOTAL_MAX } from "../src/console/server.mjs";
 import { ENDED_REASONS, SIGN_IN_NOTICES, endedNotices } from "../src/console/session-ends.mjs";
 import { LINK_NOTICES, LINK_STATES, LISTEN_FOOTERS, NO_SCRIPT_TEXT, linkContent, signInContent } from "../src/console/signin.mjs";
-import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, LIVE_STREAMS_OPERATOR_RESERVE, NAV, NAV_HEALTH_ID, NAV_PARKED_ID, NAV_PROJECTS_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
+import { CALM_PAGES, HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, LIVE_STREAMS_OPERATOR_RESERVE, NAV, NAV_HEALTH_ID, NAV_PARKED_ID, NAV_PROJECTS_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE, restartNoticeOf, restartReasons } from "../src/console/restart-notice.mjs";
 import { RESERVED_IDS, SEARCH_ID } from "../src/console/kit.mjs";
 import { SHELL_SEARCH_RE } from "./helpers/shell-search.mjs";
@@ -139,7 +139,7 @@ test("every page, both roles: one h1, one sprite, a skip link to the focusable m
         assert.equal(count(html, "<h1"), 1, `${key}: one h1`);
         assert.equal(count(html, '<svg class="sprite"'), 1, `${key}: one sprite`);
         assert.ok(html.indexOf('<a class="skip" href="#main">Skip to content</a>') < html.indexOf('<nav class="wf-side"'), `${key}: the skip link comes first`);
-        assert.equal(count(html, '<main id="main" class="wf-main" tabindex="-1">'), 1, `${key}: its target, focusable`);
+        assert.equal(count(html, `<main id="main" class="wf-main${CALM_PAGES.has(name) ? " calm" : ""}" tabindex="-1">`), 1, `${key}: its target, focusable`);
         const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
         assert.equal(new Set(ids).size, ids.length, `${key}: ids are unique (${ids.filter((id, i) => ids.indexOf(id) !== i)})`);
         for (const m of html.matchAll(/<use href="#([^"]+)"/g)) assert.ok(symbols.has(m[1]), `${key}: #${m[1]} is a symbol in the sprite`);
@@ -164,8 +164,11 @@ test("the search: a form in the top line over tasks, projects and runs, after th
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const { html: page } = await draw(name, { role, readOnly });
-        assert.equal(count(page, want), 1, `${name}.${role}${readOnly ? ".read-only" : ""}: the search, once`);
-        assert.ok(page.includes(`</nav>${want}`), `${name}.${role}: right after the crumbs, as the card draws it`);
+        // On Tasks it is the page's own (issue #1706): over the tasks alone, narrowing them as it is typed, and Enter looks everywhere.
+        const own = ["tasks", "parked"].includes(name) ? (role === "operator" ? "Search tasks, by number or title" : "Search tasks, by number") : null;
+        const here = own === null ? want : want.replace('role="search">', 'role="search" data-narrow-by>').replace("Search tasks, projects, runs", own).replace("Search tasks, projects and runs", own);
+        assert.equal(count(page, here), 1, `${name}.${role}${readOnly ? ".read-only" : ""}: the search, once`);
+        assert.ok(page.includes(`${own === null ? "</nav>" : ""}${here}`), `${name}.${role}: right after the crumbs, as the card draws it`);
       }
     }
   }
@@ -187,9 +190,9 @@ test("the head and the crumbs: the page's title, its section and System above it
   const sep = ' <span aria-hidden="true">/</span> ';
   assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><p class="wf-sub">[^<]+<\/p><\/div><\/div>/);
   assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
-  assert.equal(crumbs((await draw("parked")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Needs you</span>`, "a section's view: its section, then its own name");
+  assert.equal(crumbs((await draw("outcomes")).html), `<span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">Outcomes</span>`, "a section's view: its section, then its own name");
   assert.equal(crumbs((await draw("projects")).html), `<span aria-current="page">Projects</span>`, "a Work section's first page: the page alone");
-  assert.equal(crumbs((await draw("tasks")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Board</span>`, "the board, which has a name beside its section's (the WorkBoard card)");
+  for (const name of ["tasks", "parked"]) assert.equal(crumbs((await draw(name)).html), null, `${name}: its search stands in their place, under one title (issue #1706)`);
   // The overview's title has its headline under it (PR 3), a panel the stream fills; see the headline's own test. Issue
   // #1356: Home's heading is its greeting, by the page's clock in UTC and the signed-in name; its crumb keeps Home.
   const home = (await draw("overview")).html;

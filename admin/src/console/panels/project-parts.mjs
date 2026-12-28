@@ -5,7 +5,7 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
-import { wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
 
 /** The project a panel draws, or null where the page could not read it: `p-wps-state` says that once, for all of them. */
 export const projectOf = (v) => (v?.data?.projectView?.state === "ready" ? v.data.projectView : null);

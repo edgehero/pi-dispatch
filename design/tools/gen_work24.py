@@ -24,6 +24,9 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
         "As built it draws otherwise: a title only where pi-dispatch worked on the item (the roadmap keeps no issue text), else its reference; the first 8 goals and 6 items of a goal in a lane, with a link to the rest; "
         "what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; "
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
+BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
+BHMC = ("**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkHome. "
+        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstRun.")
 PCLM = f"**Planned ({CALM_NO}).** Not built. It takes the place of {{old}} once it is, on the same address, and that card goes."
 
 
@@ -227,6 +230,8 @@ def goal_page():
     rest = ways("p-wgp-rest", [("done", "Completed when", "Exports of api works"), ("tag", "What belongs to it", "the part Exports, or a label"), ("spend", "What it cost", "$11.40 paid"), ("layers", "Plan its tasks", "several at once"), ("issue", "Give it a task", "one that you have"), ("plus", "Help another goal", ""), ("flag", "Say it is completed", ""), ("cancel", "End it", "")])
     fold_ = wcard("The rest of it, opened", props([("Completed when", "its tasks are done and the part Exports of api works"), ("Proven when", "Exports then worked for 7 days, a test passed and nothing broke"), ("A task belongs to it by", f'the part Exports, or the label {code("goal:exports")}'), ("Cost", "$11.40 paid, counted once for both goals"), ("Made", "by ops, 5 Oct"), ("Changed", "its day, from 5 Jan, by sam")]) +
                   acts(btn("Change it", "", "edit"), btn("Change it in words", "", "comment"), btn("Help another goal", "", "plus"), btn("Say it is completed", "ghost", "done"), btn("End it", "ghost")) + note("Each opens a preview, and has an Undo."), id_="p-wgp-more")
+    decide = wcard("With a decision to make", '<p class="ask1__s">How long do we keep an export?</p><p class="ask1__t">After 30 days nobody opened one in the last year. Longer takes about 40 GB a month.</p>' + acts(btn("30 days", "answer"), btn("90 days", ""), btn("My own words", "ghost")) +
+                   note("What a goal waits for a person to decide stands on its own page and in Needs you, and is answered in either. Decide opens its preview, and it starts no run."), id_="p-wgp-decide", sub="a line of It waits for you, opened")
     parent = wcard("The page of a goal with subgoals", '<p class="pg-say">Billing launch</p>' + lines([(gmark(s[4]), s[1], s[5], "") for s in sorted(subs_of("launch"), key=lambda s: ("late", "you", "work", "no", "done", "proven").index(s[4]))] + [(mark("decide"), "Decisions", "6 open, the first holds up the most", "")]) +
                    note("Its subgoals stand where a subgoal has its tasks. What waits for you in one of them stands on top here too. A completed goal is WorkGoalDone."), id_="p-wgp-parent")
     just = wcard("Just made", '<p class="pg-say">Customers can pay by invoice</p><p class="ask1__t">It has no tasks yet, so nothing says when it is completed.</p>' + acts(btn("Plan its tasks", "primary", "layers"), btn("Give it a task", "", "issue"), btn("Undo", "ghost", "rerun")) +
@@ -239,7 +244,7 @@ def goal_page():
         state_tile("fix", "Later than a goal it helps", "Its day is 20 Jan and the billing launch is on 15 Jan.", btn("Change its day", "")),
         state_tile(None, "No day", "It takes the day of the first goal it helps, and says whose day that is.", ""),
         state_tile(None, "It helps nothing", "It stands on the right of the map, beside the other goals.", "")), id_="p-wgp-states")
-    return calm("Goals", "Exports are stable", f'{ptag("api")} By 8 Jan, 2 days of slack', track("5 Oct", "exports", "5 tasks to go") + cols2_(ask, helps) + need + story + looks + rest, crumbs=("Goals",), end=btn("Change it", "", "edit", sm=False), below=just + cols2_(fold_, parent) + states, lead=WHAT["exports"])
+    return calm("Goals", "Exports are stable", f'{ptag("api")} By 8 Jan, 2 days of slack', track("5 Oct", "exports", "5 tasks to go") + cols2_(ask, helps) + need + story + looks + rest, crumbs=("Goals",), end=btn("Change it", "", "edit", sm=False), below=cols2_(decide, just) + cols2_(fold_, parent) + states, lead=WHAT["exports"])
 
 
 # ---------------------------------------------------------------- Home, Projects, a project
@@ -445,7 +450,7 @@ README24 = {
                        "- **Its other states** stand under the page on this card, never on it.",
                        ["p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week", "p-whc-states"],
                        "What Home has today. The order of Needs you by how many goals a request holds up (#1674).",
-                       "Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. The first drawing had three panels, and the owner found it too clean. So what came back is what a person reads at a glance: numbers, bars and pictures. #1675 names where each panel goes, so nothing is lost.\n\n" + BOUND, PCLM.format(old="WorkHome")),
+                       "Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. The first drawing had three panels, and the owner found it too clean. So what came back is what a person reads at a glance: numbers, bars and pictures. #1675 names where each panel goes, so nothing is lost.\n\n" + BUILT_BOUND, BHMC),
     "WorkProjectsCalm": rd("Projects, calm: one line for each project.",
                            "- **A line**: the project, the goals it works toward, a mark for each part, and how many things need you.\n"
                            "- **What is off** is one line under its name, the worst only. A project where all is fine has none.\n"

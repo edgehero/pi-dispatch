@@ -32,6 +32,8 @@
  *     their overflow scrolls the viewport, which is the failure);
  *   - the computed `--canvas` is the token's value for the theme the page should show (`colorOf`, pulse-tokens.mjs);
  *   - every `PAGES` name has a golden for each role;
+ *   - a calm page (issue #1675, `<main class="calm">`) keeps to `CALM`: its words, its panels and where it ends, here and
+ *     at `CALM_WIDTH` too, in every state it has a golden of (`calmProblems`);
  *   - the window is a phone's: the emulation is read back from the page (`EMULATION_PROBE`), since nothing that SETS
  *     it can say whether DevTools applied it.
  * A width failure names the page, role, theme, the outermost offending elements (widest first) and the platform font
@@ -186,6 +188,33 @@ export const DESKTOP = Object.freeze({ height: 900, scale: 1 });
 /** Full configuration-detail pages and exceptional states, rather than the empty-data shell alone (#751). */
 export const CONFIG_DETAIL_PAGES = Object.freeze(["secrets", "connections", "updates", "project", "models"]);
 export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761, 768, 800, 899, 900, 901, 999, 1000, 1001, 1024, 1099, 1100, 1101, 1280, 1440]);
+/**
+ * What a calm page may be (issue #1675), as `design/tools/check.py` holds its card to: at most this many words, cards and pixels to its end.
+ * Words where something needs a person's attention (`data-ask`) are not counted, and a request in full (`data-full`) counts for neither words nor height.
+ */
+export const CALM = Object.freeze({ words: 330, panels: 7, wide: 2000, phone: 2900 });
+export const CALM_WIDTH = 1440;
+/** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. */
+export const CALM_MORE = Object.freeze({
+	"panels.tasks-list.operator": Object.freeze({ words: 420 }), "panels.tasks-todo-list.operator": Object.freeze({ words: 420 }),
+	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2400 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3000 }),
+	// Home before the first task is the first run's page, its steps written out.
+	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3000 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3000 }),
+});
+/** Whether a golden is a calm page's. */
+const isCalm = (doc) => typeof doc.html === "string" && /<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html);
+/** What of a calm page is over its limits, as sentences. `calm` is what the page measured, or null where it is none. */
+export function calmProblems(calm, { id = "", mobile = false } = {}) {
+	if (calm === null || calm === undefined) return [];
+	const most = { ...CALM, ...(Object.hasOwn(CALM_MORE, id) ? CALM_MORE[id] : {}) };
+	const end = mobile ? most.phone : most.wide;
+	return [
+		...(calm.words > most.words ? [`a calm page of ${calm.words} words, of at most ${most.words}: what is not read each time goes in a line that opens, or on the page it is of`] : []),
+		...(calm.panels > most.panels ? [`a calm page of ${calm.panels} cards, of at most ${most.panels}`] : []),
+		...(calm.end > end ? [`a calm page that ends at ${calm.end} px, of at most ${end}`] : []),
+	];
+}
+
 /**
  * The widths the shell is loaded at: the narrowest phone the console supports and the usual one (both emulated as a
  * phone), then the desktop widths people use, with every breakpoint of the one shell (`page-css.mjs` `SHELL_LAYOUT`:
@@ -515,6 +544,7 @@ export function injectTheme(html, from, to) {
 export function planRuns(docs) {
 	const runs = [];
 	for (const doc of docs) for (const theme of THEMES) {
+		if (theme === THEMES[0] && isCalm(doc) && !CONFIG_DETAIL_PAGES.includes(doc.page)) runs.push({ key: `${doc.id} ${theme} ${CALM_WIDTH}`, doc, width: CALM_WIDTH, emulated: theme, forced: null, expect: theme, label: `${theme}-${CALM_WIDTH}` });
 		runs.push({ key: `${doc.id} ${theme}`, doc, emulated: theme, forced: null, expect: theme, label: theme });
 		if (CONFIG_DETAIL_PAGES.includes(doc.page) || /^panels\.project-not-found\./.test(doc.id)) for (const width of CONFIG_DETAIL_WIDTHS) {
 			if (width === VIEWPORT.width) continue;
@@ -1094,8 +1124,8 @@ export const UNSETTLED_NOTE = "the page did not settle within 1.5 s (its fonts, 
  * `want` (the `expect` theme's), `measured` (the width collector's), `emulation` (the probe's: a golden's window is
  * phone at and below the card breakpoint, desktop above it) and `settled`. Returns `{ failures, notes, width }`.
  */
-export function runVerdict({ csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
-	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels)];
+export function runVerdict({ id = "", csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
+	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile })];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
 	for (const e of errors) notes.push(`page error: ${e}`);
@@ -1697,7 +1727,15 @@ export function measureSource(width, slack) {
 			});
 		}
 	}
-	return { updateActions, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
+	const main = document.querySelector("main.calm");
+	const wordsOf = (el) => el.innerText.trim().split(/\\s+/).filter(Boolean).length;
+	const calm = main === null ? null : {
+		words: wordsOf(main) - [...main.querySelectorAll("[data-ask]")].filter((el) => !el.parentElement.closest("[data-ask]")).reduce((sum, el) => sum + wordsOf(el), 0),
+		// A card: a panel that draws something, and not Home's one line to type in.
+		panels: [...main.querySelectorAll("section[data-panel]")].filter((el) => el.innerText.trim() !== "" && el.querySelector(":scope > form.nxt-w") === null).length,
+		end: Math.round(main.getBoundingClientRect().bottom + scrollY - [...main.querySelectorAll("[data-full]")].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)),
+	};
+	return { updateActions, calm, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;
 }
 
@@ -1710,6 +1748,7 @@ export function measureSource(width, slack) {
  * box, `position`, `overflow` and, inside the shell, its label, read now. It decides
  * nothing: what clips what and which parts are judged is `shellMetrics`', where a test can reach it. The class is read
  * with each snapshot, since the live pill's changes from read to read.
+ * A calm page with no crumbs in its top line, as Tasks' card has none, is held to its search box's row instead.
  */
 const COLLECT = `
 	const side = document.querySelector("nav.wf-side");
@@ -1730,7 +1769,7 @@ const COLLECT = `
 	const at = (el) => (el && index.has(el) ? index.get(el) : -1);
 	const one = (selector) => at(document.querySelector(selector));
 	const items = (root, selector) => (root ? [...root.querySelectorAll(selector)].map(at).filter((i) => i >= 0) : []);
-	const roles = { top: at(top), nav: at(side), end: at(top), brand: at(mark), lead: one(".wf-crumbs"), theme: one("[data-theme-toggle]"), name: one(".wf-me b"), roleWord: one(".wf-me small"), more: one("details.wf-menu"), summary: one("details.wf-menu > summary"), menu: one("details.wf-menu > :not(summary)"), navItems: items(side, ".wf-nav > a, .wf-navh, .wf-foot > *"), endItems: top ? [...top.children].map(at) : [] };
+	const roles = { top: at(top), nav: at(side), end: at(top), brand: at(mark), lead: one(document.querySelector(".wf-crumbs") ? ".wf-crumbs" : "main.calm .wf-search"), theme: one("[data-theme-toggle]"), name: one(".wf-me b"), roleWord: one(".wf-me small"), more: one("details.wf-menu"), summary: one("details.wf-menu > summary"), menu: one("details.wf-menu > :not(summary)"), navItems: items(side, ".wf-nav > a, .wf-navh, .wf-foot > *"), endItems: top ? [...top.children].map(at) : [] };
 	const nodes = list.map((el) => ({ tag: el.tagName.toLowerCase(), id: el.id || "", cls: el.getAttribute("class") || "", parent: at(el.parentElement) }));
 	const inBar = new Set([side, top, mark, ...(side ? side.querySelectorAll("*") : []), ...(top ? top.querySelectorAll("*") : [])].filter(Boolean));
 	const box = (r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
@@ -2318,7 +2357,7 @@ async function checkOne({ browser, run, url, canvasOf, clockMs, shots, open = op
 			writeFileSync(join(shots, `${run.doc.id}.${run.label}.png`), Buffer.from(data, "base64"));
 		}
 		const emulation = await evaluate(EMULATION_PROBE);
-		const verdict = runVerdict({ csp, errors, canvas, want: canvasOf(run.expect), expect: run.expect, measured, emulation, settled, width, mobile });
+		const verdict = runVerdict({ id: run.doc.id, csp, errors, canvas, want: canvasOf(run.expect), expect: run.expect, measured, emulation, settled, width, mobile });
 		if (!verdict.width.ok) verdict.width.font = await platformFont(t, verdict.width.fontAt, measured.elements);
 		return { run, ...verdict };
 	} finally {

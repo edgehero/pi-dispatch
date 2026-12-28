@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { panelInner } from "./helpers/panel-of.mjs";
+import { needKeyOf } from "../src/console/panels/needs.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -255,9 +257,9 @@ test("/parked/rules: unread answer results draw no zero, and an unlisted standin
 });
 
 test("/parked: what was not read makes the count a floor and says which, and what a rule did is said only where its results were read (#1357)", async () => {
-  const draw = async (answerer, snapshot, role = "operator") => {
-    const page = String((await renderPage("parked", { session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, env: {}, answerer, snapshot }, query: {} })).html);
-    return wordsOf(page.slice(page.indexOf('id="p-wrq-needs"'), page.indexOf('id="p-wrq-how"')));
+  const draw = async (answerer, snapshot, role = "operator", query = {}) => {
+    const page = String((await renderPage("parked", { session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, env: {}, answerer, snapshot }, query })).html);
+    return wordsOf(panelInner(page, "p-wtc-you"));
   };
   const parked = answererParkedRows(NOW).map((p) => ({ ...p, pendingScan: { jobId: null }, answering: false }));
   const snap = { parked, work: { read: "whole", cards: {} }, queue: { counts: {} }, hostBudgets: [], failed: { rows: [], more: 0 }, doctor: { rows: [] } };
@@ -269,19 +271,19 @@ test("/parked: what was not read makes the count a floor and says which, and wha
   // The results unread over a read list: the questions and how many wait, and nothing of any draft.
   const model = { ...answererFixture(NOW), state: "unavailable", partial: true, rows: [] };
   const unsplit = await draw(model, snap);
-  assert.match(unsplit.replace(/Needs you, most urgent first \? .*? docs\/console\.md /, "Needs you, most urgent first "), new RegExp(`most urgent first (?:at least )?${parked.length} `));
+  assert.match(unsplit, new RegExp(` at least ${parked.length} Your attention `));
   for (const said of ["Drafted for you", "Not answered for you", "was answered from a draft today"]) assert.ok(!unsplit.includes(said), said);
   assert.match(unsplit, /so whether a draft is ready is not known/);
   // That state read the results (only the triggers file failed), and so does a partial read: the rows say their drafts.
   const { standing, ...unlisted } = answererFixture(NOW);
   for (const answerer of [{ ...unlisted, state: "configuration-unavailable" }, { ...answererFixture(NOW), partial: true }, answererFixture(NOW)]) {
-    const read = await draw(answerer, snap);
-    assert.match(read, /Drafted for you/);
-    assert.match(read, /Not answered for you: /);
+    const open = (id) => draw(answerer, snap, "operator", { pick: needKeyOf({ kind: "question", request: parked.find((p) => p.jobId === id) }) });
+    assert.match(await open("gh-6e1d"), /Drafted for you/);
+    assert.match(await open("gh-2f6a"), /Not answered for you: /);
   }
   // The parked fold alone unread, the results read: no count of questions, the read that failed, and no draft of a question nobody listed.
   const fold = await draw(answererFixture(NOW), { ...snap, parked: [], parkedUnreachable: "timeout" });
-  assert.match(fold, /not known Nothing that could be read waits for a person\./);
+  assert.match(fold, /Nothing that could be read waits for a person\./);
   assert.match(fold, /The parked runs could not be read/);
   assert.ok(!fold.includes("timeout") && !fold.includes("Drafted for you") && !fold.includes("All clear"));
 });

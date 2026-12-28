@@ -169,13 +169,12 @@ test("a workflow stopped for a person is one Needs you item: on Home, the board,
   const draw = async (name, role = "operator") => String((await renderPage(name, { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { page: name, now: NOW, snapshot } })).html);
   for (const name of ["overview", "tasks", "parked"]) {
     const page = await draw(name);
-    assert.match(words(page), /release-watch wf-2c055a/, `${name} lists it`);
+    assert.match(words(page), /release-watch wf-2c055a|wf-2c055a of release-watch/, `${name} lists it`);
     assert.match(page, new RegExp(`data-action="workflow-resume"[^>]*>[\\s\\S]*?name="wf" value="${WORKFLOW_ID}"|name="wf" value="${WORKFLOW_ID}"[\\s\\S]*?data-action="workflow-resume"`), `${name}: Resume, previewed`);
     const viewer = await draw(name, "viewer");
-    assert.match(words(viewer), /release-watch wf-2c055a/, `${name}: a viewer reads it`);
+    assert.match(words(viewer), /release-watch wf-2c055a|wf-2c055a of release-watch/, `${name}: a viewer reads it`);
     assert.doesNotMatch(viewer, /data-action="workflow-/, `${name}: a viewer is offered no act`);
   }
-  assert.match(words(await draw("tasks")), /And 1 workflow stopped for you/);
   assert.match(words(await draw("overview")), /Needs you: 1 workflow to decide|1 workflow to decide/);
   // Its dispatcher's row on Automations counts it, as a rule's row counts its runs' requests.
   const parsed = parsePageQuery("automation", new URLSearchParams(""));

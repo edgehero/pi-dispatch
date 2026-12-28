@@ -2041,6 +2041,10 @@ refactor apart.
 - **AMENDED 2026-12-27 (#1668)**: `PI_MAIN_PARTS`, a JSON list of 1 to 10 `{ id, name }`, the parts of the project that a test of main says a word of each (`REQ-PROJECT-PROGRESS`). Only beside `PI_MAIN_CHECK`,
   only where a person named parts in that repository, and only on an image with the capability `mainParts`. `main_verdict` then takes `parts`. A list of another shape is a configuration failure. Reserved and non-secret on
   `PI_REPORT_PROGRESS`' terms. A part's line for the test is in the task's own text, never here.
+- **AMENDED 2026-12-28 (#1706)**: `PI_REQUEST_READ`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It says that this
+  worker reads `read`, so the runner offers it on `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`). A flag of its own for
+  `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and non-secret on the same terms. An older runner ignores
+  it, so no image capability gates it.
 - **AMENDED 2026-12-25 (#1416)**: `PI_REQUEST_EGRESS`, `1`, written exactly where `PI_REQUEST_FIELDS` is; absent otherwise. It says that
   this worker reads `egressHosts`, so the runner offers it on `await_human_input` (`INT-REQUEST-FIELDS-CONTRACT`). A flag of its own for
   `PI_REQUEST_SUMMARY`'s reason, refused by the runner and by a resident, reserved and non-secret on the same terms. An older runner ignores it, so
@@ -18629,6 +18633,8 @@ its own.
   (its ids and closed words, the council's id and the time). Each worker looks every minute; whoever removes the entry tells it. It is told
   when the council finished without settling it, two minutes after its end; when the council is unknown to a day-old entry or no longer
   there; and never when the request is closed. A request that cannot be held is told at once.
+- **`needs:passed` is not this hook's (NEW 2026-12-28, #1706)**: the console's hash of who a request was passed to (`admin/src/needs-passed.mjs`), field the id the request is held by, value `{ v: 1, to, by, at }`: two names of the tokens file and a time in ms. Written in one Lua step against the value the
+  preview read; each write drops the fields older than 90 days, and the key goes 90 days after the last. It holds no word of a request, moves no right and pushes nothing. An unknown `v` reads as nobody.
 - **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not a run that ends, a refusal,
   a drafted answer or a withdrawal. A paused sandbox (#1567) tells when it falls asleep and not again when it ends.
 - **Nothing flows back**: it is called without being waited for, after the request is saved and commented. One `on_needs_person` log line
@@ -19023,7 +19029,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     held or dated job started now, `target` its job id, and `cooldown-clear`, `target` the model's reference; (issue #1309, AMENDED
     2026-12-14) `follow-up-stop` and `follow-up-resume`, `target` the item (and `follow-up-again` until 2026-12-23); (issue #1568, AMENDED 2026-12-23)
     (#1317, AMENDED 2026-12-24) `knowledge-adopt` and `knowledge-reconfirm`, `target` the triggers file, and `knowledge-dismiss`, `target` the project and the note's id, none with a word of an answer;
-    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `decision-answer` and `decision-undo` (issue #1573, AMENDED 2026-12-24), a goal's decision answered and taken back, `target` the project and no word of either, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
+    `settled-drop`, an answer taken off a task, `settled-project-drop`, one taken off a project, `target` its id, `decision-answer` and `decision-undo` (issue #1573, AMENDED 2026-12-24), a goal's decision answered and taken back, `target` the project and no word of either, `request-pass` (issue #1706, AMENDED 2026-12-28), who a request was passed to, `target` the request's item and no word of it, `finish-set`, the lines a task is done by, and `task-end`, how a task ends, `target` the item and none of the words; (issue #1358, AMENDED
     2026-12-13) `task-create`, a new task asked for, and `task-draft`, a draft of one, `target` the repository with its forge before it
     and never the words, and `task-draft-stop`, `target` the draft's job id; (issue #1328, AMENDED 2026-12-24) `project-view-set`,
     `project-view-delete`, `project-view-default`, `project-view-propose`, `project-view-adopt` and `project-view-dismiss`, `target`
@@ -23367,6 +23373,13 @@ project's council was asked about.
   (`settledRefusalText`, `image/runner/src/settled.mjs`). `scrubRequest` cleans it and drops one the scrub emptied. Whether it is true, or the question was settled at
   all, the worker does not judge. Tests: `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`,
   `worker/test/request-fields.test.mjs`.
+- **A question's `read` (NEW 2026-12-28, #1706)**: the files it rests on, 1 to `REQUEST_READ_MAX` (8) of `{ path, found }`, an unknown key
+  refused: `path` one line of at most 200, `found` one line of at most 80, both trimmed in the wire form. On a question or beside a set,
+  never on a To do, on an approval or on a resident's page. The runner offers it only where its worker wrote `PI_REQUEST_READ`, and
+  otherwise refuses it ("read is not offered here: leave it out."). `scrubRequest` leaves out a file whose path held a secret and cleans
+  `found`. It is not counted in the run record (`requestCounts`), and an operator alone reads it, on its task's page. Whether pi did read a file, or found
+  that there, the worker does not judge. Tests: `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`,
+  `worker/test/request-fields.test.mjs`.
 - **A question's `egressHosts` (NEW 2026-12-25, #1416)**: the hosts it asks to reach, 1 to `REQUEST_EGRESS_HOSTS_MAX` (4) names by
   `egressNameProblem`'s rule, none twice, on one question with options `free-text` and only with it; never beside a set, on a To do, on an approval
   or on a resident's page. The runner offers it only where its worker wrote `PI_REQUEST_EGRESS`, and otherwise refuses it ("egressHosts is
@@ -26213,3 +26226,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-27 (#1668, pi proposes a project's parts) | **NEW `INT-PARTS-DRAFTS`**: `projects:part-drafts`, a proposal's fields, states and times, its job, what the runner gets and gives back. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: the capability `partsDraft`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `job-image-parts-draft-unsupported` joins `reason`. The job data's version stays 29, which no release has yet: `taskDraft.parts` needs it. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `INT-PROJECT-PROGRESS`**. **`INT-WEEK-RECORD` AMENDED**: `progress`, additive. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `progress`, version 8. **`INT-RUNNER-EXIT-CODE-PROTOCOL` AMENDED**: `parts` in `main-verdict.json`. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_MAIN_PARTS` and the capability `mainParts`, not a gate. **`INT-ARTIFACTS-STORE-CONTRACT` and `INT-ARTIFACTS-CHANNEL` AMENDED**: a week's picture. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `part-mark` and `week-photo`. The job data's version is UNCHANGED, checked: nothing of a part is on a job. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `modelPools`, a pool's name on `run.modelSelection` and on a review, file version 27 and job data version 30. **`INT-MODEL-SELECTION-STATE`, `INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `pool` and `weights` of a shared pool at the draw, and a fresh draw where the pool changed. **`INT-MERGE-GATE-STATE` AMENDED**: a review's own pool in its identity. |
+| 2026-12-28 (#1706, what pi read, and who has a request) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a question's `read`, 1 to 8 files with what pi found there. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_READ`. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `needs:passed` beside its keys. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `request-pass`. The job data's version is UNCHANGED, checked: nothing of either is on a job. |

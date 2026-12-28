@@ -8,23 +8,20 @@
  *
  * A server on 127.0.0.1 plays the console: the page's goldens, its real stylesheet and script (`answerStatic`), the page's
  * event stream, which this check writes to as the live hub does, and the preview of an answer. It fails unless:
- *   - a task opened by its address has its lane in view, sideways alone (the page itself stays where its address puts it), and
- *     the board starts at a whole lane, none cut through its words;
- *   - a live update of the board leaves the reader where they were: the lanes' own scroll, the page's, and the focus on the
- *     lanes, which the arrow keys scroll; and one of the open task leaves its folds as the reader left them;
+ *   - a live update of the board leaves the reader where they were: the page's place, the list's, and the focus;
  *   - the console's REAL previews of a choice and of an approval (`answer-previews.json`, which a test of the console writes)
- *     open above the lanes, the card that asked ringed, and in the open task's panel right under what asked; at each size in
+ *     open above the list and the request that asked, its form ringed, over the board and on the tab Needs you; at each size in
  *     `SIZES` their Confirm and Cancel are inside the window with nothing over them, the phone's tab bar included, a bar
  *     that fits shows whole, and all of the answer shows, none cut off;
  *   - a preview taller than the window, by its own lines and not by this machine's fonts, opens at its foot with both in
  *     view at each size, and one that fits the window but not above the tab bar does too;
  *   - no live update moves a tall preview in the window, at its foot or where a reader scrolled up to its lines;
- *   - in the open task, an answer in a person's own words previews right under its box, its Confirm in the window, the words
- *     still in the box;
- *   - on Needs you, the list of everything that waits, an approval's preview opens above the rows, the row that asked ringed,
- *     its Confirm in the window at each size; every button of every row is inside the card at 1440, 1280 and 1181 px before
- *     anything is scrolled; and an update of the list leaves the reader's place in a table wider than a phone;
- *   - the board's next update waits while one is open, and on Cancel lands, the focus back on the button;
+ *   - an answer in a person's own words leaves the words in the box while its preview is open;
+ *   - every row and every button of the list is inside its panel, on both sides of the width where the request goes under the list,
+ *     and no page goes sideways;
+ *   - the list's next update waits while a preview is open, and on Cancel lands, the focus back on the button;
+ *   - the page's search narrows it while a person types (issue #1706): the box keeps its words, its caret and the focus, the address has
+ *     the words, an answer that comes after a newer one changes nothing, and Back is still the page before;
  *   - on a task's own page the previews open right under the form that asked with their Confirm in the window; the form sends
  *     the row a person picked or the words they wrote, and nothing before they picked one; typing in a row's box picks it; and
  *     an update of the request waits while a person writes;
@@ -32,9 +29,9 @@
  *     answer goes to the next with the focus on its heading, which stands in the window under the questions across the top;
  *     nothing is asked of the server before Send, an update waits while it is half answered, its REAL preview opens under it
  *     with every answer, and it never goes sideways;
- *   - Decide now (issue #1240), pressed on Needs you in the row it is on, rings that row clear of its words, says what it waits for
+ *   - Decide now (issue #1240), pressed on Needs you in the row it is on, rings that row, says what it waits for
  *     in the window while the console stops the council's job, and the page that comes names who has the request and opens it;
- *   - on seven kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
+ *   - on eight kinds of page (`LANDS`), each pressed where its button is, far down it, a change that was made is read where it
  *     ends: the page that comes has its done banner in the window with nothing over it and the focus on its title, also once
  *     the page is whole, whether a person confirmed it or the page did, and at each size;
  *   - New task (issue #1358) opens its REAL preview inside its dialog, under the form that asked, at each size with its Confirm
@@ -43,7 +40,7 @@
  *     the window with the focus on its title;
  *   - and its form as a keyboard and a mouse have it: Enter in Title asks for Create task, Escape closes an open preview
  *     before the dialog, Let pi start right away taken off changes the steps and the cost, the project pill is its list
- *     wherever it is pressed (Home's too), every text box shows its focus, and the fields are one height;
+ *     wherever it is pressed in the dialog, every text box shows its focus, and the fields are one height;
  *   - pi's draft of a task (issue #1358 part 2): the Draft button stands in one form and sends another, with the words as they
  *     stand in the box; its REAL preview opens above the words at each size, its Confirm in the window; the confirm leads to the
  *     draft's own page; a draft that is done opens by itself where nothing was written and never where something was, and what
@@ -52,7 +49,7 @@
  *     task's own page, and there Apply, Run it again and Drop it each open their REAL preview right under what pi said, at each size
  *     with its Confirm in the window, whatever the change below it holds; what a person says to pi is sent as they wrote it, and a
  *     line of the change scrolls in its own box, never the page;
- *   - a To do (issue #1470) on its task's page and on Home: a step pressed with the mouse and with Space is ticked and taken back
+ *   - a To do (issue #1470) on its task's page and open on Tasks: a step pressed with the mouse and with Space is ticked and taken back
  *     where it stands, with no bar, no banner and nothing scrolled, the focus still on it and what is typed beside it kept; its
  *     form has no field before a way is picked and that way's own after it, by the arrow keys too, and sends nothing while what it needs is
  *     empty; its REAL previews of a report and of an order open right under it at each size with their Confirm in the window, send those
@@ -69,14 +66,22 @@ import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { pageLeft, readAgain } from "./browser-input.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
+import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { doneBannerHtml } from "../../admin/src/console/confirm-view.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
 import { todoStepsInner } from "../../admin/src/console/todo-part.mjs";
 
 const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
+/** One panel of a stored page, whole: a request has sections of its own in it. */
+const panelOf = (state, id) => {
+	const html = golden(state), from = html.indexOf(">", html.indexOf(`<section id="${id}"`)) + 1;
+	let deep = 1;
+	for (const m of html.slice(from).matchAll(/<(\/?)section\b/g)) if ((deep += m[1] ? -1 : 1) === 0) return html.slice(from, from + m.index);
+	throw new Error(`no ${id} in ${state}`);
+};
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
-const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/parked?raised&kind=do": "needs-raised-do", "/parked?kind=do": "needs-story-do", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/?todo": "overview-todo", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
+const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks": "tasks-goals", "/tasks?q=export": "tasks-goals-search", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/tasks?todo": "tasks-todo-open", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
 /** A To do's own page, whose address has no choice in it, and the id its form, its steps and its preview name it by. */
 const TODO = "/tasks/github%3Aacme%2Fdocs%2393";
 const TODO_STEPS = [...golden("task-todo").matchAll(/data-type="int"><label><input type="checkbox"[^>]*><span>([^<]+)<\/span>/g)].map((m) => m[1]);
@@ -88,8 +93,8 @@ const DRAFT_PAGE = `/tasks/new?draft=${DRAFT_ID}`;
 /** The previews a person opens on those pages, in the console's own words: the page, the button, and the card it is on. */
 const PREVIEWS = JSON.parse(readFileSync(new URL("../../admin/test/fixtures/console/answer-previews.json", import.meta.url), "utf8"));
 const ASKS = Object.freeze([
-	{ what: "a choice", path: "/tasks?open=github:acme/api%23131", button: "Per API key", card: "api#131", html: PREVIEWS.choice },
-	{ what: "an approval", path: "/tasks?open=github:acme/web%23415", button: "Approve $8.00", card: "web#415", html: PREVIEWS.approval },
+	{ what: "a choice", path: "/tasks?open=github:acme/api%23131", button: "Send answer", html: PREVIEWS.choice },
+	{ what: "an approval", path: "/tasks?open=github:acme/web%23415", button: "Decide", html: PREVIEWS.approval },
 ]);
 /** A task's own page with its question and with its approval, and that approval as a request with no suggestion draws it. */
 const TASK = Object.freeze({ question: "/tasks/github%3Aacme%2Fapi%23131", approval: "/tasks/github%3Aacme%2Fweb%23415", unsuggested: "/tasks/github%3Aacme%2Fweb%23415?draft=own" });
@@ -99,9 +104,10 @@ const taskPage = (url) => golden(url === TASK.question ? "task-question" : "task
  * whether the page confirms it itself (`atOnce`).
  */
 const LANDS = Object.freeze([
-	{ what: "Home", path: "/?kind=do", page: "overview-decisions-do", action: "retry-failed" },
-	{ what: "the board", path: "/tasks?follow", page: "tasks-follow-ups", action: "follow-up-stop", atOnce: true },
-	{ what: "Needs you", path: "/parked?raised&kind=do", page: "needs-raised-do", action: "follow-up-stop", atOnce: true },
+	{ what: "Home", path: "/?suggests", page: "overview-suggestions", action: "dispatcher-proposal-dismiss" },
+	{ what: "the board", path: "/tasks?line", page: "tasks-in-line", action: "cancel-queued" },
+	{ what: "Needs you", path: "/parked?fix", page: "needs-council", action: "retry-failed" },
+	{ what: "a task's last round", path: "/tasks/github%3Aacme%2Fweb%23704?asked", page: "task-follow-asked", action: "follow-up-stop", atOnce: true },
 	{ what: "a task", path: "/tasks/github%3Aacme%2Fweb%23704", page: "task-follow-stopped", action: "task-end" },
 	{ what: "an automation", path: "/automation/triggers/0", page: "trigger-follow-up", action: "trigger-follow-up", atOnce: true },
 	{ what: "Jobs", path: "/fleet/jobs", page: "jobs-running", action: "retry-failed" },
@@ -122,11 +128,11 @@ const SIZES = Object.freeze([[1440, 900], [1280, 800], [390, 844]]);
 async function listen() {
 	const requests = [];
 	const streams = new Set();
-	const serving = { preview: PREVIEWS.choice, atOnce: false, done: false, hold: false, release: null, draft: "task-draft-running", ticks: new Set() };
+	const serving = { preview: PREVIEWS.choice, atOnce: false, done: false, hold: false, release: null, draft: "task-draft-running", ticks: new Set(), slow: null };
 	const server = createServer((req, res) => {
 		applySecurityHeaders(res);
 		const url = new URL(req.url, "http://127.0.0.1");
-		const entry = { method: req.method, path: url.pathname };
+		const entry = { method: req.method, path: url.pathname, query: url.search };
 		requests.push(entry);
 		const json = (status, body) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(body));
 		const lands = LANDS.find((l) => l.path === req.url);
@@ -142,6 +148,8 @@ async function listen() {
 				else answer();
 			});
 		}
+		// A search as it is typed: what `slow` names answers once the check says so, after a newer one.
+		if (req.method === "GET" && serving.slow === req.url) return void (serving.release = () => res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden("tasks-empty")));
 		if (req.method === "GET" && Object.hasOwn(PAGES, req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(PAGES[req.url]));
 		if (req.method === "GET" && Object.values(TASK).includes(req.url)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(taskPage(req.url));
 		if (req.method === "GET" && req.url === SET_PAGE) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden("task-set"));
@@ -227,7 +235,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			}
 			throw new Error(`timed out waiting for ${what}; the page: ${await readAgain(evaluate, "JSON.stringify({ at: location.href, csp: window.__csp, focus: document.activeElement?.outerHTML.slice(0, 200) ?? null, slot: document.getElementById('confirm-slot')?.outerHTML.slice(0, 300) ?? null })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
-		const open = async (path, ready = "document.querySelector('.lanes, #p-wrq-needs .wt, .wf-dlg, .wf-compose, #p-wt-ask') !== null", { live = true } = {}) => {
+		const open = async (path, ready = "document.querySelector('.lns, .nq, .wf-dlg, #p-whc-next form, #p-wkc-ask') !== null", { live = true } = {}) => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
 			await tab.send("Page.navigate", { url: server.origin + path });
 			await loaded;
@@ -239,35 +247,32 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		const click = async (at) => {
 			for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
 		};
-		const place = () => evaluate("(() => { const l = document.querySelector('.lanes'); return { left: Math.round(l.scrollLeft), top: Math.round(scrollY), focus: document.activeElement === l ? 'the lanes' : document.activeElement.outerHTML.slice(0, 80) }; })()");
-
-		// A task in the fifth of six lanes, opened by its address: its lane is in view, and the page has not moved.
+		// A live update, with the reader down the page and on a card with the keyboard.
 		await open("/tasks?open=github:acme/web%23516");
-		const shown = await evaluate("(() => { const l = document.querySelector('.lanes').getBoundingClientRect(); const c = document.querySelector('.tk--open').closest('.ln').getBoundingClientRect(); return { lane: document.querySelector('.tk--open').closest('.ln').id, left: c.left - l.left, right: l.right - c.right, left0: document.querySelector('.lanes').scrollLeft, top: scrollY }; })()");
-		assert.equal(shown.lane, "lane-merge");
-		assert.ok(shown.left >= -1 && shown.right >= -1, `the open task's lane is whole in view: ${JSON.stringify(shown)}`);
-		assert.ok(shown.left0 > 0 && shown.top === 0, `by the board's own scroll alone: ${JSON.stringify(shown)}`);
-
-		// A live update, with the reader somewhere else on the board and down the page, the board scrolled with the keyboard.
-		const reader = await evaluate("(() => { const l = document.querySelector('.lanes'); l.scrollLeft = 260; scrollTo(0, 320); l.focus({ preventScroll: true }); return { left: Math.round(l.scrollLeft), top: Math.round(scrollY) }; })()");
-		assert.ok(reader.left > 0 && reader.top > 0, "there is something to lose");
-		const markup = await evaluate("document.getElementById('p-wb-board').innerHTML");
-		server.push("p-wb-board", markup.replace("52m", "53m"));
-		await until("document.getElementById('p-wb-board').textContent.includes('53m')", "the board's update");
+		const shown = await evaluate("(() => { const p = document.querySelector('.wf-panel').getBoundingClientRect(); return { card: document.querySelectorAll('.tc-c--open').length, panel: p.width > 200 && p.height > 100, sideways: document.documentElement.scrollWidth - innerWidth }; })()");
+		assert.deepEqual([shown.card, shown.panel, shown.sideways <= 0], [1, true, true], `the open task stands beside the board, its card marked: ${JSON.stringify(shown)}`);
+		const place = () => evaluate("({ top: Math.round(scrollY), focus: document.activeElement.closest('.tc-c')?.getAttribute('href') ?? document.activeElement.outerHTML.slice(0, 80) })");
+		await evaluate("(() => { scrollTo(0, 320); document.querySelector('.tc-c--open').focus({ preventScroll: true }); })()");
+		const reader = await place();
+		assert.ok(reader.top > 0 && reader.focus.startsWith("/tasks"), `there is something to lose: ${JSON.stringify(reader)}`);
+		const markup = await evaluate("document.getElementById('p-wtc-board').innerHTML");
+		assert.ok(markup.includes("Waits for a free machine"), "the board has a line that can change");
+		server.push("p-wtc-board", markup.replace("Waits for a free machine", "Waits for a machine"));
+		await until("document.getElementById('p-wtc-board').textContent.includes('Waits for a machine')", "the board's update");
 		await new Promise((resolve) => setTimeout(resolve, 100));
-		assert.deepEqual(await place(), { ...reader, focus: "the lanes" }, "the update leaves the reader where they were");
+		assert.deepEqual(await place(), reader, "the update leaves the reader where they were");
 
-		// Every preview where a person opens it: above the lanes for a card's button, under what asked for the open task's, and
-		// its Confirm and Cancel in the window, whole and with nothing over them, at each size. The window ends for a reader at
+		// Every preview where a person opens it: above the list and the request that asked, and its Confirm and Cancel in the window,
+		// whole and with nothing over them, at each size. The window ends for a reader at
 		// the phone's tab bar (`foot`); a bar that fits above it shows whole, and a taller one its foot.
-		const press = (scope, button) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)} + ' form[data-action="parked-answer"] button')].find((x) => x.textContent === ${JSON.stringify(button)}); b.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+		const press = (scope, button) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)} + ' form[data-action="parked-answer"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(button)}); b.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 		const previewed = async (what) => until("document.querySelector('#confirm-slot .pv .nt-s') !== null && document.querySelector('#confirm-slot [data-confirm]')?.disabled === false && document.querySelector('#confirm-slot [data-expires]') !== null", what);
 		const BAR = `(() => {
 			const s = document.getElementById('confirm-slot'), a = s.querySelector('.diff'), tabs = document.querySelector('.wf-tabbar').getBoundingClientRect();
 			const foot = tabs.height > 0 ? tabs.top : innerHeight, b = s.getBoundingClientRect(), r = s.querySelector('[data-confirm]').getBoundingClientRect();
 			const clear = (e) => { const x = e.getBoundingClientRect(); return x.top >= 0 && x.bottom <= foot && x.left >= 0 && x.right <= innerWidth && [x.top + 2, x.bottom - 2].every((y) => e.contains(document.elementFromPoint(x.x + x.width / 2, y))); };
 			return {
-				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref, tr.tk--asked .wt__t > .link')].map((x) => x.textContent),
+				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked')].map((x) => x.getAttribute('data-action') ?? x.className),
 				wide: Math.round(b.width), high: Math.round(b.height), top: Math.round(b.top), foot: Math.round(foot), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: [...s.querySelectorAll('[data-confirm], [data-cancel]')].map(clear).join() === 'true,true',
 				placed: b.height <= foot ? b.top >= -0.5 && b.bottom <= foot + 0.5 : Math.abs(b.bottom - foot) <= 1,
 				title: Math.round(s.querySelector('.pv > h2, .confirm__h').getBoundingClientRect().top), answer: a?.textContent ?? null, cut: a === null ? 0 : a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
@@ -277,90 +282,57 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			assert.ok(bar.shows, `its Confirm and Cancel are in the window, with nothing over them: ${said}`);
 			assert.ok(bar.placed, `whole where it fits, else at its foot: ${said}`);
 		};
+		const YOU = "#p-wtc-you";
 		const previews = [];
 		for (const [width, height] of SIZES) {
 			await size(width, height);
-			for (const ask of ASKS) {
+			for (const ask of [...ASKS, { ...ASKS[0], what: "a choice on the tab", path: "/parked" }]) {
 				server.serving.preview = ask.html;
-				for (const scope of ["#lane-you", "#p-wb-panel"]) {
-					await open(ask.path);
-					if (scope === "#lane-you") {
-						const edge = await evaluate("(() => { const l = document.querySelector('.lanes').getBoundingClientRect(); return Math.min(...[...document.querySelectorAll('.ln')].map((x) => Math.abs(x.getBoundingClientRect().left - l.left))); })()");
-						assert.ok(edge <= 1, `at ${width}x${height} the board opens on a whole lane, ${edge} px off`);
-					}
-					await click(await press(scope, ask.button));
-					await previewed(`${ask.what}'s preview`);
-					const bar = await evaluate(BAR);
-					const said = `${ask.what} at ${width}x${height}, from ${scope}: ${JSON.stringify(bar)}`;
-					if (scope === "#lane-you") assert.ok(bar.before === "lanes" && bar.ringed.length === 1 && bar.ringed[0] === ask.card, `above the lanes, its card ringed: ${said}`);
-					else assert.ok(bar.after === "ny ny--full" && bar.ringed.length === 0, `right under what asks: ${said}`);
-					inView(bar, said);
-					assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
-					previews.push([ask.what, `${width}x${height}`, scope, bar.wide, bar.high, ...bar.confirm].join(" "));
-				}
+				await open(ask.path);
+				await click(await press(YOU, ask.button));
+				await previewed(`${ask.what}'s preview`);
+				const bar = await evaluate(BAR);
+				const said = `${ask.what} at ${width}x${height}: ${JSON.stringify(bar)}`;
+				assert.ok(bar.before === "nq" && bar.ringed.join() === "parked-answer", `above the list and its request, the form that asked ringed: ${said}`);
+				inView(bar, said);
+				assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
+				previews.push([ask.what, `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
 			}
 		}
-		// An answer in a person's own words: the box is under the request, and its preview right under the box.
+		// An answer in a person's own words stays in its box.
 		for (const [width, height] of SIZES) {
 			await size(width, height);
 			server.serving.preview = PREVIEWS.choice;
 			await open("/tasks?open=github:acme/docs%2388");
-			await evaluate("document.querySelector('#p-wb-panel textarea[name=\"text\"]').value = 'On the docs site.'");
-			await click(await press("#p-wb-panel", "Preview the answer"));
+			await evaluate(`document.querySelector('${YOU} textarea[name="text"]').value = 'On the docs site.'`);
+			await click(await press(YOU, "Send answer"));
 			await previewed("an answer in words");
 			const bar = await evaluate(BAR);
-			const under = await evaluate("(() => { const form = document.querySelector('#p-wb-panel textarea[name=\"text\"]').closest('form'); const s = document.getElementById('confirm-slot'); return { next: form.nextElementSibling === s || form.contains(s), kept: form.querySelector('textarea').value }; })()");
-			const said = `an answer in words at ${width}x${height}: ${JSON.stringify({ ...bar, ...under })}`;
-			assert.ok(under.next, `right under its box: ${said}`);
+			const said = `an answer in words at ${width}x${height}: ${JSON.stringify(bar)}`;
 			inView(bar, said);
 			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
-			assert.equal(under.kept, "On the docs site.", "the words stay in the box");
-			previews.push(["an answer in words", `${width}x${height}`, "#p-wb-panel", bar.wide, bar.high, ...bar.confirm].join(" "));
+			assert.equal(await evaluate(`document.querySelector('${YOU} textarea[name="text"]').value`), "On the docs site.", "the words stay in the box");
+			previews.push(["an answer in words", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
 		}
-		// On Needs you: the list's rows are a table's, so the preview opens above them all, the one that asked ringed.
-		for (const [width, height] of SIZES) {
-			await size(width, height);
-			server.serving.preview = ASKS[1].html;
-			await open("/parked");
-			await click(await press("#p-wrq-needs", ASKS[1].button));
-			await previewed("an approval's preview on Needs you");
-			const bar = await evaluate(BAR);
-			const said = `an approval at ${width}x${height}, from the list: ${JSON.stringify(bar)}`;
-			assert.ok(bar.before === "wt-wrap" && bar.ringed.length === 1 && bar.ringed[0] === ASKS[1].card, `above the rows, its row ringed: ${said}`);
-			inView(bar, said);
-			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
-			previews.push(["a row's approval", `${width}x${height}`, "#p-wrq-needs", bar.wide, bar.high, ...bar.confirm].join(" "));
-		}
-		// Every button of every row is in the list's card as the page opens, at the widths a computer has it, beside the two side
-		// cards or over them: the table scrolls in its own box, so a button past its edge is cut with nothing on the page to say
-		// so. Nothing is scrolled first, and both lists are measured, each in its tabs (#1573): the story's, and the longest words the lanes raise.
-		for (const [width, height] of [[1440, 900], [1280, 800], [1181, 800]]) {
-			await size(width, height);
+		// Every row and every button of the list is in its panel, beside the request and over it, the longest words the lanes raise among them.
+		for (const width of [1440, 1181, 1180, PAGE_PHONE_MAX + 1, PAGE_PHONE_MAX, 390]) {
+			await size(width, 844);
 			let rows = 0;
-			for (const path of ["/parked", "/parked?kind=do", "/parked?raised", "/parked?raised&kind=do"]) {
+			for (const path of ["/tasks", "/parked", "/parked?raised"]) {
 				await open(path);
-				const list = await evaluate("(() => { const wrap = document.querySelector('#p-wrq-needs .wt-wrap'); const box = wrap.getBoundingClientRect(); const acts = [...wrap.querySelectorAll('tbody .btn')].map((b) => { const r = b.getBoundingClientRect(); return { label: b.textContent, left: Math.round(r.left - box.left), right: Math.round(box.right - r.right) }; }); return { rows: wrap.querySelectorAll('tbody tr').length, scrolled: wrap.scrollLeft, acts }; })()");
-				assert.ok(list.rows > 0 && list.acts.length >= list.rows && list.scrolled === 0, `${path} at ${width}: ${JSON.stringify(list)}`);
-				assert.deepEqual(list.acts.filter((b) => b.left < 0 || b.right < 0), [], `${path} at ${width}: a row's button is cut off by its own card`);
+				const list = await evaluate(`(() => { const nq = document.querySelector('${YOU} .nq'), box = nq.getBoundingClientRect(), qu = nq.querySelector('.qu').getBoundingClientRect(), rq = nq.querySelector('.rq')?.getBoundingClientRect() ?? null; const out = [...nq.querySelectorAll('.qi, .btn, h2, .rq p')].filter((e) => e.getClientRects().length > 0).filter((e) => { const r = e.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; }).map((e) => e.textContent.slice(0, 60)); return { rows: nq.querySelectorAll('.qi').length, beside: rq === null ? null : rq.top < qu.bottom - 1, out, sideways: document.documentElement.scrollWidth - innerWidth }; })()`);
+				assert.ok(list.rows > 0 && list.sideways <= 0, `${path} at ${width}: ${JSON.stringify(list)}`);
+				assert.deepEqual(list.out, [], `${path} at ${width}: something of the list is cut off`);
+				if (list.beside !== null) assert.equal(list.beside, width > PAGE_PHONE_MAX, `${path} at ${width}: the request stands ${list.beside ? "beside" : "under"} the list`);
 				rows += list.rows;
 			}
-			assert.ok(rows >= 16, `both lists were there to measure at ${width}: ${rows} rows`);
+			assert.ok(rows >= 20, `the lists were there to measure at ${width}: ${rows} rows`);
 		}
-		await size(...SIZES.at(-1));
-		// A phone's reader, scrolled sideways to a row's buttons and down the list, keeps both across an update.
-		await open("/parked");
-		const inList = await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); w.scrollLeft = 200; scrollTo(0, 420); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()");
-		assert.ok(inList.left > 0 && inList.top > 0, "there is something to lose in the list");
-		// An update here moves the instant and not its words: the page says those again from the <time> (#1325).
-		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll("15:13:08.000Z", "15:12:08.000Z"));
-		await until("document.getElementById('p-wrq-needs').textContent.includes('27m')", "the list's update");
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		assert.deepEqual(await evaluate("(() => { const w = document.querySelector('#p-wrq-needs .wt-wrap'); return { left: Math.round(w.scrollLeft), top: Math.round(scrollY) }; })()"), inList, "the list's update leaves the reader where they were");
-		// The ? of a card's head (#1325) with real presses, which move the focus as no unit test's do: a press on its own words, or one on
+		// The ? of the list's head (#1325) with real presses, which move the focus as no unit test's do: a press on its own words, or one on
 		// its link before the click is sent, takes the focus from the ? to <main>, which holds the popover, and once shut it there.
 		await size(1440, 900);
 		await open("/parked");
-		const tip = "#p-wrq-needs details.wf-tip";
+		const tip = `${YOU} details.wf-tip`;
 		const tipOpen = () => evaluate(`document.querySelector(${JSON.stringify(tip)}).open`);
 		const centre = (selector) => evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 		const mouse = (type, at, buttons) => tab.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: type === "mouseMoved" && buttons === 0 ? "none" : "left", buttons, clickCount: type === "mouseMoved" ? 0 : 1 });
@@ -375,24 +347,24 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await mouse("mouseMoved", onWords, 1);
 		await mouse("mouseReleased", onWords, 0);
 		assert.equal(await tipOpen(), true, "a press that ends on its words is in it");
-		server.push("p-wrq-needs", (await evaluate("document.getElementById('p-wrq-needs').innerHTML")).replaceAll(" open=\"\"", "").replaceAll("15:13:08.000Z", "15:12:08.000Z"));
-		await until("document.querySelector('#p-wrq-needs [data-held-show]') !== null", "the held note over the open ?");
+		const moved = () => evaluate("document.getElementById('p-wtc-you').innerHTML").then((html) => html.replaceAll(" open=\"\"", "").replaceAll("15:13:08.000Z", "15:12:08.000Z"));
+		server.push("p-wtc-you", await moved());
+		await until(`document.querySelector('${YOU} [data-held-show]') !== null`, "the held note over the open ?");
 		assert.equal(await tipOpen(), true, "an update waits for it");
 		await evaluate(`document.querySelector(${JSON.stringify(`${tip} > summary`)}).focus()`);
 		for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-		await until("document.getElementById('p-wrq-needs').textContent.includes('27m')", "the update that waited");
+		await until(`document.querySelector('${YOU}').textContent.includes('27m')`, "the update that waited");
 		assert.deepEqual([await tipOpen(), await evaluate(`document.activeElement === document.querySelector(${JSON.stringify(`${tip} > summary`)})`)], [false, true], "Escape shuts it and leaves the keyboard on its ?");
 		await click(await centre(`${tip} > summary`));
 		await click(await centre("h1"));
 		assert.equal(await tipOpen(), false, "a press elsewhere closes it");
-		await size(...SIZES.at(-1));
 
 		// With a long answer too, which wraps: a decline says why, in a person's own words.
 		const reason = "/decline Keep the five dollars: the fourteen tests that fail are flaky on Mondays only, so run them again tomorrow, and ask once more if they still fail then.";
 		server.serving.preview = ASKS[1].html.replace(">/approve<", `>${reason}<`);
 		await size(1280, 560);
 		await open(ASKS[1].path);
-		await click(await press("#p-wb-panel", ASKS[1].button));
+		await click(await press(YOU, ASKS[1].button));
 		await previewed("an approval's preview in a low window");
 		inView(await evaluate(BAR), "a decline in a low window");
 		// What a person sends stands whole under Every detail, which they open.
@@ -410,8 +382,8 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			for (const up of [0, 300]) {
 				await open(ASKS[1].path);
 				await evaluate("document.documentElement.style.overflowAnchor = 'none'");
-				const [board, panel] = await evaluate("['p-wb-board', 'p-wb-panel'].map((id) => document.getElementById(id).innerHTML)");
-				await click(await press("#lane-you", ASKS[1].button));
+				const [you, board] = await evaluate("['p-wtc-you', 'p-wtc-board'].map((id) => document.getElementById(id).innerHTML)");
+				await click(await press(YOU, ASKS[1].button));
 				await previewed("a tall preview");
 				const tall = await evaluate(BAR);
 				assert.ok(tall.high > height, `taller than the window: ${JSON.stringify(tall)}`);
@@ -419,12 +391,12 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				await evaluate(`scrollBy(0, ${-up})`);
 				const at = await evaluate(BAR);
 				assert.equal(at.top, tall.top + up, "the reader scrolls up to its lines");
-				server.push("p-wb-board", `${board} `);
-				await until("document.querySelector('#p-wb-board .held') !== null", "the kept-still note");
-				server.push("p-wb-panel", `<p id="pushed">More of it.</p>${panel}`);
-				await until("document.getElementById('pushed') !== null", "the open task's update");
+				server.push("p-wtc-you", `${you} `);
+				await until(`document.querySelector('${YOU} .held') !== null`, "the kept-still note");
+				server.push("p-wtc-board", `<p id="pushed">More of it.</p>${board}`);
+				await until("document.getElementById('pushed') !== null", "the board's update");
 				await new Promise((resolve) => setTimeout(resolve, 100));
-				assert.deepEqual(await evaluate(BAR), { ...at, before: "lanes" }, `at ${width}x${height}, ${up} px up from its foot, a live update leaves it where it is`);
+				assert.deepEqual(await evaluate(BAR), { ...at, after: "held" }, `at ${width}x${height}, ${up} px up from its foot, a live update leaves it where it is`);
 				previews.push(["a tall one", `${width}x${height}`, `${up} up`, tall.wide, tall.high, ...at.confirm].join(" "));
 			}
 		}
@@ -432,43 +404,58 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		server.serving.preview = ASKS[1].html;
 		await open(ASKS[1].path);
 		await size(390, 844);
-		await click(await press("#lane-you", ASKS[1].button));
+		await click(await press(YOU, ASKS[1].button));
 		await previewed("an approval's preview on a phone");
 		await size(390, (await evaluate(BAR)).high + 30);
 		await open(ASKS[1].path);
-		await click(await press("#lane-you", ASKS[1].button));
+		await click(await press(YOU, ASKS[1].button));
 		await previewed("an approval's preview in a phone's window it just fits");
 		const close = await evaluate(BAR);
 		assert.ok(close.high > close.foot, `the tab bar leaves it too little: ${JSON.stringify(close)}`);
 		inView(close, JSON.stringify(close));
 
-		// The board's next update waits for an open preview, and Cancel lets it land.
+		// The list's next update waits for an open preview, and Cancel lets it land.
 		await size(1280, 800);
 		server.serving.preview = ASKS[0].html;
-		await open(ASKS[0].path);
-		const next = (await evaluate("document.getElementById('p-wb-board').innerHTML")).replaceAll("15:13:08.000Z", "15:12:08.000Z");
-		await click(await press("#lane-you", ASKS[0].button));
+		await open("/parked");
+		const next = await moved();
+		await click(await press(YOU, ASKS[0].button));
 		await previewed("the answer's preview");
-		server.push("p-wb-board", next);
-		await until("document.querySelector('#p-wb-board .held') !== null", "the kept-still note");
-		assert.equal(await evaluate("document.getElementById('p-wb-board').textContent.includes('27m ago')"), false, "the board holds still under the preview");
+		server.push("p-wtc-you", next);
+		await until(`document.querySelector('${YOU} .held') !== null`, "the kept-still note");
+		assert.equal(await evaluate(`document.querySelector('${YOU}').textContent.includes('27m')`), false, "the list holds still under the preview");
 		assert.ok((await evaluate(BAR)).shows, "and the note over it does not push its Confirm and Cancel out of the window");
 		await click(await evaluate("(() => { const r = document.querySelector('#confirm-slot [data-cancel]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
-		await until("document.getElementById('p-wb-board').textContent.includes('27m ago')", "the held update, once the preview is closed");
-		const after = await evaluate("(() => { const s = document.getElementById('confirm-slot'); return { kept: s !== null && s.hidden, inBoard: document.getElementById('p-wb-board').contains(s), focus: document.activeElement.textContent, slots: document.querySelectorAll('#confirm-slot').length, ringed: document.querySelectorAll('.tk--asked').length }; })()");
-		assert.deepEqual(after, { kept: true, inBoard: false, focus: "Per API key", slots: 1, ringed: 0 }, "the page's one slot outlives the board's update, and the focus is back on the button");
+		await until(`document.querySelector('${YOU}').textContent.includes('27m')`, "the held update, once the preview is closed");
+		const after = await evaluate(`(() => { const s = document.getElementById('confirm-slot'); return { kept: s !== null && s.hidden, inList: document.querySelector('${YOU}').contains(s), focus: document.activeElement.textContent.trim(), slots: document.querySelectorAll('#confirm-slot').length, ringed: document.querySelectorAll('.tk--asked').length }; })()`);
+		assert.deepEqual(after, { kept: true, inList: false, focus: "Send answer", slots: 1, ringed: 0 }, "the page's one slot outlives the list's update, and the focus is back on the button");
 
-		// The open task's own update: what the reader opened in it stays open.
-		await evaluate("[...document.querySelectorAll('#p-wb-panel details')].find((d) => d.textContent.includes('Under the hood')).open = true");
-		server.push("p-wb-panel", (await evaluate("document.getElementById('p-wb-panel').innerHTML")).replaceAll(" open=\"\"", "").replace("26m", "28m"));
-		await until("document.getElementById('p-wb-panel').textContent.includes('28m')", "the panel's update");
-		assert.equal(await evaluate("[...document.querySelectorAll('#p-wb-panel details')].find((d) => d.textContent.includes('Under the hood')).open"), true, "a fold the reader opened");
+		// The page's search, typed: what comes narrows the page under the box, and an answer to words that changed since changes nothing.
+		await open("/tasks");
+		const search = "form[data-narrow-by]:not(header *, .wf-side *) input[name=q]";
+		const rowsNow = () => evaluate(`({ cards: document.querySelectorAll('.tc-c').length, path: location.pathname + location.search, box: document.activeElement.value, caret: document.activeElement.selectionStart, length: history.length })`);
+		await evaluate(`document.querySelector(${JSON.stringify(search)}).focus()`);
+		const wide = await rowsNow();
+		server.serving.slow = "/tasks?q=exp";
+		await tab.send("Input.insertText", { text: "exp" });
+		for (let i = 0; i < 100 && server.serving.release === null; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+		assert.notEqual(server.serving.release, null, "the words are looked for a moment after the last key");
+		await tab.send("Input.insertText", { text: "ort" });
+		await until("location.search === '?q=export'", "the words in the address");
+		server.serving.release();
+		Object.assign(server.serving, { slow: null, release: null });
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		const narrowed = await rowsNow();
+		assert.ok(narrowed.cards > 0 && narrowed.cards < wide.cards, `fewer cards, and not the late answer's none: ${JSON.stringify({ wide, narrowed })}`);
+		assert.deepEqual([narrowed.box, narrowed.caret, narrowed.length, narrowed.path], ["export", 6, wide.length, "/tasks?q=export"], "the box is as it was typed in, and Back is the page before");
+		for (let i = 0; i < 100 && server.live() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+		assert.ok(server.requests.some((q) => q.path === "/api/events" && q.query?.includes("q=export")), "the page goes on live under those words");
 
 		// A task's own page: the answer's form sends what a person picked or wrote, and its preview opens right under it.
-		const task = (path) => open(path, "document.querySelector('#p-wt-ask form[data-action=\"parked-answer\"] [type=submit]')?.disabled === false");
+		const task = (path) => open(path, "document.querySelector('#p-wkc-ask form[data-action=\"parked-answer\"] [type=submit]')?.disabled === false");
 		const asked = () => server.requests.filter((r) => r.path === "/api/act/parked-answer/preview").map((r) => r.body);
 		const at = (selector) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.scrollIntoView({ block: "center", behavior: "instant" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-		const FORM = '#p-wt-ask form[data-action="parked-answer"]';
+		const FORM = '#p-wkc-ask form[data-action="parked-answer"]';
 		for (const [width, height] of SIZES) {
 			await size(width, height);
 			for (const [path, html, body] of [[TASK.question, PREVIEWS.choice, { jobId: "gh-2f6a", choice: "per-key" }], [TASK.approval, PREVIEWS.approval, { jobId: "gh-7b21", decision: "approve" }]]) {
@@ -505,9 +492,9 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await evaluate("document.querySelector('form[data-set] .wq-one:not([hidden]) input:checked').focus()");
 			await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", text: "\r", windowsVirtualKeyCode: 13 });
 			await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-			server.push("p-wt-ask", "<p>The request came again</p>");
-			server.push("p-wt-story", `<p>The story came at ${width}</p>`);
-			await until(`document.getElementById('p-wt-story').textContent.includes('came at ${width}')`, "the page's update");
+			server.push("p-wkc-ask", "<p>The request came again</p>");
+			server.push("p-wkc-way", `<p>The story came at ${width}</p>`);
+			await until(`document.getElementById('p-wkc-way').textContent.includes('came at ${width}')`, "the page's update");
 			now = await set();
 			assert.deepEqual([now.open, now.why, now.said], [["When does the limit start?"], [], ["Per account", "Refuse and say when", "Yours to decide", "2 of 3 answered"]], `kept through an update: ${JSON.stringify(now)}`);
 			await click(await at("form[data-set] .wq-one:not([hidden]) .wq-opt:last-child"));
@@ -549,19 +536,19 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await click(await at(`${FORM} input[value="decline"]`));
 		assert.deepEqual(await boxes(), ["decline"], "its own box, and no other");
 		// An update lands on a request nobody writes in, and leaves the folds as the reader left them.
-		const folds = () => evaluate("[...document.querySelectorAll('#p-wt-ask details.wf-fold, #p-wt-props details.wf-fold')].map((d) => d.open)");
+		const folds = () => evaluate("[...document.querySelectorAll('#p-wkc-ask details, #p-wkc-rest details')].map((d) => d.open)");
 		await task(TASK.question);
-		await evaluate("[...document.querySelectorAll('#p-wt-ask details.wf-fold, #p-wt-props details.wf-fold')].forEach((d, i) => { d.open = i % 2 === 1; })");
+		await evaluate("[...document.querySelectorAll('#p-wkc-ask details, #p-wkc-rest details')].forEach((d, i) => { d.open = i % 2 === 1; })");
 		const left = await folds();
-		for (const id of ["p-wt-ask", "p-wt-props"]) server.push(id, (await evaluate(`fetch(location.href).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, "text/html").getElementById("${id}").innerHTML)`)).replaceAll("15:13:08.000Z", "15:08:08.000Z").replaceAll("26m", "31m"));
-		await until("document.getElementById('p-wt-ask').textContent.includes('31m ago') && document.getElementById('p-wt-props').textContent.includes('31m')", "the task's update");
+		for (const id of ["p-wkc-ask", "p-wkc-rest"]) server.push(id, (await evaluate(`fetch(location.href).then((r) => r.text()).then((t) => new DOMParser().parseFromString(t, "text/html").getElementById("${id}").innerHTML)`)).replaceAll("15:13:08.000Z", "15:08:08.000Z").replaceAll("26m", "31m"));
+		await until("document.getElementById('p-wkc-ask').textContent.includes('31m ago') && document.getElementById('p-wkc-rest').textContent.includes('31m')", "the task's update");
 		assert.ok(left.includes(true) && left.includes(false));
 		assert.deepEqual(await folds(), left, "each fold as the reader left it");
 		await task(TASK.question);
 		await own();
 		// An update of the request waits while a person writes, so no words are lost.
-		server.push("p-wt-ask", (await evaluate("document.getElementById('p-wt-ask').innerHTML")).replaceAll("26m ago", "29m ago"));
-		await until("document.querySelector('#p-wt-ask .held') !== null", "the kept-still note");
+		server.push("p-wkc-ask", (await evaluate("document.getElementById('p-wkc-ask').innerHTML")).replaceAll("26m ago", "29m ago"));
+		await until("document.querySelector('#p-wkc-ask .held') !== null", "the kept-still note");
 		assert.equal(await evaluate(`document.querySelector('${FORM} [data-with="_words"] textarea').value`), "Per key, at 120 a minute.");
 		await click(await at(`${FORM} [type=submit]`));
 		await previewed("the preview of one's own words");
@@ -654,8 +641,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		for (const name of ["Model, as provider/model", "Image"]) assert.ok(fields[name][1] > fields["Turns at most"][1] * 2, `${name} has the row to itself: ${JSON.stringify(fields)}`);
 		assert.equal(await evaluate("getComputedStyle(document.querySelector('.wf-dlg__draft select')).textOverflow"), "ellipsis", "a name longer than its list is cut with a mark");
 		await open("/");
-		assert.deepEqual((await pill()).slice(0, 4), PILL, "Home's project pill");
-		assert.deepEqual(await ring("#p-wh-new-t"), [true, "solid", "2px"], "Home's sentence shows its focus");
+		assert.deepEqual([(await ring("#p-whc-next [data-nt-said]"))[0], /0px 0px 0px 2px/.test(await evaluate("getComputedStyle(document.querySelector('#p-whc-next .nxt')).boxShadow"))], [true, true], "Home's line shows its focus, all round it");
 		assert.equal(await evaluate("(() => { const k = document.querySelector('.wf-new kbd'); return getComputedStyle(k).color === getComputedStyle(k.parentElement).color; })()"), true, "the key on New task is in the button's own ink");
 		await size(1280, 800);
 		await open("/tasks/new?project=web");
@@ -674,6 +660,17 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await escapedPage;
 		await open("/tasks/new?project=web");
 		assert.equal(await evaluate("document.querySelector('form[data-new-task] [name=\"title\"]').value"), "Export button: show it is busy", "the words are kept in this tab");
+		// Home's sentence goes to New task as it was written, in this tab and never in the address.
+		await evaluate("sessionStorage.clear()");
+		await open("/");
+		await evaluate("document.querySelector('#p-whc-next [data-nt-said]').focus()");
+		await tab.send("Input.insertText", { text: "Show that an export runs." });
+		const taken = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "New task, from Home", 20_000);
+		await click(await pressed("#p-whc-next button[type=submit]"));
+		await taken;
+		await until("document.querySelector('form[data-new-task] [name=body]')?.value === 'Show that an export runs.'", "Home's sentence in New task");
+		assert.equal(await evaluate("location.pathname + location.search"), "/tasks/new", "and not in the address");
+		await evaluate("sessionStorage.clear()");
 
 		// pi's draft: the words go from the box they stand in, through a button of another form, to a preview above them.
 		const WORDS = "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.";
@@ -846,7 +843,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			for (const [action, html] of path.endsWith("?kept") ? [["folder-task-put-back", PREVIEWS.back]] : [["folder-task-apply", PREVIEWS.apply], ["folder-task-again", PREVIEWS.folder]]) {
 				server.serving.preview = html;
 				await open(path);
-				if (action === "folder-task-again") await click(await pressed("#p-wt-ask .wf-fold summary"));
+				if (action === "folder-task-again") await click(await pressed("#p-wkc-ask .wf-fold summary"));
 				if (action === "folder-task-again") await evaluate("(() => { const e = document.querySelector('form[data-action=\"folder-task-again\"] [name=note]'); e.value = 'Not the logo.\\nNor the icons.'; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
 				await click(await pressed(`form[data-action="${action}"] button`));
 				await previewed(`${action}'s preview`);
@@ -854,7 +851,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				const bar = await evaluate(BAR);
 				const said = `${action} on ${path} at ${width}x${height}: ${JSON.stringify(bar)}`;
 				// Apply stands with the change where that is open, and its preview with it.
-				const at = action === "folder-task-apply" && path.endsWith("?change=1") ? "p-wt-change" : "p-wt-ask";
+				const at = action === "folder-task-apply" && path.endsWith("?change=1") ? "p-wt-change" : "p-wkc-ask";
 				assert.ok(await evaluate(`document.getElementById('confirm-slot').closest('#${at}') !== null || document.getElementById('confirm-slot').previousElementSibling?.id === '${at}'`), `by what asks: ${said}`);
 				inView(bar, said);
 				assert.ok(bar.sideways <= 0, `the page does not go sideways: ${said}`);
@@ -864,13 +861,13 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await size(1280, 800);
 		// What a person is writing to pi stays theirs when the page's facts come again.
 		await open(FOLDER_TASK);
-		await click(await pressed("#p-wt-ask .wf-fold summary"));
-		await click(await pressed("#p-wt-ask [name=note]"));
+		await click(await pressed("#p-wkc-ask .wf-fold summary"));
+		await click(await pressed("#p-wkc-ask [name=note]"));
 		await tab.send("Input.insertText", { text: "Only the photos" });
-		server.push("p-wt-ask", /<section id="p-wt-ask" data-panel>([^]*?)<\/section>/.exec(golden("task-folder-change"))[1]);
-		server.push("p-wt-story", "<p>The story came again</p>");
-		await until("document.getElementById('p-wt-story').textContent.includes('came again')", "the page's update");
-		assert.deepEqual(await evaluate("(() => { const e = document.querySelector('#p-wt-ask [name=note]'); return [e.value, e.closest('details').open, document.activeElement === e]; })()"), ["Only the photos", true, true], "their words, their fold and their place");
+		server.push("p-wkc-ask", /<section id="p-wkc-ask" data-panel>([^]*?)<\/section>/.exec(golden("task-folder-change"))[1]);
+		server.push("p-wkc-way", "<p>The story came again</p>");
+		await until("document.getElementById('p-wkc-way').textContent.includes('came again')", "the page's update");
+		assert.deepEqual(await evaluate("(() => { const e = document.querySelector('#p-wkc-ask [name=note]'); return [e.value, e.closest('details').open, document.activeElement === e]; })()"), ["Only the photos", true, true], "their words, their fold and their place");
 
 		// A To do (issue #1470): its steps where they stand, its three ways, and what each sends.
 		assert.ok(TODO_STEPS.length >= 2, "the stored page has steps to tick");
@@ -880,17 +877,18 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		const shownFields = () => evaluate(`[...document.querySelectorAll(${JSON.stringify(`${todoForm} .field [name]`)})].filter((e) => e.getClientRects().length > 0).map((e) => e.name)`);
 		const put = (name, value) => evaluate(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(`${todoForm} .field [name="${name}"]`)})].find((x) => x.getClientRects().length > 0); e.focus(); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 		const wayOf = (value) => pressed(`${todoForm} input[value="${value}"]`);
-		const none = TODO_STEPS.map(() => false);
 		for (const [width, height] of SIZES) {
 			await size(width, height);
-			for (const path of [TODO, "/?todo"]) {
-				server.serving.ticks = new Set(); server.serving.done = false;
+			for (const path of [TODO, "/tasks?todo"]) {
+				// The one on Tasks has its first step done already.
+				server.serving.ticks = new Set(path === TODO ? [] : [1]); server.serving.done = false;
+				const none = TODO_STEPS.map((_, i) => path !== TODO && i === 0);
 				await open(path, "document.querySelector('[data-todo-steps] input:not([disabled])') !== null", { live: path === TODO });
 				const box = await pressed("[data-todo-steps] li:nth-child(2) label span");
 				const before = await ticks();
 				const first = before.ticked.slice();
 				await click(box);
-				const one = none.map((_, i) => i === 1);
+				const one = none.map((done, i) => done || i === 1);
 				await ticked(one);
 				const after = await ticks();
 				assert.deepEqual([after.on, after.scroll, after.slot, after.banner], [1, before.scroll, true, false], `${path} at ${width}x${height}: ticked where it stands: ${JSON.stringify([before, after, first])}`);
@@ -906,11 +904,11 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				if (path === TODO) {
 					const id = await evaluate("document.querySelector('[data-todo-steps]').getAttribute('data-todo-steps')");
 					const steps = TODO_STEPS.map((text, i) => (i === 1 ? { text, done: true, at: Date.now(), by: "ops" } : { text, done: false }));
-					const panel = /<section id="p-wt-ask" data-panel>([^]*?)<\/section>/.exec(golden("task-todo"))[1].replace(/(data-todo-full>)<ul class="ny__steps"[^]*?<\/ul>[^]*?<p [^>]*data-todo-why[^>]*><\/p>/, (_, open) => `${open}${String(todoStepsInner({ id, generation: 1 }, { steps }, { now: Date.now(), act: true, full: true }))}`);
-					server.push("p-wt-ask", `${panel}<span data-came hidden></span>`);
-					await until("document.querySelector('#p-wt-ask [data-came]') !== null", `${path} at ${width}x${height}: the update a tick causes, with the focus on its box`);
+					const panel = panelOf("task-todo", "p-wkc-ask").replace(/(data-todo-full>)<ul class="ny__steps"[^]*?<\/ul>[^]*?<p [^>]*data-todo-why[^>]*><\/p>/, (_, open) => `${open}${String(todoStepsInner({ id, generation: 1 }, { steps }, { now: Date.now(), act: true, full: true }))}`);
+					server.push("p-wkc-ask", `${panel}<span data-came hidden></span>`);
+					await until("document.querySelector('#p-wkc-ask [data-came]') !== null", `${path} at ${width}x${height}: the update a tick causes, with the focus on its box`);
 					await ticked(one);
-					assert.deepEqual([await boxTops(), (await ticks()).on, await evaluate("document.getElementById('p-wt-ask').textContent.includes('Updates paused')")], [tops, 1, false], `${path} at ${width}x${height}: no step moves`);
+					assert.deepEqual([await boxTops(), (await ticks()).on, await evaluate("document.getElementById('p-wkc-ask').textContent.includes('Updates paused')")], [tops, 1, false], `${path} at ${width}x${height}: no step moves`);
 				}
 				// One that is refused: the box as it was, why under the steps, and nothing in the slot.
 				server.serving.refuseTick = true;
@@ -959,9 +957,9 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await open(`${TODO}?do=done`);
 			await put("reference", "BX-2207");
 			await put("note", "21 minutes on the test.");
-			server.push("p-wt-ask", /<section id="p-wt-ask" data-panel>([^]*?)<\/section>/.exec(golden("task-todo"))[1]);
-			server.push("p-wt-story", "<p>The story came again</p>");
-			await until("document.getElementById('p-wt-story').textContent.includes('came again')", "the page's update");
+			server.push("p-wkc-ask", panelOf("task-todo", "p-wkc-ask"));
+			server.push("p-wkc-way", "<p>The story came again</p>");
+			await until("document.getElementById('p-wkc-way').textContent.includes('came again')", "the page's update");
 			assert.equal(await evaluate(`document.querySelector(${JSON.stringify(`${todoForm} [name="reference"]`)}).value`), "BX-2207", "what is typed is kept through it");
 			await click(await pressed(`${todoForm} button[type=submit]`));
 			await previewed("a report's preview");
@@ -979,7 +977,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			// And taken back while its run has not started.
 			server.serving.done = false;
 			await open(`${TODO}?reported`);
-			await click(await pressed('#p-wt-ask form[data-action="answer-withdraw"] button'));
+			await click(await pressed('#p-wkc-ask form[data-action="answer-withdraw"] button'));
 			await previewed("a report's Withdraw");
 			assert.ok(askedOf("answer-withdraw").jobId.startsWith("gh-console-"), JSON.stringify(askedOf("answer-withdraw")));
 			// The states a phone is most likely to cut: held, and a day asked for.
@@ -1002,8 +1000,8 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				if (!atOnce) {
 					await previewed(`${what}'s preview`);
 					if (take) {
-						const ring = await evaluate("(() => { const row = document.querySelector('tr.tk--asked'); const r = row.getBoundingClientRect(); const wrap = row.closest('.wt-wrap'); const w = wrap.getBoundingClientRect(); const s = getComputedStyle(row); const t = row.querySelector('a, b').getBoundingClientRect(); const out = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth); return { drawn: s.outlineStyle, gap: t.left - (r.left - parseFloat(s.outlineOffset)), left: r.left + wrap.scrollLeft - out - w.left, foot: w.bottom - r.bottom - out }; })()");
-						assert.ok(ring.drawn === "solid" && ring.gap >= 2 && ring.left >= 0 && ring.foot >= 0, `the row that asked is ringed, clear of its words and whole: ${JSON.stringify(ring)}`);
+						const ring = await evaluate("(() => { const row = document.querySelector('.tk--asked'); const s = getComputedStyle(row); return { drawn: s.outlineStyle, button: row.querySelector('form[data-action=council-take-over]') !== null }; })()");
+						assert.ok(ring.drawn === "solid" && ring.button, `the row that asked is ringed: ${JSON.stringify(ring)}`);
 					}
 					await click(await evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
 				}

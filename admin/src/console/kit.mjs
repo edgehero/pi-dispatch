@@ -450,6 +450,9 @@ const lineHref = (href, helper) => (href === null ? null : html` href="${hrefOf(
  * name or a mark the page drew (`mark()`, `goalMark()`), `small` what stands at the right, `end` more after it, a picture of a value for
  * one, and `button` a `btn` beside the line. `say` puts `small` under the title, for a sentence rather than a value. Null for no line at all.
  */
+/** The search on top of a page: a GET form, so it works with no script. `narrows` marks one that narrows its page as it is typed (issue #1706). */
+export const searchForm = ({ action, placeholder, label, max, value = null, narrows = false, cls = null }) => html`<form class="${classes("wf-search", cls)}" action="${action}" method="get" role="search"${narrows ? html` data-narrow-by` : null}>${icon("search", { size: "sm" })}<input type="search" name="q" placeholder="${placeholder}" aria-label="${label}" maxlength="${max}"${value === null ? null : html` value="${value}"`}></form>`;
+
 export function lineList(rows, { say = false, cls = null } = {}) {
   const shown = rows.filter((r) => r !== null && r !== undefined);
   if (shown.length === 0) return null;
@@ -462,15 +465,26 @@ export function lineList(rows, { say = false, cls = null } = {}) {
 
 /**
  * The ways on, for the card named `REST_TITLE`: `rows` of `{ icon, title, small, href }`, null rows left out. `small` is its value now, so many
- * a line is read and never opened. A row without `href` is a fact, or a way this reader does not have, and then `small` says why.
+ * a line is read and never opened. A row without `href` is a fact, or a way this reader does not have, and then `small` says why. One with a
+ * `body` opens here, under its own line and over the whole width, at the id `id` where a link leads to it; `out` is an address elsewhere.
  */
 export function ways(rows) {
   const shown = rows.filter((r) => r !== null && r !== undefined);
   if (shown.length === 0) return null;
-  return html`<ul class="ways">${shown.map(({ icon: glyph, title, small = null, href = null }) => {
+  return html`<ul class="ways">${shown.map(({ icon: glyph, title, small = null, href = null, body = null, id = null, out = null }) => {
     const inner = html`${lead(glyph)}<span><b>${title}</b>${given(small) ? html`<small>${small}</small>` : null}</span>`;
+    if (body !== null) return html`<li><details class="ways__d"${id === null ? null : html` id="${idOf(id, "ways")}"`}><summary>${inner}</summary><div class="ways__b">${body}</div></details></li>`;
+    if (out !== null) return html`<li>${outLink({ href: out, label: inner })}</li>`;
     return html`<li>${href === null ? html`<div>${inner}</div>` : html`<a href="${hrefOf(href, "ways")}">${inner}</a>`}</li>`;
   })}</ul>`;
+}
+
+/**
+ * A button at a page's head that opens what it offers, right under it: `label` with its glyph, `say` how things stand now in a sentence, and
+ * `body` the buttons, each its own action with its own preview. A `<details>`, so it opens without the script.
+ */
+export function headMenu({ label, icon: glyph = null, say = null, body }) {
+  return html`<details class="hm"><summary class="btn">${glyph === null ? null : icon(glyph, { size: "sm" })}${label}</summary><div class="hm__b">${say === null ? null : html`<p>${say}</p>`}${body}</div></details>`;
 }
 
 /** What a line of a story is marked with: it went well, it went wrong, a person was asked, or a sprite icon for the rest. */
@@ -1096,7 +1110,7 @@ export function questionButtons({ questionId, generation, options, choices = [],
 }
 
 /**
- * Issue #1357: the whole answer to one request on its task (the WorkTask card), one form: each way to answer a row with what
+ * Issue #1357: the whole answer to one request on its task (the WorkTaskCalm card), one form: each way to answer a row with what
  * it does, then a box for each way that takes words, then one button that opens the preview. `options` are `[{ value, send,
  * label, effect? }]`: `send` the body key the row's value is posted under (`choice`, `decision`), or null for the row whose
  * words alone are the answer, named with a leading `_` so no choice a request names can be taken for it. `words` are `[{ with, label, placeholder, required? }]`, a box sent only while the row of that
@@ -1120,6 +1134,8 @@ export function requestForm({ action = "parked-answer", hidden = [], options = [
   // Only what is suggested is picked before the person is: with no suggestion nothing is, and the browser asks for one.
   const picked = options.find((o) => o.picked === true)?.value ?? (values.includes(suggested) ? suggested : null);
   const postsTo = (o) => (o.action === undefined ? null : ACTION_RE.test(o.action) ? html` data-action-is="${o.action}"` : (() => { throw new RangeError(`kit.requestForm: an action is a name the script posts, not ${JSON.stringify(o.action)}`); })());
+  // What one row posts beside its own key: sent only while it is picked (`data-with`), so rows of two actions share a form (issue #1706).
+  const own = options.filter((o) => Array.isArray(o.hidden) && o.hidden.length > 0).map((o) => html`<div data-with="${o.value}" hidden>${o.hidden.map(([k, v, t]) => hiddenOf([k, v, t]))}</div>`);
   const row = (o) => html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.posts === undefined ? null : html` data-posts="${o.posts}"`}${postsTo(o)}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>${suggestedBy}</em>` : null}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
   const box = (w, i) => {
     const at = `${fid}-w${i + 1}`;
@@ -1127,7 +1143,7 @@ export function requestForm({ action = "parked-answer", hidden = [], options = [
   };
   const boxes = words.map(box);
   const rows = fields.map((f) => f.html !== undefined ? html`<div class="field"${f.with === undefined ? null : html` data-with="${f.with}"`}>${typeof f.html === "function" ? f.html(cellId(fid, f.with ?? "", f.name ?? "more")) : f.html}</div>` : html`<div class="field field-row"${f.with === undefined ? null : html` data-with="${f.with}"`}>${f.cells.map((c) => html`<div><label for="${cellId(fid, f.with ?? "", c.name)}">${c.label}</label>${c.control(cellId(fid, f.with ?? "", c.name))}</div>`)}</div>`);
-  return html`<form class="act ny ny--full"${anchor === null ? null : html` id="${idOf(anchor, "requestForm")}"`} data-action="${action}" autocomplete="off"${lands === null ? null : html` data-lands="${hrefOf(lands, "requestForm")}"`} data-slot-here>${hidden.map(([k, v, t]) => hiddenOf([k, v, t]))}${above}${options.length === 0 ? null : html`<div class="ny__opts" role="radiogroup" aria-label="Your answer">${options.map(row)}</div>`}${boxes}${rows}${extra}<div class="ny__acts">${btn({ type: "submit", kind: solid ? ["sm", "answer"] : ["sm"], icon: glyph, label: submit, scripted: true })}${also}${given(after) ? html`<span class="ny__after">${after}</span>` : null}</div><noscript><p>${unscripted}</p></noscript></form>`;
+  return html`<form class="act ny ny--full"${anchor === null ? null : html` id="${idOf(anchor, "requestForm")}"`} data-action="${action}" autocomplete="off"${lands === null ? null : html` data-lands="${hrefOf(lands, "requestForm")}"`} data-slot-here>${hidden.map(([k, v, t]) => hiddenOf([k, v, t]))}${own.length === 0 ? null : own}${above}${options.length === 0 ? null : html`<div class="ny__opts" role="radiogroup" aria-label="Your answer">${options.map(row)}</div>`}${boxes}${rows}${extra}<div class="ny__acts">${btn({ type: "submit", kind: solid ? ["sm", "answer"] : ["sm"], icon: glyph, label: submit, scripted: true })}${also}${given(after) ? html`<span class="ny__after">${after}</span>` : null}</div><noscript><p>${unscripted}</p></noscript></form>`;
 }
 
 /** The id of one box of a request's form, from the form's, its row's value and its name. */

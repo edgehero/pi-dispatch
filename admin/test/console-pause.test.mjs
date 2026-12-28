@@ -16,12 +16,13 @@ import { finishGot } from "./helpers/finish-goldens.mjs";
 import { ASKS_BACK, SET } from "./helpers/question-set-goldens.mjs";
 import { ANSWER_JOB, ASK, drawTask, gh, inLine, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { FRESH, TASKS_NOW, drawTasks, freshFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 // The line under a question whose sandbox waits paused (issue #1567, REQ-QUESTION-PAUSE, the WorkQuestions card's `p-wq-pause`): which
 // step it is in, who may keep it longer or free it, what an answer does there, and what every other page says of a job that waits.
 
 const text = (html) => String(html).replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
-const partOf = (page, id) => { const at = page.indexOf(`<section id="${id}"`); assert.ok(at >= 0, `the page has ${id}`); return page.slice(at, page.indexOf("</section>", at)); };
+const partOf = (page, id) => { const cut = panelOf(page, id); assert.ok(cut !== "", `the page has ${id}`); return cut; };
 const lineOf = (page) => /<ul class="wq-lines">.*?<\/ul>/s.exec(page)?.[0] ?? null;
 const actions = (html) => [...html.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]);
 const drawn = async (state) => String(await PAUSE_DRAW[state]());
@@ -39,11 +40,11 @@ test("each step of a sandbox that waits says how long pi keeps its place and wha
     ["task-pause-none.operator", /^Not paused Its run ended as it asked Its job image is from before .* Your answer starts a new run/, []],
   ];
   for (const [state, says, acts] of cases) {
-    const line = lineOf(partOf(await drawn(state), "p-wt-ask"));
+    const line = lineOf(partOf(await drawn(state), "p-wkc-ask"));
     assert.match(text(line), says, state);
     assert.deepEqual(actions(line), acts, state);
   }
-  const keep = lineOf(partOf(await drawn("task-pause.operator"), "p-wt-ask"));
+  const keep = lineOf(partOf(await drawn("task-pause.operator"), "p-wkc-ask"));
   assert.match(keep, new RegExp(`name="questionId" value="${PAUSE_Q}"`));
   assert.match(keep, /name="generation" value="1"/);
 });
@@ -52,29 +53,27 @@ test("the keys that stay in it are said while it waits, and not once it is close
   assert.ok(text(await drawn("task-pause.operator")).includes(PAUSE_WORDS.keys));
   for (const [name, goes] of [["task-pause.operator", true], ["task-pause-asleep.operator", true], ["task-pause-over.operator", false], ["task-pause-none.operator", false]]) {
     const said = text(await drawn(name));
-    assert.deepEqual([said.includes("Your answer goes to the run that waits for it."), said.includes("Your answer starts a new run. It is posted")], [goes, !goes], name);
+    assert.deepEqual([said.includes("pi keeps its place for"), said.includes("Your answer starts a new run on the same branch")], [goes, !goes], name);
   }
   for (const none of ["task-pause-over.operator", "task-pause-asleep.operator"]) assert.ok(!text(await drawn(none)).includes(PAUSE_WORDS.keys), "no container holds a key");
 });
 
 test("an answer is said to go to the sandbox that waits, and to a new run once it is closed", async () => {
   const [waits, over] = await Promise.all(["task-pause.operator", "task-pause-over.operator"].map(drawn));
-  assert.match(text(partOf(waits, "p-wt-ask")), /pi goes on in the same sandbox, from where it stopped\. If that closes first, a new run starts\./);
-  assert.match(text(partOf(over, "p-wt-ask")), /The answer starts a new run of the flow that asked/);
-  assert.match(text(waits), /Its sandbox pauses\. It holds no slot and runs nothing while it waits\. .* In the same sandbox, from where it stopped\./);
-  assert.match(text(over), /Its run ends and keeps no conversation\./);
+  assert.match(text(partOf(waits, "p-wkc-ask")), /It wakes when you send\./);
+  assert.match(text(partOf(over, "p-wkc-ask")), /Your answer starts a new run on the same branch, with every earlier answer\./);
 });
 
-test("the board says it too: an answer to a run that waits goes to that run, every other starts a new one, and a viewer's page asks nothing of the waits", async () => {
+test("the board says it too, where the run that asked waits; the waits are asked after for its cards alone, and never for a viewer", async () => {
   const snapshot = await tasksSnapshot({ parked: FRESH });
   const board = async (role = "operator") => {
     const asked = [];
     const questionPause = { read: async (id) => (asked.push(id), { pause: id === FRESH[0].question.id ? paused({ generation: FRESH[0].question.generation }) : null }), ofRun: async () => ({ pause: null }) };
     const page = text(String(await drawTasks({ snapshot, role, query: `?open=${encodeURIComponent("github:acme/web#610")}`, fleet: { ...freshFleet(snapshot), questionPause } })));
-    return [asked.sort(), page.includes("Your answer goes to the run that waits for it."), page.includes("Your answer starts a new run. It is posted")];
+    return [asked.sort(), page.includes("pi keeps its place for")];
   };
-  assert.deepEqual(await board(), [FRESH.map((p) => p.question.id).sort(), true, true]);
-  assert.deepEqual(await board("viewer"), [[], false, false]);
+  assert.deepEqual(await board(), [FRESH.map((p) => p.question.id).sort(), true]);
+  assert.deepEqual(await board("viewer"), [[], false]);
 });
 
 test("a wait that cannot be kept longer can still be freed", () => {
@@ -205,17 +204,17 @@ test("a run that waits is at work for nobody: its task stands with its person, i
 
 test("the chain says that the task is with its person and the line under the question what its sandbox does: each once", async () => {
   const page = String(await drawTask(gh("api", 131), { snapshot: await waitingRun(), fleet: (s) => taskFleet(s, { over: pauseReads(paused()) }) }));
-  const chain = partOf(page, "p-wtc-chain");
+  const chain = partOf(page, "p-wkc-done");
   const now = [...chain.matchAll(/<li class="tc__s tc__s--(\w+)[^>]*>.*?<b>(\w+)<\/b>/gs)].filter(([, state]) => state === "now" || state === "you").map(([, state, name]) => [name, state]);
   assert.equal((chain.match(/aria-current="step"/g) ?? []).length, 1, JSON.stringify(now));
   assert.doesNotMatch(text(chain), /sandbox|Paused|keeps its place/);
   assert.equal((text(page).match(/pi keeps its place for/g) ?? []).length, 1);
-  assert.match(text(lineOf(partOf(page, "p-wt-ask"))), /^Paused pi keeps its place/);
+  assert.match(text(lineOf(partOf(page, "p-wkc-ask"))), /^Paused pi keeps its place/);
 });
 
 test("how a task should end is asked with no run behind it, so its page looks for no sandbox and says nothing of one", async () => {
   const asked = [];
   const page = String(await endTask({}, { fleet: (s) => taskFleet(s, { over: { finishLine: { read: async () => finishGot(null) }, questionPause: { read: async (id) => (asked.push(id), { pause: paused() }), ofRun: async (id) => (asked.push(id), { pause: paused() }) } } }) }));
-  assert.match(text(partOf(page, "p-wt-ask")), /How should this task end\?/);
-  assert.deepEqual([asked, lineOf(partOf(page, "p-wt-ask")), /keeps its place|its sandbox/i.test(text(page))], [[], null, false]);
+  assert.match(text(partOf(page, "p-wkc-ask")), /How should this task end\?/);
+  assert.deepEqual([asked, lineOf(partOf(page, "p-wkc-ask")), /keeps its place|its sandbox/i.test(text(page))], [[], null, false]);
 });

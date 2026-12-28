@@ -14,6 +14,7 @@ import { Event, parseDocument, runConsoleScript } from "./helpers/script-dom.mjs
 import { TASKS_NOW, waitRow } from "./helpers/task-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { BARE, DOCS93, ORDERED, REPORT_PLAN, RETURNED, TAKEN_TODO, TICKED, TODO_ACTS_DRAW, TODO_ID, drawTodo, inList, onBoard, onHome, todoRecord } from "./helpers/todo-acts-goldens.mjs";
+import { panelInner } from "./helpers/panel-of.mjs";
 
 /**
  * Issue #1470, what a person does with a To do in the browser: the steps they tick in place, the three ways of its form with their
@@ -27,10 +28,10 @@ const FORM = "todo-939393939393";
 /** An element's words as a reader sees them: each run of text apart, and no space before what closes a sentence. */
 const runs = (node) => (node.nodeType === 3 ? [node.data] : node.childNodes.flatMap(runs));
 const textOf = (el) => runs(el).join(" ").replace(/\s+/g, " ").replace(/ ([.,:;?…])/g, "$1").trim();
-const ask = (page) => parseDocument(page).getElementById("p-wt-ask");
+const ask = (page) => parseDocument(page).getElementById("p-wkc-ask");
 const formOf = (root) => root.querySelector(`#${FORM}`);
-/** The fact of that name on a full item, as text, or null. */
-const factOf = (page, name) => { const dt = ask(page).querySelectorAll("dt").find((el) => textOf(el) === name); return dt ? textOf(dt.parentElement.querySelector("dd")) : null; };
+/** What stands under a title of the request, up to the next title, as text, or null. */
+const factOf = (page, name) => { const h = ask(page).querySelectorAll("h3").find((el) => textOf(el) === name); if (!h) return null; const all = [...h.parentElement.children]; const rest = all.slice(all.indexOf(h) + 1); const end = rest.findIndex((el) => el.tagName.toLowerCase() === "h3"); return rest.slice(0, end < 0 ? undefined : end).map(textOf).join(" "); };
 const buttons = (el) => el.querySelectorAll("a.btn, button").map(textOf);
 
 // ---- what it says -------------------------------------------------------------------------------------------------------------
@@ -38,20 +39,20 @@ const buttons = (el) => el.querySelectorAll("a.btn, button").map(textOf);
 test("in full a To do says its steps, its day and when it becomes High, its cost outside in its own currency, for whom, and what each way leads to, in pi's words and each marked as the agent's", async () => {
   const page = await TODO_ACTS_DRAW["task-todo.operator"]();
   const record = todoRecord();
-  assert.match(textOf(ask(page)), /“The UPS battery is worn out/);
-  assert.equal(factOf(page, "Why you"), "only a person can do it; pi-dispatch cannot check it, so it takes your word");
-  for (const step of record.todo.steps) assert.ok(factOf(page, "Steps").includes(step), step);
-  assert.match(factOf(page, "Steps"), /0 of 3 done · the agent$/);
-  assert.match(factOf(page, "Needed by"), /^Tue 13 Oct: .* · the agent\. High from Mon 12 Oct, one day before$/);
+  assert.match(textOf(ask(page)), /Find out why the UPS beeps The UPS battery is worn out/);
+  assert.equal(factOf(page, "Why it matters"), "Only a person can do it; pi-dispatch cannot check it, so it takes your word.");
+  for (const step of record.todo.steps) assert.ok(factOf(page, "What to do").includes(step), step);
+  assert.match(factOf(page, "What to do"), /0 of 3 done · the agent$/);
+  assert.match(factOf(page, "Needed by"), /^Tue 13 Oct: .*\. High from Mon 12 Oct, one day before$/);
   const cost = factOf(page, "Costs outside");
-  assert.match(cost, /^about €\d+(?:\.\d\d)?\b.*, paid by you, not by pi-dispatch: pi's estimate · the agent\. pi never buys or books$/);
+  assert.match(cost, /^about €\d+(?:\.\d\d)?\b.*, paid by you, not by pi-dispatch: pi's estimate\. pi never buys or books$/);
   // Never beside what pi-dispatch pays: the number is in no other line of the page, and none of them reads it.
-  const elsewhere = parseDocument(page).querySelectorAll("section[data-panel]").filter((s) => s.id !== "p-wt-ask").map(textOf).join(" ");
+  const elsewhere = parseDocument(page).querySelectorAll("section[data-panel]").filter((s) => s.id !== "p-wkc-ask").map(textOf).join(" ");
   assert.ok(elsewhere.includes("$") && !elsewhere.includes("€"), "what pi-dispatch spends stands elsewhere, and this is in none of it");
   const form = formOf(ask(page));
   for (const words of Object.values(record.todo.effects)) assert.ok(textOf(form).includes(`${words} · the agent.`), words);
   assert.match(textOf(form), /with a limit of \$1\.00/);
-  const link = ask(page).querySelectorAll('a[target="_blank"]').map((a) => [textOf(a.parentElement).includes(new URL(a.getAttribute("href")).host), a.getAttribute("rel")]);
+  const link = ask(page).querySelectorAll('a[target="_blank"]').map((a) => [`${textOf(a.parentElement)} ${/on GitHub$/.test(textOf(a)) ? "github.com" : ""}`.includes(new URL(a.getAttribute("href")).host), a.getAttribute("rel")]);
   assert.ok(link.length > 0 && link.every(([host, rel]) => host && /noopener/.test(rel)), `each names its host beside it and opens in a tab of its own: ${JSON.stringify(link)}`);
 });
 
@@ -59,17 +60,14 @@ test("a cost outside in dollars is named by its code, on every size of it: a dol
   const usd = (currency) => { const r = todoRecord(); return todoRecord({ todo: { ...r.todo, outsideCost: { ...r.todo.outsideCost, currency } } }); };
   assert.match(factOf(await drawTodo(usd("USD")), "Costs outside"), /^about 38 USD for both, /);
   assert.match(factOf(await drawTodo(usd("GBP")), "Costs outside"), /^about £38 for both, /);
-  for (const draw of [onBoard, onHome]) {
-    const said = textOf(parseDocument(await draw(usd("USD"))));
-    assert.ok(said.includes("about 38 USD") && !said.includes("$38"), draw.name);
-  }
+  for (const draw of [inList, onBoard, onHome]) assert.ok(!textOf(parseDocument(await draw(usd("USD")))).includes("$38"), draw.name);
 });
 
 test("a day it is needed by that passed is said, on its task and in every list, and the To do stays High", async () => {
   const late = todoRecord({ todo: { ...todoRecord().todo, neededBy: { date: "2026-10-06", why: "until then mini1 has 4 minutes on battery" } } });
   assert.match(factOf(await drawTodo(late), "Needed by"), /^Tue 6 Oct: until then .*\. That day has passed$/);
-  const list = textOf(parseDocument(await inList(late)).getElementById("p-wrq-needs"));
-  assert.match(list, /docs#93 .*To do: 0 of 3 steps done, was needed by Tue 6 Oct Reporting starts another run.*Evidence .* On GitHub high/);
+  const list = textOf(parseDocument(await inList(late)).getElementById("p-wtc-you"));
+  assert.match(list, /Find out why the UPS beeps docs 1h ago, by Tue 6 Oct/);
   // The day itself is not over.
   const today = todoRecord({ todo: { ...todoRecord().todo, neededBy: { date: "2026-10-08", why: "the power goes" } } });
   assert.ok(!factOf(await drawTodo(today), "Needed by").includes("passed"));
@@ -79,31 +77,30 @@ test("every role reads by its mark that it is a person's to do, and one that is 
   const marks = (page, id) => parseDocument(page).getElementById(id).querySelectorAll(".mk").map((m) => m.getAttribute("aria-label")).filter((x) => x !== null);
   for (const role of ["operator", "viewer"]) {
     const name = role === "viewer" ? "A person's to do" : "Yours to do";
-    assert.ok(marks(await drawTodo(todoRecord(), { role }), "p-wt-ask").includes(name), `${role}: its task`);
-    assert.ok(marks(await inList(todoRecord(), { role }), "p-wrq-needs").includes(name), `${role}: Needs you`);
-    assert.ok(marks(await onHome(todoRecord(), { role }), "p-wh-you").includes(name), `${role}: Home`);
-    assert.ok(marks(await onBoard(todoRecord(), { role }), "p-wb-board").includes(name), `${role}: the board`);
-    for (const over of [{ hold: ORDERED }]) assert.ok(!marks(await drawTodo(todoRecord(over), { role }), "p-wt-ask").includes(name), role);
-    assert.ok(!marks(await inList(todoRecord(), { role, inLine: true }), "p-wrq-needs").includes(name), `${role}: one that was reported asks nobody`);
+    assert.ok(marks(await drawTodo(todoRecord(), { role }), "p-wkc-ask").includes(name), `${role}: its task`);
+    assert.ok(marks(await inList(todoRecord(), { role }), "p-wtc-you").includes(name), `${role}: Needs you`);
+    assert.ok(marks(await onHome(todoRecord(), { role }), "p-whc-you").includes(name), `${role}: Home`);
+    assert.ok(marks(await onBoard(todoRecord(), { role }), "p-wtc-you").includes(name), `${role}: over the board`);
+    for (const over of [{ hold: ORDERED }]) assert.ok(!marks(await drawTodo(todoRecord(over), { role }), "p-wkc-ask").includes(name), role);
+    assert.ok(!marks(await inList(todoRecord(), { role, inLine: true }), "p-wtc-you").includes(name), `${role}: one that was reported asks nobody`);
   }
 });
 
 test("one that was reported asks nobody anywhere, every page says so, and an operator reads by whom", async () => {
   const r = todoRecord({ ticks: TICKED });
   // The marks, buttons and links of docs#93 that ask: none is left on a page that lists it.
-  for (const [draw, id] of [[inList, "p-wrq-needs"], [onHome, "p-wh-you"], [onBoard, "p-wb-board"]]) {
-    const leads = async (opts) => parseDocument(await draw(r, opts)).getElementById(id).querySelectorAll("a").filter((a) => /^\/tasks/.test(a.getAttribute("href") ?? "") && /#todo-939393939393/.test(a.getAttribute("href"))).length;
+  for (const [draw, id] of [[inList, "p-wtc-you"], [onBoard, "p-wtc-you"]]) {
+    const leads = async (opts) => parseDocument(await draw(r, opts)).getElementById(id).querySelectorAll("a").filter((a) => /#need$/.test(a.getAttribute("href") ?? "") && /Find out why the UPS beeps/.test(textOf(a))).length;
     assert.ok(await leads({}) > 0 && await leads({ inLine: true }) === 0, id);
   }
   // Beside the board its Withdraw takes the report back; a Cancel of that job would end the To do, so there is none.
-  const beside = parseDocument(await onBoard(r, { query: `open=${encodeURIComponent(DOCS93)}`, inLine: true })).getElementById("p-wb-panel");
+  const beside = parseDocument(await onBoard(r, { query: `open=${encodeURIComponent(DOCS93)}`, inLine: true })).getElementById("p-wtc-you");
   assert.deepEqual([beside.querySelectorAll('form[data-action="answer-withdraw"]').length, beside.querySelectorAll('form[data-action="cancel-queued"]').length], [1, 0]);
-  const pages = async (role) => ({ home: textOf(parseDocument(await onHome(r, { role, inLine: true })).getElementById("p-wh-you")), list: textOf(parseDocument(await inList(r, { role, inLine: true })).getElementById("p-wrq-needs")), board: textOf(parseDocument(await onBoard(r, { role, inLine: true })).getElementById("p-wb-board")), task: textOf(ask(await TODO_ACTS_DRAW[`task-todo-reported.${role}`]())) });
+  const pages = async (role) => ({ list: textOf(parseDocument(await inList(r, { role, inLine: true })).getElementById("p-wtc-you")), board: textOf(parseDocument(await onBoard(r, { role, inLine: true })).getElementById("p-wtc-board")), task: textOf(ask(await TODO_ACTS_DRAW[`task-todo-reported.${role}`]())) });
   for (const role of ["operator", "viewer"]) {
     const said = await pages(role);
     const by = role === "operator" ? " by ops" : "";
-    assert.match(said.home, /1 To do was reported: its run is in line\./);
-    assert.match(said.list, new RegExp(`docs#93: reported${by}: its run is in line\\.`));
+    assert.ok(!/UPS|docs#93/.test(said.list), "it left the list");
     assert.match(said.board, new RegExp(`Reported${by}: its run is in line`));
     assert.equal(said.task.includes("BX-2207"), role === "operator", "what was sent is an operator's");
     if (role === "viewer") for (const text of Object.values(said)) assert.ok(!/\bops reported|by ops/.test(text), text);
@@ -112,19 +109,20 @@ test("one that was reported asks nobody anywhere, every page says so, and an ope
 
 test("one whose report's run did not start says so and who reported it wherever it stands, and leads to Send it again", async () => {
   const r = todoRecord({ ticks: TICKED, returned: RETURNED });
-  for (const [draw, id] of [[inList, "p-wrq-needs"], [onHome, "p-wh-you"], [onBoard, "p-wb-board"]]) {
-    const panel = parseDocument(await draw(r)).getElementById(id);
-    assert.match(textOf(panel), /Reported by ops, [^:]+(?::\d\d[^:]*)?: its run did not start\./, id);
-    const again = panel.querySelectorAll("a").find((a) => textOf(a) === "Send it again…");
-    assert.match(again.getAttribute("href"), /#todo-939393939393-back$/, `${id}: at the report that came back`);
+  for (const draw of [inList, onBoard]) {
+    const panel = parseDocument(await draw(r)).getElementById("p-wtc-you");
+    assert.match(textOf(panel), /Find out why the UPS beeps docs 1h ago, its report's run did not start/, draw.name);
   }
+  // Open beside the board it is the whole of it, with the button that sends the same report again.
+  const open = parseDocument(await onBoard(r, { query: `open=${encodeURIComponent(DOCS93)}` })).getElementById("p-wtc-you");
+  assert.match(textOf(open), /Reported by ops, [^:]+(?::\d\d[^:]*)?: its run did not start\..*Send it again/);
   // Its place is on the task, whatever the address says of the form.
   assert.ok(ask(await drawTodo(r)).querySelector("#todo-939393939393-back"));
 });
 
 test("a To do with none of its optional parts shows its text and Done, and no line for what pi left out", async () => {
   const page = await drawTodo(BARE, { request: null, check: { ok: true, limitMicros: null } });
-  for (const name of ["Steps", "Needed by", "Costs outside"]) assert.equal(factOf(page, name), null, name);
+  for (const name of ["What to do", "Needed by", "Costs outside"]) assert.equal(factOf(page, name), null, name);
   assert.equal(ask(page).querySelectorAll("[data-todo-steps]").length, 0);
   const form = ask(page).querySelector('form[data-action="todo-report"]');
   const names = form.querySelectorAll('[data-with="_done"]').flatMap((el) => el.querySelectorAll("[name]").map((f) => f.getAttribute("name")));
@@ -230,16 +228,16 @@ test("a note under an order is of who wrote it, whoever gave the day", async () 
 
 test("opened, a report whose run did not start is the first thing said, before what pi asked, on its task and beside the board", async () => {
   const r = todoRecord({ ticks: TICKED, returned: RETURNED });
-  for (const [page, id] of [[await drawTodo(r), "p-wt-ask"], [await onBoard(r, { query: `open=${encodeURIComponent(DOCS93)}` }), "p-wb-panel"]]) {
+  for (const [page, id] of [[await drawTodo(r), "p-wkc-ask"], [await onBoard(r, { query: `open=${encodeURIComponent(DOCS93)}` }), "p-wtc-you"]]) {
     const said = textOf(parseDocument(page).getElementById(id));
-    const at = ["Reported by ops,", "“The UPS battery is worn out", "The run of a report did not start"].map((words) => said.indexOf(words));
+    const at = ["Reported by ops,", "The UPS battery is worn out", "The run of a report did not start"].map((words) => said.indexOf(words));
     assert.ok(at[0] >= 0 && at[0] < at[1] && at[1] < at[2], `${id}: ${JSON.stringify(at)}`);
     // When the person sent it, and not when it came back.
     assert.match(said, /Reported by ops, 12m ago: its run did not start\./, id);
   }
 });
 
-const storyOf = (page) => parseDocument(page).getElementById("p-wt-story").querySelectorAll("li").map((li) => textOf(li.children.at(-1)));
+const storyOf = (page) => parseDocument(page).getElementById("p-wkc-way").querySelectorAll("li").map((li) => textOf(li.children.at(-1)));
 test("the story keeps what happened to a To do after it happened: the order, the day it was moved, the report and that its run did not start, as far as its record keeps it", async () => {
   // Its day came: the order is still in it.
   assert.deepEqual(storyOf(await TODO_ACTS_DRAW["task-todo-back.operator"]()), ["ops ordered it, due Thu 8 Oct", "The first run asked a person, $0.06"]);
@@ -254,8 +252,8 @@ test("the story keeps what happened to a To do after it happened: the order, the
   const line = "Reported by ops: its run is in line";
   assert.equal(storyOf(await TODO_ACTS_DRAW["task-todo-reported.operator"]()).at(-1), line);
   const board = parseDocument(await TODO_ACTS_DRAW["tasks-todo-reported.operator"]());
-  const panel = board.getElementById("p-wb-panel");
-  assert.deepEqual([panel.querySelectorAll(".wf-story li").map((li) => textOf(li)).some((said) => said.endsWith(line)), textOf(panel).includes("Put in line"), textOf(board.getElementById("p-wb-board")).includes(line)], [true, false, true]);
+  const panel = board.getElementById("p-wtc-one");
+  assert.deepEqual([panel.querySelectorAll("li").map((li) => textOf(li)).some((said) => said.endsWith(line)), textOf(panel).includes("Put in line"), textOf(board.getElementById("p-wtc-board")).includes(line)], [true, false, true]);
 });
 
 test("a report's note keeps its lines on the page, while it waits and once it came back", async () => {
@@ -295,8 +293,8 @@ test("a viewer and an agent read where it stands and get no control; a read-only
 test("a To do whose words could not be read says how far it is and offers no way to report it blind; one on a pull request, and one whose run's limit is not known, are done with as any other", async () => {
   for (const requestTexts of [async () => ({ unreachable: true }), async () => ({ texts: {} })]) {
     const page = await drawTodo(todoRecord({ ticks: TICKED, hold: ORDERED }), { over: { requestTexts } });
-    assert.deepEqual([factOf(page, "Steps"), factOf(page, "Needed by")], ["1 of 3 done", "Tue 13 Oct"]);
-    assert.match(textOf(ask(page)), /It can be reported here once its words are read/);
+    assert.deepEqual([factOf(page, "What to do"), factOf(page, "Needed by")], ["", "Tue 13 Oct"]);
+    assert.match(textOf(ask(page)), /What to do 1 of 3 done .*It can be reported here once its words are read/);
     assert.ok(!/data-action="todo-/.test(page), "no tick, no report and no day");
   }
   const pr = await drawTodo(todoRecord({ target: { type: "pull_request", number: 93 } }));
@@ -305,13 +303,13 @@ test("a To do whose words could not be read says how far it is and offers no way
   assert.match(textOf(formOf(ask(limit))), /opens a pull request · the agent\. One more run\./, "no limit is said where none was read");
 });
 
-test("on Home a To do is ticked where it stands, and its buttons lead to its form on its task", async () => {
-  const r = todoRecord();
-  const page = await TODO_ACTS_DRAW["overview-todo.operator"]();
-  const you = parseDocument(page).getElementById("p-home-you") ?? parseDocument(page);
-  assert.equal(you.querySelectorAll(`[data-todo-steps="${TODO_ID}"] form[data-tick]`).length, r.todo.steps.length);
-  for (const [says, what] of [["Done…", "done"], ["Remind me…", "remind"], ["Can't do this", "cannot"]]) assert.ok(you.querySelectorAll("a.btn").some((a) => textOf(a) === says && a.getAttribute("href") === `${URL_93}?do=${what}#${FORM}`), says);
-  assert.match(textOf(parseDocument(await TODO_ACTS_DRAW["overview-todo-back.operator"]())), /Did it arrive\? Ordered by ops, [^,]+, for Thu 8 Oct\./);
+test("on Home a To do is a line that opens it whole, where it is ticked and reported", async () => {
+  const you = parseDocument(await TODO_ACTS_DRAW["overview-todo.operator"]()).getElementById("p-whc-you");
+  assert.equal(you.querySelectorAll("form[data-tick]").length, 0);
+  const line = you.querySelectorAll("a").find((a) => /Test payouts to the new bank/.test(textOf(a)));
+  assert.match(line.getAttribute("href"), /^\/tasks\?pick=[0-9a-f]{12}#need$/);
+  const open = parseDocument(await inList(todoRecord(), { query: undefined })).getElementById("p-wtc-you");
+  assert.match(textOf(open), /by Tue 13 Oct/);
 });
 
 // ---- the script --------------------------------------------------------------------------------------------------------------------
@@ -326,7 +324,7 @@ function press(w, box) {
 }
 const stepsHtml = (ticks) => { const record = todoRecord({ ticks }); const of = (full) => String(todoStepsInner({ id: TODO_ID, generation: 1 }, questionTodoOf(record), { now: TASKS_NOW, act: true, full })); return { row: of(false), full: of(true) }; };
 const TICK = "/api/act/todo-tick";
-const ask2 = (w) => w.document.getElementById("p-wt-ask");
+const ask2 = (w) => w.document.getElementById("p-wkc-ask");
 /** What is said under the steps of a press that was not made, or "". */
 const whyOf = (w) => { const why = w.document.querySelector("[data-todo-why]"); return why.hidden ? "" : textOf(why); };
 const busy = (w) => boxes(w).map((b) => b.closest("li").getAttribute("aria-busy") === "true");
@@ -426,11 +424,11 @@ test("a step somebody else ticked meanwhile shows as it stands, by whom, with no
 
 test("a panel with the focus on a step takes its next update, so the steps stay where they are and nothing says that updates wait", async () => {
   const w = await task();
-  const inner = async (ticks) => /<section id="p-wt-ask" data-panel>([^]*?)<\/section>/.exec(await drawTodo(todoRecord({ ticks })))[1];
+  const inner = async (ticks) => panelInner(await drawTodo(todoRecord({ ticks })), "p-wkc-ask");
   press(w, boxes(w)[1]);
   await w.fetch.open(`${TICK}/preview`).answer(200, { ticket: "tk", atOnce: true, paid: false });
   await w.fetch.open(`${TICK}/confirm`).answer(200, { ok: true, stepsHtml: stepsHtml([{ step: 2, at: TASKS_NOW, by: "ops" }]) });
-  w.streams[0].emit("panel", { id: "p-wt-ask", html: await inner([{ step: 2, at: TASKS_NOW, by: "ops" }, { step: 3, at: TASKS_NOW, by: "sam" }]) });
+  w.streams[0].emit("panel", { id: "p-wkc-ask", html: await inner([{ step: 2, at: TASKS_NOW, by: "ops" }, { step: 3, at: TASKS_NOW, by: "sam" }]) });
   w.tick(1000);
   assert.deepEqual(boxes(w).map((b) => b.checked), [false, true, true], "another operator's step is in");
   assert.ok(!textOf(ask2(w)).includes("Updates paused"));
@@ -439,7 +437,7 @@ test("a panel with the focus on a step takes its next update, so the steps stay 
   press(w, boxes(w)[1]);
   assert.deepEqual([w.fetch.open(`${TICK}/preview`).body.steps, w.fetch.open(`${TICK}/preview`).body.done], [2, false]);
   // An update that comes while a press is on its way keeps the press, marked as on its way.
-  w.streams[0].emit("panel", { id: "p-wt-ask", html: await inner([{ step: 2, at: TASKS_NOW, by: "ops" }]) });
+  w.streams[0].emit("panel", { id: "p-wkc-ask", html: await inner([{ step: 2, at: TASKS_NOW, by: "ops" }]) });
   w.tick(1000);
   assert.deepEqual([boxes(w)[1].checked, busy(w)], [false, [false, true, false]]);
 });
@@ -567,11 +565,11 @@ test("another day sends its note when it was emptied, so that a note can go, and
 
 test("an update that was held since before a tick is not drawn over it", async () => {
   const w = await task("task-todo-done.operator");
-  const old = /<section id="p-wt-ask" data-panel>([^]*?)<\/section>/.exec(await drawTodo(todoRecord()))[1];
+  const old = panelInner(await drawTodo(todoRecord()), "p-wkc-ask");
   const note = formOf(w.document).querySelector('[data-with="_done"] [name="note"]');
   w.type(note, "half typed");
   note.dispatchEvent(new Event("input", { bubbles: true }));
-  w.streams[0].emit("panel", { id: "p-wt-ask", html: old });
+  w.streams[0].emit("panel", { id: "p-wkc-ask", html: old });
   w.tick(1000);
   assert.match(textOf(ask2(w)), /Updates paused/, "it waits while the note is typed");
   press(w, boxes(w)[1]);
@@ -588,11 +586,11 @@ test("an update that was held since before a tick is not drawn over it", async (
 test("a live update that comes while a To do is being filled in keeps every word typed", async () => {
   const w = await task("task-todo-done.operator");
   const fresh = await drawTodo(todoRecord({ ticks: TICKED }));
-  const html = /<section id="p-wt-ask" data-panel>([^]*?)<\/section>/.exec(fresh)[1];
+  const html = panelInner(fresh, "p-wkc-ask");
   const note = formOf(w.document).querySelector('[data-with="_done"] [name="note"]');
   w.type(note, "21 minutes on the test");
   note.dispatchEvent(new Event("input", { bubbles: true }));
-  w.streams[0].emit("panel", { id: "p-wt-ask", html });
+  w.streams[0].emit("panel", { id: "p-wkc-ask", html });
   w.tick(1000);
   assert.equal(formOf(w.document).querySelector('[data-with="_done"] [name="note"]').value, "21 minutes on the test");
   assert.ok(formOf(w.document).querySelector('input[value="_done"]').checked);

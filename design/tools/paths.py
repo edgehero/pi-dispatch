@@ -14,6 +14,7 @@ PARTS = DESIGN / ".parts"                  # the cards of TAKEN_OVER, for what i
 # A card that another one took over, once its page was built, with that one. It is no card any more: it stands in no group, has no status and
 # is not published. Its generator still draws it, into PARTS, since the new card takes the parts behind its lines from there (needs_full.part).
 TAKEN_OVER = {
+    "WorkHome": "WorkHomeCalm", "WorkBoard": "WorkTasksCalm", "WorkRequests": "WorkTasksCalm", "WorkTask": "WorkTaskCalm", "WorkConfirm": "WorkConfirmCalm",  # 1706
 }
 
 

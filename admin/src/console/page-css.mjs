@@ -727,21 +727,10 @@ export const OVERVIEW_LAYOUT = Object.freeze({ stackMax: 1199 });
  *   scrolled to its end, where now and what is in line are (its scroll box right to left, the timeline inside it left
  *   to right): a phone shows about half of the 720 px, and at its start that was the oldest hours and the row heads
  *   alone. A person scrolls back for the heads and the past; the row's accessible name says its name either way.
- * Home (issue #1356) adds its own (`HOME_CSS`); its residents are the WorkHome card's chips, from bundle.css.
+ * Home (issue #1356) adds its own (`HOME_CSS`).
  */
-/**
- * Home (issue #1356, the WorkHome card): the console's own for what the card draws as a placeholder. A pin's frame holds
- * the sealed page itself, and its image the file, each inside the card's frame (`.pin__f`, 150 px for a page and 64 px
- * for an image) and its 1.5 px outline, which stays drawn around them; the sealed page on white, as the kept page's own
- * frame draws it (`artifact-css.mjs`), since a page written for a browser assumes a white page under it. Unpin's form
- * sits in the row's actions as the card's button does. The health line's words break inside a long name, since a host's
- * name may be 64 characters with no space in it (the long names' golden), which the card's line never draws.
- */
+/** Home's line of health breaks inside a long name: a host's may be 64 characters with no space in it. */
 const HOME_CSS = `
-.pin__f{overflow:hidden}
-.pin__if{display:block;width:calc(100% - 3px);height:calc(100% - 3px);margin:1.5px;border:0;border-radius:6.5px;background:#fff}
-.pin--image .pin__f>img{display:block;width:calc(100% - 3px);height:calc(100% - 3px);margin:1.5px;border-radius:6.5px;object-fit:contain}
-.pin .tk__acts .act{display:inline-flex}
 .fl__h>span{min-width:0;overflow-wrap:anywhere}
 `;
 

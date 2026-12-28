@@ -165,7 +165,7 @@ export function holdsOf(goals) {
   return [...out.values()].sort((a, b) => b.goals - a.goals || (a.slack ?? 1e6) - (b.slack ?? 1e6) || a.at - b.at);
 }
 /** Where a request is answered: on its task. */
-export const holdHref = (h) => `${hrefOf("task", { item: h.ref })}#p-wt-ask`;
+export const holdHref = (h) => `${hrefOf("task", { item: h.ref })}#p-wkc-ask`;
 export const holdWords = (h, ctx) => h.line ?? ctx.titles[h.ref] ?? ctx.short(h.ref);
 export function goalsHolds(view) {
   if (goalsOf(view) === null) return null;

@@ -3,9 +3,9 @@
   "pr": 2,
   "words": "34af3f855452da4bc411c2feb6709ffacf09d63cce9a55115d7380451dfd6f4f",
   "elements": [
-    {"el":"p-needs","kind":"panel","as":"p-wh-you","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"reason":"Home's Needs you since #1356 (the WorkHome ledger)"},
+    {"el":"p-needs","kind":"panel","as":"p-whc-you","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"reason":"Home's Needs you since #1356 (the WorkHome ledger)"},
     {"el":"p-waiting","kind":"panel","status":"new","source":"admin/src/console/panels/system.mjs#systemLine","golden":["system.operator","system.viewer"],"reason":"the overview's In line, a panel of the System page since #1360 (the WorkSystem ledger)","as":"p-ws-line"},
-    {"el":"p-spend","kind":"panel","as":"p-wh-week","status":"new","source":"admin/src/console/panels/home.mjs#homeWeek","golden":["overview.operator","overview.viewer"],"reason":"Home's Last 7 days since #1356, the day's spend on its Today (the WorkHome ledger)"},
+    {"el":"p-spend","kind":"panel","as":"p-whc-week","status":"new","source":"admin/src/console/panels/home.mjs#homeWeek","golden":["overview.operator","overview.viewer"],"reason":"Home's Last 7 days since #1356, the day's spend on its Today (the WorkHome ledger)"},
     {"el":"p-outcome","kind":"panel","as":"p-wr-outcome","status":"new","source":"admin/src/console/panels/run-ended.mjs#runEndedOutcome","golden":["run.operator","run.viewer"],"reason":"the run page's Outcome since #1360 (the WorkRun ledger)"},
     {"el":"Cards are the one container","kind":"readme","status":"real","source":"admin/src/console/kit.mjs#card"},
     {"el":"KPI cards lead with one big number","kind":"readme","status":"real","source":"admin/src/console/kit.mjs#kpi"},

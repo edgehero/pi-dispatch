@@ -65,8 +65,7 @@ import { faultsUnread, openFaultsOf } from "../../faults-view.mjs";
 import { workflowStoppedItem } from "./dispatchers.mjs";
 import { faultNeedItem } from "./fault.mjs";
 import { shortRefOf } from "../roadmap-status.mjs";
-import { blockedItemOf } from "../../open-plans.mjs";
-import { goalDays } from "../goal-part.mjs";
+import { blockedItemOf } from "../../blocked-item.mjs";
 import { cardItems, cardOf, cardOfQuestion, openTasksOf, raisedCardsOf, raisedKindOf } from "../task-board.mjs";
 import { meanwhileText } from "../../follow-up-words.mjs";
 import { raisedNeedItem } from "./tasks.mjs";
@@ -81,7 +80,7 @@ import { decisionsCount, decisionsSentence } from "./goal-decisions.mjs";
 import { waitsForTest } from "@edgehero/pi-dispatch/work-lanes";
 import { rejectionStays } from "../review-part.mjs";
 import { comesFirst, waitsPaused } from "../pause-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldWords, heldUnnamedOf, holdIdOf, markOfItem, needGroupOf, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, approvalEndForm, askerWord, endWords, endsOf, heldWords, heldUnnamedOf, holdIdOf, markOfItem, needGroupOf, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -145,15 +144,7 @@ export function supersededText(n) {
     : `${n} failed jobs are not counted: the same work ran again later and completed. Fleet still lists them.`;
 }
 
-/** Needs you's foot line when the day's read is a floor that holds no failure or refusal: why it is not All clear. */
-export const DAY_FLOOR_TEXT = "Last 24 hours: no failed or refused run among the runs read, but the run history read does not reach back a day.";
 
-/**
- * A Needs you row with no project tag. Its project is a run record's (the parked list and the failed set name none), so
- * the job is in no project or no record read here names it; In line's "not known until it starts" would be false of a
- * job that ran.
- */
-export const NEEDS_UNKNOWN_PROJECT_TEXT = "A job with no project tag is in no project, or no run record read here names one.";
 
 /**
  * A row of In line with no project tag: the row carries what the reader found (its defer record's project, a forge job's
@@ -221,7 +212,7 @@ export const CAPS_EMPTY_TEXT = "The settings overlay sets no cap.";
 /** Issue #1356: the Timeline page's line under its title, the WorkRunTimeline card's. */
 export const TIMELINE_HEADLINE = "What ran, what runs and what waits, on one timeline.";
 
-/** Issue #1356: the Spend today card's way to the runs behind the day, before and as the link (the WorkHome card's words). */
+/** Issue #1356: the Spend today card's way to the runs behind the day, before and as the link (the WorkHomeCalm card's words). */
 export const TIMELINE_LINK_TEXT = Object.freeze(["By project, window and machine on the ", "Timeline"]);
 
 /** Machines' line where the doctor results were not read (issue #1356). */
@@ -727,25 +718,17 @@ export const slotOf = (view, kind) => ui.mark(kind, { you: view?.role === "opera
 /** The most references the greeting names of what the first request blocks. */
 const BLOCKED_NAMED_MAX = 3;
 /**
- * What the first request blocks (issue #1645, the WorkHome card's greeting), a sentence after what needs you: its references, and where
- * one of them is a task of an open plan (`openPlans`), that plan by its project and its date. For an operator alone, whose load holds a
+ * What the first request blocks (issue #1645), a sentence after what needs you: its references. For an operator alone, whose load holds a
  * request's words; "" where it blocks nothing, or where its words were not read.
  */
 function firstBlocks(view, s, need) {
   if (view.role !== "operator") return "";
-  // Of the tab Needs you has open, whose words alone this page's load read: a To do on another tab says nothing here of what it holds up.
-  const first = needTabsOf(view, "overview", need, needsItemsOf(need, view, projectsByJob(s))).listed.find((it) => it.request !== undefined && it.waitsTurn !== true && it.onHold !== true) ?? null;
+  const first = needsItemsOf(need, view, projectsByJob(s)).find((it) => it.request !== undefined && it.waitsTurn !== true && it.onHold !== true) ?? null;
   const said = Array.isArray(first?.blocked) ? first.blocked : [];
   if (said.length === 0) return "";
-  const refs = said.map((ref) => { const item = blockedItemOf(ref, first.blockedOn); return { item, name: item === null ? ref : shortRef(item) }; });
-  const named = refs.length > BLOCKED_NAMED_MAX ? [...refs.slice(0, BLOCKED_NAMED_MAX).map((r) => r.name), `${count(refs.length - BLOCKED_NAMED_MAX)} more`] : refs.map((r) => r.name);
-  const plans = Array.isArray(view.data?.openPlans?.plans) ? view.data.openPlans.plans : [];
-  const holds = (plan, r) => r.item !== null && Array.isArray(plan.refs) && plan.refs.some((ref) => ref.toLowerCase() === r.item.toLowerCase());
-  const plan = plans.find((p) => refs.some((r) => holds(p, r))) ?? null;
-  const planName = plan === null ? null : `${plan.project}'s plan${plan.by === null ? "" : `, by ${goalDays({ dates: [plan.by] }, view.now)}`}`;
-  if (plan !== null && refs.length === 1) return `The first request blocks ${named[0]}, a task of ${planName}. `;
-  const inPlan = plan === null ? [] : refs.filter((r) => holds(plan, r)).map((r) => r.name);
-  return `The first request blocks ${andList(named)}. ${plan === null ? "" : `${andList(inPlan)} ${inPlan.length === 1 ? "is a task" : "are tasks"} of ${planName}. `}`;
+  const refs = said.map((ref) => { const item = blockedItemOf(ref, first.blockedOn); return item === null ? ref : shortRef(item); });
+  const named = refs.length > BLOCKED_NAMED_MAX ? [...refs.slice(0, BLOCKED_NAMED_MAX), `${count(refs.length - BLOCKED_NAMED_MAX)} more`] : refs;
+  return `The first request blocks ${andList(named)}. `;
 }
 
 /**
@@ -795,24 +778,6 @@ export function overviewHeadline(view) {
 }
 
 // ---- Needs you -------------------------------------------------------------------------------------------------------------
-
-/** The most items Needs you lists before it counts the rest (issue #1356, the WorkNeedsYou card's five). */
-export const NEEDS_ROWS_MAX = NEEDS_YOU_HOME_MAX;
-
-/**
- * The day's failures and refusals, Needs you's foot line (`refusalsIn`'s rule: cancels are not refusals), from
- * `needsOf`'s `day`: a day that could not be read is said; a floor with nothing in it is said, since it is why the card
- * is not All clear; a day with neither is no line.
- */
-function dayLine(day, view) {
-  if (!day.read) return html`<p class="wf-sys__l">${UNREAD.day}</p>`;
-  if (day.failed === 0 && day.refused === 0) return day.floor ? html`<p class="wf-sys__l">${DAY_FLOOR_TEXT}</p>` : null;
-  const floor = day.floor ? "at least " : "";
-  const parts = [];
-  if (day.failed > 0) parts.push(html`<a href="${hrefTo(view, "runs", { outcome: "failed" })}">${floor}${count(day.failed)} failed</a>`);
-  if (day.refused > 0) parts.push(html`<a href="${hrefTo(view, "runs", { outcome: "refused" })}">${floor}${count(day.refused)} refused</a>`);
-  return html`<p class="wf-sys__l">Last 24 hours: ${parts.length === 2 ? html`${parts[0]} and ${parts[1]}` : parts[0]}${day.refused > 0 ? ", not counting runs an operator cancelled" : ""}.</p>`;
-}
 
 /** Issue #917: how many open questions the console's read did not reach (`parkedQuestionsMore`), 0 for none or unknown. */
 export function questionsNotShown(s) {
@@ -910,7 +875,7 @@ export function needsItemsOf(need, view, projects) {
   need.questions.forEach((p) => {
     const resident = typeof p?.resident === "string";
     // Issue #1495: the task an always-on automation's question asks on, as the board finds it (its card names the question):
-    // its reference, project and title stand on the item as a run's request's do (the WorkHome card), and who asked under
+    // its reference, project and title stand on the item as a run's request's do (the WorkHomeCalm card), and who asked under
     // its words. A question that names no item keeps its automation as its reference.
     const asksOn = resident ? cardOfQuestion(view.data?.snapshot, p.question?.id) : null;
     const project = projectId(p.project) ?? projects.get(p.jobId) ?? asksOn?.project ?? null;
@@ -1015,7 +980,7 @@ export function needsItemsOf(need, view, projects) {
     }
     // An always-on automation's question in its own words (issue #1166), an operator's, on a read-only console too (the ask
     // stays, its choices do not), where this page's load read them: the board's (#1357), Needs you's for its rows, and since
-    // #1462 Home's for the rows it draws (`homeResidentIds`), so five questions from one automation no longer read alike.
+    // #1462 Home's for the rows it draws, so five questions from one automation no longer read alike.
     const words = typeof spoken?.text === "string" && spoken.text !== "" ? residentWordsOf(spoken.text).text : null;
     // Issue #1470: what a To do is drawn from in every size (`todo-part.mjs`): its words, whether this console takes its ticks and its
     // report, and its form's address with a choice picked. Its task's title stands over it where this page read that: its cue says what
@@ -1048,7 +1013,7 @@ export function needsItemsOf(need, view, projects) {
     items.push({
       kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, hold: [holdIdOf(p)], request: p, onHold: todoHeld(p.question, view.now) !== null, ...(first !== null ? { waitsTurn: true } : {}), limits: check?.ok === true ? check : null,
       // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
-      asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
+      asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, pi: typeof rec?.choice === "string" ? labelOf(rec.choice) : null, sure: rec?.sure ?? null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,
       ref: resident ? (asksOn !== null ? shortRef(asksOn.item) : p.resident) : target === null ? String(p.jobId ?? "-") : p.kind === "local" ? shortRef(target) : target.replace(/^[^/#]+\/(?=[^/#]+#)/, ""),
       refTitle: resident ? (asksOn !== null ? asksOn.item.replace(/^[a-z]+:/, "") : null) : p.kind === "local" ? null : target,
@@ -1065,7 +1030,7 @@ export function needsItemsOf(need, view, projects) {
       by: resident ? (words === null ? null : `${p.resident} asked on its page`) : typeof p.jobId === "string" ? html`${askerWord(p)} asked in <span class="code">${p.jobId}</span>` : null,
       // An always-on automation's words are the choices' read, where the page makes it, and no run's request.
       unread: resident ? (operator && words === null && view.data?.questionChoices?.unreachable === true ? "Its words could not be read just now." : null) : operator && !(approval ? said?.summary : said?.text) && (read?.unreachable === true || (Array.isArray(read?.partial) && read.partial.includes(approval ? "approvals" : "questions"))) ? "Its words could not be read just now." : null,
-      blocked, blockedOn: workItemOfRun(p) ?? task ?? null, moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? (guarded ? CHANGE_WORDS.why : null) ?? NEED_WHY[todo ? "question-todo" : p.request?.questions > 0 ? "question-set" : fresh ? "question-fresh" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(typeof request?.changed === "string" ? { changed: request.changed } : {}), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), ...(guarded && full && !moved ? { todo: CHANGE_WORDS.todo } : {}), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, unsuggested: full && !moved && !todo && !guarded && (gate || (decision && choices.length > 0)) && request !== null && !rec && !advised, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, residentAnswer, acts: residentAnswer !== null ? null : acts, after, answerHref,
+      blocked, blockedOn: workItemOfRun(p) ?? task ?? null, moved, named: full && approval && !moved ? choices.length : 0, why: councilWhy(council, { labelOf, now: view.now, choices: full }) ?? (guarded ? CHANGE_WORDS.why : null) ?? NEED_WHY[todo ? "question-todo" : p.request?.questions > 0 ? "question-set" : fresh ? "question-fresh" : kind], council, withCouncil: councilHas(council, view.now), flagged, advice: advised === null ? null : councilAdvice(council, labelOf), said: todo ? todoViewerText(p.question, view.now) : councilViewerText(council, view.now), ...(typeof request?.changed === "string" ? { changed: request.changed } : {}), ...(todoOf === null ? {} : { todoOf, stands: todoListText(p.question, view.now) }), ...(guarded && full && !moved ? { todo: CHANGE_WORDS.todo } : {}), suggest, suggestLead: rec && typeof rec.choice === "string" ? html`<b>${labelOf(rec.choice)}</b>, ${rec.sure}: ` : null, suggestShort, blockRows: Array.isArray(request?.blocks) ? request.blocks.map((b) => ({ ref: b.ref, why: b.why })) : [], unsuggested: full && !moved && !todo && !guarded && (gate || (decision && choices.length > 0)) && request !== null && !rec && !advised, blocks, blocksShort, blockRefs: blocksShort === null ? null : request.blocks.map((b) => b.ref), more, checked, answer, residentAnswer, acts: residentAnswer !== null ? null : acts, after, answerHref,
       pageHref: resident ? hrefTo(view, "resident", { name: p.resident }, "fleet") : null,
       // Issue #1495: who asked, by name, for a place whose subject is the task already (its page, the board's open task),
       // which names the automation as the reference again (`onItsTask`).
@@ -1115,13 +1080,14 @@ export function needsItemsOf(need, view, projects) {
     const login = typeof w.id !== "string" ? null : loginAt(view, w.id, w.host);
     const name = login ?? "A subscription";
     const ends = Number.isSafeInteger(w.endsAt) ? html`If nobody does that, ${w.count === 1 ? "its job" : "the first of its jobs"} ends at ${exactTimeHtml(w.endsAt)}.` : null;
+    const day = Number.isSafeInteger(w.endsAt) ? ` by ${dayText(w.endsAt, view.now)}` : "";
     const by = Number.isSafeInteger(w.endsAt) ? ` by ${dayText(w.endsAt, view.now)}, or ${w.count === 1 ? "its job ends" : "its first job ends"}` : "";
     if (w.kind === "included-credit") {
       // Issue #1606: a run that started on its plan's credit is held to it, and what closed that credit is a person's to put right.
-      items.push({ ...row, kind: "included-credit", say: `Its included credit needs a person${by}`, rowHref: page === null ? null : `${page}#p-wpc-each`, ref: name, title: `${login === null ? "A subscription's" : `${login}'s`} included credit needs a person; ${jobs}`, why: NEED_WHY["included-credit"], todo: "put its credit right on Connections: its key, or what was spent", after: ends, acts: page === null ? null : ui.btn({ href: `${page}#p-wpc-each`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+      items.push({ ...row, kind: "included-credit", say: `Its included credit needs a person${by}`, rowHref: page === null ? null : `${page}#p-wpc-each`, ref: name, title: `${login === null ? "A subscription's" : `${login}'s`} included credit needs a person${day}; ${jobs}`, why: NEED_WHY["included-credit"], todo: "put its credit right on Connections: its key, or what was spent", after: ends, acts: page === null ? null : ui.btn({ href: `${page}#p-wpc-each`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
       continue;
     }
-    const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again; ${jobs}`;
+    const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again${day}; ${jobs}`;
     items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : `Needs signing in again${by}`, rowHref: page === null ? null : `${page}#p-wce-subs`, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : ends === null ? "Signing in happens on Connections." : html`Signing in happens on Connections. ${ends}`, acts: page === null ? null : ui.btn({ href: `${page}#p-wce-subs`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
   }
   // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
@@ -1158,7 +1124,7 @@ export function needsItemsOf(need, view, projects) {
       title: `${more > 0 ? `${count(more + 1)} changes wait` : `One ${first?.ref ? "move" : "change"} waits`} for ${operator ? "you" : "a person"}`,
       lead: ask !== null ? `${r.project}'s roadmap asks to ${ask}${more > 0 ? `, and ${plural(more, "more change")}` : ""}.` : `${r.project}'s roadmap waits with ${andList(parts)}.`,
       say: ask !== null ? `${capFirst(ask)}${why === null ? "" : `: ${why}`}` : `It waits with ${andList(parts)}`, saysMore: ask !== null && more > 0 ? `and ${plural(more, "more change")} on this roadmap` : null,
-      why: !flagged ? NEED_WHY.roadmap : operator ? flaggedWhy : FLAGGED_VIEWER_TEXT.replace(/\.$/, ""), todo: act ? html`<b>Decide</b> on its roadmap: do it, or keep things as they are${why === null ? null : `. ${why}, says the roadmap's flow`}` : "a person decides it on its roadmap",
+      why: !flagged ? NEED_WHY.roadmap : operator ? flaggedWhy : FLAGGED_VIEWER_TEXT.replace(/\.$/, ""), todo: act ? html`<b>Decide</b> on its roadmap: do it, or keep things as they are${why === null ? null : `. ${why.charAt(0).toUpperCase()}${why.slice(1)}, says the roadmap's flow`}` : "a person decides it on its roadmap",
       acts, after: act ? "Decide opens it on the roadmap. Moving an item starts no run." : null,
     });
   }
@@ -1191,39 +1157,8 @@ export function healthOf(s, view, need = needsOf(s, { now: view.now }), listed =
   };
 }
 
-/**
- * What Needs you says under its items (issue #1356, Home's `p-wh-needs`, the old card's notes kept): past five, what is
- * to fix on Fleet; the questions not shown; those being answered now; the failures a later run superseded; what was
- * not read, each said by name (never a 0); that no worker is online; an item whose project is not known; and the last
- * 24 hours' failed and refused runs, linked. `whole` (issue #1357) is Tasks' Needs you, which lists every item page by page
- * and names each question being answered itself, and leaves the day to Home: what is left is what the list cannot show.
- */
+/** What Needs you says where what a council made of its requests was not read. */
 export const COUNCILS_UNREAD_TEXT = "Whether a council looked at these could not be read. The next refresh tries again.";
-function homeSettledNote(view) {
-  const rows = view.data?.homeSettled;
-  if (rows === undefined) return null;
-  const href = `${hrefTo(view, "parked") ?? "/parked"}#p-wrq-settled`;
-  if (rows === null) return html`<p class="wf-sys__l">Whether a council settled a request by itself in the last 24 hours could not be read. The next refresh tries again.</p>`;
-  if (rows.length === 0) return null;
-  const refs = rows.slice(0, 3).map((r, i) => html`${i === 0 ? null : ", "}<b>${r.item === null ? "a run's request" : shortRef(r.item)}</b>`);
-  return html`<p class="wf-sys__l"><a class="link" href="${href}">${rows.length === 1 ? "A council settled 1 request" : `Councils settled ${count(rows.length)} requests`}</a> in the last 24 hours, with nobody asked: ${refs}${rows.length > 3 ? ` and ${count(rows.length - 3)} more` : ""}.</p>`;
-}
-
-/**
- * What Needs you shows of its three (issue #1573, WorkHome and WorkRequests), for Home and for its own page: `{ on, listed, tabs }`, the
- * tab open, its own items in their order, and the tabs with their counts as links, so they work with no script and a live page keeps
- * the one open. The counts are `needsCountOf`'s own parts; where the questions were not read there is no number to say.
- */
-export function needTabsOf(view, page, need, items) {
-  const listedBy = Object.fromEntries(Object.keys(NEED_GROUPS).map((g) => [g, items.filter((it) => needGroupOf(it) === g)]));
-  const kinds = needsCountOf(need)?.kinds ?? null;
-  const on = needTab(kinds ?? Object.fromEntries(Object.entries(listedBy).map(([g, list]) => [g, list.length])), view?.query?.kind);
-  // The rest of the page's address stands (Home's week and window); another tab starts at its first page.
-  const { part: _part, kind: _kind, ...rest } = view?.query ?? {};
-  const href = (g) => hrefTo(view, page, { ...rest, kind: g }) ?? `${page === "overview" ? "/" : "/parked"}?kind=${g}`;
-  return { on, inTab: kinds === null ? listedBy[on].length : kinds[on], listed: listedBy[on], tabs: ui.seg(Object.entries(NEED_GROUPS).map(([g, label]) => ({ label, href: href(g), on: g === on, count: kinds?.[g] ?? null })), { label: "What you do" }) };
-}
-
 /**
  * The tasks whose review misses a test the pipeline can run and nothing else (issue #1573): no person's, so they are no need, and said
  * beside the count, so that none stands still without a word. One nothing goes back for by itself is said apart: its card has why.
@@ -1241,35 +1176,26 @@ function testsNote(s) {
   ];
 }
 
-/** `items` are the tab's own (`on`, one of `NEED_GROUPS`), so what a note says is past the rows is past that tab's. */
-export function needsNotes(s, view, need, items, shownCount, { whole = false, on = null } = {}) {
-  const shown = items.slice(0, shownCount);
-  const has = (group) => on === null || on === group;
-  const fixHidden = has("do") && ((!whole && items.slice(shownCount).some((it) => NEED_KINDS[it.kind]?.request !== true)) || need.failedJobs > need.failedRows.length);
+/**
+ * What Needs you says under its items: the failed jobs past the ones the reader reads, the tasks that wait for a test, the To dos held until a
+ * day, the failures a later run superseded, and what was not read, each by its name (never a 0). `brief` is Home's: what was not read alone.
+ */
+export function needsNotes(s, view, need, items, { brief = false } = {}) {
   const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
   const part = registryReadInPart(s);
   const unreadText = (key) => (key === "registry" ? UNREAD[`${part ? "registryPart" : "registry"}${need.workerKnown ? "" : "NoWorker"}`] : key === "lanes" && s.work?.read === "partial" ? UNREAD.lanesPart : UNREAD[key]);
-  const notes = [
-    // Past the rows shown here, everything is on Needs you; past the failed jobs the reader reads, only Fleet holds the rest.
-    ...(fixHidden ? [note(whole ? html`The failed jobs past these are on <a class="link" href="${failedJobsHref(view)}">Fleet, Jobs</a>.` : html`What is to fix past these is in <a class="link" href="${hrefTo(view, "parked", on === null ? null : { kind: "do" }) ?? hrefTo(view, "parked")}">Needs you</a>.`)] : []),
+  const unread = [...(need.questionsMore > 0 ? [note(questionsNotShownText(need.questionsMore))] : []), ...(need.councilsUnread ? [note(COUNCILS_UNREAD_TEXT)] : []), ...need.unread.map((key) => note(unreadText(key)))];
+  if (brief) return html`${unread}`;
+  return html`${[
+    // Past the failed jobs the reader reads, only Fleet holds the rest.
+    ...(need.failedJobs > need.failedRows.length ? [note(html`The failed jobs past these are on <a class="link" href="${failedJobsHref(view)}">Fleet, Jobs</a>.`)] : []),
     ...testsNote(s).map(note),
-    ...(need.questionsMore > 0 && has("decide") ? [note(whole ? questionsNotShownText(need.questionsMore) : html`<a class="link" href="${hrefTo(view, "parked")}">${questionsNotShownText(need.questionsMore)}</a>`)] : []),
-    ...(need.answering > 0 && !whole ? [note(`${plural(need.answering, "more question is", "more questions are")} being answered now.`)] : []),
-    ...(need.reported > 0 && !whole ? [note(`${plural(need.reported, "To do was", "To dos were")} reported: ${need.reported === 1 ? "its run is" : "their runs are"} in line.`)] : []),
     // Issue #1470: a To do somebody ordered or put off is no need until its day, and is not lost sight of meanwhile.
     ...(need.onHold?.length > 0 ? [note(html`<a class="link" href="${`${hrefTo(view, "tasks")}#lane-line`}">${plural(need.onHold.length, "To do waits", "To dos wait")} in In line</a> until the day a person gave.`)] : []),
-    // Issue #1240: what a council has is said and not counted, and what was not read of one is never taken for none.
-    ...(need.withCouncil.length > 0 && !whole ? [note(html`<a class="link" href="${`${hrefTo(view, "parked")}#p-wrq-council`}">${plural(need.withCouncil.length, "more request is", "more requests are")} with a council</a>, and not a person's yet.`)] : []),
-    ...(need.councilsUnread ? [note(COUNCILS_UNREAD_TEXT)] : []),
-    // Issue #1241: what councils settled by themselves in the last day never came to this list, so it says that, with the way to it.
-    ...(whole ? [] : [homeSettledNote(view)]),
     ...(need.superseded > 0 ? [note(html`<a class="link" href="${failedJobsHref(view)}">${supersededText(need.superseded)}</a>`)] : []),
     ...[...(need.retriesAside ?? [])].map(([why, n]) => note(html`<a class="link" href="${failedJobsHref(view)}">${plural(n, "failed job")} on Fleet</a>. ${why}`)),
     ...(need.noWorker ? [note(NO_WORKER_TEXT)] : []),
-    ...need.unread.map((key) => note(unreadText(key))),
-    ...(!whole && shown.some((it) => ["question", "approval", "failed"].includes(it.kind) && !it.project) ? [note(NEEDS_UNKNOWN_PROJECT_TEXT)] : []),
-  ];
-  return html`${notes}${whole ? null : dayLine(need.day, view)}`;
+  ]}${unread}`;
 }
 
 // ---- In line ---------------------------------------------------------------------------------------------------------------
@@ -1347,7 +1273,7 @@ export function spendTodayFacts(s, view) {
   // The read rule: "No run has settled any spend today." only over the day's records read whole; over a day read in part
   // the note names its number's source as it does for any sum, and `spendShort` says the hours may be missing spend.
   const short = past !== null && (s.spendByHour.floor === true || s.spendByHour.partial === true);
-  // The runs behind the day, by project, window and machine, are on the Timeline page (the WorkHome card's line).
+  // The runs behind the day, by project, window and machine, are on the Timeline page (the WorkHomeCalm card's line).
   const timeline = hrefTo(view, "timeline");
   const notes = [
     past === null ? UNREAD.spend : html`${settled === 0 && !short ? SPEND_EMPTY.body : windowRead ? SPEND_HOURS_TEXT : SPEND_SUM_TEXT}${unpriced}`,

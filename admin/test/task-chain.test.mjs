@@ -25,7 +25,7 @@ const CASES = {
   "no tests and no review": [{ lane: "review", pr: OPEN, checks: { state: "none" }, reviews: false }, ["done: once", "skip: no checks here", "skip: not switched on", "skip: nothing to decide", "you: yours, on GitHub"]],
   merged: [{ lane: "done", pr: { ...OPEN, state: "merged", closedAt: 16 }, checks: PASSED, verdict: { verdict: "approve", count: null }, rounds: had("review") }, ["done: twice", "done: 9 of 9 passed", "done: approved", "skip: nothing to decide", "done: merged, at 16"]],
   "closed without a merge": [{ lane: "done", pr: { ...OPEN, state: "closed" }, checks: PASSED, verdict: { verdict: "reject", count: 3 }, rounds: had("checks", "review", "review"), end: { choice: "close" } }, ["done: 4 times", "done: 9 of 9 passed", "back: 3 things", "done: close it", "skip: not merged"]],
-  // The card's `p-wtc-chain` and `p-wtc-yours`.
+  // The card's `p-wkc-done` and `p-wtc-yours`.
   "a second agent reads it": [{ lane: "review", pr: OPEN, checks: PASSED, reviews: true, reviewing: { running: true, since: 3 }, rounds: had("review") }, ["done: twice", "done: 9 of 9 passed", "now: reads the change, since 3", "skip: nothing to decide", "later: yours, on GitHub"]],
   "a protected file": [{ lane: "you", need: "merge-left", gate: { mode: "merge", outcome: "left", reason: "floor" }, grant: true, pr: OPEN, checks: PASSED, verdict: { verdict: "approve", count: 0 } }, ["done: once", "done: 9 of 9 passed", "done: found nothing", "you: a protected file", "later: by its merge grant"]],
   // A question stands at the step it came from; a gate is a person's to decide.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { PAGES } from "../src/console/pages.mjs";
-import { APPROVAL_ADVISORY, APPROVAL_ENFORCED, APPROVAL_GRANTS, parkedApprovalIds } from "../src/console/panels/parked.mjs";
+import { parkedApprovalIds } from "../src/console/panels/parked.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
 import { runChat } from "../src/console/panels/run.mjs";
 import { safeRunOf } from "../src/console/run-api.mjs";
@@ -27,33 +27,29 @@ test("approval controls share the answer confirmation action, and viewers and re
   const [row] = readParkedRuns({ runs: [approval], now: () => AT });
   const draw = (role, readOnly = false, action = "budget-raise") => openRequest([{ ...row, approval: { ...row.approval, action }, pendingScan: { jobId: null } }], { role, readOnly, now: AT, data: { parkedChecks: { "gh-approval": { ok: true } } } });
   const op = draw("operator");
-  assert.match(op, /Approval for <span class="code">budget-raise/);
-  assert.ok(op.includes(APPROVAL_ENFORCED));
-  assert.match(op, /name="decision" value="approve"/);
-  assert.match(op, /name="decision" value="decline"/);
-  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 4, "approve, decline, a decline with its reason and a question back");
-  assert.ok(op.includes(APPROVAL_GRANTS));
-  assert.ok(draw("operator", false, "deploy:staging").includes(APPROVAL_ADVISORY));
+  assert.match(op, /value="approve" data-key="decision"/);
+  assert.match(op, /value="decline" data-key="decision"/);
+  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 1, "one form: approve, decline with its reason, or a question back");
+  assert.match(op, /pi goes on with your question[^<]*nothing is approved/);
+  assert.match(draw("operator", false, "deploy:staging"), /The worker does not enforce this one: pi stops because its skill says so\./);
   assert.ok(!op.includes("PRIVATE-SUMMARY"));
   for (const out of [draw("viewer"), draw("operator", true)]) {
-    assert.doesNotMatch(out, /<form|name="decision"/);
-    assert.ok(out.includes(APPROVAL_ENFORCED), "who enforces it is pi-dispatch's own fact, for every role");
+    assert.doesNotMatch(out, /<form|data-key="decision"/);
   }
 });
 
-test("issue #1238: an approval's named choices draw one button each for an operator, with their effects, and none for a viewer", () => {
+test("issue #1238: an approval's named choices draw one row each for an operator, with their effects, and none for a viewer", () => {
   const [row] = readParkedRuns({ runs: [approval], now: () => AT });
   const choices = { ["a".repeat(64)]: [{ key: "ship-what-works", label: "Ship <what> works", effect: "Opens the pull request & files checkout." }, { key: "wait", label: "Wait" }] };
   const draw = (role, readOnly = false, read = choices) => openRequest([{ ...row, pendingScan: { jobId: null } }], { role, readOnly, now: AT, data: { parkedChecks: { "gh-approval": { ok: true } }, ...(read ? { requestTexts: { texts: Object.fromEntries(Object.entries(read).map(([id, choices]) => [id, { request: { choices } }])) } } : {}) } });
   const op = draw("operator");
-  assert.match(op, /name="choice" value="ship-what-works"/);
-  assert.match(op, /name="choice" value="wait"/);
+  assert.match(op, /value="ship-what-works" data-key="choice"/);
+  assert.match(op, /value="wait" data-key="choice"/);
   assert.match(op, /Ship &lt;what&gt; works/, "a label is model text, escaped");
   assert.match(op, /Opens the pull request &amp; files checkout\./);
-  assert.ok(op.includes(APPROVAL_GRANTS));
-  assert.equal((op.match(/data-action="parked-answer"/g) ?? []).length, 6, "approve, decline, two choices, a decline with its reason and the question back");
-  assert.doesNotMatch(draw("operator", false, null), /name="choice"/, "no choices read, the form it always was");
-  for (const out of [draw("viewer"), draw("operator", true)]) assert.doesNotMatch(out, /name="choice"|Ship &lt;what/);
+  assert.equal((op.match(/Nothing is approved\./g) ?? []).length, 2, "a named choice grants nothing, and says so");
+  assert.doesNotMatch(draw("operator", false, null), /data-key="choice"/, "no choices read, the form it always was");
+  for (const out of [draw("viewer"), draw("operator", true)]) assert.doesNotMatch(out, /data-key="choice"|Ship &lt;what/);
   assert.deepEqual(parkedApprovalIds({ parked: [row, { ...row, approval: { requestId: "bad" } }, { reason: "awaiting-input", approval: { requestId: "b".repeat(64) } }] }), ["a".repeat(64)]);
   const run = String(runChat({ role: "operator", readOnly: false, now: AT, env: {}, query: { id: approval.jobId }, data: { chat: { mode: "reply", state: "awaiting-approval" }, chatAnswer: { ok: true }, approvalChoices: { choices }, run: { record: approval } } }));
   assert.match(run, /value="ship-what-works" data-key="choice"/);

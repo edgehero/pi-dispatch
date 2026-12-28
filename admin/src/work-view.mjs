@@ -311,6 +311,7 @@ export function agentWorkRecord(r) {
       settledMicros: int(run?.settledMicros),
       ...creditPart(run),
       endedAt: int(run?.endedAt),
+      ...(int(run?.startedAt) === null ? {} : { startedAt: int(run.startedAt) }), ...(int(run?.workedMs) === null ? {} : { workedMs: int(run.workedMs) }),
       ...(typeof run?.provider === "string" && typeof run?.model === "string" && splitModelEntry(`${run.provider}/${run.model}`) !== null
         ? { provider: run.provider, model: run.model, ...(run.notional === true ? { notional: true } : {}) }
         : {}),
@@ -695,4 +696,25 @@ export function agentWorkLanes(block) {
   // The board's cards only where the block carries them: the Tasks page's own read (issue #1357), never `/api/state`'s.
   const cards = block.cards !== null && typeof block.cards === "object" ? Object.fromEntries(WORK_LANES.map((lane) => [lane, (Array.isArray(block.cards[lane]) ? block.cards[lane] : []).slice(0, WORK_LANES_ITEMS_READ).map((card) => agentWorkCard(card, lane)).filter((card) => card !== null)])) : null;
   return { read, lanes, items, projects, byItem, ...(cards === null ? {} : { cards }) };
+}
+
+/** The reasons a run ends with when it stopped to ask a person. */
+const ASKED = new Set(["awaiting-input", "awaiting-approval"]);
+/**
+ * How long pi worked on a task and how long the task waited for a person, in milliseconds (issue #1706), from its kept runs: the time each
+ * run worked (`workedMs`, none on a run kept before it was), and from the end of each that asked to the start of the next. `started` is the
+ * start of the run at work now and `asked` when each request that is still open was asked. What is not known is left out, so each is "at least".
+ */
+export function workedAndWaited(record, { now, started = null, asked = [] }) {
+  const runs = [...(Array.isArray(record?.runs) ? record.runs : [])].sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
+  const open = asked.filter(Number.isSafeInteger);
+  const working = Number.isSafeInteger(started) && now > started ? now - started : 0;
+  const workedMs = runs.reduce((sum, r) => sum + (Number.isSafeInteger(r.workedMs) ? r.workedMs : 0), working);
+  let waitedMs = open.length === 0 ? 0 : Math.max(0, now - Math.min(...open));
+  runs.forEach((r, i) => {
+    if (!ASKED.has(r.reason) || !Number.isSafeInteger(r.endedAt)) return;
+    const next = runs[i + 1] === undefined ? (open.length === 0 ? started : null) : runs[i + 1].startedAt ?? null;
+    if (Number.isSafeInteger(next) && next > r.endedAt) waitedMs += next - r.endedAt;
+  });
+  return { workedMs, waitedMs };
 }

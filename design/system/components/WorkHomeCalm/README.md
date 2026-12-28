@@ -1,6 +1,6 @@
 Home, calm: what needs you, whether the goals are on time, and today.
 
-**Planned (#1675).** Not built. It takes the place of WorkHome once it is, on the same address, and that card goes.
+**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkHome. As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstRun.
 
 **How a person uses it.**
 - **One sentence** under the greeting: the goal that ends first, and what it needs from you.
@@ -21,6 +21,6 @@ Home, calm: what needs you, whether the goals are on time, and today.
 
 **Why it works this way.** Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. The first drawing had three panels, and the owner found it too clean. So what came back is what a person reads at a glance: numbers, bars and pictures. #1675 names where each panel goes, so nothing is lost.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

@@ -136,11 +136,11 @@ test("a waiting read cut only by its own bound leaves the pill Live: the page sa
   }
 });
 
-test("Tasks is Not live where its Needs you lane names a read that failed, and stays Live on a view that draws no such line (#1583)", async () => {
+test("Tasks is Not live where its Needs you names a read that failed, and stays Live on the list, which draws none (#1583)", async () => {
   const down = () => consoleOn({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] });
-  const line = "Not read: the doctor results, so more may wait for you.";
+  const line = "The doctor results could not be read, so failing doctors are not counted.";
   for (const role of rolesOf("tasks")) {
-    for (const [qs, says] of [["", true], ["q=web", true], ["view=list", false], ["project=web", false], ["who=people", false]]) {
+    for (const [qs, says] of [["", true], ["q=web", true], ["view=list", false], ["project=web", true], ["who=people", true]]) {
       const got = await drawn("tasks", qs, down(), role);
       assert.ok(got.data.snapshot.doctor.unreachable, "the read failed whatever the view");
       assert.deepEqual([got.words.includes(line), got.pill, got.marked], [says, says, says], `/tasks?${qs} for ${role}`);
@@ -207,7 +207,7 @@ test("Home over a week whose merges could not be read is Not live and says so, f
       ["the outcomes gave no answer", async () => ({ spend, delivered: { state: "unavailable" } }), true, "What the runs delivered could not be read now."],
       ["no worker follows a run yet", async () => ({ spend, delivered: { state: "not-started" } }), false, "A worker of this release starts it by itself"],
       ["the spend gave no answer", async () => { throw new Error("ETIMEDOUT"); }, true, "The spend by day could not be read."],
-      ["a console with no such read", undefined, false, "What each day cost is not known here."],
+      ["a console with no such read", undefined, false, "What each day paid is not known here."],
     ]) {
       const got = await drawn("overview", "", { ...consoleOn({ redis: healthy(HOST), records: [RUN] }), insights }, role);
       assert.ok(got.words.includes(says), `${what}: ${role}`);
@@ -345,11 +345,12 @@ const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
   ["panels/setup-unreadable.viewer", BY_HAND("a snapshot and the mark of the read that failed")],
   ...["run-refused", "run-refused-labels", "run-loaded-refused", "run-workspace-refused"].map((name) => [`panels/${name}.operator`, BY_HAND("the doctor results, the queues' counts and the day's window of a refused run's snapshot")]),
   ...["run-loaded-running", "run-recovering"].map((name) => [`panels/${name}.operator`, BY_HAND("the inbox of a run at work")]),
-  ...["agent-writes-partial", "agent-writes-populated", "agent-writes-unavailable", "confirm-preview-many-queues"].map((name) => [`panels/${name}.operator`, BY_HAND("the run history, the spend per hour and the waiting jobs of the overview's snapshot")]),
+  ...["confirm-preview-many-queues"].map((name) => [`panels/${name}.operator`, BY_HAND("the run history, the spend per hour and the waiting jobs of the overview's snapshot")]),
   // Issue #1136: Overview's resident rows over Fleet's card snapshot, which holds no run history or spend per hour.
   ["panels/overview-residents.operator", BY_HAND("the run history and the spend per hour of the overview's snapshot")],
+  ["panels/overview-fault.operator", BY_HAND("the run history of the overview's snapshot")],
   // Issue #1192: Overview's Pinned row, drawn over the same snapshot.
-  ...["overview-pins.operator", "overview-pins.viewer", "overview-pins-unpin.operator", "overview-pins-gone.operator", "overview-pins-gone.viewer"].map((name) => [`panels/${name}`, BY_HAND("the run history and the spend per hour of the overview's snapshot")]),
+  ...["overview-pins.operator", "overview-pins.viewer", "overview-pins-gone.operator", "overview-pins-gone.viewer"].map((name) => [`panels/${name}`, BY_HAND("the run history and the spend per hour of the overview's snapshot")]),
   ...[
     "confirm-bulk-preview.operator", "confirm-bulk-results.operator", "confirm-done-no-undo.operator", "confirm-done-rerun.operator", "confirm-done.operator", "confirm-preview-cancel-queued.operator",
     "confirm-preview-danger.operator", "confirm-preview-paid.operator", "confirm-previewing.operator", "confirm-refused-confirm.operator", "confirm-refused-partial.operator", "confirm-refused-person.operator",

@@ -23,12 +23,19 @@ const unread = (name, why) => ({ name, self: false, state: "unread", why });
 /** Three hosts read whole, as `fleet.keptFiles` answers them for anyone but an operator. */
 export const KEPT_WHOLE = Object.freeze({ entries: KEPT_ENTRIES, next: null, hosts: [read("mini1"), read("mini2"), read("build3")], stopped: [], registry: "read" });
 
+/** What is pinned on Home: a page its automation follows, an image, and one whose machine no longer has it. */
+export const KEPT_PINS = Object.freeze({ unreadable: 0, pins: [
+  { id: "resident|mini2|triage|decisions.html", kind: "resident", host: "mini2", subject: "triage", name: "decisions.html", type: "text/plain", by: { role: "resident", who: "triage" }, at: NOW - 3 * HOUR },
+  { id: "run|mini1|gh-4c2e|screenshot-after.png", kind: "run", host: "mini1", subject: "gh-4c2e", name: "screenshot-after.png", type: "image/png", by: { role: "operator", who: "ops" }, at: NOW - 2 * HOUR },
+  { id: "run|mini1|gh-40a1|plan-v1.html", kind: "run", host: "mini1", subject: "gh-40a1", name: "plan-v1.html", type: "text/plain", by: { role: "operator", who: "sam" }, at: NOW - HOUR, gone: true },
+] });
+
 /** The page over `kept`, `what` the reader answered with: a function of what it was asked, so an operator's list can differ. */
-export async function drawKept({ role = "operator", chat = false, query = "", kept = KEPT_WHOLE, readOnly = false } = {}) {
+export async function drawKept({ role = "operator", chat = false, query = "", kept = KEPT_WHOLE, readOnly = false, pins = null } = {}) {
   const parsed = parsePageQuery("kept-pages", new URLSearchParams(query));
   if (parsed.refusal) throw new Error(parsed.refusal);
   const fleet = { parkedCount: async () => 1, keptFiles: async (asked) => { if (kept instanceof Error) throw kept; const got = typeof kept === "function" ? kept(asked) : kept; return got?.hosts ? { requestFiles: asked.operator, ...got } : got; } };
-  const data = await loadPageData("kept-pages", parsed.query, { now: () => NOW, env: {}, fleet }, { role, ...(chat ? { chat: true } : {}) });
+  const data = await loadPageData("kept-pages", parsed.query, { now: () => NOW, env: {}, fleet, ...(pins === null ? {} : { pins: { read: async () => pins } }) }, { role, ...(chat ? { chat: true } : {}) });
   return String((await renderPage("kept-pages", { session: { id: `s-kept-${role}`, name: role === "operator" ? "ops" : "watcher", role }, query: parsed.query, data, readOnly })).html);
 }
 /** What the reader answers by who asked: the file a request named in an operator's list alone. */
@@ -38,6 +45,9 @@ const LONG = "a-host-with-a-name-of-sixty-four-characters-that-has-to-break-ok";
 export const KEPT_DRAW = Object.freeze({
   "kept-pages.operator": () => drawKept({ kept: byRole }),
   "kept-pages.viewer": () => drawKept({ role: "viewer", kept: byRole }),
+  // Issue #1706: with what Home has pinned, where Unpin is.
+  "kept-pages-pinned.operator": () => drawKept({ kept: byRole, pins: KEPT_PINS }),
+  "kept-pages-pinned.viewer": () => drawKept({ role: "viewer", kept: byRole, pins: KEPT_PINS }),
   "kept-pages-readonly.operator": () => drawKept({ kept: byRole, readOnly: true }),
   // A page with more behind it, and the page behind it, from a host that was cut and one that could not read a folder.
   "kept-pages-older.operator": () => drawKept({ query: `before=${NOW - 6 * 60_000}&resident=triage&name=decisions.html`, kept: { ...KEPT_WHOLE, entries: KEPT_ENTRIES.slice(1), next: { at: KEPT_ENTRIES[4].at, resident: "triage", name: KEPT_ENTRIES[4].name }, hosts: [read("mini1", { cut: "older" }), read("mini2", { unread: 2 }), read("build3")] } }),

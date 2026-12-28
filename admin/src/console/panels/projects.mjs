@@ -24,7 +24,7 @@ import { creditOf } from "./spend-parts.mjs";
 import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { decisionsOpenOf, decisionsUnreadOf } from "./goal-decisions.mjs";
-import { HOME_LANES } from "./home.mjs";
+import { HOME_LANES } from "./frame.mjs";
 import { COUNCILS_UNREAD_TEXT, hrefTo, needsOf, needsUnreadText, pageMarks, slotOf } from "./overview.mjs";
 import { timelineModel } from "./projects-timeline.mjs";
 import { projectPartsLine } from "./progress-parts.mjs";

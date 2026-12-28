@@ -13,7 +13,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { letterOf, mixChange, mixFull, mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
-import { ptagHtml } from "./home.mjs";
+import { ptagHtml } from "./frame.mjs";
 import { clockHtml } from "../when.mjs";
 import { MODELS_WORDS, comparisonDays, editOffered, list, modelsOf, poolName, stopOf } from "./models.mjs";
 import { noChangeHere, partsOf, poolHref, poolTips, poolsOf, tipLines, usersOf } from "./pools.mjs";

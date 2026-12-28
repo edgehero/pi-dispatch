@@ -215,7 +215,7 @@ test("every project's timeline draws each reference by the server's one rule, a 
   assert.doesNotMatch(svg, /<text class="gt-ref"[^>]*><title>[^<]+<\/title>[^<]*…<\/text>/);
 });
 
-test("the same tones and references on a project's Overview, Home and the fleet's timeline", async () => {
+test("the same tones and references on a project's Overview and the fleet's timeline", async () => {
   const home = await page("project-home", "id=web", { ...data(), waiting: null });
   const goal = (h) => h.slice(h.indexOf('id="p-wp-goal"'), h.indexOf("</section>", h.indexOf('id="p-wp-goal"')));
   assert.match(goal(home), /<span class="code" title="github:acme\/web#1">web#1<\/span> \(its pull request is open\)/);
@@ -223,9 +223,6 @@ test("the same tones and references on a project's Overview, Home and the fleet'
   const blocked = goal(await page("project-home", "id=web", { ...data({ roadmap }), waiting: null }));
   assert.match(blocked, /web#2<\/span> \(blocked by web#1/);
   assert.match(blocked, /pinned by you\)/);
-  // Home: each project's Now short by its own members, read from the snapshot the page holds.
-  const overview = await page("overview", "", { snapshot: data().snapshot, waiting: null, roadmapNow: { rows: [{ project: "web", now: [R(1), "github:other/x#2"] }] } });
-  assert.match(overview, /<span class="code" title="github:acme\/web#1">web#1<\/span>, <span class="code">github:other\/x#2<\/span>/);
   // The fleet's timeline: each project's rows labelled by its own members.
   const fleet = labelsOf(fleetSvgOf(await page("projects-timeline", "", { now: NOW, snapshot: data().snapshot, roadmaps: { rows: [{ project: "web", read: data().roadmap }] } })));
   assert.equal(fleet[R(1)], "web#1");

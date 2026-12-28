@@ -1,5 +1,5 @@
 /**
- * Pins on the console (issue #1192, the WorkHome and WorkKeptPage cards): Overview's
+ * Pins on the console (issue #1192, the WorkHomeCalm and WorkKeptPage cards): Overview's
  * Pinned row, and the Pin or Pinned beside a kept file wherever it is listed.
  *
  * A PIN IS DRAWN FROM WHERE IT POINTS, never from a copy: a page or text in the same sealed frame as `/runs/kept`, 150
@@ -33,6 +33,9 @@ export function pinnedBy(pin) {
   if (pin.by.role === "agent") return who === null ? "Pinned by an agent" : `Pinned by an agent, ${who}`;
   return who === null ? "Pinned by a person" : `Pinned by ${who}`;
 }
+
+/** How long what it shows stays, in a sentence. */
+export const pinStays = (pin, gone = pin.gone === true) => (gone ? (pin.kind === "resident" ? "No longer kept: it shows again when the automation writes this page." : "No longer kept: its machine does not have the file any more.") : pin.kind === "resident" ? "Follows its latest copy." : "That one file, until its machine's retention removes it.");
 
 /**
  * Pin, or Pinned, beside a kept file (`{ kind, host, subject, name }`): Pinned where the page's pins hold it, Pin for an

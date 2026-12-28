@@ -16,6 +16,7 @@ import { ANSWERS, ANSWER_TEXT, ASKS_BACK, QUESTION_SET_DRAW, SET, drawSet } from
 import { Event, runConsoleScript, shown } from "./helpers/script-dom.mjs";
 import { TASK_DRAW } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 // A set of questions (issue #1566, the WorkQuestions card): what its form posts, that a suggestion counts only once a person
 // pressed for it, what both planners make of the answers, and what each role and each kind of console reads of one.
@@ -34,7 +35,7 @@ const pick = (w, value) => { for (const row of all(part(w), ".wq-opt input")) ro
 const write = (w, words) => { const box = part(w).querySelector("textarea"); w.type(box, words); box.dispatchEvent(new Event("input", { bubbles: true })); };
 const send = (w) => formOf(w).querySelector("button[type=submit]");
 const text = (html) => html.replace(/<script[^]*?<\/script>|<style[^]*?<\/style>/g, " ").replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
-const ask = (html) => { const at = html.indexOf('id="p-wt-ask"'); const end = html.indexOf('<section id="p-', at + 10); return html.slice(at, end < 0 ? undefined : end); };
+const ask = (html) => { const at = html.indexOf('id="p-wkc-ask"'); const end = html.indexOf('<section id="p-', at + 10); return html.slice(at, end < 0 ? undefined : end); };
 
 test("one question stands at a time; a suggestion counts once it is used, and Submit sends every answer as one", async () => {
   const w = await page();
@@ -119,7 +120,7 @@ test("Enter on a choice uses it and sends nothing; a half answered set holds its
   row.dispatchEvent(enter);
   assert.deepEqual([open(w), w.fetch.calls.length], [1, 0]);
   const stream = w.streams[0];
-  stream.emit("panel", JSON.stringify({ id: "p-wt-ask", html: "<h2>Drawn anew</h2>" }));
+  stream.emit("panel", JSON.stringify({ id: "p-wkc-ask", html: "<h2>Drawn anew</h2>" }));
   assert.ok(formOf(w), "the answers given so far stay");
   assert.equal(said(w)[0], "Per API key");
 });
@@ -159,40 +160,32 @@ test("who reads what: a viewer how many, a read-only console the questions witho
   for (const role of ["viewer"]) for (const state of ["tasks-set", "needs-set"]) assert.ok(!text(await QUESTION_SET_DRAW[`${state}.${role}`]()).includes("What does the export limit count"), state);
 });
 
-test("a set is one item wherever requests are listed: its count and its first question, and Answer leads to its task", async () => {
+test("a set is one item wherever requests are listed: its count and its first question, and it is answered step by step where it opens", async () => {
   for (const state of ["tasks-set.operator", "needs-set.operator"]) {
     const html = await QUESTION_SET_DRAW[state]();
-    assert.match(text(html), /What does the export limit count\? And 2 more: At the limit, Start\./, state);
-    assert.match(text(html), /3 questions/, state);
-    assert.ok(!html.includes("data-set="), "its form is on its task alone");
+    assert.match(text(html), /What does the export limit count\? api 26m ago , 3 questions, holds up 1 task/, state);
+    assert.match(text(html), /pi asks 3 questions/, state);
+    assert.equal(html.split("data-set=").length, 2, "open, its steps stand in the sheet, once");
   }
   const beside = await QUESTION_SET_DRAW["tasks-set-open.operator"]();
-  assert.match(beside, /href="\/tasks\/github%3Aacme%2Fapi%23131"><svg[^]{0,120}<\/svg>Answer 3 questions</);
-  assert.ok(!/data-action="parked-answer"/.test(beside), "no box beside the board would take one answer for three questions");
+  assert.equal(beside.split('data-action="parked-answer"').length, 2, "opened from the board it is the same sheet, with its one form");
 });
 
-test("the steps of an answer say that a council votes on each question of a set and settles all or none, to each role in its own words, and what else the way it was asked changes", async () => {
-  const steps = async (state) => { const html = await QUESTION_SET_DRAW[state](); return text(html.slice(html.indexOf('id="p-wt-journey"'))).slice(0, 1200); };
-  const asked = await steps("task-set.operator");
-  assert.match(asked, /Others look first A project's council votes on each question with named choices, and settles all of them or none\. No rule drafts an answer\./);
-  assert.match(asked, /You answer Each question with a choice or your own words, all in one go, or a question back\. You preview it/);
-  assert.match(asked, /In the same session, from where it stopped/);
-  assert.match(await steps("task-set-fresh.operator"), /keeps no conversation[^]*Others look first[^]*A new run starts/);
-  assert.match(await steps("task-set.viewer"), /A person answers Each question with a choice or their own words, all in one go, or a question back\. An operator previews it/);
+test("the rest of its task says that no rule drafts the answers to a set, in either mode, and leads to the rules for one question (issues #1241, #1566)", async () => {
+  const restOf = async (html) => text(panelOf(await html, "p-wkc-rest"));
+  for (const state of ["task-set.operator", "task-set-fresh.operator", "task-set-one.operator"]) assert.match(await restOf(QUESTION_SET_DRAW[state]()), /Answers pi may draft none: no rule drafts the answers to questions asked together/, state);
+  assert.match(await restOf(TASK_DRAW["task-question.operator"]()), /Answers pi may draft its rules/);
+  assert.doesNotMatch(await restOf(QUESTION_SET_DRAW["task-set.viewer"]()), /Answers pi may draft/);
 });
 
-test("Why you says on the request itself that a set no council looked at was asked together, in either mode, and a question with named choices does not (issues #1241, #1566)", async () => {
-  const why = "pi asked these questions together, and no rule drafts the answers to a set";
-  for (const state of ["task-set.operator", "task-set-fresh.operator", "task-set-one.operator"]) assert.ok(text(ask(await QUESTION_SET_DRAW[state]())).includes(why), state);
-  assert.ok(!text(ask(await TASK_DRAW["task-question.operator"]())).includes("asked these questions together"));
-});
-
+// What was checked of a request stands under The rest of it.
+const whole = (page) => `${ask(page)}${panelOf(page, "p-wkc-rest")}`;
 test("asked again, a set says how many there were, and an answered one what was given", async () => {
-  assert.match(text(ask(await QUESTION_SET_DRAW["task-set-again.operator"]())), /Sets asked 2 so far, this one the last: only what is still open should be in it/);
+  assert.match(text(whole(await QUESTION_SET_DRAW["task-set-again.operator"]())), /Sets asked 2 so far, this one the last: only what is still open should be in it/);
   // One that was answered in between counts too: the record's own count of asks starts again there, the task's does not.
-  assert.match(text(ask(await drawSet(SET, { asked: { generation: 3, askCount: 1 } }))), /Sets asked 3 so far/);
-  assert.doesNotMatch(text(ask(await drawSet(SET))), /Sets asked/);
-  assert.match(text(ask(await QUESTION_SET_DRAW["task-set-answered.operator"]())), /Answered all 3 questions on api#131/);
+  assert.match(text(whole(await drawSet(SET, { asked: { generation: 3, askCount: 1 } }))), /Sets asked 3 so far/);
+  assert.doesNotMatch(text(whole(await drawSet(SET))), /Sets asked/);
+  assert.match(text(whole(await QUESTION_SET_DRAW["task-set-answered.operator"]())), /Answered all 3 questions on api#131/);
   assert.match(text(ask(await QUESTION_SET_DRAW["task-set-asked-back.operator"]())), /Asked pi something first on api#131/);
   assert.equal(answeredWords({ item: "acme/api#131", said: { set: { asks: false, questions: 1 } } }), "Answered the question on api#131");
 });

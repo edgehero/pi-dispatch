@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
-import { homeResidentIds } from "../src/console/panels/home.mjs";
+import { needKeyOf } from "../src/console/panels/needs.mjs";
+import { panelInner } from "./helpers/panel-of.mjs";
 import { drawTasks, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
 
-// Issue #1462, the owner's decision of 15 Dec: Home's Needs you drew an always-on automation's question as its cue alone
+// Issue #1462, the owner's decision of 15 Dec, on the Home of #1706 (the first request and two lines): Home's Needs you drew an always-on automation's question as its cue alone
 // ("triage resident asks", "Awaiting input."), since Home's load did not read its words, so five questions of one automation
 // were five rows alike. Home now reads them as the board and Needs you read theirs: in the one question read, for the rows it
 // draws, an operator's alone (on a read-only console too, without the choices), never a viewer's. Every instant is the test's
@@ -57,12 +58,11 @@ async function draw(data, role, { readOnly = false } = {}) {
   const page = await renderPage("overview", { query: QUERY, session: { name: role === "viewer" ? "sam" : "ops", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 });
   return String(page.html);
 }
-/** Home's Needs you rows, each as its text, from a page. */
+/** Home's Needs you: the first request and each line under it, as markup. */
 function homeRows(page) {
-  const at = page.indexOf('id="p-wh-you"');
-  assert.ok(at > 0, "Home draws Needs you");
-  const panel = page.slice(at, page.indexOf("</section>", at));
-  return [...panel.matchAll(/<li class="ny"[^>]*>([^]*?)<\/li>/g)].map(([, row]) => row);
+  const panel = panelInner(page, "p-whc-you");
+  const [first, ...lines] = panel.split(/<li>/);
+  return [first.slice(first.indexOf('<div class="ask1"')), ...lines.map((l) => l.slice(0, l.indexOf("</li>")))];
 }
 const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
 
@@ -72,20 +72,18 @@ test("an operator's Home quotes an always-on automation's question in its words,
   const data = await load(fleet, { role: "operator" });
   assert.deepEqual(asked, [[id("1")]], "one read, of the one question Home draws");
   const [row] = homeRows(await draw(data, "operator"));
-  assert.match(row, /<b class="ny__t">triage resident asks<\/b><blockquote class="ny__q"><p><span class="ny__body">“New issues about the export page: should I label them for api, or for web\?”<\/span><\/p><footer><span class="wf-pi wf-pi--sm">pi<\/span>triage asked on its page<\/footer><\/blockquote>/);
+  assert.match(row, /<p class="ask1__q">New issues about the export page: should I label them for api, or for web\?<\/p>/);
+  assert.match(text(row), /^\? triage 12m ago /, "who asks");
   assert.equal(text(row).includes("Awaiting input"), false, "its words, not its cue");
   assert.match(row, /href="\/automation\/residents\/triage\?question=1{64}#lp-q-1{12}"[^>]*>[^]*Answer<\/a>/, "Answer opens it on its page");
   assert.equal(row.includes("CANARY"), false, "no choice's label is drawn: a choice is made on its page");
 });
 
-test("five questions of one automation are five rows in their own words, not five alike (the owner's case)", async () => {
+test("questions of one automation are each in their own words, not alike (the owner's case)", async () => {
   const s = snapshotOf([1, 2, 3, 4, 5].map((n) => residentRow(id(String(n)), { agoMs: n * MIN })));
   const { fleet } = fleetOf(s);
   const rows = homeRows(await draw(await load(fleet, { role: "operator" }), "operator"));
-  assert.equal(rows.length, 5);
-  const said = rows.map((r) => /<blockquote class="ny__q"><p><span class="ny__body">“([^<]*)”<\/span>/.exec(r)?.[1]?.replace(/&#39;/g, "'"));
-  assert.deepEqual(said, [5, 4, 3, 2, 1].map((n) => WORDS[id(String(n))]), "the oldest first, each in its words");
-  assert.equal(new Set(rows.map(text)).size, 5);
+  assert.deepEqual(rows.map((r) => (/<p class="ask1__q">([^<]*)<\/p>/.exec(r) ?? /<\/span><span>([^<]*)/.exec(r))[1].replace(/&#39;/g, "'")), [5, 4, 3].map((n) => WORDS[id(String(n))]), "the oldest first");
 });
 
 test("a viewer's and an agent's Home read none of an always-on automation's words and draw none, even from an operator's shared load", async () => {
@@ -118,8 +116,7 @@ test("a viewer's and an agent's Home read none of an always-on automation's word
   assert.deepEqual(asked, [[id("2"), id("1")]], "a live load an operator watches reads them once");
   for (const page of [viewerPage, await draw(shared, "viewer"), await draw(shared, "agent")]) {
     const rows = homeRows(page);
-    assert.equal(rows.length, 2, "both rows, each its automation, kind and wait");
-    for (const row of rows) assert.match(text(row), /Always on asks .* A person decides this\. Only an operator sees the rest\.$/);
+    assert.deepEqual(rows.map((row) => /Always on asks, ([a-z-]+)/.exec(text(row))[1]), ["inbox-desk", "triage"], "both rows, each its kind and its automation");
     for (const words of Object.values(WORDS)) assert.equal(page.includes(words) || page.includes(words.replace(/'/g, "&#39;")), false, `a viewer never reads: ${words}`);
     assert.equal(page.includes("asked on its page"), false);
   }
@@ -136,8 +133,7 @@ test("a read-only console's Home keeps the question in its words and drops the c
     assert.deepEqual(data.questionChoices.choices, {}, "no choice is kept");
     assert.equal(JSON.stringify(data).includes("CANARY"), false, "and no label anywhere in the load");
     const [row] = homeRows(await draw(data, "operator", { readOnly: true }));
-    assert.ok(row.includes(`<span class="ny__body">“${WORDS[id("1")]}”</span>`), "the ask stays");
-    assert.ok(text(row).endsWith("This console is read-only: the choices are made on one that takes changes."));
+    assert.ok(row.includes(`<p class="ask1__q">${WORDS[id("1")]}</p>`), "the ask stays");
     assert.equal(row.includes("Answer"), false, "no Answer on a console that takes no change");
   }
   // A read-only console's viewer reads none either.
@@ -146,75 +142,57 @@ test("a read-only console's Home keeps the question in its words and drops the c
   assert.deepEqual(asked, []);
 });
 
-test("Home's read asks for exactly the always-on automations' questions among the rows it draws, at most five, and none where there are none", async () => {
+test("Home's read asks for exactly the questions of the rows it draws, three at most, and none where there are none", async () => {
   const ids = (who, s) => { const { fleet, asked } = fleetOf(s); return load(fleet, who).then(() => asked); };
-  // Seven questions of one automation: the five Home draws, the oldest first, and the two past them never.
+  // Seven questions of one automation: the three Home draws, the oldest first, and the four past them never.
   const seven = snapshotOf([1, 2, 3, 4, 5, 6, 7].map((n) => residentRow(id(String(n)), { agoMs: n * HOUR })));
-  const drawn = [7, 6, 5, 4, 3].map((n) => id(String(n)));
-  assert.deepEqual(homeResidentIds(seven, NOW), drawn);
-  for (const who of [{ role: "operator" }, { live: true }, { role: "operator", readOnly: true }, { live: true, readOnly: true }]) {
-    const asked = await ids(who, seven);
-    assert.equal(asked.length, 1, `${JSON.stringify(who)}: one read`);
-    assert.deepEqual(asked[0], drawn, `${JSON.stringify(who)}: the five drawn, so a live tick reads no more than five`);
-  }
-  // Older questions of runs take the five rows of Home's Decide: its row is not drawn, so nothing is read, though it is
-  // among the most urgent questions of its own kind (the read REJECTED in `homeResidentIds`). A question with choices too: the choice
-  // labels Home reads with their words are a run's alone, as Home draws no button for an always-on automation's question.
-  const older = ["a", "b", "c", "d", "e"].map((c, i) => { const row = runChoiceRow(id(c), (i + 1) * DAY); return { ...row, jobId: `gh-q${i}`, target: `acme/web#${i}`, question: { ...row.question, options: "free-text", choiceKeys: undefined } }; });
+  for (const who of [{ role: "operator" }, { live: true }, { role: "operator", readOnly: true }, { live: true, readOnly: true }]) assert.deepEqual(await ids(who, seven), [[7, 6, 5].map((n) => id(String(n)))], `${JSON.stringify(who)}: one read, so a live tick reads no more than three`);
+  // Older questions of runs take the three rows: its row is not drawn, so nothing is read. A question with choices too.
+  const older = ["a", "b", "c"].map((c, i) => { const row = runChoiceRow(id(c), (i + 1) * DAY); return { ...row, jobId: `gh-q${i}`, target: `acme/web#${i}`, question: { ...row.question, options: "free-text", choiceKeys: undefined } }; });
   for (const options of ["free-text", "choice"]) {
     const pushed = snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options }), ...older]);
-    assert.deepEqual(homeResidentIds(pushed, NOW), [], options);
     for (const who of [{ role: "operator" }, { live: true }, { role: "operator", readOnly: true }]) assert.deepEqual(await ids(who, pushed), [], `${options}, ${JSON.stringify(who)}: no read for a row Home does not draw`);
-    // With one question fewer it is drawn, fifth, and read once.
     assert.deepEqual(await ids({ role: "operator" }, snapshotOf([residentRow(id("1"), { agoMs: 10 * MIN, options }), ...older.slice(1)])), [[id("1")]], options);
   }
-  // No always-on automation asks: no read where nothing else needs one either, and a run's choice question alone where it does.
   assert.deepEqual(await ids({ role: "operator" }, snapshotOf([])), []);
-  assert.deepEqual(await ids({ role: "operator" }, snapshotOf([{ ...runChoiceRow(id("a"), HOUR), question: { ...runChoiceRow(id("a"), HOUR).question, options: "free-text", choiceKeys: undefined } }])), []);
-  assert.deepEqual(await ids({ role: "operator" }, snapshotOf([runChoiceRow(id("a"), HOUR)])), [[id("a")]]);
-  // Both kinds in one read, still within the five Home draws.
-  const both = await ids({ role: "operator" }, snapshotOf([runChoiceRow(id("a"), 2 * DAY), ...[1, 2, 3, 4, 5, 6].map((n) => residentRow(id(String(n)), { agoMs: n * HOUR }))]));
-  assert.deepEqual(both, [[id("a"), id("6"), id("5"), id("4"), id("3")]]);
+  assert.deepEqual(await ids({ role: "operator" }, snapshotOf([runChoiceRow(id("a"), HOUR)])), [[id("a")]], "a run's choice question alone");
+  const both = await ids({ role: "operator" }, snapshotOf([runChoiceRow(id("a"), 2 * DAY), ...[1, 2, 3].map((n) => residentRow(id(String(n)), { agoMs: n * HOUR }))]));
+  assert.deepEqual(both.map((asked) => [...asked].sort()), [[id("2"), id("3"), id("a")]], "both kinds in one read");
   // A question being answered now, or answered, is no row of Home's, so it is not read.
-  const answering = snapshotOf([{ ...residentRow(id("1")), answering: "gh-console-1" }, { ...residentRow(id("2")), answered: true }]);
-  assert.deepEqual(homeResidentIds(answering, NOW), []);
-  assert.deepEqual(homeResidentIds(null, NOW), []);
+  assert.deepEqual(await ids({ role: "operator" }, snapshotOf([{ ...residentRow(id("1")), answering: "gh-console-1" }, { ...residentRow(id("2")), answered: true }])), []);
 });
 
-test("a read that fails says so on Home's row, beside the cue, and on the board's card by the same part; a viewer reads neither", async () => {
+test("a read that fails says so on Home and in the list on Tasks; a viewer reads nothing of it", async () => {
   const s = snapshotOf([residentRow(id("1"))]);
   const { fleet } = fleetOf(s, { read: { unreachable: true } });
   for (const readOnly of [false, true]) {
     const data = await load(fleet, { role: "operator", readOnly });
     const [row] = homeRows(await draw(data, "operator", { readOnly }));
-    assert.match(row, /<b class="ny__t">triage resident asks<\/b><p class="ny__lead">Awaiting input\.<\/p><p class="ny__s">Its words could not be read just now\.<\/p>/, `read-only ${readOnly}`);
+    assert.match(row, /<p class="ask1__q">triage resident asks<\/p><p class="ask1__t">Its words could not be read just now\.<\/p>/, `read-only ${readOnly}`);
   }
   // A read that answered without this question's words (its record gone) is no failure: its cue, and nothing said.
   const gone = fleetOf(s, { read: { choices: {}, words: {} } }).fleet;
   const [row] = homeRows(await draw(await load(gone, { role: "operator" }), "operator"));
-  assert.match(row, /<p class="ny__lead">Awaiting input\.<\/p>/);
-  assert.equal(row.includes("could not be read"), false);
+  assert.match(row, /<p class="ask1__t">Awaiting input\.<\/p>/);
   // A viewer's row draws neither the cue's words nor the read.
   const viewer = homeRows(await draw(await load(fleet, { live: true }), "viewer"))[0];
-  assert.equal(viewer.includes("could not be read") || viewer.includes("Awaiting input"), false);
-  // The board's lane card, drawn by the same part (`needItemHtml`), says the same of its always-on automation's question.
+  assert.equal(viewer.includes("Its words could not be read") || viewer.includes("Awaiting input"), false);
+  // Tasks says the same where the question is open.
   const board = await tasksSnapshot();
-  const unread = { ...tasksFleet(board), questionChoices: async () => ({ unreachable: true }) };
-  const lane = await drawTasks({ snapshot: board, fleet: unread });
-  const hint = lane.indexOf("from an automation that is always on");
-  assert.ok(hint > 0);
-  assert.match(lane.slice(hint, lane.indexOf("</article>", hint)), /<p class="ny__lead">[^<]+<\/p><p class="ny__s">Its words could not be read just now\.<\/p>/);
+  const [asks] = board.parked.filter((p) => typeof p.resident === "string");
+  const open = await drawTasks({ snapshot: board, fleet: { ...tasksFleet(board), questionChoices: async () => ({ unreachable: true }) }, query: `pick=${needKeyOf({ kind: "resident-question", request: asks })}` });
+  assert.match(open, /Its words could not be read just now\./);
 });
 
-test("issue #1495: an always-on automation's question keeps its line breaks, cut on Home and whole on its task's page", async () => {
+test("issue #1495: an always-on automation's question is cut on Home, by a line or so, and whole on its task's page", async () => {
   const lines = ["acme/web#509: apply the owner patch on pi/issue-509.", "Priority: high (holds #510 and #511).", "", "What it asks of you:", `- Do: ${"run the export check on the test stack ".repeat(9).trim()}.`, "- Do: post its counts on #509."].join("\n");
   assert.ok([...lines].length > 300, "longer than a card shows");
   const row = { ...residentRow(id("8")), target: "acme/web#509", kind: "github", item: "github:acme/web#509" };
   const fleet = { snapshot: async () => snapshotOf([row]), questionChoices: async (ids) => ({ choices: {}, words: Object.fromEntries(ids.map((q) => [q, { text: lines, item: "github:acme/web#509" }])) }) };
   const [home] = homeRows(await draw(await load(fleet, { role: "operator" }), "operator"));
-  const quoted = /<blockquote class="ny__q"><p><span class="ny__body">“([^<]*)”<\/span>/.exec(home)?.[1];
-  assert.ok(quoted.startsWith("acme/web#509: apply the owner patch on pi/issue-509.\nPriority: high"), "Home keeps its lines");
-  assert.ok(quoted.endsWith("…") && !quoted.includes("\n\n") && [...quoted].length === 300, "cut at 300 characters, and a row spends no line on a blank one");
+  assert.equal(/<p class="ask1__q">([^<]*)</.exec(home)[1], "acme/web#509: apply the owner patch on pi/issue-509.", "its first line is its title");
+  const quoted = /<p class="ask1__t">([^<]*)<\/p>/.exec(home)[1];
+  assert.ok(quoted.startsWith("Priority: high") && quoted.endsWith("…") && [...quoted].length <= 241, "and the rest cut");
   // The item Home and its task's page build carries the cut words and the whole ones.
   const data = await load(fleet, { role: "operator" });
   const { needsItemsOf, needsOf } = await import("../src/console/panels/overview.mjs");
@@ -252,10 +230,10 @@ test("issue #1495: in full, an automation's words are whole only within the pane
   assert.ok(whole.length > 0 && whole.length < 100, `${whole.length} whole`);
   const cut = drawn.filter((h) => !h.includes("&quot;".repeat(4000)));
   assert.ok(cut.every((h) => h.includes(`${"&quot;".repeat(RESIDENT_WORDS_SHOWN)}…`) && h.includes(RESIDENT_WORDS_WHOLE)), "past the share, cut with the link to its page");
-  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-wt-ask", html: drawn.join("") })}\n\n`);
+  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-wkc-ask", html: drawn.join("") })}\n\n`);
   assert.ok(event < LIVE_DEFAULTS.maxBufferBytes / 4, `one live event of ${event} bytes, under a quarter of ${LIVE_DEFAULTS.maxBufferBytes}`);
 });
-test("issue #1495: an always-on automation's request is drawn as a job's: its priority orders it, pi suggests and Blocks on its row, In short and its folds in full, and none of it for a viewer", async () => {
+test("issue #1495: an always-on automation's request is drawn as a job's: its priority orders it, what it holds up and what pi suggests on Home, In short and its folds in full, and none of it for a viewer", async () => {
 	const request = {
 		summary: "Two reports name the export page.",
 		priority: "high",
@@ -273,9 +251,7 @@ test("issue #1495: an always-on automation's request is drawn as a job's: its pr
 	const data = await load(fleet, { role: "operator" });
 	const rows = homeRows(await draw(data, "operator"));
 	assert.ok(rows[0].includes(WORDS[id("1")]), "High before the older question");
-	assert.match(text(rows[0]), /High/);
-	assert.match(text(rows[0]), /pi suggests Queue for api ?, likely: The report has a stack trace/);
-	assert.match(text(rows[0]), /Blocks #141 ?: it waits for the same queue/);
+	assert.match(text(rows[0]), /triage Holds up 1 task .* pi suggests Queue for api\. The report has a stack trace\. Queue for api Queue for web Something else Details/);
 	// In full, as its task's page draws it: In short, its details, what each choice does and its links.
 	const { needsItemsOf, needsOf } = await import("../src/console/panels/overview.mjs");
 	const { needItemHtml } = await import("../src/console/needs-you.mjs");
@@ -333,7 +309,8 @@ test("issue #1495: a read-only console keeps an automation's ask and none of its
   const [row] = homeRows(await draw(data, "operator", { readOnly: true }));
   const ro = text(row);
   for (const word of ["pi suggests", "What each choice does", "A fix job starts."]) assert.equal(ro.includes(word), false, word);
-  assert.ok(ro.includes("In short") && ro.includes("Two reports."), "the ask's own parts stay");
+  assert.ok(ro.includes(WORDS[id("1")]), "what it asks stays");
+  assert.ok(!row.includes("question-answer"));
 });
 
 test("issue #1495: a full item's automation request counts toward the panel's share with its words, and past it is left for its page", async () => {

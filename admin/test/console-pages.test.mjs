@@ -179,7 +179,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   const overview = first["overview.operator"].html;
   // Issue #1356: what the overview drew of its machinery, In line and Waitlists, is the System page's.
   const system = first["system.operator"].html;
-  // Issue #1356: Home's heading is the WorkHome card's greeting, by the fixture's clock (UTC) and the token's name; the
+  // Issue #1356: Home's heading is the WorkHomeCalm card's greeting, by the fixture's clock (UTC) and the token's name; the
   // crumb and the document's title keep the page's name.
   assert.match(overview, /<h1>Good afternoon, ops<\/h1>/);
   assert.match(overview, /<span aria-current="page">Home<\/span>/);
@@ -195,7 +195,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   // of wait counted, each row's sentence the worker's (`DEFER_WHYS`), and each row's one action.
   for (const key of ["overview.operator", "overview.viewer"]) {
     assert.ok(!first[key].html.includes('class="legacy"'), `${key}: out of the legacy layer`);
-    assert.match(first[key].html, /<span id="p-headline" data-panel>Needs you: 1 question, 1 roadmap to decide and 2 to fix\. 4 jobs running\.<\/span>/, key);
+    assert.match(first[key].html, new RegExp(`<span id="p-headline" data-panel>${key.endsWith("operator") ? "Pages load in a second" : "The goal whose day comes first"}[^<]* 4 requests (?:need you|need a person|wait for a person)\.</span>`), key);
     // Issue #1360: the machinery is the System page's, and drawn there whole (below).
     assert.ok(!first[key].html.includes('id="p-ws-'), `${key}: no panel of System`);
   }
@@ -228,14 +228,13 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   for (const [key, page] of Object.entries(first)) assert.match(page.html, parkedPill, `${key}: the one number`);
   for (const role of ["operator", "viewer"]) {
     const list = first[`parked.${role}`].html;
-    assert.match(list, /<h2[^>]*>Needs you, most urgent first<\/h2><details class="wf-tip"[^]*?<\/details><span class="wf-card__sub">4 requests<\/span>/, role);
-    // Issue #1573: the four, split over the three kinds, the first that holds something drawn.
-    assert.deepEqual([...list.matchAll(/<a href="\/parked\?kind=(\w+)"[^>]*>[^<]+<b>(\d+)<\/b><\/a>/g)].map((m) => [m[1], m[2]]), [["decide", "2"], ["do", "2"], ["change", "0"]], role);
-    assert.equal((/<tbody>([^]*?)<\/tbody>/.exec(list)?.[1].match(/<tr/g) ?? []).length, 2, `${role}: the two to decide`);
+    // Issue #1706: the four in one list, what a person decides before what one press settles.
+    assert.match(list, role === "operator" ? /<h2>Needs you<\/h2><details class="wf-tip"[^]*?<\/details><b>4<\/b>/ : /<h2>Waits for a person<\/h2><details class="wf-tip"[^]*?<\/details><b>4<\/b>/, role);
+    assert.equal((list.match(/<a class="qi(?: qi--on)?" href="\/parked\?pick=/g) ?? []).length, 4, `${role}: a line each`);
   }
   for (const role of ["operator", "viewer"]) {
-    assert.match(first[`parked.${role}`].html, /<a class="link" href="\/tasks\/github%3Aacme%2Fapi%23131" title="acme\/api#131">api#131<\/a>/, `${role}: the parked run's reference opens its task`);
-    assert.match(first[`parked.${role}`].html, /<a class="link" href="\/projects\/billing\/roadmap#p-wrm-waiting">billing&#39;s roadmap<\/a>/, `${role}: the roadmap beside it`);
+    assert.match(first[`parked.${role}`].html, /<b>(?:Awaiting input|Question), api#131<\/b>/, `${role}: the parked run names its task`);
+    assert.match(first[`parked.${role}`].html, /2 changes wait for (?:you|a person)/, `${role}: the roadmap beside it`);
   }
   assert.match(first["run.viewer"].html, /awaiting-input/);
   // Issue #643: the live transcript section, outside every panel. The fixture's run has ended and Valkey holds no
@@ -369,7 +368,7 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
   assert.deepEqual(q("parked", "").query, {});
   assert.deepEqual([q("parked", "part=1").query, q("parked", "part=3").query], [{}, { part: 3 }], "the first page has one address");
   for (const bad of ["part=0", "part=-1", "part=1.5", "part=ZZZ", "part=99999999999"]) assert.equal(q("parked", bad).refusal, "part must be a page of the list, from 1", bad);
-  assert.match(q("parked", "x=1").refusal, /takes only part/);
+  assert.match(q("parked", "x=1").refusal, /takes only project, goal, q, part, kind, pick/);
   assert.deepEqual([q("fault", "").query, q("fault", "id=0123456789abcdef").query, pageQueryString("fault", { id: "0123456789abcdef" })], [{}, { id: "0123456789abcdef" }, "id=0123456789abcdef"]);
   for (const bad of ["id=ZZZ", "id=0123456789abcde", "id=0123456789ABCDEF"]) assert.equal(q("fault", bad).refusal, "id must name a fault", bad);
   assert.match(q("fault", "x=1").refusal, /takes only id/);
@@ -908,7 +907,7 @@ test("the run page's children carry a reason only when it is a token", async () 
   assert.ok(!html.includes("/repos/acme/secret"), "no child's free text on the page");
 });
 
-test("issue #1165: a choice question's labels are read only for a load that draws its buttons or answers from them: the task open beside the board and the Assistant, never Needs you's own list (#1357)", async () => {
+test("issue #1165: a choice question's labels are read only for a load that draws its buttons or answers from them: the task open beside the board, the request open in Needs you and the Assistant, never a viewer's page or one that takes no changes", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const QID = "e".repeat(64);
   const choiceRow = { target: "acme/web#1", kind: "github", jobId: "gh-ask", parkedAt: 1, ageMs: 0, answered: false, chainCount: null, project: null, question: { id: QID, state: "open", mode: "fresh", options: "choice", choiceKeys: ["fix", "skip"], cue: "decision", generation: 1 } };
@@ -919,7 +918,7 @@ test("issue #1165: a choice question's labels are read only for a load that draw
   for (const [page, query, who, read] of [
     ["tasks", open, { role: "operator" }, true], ["tasks", open, { live: true }, true], ["tasks", open, { role: "viewer" }, false], ["tasks", open, { role: "operator", readOnly: true }, false],
     ["parked", {}, { role: "operator", chat: true }, true], ["parked", {}, { role: "viewer", chat: true }, false],
-    ["parked", {}, { role: "operator" }, false], ["parked", {}, { live: true }, false], ["parked", {}, { role: "viewer" }, false],
+    ["parked", {}, { role: "operator" }, true], ["parked", {}, { live: true }, true], ["parked", {}, { role: "operator", readOnly: true }, false], ["parked", {}, { role: "viewer" }, false],
   ]) {
     asked.length = 0;
     const data = await loadPageData(page, query, { fleet: fleetOf([choiceRow, plainRow]), now: () => 1 }, who);
@@ -934,7 +933,7 @@ test("issue #1165: a choice question's labels are read only for a load that draw
   assert.equal(Object.hasOwn(data, "questionChoices"), false);
 });
 
-test("Needs you reads its planner checks only for a load a form can be drawn from: an operator's, or one that does not say, on a console that takes changes (#737)", async () => {
+test("Needs you reads the planner check of the one request that stands open, and only for a load a form can be drawn from: an operator's, or one that does not say, on a console that takes changes (#737)", async () => {
   const { loadPageData } = await import("../src/console/pages.mjs");
   const row = (jobId) => ({ target: "acme/web#1", kind: "github", jobId, parkedAt: 1, ageMs: 0, answered: false, chainCount: 1, project: null, pendingScan: { jobId: null } });
   const asked = [];
@@ -953,7 +952,7 @@ test("Needs you reads its planner checks only for a load a form can be drawn fro
   ]) {
     asked.length = 0;
     const data = await loadPageData("parked", {}, { fleet: fleetOf(), now: () => 1 }, who);
-    assert.deepEqual(asked, read ? ["gh-1", "gh-2"] : [], JSON.stringify(who));
+    assert.deepEqual(asked, read ? ["gh-1"] : [], JSON.stringify(who));
     assert.equal(Object.hasOwn(data, "parkedChecks"), read, JSON.stringify(who));
   }
 });

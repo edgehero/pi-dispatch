@@ -17,13 +17,14 @@ import { FINISH } from "./helpers/finish-goldens.mjs";
 import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 // Issue #1568 (REQ-TASK-ROUNDS): how a task ends, asked once on its page, and the one action that says it. What a round may cost, what
 // holds it and what drops it are the follow-ups' own tests' (console-follow-up-asks.test.mjs).
 
 const text = (html) => String(html).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-const panel = (page, id) => { const from = page.indexOf(`id="${id}"`); const to = page.indexOf('id="p-wt-', from + 12); return from < 0 ? "" : page.slice(from, to < 0 ? undefined : to); };
-const askOf = async (state) => panel(await END_DRAW[state](), "p-wt-ask");
+const panel = panelOf;
+const askOf = async (state) => panel(await END_DRAW[state](), "p-wkc-ask");
 const radios = (markup) => [...markup.matchAll(/name="choice" data-key="choice" value="([a-z]+)"( checked)?/g)].map((m) => `${m[1]}${m[2] ? "*" : ""}`);
 
 function world(record = stopped(), { finish = null, ...store } = {}) {
@@ -45,7 +46,7 @@ function world(record = stopped(), { finish = null, ...store } = {}) {
 test("the question offers what can still be done, suggests by the worker's rule, and explains each choice beside it", async () => {
   // The card's own story: the last round found the same again, so a smaller change is suggested.
   const same = await askOf("task-end.operator");
-  assert.match(text(same), /How should this task end\? Nothing new in round 1 Stopped: the reviewer found the same 3 things again on PR #823\. Round 1 3 findings went back to pi\. \$0\.42 Now The same 3 findings\. pi stopped by itself\. It cost \$1\.02 of its \$6\.00 limit, over 1 follow-up\./);
+  assert.match(text(same), /Nothing new in round 1 How should this task end\? Stopped: the reviewer found the same 3 things again on PR #823\. Round 1 3 findings went back to pi\. \$0\.42 Now The same 3 findings\. pi stopped by itself\. It cost \$1\.02 of its \$6\.00 limit, over 1 follow-up\./);
   assert.deepEqual(radios(same), ["last", "smaller*", "merge", "own"]);
   assert.equal(same.split("<em>suggested</em>").length, 2, "one suggestion");
   assert.ok(same.indexOf("Make it smaller") < same.indexOf("<em>suggested</em>"));
@@ -71,7 +72,7 @@ test("the question offers what can still be done, suggests by the worker's rule,
 });
 
 test("issue #1573: Merge it now says that a test only a person can do becomes an issue too", async () => {
-  assert.match(text(panel(await endTask({ verdict: { ...END_VERDICT, yours: 1 } }), "p-wt-ask")), /, and one for the open test for a person\./);
+  assert.match(text(panel(await endTask({ verdict: { ...END_VERDICT, yours: 1 } }), "p-wkc-ask")), /, and one for the open test for a person\./);
   const body = (over) => text(String(taskEndBody({ item: "github:acme/web#538", f: { word: "stopped", why: "follow-up-repeat", cause: "review", try: 2, of: 3 }, rounds: [], n: 1, red: false, conflict: false, spentMicros: null, limitText: null, forge: "GitHub", lead: "Stopped.", detail: null, fold: null, finish: null, acts: true, viewer: false, ...over })));
   assert.doesNotMatch(body({}), /for a person/);
   assert.match(body({ yours: 1 }), /pi-dispatch opens an issue for the finding, and one for the open test for a person\./);
@@ -88,24 +89,24 @@ test("a viewer reads the rounds and that a person decides, and a console that ta
 
 test("after it nobody is asked: a round to come, one that left something, ready as it is, closing and refused each say so", async () => {
   const asked = await END_DRAW["task-end-asked.operator"]();
-  assert.match(text(panel(asked, "p-wt-states")), /Its last round is asked for A person ended this task: Make it smaller\. The next look at its pull request sends it\. If something else is pushed first, or an hour passes, it asks again how it ends\. Stop following/);
-  assert.match(text(panel(asked, "p-wtc-chain")), /Build now: in line .*Goes back to pi for its last round in a few minutes/);
+  assert.match(text(panel(asked, "p-wkc-states")), /Its last round is asked for A person ended this task: Make it smaller\. The next look at its pull request sends it\. If something else is pushed first, or an hour passes, it asks again how it ends\. Stop following/);
+  assert.match(text(panel(asked, "p-wkc-done")), /Build now: in line .*Goes back to pi for its last round in a few minutes/);
   const left = await askOf("task-end-left.operator");
-  assert.match(text(left), /Yours to finish.*Its last round is over: 3 findings are left on PR #823\..*merge it on its forge, or Close this task Spent/);
+  assert.match(text(left), /Yours to finish.*Its last round is over: 3 findings are left on PR #823\..*Merge it on its forge, or Close this task/);
   assert.deepEqual([...left.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["task-end"], "one button, a close, and no question");
   assert.deepEqual(radios(left), []);
   const viewer = await askOf("task-end-left.viewer");
   assert.ok(text(viewer).includes("Its last round is over: 3 findings are left.") && !viewer.includes("data-action"));
   const merge = await END_DRAW["task-end-merge.operator"]();
-  assert.match(text(panel(merge, "p-wt-states")), /A person ended this task It merges as it is\. What its last review left became issues of their own\./);
-  assert.match(text(panel(merge, "p-wtc-chain")), /You done: merge it as it is Merge waits for you: yours, on GitHub .*Merge on GitHub/);
-  assert.match(text(panel(merge, "p-wt-done")), /Done means .*Exports of an expired key count too: api#179 \./, "the issues, though nobody wrote a line");
+  assert.match(text(panel(merge, "p-wkc-states")), /A person ended this task It merges as it is\. What its last review left became issues of their own\./);
+  assert.match(text(panel(merge, "p-wkc-done")), /You done: merge it as it is Merge waits for you: yours, on GitHub .*Merge on GitHub/);
+  assert.match(text(panel(merge, "p-wkc-done")), /Done means .*Exports of an expired key count too: api#179 \./, "the issues, though nobody wrote a line");
   const close = await END_DRAW["task-end-close.operator"]();
-  assert.match(text(panel(close, "p-wtc-chain")), /You now: being closed Merge not needed: not merged pi-dispatch closes its pull request and its issue in a few minutes/);
-  assert.match(text(await askOf("task-end-refused.operator")), /GitHub did not close it \(403\): close it there, or ask again\. Why you a person ended this task with a close, and the forge refused it/);
+  assert.match(text(panel(close, "p-wkc-done")), /You now: being closed Merge not needed: not merged pi-dispatch closes its pull request and its issue in a few minutes/);
+  assert.match(text(await askOf("task-end-refused.operator")), /GitHub did not close it \(403\): close it there, or ask again\..* Why you A person ended this task with a close, and the forge refused it/);
   // A question that waits is answered first: it may change what is left.
   const running = await endTask({ followUp: { end: { choice: "last", at: NOW, sent: true }, word: "held", why: "in-flight", try: 2 } });
-  assert.match(text(panel(running, "p-wtc-chain")), /Build now: its last round/);
+  assert.match(text(panel(running, "p-wkc-done")), /Build now: its last round/);
 });
 
 test("a round by a finish line of one's own sets the lines first, over the ones its page was drawn with, and asks for the round", async () => {

@@ -40,7 +40,7 @@ import { RUN_ID_RE, capMicrosOf, costText, count, ageText, mirrorUnread as mirro
 import { runModelWhereText } from "../../pool-cost-words.mjs";
 import { mirrorStateOf } from "../../mirror-words.mjs";
 import { pageMarks, projectSlot, runMark, slotOf } from "./overview.mjs";
-import { wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
 
 // ---- the sentences ---------------------------------------------------------------------------------------------------
 

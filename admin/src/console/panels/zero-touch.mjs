@@ -24,7 +24,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { zeroTouchView } from "../../zero-touch-view.mjs";
-import { wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
 import { projectSlot } from "./overview.mjs";
 import { runsTabs } from "./section-tabs.mjs";
 

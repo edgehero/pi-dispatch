@@ -9,7 +9,7 @@ Projects > a project > Progress: what works week by week, how it looked, where t
 - **A week opens** by its date: its picture, its sentence, what broke or was fixed, what went on and what a person decided.
 - **The parts** are a person's: up to 10, each with how a task belongs to it: a label, files, or both, where either is enough. **Change** opens its form, with Mark as working and Take out. pi may propose them, and a person confirms.
 - **When a part moves** is on the page. A merge alone moves nothing to Works, and pi never calls its own work proven.
-- **In short elsewhere**: the project's Overview has its lines and the newest picture (WorkProject), each card on Projects one mark for each part (WorkProjects), and Home one line for each project (WorkHome).
+- **In short elsewhere**: the project's Overview has its lines and the newest picture (WorkProject), each card on Projects one mark for each part (WorkProjects), and Home one line for each project (WorkHomeCalm).
 - **Every state**: no parts yet, pi proposes parts, the weeks before, no test of main, the test says nothing about a part, a week that could not be read, no picture, broke and works again in one week, files alone, a year, a quiet week, as a viewer, a read-only console, on a phone.
 
 **Panels.** `p-wpg-now`, `p-wpg-weeks`, `p-wpg-week`, `p-wpg-parts`, `p-wpg-pic`, `p-wpg-when`, `p-wpg-states`.

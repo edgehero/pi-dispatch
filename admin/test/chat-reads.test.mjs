@@ -140,13 +140,13 @@ test("dispatch_parked: Needs you's own order and facts, the same as the viewer's
     const text = await pageText("/parked", role);
     assert.equal(answer.read, true);
     assert.deepEqual(answer.items.map((i) => i.run ?? i.resident), ["gh-q1", "gh-a1", "triage"], role);
-    // The page's rows in the same order, each naming its item or who asks, how much it blocks and how long it has waited.
-    const order = answer.items.map((i) => text.indexOf(`${i.item && i.kind !== "resident" ? i.item.split("/")[1] : i.resident} (`));
+    // The page's rows in the same order, each naming its item or who asks, how many tasks it holds up and how long it has waited.
+    const order = answer.items.map((i) => text.indexOf(`${i.item && i.kind !== "resident" ? `, ${i.item.split("/")[1]}` : i.resident} `));
     assert.ok(order.every((at, n) => at >= 0 && (n === 0 || at > order[n - 1])), `${role}: the page lists them in the answer's order: ${order}`);
     for (const [n, item] of answer.items.entries()) {
       const row = text.slice(order[n], order[n + 1] ?? text.length);
-      assert.match(row, new RegExp(ageText(item.waitedMs)), role);
-      assert.match(row, new RegExp(`\\b${item.priority}\\b`, "i"), role);
+      assert.match(row, new RegExp(` ${ageText(item.waitedMs).split(" ")[0]} ago`), role);
+      assert.ok(item.blocks === 0 || row.includes(`holds up ${item.blocks} task`), `${role}: ${row}`);
     }
     assert.deepEqual(answer.items.map((i) => [i.kind, i.priority, i.blocks]), [["question", "blocking", 2], ["approval", "high", 1], ["resident", "normal", 0]]);
     assert.deepEqual(answer.items.map((i) => i.page), ["/run?id=gh-q1", "/run?id=gh-a1", "/automation/residents/triage"]);
@@ -157,7 +157,7 @@ test("dispatch_parked: Needs you's own order and facts, the same as the viewer's
     const was = await d.pageDeps.fleet.snapshot();
     d.pageDeps.fleet.snapshot = async () => ({ ...structuredClone(was), roadmapsWaiting: { rows: [{ ...was.roadmapsWaiting.rows[0], flagged: 1 }] } });
     assert.equal((await parkedForChat({}, d, { role })).roadmaps[0].flagged, 1);
-    assert.match(text, /web's roadmap \(\/projects\/web\/roadmap#p-wrm-waiting\) It waits with 1 request/, `${role}: the roadmap that waits is a row of the same list`);
+    assert.match(text, /One change waits for (?:you|a person) web \(\/parked\?pick=\w+#need\)/, `${role}: the roadmap that waits is a row of the same list`);
   }
 });
 
@@ -519,14 +519,14 @@ test("dispatch_page: what the page shows the person's role, the page a message i
   assert.equal(viewer.page, "parked");
   assert.equal(viewer.path, "/parked");
   assert.equal(viewer.text, await pageText("/parked", "viewer"));
-  assert.ok(viewer.text.includes("web#12 (/tasks/github%3Aacme%2Fweb%2312)"), "a console link keeps its address");
+  assert.ok(viewer.text.includes("Its task (/tasks/github%3Aacme%2Fweb%2312)"), "a console link keeps its address");
   assert.equal(viewer.text.includes("Should I ship"), false, "a viewer's page shows no resident's words");
   const operator = await pageForChat({ path: "/parked" }, fixture(), { role: "operator", about: "/fleet" });
   assert.ok(operator.text.includes("Should I ship the release?"), "the operator's page does, and a named path wins over the page in view");
   assert.equal(holdsOutsideText(operator), true, "a page's text is text from outside");
   assert.deepEqual(await pageForChat({ path: "/nope" }, fixture(), { role: "operator" }), { refusal: "the console has no page at /nope" });
   assert.deepEqual(await pageForChat({ path: "https://example.com/" }, fixture(), { role: "operator" }), { refusal: "a page is an address of this console, starting with one /" });
-  assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes only part, kind" });
+  assert.deepEqual(await pageForChat({ path: "/parked?zzz=1" }, fixture(), { role: "operator" }), { refusal: "the parked page takes only project, goal, q, part, kind, pick" });
   assert.deepEqual(await pageForChat({ path: "/settings/audit" }, fixture(), { role: "viewer" }), { refusal: `Audit log is ${CHAT_OPERATORS_ONLY}` });
   assert.deepEqual(await pageForChat({ path: "/settings/access" }, fixture(), { role: "agent" }), { refusal: "Access is a person's page: an agent's session does not open it" });
   assert.match((await pageForChat({}, fixture(), { role: "viewer" })).refusal, /this message is about no page/);

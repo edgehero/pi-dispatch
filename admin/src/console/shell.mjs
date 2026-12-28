@@ -64,7 +64,7 @@ import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
 import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
 import { SECTIONS, SIDEBAR, sectionOf } from "./sections.mjs";
-import { SEARCH_MAX, SEARCH_PATH } from "./search.mjs";
+import { SEARCH_MAX, SEARCH_PATH, TASK_SEARCH, TASK_SEARCH_VIEWER } from "./search.mjs";
 
 /**
  * The sidebar's sections (issue #1356, the WorkShell card), in its order: Work (Home, Tasks, Projects, Automations), then
@@ -463,7 +463,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   const parts = [];
   if (SIDEBAR.system.some(([id]) => id === here)) parts.push(html`<span>System</span>`);
   // A section's first page whose view has a name of its own (the board, `crumb`) keeps the section's link before it, as the
-  // WorkBoard card draws it: "Tasks / Board".
+  // WorkTasksCalm card draws it: "Tasks / Board".
   const crumb = Object.hasOwn(PAGES, name) && typeof PAGES[name].crumb === "string" ? PAGES[name].crumb : null;
   if (section !== null && entry !== null && (section.page !== name || crumb !== null)) parts.push(html`<a href="${PAGES[section.page].path}">${entry[1]}</a>`);
   // A section's view is named by its view's label (Spend's Budget split, Settings' Audit log), where its title is the
@@ -511,8 +511,9 @@ const crumbLine = (parts) => html`${parts.map((p, i) => (i === 0 ? p : html` <sp
  * The top line (the WorkShell card): the crumbs, the one search over tasks, projects and runs (issue #1449, `search.mjs`: a GET form
  * whose address opens the page its words lead to, so it works without a script), the live pill on a live page, the read-only chip on a read-only console, and Ask pi.
  */
-function toplineHtml({ crumbs, live, readOnly, ask }) {
-  const search = html`<form class="wf-search" action="${SEARCH_PATH}" method="get" role="search">${ui.icon("search", { size: "sm" })}<input type="search" name="q" placeholder="Search tasks, projects, runs" aria-label="Search tasks, projects and runs" maxlength="${SEARCH_MAX}"></form>`;
+function toplineHtml({ crumbs, live, readOnly, ask, narrows = null }) {
+  // On Tasks the same form narrows the page under it as a person types (issue #1706); Enter looks everywhere, there too.
+  const search = ui.searchForm({ action: SEARCH_PATH, max: SEARCH_MAX, ...(narrows ?? { placeholder: "Search tasks, projects, runs", label: "Search tasks, projects and runs" }) });
   return html`<div class="wf-top">${crumbs}${search}${live}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${ask}</div>`;
 }
 
@@ -530,6 +531,9 @@ function tabbarHtml({ here, role, chat }) {
   return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tabs}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${menu}</nav>`;
 }
 /** The sections with a tab of their own; the menu has the others. */
+/** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked"]);
+
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 
 /** The person menu's word for a remembered browser, after the role (issue #849). */
@@ -574,7 +578,7 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  *
  * `beside` (issue #882) is a fragment on the title's own line, after the `<h1>` and outside it, so the heading stays the
  * title alone: the run page's short link (`run-path.mjs`). Drawn once, with the page: a run's target never changes.
- * `aside` (issue #1357) is a side panel beside `<main>`, in the shell's third column (the WorkBoard card's `wf-panel`):
+ * `aside` (issue #1357) is a side panel beside `<main>`, in the shell's third column (the WorkTasksCalm card's `wf-panel`):
  * `{ label, section }`, its name and its one panel section, which the stream swaps like any other.
  * `greeting` (issue #1356) is the heading's words in place of the title, Home's greeting, while the crumbs and the
  * document's title keep the page's name. Null, the default, draws the `<h1>` as every other page has it.
@@ -635,8 +639,8 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
 ${SPRITE}
 <div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
 ${sidebarHtml({ here, role, nav: navParts(ctx?.data, role, meta.live), person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
-<main id="main" class="wf-main" tabindex="-1">
-${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop })}
+<main id="main" class="wf-main${CALM_PAGES.has(name) ? " calm" : ""}" tabindex="-1">
+${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop, narrows: mayOpen(name, role) && ["tasks", "parked"].includes(name) ? { ...(role === "operator" ? TASK_SEARCH : TASK_SEARCH_VIEWER), value: ctx?.query?.q ?? null } : null })}
 ${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}</div>` : html`<div class="wf-head"><div class="wf-head__lead">${back}${titled ?? html`<h1>${greeting ?? heading}</h1>`}${sub}</div>${drawn}</div>`}
 ${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${notes}`) : html`${ro}${restart}${flash}${offer}${notes}${inner}`}${writes}${held}
 </main>

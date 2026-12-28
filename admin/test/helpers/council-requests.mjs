@@ -89,7 +89,7 @@ export async function drawWith(name, query, { world = null, role = "operator", r
   const w = world ?? (await councilWorld());
   const s = w.snapshot;
   const words = { ...texts, ["c".repeat(64)]: { text: "Which site should host the changelog, docs or the main site?", request: {} }, ...VOTED_TEXT };
-  const base = { ...needsFleet(s, { texts: words }), ...taskFleet(s, { texts: words }), approvalEnds: needsFleet(s).approvalEnds, councils: w.councils, ...fleet };
+  const base = { ...needsFleet(s, { texts: words }), ...taskFleet(s, { texts: words }), councils: w.councils, ...fleet };
   const choices = base.questionChoices;
   base.questionChoices = async (ids) => { const got = await choices(ids); return ids.includes(VOTED.question.id) ? { ...got, choices: { ...got.choices, [VOTED.question.id]: VOTED_CHOICES } } : got; };
   const parsed = parsePageQuery(name, new URLSearchParams(query));

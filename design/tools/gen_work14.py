@@ -7,11 +7,11 @@ Cards:
   coming back is ended once."""
 from gen_work10 import *
 
-PQST = ("**The set is built (#1566)** on a task's page: `p-wq-set`, `p-wq-own` and `p-wq-submit` stand in its request, `p-wt-ask`. "
-        "**What is settled is built (#1568):** `p-wq-settled` stands on every task's page that has answers, as `p-wt-settled`. "
-        "**Done means is built (#1568):** `p-wq-done` stands on every task's page that has a finish line, as `p-wt-done`. "
-        "**How a task ends is built (#1568):** `p-wq-end` stands on its task's page, in place of the request, as `p-wt-ask`. "
-        "**The paused sandbox is built (#1567):** `p-wq-pause` stands under its question, in `p-wt-ask`, and on the task's working card once the run goes on. "
+PQST = ("**The set is built (#1566)** on a task's page: `p-wq-set`, `p-wq-own` and `p-wq-submit` stand in its request, `p-wkc-ask`. "
+        "**What is settled is built (#1568):** `p-wq-settled` stands on every task's page that has answers, under The rest of it, `p-wkc-rest`. "
+        "**Done means is built (#1568):** `p-wq-done` stands on every task's page that has a finish line, as `p-wkc-done`. "
+        "**How a task ends is built (#1568):** `p-wq-end` stands on its task's page, in place of the request, as `p-wkc-ask`. "
+        "**The paused sandbox is built (#1567):** `p-wq-pause` stands under its question, in `p-wkc-ask`, and on the task's working card once the run goes on. "
         "**Kept for the whole project is built (#1568):** the box in `p-wq-submit`, and the list in the project's Settings, `p-wps-settled`. "
         "Decided by the owner on 22 Dec: the layout, a sandbox that stays paused for up to 24 hours with the job's keys in it, "
         "and no long pause with a lock.")

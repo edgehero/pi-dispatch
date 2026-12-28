@@ -103,23 +103,23 @@ OTHER_RUNS = {
     "gh-d40e": ("09:12", "acme/web#484", "fix", "mini1", "local", "failed"),     # an old card, gone with #1360: out of memory
     "gh-4b12": ("14:52", "acme/api#132", "triage", "mini1", "local", "failed"),  # an old card, gone with #1360: linear did not answer, retried
     "gh-6b0d": ("14:21", "acme/api#133", "triage", "mini1", "local", "refused"), # an old card, gone with #1360: linear could not be used, not retried
-    "gh-6f0d": (None, "acme/api#152", "fix", "mini2", "local", "awaiting"),   # planned: WorkTask, the answer rule drafted an answer
-    "gh-a41c": (None, "acme/api#152", "draft-answer", "mini2", "local", "completed"),   # planned: WorkTask, the draft job
-    "gh-5e02": (None, "acme/api#118", "triage", None, None, "awaiting"),         # planned: WorkTask, a question that cannot be answered here
-    "gh-03b7": (None, "acme/api#126", "triage", None, None, "completed"),        # planned: WorkTask, answered from an edited draft
+    "gh-6f0d": (None, "acme/api#152", "fix", "mini2", "local", "awaiting"),   # planned: WorkTaskCalm, the answer rule drafted an answer
+    "gh-a41c": (None, "acme/api#152", "draft-answer", "mini2", "local", "completed"),   # planned: WorkTaskCalm, the draft job
+    "gh-5e02": (None, "acme/api#118", "triage", None, None, "awaiting"),         # planned: WorkTaskCalm, a question that cannot be answered here
+    "gh-03b7": (None, "acme/api#126", "triage", None, None, "completed"),        # planned: WorkTaskCalm, answered from an edited draft
     "gh-c41e": (None, "acme/api#131", "council", "mini1", "local", "completed"),  # planned: WorkCouncil, api#131's council
-    "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTask, web#415's council, in shadow
+    "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTaskCalm, web#415's council, in shadow
     "gh-5e7a": ("running", "acme/api#165", "fix", "mini2", "local", "running"),  # planned: WorkRunActions, WorkJobs, WorkRuns
     "gh-91c3": ("11:10", "acme/api#157", "fix", "mini1", "local", "completed"),  # planned: WorkRuns, WorkSandboxes
     "gh-9c15": ("14:53", "acme/web#516", "review", None, None, "completed"),     # planned: WorkRun, a second agent's review (#1310)
     "gh-b2c7": (None, "acme/web#521", "fix", "mini2", "local", "running"),       # planned: WorkRun, a follow-up on what it found (#1310)
-    "gh-6c3d": (None, "acme/web#521", "review", None, None, "completed"),        # planned: WorkBoard, the same findings twice (#1310)
+    "gh-6c3d": (None, "acme/web#521", "review", None, None, "completed"),        # planned: WorkTasksCalm, the same findings twice (#1310)
     "gh-2d7f": ("15:21", "acme/web#534", None, "mini2", "local", "awaiting"),    # planned: WorkNeedsYou, a To do with its words alone (#1470)
     "gh-8b20": ("14:54", "acme/billing#268", "fix", "build3", "podman", "awaiting"),   # planned: WorkNeedsYou, a To do for one person (#1470)
     "gh-5b3e": ("14:32", "acme/docs#93", None, "mini1", "local", "awaiting"),     # planned: WorkNeedsYou, a To do (#1470)
     "gh-0c4e": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it
     "gh-38aa": (None, None, None, None, None, None),     # first drawn on the old overview; fill in when a second card draws it
-    "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # WorkBoard, WorkJobs, WorkHost, Home and its run timeline (#1476)
+    "gh-3c90": ("running", "acme/billing#261", "fix", "build3", "podman", "running"),  # WorkTasksCalm, WorkJobs, WorkHost, Home and its run timeline (#1476)
     "gh-3e71": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1360; fill in when a second card draws it
     "gh-40a1": (None, None, None, None, None, None),     # first drawn on TriggersScreen; fill in when a second card draws it
     "gh-55d2": (None, None, None, None, None, None),     # first drawn on an old card, gone with #1357; fill in when a second card draws it

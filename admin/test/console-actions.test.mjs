@@ -532,7 +532,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     rerun: "run-rerun",
     "parked-answer": "parked-answer",
     "question-answer": "question-answer",
-    "question-withdraw": "question-withdraw",
+    "question-withdraw": "question-withdraw", "request-pass": "request-pass",
     // A To do (issue #1470): reported, ticked, held until a day, and released.
     "todo-report": "todo-report", "todo-tick": "todo-tick", "todo-hold": "todo-hold", "todo-release": "todo-release",
     "approval-end": "approval-end",
@@ -630,7 +630,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "trigger-fire": ["index", "after", "pageDigest"],
     "package-canary": ["index", "name", "version"], "package-adopt": ["name", "version"], "package-undo": ["name"],
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
-    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation"],
+    "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation"], "request-pass": ["id", "to"],
     "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
     "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "fromFolder", "fromEarlier", "uncommitted"], "todo-tick": ["questionId", "generation", "steps", "done"], "todo-hold": ["questionId", "generation", "hold", "day", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
@@ -704,7 +704,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1640: paid extra usage, set and off. Issue #1642: a login of another machine, named and taken out.
   // Issue #1683: the shared pools, one action.
   // Issue #1674: a goal's eight, where a project's goal had one, and the six of pi's look at them.
-  assert.equal(ACTIONS.length, 315 + SETUP_ACTION_NAMES.length);
+  // Issue #1706: a request passed to someone.
+  assert.equal(ACTIONS.length, 316 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -1172,6 +1173,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["todo-tick", { payload: { plan: { id, generation: 2, target: "acme/ops#16", steps: [1, 3], done: true } } }, twice("Take the tick back"), { action: "todo-tick", body: { questionId: id, generation: 2, steps: [1, 3], done: false } }, "Tick", "Ticked step 1, 3 on ops#16"],
     ["todo-hold", { payload: { plan: { id, generation: 2, target: "acme/ops#16", until: Date.parse("2026-12-20T00:00:00Z") } } }, twice("Take it back, so that it asks again now"), { action: "todo-release", body: { questionId: id, generation: 2 } }, "Wait until Sun 20 Dec", "The To do on ops#16 waits until Sun 20 Dec"],
     ["todo-release", { payload: { plan: { id, generation: 2, target: "acme/ops#16" } } }, twice(U.todoReleased), null, "Ask again now", "The To do on ops#16 asks again"],
+    ["request-pass", { payload: { id: "b".repeat(64), to: "sam", was: null }, plan: { to: "sam", before: null, own: false } }, twice("Take it back from them"), { action: "request-pass", body: { id: "b".repeat(64), to: "" } }, "Pass it to sam", "Passed the request to sam"],
+    ["request-pass", { payload: { id: "b".repeat(64), to: "ops", was: { to: "sam" } }, plan: { to: "ops", before: "sam", own: true } }, twice("Pass it back to sam"), { action: "request-pass", body: { id: "b".repeat(64), to: "sam" } }, "Take it", "The request is yours"],
+    ["request-pass", { payload: { id: "b".repeat(64), to: null, was: { to: "sam" } }, plan: { to: null, before: "sam", own: false } }, twice("Pass it back to sam"), { action: "request-pass", body: { id: "b".repeat(64), to: "sam" } }, "Take it back", "Nobody has the request by name any more"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/web#1360", askedRunId: "gh-ask" } } }, twice(U.questionWithdrawn), null, "Withdraw the question", "Withdrew the question on web#1360 (gh-ask)"],
     ["question-withdraw", { target: "b".repeat(64), payload: { plan: { target: "acme/ops#16", askedRunId: "gh-ups", cue: "action" } } }, twice(U.todoWithdrawn), null, "Withdraw the To do", "Withdrew the To do on ops#16 (gh-ups)"],
     ["change-approve", { target: "gh-p", payload: { plan: { jobId: "gh-p", pr: 184 } } }, ["Take it back, until #184 merges", "Take it back, on its task's page, until #184 merges"], null, "Approve and apply", "Approved for #184: a worker puts it on the branch now, and its task shows the commit"],
@@ -1336,9 +1340,9 @@ function goldenForms() {
   for (const f of files) {
     const text = readFileSync(join(root, String(f)), "utf8");
     for (const m of text.matchAll(/<form\b[^>]*\sdata-action="([^"]+)"[^>]*>([^]*?)<\/form>/g)) {
-      // Issue #1470: a To do's form, whose rows post actions of their own: one form for each row, with the boxes that show
+      // Issue #1470: a To do's form (and issue #1706: a protected change's), whose rows post actions of their own: one form for each row, with the boxes that show
       // while it is picked (`data-with`), which are the only ones `bodyOf` reads.
-      const rows = [...m[2].matchAll(/<input type="radio"[^>]* value="([^"]+)" data-key="([^"]+)" data-posts="[^"]+" data-action-is="([^"]+)"/g)];
+      const rows = !m[2].includes(" data-action-is=") ? [] : [...m[2].matchAll(/<input type="radio"[^>]* value="([^"]+)"[^>]*>/g)].map(([tag, value]) => [tag, value, / data-key="([^"]+)"/.exec(tag)?.[1] ?? null, / data-action-is="([^"]+)"/.exec(tag)?.[1] ?? m[1]]);
       if (rows.length > 0) {
         // Each box with the row its part belongs to, the nearest one round it (`data-with`), or null where it stands in none.
         const boxes = [], parts = [];
@@ -1347,7 +1351,7 @@ function goldenForms() {
           const name = close || / type="radio"/.test(tag) ? undefined : /\sname="([^"]+)"/.exec(tag)?.[1];
           if (name !== undefined) boxes.push([name, parts.at(-1) ?? null]);
         }
-        for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [key, ...boxes.filter(([, of]) => of === null || of === value).map(([name]) => name)] });
+        for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...(key === null ? [] : [key]), ...boxes.filter(([, of]) => of === null || of === value).map(([name]) => name)] });
         continue;
       }
       forms.push({ structured: /data-structured="(priorities|envelope|trigger|resolver|starter|starters|starter-upgrade|review|probe|limit|window)"/.exec(m[0])?.[1] ?? null, file: String(f), action: m[1], // A row of a request's form (issue #1357) is a radio named for its group: `bodyOf` sends its value under its `data-key`,
@@ -1363,6 +1367,7 @@ test("every form a golden draws names a known action and sends only fields that 
   assert.ok(forms.length >= 20, `the goldens hold the console's forms (${forms.length})`);
   const rowsOf = (state) => forms.filter((x) => x.file.startsWith(`panels/${state}.operator.html (`)).map((x) => [x.action, x.names.filter((n) => !["questionId", "generation"].includes(n))]);
   assert.deepEqual(rowsOf("task-todo-done"), [["todo-hold", ["hold", "day", "note"]], ["todo-report", ["outcome", "reference", "date", "note"]], ["todo-report", ["outcome", "note"]]], "each way of a To do sends its own fields alone");
+  assert.deepEqual(rowsOf("task-change"), [["change-approve", ["requestId", "digest"]], ["parked-answer", ["jobId", "text"]], ["parked-answer", ["decision", "jobId", "text"]]], "and each way of a protected change");
   for (const { file, action, names, structured } of forms) {
     const a = ACTIONS.find((x) => x.name === action);
     assert.ok(a, `${file}: form[data-action="${action}"] is an action`);
@@ -1868,7 +1873,7 @@ test("the bar shows every change and line the planner says: a trigger edit's bac
   ], "the pair in bold, then the warning, and no empty item for the planner's blank line");
 });
 
-// Issue #1356 (the WorkConfirm card): every bar ends its list with the audit log's name for the write, one row a job for
+// Issue #1356 (the WorkConfirmCalm card): every bar ends its list with the audit log's name for the write, one row a job for
 // an action over many, unless the action's own lines say it already (with where else it is logged).
 test("every preview bar says what the audit log will call the write, and says it once", async () => {
   const { auditedAsText } = await import("../src/console/actions.mjs");
@@ -5169,11 +5174,11 @@ test("a one-line change in a 3000-line file previews small and shows the change;
 
 // ---- the browser script ----------------------------------------------------------------------------------------------
 
-test("the script writes markup in exactly eight places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, a view the Assistant proposed, and the transcript append into [data-transcript]", () => {
+test("the script writes markup in exactly nine places: the confirm slot, the panel swap behind data-panel, the checker result, Check an event's parts, a whole file's answer, a To do's steps after a tick, a view the Assistant proposed, the tabs and filters over a narrowed list (issue #1706), and the transcript append into [data-transcript]", () => {
   // Issue #737: the preview's bar goes into the page's ONE confirm slot (the answer's `html`, and the skeleton it
   // restores), never into the form or its section; a panel swap stays behind data-panel; the transcript append as before.
   const writes = CONSOLE_SCRIPT.match(/[\w.]+\.(?:innerHTML|outerHTML)\s*=|[\w.]*insertAdjacentHTML|document\.write/g) ?? [];
-  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "place.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
+  assert.deepEqual([...new Set(writes.map((w) => w.replace(/\s+/g, "")))].sort(), ["checkResult.innerHTML=", "el.innerHTML=", "fileAnswer.innerHTML=", "part.innerHTML=", "partNode.innerHTML=", "place.innerHTML=", "row.innerHTML=", "slot.innerHTML=", "tbox.insertAdjacentHTML"]);
   // Issue #1470: `part` is one the server marked for the question the tick names (a hash, checked), and takes the confirm's own steps.
   assert.match(CONSOLE_SCRIPT, /return \/\^\[a-f0-9\]\{64\}\$\/\.test\(String\(t\.body\.questionId\)\) \? document\.querySelectorAll\('\[data-todo-steps="' \+ t\.body\.questionId \+ '"\]'\) : \[\];/);
   assert.equal((CONSOLE_SCRIPT.match(/\bpart\.innerHTML/g) ?? []).length, 1);
@@ -13471,6 +13476,25 @@ test("workflow-pause, workflow-resume and workflow-cancel over their routes: a p
   const before = calls.length;
   for (const action of ["workflow-pause", "workflow-resume", "workflow-cancel"]) assert.equal((await c.act(action, { id: "release-watch", wf }, agent)).status, 403, action);
   assert.equal(calls.length, before);
+});
+
+test("request-pass over its route: the name written with who passed it, its Undo takes it back; a name that cannot sign in, a request that waits no more and an agent are refused (#1706)", async () => {
+  const { paths } = deployment();
+  const id = "b".repeat(64), rows = new Map();
+  const passed = { read: async () => ({ rows: Object.fromEntries(rows), people: ["alice", "sam"] }), pass: async (of, { to, by }) => { if (to === null) rows.delete(of); else rows.set(of, { to, by, at: T0 }); return "ok"; } };
+  const fleet = { snapshot: async () => ({ parked: [{ jobId: "gh-1", reason: "awaiting-input", target: "acme/web#12", question: { id } }] }) };
+  const c = await start({ paths, a: { passed, fleet } });
+  const { preview, confirm } = await c.both("request-pass", { id, to: "sam" });
+  assert.deepEqual([preview.agent.mode, preview.paid, preview.summary[0]], ["person", false, "Pass this request to sam"]);
+  assert.equal(confirm.status, 200, confirm.text);
+  assert.equal(rows.get(id).to, "sam");
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["request-pass", "acme/web#12", "ok"]);
+  assert.equal((await c.act("request-pass", { id, to: "sam" })).json().unchanged, true);
+  assert.equal((await c.act("request-pass", { id, to: "watcher" })).status, 400, "a name that cannot answer it");
+  assert.equal((await c.act("request-pass", { id: "c".repeat(64), to: "sam" })).status, 404, "a request that waits for nobody");
+  assert.equal((await c.act("request-pass", { id, to: "sam" }, await c.cookieFor(AGENT_TOKEN))).status, 403, "an agent");
+  assert.equal((await c.both("request-pass", { id, to: "" })).confirm.status, 200);
+  assert.equal(rows.size, 0);
 });
 
 test("artifact-pin over its route: the file found where its page would find it, the pin written with who pinned it; already pinned is no change; a ninth, a name not kept and a run not known are refused (#1192)", async () => {

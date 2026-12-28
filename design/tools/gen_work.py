@@ -2112,16 +2112,16 @@ def firstrun_page():
 # admin/test/console-addresses.test.mjs
 # holds the titles, the addresses and the old addresses to the console, both ways.
 MAP_PAGES = [
-    ("Home", "/", [], "Home", "WorkHome"),
+    ("Home", "/", [], "Home", "WorkHomeCalm"),
     ("Goals", "/goals", [], "Goals", "WorkGoals"),
     ("Goal", "/goals/:id", [], "Goals &gt; one goal", "WorkGoalPage"),
     ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
     ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
-    ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkBoard"),
+    ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkTasksCalm"),
     ("New task", "/tasks/new", [], "Tasks &gt; New task", "WorkNewTask, WorkGoal"),
-    ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTask"),
-    ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
-    ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
+    ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTaskCalm"),
+    ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkTasksCalm"),
+    ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTaskCalm"),
     ("Projects", "/projects", [], "Projects", "WorkProjects"),
     ("One fault, one request", "/parked/fault", [], "Tasks &gt; Needs you &gt; a fault", "WorkFault"),
     ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
@@ -2195,7 +2195,7 @@ MAP_PAGES = [
     ("Backup", "/settings/backup", [], "System &gt; Settings &gt; Backup", "WorkSettings"),
     ("Assistant", "/chat", [], "Ask pi", "WorkAssistantPage"),
 ]
-# `/parked/rules` is drawn on WorkTask (its Answer rule). `/system` has its card, but the page is built from it in #1360,
+# `/parked/rules` is drawn on WorkTaskCalm (its Answer rule). `/system` has its card, but the page is built from it in #1360,
 # and holds the overview's machinery as it was until then (#1356).
 PLANNED_CARD = {"/system": "#1360"}
 
@@ -2227,8 +2227,8 @@ def map_page():
             ("Done", "merged or closed today; folded")]
     mp = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td></tr>' for a, b in maps)
     lanes_card = wcard("Every state, in six lanes (#1309&#39;s)", f'<table class="wm-tbl"><tbody>{mp}</tbody></table>', id_="p-wm-lanes")
-    nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHome"),
-           ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkRequests, WorkBoard, WorkTask"),
+    nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHomeCalm"),
+           ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkTasksCalm, WorkTaskCalm"),
            ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkWeek, WorkZeroTouch"),
            ("Projects", "Projects", "overview, progress, roadmap, views, knowledge, skills: WorkProject, WorkProgress, WorkRoadmapCalm, WorkViews, WorkKnowledge, WorkSkills"),
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),

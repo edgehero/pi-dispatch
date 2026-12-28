@@ -73,7 +73,8 @@ bind the source revision. Arbitrary URLs, external private repositories and the 
 External skills can interpret private persona/project guidance later and propose ordinary bounded platform
 actions; they cannot add authority or credentials to a draft.
 
-Tasks > Needs you shows operators the verdict on the question's row, and the question's task its source names and
+Tasks > Needs you says on a question's line that an answer is drafted. The question itself, opened there or on its task,
+shows operators the draft with the verdict, and the task its source names and
 draft-run link. The rules, their numbers and the standing answers are on their own page, `/parked/rules`, linked from
 Needs you. [The question's task](console.md#a-tasks-page) offers the question, draft, citations and answer form, and the
 source run page the same. Preview binds the draft ID/digest; Confirm rechecks the rule, project

@@ -3,7 +3,7 @@
 Card:
 - WorkProgress: Projects > a project > Progress, a tab of its own: what works week by week, how the product looked, where the work
   went and how often it asked a person. In short it stands on the project's Overview (WorkProject), on Projects (WorkProjects) and on
-  Home (WorkHome); progress.py draws all four from one set of parts."""
+  Home (WorkHomeCalm); progress.py draws all four from one set of parts."""
 from gen_work22 import *
 from progress import *
 
@@ -118,7 +118,7 @@ README23 = {
                        "- **A week opens** by its date: its picture, its sentence, what broke or was fixed, what went on and what a person decided.\n"
                        "- **The parts** are a person's: up to 10, each with how a task belongs to it: a label, files, or both, where either is enough. **Change** opens its form, with Mark as working and Take out. pi may propose them, and a person confirms.\n"
                        "- **When a part moves** is on the page. A merge alone moves nothing to Works, and pi never calls its own work proven.\n"
-                       "- **In short elsewhere**: the project's Overview has its lines and the newest picture (WorkProject), each card on Projects one mark for each part (WorkProjects), and Home one line for each project (WorkHome).\n"
+                       "- **In short elsewhere**: the project's Overview has its lines and the newest picture (WorkProject), each card on Projects one mark for each part (WorkProjects), and Home one line for each project (WorkHomeCalm).\n"
                        "- **Every state**: no parts yet, pi proposes parts, the weeks before, no test of main, the test says nothing about a part, a week that could not be read, no picture, broke and works again in one week, files alone, a year, a quiet week, as a viewer, a read-only console, on a phone.",
                        ["p-wpg-now", "p-wpg-weeks", "p-wpg-week", "p-wpg-parts", "p-wpg-pic", "p-wpg-when", "p-wpg-states"],
                        "The project's parts and how a task belongs to each; each part's state for every week, from the roadmap, the runs and the test of main (#1581); the week's tasks by kind (#1572), with repair apart; how often a person was asked (Zero touch); the week's newest kept picture (#1668).",

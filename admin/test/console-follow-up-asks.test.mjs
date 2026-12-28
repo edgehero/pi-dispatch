@@ -10,7 +10,7 @@ import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { FOLLOW_UP_ASK_ACTION_NAMES } from "../src/console/follow-up-ask-actions.mjs";
 import { PAGES, countNeeds, loadPageData } from "../src/console/pages.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
-import { needsPageOf } from "../src/console/panels/needs.mjs";
+import { queueOf } from "../src/console/panels/needs.mjs";
 import { FOLLOW_UP_STOPS, followUpPolicyOf, judgeFollowUp } from "@edgehero/pi-dispatch/follow-up";
 import { followUpFactText, followUpAsksEnd, followUpNthText, followUpStopWhyText, followUpStoppedText, followUpTryText } from "../src/follow-up-words.mjs";
 import * as rm from "../src/read-model.mjs";
@@ -21,6 +21,7 @@ import { drawNeeds, goneChecks, goneSnapshot, needsFleet, needsSnapshot, raisedS
 import { FOLLOWED, NEEDY, TASKS_NOW, drawTasks, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { ASK, TASK_DRAW, followedTask } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 // Issue #1309 part 3: what a person does about a task whose follow-ups stopped, and since issue #1568 how it ends, asked once. A last
 // round is one paid run past the limit, so it is previewed with its cost, refused wherever a look would drop it, and starts nothing
@@ -401,16 +402,16 @@ test("all three are a person's alone: no tool has them, no page a job wrote and 
 
 // ---- the task's page, the card and Needs you -----------------------------------------------------------------------------------
 
-const statesOf = (page) => { const from = page.indexOf('id="p-wt-states"'); return page.slice(from, page.indexOf('id="p-wt-ask"', from)); };
-const chainOf = (page) => { const from = page.indexOf('id="p-wtc-chain"'); return page.slice(from, page.indexOf('id="p-wt-states"', from)); };
-const askOf = (page) => { const from = page.indexOf('id="p-wt-ask"'); const to = page.indexOf('id="p-wt-', from + 20); return page.slice(from, to < 0 ? undefined : to); };
+const statesOf = (page) => { const from = page.indexOf('id="p-wkc-states"'); return page.slice(from, page.indexOf('id="p-wkc-ask"', from)); };
+const chainOf = (page) => { const from = page.indexOf('id="p-wkc-done"'); return page.slice(from, page.indexOf('id="p-wkc-states"', from)); };
+const askOf = (page) => panelOf(page, "p-wkc-ask");
 const ACTS = /data-action="(task-end|follow-up-(?:stop|resume))"/g;
 const actsIn = (markup) => [...markup.matchAll(ACTS)].map((m) => m[1]);
 
 test("a task's page says where its follow-ups stand, once, with a person's acts where one stopped; a viewer and a read-only console read the same and get none", async () => {
   const stoppedPage = await TASK_DRAW["task-follow-stopped.operator"]();
   assert.deepEqual(actsIn(stoppedPage), ["task-end"], "once on the page, in what the task needs");
-  assert.match(textOf(askOf(stoppedPage)), /How should this task end\? All 3 rounds used Stopped: PR #804 is still red after 3 rounds\. 2 of 9 checks failed on PR #804\./);
+  assert.match(textOf(askOf(stoppedPage)), /All 3 rounds used How should this task end\? Stopped: PR #804 is still red after 3 rounds\. 2 of 9 checks failed on PR #804\./);
   assert.doesNotMatch(askOf(stoppedPage), /data-at-once/, "neither a paid round nor a close is ever applied at once");
   assert.equal(textOf(statesOf(stoppedPage)).includes("Its rounds ended"), false, "no second time over the card");
   for (const name of ["task-follow-stopped.viewer", "task-follow-read-only.operator"]) {
@@ -429,9 +430,9 @@ test("a task's page says where its follow-ups stand, once, with a person's acts 
   assert.deepEqual(actsIn(asked), ["follow-up-stop"]);
   assert.match(textOf(statesOf(asked)), /One more follow-up asked for .*The next look at its pull request sends it, unless something else is pushed first or an hour passes\./);
   // Asked for by a release before issue #1568, which wrote down no end: it goes once more, and says no more than that.
-  assert.match(textOf(chainOf(asked)), /Goes back to pi once more, as a person asked, in a few minutes\. \$1\.86 of its \$6\.00 limit\./);
+  assert.match(textOf(chainOf(asked)), /Goes back to pi once more, as a person asked, in a few minutes\..* Cost, at list price \$1\.86 of \$6\.00/);
   const held = await TASK_DRAW["task-follow-held.operator"]();
-  assert.match(textOf(chainOf(held)), /Build now: round 2 of 3 Test sent it back: 2 of 9 failed .*Goes back to pi for 2 failed checks on PR #802\. It came back twice\. \$0\.40 of its \$6\.00 limit\./);
+  assert.match(textOf(chainOf(held)), /Build now: round 2 of 3 Test sent it back: 2 of 9 failed .*Goes back to pi for 2 failed checks on PR #802\. It came back twice\..* Cost, at list price \$0\.40 of \$6\.00/);
   assert.doesNotMatch(textOf(statesOf(held)), /Following up/, "the steps say it, once");
   const shadow = await TASK_DRAW["task-follow-shadow.operator"]();
   assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#p-wa1-follow">Turn on, on its automation's page<\/a>/);
@@ -441,23 +442,23 @@ test("a task's page says where its follow-ups stand, once, with a person's acts 
 test("each stop says its own reason and what the task cost over them, on its page and in its place on the board; where its rounds ended the board leads to the question, else to what starts a run", async () => {
   const facts = (why, over = {}, more = {}) => ({ ...more, followUp: { word: "stopped", why, cause: "checks", try: 4, of: 3, limit: 3_000_000, ran: 3, ...over }, spentMicros: 1_860_000 });
   const page = async (...of) => textOf(askOf(await followedTask(704, facts(...of))));
-  const board = async (...of) => { const s = await tasksSnapshot({ list: [{ ...FOLLOWED.find((f) => f.item === "github:acme/web#704"), ...facts(...of) }], running: [], waiting: [], parked: [] }); return String(await drawTasks({ snapshot: s, query: `open=${encodeURIComponent("github:acme/web#704")}` })).split(`id="task-open"`).at(-1); };
+  const board = async (...of) => { const s = await tasksSnapshot({ list: [{ ...FOLLOWED.find((f) => f.item === "github:acme/web#704"), ...facts(...of) }], running: [], waiting: [], parked: [] }); return String(await drawTasks({ snapshot: s, query: `open=${encodeURIComponent("github:acme/web#704")}` })).split(`id="need"`).at(-1).split("</article>")[0]; };
   const cases = [
-    ["follow-up-cap", {}, "All 3 rounds used", ["Stopped: PR #804 is still red after 3 rounds.", "Why you after 3 rounds of one task: checks, conflicts and a review's findings together", "$1.86 of its $3.00 limit, over 3 follow-ups"]],
-    ["follow-up-repeat", { try: 2, ran: 1 }, "Nothing new in round 1", ["Stopped: PR #804 failed the same checks again.", "Why you the same checks fail again: the same failures are never sent twice", "over 1 follow-up"]],
-    ["follow-up-item-spend", { try: 2, ran: 1 }, "At its limit", ["Stopped: one more round would pass what this task may cost.", "Why you the task's limit: the next round would pass what one task may cost"]],
-    ["follow-up-head-taken", { try: 2, ran: 1 }, null, ["Stopped: someone else pushed to PR #804.", "Why you someone else pushed to its branch: a person took over", "finish it yourself; a comment or the label hands the branch back to pi. Stop following : nothing is sent back"]],
+    ["follow-up-cap", {}, "All 3 rounds used", ["Stopped: PR #804 is still red after 3 rounds.", "Why you After 3 rounds of one task: checks, conflicts and a review's findings together", "It cost $1.86 of its $3.00 limit, over 3 follow-ups."]],
+    ["follow-up-repeat", { try: 2, ran: 1 }, "Nothing new in round 1", ["Stopped: PR #804 failed the same checks again.", "Why you The same checks fail again: the same failures are never sent twice", "over 1 follow-up"]],
+    ["follow-up-item-spend", { try: 2, ran: 1 }, "At its limit", ["Stopped: one more round would pass what this task may cost.", "Why you The task's limit: the next round would pass what one task may cost"]],
+    ["follow-up-head-taken", { try: 2, ran: 1 }, null, ["Stopped: someone else pushed to PR #804.", "Why you Someone else pushed to its branch: a person took over", "Finish it yourself; a comment or the label hands the branch back to pi. Stop following : nothing is sent back"]],
   ];
   const whys = new Set();
   for (const [why, over, tag, parts] of cases) {
     const markup = await board(why, over);
     const said = textOf(markup);
     for (const part of parts) assert.ok(said.includes(part), `${why}: ${part}\n${said}`);
-    assert.equal(markup.includes('href="/tasks/github%3Aacme%2Fweb%23704#p-wt-ask"'), tag !== null, `${why}: the one way to the question`);
+    assert.equal(markup.includes('href="/tasks/github%3Aacme%2Fweb%23704#p-wkc-ask"'), tag !== null, `${why}: the one way to the question`);
     assert.deepEqual(actsIn(markup), tag === null ? ["follow-up-stop"] : [], why);
-    whys.add(/Why you (.*?) What to do/.exec(said)?.[1]);
+    whys.add(/Why you ([^.]*)\./.exec(said)?.[1]);
     const own = await page(why, over);
-    assert.ok(own.includes(parts[0]) && (tag === null || own.includes(`How should this task end? ${tag}`)), own);
+    assert.ok(own.includes(parts[0]) && (tag === null || own.includes(`${tag} How should this task end?`)), own);
   }
   assert.equal(whys.size, 4, "four reasons, four sentences");
   // No limit for one task: none is named, and none promised.
@@ -470,7 +471,7 @@ test("each stop says its own reason and what the task cost over them, on its pag
     assert.ok(said.includes(why === "follow-up-cap" ? "Stopped: PR #804 still does not merge after 3 rounds." : "Stopped: PR #804 still does not merge into the same commit."), said);
     assert.ok(!said.includes("passed"), said);
   }
-  assert.ok(textOf(await board("follow-up-repeat", { cause: "conflict" }, { checks: passed, mergeable: "conflict" })).includes("Why you the same conflict again: it still does not merge into the same commit, and one conflict is never sent twice"));
+  assert.ok(textOf(await board("follow-up-repeat", { cause: "conflict" }, { checks: passed, mergeable: "conflict" })).includes("Why you The same conflict again: it still does not merge into the same commit, and one conflict is never sent twice"));
   assert.ok((await page("follow-up-head-taken", { cause: "conflict", try: 2 }, { checks: passed, mergeable: "conflict" })).includes("pushed to PR #804. It no longer merges cleanly."));
 });
 
@@ -487,6 +488,7 @@ test("one a person asked for past the rounds is never counted among them, runnin
   assert.ok(said.includes("At the most runs a task gets") && said.includes("It had the most runs one task ever gets, so no round is offered.") && said.includes("Merge it now") && !said.includes("One last round"), said);
   const now = textOf(await followedTask(704, { followUp: { word: "held", why: "in-flight", cause: "checks", try: 4, of: 3, limit: 6_000_000, ran: 4 } }));
   assert.match(now, /Build now: one more round/, "no round of its own");
+  assert.match(now, /Rounds 3 of 3, and 1 a person asked for/);
   assert.doesNotMatch(now, /4 of 3/);
 });
 
@@ -500,12 +502,10 @@ test("issue #1321: the task's page names the machine its follow-up waits for, an
 
 test("Home's rows say the second line too: why none goes back by itself, and what is wrong beside what stopped it", async () => {
   const row = async (followUp, over = {}, role = "operator") => {
-    const snapshot = { ...(await everyKind()), parked: [], failed: { rows: [], more: 0 }, parkedQuestionsMore: 0 };
     const red = { ...FOLLOWED.find((f) => f.item === "github:acme/web#704"), followUp, ...over };
-    snapshot.work = (await tasksSnapshot({ list: [red], running: [], waiting: [], parked: [] })).work;
-    // Checks that failed are to do; once its rounds are used, how it ends is to decide (issue #1573).
-    const page = ["do", "decide"].map((kind) => String(homeYou({ page: "overview", role, readOnly: false, query: { kind }, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }))).join("");
-    return textOf(page.split('<li class="ny" data-slot-here>').find((li) => li.includes("web#704")));
+    const snapshot = { ...(await everyKind()), parked: [], roadmapsWaiting: { rows: [] }, failed: { rows: [], more: 0 }, parkedQuestionsMore: 0, work: (await tasksSnapshot({ list: [red], running: [], waiting: [], parked: [] })).work };
+    // It is the first thing that needs a person there, so it stands on Home with what it says.
+    return textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } })).split("One press")[0];
   };
   for (const [followUp, says] of [
     [{ word: "stopped", why: "person", cause: "checks", try: 2, of: 3 }, "A person stopped its follow-ups."],
@@ -533,7 +533,7 @@ test("what went wrong on a task's pull request while pi asks is said beside the 
     const snapshot = await tasksSnapshot({ list: [red], running: [], waiting: [], parked: [asked] });
     const meanwhile = `Meanwhile ${says.charAt(0).toLowerCase()}${says.slice(1)}`;
     const board = await drawTasks({ snapshot, query: `open=${encodeURIComponent("github:acme/web#704")}` });
-    for (const [where, markup] of [["the card", panelOf(board, "p-wb-board")], ["the open task", panelOf(board, "p-wb-panel")], ["Needs you", panelOf(await drawNeeds({ snapshot }), "p-wrq-needs")], ["a viewer's", panelOf(await drawNeeds({ snapshot, role: "viewer" }), "p-wrq-needs")]]) assert.ok(textOf(markup).includes(meanwhile), `${where}: ${textOf(markup).slice(0, 400)}`);
+    for (const [where, markup] of [["beside the board", panelOf(board, "p-wtc-you")], ["Needs you", panelOf(await drawNeeds({ snapshot }), "p-wtc-you")], ["a viewer's", panelOf(await drawNeeds({ snapshot, role: "viewer" }), "p-wtc-you")]]) assert.ok(textOf(markup).includes(meanwhile), `${where}: ${textOf(markup).slice(0, 400)}`);
   }
   // With nothing wrong, and once its pull request is over, nothing is said.
   for (const over of [{ checks: null, mergeable: "clean" }, { mergeable: "conflict", pr: { number: 804, state: "merged", head: "a", ours: true } }]) {
@@ -545,14 +545,14 @@ test("what went wrong on a task's pull request while pi asks is said beside the 
 test("a request whose run has left the run history has its row and its way on: an approval is ended, a question withdrawn, and no answer is offered that would be refused", async () => {
   const s = await goneSnapshot();
   const fleet = needsFleet(s, { checks: goneChecks(s) });
-  const list = panelOf(await drawNeeds({ snapshot: s, fleet }), "p-wrq-needs");
+  const list = panelOf(await drawNeeds({ snapshot: s, fleet }), "p-wtc-you");
   assert.match(list, /data-action="approval-end"/);
   // Past the days a saved conversation is kept a reply starts nothing either, so none is asked for.
-  assert.match(textOf(list), /The run that asked has left the run history and its conversation is gone, so nothing can answer it: end it, and the task can run again\./);
+  assert.match(textOf(list), /The run that asked has left the run history Its saved conversation is gone too, so nothing can answer it any more, a reply on its issue or pull request neither\..*End it, and the task can run again\./);
   const younger = { ...s, parked: s.parked.map((p) => ({ ...p, parkedAt: p.parkedAt + 10 * 86_400_000, ageMs: p.ageMs - 10 * 86_400_000 })) };
-  assert.match(textOf(panelOf(await drawNeeds({ snapshot: younger, fleet: needsFleet(younger, { checks: goneChecks(younger) }) }), "p-wrq-needs")), /The run that asked has left the run history: reply on its issue or pull request, or end it, and the task can run again\./);
+  assert.match(textOf(panelOf(await drawNeeds({ snapshot: younger, fleet: needsFleet(younger, { checks: goneChecks(younger) }) }), "p-wtc-you")), /The run that asked has left the run history .*[Rr]eply on its issue or pull request.*, and the task can run again\./);
   assert.doesNotMatch(list, /data-action="(?:parked-answer|question-answer)"/);
-  const open = async (target) => panelOf(await drawTasks({ snapshot: s, fleet, query: `open=${encodeURIComponent(`github:${target}`)}` }), "p-wb-panel");
+  const open = async (target) => panelOf(await drawTasks({ snapshot: s, fleet, query: `open=${encodeURIComponent(`github:${target}`)}` }), "p-wtc-you");
   const [approval, question] = s.parked;
   assert.match(await open(approval.target), /data-action="approval-end"/);
   const asks = await open(question.target);
@@ -565,7 +565,6 @@ test("a request whose run has left the run history has its row and its way on: a
 // ---- one number, in four places ----------------------------------------------------------------------------------------------
 
 const textOf = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
-const panelOf = (page, id) => { const from = page.indexOf(`id="${id}"`); return page.slice(from, page.indexOf("data-panel", from + id.length + 30)); };
 
 /** A fleet that holds every kind of thing that needs a person: what pi asks, what the lanes raise, and what is no task at all. */
 async function everyKind(over = {}) {
@@ -579,13 +578,16 @@ async function fourOf(snapshot, role = "operator") {
   const [needs, board] = [await drawNeeds(readable), await drawTasks(readable)];
   const home = textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot } }));
   const badge = (page) => textOf(panelOf(page, "p-nav-parked")).match(/(\S+) ((?:at least )?[\d,]+) needs? you/)?.slice(1) ?? null;
+  // The list's own number, beside its title, and why it is a floor where it is one: what is said under its rows.
+  const list = (page) => panelOf(page, "p-wtc-you").split("</nav>")[0], head = (page) => /<\/details><b>([^<]*)<\/b>/.exec(list(page))?.[1] ?? null;
+  // The rows beside the board and its "n more" come to that number. What a goal waits for is beside it, and holds up no run.
+  const rows = list(board).split('<p class="qu-h">').filter((part) => /^(?:Your attention|A person decides or does it|One press)</.test(part)).join("");
   return {
-    home: home.match(/((?:at least )?[\d,]+) requests, (?:\d+ of \d+ to (?:decide|do|approve) shown|the most urgent first)/)?.[1] ?? null,
-    needs: textOf(panelOf(needs, "p-wrq-needs").replace(/<details class="wf-tip".*?<\/details>/s, "")).match(/most urgent first (at least [\d,]+|[\d,]+|not known) /)?.[1] ?? null,
-    board: textOf(panelOf(board, "p-wb-board")).match(/((?:at least )?[\d,]+) requests in all/)?.[1] ?? null,
-    // What the board says beside its total: its lane's tasks, the always-on questions drawn under them, and the rest.
-    sum: [textOf(board.slice(board.indexOf('id="lane-you"'))).match(/Needs you (\d+) Tasks waiting for a person/)?.[1], textOf(panelOf(board, "p-wb-board")).match(/And (\d+) questions? from/)?.[1], textOf(panelOf(board, "p-wb-board")).match(/And (?:at least )?(\d+) more things? needs? you/)?.[1]].reduce((sum, x) => sum + Number(x ?? 0), 0),
-    why: textOf(panelOf(board, "p-wb-board")).match(/(?:Not read: |An approval that an older machine)[^.]*\./)?.[0] ?? null,
+    home: /(?:All|At least) [\d,]+(?= on Tasks)/.exec(home)?.[0].replace("All ", "").replace("At", "at") ?? null,
+    needs: head(needs),
+    board: head(board),
+    sum: (rows.match(/<li/g) ?? []).length + Number(/>(\d+) more<\/a>/.exec(list(board))?.[1] ?? 0),
+    why: [...list(board).matchAll(/<p class="wf-sys__l">([^<]*(?:could not be read, so|older release)[^<]*)<\/p>/g)].map((m) => m[1]),
     badges: [badge(needs), badge(board)],
     kept: ((got) => (got === null ? null : { count: got.count, atLeast: got.atLeast }))(await readable.fleet.parkedCount()),
   };
@@ -593,13 +595,13 @@ async function fourOf(snapshot, role = "operator") {
 
 test("Home, the sidebar's badge, the board and Needs you say one number on a fleet that holds every kind, and a viewer reads the same", async () => {
   const snapshot = await everyKind();
-  const items = needsPageOf({ role: "operator", readOnly: false, query: {}, now: TASKS_NOW, data: { snapshot } }).items;
+  const items = queueOf({ role: "operator", readOnly: false, query: {}, now: TASKS_NOW, data: { snapshot } }).items;
   const kinds = new Set(items.map((it) => it.kind));
   for (const kind of ["question", "approval", "resident-question", "failed", "resident", "roadmap", "doctor", "subscription-sign-in", "subscription-used", "wait-unclear", "merge-left", "checks-failed", "conflict", "follow-ups-stopped"]) assert.ok(kinds.has(kind), `${kind} is on the fleet`);
   const n = String(items.length + 2);
   for (const role of ["operator", "viewer"]) {
     const said = await fourOf(snapshot, role);
-    assert.deepEqual([said.home, said.needs, said.board, said.why], [n, n, n, null], role);
+    assert.deepEqual([said.home, said.needs, said.board, said.why], [n, n, n, []], role);
     assert.equal(said.sum, Number(n), `${role}: the board's own parts come to its total, the questions nobody read among them`);
     for (const badge of said.badges) assert.deepEqual(badge, [n, n], `${role}: the number, and the sentence a screen reader reads`);
     assert.deepEqual(said.kept, { count: Number(n), atLeast: false }, "what the fleet reader keeps for every other page");
@@ -611,13 +613,13 @@ test("a part nobody read makes all four a floor with the same number, and withou
     const said = await fourOf(await everyKind(over));
     assert.match(said.needs, /^at least \d+$/, JSON.stringify(over).slice(0, 60));
     assert.deepEqual([said.home, said.board], [said.needs, said.needs], JSON.stringify(over).slice(0, 60));
-    assert.match(said.why ?? "", over.olderWorkers ? /^An approval that an older machine asked for may be missing here\.$/ : /^Not read: .*, so more may wait for you\.$/, `the board says why its number, and the badge's, is a floor: ${JSON.stringify(over).slice(0, 60)}`);
+    assert.match(said.why.join(" "), over.olderWorkers ? /older/ : /could not be read, so/, `the board says why its number, and the badge's, is a floor: ${JSON.stringify(over).slice(0, 60)}`);
     const n = said.needs.replace("at least ", "");
     for (const badge of said.badges) assert.deepEqual(badge, [`${n}+`, said.needs]);
     assert.deepEqual(said.kept, { count: Number(n), atLeast: true });
   }
   const none = await fourOf(await everyKind({ parkedUnreachable: "timeout" }));
-  assert.deepEqual([none.home, none.needs, none.board, none.badges, none.kept], [null, "not known", null, [null, null], { count: null, atLeast: true }]);
+  assert.deepEqual([none.home, none.needs, none.board, none.badges, none.kept], [null, "not known", "not known", [null, null], { count: null, atLeast: true }]);
 });
 
 test("an agent reads the same number in its three places as a person, whatever was not read: only the words differ, and no subscription is named to it", async () => {
@@ -630,14 +632,14 @@ test("an agent reads the same number in its three places as a person, whatever w
     assert.deepEqual([agent.needs, agent.board, agent.badges, agent.why], [person.needs, person.board, person.badges, person.why], name);
   }
   // Home's own load for each.
-  const home = async (role) => { const data = await loadPageData("overview", {}, { fleet: needsFleet(base), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role }); return textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data })).match(/((?:at least )?[\d,]+) requests, (?:\d+ of \d+ to decide shown|the most urgent first)/)?.[1]; };
+  const home = async (role) => { const data = await loadPageData("overview", {}, { fleet: needsFleet(base), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" } }, { role }); return textOf(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data })).match(/(?:All|At least) [\d,]+(?= on Tasks)/)?.[0]; };
   assert.match(await home("agent") ?? "", /\d/);
   assert.equal(await home("agent"), await home("operator"));
-  const list = textOf(panelOf(await drawNeeds({ snapshot: base, role: "agent", query: "kind=do" }), "p-wrq-needs"));
+  const list = textOf(panelOf(await drawNeeds({ snapshot: base, role: "agent", query: "kind=do" }), "p-wtc-you"));
   assert.match(list, /A subscription .*(?:Needs signing in again|needs signing in again)/);
   const named = base.subscriptionAuth.connections.map((c) => c.id);
   assert.ok(named.length >= 2 && named.every((id) => !list.includes(id)), "which subscription is a person's to read");
-  const own = textOf(panelOf(await drawNeeds({ snapshot: base, query: "kind=do" }), "p-wrq-needs"));
+  const own = textOf(panelOf(await drawNeeds({ snapshot: base, query: "kind=do" }), "p-wtc-you"));
   assert.ok(named.every((id) => own.includes(id)), "and a person reads it");
 });
 
@@ -660,7 +662,7 @@ test("a request that is being answered waits for nobody, and a task pi asks abou
   const refused = await tasksSnapshot({ list: FOLLOWED.filter((f) => f.item === "github:acme/web#710"), running: [], waiting: [], parked: [] });
   const failed = { rows: [{ ...base.failed.rows[0], jobId: refused.work.cards.you[0].last.runId }], more: 0 };
   assert.equal(countNeeds({ ...refused, failed }, TASKS_NOW).count, countNeeds({ ...refused, failed: { rows: [], more: 0 } }, TASKS_NOW).count);
-  const [item] = needsPageOf({ role: "operator", readOnly: false, query: {}, now: TASKS_NOW, data: { snapshot: alone } }).items.filter((it) => it.jobId === "gh-asks");
+  const [item] = queueOf({ role: "operator", readOnly: false, query: {}, now: TASKS_NOW, data: { snapshot: alone } }).items.filter((it) => it.jobId === "gh-asks");
   assert.match(item.beside, /^Meanwhile 2 of 9 checks failed on its pull request\.$/);
 });
 

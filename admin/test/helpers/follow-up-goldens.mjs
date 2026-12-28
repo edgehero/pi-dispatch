@@ -27,7 +27,7 @@ async function settingsPage(followUps, { role = "operator", readOnly = false } =
   return String((await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: { id: projectView.id }, data: { now: NOW, snapshot: { readAt: NOW }, projectView }, readOnly, theme: null, maxStreams: 4 })).html);
 }
 
-/** A project's Overview over the WorkBoard card's own tasks. */
+/** A project's Overview over the WorkTasksCalm card's own tasks. */
 export async function overviewPage({ id = "api", role = "operator", over = {}, titles = undefined, councils = undefined } = {}) {
   const snapshot = await tasksSnapshot({ over });
   const data = await loadPageData("project-home", { id }, {

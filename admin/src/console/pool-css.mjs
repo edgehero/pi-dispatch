@@ -8,7 +8,7 @@ export const POOL_CSS = `
 .mr a, .pl a, .pu a { position: relative; }
 .mr.mr a, .mr.mr .mr__h, .pl.pl a, .pu.pu a, .pu.pu .pu__h { padding-right: 24px; }
 .mr a::after, .pl a::after, .pu a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
-.pk-w, .mx__k, .mx1, .pk-o { overflow-wrap: anywhere; }
+.pk-w, .mx__k, .mx1, .pk-o, .pl { overflow-wrap: anywhere; }
 #p-wae-pool .btn, #p-wae-steps .btn { min-width: 0; height: auto; min-height: 38px; white-space: normal; overflow-wrap: anywhere; } #p-wae-pool .btn--sm, #p-wae-steps .btn--sm { min-height: 30px; }
 .cl { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
 .mx__k + .setl, [data-mix] + .setl { margin-top: 14px; }

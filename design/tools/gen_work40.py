@@ -115,7 +115,7 @@ def kept_calm():
     away = wcard("Not in this list", rows_([(sm("clock"), "What build3 keeps<small>it did not answer in time</small>", btn("Ask again", "", "rerun"))]), id_="p-wklc-away")
     rest = ways("p-wklc-rest", [("clock", "How long files are kept", "90 days, per machine"), ("layers", "Pinned on Home", "2 of 8"), ("eye", "Who sees what", "")])
     return calm("Runs", "Kept pages", "What pi made and kept: pages, pictures and files.", grid + away + rest, crumbs=("System", "Runs"), tabs=views(RUNS_T, "Kept pages", "Runs views"),
-                below=below("WorkKeptPages", "p-wkl-", [("list", "table", "As a table, with sizes and machines"), ("hosts", "hosts", "Who sees what, opened")], "p-wklc-x"))
+                below=below("WorkKeptPages", "p-wkl-", [("pins", "pins", "Pinned on Home, opened"), ("list", "table", "As a table, with sizes and machines"), ("hosts", "hosts", "Who sees what, opened")], "p-wklc-x"))
 
 
 def keptpage_calm():
@@ -209,7 +209,7 @@ def confirm_calm():
                 below="".join(part("WorkConfirm", i, "p-wcfc-x" + str(k), t) for k, (i, t) in enumerate(CONFIRM_PARTS)))
 
 
-CONFIRM_PARTS = [(i, "Every detail opens this" if k == 0 else "") for k, i in enumerate(re.findall(r'id="([\w-]+)"[^>]*data-panel', (COMPONENTS / "WorkConfirm" / "preview.html").read_text()))]
+CONFIRM_PARTS = [(i, "Every detail opens this" if k == 0 else "") for k, i in enumerate(re.findall(r'id="([\w-]+)"[^>]*data-panel', (home("WorkConfirm") / "preview.html").read_text()))]
 
 CSS40 = """
 .su-p { display: flex; gap: 6px; margin: 4px 0 20px; } .su-p i { flex: 1; height: 10px; border-radius: 5px; background: var(--surface-3); } .su-p .su-ok { background: var(--ok); } .su-p .su-now { background: var(--running); } .su-n { display: flex; justify-content: space-between; align-items: center; gap: 24px; } .su-n h3 { margin: 0 0 4px; font-size: 22px; line-height: 28px; font-weight: 800; } .su-n p { margin: 0; max-width: 56ch; color: var(--ink-muted); font-size: 14.5px; line-height: 21px; } .su-n .btn { flex: none; } .su-v { display: flex; gap: 10px; } .su-v .input { max-width: 220px; }
@@ -249,7 +249,8 @@ CARDS40 = [("WorkSetupCalm", 4600, 1440, "Set up, calm: the next step, what is l
            ("WorkAuditLogCalm", 3600, 1440, "Settings > Audit log, calm: who did what, in sentences", "Audit log, calm", audit_calm),
            ("WorkDefaultsCalm", 4200, 1440, "Settings > Defaults for every job, calm: what a job gets, and when nothing starts", "Defaults for every job, calm", defaults_calm),
            ("WorkConfirmCalm", 9000, 1440, "The preview before every change, calm: what happens, what it may cost, and whether there is an Undo", "Before anything changes, calm", confirm_calm)]
-G40 = lambda n, q, how, today, why, old: rd(q, how + ("" if n in ("WorkFirstRunCalm",) else END9), panels_of(n), today, why + "\n\n" + BOUND, PCD(old))
+G40 = lambda n, q, how, today, why, old: rd(q, how + ("" if n in ("WorkFirstRunCalm",) else END9), panels_of(n), today, why + "\n\n" + (BUILT_BOUND if n in BUILT40 else BOUND), BUILT40.get(n) or PCD(old))
+BUILT40 = {"WorkConfirmCalm": "**Built (#1706), by the rules of #1675**, before every write of the console. It took the place of WorkConfirm. As built it opens right under what was pressed and not on a page of its own, and who may press the button stands in Every detail."}
 GUIDES40 = lambda: {n: G40(n, *r) for n, r in {
     'WorkSetupCalm': ("Set up, calm: what do I have to do next?", "- **Do this next** leads: one step, why it matters, and its button. The line above it shows how far you are.\n- **Then these**: what is left. **Ready**: what is done, small.\n- **Add another model**, and **Let someone look along**: both can wait.\n- **The next step takes the place of the one that is done (#1734)**. Connect GitHub opens its four steps, and has a way for a browser on another computer. When all 8 are ready the page says so, and leads to what pi may do.\n- **The sidebar is empty** until something exists: no projects, no counts, no problems.\n- **The rest of it**: the services, the doctor, and the same in a terminal.", "What WorkSetup has today (#1365).", "It had eight steps of one weight beside four other panels, and the one that stopped every job was the fifth line.", "WorkSetup"),
     'WorkFirstRunCalm': ("Home before the first task, calm: what do I do first, and what will pi do then?", "- **Three steps** as a line: done, now, and later.\n- **What may pi do on its own?** Three choices side by side. More than one may be ticked, and nothing is saved before you saw it.\n- **What happens to a task** is drawn, with the one place where it stops for you.\n- **Your first task**, and **Or tell pi what you work on**.\n- **Turn it on** opens its preview: you label, pi fixes, you merge.\n- **The first finished task (#1734)** stands here once, with what it took and three things to do next.\n- It goes once the first task ran.", "What WorkFirstRun has today (#1365).", "It explained six lanes in a list, and its first step was the longest text on the page though it was done.", "WorkFirstRun"),

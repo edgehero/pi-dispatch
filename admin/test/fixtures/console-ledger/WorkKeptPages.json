@@ -1,8 +1,9 @@
 {
   "card": "WorkKeptPages",
   "pr": 1360,
-  "words": "7ea7a328e757bd0e1154ef0669b72b819d6b880180274a04d9b3e2e2fc0768eb",
+  "words": "9792ec22105c841ed703c56e681fbec12a97ed0d8f0f4d9af3f2aa381be53020",
   "elements": [
+    {"el":"p-wkl-pins","kind":"panel","status":"new","source":"admin/src/console/panels/kept.mjs#keptPins","golden":["panels/kept-pages-pinned.operator","panels/kept-pages-pinned.viewer"],"shows":["Pinned on Home","3 of 8, on every console","No longer kept: its machine does not have the file any more."],"reason":"since #1706 Home shows a pin's picture and name; who pinned it, how long it stays and Unpin are here"},
     {"el":"p-wkl-list","kind":"panel","status":"new","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":"Kept pages and files"},
     {"el":"p-wkl-hosts","kind":"panel","status":"new","source":"admin/src/console/panels/kept.mjs#keptHosts","golden":["kept-pages.operator","kept-pages.viewer"],"shows":"Where they are"},
     {"el":"The file and its kind","kind":"readme","status":"new","panel":"p-wkl-list","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":["decisions.html","a page or text","an image","a download"]},

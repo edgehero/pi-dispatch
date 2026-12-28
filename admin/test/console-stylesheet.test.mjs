@@ -1,5 +1,4 @@
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
-import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { ANSWERER_CSS } from "../src/console/answerer-css.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -42,14 +41,14 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "d99bac117f15fee89520a0df0937f82c98638fc860c8a796bf9a4c3fbc785f6a", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "05b28d1303d5300ca01265809c9370bbddb7a0576264124a0208954d0b2c4a7a", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
 });
 
 /** Classes a page draws that no rule names: a test, the script or a colour of its parent's reads each. One that gains a rule comes off. */
-const NO_RULE = new Set("as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done tone-fleet transcript undo up-look vwc__strip wf-slot--free wl__do wt--ven".split(" "));
+const NO_RULE = new Set("as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done transcript undo up-look vwc__strip wf-slot--free wl__do wt--ven".split(" "));
 test("every class a recorded page draws has a rule in the stylesheet, so a join or a clean-up that drops a block of them shows (#1366)", () => {
   const GOLDENS = new URL("./fixtures/console/", import.meta.url);
   const ruled = new Set([...[CONSOLE_CSS, ...Object.values(PAGE_CSS)].join("\n").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
@@ -64,7 +63,7 @@ test("every class a recorded page draws has a rule in the stylesheet, so a join 
 });
 
 test("the stylesheet is the tokens, then bundle.css, the shell and pages (their breakpoints moved for the sidebar), and it fetches nothing", () => {
-  assert.deepEqual(PAGE_STYLESHEETS, [AGENT_POLICY_CSS, FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, PROVIDER_KEYS_CSS]);
+  assert.deepEqual(PAGE_STYLESHEETS, [FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, PROVIDER_KEYS_CSS]);
   assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n"));
   // The dock's phone rules are the window's (it is fixed to the window), so they stand last and as written.
   assert.match(CHAT_DOCK_PHONE_CSS, /^\n@media \(max-width: 760px\) \{/);

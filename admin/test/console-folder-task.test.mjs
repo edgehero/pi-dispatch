@@ -17,18 +17,19 @@ import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { doneBannerHtml } from "../src/console/confirm-view.mjs";
 import { html } from "../src/console/html.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
-import { needsPageOf } from "../src/console/panels/needs.mjs";
+import { queueOf } from "../src/console/panels/needs.mjs";
 import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
-import { endedHtml } from "../src/console/panels/tasks.mjs";
+import { endedHtml, tasksBoard } from "../src/console/panels/tasks.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { needsData } from "./helpers/needs-goldens.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 import { TASKS_NOW, drawTasks, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
 import { taskData } from "./helpers/task-page-goldens.mjs";
 
 // A task with no forge on the pages and in every reader (issue #1358, REQ-FOLDER-TASK): what each role is told of it, and what the browser does.
 
 const texts = (html) => html.replace(/<template[^]*?<\/template>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-const main = (page) => texts(page.slice(page.indexOf('id="p-wt-states"')));
+const main = (page) => texts(page.slice(page.indexOf('id="p-wkc-states"')));
 const settle = async (n = 6) => { for (let i = 0; i < n; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 /** Everything of the task only an operator may read. */
 const PRIVATE = ["Shrink the images", "home page", "/srv/site", ">site<", "index.html", "hero.jpg", "loaded them later"];
@@ -40,7 +41,7 @@ test("a reference is written short and leads to its own page, and no page of one
     const page = await draw();
     assert.ok(!/undefined|\[object|NaN/.test(page), name);
     assert.ok(!/Open on |On GitHub|its forge|local:ops#15|Pull request|Looked at/.test(main(page)), name);
-    assert.ok(!/href="https?:\/\/(?!github\.com\/edgehero)/.test(page.slice(page.indexOf('id="p-wt-states"'))), `${name}: no link to a forge`);
+    assert.ok(!/href="https?:\/\/(?!github\.com\/edgehero)/.test(page.slice(page.indexOf('id="p-wkc-states"'))), `${name}: no link to a forge`);
     if (name !== "task-folder-gone.operator") assert.match(page, />ops-15</, name);
   }
 });
@@ -72,16 +73,16 @@ test("no page of one is drawn with a form open, so an untouched tab goes on bein
   // The change opened while an Apply was on its way, and the try that came to nothing: the live part has the button again, and there is one.
   const tried = task({ change: { ...CHANGE, undone: { at: CHANGE.at, why: "changed", path: "index.html" } } });
   assert.deepEqual([buttons(await drawFolderTask(task({ change: { ...CHANGE, state: "asked", expected: "e".repeat(64), by: "ops", stateAt: CHANGE.at } }), { query: "change=1" })), buttons(await drawFolderTask(tried, { query: "change=1" }))], [[], [false]]);
-  assert.match(await drawFolderTask(tried, { query: "change=1" }), /id="p-wt-ask"[^]*folder-task-apply[^]*id="p-wt-change"/);
+  assert.match(await drawFolderTask(tried, { query: "change=1" }), /id="p-wkc-ask"[^]*folder-task-apply[^]*id="p-wt-change"/);
 });
 
 test("a task that asks draws the question first and what pi did so far below it, says where a new run starts, and names the photo a To do asks for; a viewer reads that something is asked", async () => {
   const page = async (name) => main(await FOLDER_TASK_DRAW[`task-folder-${name}`]());
   const asks = await page("asks.operator");
-  assert.match(asks, /Needs you \? ops ops-15 Decide[^]*Which battery does the UPS take\?[^]*Where a new run starts from what pi changed so far Start from the folder as it is[^]*What pi did so far 1 file changed\. Your folder is as you left it\. You can apply it once the question is answered or withdrawn\.[^]*See the change Drop it/);
+  assert.match(asks, /Needs you 1 \? ops pi asks 2 questions[^]*Which battery does the UPS take\?[^]*Where a new run starts from what pi changed so far Start from the folder as it is[^]*What pi did so far 1 file changed\. Your folder is as you left it\. You can apply it once the question is answered or withdrawn\.[^]*See the change Drop it/);
   assert.doesNotMatch(asks, /Apply to the folder|Run it again|comment/);
   const lost = await page("asks-lost.operator");
-  assert.match(lost, /Where a new run starts from the folder as it is Copy the folder[^]*on a new copy of the folder\.[^]*What it changed could not be kept on mini1, so no run goes on from it\. Drop it/);
+  assert.match(lost, /Where a new run starts from the folder as it is Copy the folder[^]*on a new copy of the folder&#39;s last commit\.[^]*What it changed could not be kept on mini1, so no run goes on from it\. Drop it/);
   assert.doesNotMatch(lost, /from what pi changed so far/);
   const todo = await FOLDER_TASK_DRAW["task-folder-todo.operator"]();
   assert.match(main(todo), /the label on the new batteries/i);
@@ -89,7 +90,7 @@ test("a task that asks draws the question first and what pi did so far below it,
   assert.doesNotMatch(await FOLDER_TASK_DRAW["task-folder-todo-read-only.operator"](), /type="file"/);
   assert.match(await page("todo-ordered.operator"), /Ordered/);
   const viewer = await page("asks.viewer");
-  assert.match(viewer, /ops-15 Decide/);
+  assert.match(viewer, /Question A person decides this\. Only an operator sees the rest\. The request 2 questions/);
   assert.doesNotMatch(viewer, /Which battery|12 V|What pi did so far|machines\/mini1|What pi changed/);
 });
 
@@ -100,7 +101,7 @@ test("what a machine was asked for is no green banner over what came of it; a ch
 });
 
 test("In review and Done speak of a change where a task has no forge, and of pull requests where one has", async () => {
-  const hint = async (folder, list) => { const page = await drawTasks({ snapshot: await tasksSnapshot({ ...(list && { list }), running: [], waiting: [], parked: [], folder: folder.map((own) => ({ item: ITEM, task: own })) }) }); return ["review", "done"].map((lane) => new RegExp(`id="lane-${lane}"[^]*?<p class="ln__hint">([^<]*)`).exec(page)?.[1]); };
+  const hint = async (folder, list) => { const snapshot = await tasksSnapshot({ ...(list && { list }), running: [], waiting: [], parked: [], folder: folder.map((own) => ({ item: ITEM, task: own })) }); const { data } = await needsData({ snapshot }); const page = String(tasksBoard({ page: "tasks", role: "operator", readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { ...data, snapshot } })); return ["review", "done"].map((lane) => new RegExp(`id="lane-${lane}"[^]*?<p class="ln__hint">([^<]*)`).exec(page)?.[1]); };
   const done = task({ change: { ...CHANGE, state: "applied", by: "ops", stateAt: CHANGE.at }, closed: { how: "applied", at: CHANGE.at, by: "ops" } });
   assert.deepEqual([(await hint([task()], []))[0], (await hint([done], []))[1]], ["A change waits for a person", "Applied or dropped today"]);
   assert.deepEqual([(await hint([task()]))[0], (await hint([done]))[1]], ["A pull request is open, or a change waits", "Merged, applied or closed today"]);
@@ -139,10 +140,10 @@ test("the one number counts a task whose run is over with no change, on Home, in
     const snapshot = await tasksSnapshot({ list: [], running: [], waiting, parked: [], folder: [{ item: ITEM, task: own }] });
     const { data } = await needsData({ snapshot });
     const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { ...data, snapshot } };
-    const rows = needsPageOf(view).items;
+    const rows = queueOf(view).items;
     assert.deepEqual([needsCountOf(needsOf(snapshot, { now: TASKS_NOW })), navParkedCount({ snapshot, now: TASKS_NOW }), rows.map((row) => row.kind)], [{ count, atLeast: false, kinds: { decide: 0, do: count, change: 0 } }, { count, atLeast: false }, Array(count).fill("folder-ended")], what);
-    const lane = (await drawTasks({ snapshot })).split('id="lane-you"')[1].split('id="lane-')[0];
-    assert.equal(lane.includes("ops-15"), count === 1, `${what}: the board's Needs you`);
+    const you = panelOf(await drawTasks({ snapshot }), "p-wtc-you");
+    assert.equal(you.includes("ops-15"), count === 1, `${what}: Needs you on Tasks`);
     const home = texts(String(homeYou({ ...view, page: "overview" })));
     assert.equal(home.includes("ops-15"), count === 1, `${what}: Home`);
   }

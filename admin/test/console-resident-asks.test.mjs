@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { workDueKey, workDueMember, workFactsKey } from "@edgehero/pi-dispatch/work-record";
 import { stateOf } from "../src/console/live.mjs";
 import { PAGES, countNeeds, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { homeFlow, offTaskText } from "../src/console/panels/home.mjs";
+import { homeFlow } from "../src/console/panels/home.mjs";
 import { needsCountOf, needsItemsOf, needsOf, projectsByJob } from "../src/console/panels/overview.mjs";
 import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { requestFull, requestOfRun } from "../src/console/panels/request.mjs";
@@ -15,6 +15,7 @@ import { createFleetReader, questionOpenSince, readOpenQuestions, readParkedRuns
 import { agentWorkLanes, askedAgainAt, readWorkLanes, waitingSinceOf } from "../src/work-view.mjs";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
 import { TASKS_NOW, drawTasks, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { panelInner } from "./helpers/panel-of.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1461, found on a 5.7.0 deployment: Home said "Needs you: 3 questions and 4 to fix", its list led with four failed jobs
@@ -169,55 +170,44 @@ async function residentWorld() {
   return { s, fleet };
 }
 
-test("the strip counts a resident's item in Needs you and says what the list holds beside its tasks", async () => {
+test("the strip's Needs you is the list's one number: a resident's item, and what stands on no task", async () => {
   const { s } = await residentWorld();
   assert.equal(s.work.cards.you.some((c) => c.item === "github:acme/web#900"), true);
   const drawn = String(homeFlow(view(s)));
   const you = drawn.slice(drawn.indexOf("fl__s--you"), drawn.indexOf("</a>", drawn.indexOf("fl__s--you")));
-  assert.match(you, /<span class="fl__refs"><i title="github:acme\/web#900">web#900<\/i>/, "its reference first among the lane's, the longest waiting");
   const need = needsOf(s, { now: NOW });
   const items = needsItemsOf(need, view(s), projectsByJob(s));
   const off = needsOffTask(s, items, needsCountOf(need).count);
   assert.equal(off, 1, "the fixture's question that names no item");
-  assert.match(you, new RegExp(`<b>${s.work.lanes.you.count}</b><small>${s.work.lanes.you.count} tasks, and 1 request without a task</small>`));
+  assert.ok(you.includes(`<b>${needsCountOf(need).count}</b>`));
   assert.equal(needsCountOf(need).count, s.work.lanes.you.count + off, "the strip and its line say the list's one number between them");
-  // The words, one case each: none, one more, a floor, and beside a council.
-  assert.deepEqual([offTaskText(0), offTaskText(2), offTaskText(3, true)], [null, "and 2 requests without a task", "and at least 3 requests without a task"]);
   // A failed job and a failing machine are no task either.
   const more = { ...s, failed: { rows: [{ jobId: "local-9", queue: "pi-jobs", endedAt: ago(HOUR), target: null }], more: 2 } };
-  assert.match(String(homeFlow(view(more))), /<small>5 tasks, and 4 requests without a task<\/small>/, "the job read and the two past the rows");
+  assert.match(String(homeFlow(view(more))), new RegExp(`<b>${needsCountOf(need).count + 3}</b>`), "the job read and the two past the rows");
 });
 
-test("on the board a resident's item is its own card in Needs you, with the question in its words for an operator, and Always on asks keeps the one that names no item", async () => {
+test("on Tasks a resident's question on an item is a row with its project and who asks, in its words for an operator; opened, it leads to its automation's page", async () => {
   const { s, fleet } = await residentWorld();
-  const page = await drawTasks({ snapshot: s, fleet });
-  const lane = page.slice(page.indexOf('id="lane-you"'), page.indexOf("</section>", page.indexOf('id="lane-you"')));
-  const cardAt = lane.indexOf("web#900");
-  assert.ok(cardAt > 0, "the card names its reference");
-  const hint = lane.indexOf("from an automation that is always on");
-  assert.ok(hint > cardAt, "the item-less question stands apart, after the lane's cards");
-  assert.ok(lane.includes(WORDS), "an operator reads the question in its words");
-  assert.ok(lane.slice(hint).includes("inbox-desk"), "Always on asks keeps inbox-desk's");
-  assert.equal(lane.slice(hint).includes("web#900"), false, "and not the one on its task");
-  // Opened beside the board: the question, answered on its automation's page.
-  const open = await drawTasks({ snapshot: s, fleet, query: `open=${encodeURIComponent("github:acme/web#900")}` });
-  const side = open.slice(open.indexOf('id="p-wb-panel"'));
-  assert.match(side, /An automation that is always on asks you a question/);
-  assert.ok(side.includes(WORDS));
-  assert.match(side, /planner asked a question/, "its story says who asked");
+  const list = panelInner(await drawTasks({ snapshot: s, fleet }), "p-wtc-you");
+  const rows = list.split("<li").slice(1);
+  const row = rows.find((r) => r.includes(WORDS));
+  assert.match(row, />web<\/span><span>planner<\/span>/, "its project, and who asks");
+  assert.match(rows.find((r) => r.includes("Support issue 88")), /<span>inbox-desk<\/span>/, "the one that names no item says who asks too");
+  const open = panelInner(await drawTasks({ snapshot: s, fleet, query: `open=${encodeURIComponent("github:acme/web#900")}` }), "p-wtc-you");
+  const article = open.slice(open.indexOf("<article"));
+  assert.ok(article.includes(WORDS) && article.includes("/automation/residents/planner"));
+  assert.match(article, /planner asked a question/, "its story says who asked");
 });
 
-test("a viewer and an agent's copy of the board get the card's reference and counts, the question's kind and time, never its words", async () => {
+test("a viewer and an agent's copy of Tasks get the question's kind, reference and time, never its words", async () => {
   const { s, fleet } = await residentWorld();
   for (const [role, live] of [["viewer", false], ["agent", true]]) {
     const page = await drawTasks({ snapshot: s, fleet, role, live });
-    const lane = page.slice(page.indexOf('id="lane-you"'), page.indexOf("</section>", page.indexOf('id="lane-you"')));
-    assert.ok(lane.includes("web#900"), `${role}: the reference`);
+    assert.ok(panelInner(page, "p-wtc-you").includes("Always on asks, web#900"), `${role}: the reference`);
     assert.equal(page.includes(WORDS), false, `${role}: never its words`);
     assert.equal(page.includes("Support issue 88"), false, `${role}: nor the item-less one's`);
     const open = await drawTasks({ snapshot: s, fleet, role, live, query: `open=${encodeURIComponent("github:acme/web#900")}` });
-    assert.match(open, /An automation that is always on asks a person a question/, role);
-    assert.equal(open.includes(WORDS), false, `${role}: the open task has none of its words`);
+    assert.equal(open.includes(WORDS), false, `${role}: the open one has none of its words`);
   }
 });
 
@@ -242,7 +232,7 @@ test("the fleet reader puts a resident's item in Needs you with no work record, 
   }
 });
 
-test("a task a run and an always-on automation both ask on draws both, beside the board and on its own page, and is one task", async () => {
+test("a task a run and an always-on automation both ask on draws both, in the list and on its own page, and is one task", async () => {
   // api#131's run asks per key or per account; planner asks about the same issue.
   const base = await tasksSnapshot();
   const row = { ...ASKED_ROW, parkedAt: ago(3 * HOUR), ageMs: 3 * HOUR };
@@ -253,9 +243,8 @@ test("a task a run and an always-on automation both ask on draws both, beside th
   const fleet = tasksFleet(s);
   const choices = fleet.questionChoices;
   fleet.questionChoices = async (ids) => { const got = await choices(ids); return { ...got, words: { ...got.words, ...(ids.includes(ASKS) ? { [ASKS]: { text: WORDS, item: "github:acme/api#131" } } : {}) } }; };
-  const open = await drawTasks({ snapshot: s, fleet, query: `open=${encodeURIComponent("github:acme/api#131")}` });
-  const side = open.slice(open.indexOf('id="p-wb-panel"'));
-  assert.ok(side.includes("Per API key, or per account?") && side.includes(WORDS), "the run's question and the automation's, each whole");
+  const list = panelInner(await drawTasks({ snapshot: s, fleet }), "p-wtc-you");
+  assert.ok(list.includes("Per API key, or per account?") && list.includes(WORDS), "the run's question and the automation's, a row each");
   // Its own page, for an operator and a viewer.
   for (const role of ["operator", "viewer"]) {
     const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent("github:acme/api#131")}`));
@@ -263,7 +252,7 @@ test("a task a run and an always-on automation both ask on draws both, beside th
     const data = await loadPageData("task", parsed.query, deps, { role });
     const page = String((await renderPage("task", { query: parsed.query, session: { name: role, role }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).html);
     assert.equal(page.includes(WORDS), role === "operator", `${role}: the automation's words are an operator's`);
-    assert.ok(page.includes("planner asked on its page") === (role === "operator") && page.includes("/automation/residents/planner"), `${role}: the way to its page`);
+    assert.ok(page.includes("/automation/residents/planner"), `${role}: the way to its page`);
   }
   const need = needsOf(s, { now: NOW });
   assert.equal(needsOffTask(s, needsItemsOf(need, view(s), projectsByJob(s)), needsCountOf(need).count), 1, "both stand on the task: only the item-less question is off it");
@@ -399,9 +388,9 @@ test("a task's Needs you lane counts a flow's question asked again from when it 
   assert.equal(got.lanes.you.oldestSince, ago(2 * DAY));
 });
 
-test("issue #1495: a task that ten automation questions of 4,000 characters ask on draws every one on its page and beside the board, each whole only within the panel's share, the rest cut with the way to read them on its page", async () => {
+test("issue #1495: a task that ten automation questions of 4,000 characters ask on draws every one the card keeps on its page, each whole only within the panel's share, the rest cut with the way to read them on its page", async () => {
   const LONG = '"'.repeat(4000);
-  const ids = Array.from({ length: 10 }, (_, i) => String.fromCharCode(97 + i).repeat(64));
+  const ids = Array.from({ length: 10 }, (_, i) => `${i}${"c".repeat(63)}`);
   const rows = ids.map((qid, i) => ({ ...ASKED_ROW, questionId: qid, parkedAt: ago((i + 1) * MIN), ageMs: (i + 1) * MIN, question: { ...ASKED_ROW.question, id: qid } }));
   const base = await tasksSnapshot();
   const s = await tasksSnapshot({ parked: [...base.parked.filter((p) => p.target !== "acme/api#131"), ...rows], questions: ids.map((qid, i) => ({ id: qid, item: "github:acme/docs#77", since: ago((i + 1) * MIN), project: "docs" })) });
@@ -409,12 +398,7 @@ test("issue #1495: a task that ten automation questions of 4,000 characters ask 
   const choices = fleet.questionChoices;
   fleet.questionChoices = async (asked) => { const got = await choices(asked); return { ...got, words: { ...got.words, ...Object.fromEntries(asked.filter((q) => ids.includes(q)).map((q) => [q, { text: LONG, item: "github:acme/docs#77" }])) } }; };
   const whole = "&quot;".repeat(4000);
-  const count = (h) => ({ items: h.split('class="ny ny--full"').length - 1, whole: h.split(whole).length - 1, cut: h.split(`${"&quot;".repeat(300)}…`).length - 1, more: h.split("Read all of it on its page").length - 1 });
-  // Beside the board.
-  const open = await drawTasks({ snapshot: s, fleet, query: `open=${encodeURIComponent("github:acme/docs#77")}` });
-  const side = count(open.slice(open.indexOf('id="p-wb-panel"')));
-  // Every question the card keeps is an item; the first are whole while 128 KiB lasts (5 of 24 KiB each), the rest cut with the link.
-  assert.ok(side.items >= 6 && side.whole === 5 && side.cut >= 1 && side.more === side.cut, JSON.stringify(side));
+  const count = (h) => ({ items: h.split('<article class="rq').length - 1, whole: h.split(whole).length - 1, cut: h.split(`${"&quot;".repeat(300)}…`).length - 1, more: h.split("Read all of it on its page").length - 1 });
   // Its own page: every question, not the first alone, within the same share.
   const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent("github:acme/docs#77")}`));
   const deps = { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" }, work: { ofItem: async (item) => ({ none: true, item }) }, roadmap: { placeOf: async () => ({ lane: null }) } };

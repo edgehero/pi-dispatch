@@ -4,7 +4,7 @@
  *
  * PURE, over `data.goals` (`goalsShown`), `data.goalDetail` (`goalDetail`), `data.goalStory`, `data.goalTitles` and, for its parts, `data.goalParts` (each part's weeks, as the Progress tab has them).
  *
- * WHO SEES WHAT. As on Goals: names, sentences, titles, lines and who did it are an operator's; a viewer gets days, states, references and counts. Every change is a person's, with a
+ * WHO SEES WHAT. As on Goals: names, sentences, titles, lines, decisions and who did it are an operator's; a viewer gets days, states, references and counts. Every change is a person's, with a
  * preview and an Undo (goals-actions.mjs).
  */
 import { hrefOf } from "../addresses.mjs";
@@ -13,6 +13,7 @@ import { dayWords, missingWords } from "../goal-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
+import { decisionLines, decisionsOfGoal } from "./goal-decisions.mjs";
 import { GOALS_WORDS, byId, goalForm, goalQuery, goalsOf, holdHref, holdWords, storyCtx } from "./goals-page.mjs";
 import { PART_LOOKS, partLines, weeksHead } from "./progress-parts.mjs";
 import { card, line, operatorOf, projectTag } from "./project-list-parts.mjs";
@@ -65,15 +66,23 @@ export function goalLead(view) {
   return html`${g.why === undefined ? null : html`<p class="calm-lead">${g.why}</p>`}${said.map((w) => html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>${w}</span></p>`)}`;
 }
 
+/** What waits for a person: the request whose answer frees the most, the others a line each, and the decisions it waits for, to answer here. */
 export function goalAsk(view) {
   const g = goalOf(view);
-  if (g === null || g.holds.length === 0 || stateOf(g) === "ended") return null;
+  if (g === null || stateOf(g) === "ended") return null;
+  const needs = view.data.goalDetail?.needs ?? [];
+  const open = decisionsOfGoal(view, g, needs.map((t) => t.ref));
+  const decided = open.reduce((n, { row, d }) => n + (d === null ? row.open : 1), 0);
+  if (g.holds.length === 0 && open.length === 0) return null;
+  const decide = open.length === 0 ? null : html`<div data-ask>${decisionLines(open, view, "wgp-d")}</div>`;
+  const words = operatorOf(view) ? W.ask : W.askReader;
+  if (g.holds.length === 0) return card({ title: words, sub: plural(decided, "decision"), body: decide });
   const ctx = storyCtx(view, true);
   const [first, ...rest] = [...g.holds].sort((a, b) => b.next - a.next || a.at - b.at);
-  const behind = (view.data.goalDetail?.needs ?? []).filter((t) => t.after.includes(first.ref)).length;
+  const behind = needs.filter((t) => t.after.includes(first.ref)).length;
   const about = holdWords(first, ctx);
   const button = ctx.operator && view.readOnly !== true ? "Answer it" : "Open its task";
-  return card({ title: ctx.operator ? W.ask : W.askReader, sub: rest.length === 0 ? null : plural(g.holds.length, "request"), body: html`<div class="ask1" data-ask><p class="ask1__q">${about}</p><p class="ask1__w">${projectTag(first.ref === undefined ? null : (view.data.goalDetail?.needs ?? []).find((t) => t.ref === first.ref)?.project ?? g.projects[0], view.data.snapshot ?? null)} ${ctx.titles[first.ref] ?? ctx.short(first.ref)}, since ${dayText(first.at, view.data.now)}${behind === 0 ? "" : `, ${plural(behind, "task")} ${behind === 1 ? "waits" : "wait"} behind it`}</p><div class="tk__acts">${ui.btn({ href: holdHref(first), kind: ["answer", "sm"], label: button })}</div></div>${rest.length === 0 ? null : html`<ul class="cl">${rest.slice(0, 5).map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span></a></li>`)}</ul>${rest.length > 5 ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rest.length - 5)} more in Needs you</a>` : null}`}` });
+  return card({ title: words, sub: rest.length === 0 && open.length === 0 ? null : [plural(g.holds.length, "request"), decided === 0 ? null : plural(decided, "decision")].filter((w) => w !== null).join(", "), body: html`<div class="ask1" data-ask><p class="ask1__q">${about}</p><p class="ask1__w">${projectTag(first.ref === undefined ? null : needs.find((t) => t.ref === first.ref)?.project ?? g.projects[0], view.data.snapshot ?? null)} ${ctx.titles[first.ref] ?? ctx.short(first.ref)}, since ${dayText(first.at, view.data.now)}${behind === 0 ? "" : `, ${plural(behind, "task")} ${behind === 1 ? "waits" : "wait"} behind it`}</p><div class="tk__acts">${ui.btn({ href: holdHref(first), kind: ["answer", "sm"], label: button })}</div></div>${rest.length === 0 ? null : html`<ul class="cl">${rest.slice(0, 5).map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span></a></li>`)}</ul>${rest.length > 5 ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rest.length - 5)} more in Needs you</a>` : null}`}${decide}` });
 }
 
 export function goalHelps(view) {

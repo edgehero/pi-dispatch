@@ -24,7 +24,6 @@ import { isOutcomeNote, outcomeNote } from "./loaded-words.mjs";
 import { agentResidents } from "./residents-view.mjs";
 import { agentDispatchers, agentWorkflowsStopped } from "./dispatchers-view.mjs";
 import { agentFaults } from "./faults-view.mjs";
-import { countsAlone } from "./open-plans.mjs";
 import { agentGoalDetail, agentGoalStory, agentGoals } from "./goals-agent.mjs";
 import { ROADMAP_ITEMS_MAX } from "@edgehero/pi-dispatch/roadmap-items";
 import { ROADMAP_LANES, ROADMAP_MIRROR_OUTCOMES, ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
@@ -420,14 +419,6 @@ function agentGraph(value, depth) {
   return out;
 }
 
-/** Home's open plans as an agent reads them: of each with a date, its project and how many of its tasks are done, and what was not read. */
-function agentOpenPlans(value) {
-  if (value === null || typeof value !== "object") return undefined;
-  if (value.unreadable !== undefined) return { unreadable: "unread" };
-  const read = countsAlone({ plans: (Array.isArray(value.plans) ? value.plans : []).slice(0, 5000).filter((p) => ID.test(p?.project) && Number.isSafeInteger(p.done) && Number.isSafeInteger(p.tasks)) });
-  return { plans: read.plans, unread: (Array.isArray(value.unread) ? value.unread : []).slice(0, 5000).filter((id) => typeof id === "string" && ID.test(id)) };
-}
-
 export function agentReadProjection(value, key = "", depth = 0) {
   if (depth > 16 || value === undefined) return undefined;
   if (key === "graph" && value !== null && typeof value === "object" && !Array.isArray(value) && Array.isArray(value.nodes)) return agentGraph(value, depth);
@@ -462,7 +453,6 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "goalDetail") return agentGoalDetail(value);
   if (key === "goalTitles" || key === "goalParts") return undefined;
   // Issue #1645: Home's open plans, as counts: a plan's words and its date are a person's.
-  if (key === "openPlans") return agentOpenPlans(value);
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
   // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.
   if (key === "work") return agentWork(value);
