@@ -147,7 +147,7 @@ const AUTOMATION_WHY = Object.freeze({ changed: "automation-changed", off: "auto
  * `queueFor(kind, fields)` job-placement.mjs `taskQueueOf`'s; `enqueue(kind, fields, queue)` `enqueueForgeJob`'s answer on that queue;
  * `hasJob(jobId, queue)` whether it holds a job; `asks` ask-time.mjs' times. One look at a time, and `tick` never throws.
  */
-export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, now = Date.now, log = () => {} }) {
+export function makeNewTaskTaker({ tasks, host = "worker", projects, readTriggers, serves, makeItem, labelItem, projectIdOf, work, queueFor, enqueue, hasJob, asks, giveGoal = null, now = Date.now, log = () => {} }) {
 	let timer = null;
 	// When each issue that still waits for its job was last tried, so a forge or a queue that answers nothing is asked every
 	// ten seconds and not at every look.
@@ -259,6 +259,17 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 		if (at === null) await asks.leave(jobId, raw);
 	}
 
+	/** Issue #1674: the goal the person picked for it. What the goals say never holds up a task: one that could not be written is said in the log, and the task has none until somebody gives it one. */
+	async function noteGoal({ id, ask }) {
+		if (ask.goal === undefined || giveGoal === null) return;
+		try {
+			const got = await giveGoal({ ref: ask.ref, goal: ask.goal, by: ask.by });
+			if (got === "gone") log("new_task_goal_gone", { ask: id });
+		} catch (error) {
+			log("new_task_goal_unwritten", { ask: id, code: codeOf(error) });
+		}
+	}
+
 	/**
 	 * An issue that is there: its job queued, its label put on, the ask ended. `serving` is false for a host that may only end
 	 * one that every host that could go on with it has left (`consider`).
@@ -266,6 +277,7 @@ export function makeNewTaskTaker({ tasks, host = "worker", projects, readTrigger
 	async function finish(held, serving = true) {
 		let row = held;
 		const { ask } = row;
+		await noteGoal(row);
 		if (ask.mode === "open") {
 			await noteOpened(ask, null);
 			return settle(row, "opened");

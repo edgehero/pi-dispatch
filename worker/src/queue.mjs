@@ -31,7 +31,7 @@ import { isTodo, normalizeTodoReport } from "./question-todo.mjs";
 import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, WATCH_JOB_KEPT_S, finishedJobKept } from "./retention.mjs";
 import { fixDraftJobId, isFixDraftId } from "./fix-draft-ref.mjs";
-import { isTaskDraftId, partsDraftJobId, taskDraftJobId } from "./task-draft-ref.mjs";
+import { goalsDraftJobId, isTaskDraftId, partsDraftJobId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { outcomeStepJobId } from "./outcome-record.mjs";
 
@@ -248,6 +248,14 @@ export async function enqueuePartsDraftJob(queue, { id }) {
 	if (!isTaskDraftId(id)) throw new Error("invalid parts draft reference");
 	const jobId = partsDraftJobId(id);
 	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id, parts: true } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	return jobId;
+}
+
+/** pi's look at the goals (issue #1674, goals-draft-runtime.mjs): the same job about a third subject, under an id of its own. */
+export async function enqueueGoalsDraftJob(queue, { id }) {
+	if (!isTaskDraftId(id)) throw new Error("invalid goals draft reference");
+	const jobId = goalsDraftJobId(id);
+	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id, goals: true } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 

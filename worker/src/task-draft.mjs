@@ -30,7 +30,7 @@ import { TASK_DRAFT_CAP_MAX_MICROS } from "./task-draft-cap.mjs";
 import { isTaskDraftId } from "./task-draft-ref.mjs";
 import { withoutHidden, withoutUnseen } from "./unseen.mjs";
 
-export { TASK_DRAFT_CAP_MAX_MICROS, TASK_DRAFT_CAP_MICROS, taskDraftCap } from "./task-draft-cap.mjs";
+export { TASK_DRAFT_CAP_MAX_MICROS, TASK_DRAFT_CAP_MICROS, goalsLookCap, taskDraftCap } from "./task-draft-cap.mjs";
 export { isTaskDraftId, taskDraftJobId } from "./task-draft-ref.mjs";
 export { redactAsRead } from "./unseen.mjs";
 

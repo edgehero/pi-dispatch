@@ -29030,7 +29030,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 ## DES-GOALS
 
-- **Status**: **LANDED in part** (2026-12-28, issue #1674, `REQ-GOALS`, `INT-GOALS`).
+- **Status**: **LANDED** (2026-12-28, issue #1674, `REQ-GOALS`, `INT-GOALS`, `INT-GOALS-DRAFTS`).
 - **In Valkey, not in `projects.json`.** A person's file cannot hold what changes many times a day, and a worker never writes it. The central lists are kept so too. The file's goals stay readable, so going back to the release before loses nothing that was in it.
   REJECTED: moving the file's goals at the upgrade, which writes a person's file unasked and strands a rollback.
 - **An id worked out from what a goal is.** One from the file or a plan has its address, its history and its links before anybody changed it, and its first change is stored under the same id. REJECTED: a new id at the first change, which breaks each link to it.
@@ -29049,12 +29049,19 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **A drop on a row is one action with two writes.** A goal and a lane are kept in two stores, and no write covers both. The goal goes first: a task in the wrong lane is seen on the board, a goal that was not given is not. REJECTED: two actions from the page, with two Undos of which one is forgotten.
 - **pi's suggestion is one of the requests that wait already.** The best of them by the same sum costs nothing and leaves the council's word in force. REJECTED: a model that looks for moves at each page.
 - **A flow says what a move is for and gives no goal.** The flow reads issue text, which is data; a goal decides what a person sees first.
-- **Traces to**: `REQ-GOALS`, `INT-GOALS`, `DES-ROADMAPS`, `DES-PROJECT-PROGRESS`
+- **pi's look is a draft's job, not a run (ADDED 2026-12-28).** It needs every rule that job has: no session, no tool, no token, one attempt and a cap held first. The titles it reads come from strangers, so what comes back is a closed list of changes about what was sent, and a title that gives an order can at most get one of six changes proposed. REJECTED: a pi run with tools of its own, which reads the same titles with hands.
+- **It gives tasks a goal alone from the start, and nothing else.** That is the work nobody keeps up with, it is undone by one press, and no page says anything but what a task is for. A link, a new goal or a day changes what is late, so a person says those. REJECTED: everything on after a while, which nobody would have said.
+- **It answers in lines and keys, and the worker does the work.** The model sees `t3` and `g1`, never an id or a reference, so it cannot name what it was not sent. Circles, levels, names that are there and days that were are held by the rules a person's change is held to.
+- **About the goals it names, not about all goals.** A proposal that is out of date at any change of any goal would seldom be kept; one that is held to the goals and tasks it names is refused exactly where what a person read is no longer so.
+- **A failed look waits for the next day.** A full budget, a model without a login or an old image stay so until somebody acts, and each try would cost a job. REJECTED: a wait that grows, which still pays for the same answer.
+- **The goal of a new task is found by rules.** The page is open while a person writes, and a paid call there would cost at each word. REJECTED: filling it in at the next look alone, which leaves a person no say before the Confirm.
+- **Traces to**: `REQ-GOALS`, `INT-GOALS`, `INT-GOALS-DRAFTS`, `DES-ROADMAPS`, `DES-PROJECT-PROGRESS`, `DES-TASK-DRAFT`
 
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1674, pi organises the goals) | **`DES-GOALS` AMENDED**, NEW bullets: why a look is a draft's job, what it may do alone and why, what makes a proposal out of date, why a failed look waits, and why a new task's goal is found by rules. |
 | 2026-12-28 (#1674, the Roadmap by goal) | **`DES-GOALS` AMENDED**: a move writes its forecasts, asks only where a goal feels it, and a drop on a row is one action. **`DES-ROADMAPS` AMENDED**: a project's timeline is a tab of its own. |
 | 2026-12-28 (#1674, goals with subgoals) | **NEW `DES-GOALS`**. **`DES-ROADMAPS` AMENDED**: its goal's day is superseded in part. |
 | 2026-12-27 (#1650) | **`DES-FIX-DRAFT` AMENDED**: a replay goes through the limits by the pickup's own rules, the machine's room is the worker's own row, and the skills are the kept run's copy. UNCHANGED, checked: `DES-HOST-BUDGET`, `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`. |

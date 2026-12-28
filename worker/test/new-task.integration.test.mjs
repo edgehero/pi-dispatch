@@ -811,3 +811,22 @@ test("what is not an ask of this release is left alone and never acted on", { sk
 	assert.deepEqual([w.makes, Object.keys(await w.redis.hgetall(key)).length], [0, bad.length + 1]);
 	assert.ok(taskWordsOf({ title: "x" }).title);
 });
+
+test("issue #1674: the goal the person picked is given once the issue is there, before its run, and never holds the task up", { skip }, async (t) => {
+	const w = await world(t);
+	const given = [];
+	const goal = "g000000000001";
+	const { ask } = await w.ask({ goal });
+	assert.equal((await w.state(ask.id)).goal, goal, "kept with the ask");
+	await w.host("mini1", { giveGoal: async (x) => { given.push({ ...x, jobs: (await w.jobs()).length }); return "set"; } }).tick();
+	assert.deepEqual(given, [{ ref: "github:acme/web#530", goal, by: "ops", jobs: 0 }]);
+	assert.deepEqual([(await w.state(ask.id)).state, (await w.state(ask.id)).goal], ["started", goal]);
+	// None is a word too, on an issue that is only opened; and one nobody picked is left to its label and its part.
+	await w.ask({ goal: null, mode: "open", automation: undefined, title: "Needs none" });
+	await w.ask({ title: "Nobody said" });
+	const host = w.host("mini1", { giveGoal: async (x) => { given.push(x); throw Object.assign(new Error("down"), { code: "ETIMEDOUT" }); } });
+	await host.tick();
+	assert.deepEqual(given.slice(1).map((x) => x.goal), [null]);
+	assert.deepEqual((await w.tasks.rows()).map((r) => r.ask.state).sort(), ["opened", "started", "started"]);
+	assert.ok(w.logs.some((l) => l.event === "new_task_goal_unwritten" && l.code === "ETIMEDOUT"));
+});

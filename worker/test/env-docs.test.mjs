@@ -628,7 +628,8 @@ test("no assignment in .env.example carries an inline comment, live or commented
 	// PI_MODEL_RELAY and PI_MODEL_RELAY_PORT add whether a job holds its model key, and where the relay listens (#1311).
 	// PI_ON_NEEDS_PERSON and its deadline add the script for what waits for a person (#1326), PI_CUSTOM_VIEWS a console host's switch for custom views (#1329).
 	// GITLAB_MERGE_TOKEN adds GitLab's merge identity (#1250).
-	assert.equal(scanned, 189, "the scan must actually reach every assignment in the file");
+	// PI_GOALS_LOOK_COST_USD adds what one look of pi at the goals may spend (#1674).
+	assert.equal(scanned, 190, "the scan must actually reach every assignment in the file");
 	assert.match("  PI_X=1 # c", /^\s*(# )?([A-Z_][A-Z0-9_]*)=(.*)$/, "and the shape it scans for is the shape the file uses, indented or not");
 
 	// systemd drops an `export` line entirely (measured: "Ignoring invalid environment assignment"), and a BOM

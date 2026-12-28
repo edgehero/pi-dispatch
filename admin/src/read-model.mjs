@@ -53,6 +53,7 @@ import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
 import { makeGoalsService } from "./goals-service.mjs";
+import { makeGoalsDraftService } from "./goals-draft-view.mjs";
 import { makeProjectViewsService } from "./project-views.mjs";
 import { makeHealthReads, ownProbes } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
@@ -1476,7 +1477,7 @@ import { inSlices, turn, whole } from "./in-slices.mjs";
 import { readResidentForgeReads, readResidentLivingPage, readResidentQuestions, readResidentsView } from "./residents-view.mjs";
 export { planTriggerFire, enqueueTriggerFire } from "./trigger-fire.mjs";
 export { enqueueModelPoolChecks } from "./pool-check-data.mjs";
-export { enqueuePartsDraft, enqueueTaskDraft } from "./task-draft-data.mjs";
+export { enqueueGoalsDraft, enqueuePartsDraft, enqueueTaskDraft } from "./task-draft-data.mjs";
 export { changeHeldJob, clearModelCooldown, planCooldownClear, planHeldChange, planStartNow, startNowJob, startNowRefusal, START_NOW_SKIP_OF } from "./job-actions.mjs";
 export { alreadyQueuedLine, dispatchRunAlready, goesOnUnreadLine, LOOK_FIRST, BULK_MAX, cancelQueuedJob, cancelQueuedRefusal, changeTodo, enqueueParkedAnswer, enqueueQuestionAnswer, planTodoChange, planTodoReport, keepTodoPhoto, todoPhotoOf, enqueueRerun, enqueueSteer, parkedAnswerRefusalOf, planCancelQueued, planFailedBulk, planParkedAnswer, planQuestionAnswer, planQuestionWithdraw, questionAnswerInLine, withdrawQuestion, planApprovalEnd, endApproval, planCouncilTakeOver, takeCouncil, planAnswerWithdraw, withdrawAnswer, ANSWER_WITHDRAW_REFUSALS, planRerun, rerunRefusalOf, planSteer, planSteerWithdraw, removeFailedJob, removeFailedJobs, retryFailedJob, retryFailedJobs, steerAuditTarget, steerWithdrawSentence, withdrawSteerMessage } from "./job-actions.mjs";
 export { planChangeApprove, planChangeTakeBack, sendChangeStep } from "./protected-change-jobs.mjs";
@@ -7612,6 +7613,8 @@ export function createFleetReader(
     taskDrafts: makeTaskDraftService({ redis }),
     // Issue #1668: and of a project's parts (parts-draft-view.mjs).
     partsDrafts: makePartsDraftService({ redis }),
+    // Issue #1674: and what pi would change about the goals, and what it may (goals-draft-view.mjs).
+    goalsDrafts: makeGoalsDraftService({ redis, goals: goalsService, logsDir: paths.logsDir, fs, now: nowFn }),
     // And the tasks of a project with no forge, which stand in a store of their own (folder-task-view.mjs).
     folderTasks: folderTaskService,
     /**

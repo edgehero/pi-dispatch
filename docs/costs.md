@@ -198,6 +198,7 @@ section follows one dollar from the setting to the run record.
 | `weeklyCostUsd` | `PI_WEEKLY_COST_USD` | per week, Monday to Sunday, UTC |
 | `monthlyCostUsd` | `PI_MONTHLY_COST_USD` | per calendar month, UTC |
 | env only | `PI_TASK_DRAFT_COST_USD` | what one [draft of a task](work.md#a-draft-by-pi) may spend: $0.05 where it is not set, at most 1.00, 0 for no drafts |
+| env only | `PI_GOALS_LOOK_COST_USD` | what one [look of pi at your goals](goals.md#let-pi-organise-them) may spend: $0.40 where it is not set, at most 1.00, 0 for none. pi begins at most 4 a day by itself |
 
 Write each as a plain decimal string (`"2.50"`): above 0, at most 1000000, at most 6 decimals, no exponent. A JSON
 number in the overlay is also accepted, read by its value (`1e2` is $100). Set them in `.env`, in the settings

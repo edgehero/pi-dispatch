@@ -8,7 +8,7 @@
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { publishRedactor, secretValuesIn } from "@edgehero/pi-dispatch/doctor-results";
 import { MICROS_PER_USD, formatMicros } from "@edgehero/pi-dispatch/money";
-import { TASK_DRAFT_CAP_MAX_MICROS, draftWordsOf, isTaskDraftId, makeTaskDrafts, redactAsRead, taskDraftCap } from "@edgehero/pi-dispatch/task-draft";
+import { TASK_DRAFT_CAP_MAX_MICROS, draftWordsOf, goalsLookCap, isTaskDraftId, makeTaskDrafts, redactAsRead, taskDraftCap } from "@edgehero/pi-dispatch/task-draft";
 import { draftModelOf, draftNeedsMicros, draftRequestBytes } from "@edgehero/pi-dispatch/task-draft-cost";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { folderName, foldersOf } from "./folder-task-view.mjs";
@@ -19,10 +19,13 @@ import { TaskRefused } from "./new-task-view.mjs";
  * What a draft is made with here, as the deployment's settings have it now: `{ capMicros, provider, model }`, `capMicros` 0 where
  * drafts are off and null where the setting does not read, so none is offered.
  */
-export function draftTermsOf({ env = {}, overlay = {} } = {}) {
+export const draftTermsOf = (from) => termsOf(taskDraftCap, from);
+/** The same of a look at the goals (issue #1674), which has a cap of its own: `setting` and `noun` what `draftShortSaid` calls it. */
+export const goalsTermsOf = (from) => ({ ...termsOf(goalsLookCap, from), setting: "PI_GOALS_LOOK_COST_USD", noun: "look" });
+function termsOf(capOf, { env = {}, overlay = {} } = {}) {
   let capMicros;
   try {
-    capMicros = taskDraftCap(env);
+    capMicros = capOf(env);
   } catch {
     capMicros = null;
   }
@@ -32,13 +35,13 @@ export function draftTermsOf({ env = {}, overlay = {} } = {}) {
 /**
  * What one draft needs at least, as `(terms, input) => micros`: the most the call that writes it can cost on the deployment's model, from
  * the words and the automations it holds (`draftNeedsMicros`, held equal to the runner's own bound). Null where the model's price is not
- * known here, so nothing is said of it (`input.request` stands for the bytes of a request that is no draft of a task), and Infinity where no call to it can be bounded. `readOverlay()` the overlay's `models.json`.
+ * known here, so nothing is said of it (`input.request` stands for the bytes of a request that is no draft of a task, `input.maxTokens` for the most it may answer), and Infinity where no call to it can be bounded. `readOverlay()` the overlay's `models.json`.
  */
 export function makeDraftNeeds({ readOverlay = () => null, builtinModel, builtinChatModels }) {
   return (terms, input = {}) => {
     try {
       const model = draftModelOf(terms, { overlay: readOverlay(), builtinModel, builtinChatModels });
-      return model === null ? null : draftNeedsMicros(model, input.request ?? draftRequestBytes(input));
+      return model === null ? null : draftNeedsMicros(model, input.request ?? draftRequestBytes(input), input.maxTokens);
     } catch {
       return null;
     }
@@ -53,13 +56,13 @@ export function draftCapFor(needsMicros) {
   return enough > TASK_DRAFT_CAP_MAX_MICROS ? null : enough;
 }
 /** Why the model can write no draft here and what to do about it, two sentences, for the page and for the preview. */
-export function draftShortSaid({ capMicros, provider, model }, needsMicros) {
+export function draftShortSaid({ capMicros, provider, model, setting = "PI_TASK_DRAFT_COST_USD", noun = "draft" }, needsMicros) {
   const enough = draftCapFor(needsMicros);
   const what = `${provider}/${model}`;
   const other = "Choose another default model on Settings";
-  if (!Number.isFinite(needsMicros)) return [`What a draft with ${what} costs cannot be held to a cap: its server may ignore one.`, `${other}.`];
-  if (enough === null) return [`One draft with ${what} can cost more than any draft may spend, $${formatMicros(TASK_DRAFT_CAP_MAX_MICROS)}.`, `${other}.`];
-  return [`One draft with ${what} can cost up to $${formatMicros(enough)}, and a draft may spend $${formatMicros(capMicros)} here.`, `${other}, or set PI_TASK_DRAFT_COST_USD to at least ${formatMicros(enough)}.`];
+  if (!Number.isFinite(needsMicros)) return [`What a ${noun} with ${what} costs cannot be held to a cap: its server may ignore one.`, `${other}.`];
+  if (enough === null) return [`One ${noun} with ${what} can cost more than any ${noun} may spend, $${formatMicros(TASK_DRAFT_CAP_MAX_MICROS)}.`, `${other}.`];
+  return [`One ${noun} with ${what} can cost up to $${formatMicros(enough)}, and a ${noun} may spend $${formatMicros(capMicros)} here.`, `${other}, or set ${setting} to at least ${formatMicros(enough)}.`];
 }
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(error.code) ? error.code : "error");

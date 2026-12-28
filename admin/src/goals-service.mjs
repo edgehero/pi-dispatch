@@ -18,8 +18,8 @@ import { costOf, makeGoalReader, readHolds, standing } from "@edgehero/pi-dispat
 import { goalOrder, heldUp, partKey, tasksWithoutGoal } from "@edgehero/pi-dispatch/goal-state";
 import { makeGoalStore } from "@edgehero/pi-dispatch/goal-store";
 import { GOAL_NEWS_KEPT } from "@edgehero/pi-dispatch/goal-story";
-import { changeOf } from "@edgehero/pi-dispatch/goal-turn";
-import { goalsUnder, helpedBy, isEnded, linksProblem, storedGoalOf, subgoalMap } from "@edgehero/pi-dispatch/goals";
+import { heldChange } from "@edgehero/pi-dispatch/goal-turn";
+import { goalsUnder, helpedBy, isEnded, subgoalMap } from "@edgehero/pi-dispatch/goals";
 import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { partsOf } from "@edgehero/pi-dispatch/project-parts";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
@@ -98,12 +98,12 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
     return held;
   };
   const read = () => reader()();
-  const guarded = async (fn) => { try { return await fn(); } catch (error) { return { unreadable: codeOf(error) }; } };
+  const guarded = async (fn) => { try { return await fn(); } catch (error) { return { unreadable: codeOf(error), ...(error?.unanswered === true && { unanswered: true }) }; } };
   let kept = null;
-  /** The read the pages share, `{ read }` or `{ unreadable }`. */
-  const recent = async () => {
+  /** The read the pages share, `{ read }` or `{ unreadable }`: another one where it was begun no later than `since`, for a worker changes goals too and tells no console. */
+  const recent = async (since = 0) => {
     const at = now();
-    if (kept !== null && at >= kept.at && at - kept.at < GOALS_KEEP_MS) return kept;
+    if (kept !== null && kept.at > since && at >= kept.at && at - kept.at < GOALS_KEEP_MS) return kept;
     const mine = epoch;
     const got = await guarded(async () => ({ read: await read() }));
     if (!got.unreadable && mine === epoch) kept = { at, ...got };
@@ -114,16 +114,8 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
 
   /** The change `build` makes of `read`, held to the rules of what helps what: `{ change, got }` or what `build` refused with. */
   const planned = (now_, build, who) => {
-    const { goals: made = [], gone = [], set = new Map(), ...said } = build(now_, who);
-    if (said.refusal !== undefined || said.unchanged !== undefined) return said;
-    // A goal of projects.json gets its record with the first change that points at it: under another name in the file it would be gone, and the task or the link with it.
-    const first = new Set([...made.flatMap((g) => g.helps), ...[...set.values()].map((v) => v?.goal)].filter((id) => now_.goals.get(id)?.from === "file" && !made.some((g) => g.id === id)));
-    const goals = [...made, ...[...first].map((id) => storedGoalOf(now_.goals.get(id)))];
-    const next = new Map([...now_.goals, ...goals.map((g) => [g.id, g])]);
-    for (const id of gone) next.delete(id);
-    const problem = linksProblem(next, goals.map((g) => g.id));
-    if (problem !== null) return { problem, goals: next };
-    return { change: { goals, gone, set }, got: changeOf(now_, { goals, gone, set, who }) };
+    const { goals = [], gone = [], set = new Map(), ...said } = build(now_, who);
+    return said.refusal !== undefined || said.unchanged !== undefined ? said : heldChange(now_, { goals, gone, set }, who);
   };
   return {
     store,
@@ -168,20 +160,23 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
       if (got.unreadable) return got;
       return movedOver(got.read, move);
     }),
+    /** `fn(read)` over the pages' own read, or `{ unreadable }`; `fresh` over a read of now, `since` over one begun after that moment, which the pages share from then on. */
+    over: (fn, { fresh = false, since = 0 } = {}) => guarded(async () => { const got = fresh ? { read: await read() } : await recent(since); return got.unreadable ? got : fn(got.read); }),
     forget() { epoch += 1; kept = null; },
-    /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`. `row` what the audit file says of it. */
-    apply: (payload, who, row) => guarded(async () => {
+    /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`, with `unanswered` where the write was sent: without it nothing was changed. `row` what the audit file says of it, one row or several; `still(read)` what else has to be so, over the very read it is written at. */
+    apply: (payload, who, row, { still = () => true } = {}) => guarded(async () => {
       epoch += 1;
       kept = null;
       try {
         for (let tries = 0; tries < TRIES; tries++) {
           const base = await read();
+          if (!still(base)) return { outcome: "stale" };
           if (payload.was.some(([id, was]) => recordOf(base.goals.get(id)) !== was) || payload.said.some(([ref, was]) => saidOf(base.set.get(ref)) !== was)) return { outcome: "stale" };
           const set = new Map(payload.set.map(([ref, goal]) => [ref, goal === null ? null : { goal: goal === "none" ? null : goal, at: who.at, by: who.by, role: who.role }]));
           if ([...set.values()].some((v) => v?.goal && (!base.goals.has(v.goal) || isEnded(base.goals.get(v.goal))))) return { outcome: "stale" };
           const out = planned(base, () => ({ goals: payload.goals, gone: payload.gone, set }), who);
           if (out.got === undefined) return { outcome: "stale" };
-          if (await store.write({ ...out.got.write, rows: [{ ...row, writer: { kind: who.role, by: who.by } }] })) return { outcome: "applied" };
+          if (await store.write({ ...out.got.write, rows: (Array.isArray(row) ? row : [row]).map((r) => ({ ...r, writer: { kind: who.role, by: who.by } })) })) return { outcome: "applied" };
         }
         return { outcome: "busy" };
       } finally {

@@ -98,11 +98,11 @@ const CARD_GLYPHS = Object.freeze({
   "run-enqueue": "play", rerun: "rerun", "retry-failed": "rerun", "retry-all-failed": "rerun", "remove-failed": "failed", "remove-all-failed": "failed", "cancel-held": "cancel", "job-cancel": "cancel",
   "resident-add": "play", "resident-resume": "play", "resident-restart": "rerun", "resident-pause": "pause", "resident-delete": "failed", "starter-apply": "box", "starter-upgrade": "box", "starter-undo": "rerun",
   "project-add": "box", "project-delete": "failed", "limit-add": "spend", "limit-edit": "spend", "limit-delete": "spend", "envelope-set": "spend", "priorities-set": "spend", "allocation-revert": "spend",
-  "setting-set": "config", "setting-unset": "config", "council-mandate": "shield", "council-notes": "shield", "plan-create": "issue", "roadmap-make": "issue",
+  "setting-set": "config", "setting-unset": "config", "council-mandate": "shield", "council-notes": "shield", "plan-create": "issue", "roadmap-make": "issue", "goals-organise": "layers",
 });
 const cardGlyph = (action) => CARD_GLYPHS[action] ?? (/pause|resume/.test(action) ? "pause" : /roadmap|list-/.test(action) ? "issue" : "bolt");
 /** The changes whose fields a person may want otherwise: their second button puts the card in the box to say so. Every other says Not now. */
-export const CHAT_CHANGEABLE = Object.freeze(["trigger-edit", "trigger-name", "starter-apply", "resident-add", "resident-edit", "pause-window-add", "pause-window-edit", "limit-add", "limit-edit", "setting-set", "envelope-set", "priorities-set", "project-add", "project-edit", "roadmap-make", "council-notes", "plan-create", "parked-answer", "question-answer", "todo-hold", "todo-report"]);
+export const CHAT_CHANGEABLE = Object.freeze(["trigger-edit", "trigger-name", "starter-apply", "resident-add", "resident-edit", "pause-window-add", "pause-window-edit", "limit-add", "limit-edit", "setting-set", "envelope-set", "priorities-set", "project-add", "project-edit", "roadmap-make", "council-notes", "plan-create", "goals-organise", "parked-answer", "question-answer", "todo-hold", "todo-report"]);
 
 const rowsTree = (rows) => (rows.length === 0 ? null : h("dl", { class: "wf-props" }, rows.map(([k, v]) => h("div", null, h("dt", null, k), h("dd", null, v)))));
 

@@ -138,7 +138,7 @@ With goals in the snapshot, an update may say for which goal it places an item, 
 
 - Each item is one the update places, and the value is a goal's id from the snapshot's `goalList`. Anything else refuses the update as `plan-invalid`, with `forGoal`. An id that no
   goal has any more is left out, and the move stands.
-- It gives no item a goal: a person does that.
+- It gives no item a goal: a person does that, or pi when it [looks at the goals](goals.md#let-pi-organise-them).
 - `/job/roadmap.json` holds `goalList`, at most 40 goals the project's items work for: each one's id, name, day, days of slack and how many goals it helps. Each item has `goal`, the id of the goal it is
   for or null. `goalList` is null where the goals could not be read or left no room. Its presence says that the worker takes `forGoal`: one of an earlier release refuses such an update whole,
   as `plan-invalid` (`plan`, `unknown-key`).

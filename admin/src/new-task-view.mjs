@@ -7,6 +7,9 @@
  * (`@edgehero/pi-dispatch/new-task`, whose rules these are). Everything here is config the operator wrote: projects.json's
  * members and the triggers file's label triggers.
  */
+import { isEnded, isGoalId } from "@edgehero/pi-dispatch/goals";
+import { partsOf } from "@edgehero/pi-dispatch/project-parts";
+import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { foldersOf } from "./folder-task-view.mjs";
 import { automationWith, makeNewTasks, taskAutomationsOf, taskMergeOf, taskOptionsOf, taskWordsOf, wordless } from "@edgehero/pi-dispatch/new-task";
@@ -150,7 +153,7 @@ const refuse = (sentence) => { throw new TaskRefused(sentence); };
  * Valkey, and nothing is written.
  */
 export function planNewTask(body, { projects, triggers }) {
-  const { project, repository, automation, digest, title, body: text, doneWhen, start, only, flow, model, maxTurns, image } = body ?? {};
+  const { project, repository, automation, digest, title, body: text, doneWhen, start, only, flow, model, maxTurns, image, goal } = body ?? {};
   if (!Array.isArray(projects)) refuse("the projects file could not be read, so where this task would go is not known; nothing was made");
   if (only !== undefined && only !== "open") refuse("only must be open, for opening the issue alone, or left out; nothing was made");
   const entry = typeof project === "string" ? projects.find((p) => p?.id === project) : undefined;
@@ -161,7 +164,9 @@ export function planNewTask(body, { projects, triggers }) {
   if (place === undefined) refuse(`${project} has ${repositories.length === 1 ? "one repository" : "several repositories"}: say which one this task is for (${repositories.map((r) => r.repo).join(", ")}); nothing was made`);
   const words = taskWordsOf({ title, body: text, doneWhen, member: place.member });
   if (words.refusal) refuse(`${words.refusal}; nothing was made`);
-  const base = { project, member: place.member, ...words };
+  if (goal !== undefined && goal !== null && goal !== "" && goal !== "none" && !isGoalId(goal)) refuse("goal must be the id of a goal, none, or left out; nothing was made");
+  // Issue #1674: the goal it is for. Left out, what its label and its part say holds.
+  const base = { project, member: place.member, ...(typeof goal === "string" && goal !== "" && { goal: goal === "none" ? null : goal }), ...words };
   // Only open the issue: its button, or Create task with Let pi start right away taken off. No automation is read for it.
   if (only === "open" || start !== true) return { ask: { ...base, mode: "open" }, place, words, options: {} };
   if (triggers?.unread === true) refuse("the triggers file could not be read, so which automation picks this task up is not known; nothing was made");
@@ -182,4 +187,21 @@ export function planNewTask(body, { projects, triggers }) {
   return { ask: { ...base, mode: "start", automation: { index: found.index, ...(found.name !== undefined && { name: found.name }), digest: found.digest, flow: found.flow, labels: found.labels, ...(merge !== null && { merge }) }, options: chosen.options }, place, words, options: chosen.options, automation: found, entry: own.entry,
     // Why its own turn limit lets this one task do more than its automation, or null (issue #1456).
     widens: chosen.options.maxTurns === undefined ? null : capWidens("maxTurns", found.entry.run.maxTurns ?? undefined, chosen.options.maxTurns) };
+}
+
+/**
+ * Issue #1674: the goals a new task of `project` may be for, and the one that fits: `{ fit, goals }`, `goals` as Goals has them (`goalsShown`, for an operator), the project's own first, `fit` the id of the one whose label, or a part's
+ * label, goes on the task, else of the one goal that names the project alone, or null where none or two fit. No model is asked: pi gives it one later where this says none.
+ */
+export function goalsForNew(goals, { project, labels = [] }) {
+  const open = (Array.isArray(goals) ? goals : []).filter((g) => !isEnded(g) && g.state !== "reached");
+  const on = new Set(labels.map(workLabelOf));
+  const named = (label) => typeof label === "string" && on.has(workLabelOf(label));
+  const parts = new Map(partsOf(project).map((p) => [p.id, p.label]));
+  const only = (list) => (list.length === 1 ? list[0].id : null);
+  const byLabel = open.filter((g) => named(g.label));
+  const byPart = open.filter((g) => g.parts.some((p) => p.project === project.id && named(parts.get(p.part))));
+  const mine = (g) => g.projects.includes(project.id) || (g.named ?? []).includes(project.id);
+  const fit = byLabel.length > 0 ? only(byLabel) : byPart.length > 0 ? only(byPart) : only(open.filter((g) => (g.named ?? []).includes(project.id)));
+  return { fit, goals: [...open.filter(mine), ...open.filter((g) => !mine(g))].map(({ id, name }) => ({ id, name })) };
 }

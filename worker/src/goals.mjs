@@ -279,7 +279,7 @@ export const TASK_GOAL_BY = Object.freeze(["set", "plan", "label", "part"]);
  * `makeTaskGoals({ goals, set, plans, projects })` -> `of(ref, facts)`: which goal task `ref` is for. `set` a Map of a task to `{ goal }`, `goal` null where somebody
  * said that it is for none; `plans` the stored plans. `facts` `{ labels, paths, whole }` what is known of it: `labels` null where nobody read them.
  *
- * Answers `{ goal, by }`, `{ goal: null, by: "set" }` for one said to be for none, `{ goal: null, two: [ids] }`, or `{ goal: null }`. A task of a goal
+ * Answers `{ goal, by }`, `{ goal: null, by: "set" }` for one said to be for none (`idle` where pi alone said so), `{ goal: null, two: [ids] }`, or `{ goal: null }`. A task of a goal
  * that ended is for none, with that goal in `over`: the steps after the one that told are not asked, or ending a goal would hand its tasks to another without a word. At
  * one step a goal that goes on stands before one that ended, so a new one can take over an old one's label.
  */
@@ -300,14 +300,17 @@ export function makeTaskGoals({ goals, set = new Map(), plans = [], projects = [
 		const key = lower(ref);
 		const said = set.get(key);
 		// What a look kept of a plan's tasks (goal-turn.mjs) is the plan's word, once the plan is gone too.
-		if (said !== undefined) return said.goal === null ? { goal: null, by: "set" } : stands(said.goal, said.role === "plan" ? "plan" : "set");
+		if (said !== undefined && said.goal !== null) return stands(said.goal, said.role === "plan" ? "plan" : "set");
+		// A person's word that it is for none is the last one. pi's only says that it saw no goal for it: a plan, a label or a part that speaks of it later is heard.
+		const idle = said?.role === "pi";
+		if (said !== undefined && !idle) return { goal: null, by: "set" };
 		if (byPlan.has(key) && goals.has(byPlan.get(key))) return stands(byPlan.get(key), "plan");
 		const label = one((labels ?? []).flatMap((l) => byLabel.get(workLabelOf(l)) ?? []), "label");
 		if (label !== null) return label;
 		const known = { labels: new Map(labels === null ? [] : [[ref, labels]]), paths: new Map(paths === null ? [] : [[ref, { paths, whole }]]) };
 		const at = lower(ref).replace(/[#!]\d+$/, "");
 		const fits = parts.filter((p) => members.get(p.project)?.has(at) && taskFits(p.part, ref, known) === true);
-		return one(fits.map((p) => p.goal), "part") ?? { goal: null };
+		return one(fits.map((p) => p.goal), "part") ?? (idle ? { goal: null, by: "set", idle: true } : { goal: null });
 	};
 }
 

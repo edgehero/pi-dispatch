@@ -14,7 +14,9 @@ from goals import *
 from goals_time import *
 
 GOALS_NO, CALM_NO = "#1674", "#1675"
-PGOL = f"**Planned ({GOALS_NO}).** Not built. Today a project has one goal at most, a name and a day; projects share one by its name; no goal is part of another, and no task says which goal it is for."
+PGOL = ("**Built (#1674)**, at `/goals`. As built, What pi proposes and Organise with pi each open under the rows, by pi suggests or the button in the head, and What pi may do stands under Organise with pi. "
+        "It has one switch more than the card, first in the table: whether pi looks by itself, which is what costs money. A new goal and what it helps are one line of a proposal, since neither stands without the other.")
+PGLP = "**Built (#1674)**, at `/goals/<id>`."
 BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`. It took the place of the card of #1363, whose other parts are drawn as they were: each stands on the page only while its line under The rest of it, or a link from before, names it. "
         "As built it draws otherwise: a title only where pi-dispatch worked on the item (the roadmap keeps no issue text), else its reference; the first 8 goals and 6 items of a goal in a lane, with a link to the rest; "
         "what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; "
@@ -429,7 +431,7 @@ README24 = {
                        "- **Its other states** stand under the page on this card, never on it.",
                        ["p-wgp-ask", "p-wgp-helps", "p-wgp-needs", "p-wgp-story", "p-wgp-works", "p-wgp-more", "p-wgp-parent", "p-wgp-states"],
                        "The goal with its path and slack; its first request, as Needs you has it; its cost, counted once.",
-                       "A person opens a goal to see what it waits for. Whether to believe its day depends on how it went until now, so that stands here too. The rest is a line at the foot of the page.\n\n" + BOUND, PGOL),
+                       "A person opens a goal to see what it waits for. Whether to believe its day depends on how it went until now, so that stands here too. The rest is a line at the foot of the page.\n\n" + BOUND, PGLP),
     "WorkHomeCalm": rd("Home, calm: what needs you, whether the goals are on time, and today.",
                        "- **One sentence** under the greeting: the goal that ends first, and what it needs from you.\n"
                        "- **What should pi do next?** is one line to type in. It takes the sentence to New task, where you write the rest or let pi draft it.\n"

@@ -8,7 +8,7 @@ import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pa
 import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
 import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
-import { dayOn, drawGoals, EVENTS, goalDepsOf, GOALS, ID, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
+import { dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, ID, LOOK, lookOf, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
 import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
 
 // Issue #1674 (REQ-GOALS): the page Goals and the page of one goal. How a goal stands is the worker's to say and is tested there (`goals.test.mjs`, `goal-turn.test.mjs`); here is
@@ -239,4 +239,96 @@ test("a task that fits two goals is said with both, and to a viewer with how man
   assert.doesNotMatch(seen("operator", free.slice(0, 3)), /more task/);
   assert.match(seen("viewer"), /api#140 fits 2 goals, so it is for none of them\./);
   assert.doesNotMatch(seen("viewer"), /Exports are stable|Billing launch/);
+});
+
+// ---- pi's part of the page (INT-GOALS-DRAFTS) ------------------------------------------------------------------------------------
+
+const TIPS = "p-wgl-tips", PROPOSAL = "p-wgl-proposal", MAY = "p-wgl-may";
+const pi = (looks, more = {}) => ({ told: { pi: { looks, ...more } } });
+/** The words of a panel; "" where it is not drawn. */
+const drawn = (html, id) => said(panel(html, id).replace(/^<section [^>]*>/, ""));
+
+test("what pi suggests is an operator's on a console that takes changes: nobody else reads a name of it, and the page asks nothing for them", async () => {
+  const own = said(panel(await page("goals", "", pi([lookOf()])), TIPS));
+  assert.match(own, /Give 2 tasks without a goal a place api 1 web 1 Look at it Not now New subgoal: Refunds are right Invoices are right by/);
+  for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) {
+    const html = await page("goals", "form=proposed", { ...pi([lookOf()]), ...more });
+    assert.equal(drawn(html, TIPS), "", JSON.stringify(more));
+    assert.doesNotMatch(html, /Refunds are right|data-action="goals-/, JSON.stringify(more));
+  }
+  let asked = 0;
+  const deps = await goalDepsOf({}, { pi: { looks: [lookOf()] } });
+  deps.goalsDrafts = { ...deps.goalsDrafts, page: async () => { asked += 1; return { unreadable: "timeout" }; } };
+  const query = parsePageQuery("goals", new URLSearchParams("")).query;
+  for (const role of ["viewer", "agent"]) await loadPageData("goals", query, deps, { role });
+  assert.equal(asked, 0);
+  const data = await loadPageData("goals", query, deps, { role: "operator" });
+  assert.equal(asked, 1);
+  assert.equal(agentReadProjection(data).goalsPi, null);
+  assert.match(said(panel((await drawGoals("goals", { deps })).html, TIPS)), /could not be read/);
+});
+
+test("the proposal has a box for each change, ticked, with its place, and a goal that is made stands once with what it helps", async () => {
+  const html = panel(await page("goals", "form=proposed", pi([lookOf()])), PROPOSAL);
+  assert.deepEqual([...html.matchAll(/<input class="bx" type="checkbox" id="[^"]+" name="keep" value="(\d+)" data-in-list="keep" checked>/g)].map((m) => m[1]), ["0", "2", "3", "4"], "the link of the new goal goes with it");
+  assert.match(said(html), /New subgoal: Refunds are right Helps Billing launch\. Two tasks are about refunds\./);
+  assert.match(said(html), /belongs to Exports are stable It had no goal\. It changes the same endpoint\./);
+  assert.match(said(html), /Exports are stable 6 days of slack then 2 days of slack/);
+  assert.match(html, new RegExp(`data-action="goals-keep"[\\s\\S]*name="draft" value="${LOOK}"`));
+  assert.match(html, /<form class="act" data-action="goals-leave" data-at-once/);
+  assert.match(said(html), /Nothing changes before you confirm, and one Undo takes all of it back\./);
+  assert.match(said(panel(await GOALS_DRAW["goals-pi-words.operator"](), PROPOSAL)), /You asked: Put the refunds together\./);
+  // Out of date: no change of it can be kept, and nothing of it is named.
+  const old = panel(await GOALS_DRAW["goals-pi-old.operator"](), PROPOSAL);
+  assert.match(said(old), /out of date The goals changed in the meantime\. pi makes it again, and nothing of the old one is saved\. Make it again/);
+  assert.doesNotMatch(old, /goals-keep|Refunds/);
+  assert.match(said(panel(await page("goals", "form=proposed", pi([lookOf({ answer: { at: "2026-10-01T00:00:00.000Z", by: "sam", no: true } })])), PROPOSAL)), /no proposal here any more/);
+});
+
+test("a reason and a new name are a model's words: nothing of them is markup", async () => {
+  const look = lookOf({ proposed: [{ k: "new", goal: "g0000000000aa", name: "<img src=x>", why: "<script>alert(1)</script>" }, { k: "task", ref: gh("api", 97), goal: "g0000000000aa", why: null }] });
+  for (const query of ["", "form=proposed"]) assert.doesNotMatch(await page("goals", query, pi([look])), /<img src=x>|<script>alert/);
+});
+
+test("what pi did stands a day with one Undo, a look that is under way draws the page again, and each end says what it cost", async () => {
+  const did = panel(await GOALS_DRAW["goals-pi-did.operator"](), TIPS);
+  assert.match(said(did), /pi gave 1 task a goal/);
+  assert.match(did, new RegExp(`data-action="goals-undo"[\\s\\S]*name="draft" value="${LOOK}"[\\s\\S]*name="of" value="did"`));
+  const doneAt = (hours) => lookOf({ proposed: [], did: [{ k: "task", ref: gh("api", 163), goal: ID.exports, why: null }], back: { goals: [], set: [[gh("api", 163), null, ID.exports]] }, at: new Date(PAGES_NOW - hours * 3_600_000).toISOString(), endedAt: new Date(PAGES_NOW - hours * 3_600_000).toISOString() });
+  assert.notEqual(drawn(await page("goals", "", pi([doneAt(23)])), TIPS), "");
+  assert.equal(drawn(await page("goals", "", pi([doneAt(25)])), TIPS), "");
+  assert.equal(drawn(await page("goals", "", pi([{ ...doneAt(1), undone: new Date(PAGES_NOW).toISOString() }])), TIPS), "");
+  const running = panel(await GOALS_DRAW["goals-pi-looks.operator"](), TIPS);
+  assert.match(running, /data-goals-draft-pending/);
+  assert.match(running, /data-action="goals-organise-stop"/);
+  const end = async (more) => said(panel(await page("goals", "", pi([lookOf({ state: "failed", proposed: undefined, ...more })])), TIPS));
+  assert.match(await end({ why: "budget", costMicros: 0 }), /No room for a look now A limit of the deployment is reached\. Nothing was spent\./);
+  assert.match(await end({ why: "no-draft", costMicros: null }), /Its whole cap, \$0\.40, counts as spent\./);
+  assert.match(await end({ state: "lost" }), /nothing asks again by itself/);
+  // One that ended while it saved: what of it is so stands as what pi did, and where nothing is, that is said.
+  const cut = (goal) => page("goals", "", pi([lookOf({ why: "stopped", costMicros: 12_000, proposed: [], did: [{ k: "task", ref: gh("api", 163), goal, why: null }], back: { goals: [], set: [[gh("api", 163), null, goal]] } })]));
+  assert.match(said(panel(await cut(ID.fast), TIPS)), /The look did not finish It ended while it was saving, and nothing of that is in the goals\. It cost \$0\.01\./);
+  assert.match(said(panel(await cut(ID.exports), TIPS)), /pi gave 1 task a goal/);
+  assert.doesNotMatch(said(panel(await cut(ID.exports), TIPS)), /did not finish/);
+  // One that found nothing to change says so to who asked, and to nobody where pi looked by itself: the panel is then gone.
+  const empty = { proposed: [], did: [] };
+  assert.match(said(panel(await page("goals", "", pi([lookOf({ ...empty, auto: false, by: "sam" })])), TIPS)), /Nothing to organise/);
+  assert.equal(drawn(await page("goals", "", pi([lookOf(empty)])), TIPS), "");
+});
+
+test("what pi may do is a switch for each kind and none for reached and ended, and the press is not offered where no look can be made", async () => {
+  const html = panel(await GOALS_DRAW["goals-pi-may.operator"](), MAY);
+  const knobs = [...html.matchAll(/<form class="act" data-action="goals-may"( data-at-once)? autocomplete="off"><input type="hidden" name="what" value="([a-z]+)"><input type="hidden" name="on" value="(true|false)">/g)].map((m) => [m[2], m[3], m[1] !== undefined]);
+  assert.deepEqual(knobs, [["look", "false", true], ["task", "false", true], ["link", "true", false], ["shape", "true", false], ["words", "true", false]], "off is done at once, on is previewed");
+  assert.match(said(html), /Say that a goal is reached never: its parts show it End a goal only you/);
+  assert.match(said(html), /At most \$0\.40 a time, and 4 a day by itself\./);
+  assert.match(html, /data-action="goals-organise"/);
+  const off = panel(await page("goals", "form=pi", pi([], { on: { look: false, task: false } })), MAY);
+  assert.match(said(off), /pi does nothing by itself\. Organise with pi still works, and it asks you for everything\. It looks when you ask\./);
+  assert.match(off, /data-action="goals-organise"/);
+  for (const [terms, words] of [[{ capMicros: 0 }, /turned off here: PI_GOALS_LOOK_COST_USD is 0/], [{ capMicros: null }, /does not read here/], [{ needsMicros: 900_000 }, /One look with anthropic\/claude-x can cost up to \$0\.90, and a look may spend \$0\.40 here/]]) {
+    const no = panel(await page("goals", "form=pi", pi([], { terms })), MAY);
+    assert.match(said(no), words);
+    assert.doesNotMatch(no, /data-action="goals-organise"/);
+  }
 });

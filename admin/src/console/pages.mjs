@@ -1,6 +1,7 @@
 import * as nodeFs from "node:fs";
 import { goalSharers, goalsOfProject } from "./goal-part.mjs";
 import { loadGoalPage, loadGoalsPage } from "./goals-load.mjs";
+import { GOALS_PI_FORMS } from "./panels/goals-pi.mjs";
 import { GOALS_LAYOUT, GOALS_PANELS, GOAL_FILTERS, NEWS_FILTERS, goalQuery, goalsHeadEnd, goalsHeadline, goalsTabs } from "./panels/goals-page.mjs";
 import { GOAL_FORMS, GOAL_LAYOUT, GOAL_PANELS, goalPageEnd, goalPageSub, goalPageTitle } from "./panels/goal-page.mjs";
 import { isGoalId } from "@edgehero/pi-dispatch/goals";
@@ -1315,7 +1316,7 @@ export function parsePageQuery(name, searchParams) {
       const all = one("all");
       if (all !== null && all !== "1") return { refusal: "all must be 1 or left out" };
       const form = one("form");
-      if (form !== null && form !== "new") return { refusal: "form must be new or left out" };
+      if (form !== null && form !== "new" && !GOALS_PI_FORMS.includes(form)) return { refusal: `form must be new, ${GOALS_PI_FORMS.join(", ")} or left out` };
       return { query: Object.freeze({ ...(view === null ? {} : { view }), ...(show === null ? {} : { show }), ...(project === null ? {} : { project }), ...(open === null ? {} : { open: ids }), ...(rows === null ? {} : { rows }), ...(news === null ? {} : { news }), ...(all === null ? {} : { all: true }), ...(form === null ? {} : { form }) }) };
     }
     case "goal": {

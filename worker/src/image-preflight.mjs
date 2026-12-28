@@ -549,6 +549,17 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_parts_draft_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare proposing a project's parts, which takes both \`partsDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not propose any and hand them back signed. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1674: and one that looks at the goals, which it reads from an input an older runner does not know: that one would run
+	// an ordinary agent on an empty prompt.
+	Object.freeze({
+		token: "goalsDraft",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => job?.taskDraft?.goals === true,
+		result: "goalsDraftUnsupported",
+		reason: "job-image-goals-draft-unsupported",
+		event: "refused_image_goals_draft_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare looking at the goals, which takes both \`goalsDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not look at them and hand back signed what it would change. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**

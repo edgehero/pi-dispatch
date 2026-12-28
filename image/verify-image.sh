@@ -327,6 +327,14 @@ else
 				[ "$pd_code" = 0 ] && echo "$pd_out" | grep -q '^parts draft capability holds$' \
 					|| fail "the image declares 'partsDraft' but its offline proof failed (exit $pd_code): $pd_out"
 				;;
+			goalsDraft)
+				# Issue #1674. The same for a look at the goals: the baked runner reads the goals and the titles of the open tasks, asks one model
+				# once and writes what it would change with its digest signed. A title that gives orders stands in a fence and changes nothing.
+				gd_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/goals-draft-smoke.mjs 2>&1) && gd_code=0 || gd_code=$?
+				[ "$gd_code" = 0 ] && echo "$gd_out" | grep -q '^goals draft capability holds$' \
+					|| fail "the image declares 'goalsDraft' but its offline proof failed (exit $gd_code): $gd_out"
+				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string
 				# only the command classification emits. A runner without it would run a PI_COMMAND job to

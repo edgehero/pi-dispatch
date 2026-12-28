@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { taskDigest } from "@edgehero/pi-dispatch/new-task";
 import { triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
-import { TaskRefused, makeNewTaskService, planNewTask, projectsRead, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
+import { TaskRefused, goalsForNew, makeNewTaskService, planNewTask, projectsRead, readTaskTriggers, taskPlaces } from "../src/new-task-view.mjs";
+import { NEW_TASK_ACTIONS } from "../src/console/new-task-actions.mjs";
 import { NEW_TASK_MANY, NEW_TASK_MERGES } from "./helpers/new-task-goldens.mjs";
 
 // New task as the console plans it (issue #1358, DES-NEW-TASK): one planner for the page, the preview and the confirm. What
@@ -154,4 +155,42 @@ test("issue #1456: where the automation has No limit, Limit says so with what is
   assert.equal(text({ ...run, run: { ...run.run, maxTurns: "none" } }, lifted), "No limit of its own and on turns, and what is left: this deployment's cap for one run, $10.00 (PI_MAX_COST_USD), which applies wherever it is set; a plan's window; the idle limit; Stop");
   assert.equal(text(run, { ...lifted, limitMicros: null }), "No limit of its own, and what is left: no cap for one run, since this deployment sets none (PI_MAX_COST_USD); a plan's window; the idle limit; Stop");
   assert.equal(text(run, at), "$2.00 a run", "an automation that keeps its limits says its cap");
+});
+
+// Issue #1674: the goal a new task is for.
+const goalRow = (id, over = {}) => ({ id, name: `Goal ${id}`, state: "work", projects: [], named: [], parts: [], ...over });
+const forWeb = (goals, labels = []) => goalsForNew(goals, { project: { id: "web", members: ["github:acme/web"], progress: { parts: [{ id: "exports", name: "Exports", label: "area:exports" }] } }, labels });
+
+test("the goal that fits is the one whose label goes on, then a part's label, then the only one that names the project; two that fit are for a person", () => {
+  const [label, part, named, other] = [goalRow("a", { label: "PI:Frontend" }), goalRow("b", { parts: [{ project: "web", part: "exports" }] }), goalRow("c", { named: ["web"], projects: ["web"] }), goalRow("d")];
+  assert.equal(forWeb([part, named, label, other], ["pi:frontend", "area:exports"]).fit, "a");
+  assert.equal(forWeb([part, named, other], ["area:exports"]).fit, "b");
+  assert.equal(forWeb([part, named, other], ["pi:frontend"]).fit, "c");
+  assert.equal(forWeb([part, other], ["pi:frontend"]).fit, null);
+  assert.equal(forWeb([named, goalRow("e", { named: ["web"] })]).fit, null, "two name the project");
+  assert.equal(forWeb([label, goalRow("e", { label: "pi:frontend" }), named], ["pi:frontend"]).fit, null, "two have the label, and the weaker rule is not asked");
+  assert.deepEqual(forWeb([other, named, goalRow("f", { state: "reached", named: ["web"] }), goalRow("g", { ended: { at: 1 } })]).goals.map((g) => g.id), ["c", "d"], "the project's own first, and none that is over");
+  assert.deepEqual(forWeb(null), { fit: null, goals: [] });
+});
+
+test("the goal goes with the ask as it was picked, and the preview names it, or says that it is gone or could not be read", async () => {
+  const [goal, open] = ["g000000000001", { only: "open", start: undefined }];
+  assert.equal(plan({ ...open, goal }).ask.goal, goal);
+  assert.equal(plan({ ...open, goal: "none" }).ask.goal, null);
+  for (const none of [undefined, null, ""]) assert.equal("goal" in plan({ ...open, goal: none }).ask, false);
+  refused({ ...open, goal: "launch" }, /goal must be the id of a goal/);
+  const record = { id: goal, name: "Billing <b>launch</b>" };
+  const preview = (over, goals = new Map([[goal, record]])) => NEW_TASK_ACTIONS[0].preview(body({ ...open, ...over }), {
+    fs: fileOf(NEW_TASK_MANY), reserveInputs: () => ({}),
+    a: { rm: { readProjects: () => ({ projects: PROJECTS }) }, paths: { triggersPath: PATH }, env: {}, newTask: { sameAs: async () => ({}) }, goals: { over: async (fn) => (goals === null ? { unreadable: "timeout" } : fn({ goals })) } },
+  });
+  const said = await preview({ goal });
+  assert.equal(said.payload.ask.goal, goal);
+  assert.ok(said.summary.some((l) => l.startsWith("It belongs to the goal Billing")), said.summary.join("\n"));
+  assert.doesNotMatch(said.barLines.map(String).join(""), /<b>launch/);
+  assert.ok((await preview({ goal: "none" })).summary.includes("It needs no goal"));
+  assert.equal((await preview({})).summary.some((l) => /goal/.test(l)), false);
+  assert.match((await preview({ goal }, new Map())).refusal, /not there any more/);
+  assert.match((await preview({ goal }, new Map([[goal, { ...record, ended: { at: 1, by: "sam", role: "person" } }]]))).refusal, /not there any more/);
+  assert.deepEqual([(await preview({ goal }, null)).status, (await preview({ goal }, null)).state], [503, "valkey"]);
 });

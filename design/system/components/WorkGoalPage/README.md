@@ -1,6 +1,6 @@
 One goal: what waits for you, what it still needs, what happened until now, and which goals it helps.
 
-**Planned (#1674).** Not built. Today a project has one goal at most, a name and a day; projects share one by its name; no goal is part of another, and no task says which goal it is for.
+**Built (#1674)**, at `/goals/<id>`.
 
 **How a person uses it.**
 - **Its project** stands beside its day, under the name, and then what the goal is for, in the sentence of the person who made it.

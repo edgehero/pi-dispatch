@@ -1,5 +1,5 @@
 /**
- * What the time since the last look did to the goals, and what a person's or pi's change does to them (issue #1674, `REQ-GOALS`). Pure: both answer one write of goal-store.mjs.
+ * What the time since the last look did to the goals, and what a person's or pi's change does to them (issue #1674, `REQ-GOALS`). Pure: each answers one write of goal-store.mjs.
  *
  * `turnOf(read)` is the look: it keeps how every goal stands, writes a line for what is another than it was, remembers a finished task with its goal and its cost, and stores a
  * plan's goal before its plan goes. `changeOf(read, change)` is a change: THE LOOK FIRST, then the change on top of it, in one write. So what happened in the minutes before is never
@@ -11,7 +11,7 @@ import { pullOf, standing } from "./goal-read.mjs";
 import { GOAL_DONE_KEPT_MS } from "./goal-store.mjs";
 import { goalChanges, keptNext, slackMark, withEffects } from "./goal-story.mjs";
 import { partKey } from "./goal-state.mjs";
-import { isEnded, storedGoalOf } from "./goals.mjs";
+import { isEnded, linksProblem, storedGoalOf } from "./goals.mjs";
 
 const lower = (v) => String(v).toLowerCase();
 const dayText = (at) => new Date(at).toISOString().slice(0, 10);
@@ -201,6 +201,18 @@ export function changeOf(read, { goals: given = [], gone = [], set: words = new 
 			kept: without(new Map([...w.kept, ...kept]), gone), events: [...w.events.filter((e) => !gone.includes(e.goal)), ...events.filter((e) => !gone.includes(e.goal))],
 		},
 	};
+}
+/**
+ * A change held to the rules of what helps what (`linksProblem`), for the console's preview and for what pi does alone: `{ change, got }`, `change` with the records it writes beside its own and `got`
+ * `changeOf`'s answer, or `{ problem, goals }`. A goal of projects.json gets its record with the first change that points at it: under another name in the file it would be gone, and the task or
+ * the link with it.
+ */
+export function heldChange(read, { goals: made = [], gone = [], set = new Map() }, who) {
+	const first = new Set([...made.flatMap((g) => g.helps), ...[...set.values()].map((v) => v?.goal)].filter((id) => read.goals.get(id)?.from === "file" && !made.some((g) => g.id === id)));
+	const goals = [...made, ...[...first].map((id) => storedGoalOf(read.goals.get(id)))];
+	const next = without(new Map([...read.goals, ...goals.map((g) => [g.id, g])]), gone);
+	const problem = linksProblem(next, goals.map((g) => g.id));
+	return problem !== null ? { problem, goals: next } : { change: { goals, gone, set }, got: changeOf(read, { goals, gone, set, who }) };
 }
 /** The goal an open task was for before a change. */
 const before = (turn, item) => [...turn.after.tasks].find(([ref]) => lower(ref) === item)?.[1].goal ?? null;

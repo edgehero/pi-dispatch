@@ -119,6 +119,7 @@
 	"job-image-council-unsupported",
 	"job-image-dispatcher-workflow-unsupported",
 	"job-image-fix-draft-unsupported",
+	"job-image-goals-draft-unsupported",
 	"job-image-parts-draft-unsupported",
 	"job-image-merge-review-unsupported",
 	"job-image-model-pool-check-unsupported",

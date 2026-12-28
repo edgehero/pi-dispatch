@@ -59,7 +59,8 @@ import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../n
 import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
 import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
-import { draftTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
+import { goalsDraftWeighed } from "../goals-draft-view.mjs";
+import { draftTermsOf, goalsTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePinsService } from "../pins-view.mjs";
 import { makePinChecks } from "./pin-checks.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
@@ -1154,7 +1155,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       readOverlay: () => m.modelEndpoints?.readOverlayModels?.(side.paths.globalPiDir ?? null, { readFileSync: fs.readFileSync, lstatSync: fs.lstatSync }) ?? null,
       builtinModel: m.modelCatalog?.builtinModel, builtinChatModels: m.modelCatalog?.builtinChatModels,
     });
-    const draftTerms = () => draftTermsOf({ env: side.env ?? {}, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {} });
+    const draftSettings = () => ({ env: side.env ?? {}, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {} });
+    const draftTerms = () => draftTermsOf(draftSettings());
+    const goalsTerms = () => goalsTermsOf(draftSettings());
     const overviewReads = m.projectOverviewReads?.makeOverviewReads({ now }) ?? null; // Issue #1363.
     const pageDeps = {
       fleet,
@@ -1330,6 +1333,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       projectProgress: fleet.projectProgress,
       // And pi's proposal of its parts, with what one is made with here (parts-draft-view.mjs).
       partsDrafts: { latest: (project) => fleet.partsDrafts.latest(project), terms: (project) => { const terms = draftTerms(); return { ...terms, needsMicros: partsDraftNot(project) === "forge" ? null : draftNeeds(terms, partsDraftWeighed(project)) }; } },
+      // Issue #1674: pi's look at the goals, with what one is made with here (goals-draft-view.mjs).
+      goalsDrafts: { page: () => fleet.goalsDrafts.page(), terms: () => { const terms = goalsTerms(); return { ...terms, needsMicros: draftNeeds(terms, goalsDraftWeighed()) }; } },
       learned: async ({ project = null } = {}) => {
         let doc = null;
         try { doc = JSON.parse(fs.readFileSync(side.paths.triggersPath, "utf8")); } catch { /* each pattern then says its automation is not there */ }
@@ -1488,6 +1493,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,
     partsDrafts: fleet.partsDrafts,
+    goalsDrafts: fleet.goalsDrafts,
     folderTasks: fleet.folderTasks,
     zeroTouch,
     sandboxes,

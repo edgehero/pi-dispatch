@@ -4,7 +4,7 @@ import { dataQueryOf, pagePanels, pageQueryString, parsePageQuery } from "../src
 import { NEW_TASK_WORDS } from "../src/console/panels/new-task.mjs";
 import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { ASK, NEW_TASK_DRAW, NEW_TASK_MANY, NEW_TASK_MERGES, drawNewTask, newTaskData } from "./helpers/new-task-goldens.mjs";
+import { ASK, NEW_TASK_DRAW, NEW_TASK_GOALS, NEW_TASK_MANY, NEW_TASK_MERGES, drawNewTask, newTaskData } from "./helpers/new-task-goldens.mjs";
 import { renderPanelStates } from "./helpers/panel-goldens.mjs";
 import { Event, fakeStorage, runConsoleScript } from "./helpers/script-dom.mjs";
 import { FOLLOWED, TASKS_NOW, tasksSnapshot } from "./helpers/task-goldens.mjs";
@@ -409,4 +409,15 @@ test("a new task that waits for a machine or stands in line is nobody's to do: t
   assert.deepEqual(await of({ waiting: [job] }), ["line", 0], "its run waits");
   assert.deepEqual(await of({}), [null, 0], "its run was given up, or it was only opened");
   assert.deepEqual(await of({ parked: [asked] }), ["you", 1], "its run asked");
+});
+
+test("issue #1674: the goal that fits is chosen, another can be picked, and a person without goals is asked nothing", async () => {
+  const list = async (opts) => /<select class="select" name="goal"[\s\S]*?<\/select>/.exec(await drawNewTask({ query: "project=web", ...opts }))?.[0] ?? null;
+  const fits = await list({ goals: NEW_TASK_GOALS });
+  assert.match(fits, new RegExp(`<option value="${NEW_TASK_GOALS[0].id}" selected>Exports are stable</option>`));
+  assert.match(fits, /<option value="none">it needs none<\/option>/);
+  assert.doesNotMatch(fits, /none yet/);
+  assert.match(await list({ goals: NEW_TASK_GOALS.slice(1) }), /<option value="" selected>none yet<\/option>/);
+  assert.equal(await list({}), null);
+  assert.equal(await list({ goals: NEW_TASK_GOALS, readOnly: true }), null);
 });

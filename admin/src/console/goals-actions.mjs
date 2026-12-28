@@ -31,12 +31,13 @@ const refuse = (refusal, status = 409) => ({ refusal, status });
 const UNREAD = "The goals could not be read, so nothing was changed. Try again in a moment.";
 const PROJECTS_UNREAD = "projects.json could not be read, so nothing was changed. Try again in a moment.";
 const GONE = "There is no such goal any more. Reload the page; nothing was changed.";
-const STALE = "This goal was changed since the preview, so nothing was saved: preview it again";
-const UNSURE = "Valkey did not answer the write, so this may or may not have happened: reload the page to see";
+export const STALE = "This goal was changed since the preview, so nothing was saved: preview it again";
+const NOT_WRITTEN = "The goals could not be read, or the change could not be written down, so nothing was changed. Try again in a moment";
+export const UNSURE = "Valkey did not answer the write, so this may or may not have happened: reload the page to see";
 
-const nameOf = (goal) => escapeInterpreted(goal.name);
-const listed = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
-const whoOf = (ctx) => ({ at: ctx.now(), by: byOf(ctx), role: roleOf(ctx) });
+export const nameOf = (goal) => escapeInterpreted(goal.name);
+export const listed = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+export const whoOf = (ctx) => ({ at: ctx.now(), by: byOf(ctx), role: roleOf(ctx) });
 const absent = (v) => v === undefined || v === null;
 
 /** A list of a body: the ticked chips, or one value alone. */
@@ -80,7 +81,7 @@ function problemWords({ problem, goals }) {
 }
 
 /** What a change did to each goal, a sentence each: the ones it is about first, `but` one whose own line says it already. */
-function effectWords({ before, after, goals }, about, but = null) {
+export function effectWords({ before, after, goals }, about, but = null) {
   const order = [...about, ...[...after.goals.keys()].filter((id) => !about.includes(id))].filter((id) => id !== but);
   return order.flatMap((id) => {
     const [was, now] = [before.goals.get(id), after.goals.get(id)];
@@ -106,10 +107,12 @@ export async function preview(ctx, build, say) {
   const dayless = first.filter((g) => g.days !== undefined && got.goals.get(g.id).day === undefined).map((g) => `${nameOf(g)} has two days in projects.json, and none from now on until you give it one`);
   return { target, payload: { change: got.payload, ...more }, summary: [...summary, ...dayless, ...kept] };
 }
+/** What is said of a change that was not written, or of which nobody knows. */
+export const unwritten = (got) => (got.unanswered === true ? { invalid: UNSURE, partial: true } : { invalid: got.unreadable === "no-logs-dir" ? "This console has no logs directory, so the change could not be written down and nothing was changed" : NOT_WRITTEN });
 export const applyIt = (outcome) => async (entry, ctx) => {
   const { change, row = {} } = entry.payload;
   const got = await ctx.a.goals.apply(change, whoOf(ctx), { outcome, goal: entry.target, ...row });
-  if (got.unreadable) return { invalid: got.unreadable === "no-logs-dir" ? "This console has no logs directory, so the change could not be written down and nothing was changed" : UNSURE, partial: got.unreadable !== "no-logs-dir" };
+  if (got.unreadable) return unwritten(got);
   if (got.outcome === "stale") return { invalid: STALE };
   if (got.outcome === "busy") return { invalid: "The goals were being changed at the same moment, so nothing was saved: try again" };
   return { ok: true };

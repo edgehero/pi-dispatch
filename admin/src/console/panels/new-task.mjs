@@ -22,7 +22,7 @@
 import { titleMaxOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { forgeLinkOf } from "../../read-model.mjs";
-import { FORGE_WORDS, TASK_MERGE_WORDS, automationName, taskMergeWords } from "../../new-task-view.mjs";
+import { FORGE_WORDS, TASK_MERGE_WORDS, automationName, goalsForNew, taskMergeWords } from "../../new-task-view.mjs";
 import { poolBoundLine } from "../../pool-cost-words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -39,6 +39,7 @@ export const NEW_TASK_WORDS = Object.freeze({
   title: "New task",
   one: "One task",
   goal: "A goal, as several tasks",
+  noGoalYet: "none yet", noGoal: "it needs none",
   words: "1 · In your words",
   wordsFor: "Say what should happen, in a sentence or a few.",
   kept: "Where the task is kept follows its project",
@@ -181,6 +182,9 @@ function taskSection(nt, view) {
   } else if (nt.unplaced === true) {
     rows.push(["Picked up by", html`${pick({ go: "automation", label: "Automation", value: "", options: [...unpicked(null), ...offered.map((x) => ({ value: String(x.index), label: automationText(x) }))] })}${draftPlaced(nt)}`]);
   }
+  // Issue #1674: the goal it is for: the one that fits is chosen, and a person picks another.
+  const its = changesOffered(view) && Array.isArray(view.data?.goals?.goals) ? goalsForNew(view.data.goals.goals, { project: nt.project, labels: a?.labels ?? [] }) : null;
+  if (its !== null && its.goals.length > 0) rows.push(["Goal", html`<select class="select" name="goal" aria-label="Goal">${its.fit === null ? html`<option value="" selected>${NEW_TASK_WORDS.noGoalYet}</option>` : null}${its.goals.map((g) => html`<option value="${g.id}"${g.id === its.fit ? html` selected` : null}>${g.name ?? "a goal"}</option>`)}<option value="none">${NEW_TASK_WORDS.noGoal}</option></select>`]);
   const run = a?.run ?? null;
   const own = (value, none) => (value === null ? none : String(value));
   const model = run === null ? null : run.pool ? "drawn from its pool" : run.model === null ? "the deployment's" : run.provider === null ? run.model : `${run.provider}/${run.model}`;

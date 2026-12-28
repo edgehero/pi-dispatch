@@ -2,7 +2,9 @@
  * The goals' two pages (issue #1674, the WorkGoals and WorkGoalPage cards), each state as the whole page. The goals are stored records over sample projects and roadmaps; how each
  * stands, what each needs and what is counted is what the worker's own rules make of them (`goal-reads.mjs`). What happened is written here as the store holds it.
  */
-import { goalsDeps } from "./goal-reads.mjs";
+import { GOAL_SWITCHES, aboutNow } from "@edgehero/pi-dispatch/goals-draft";
+import { makeGoalsDraftService } from "../../src/goals-draft-view.mjs";
+import { goalRead, goalsDeps } from "./goal-reads.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps } from "./project-page-goldens.mjs";
 import { PROGRESS_OF } from "./progress-world.mjs";
 
@@ -71,11 +73,27 @@ export const TITLES = Object.freeze({
   [gh("api", 131)]: "Export limit", [gh("api", 158)]: "Export filters", [gh("api", 159)]: "Tidy the tools", [gh("api", 163)]: "Rate limit docs page", [gh("api", 170)]: "Retry exports on HTTP 429", [gh("api", 124)]: "Clear error for expired keys", [gh("web", 520)]: "Smaller pictures on the front page",
   [gh("web", 415)]: "Cursor pagination", [gh("web", 310)]: "Pay with a saved card", [gh("billing", 261)]: "VAT on every line", [gh("billing", 270)]: "An invoice for a refund", [gh("docs", 77)]: "Search in the docs",
 });
+/** What pi proposes over the sample (issue #1674, the card's own five changes), and a look that has it. */
+export const NEW_GOAL = "g0000000000aa";
+export const PROPOSED = Object.freeze([
+  { k: "new", goal: NEW_GOAL, name: "Refunds are right", why: "Two tasks are about refunds." }, { k: "help", goal: NEW_GOAL, on: ID.launch, why: null }, { k: "task", ref: gh("api", 97), goal: NEW_GOAL, why: null },
+  { k: "task", ref: gh("web", 415), goal: ID.exports, why: "It changes the same endpoint." }, { k: "day", goal: ID.invoices, day: dayOn(32), why: "Refunds need it first." },
+]);
+export const LOOK = "0123456789abcdef";
+export const lookOf = (more = {}) => ({ v: 1, id: LOOK, at: new Date(ago(0, 2)).toISOString(), endedAt: new Date(ago(0, 2)).toISOString(), by: "pi", auto: true, state: "drafted", provider: "anthropic", model: "claude-x", capMicros: 400_000, costMicros: 31_000, host: "studio", proposed: PROPOSED, did: [], ...more });
+/** What Goals reads of pi over the sample: `looks` the stored ones, the newest first, `on` the switches that differ from how they ship. */
+export function piDeps(sample, { looks = [], on = {}, terms = {} } = {}) {
+  const read = goalRead(sample);
+  const stood = looks.map((d) => ({ ...(d.state === "drafted" && { about: aboutNow(d.proposed, read) }), ...d }));
+  const service = makeGoalsDraftService({ goals: { over: async (fn) => fn(read) }, now: () => PAGES_NOW, drafts: { all: async () => stood }, pi: { switches: async () => ({ ...GOAL_SWITCHES, ...on }) } });
+  return { page: service.page, terms: () => ({ provider: "anthropic", model: "claude-x", capMicros: 400_000, needsMicros: 90_000, setting: "PI_GOALS_LOOK_COST_USD", noun: "look", ...terms }) };
+}
 /** The console over the sample: `more` in place of what the sample has, `told` other things that happened. */
 export async function goalDepsOf(more = {}, told = {}) {
   const sample = { ...SAMPLE, ...more };
   const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES });
-  return { ...deps, goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...told }) };
+  const { pi = {}, ...said } = told;
+  return { ...deps, goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi) };
 }
 export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, told)), ...rest }); }
 const draw = (name, opts) => async () => { const got = await drawGoals(name, opts); if (got.status !== (opts?.status ?? 200)) throw new Error(`HTTP ${got.status}`); return got.html; };
@@ -86,6 +104,14 @@ const down = async () => ({ ...(await goalDepsOf()), goals: { shown: async () =>
 export const GOALS_DRAW = Object.freeze({
   ...both("goals", "goals", {}), "goals-late.operator": draw("goals", { query: "show=late" }), "goals-ended.operator": draw("goals", { query: "show=ended&news=back" }), ...both("goals-map", "goals", { query: "view=map" }),
   "goals-new.operator": draw("goals", { query: "form=new&project=web" }), "goals-none.operator": draw("goals", { sample: EMPTY, told: { events: [] } }), "goals-none.viewer": draw("goals", { sample: EMPTY, told: { events: [] }, role: "viewer" }),
+  // Issue #1674, pi's part of the page.
+  "goals-pi.operator": draw("goals", { told: { pi: { looks: [lookOf()] } } }), "goals-pi.viewer": draw("goals", { told: { pi: { looks: [lookOf()] } }, role: "viewer" }),
+  "goals-pi-proposed.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf()] } } }), "goals-pi-words.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf({ auto: false, by: "sam", words: "Put the refunds together." })] } } }),
+  "goals-pi-did.operator": draw("goals", { told: { pi: { looks: [lookOf({ proposed: [], did: [{ k: "task", ref: gh("api", 163), goal: ID.exports, why: "It is about the same limit." }], back: { goals: [], set: [[gh("api", 163), null, ID.exports]] } })] } } }),
+  "goals-pi-old.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf({ about: "of before" })] } } }),
+  "goals-pi-may.operator": draw("goals", { query: "form=pi", told: { pi: {} } }), "goals-pi-off.operator": draw("goals", { query: "form=pi", told: { pi: { on: { look: false, task: false } } } }),
+  "goals-pi-looks.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "running", startedAt: new Date(ago(0)).toISOString(), at: new Date(ago(0)).toISOString() })] } } }),
+  "goals-pi-failed.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "failed", why: "model", costMicros: 0 })] } } }), "goals-pi-short.operator": draw("goals", { query: "form=pi", told: { pi: { terms: { needsMicros: 900_000 } } } }),
   "goals-unread.operator": async () => (await drawGoals("goals", { deps: await down() })).html, "goals-newer.operator": draw("goals", { sample: { unread: ["g0000000000ff"] }, told: { events: [] } }), "goals-read-only.operator": draw("goals", { readOnly: true }),
   ...both("goal", "goal", { query: `id=${ID.exports}` }), "goal-top.operator": draw("goal", { query: `id=${ID.launch}` }), "goal-reached.operator": draw("goal", { query: `id=${ID.checkout}` }), "goal-late.operator": draw("goal", { query: `id=${ID.fast}` }),
   "goal-ended.operator": draw("goal", { query: `id=${ID.old}&form=end` }), "goal-no-day.operator": draw("goal", { query: `id=${ID.answers}&form=reached` }),

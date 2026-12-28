@@ -216,6 +216,7 @@ page shows the answer):
 | `dispatch_view_default` | Chooses which of a project's views it opens with, among the ones that stand. | At once |
 | `dispatch_answer` | Drafts an answer to a parked question or a decision on an approval, or writes down what became of a To do ([above](#answering-for-you)). | A card |
 | `dispatch_plan` | Drafts a goal of up to 8 tasks for one project, each with its text, as New task's goal ([a goal](console.md#a-goal-as-several-tasks)): its card says what Confirm opens, places and links, and that it starts nothing. Bound to its very body, as an answer card is; there is no paid draft. | A card |
+| `dispatch_goals_organise` | Asks pi to [look at the goals](goals.md#let-pi-organise-them), with your own words if you gave any. Its card names what it may cost and is bound to those words. What pi then proposes is answered on Goals alone. | A card |
 
 The nine from `dispatch_run` to `dispatch_allocation_revert` (#1364) always wait for you, also where the console's rules
 would let an agent make the change alone. `/chat` lists every change with its mark, read from those rules.

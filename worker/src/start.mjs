@@ -269,7 +269,7 @@ import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
 import { makeWaitState, sweepHeld } from "./wait-state.mjs";
-import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueStartedInvestigation, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
+import { hostQueueName, makeEveryJobQueue, makeQueue, enqueueFolderTaskJob, enqueueGoalsDraftJob, enqueueTaskDraftJob, enqueueForgeJob, enqueueLateForgeJob, enqueueMainCheckJob, enqueueWatchJob, enqueueStartedInvestigation, enqueueDispatcherDecisionJob, enqueueWorkflowStepJob, dispatcherDecisionJobId, discoverHostQueuesReporting, enqueueMergeGateJob, enqueueOutcomeJob, enqueueMergeReviewJob, enqueueCouncilJob, QUEUE } from "./queue.mjs";
 import { makeDispatcherStore } from "./dispatcher-store.mjs";
 import { makeDispatcherRuntime } from "./dispatcher-runtime.mjs";
 import { makeWorkflowStore, workflowStepJobId } from "./dispatcher-workflow-store.mjs";
@@ -323,11 +323,15 @@ import { makeTaskDraftRuntime } from "./task-draft-runtime.mjs";
 import { makeFixDrafts } from "./fix-draft.mjs";
 import { makePartsDrafts } from "./parts-draft.mjs";
 import { draftsBySubject, makePartsDraftRuntime } from "./parts-draft-runtime.mjs";
+import { makeGoalsDrafts, makeGoalsPi } from "./goals-draft.mjs";
+import { makeGoalsLookClock } from "./goals-draft-clock.mjs";
+import { makeGoalsDraftRuntime } from "./goals-draft-runtime.mjs";
 import { makeFixDraftRuntime } from "./fix-draft-runtime.mjs";
 import { isDraftJob } from "./fix-draft-ref.mjs";
 import { readRepositorySkills } from "./repository-skills.mjs";
 import { makeSkillAskTaker, readHostSkills } from "./skill-ask-taker.mjs";
 import { makeNewTasks } from "./new-task.mjs";
+import { makeGiveGoal } from "./new-task-goal.mjs";
 import { makeLabelJob, makeNewTaskTaker, makeTaskStartCheck } from "./new-task-taker.mjs";
 import { makeOwnPlacement, makeOwnQueuePaused, taskQueueOf } from "./job-placement.mjs";
 import { makeFolderTasks } from "./folder-tasks.mjs";
@@ -2965,7 +2969,18 @@ export async function startWorker(
 		},
 		redact: publishRedactor(secretValuesIn(env)),
 	});
-	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts });
+	// Issue #1674: and what pi would change about the goals, from the goals and the titles of the open tasks, all of it kept in Valkey: it asks no forge.
+	const goalsRound = {
+		drafts: makeGoalsDrafts({ redis }), pi: makeGoalsPi({ redis, now }), read: () => readGoalsNow(), capMicros: config.goalsLookCapMicros, log, now,
+		titlesOf: async (refs) => {
+			const got = await workStore.titlesOf(refs);
+			if (got.error !== undefined) throw Object.assign(new Error("the titles could not be read"), { code: got.error });
+			return new Map(Object.entries(got.titles));
+		},
+	};
+	const auditedGoals = makeGoalStore({ redis, now, audit: makeRoadmapAudit({ logsDir: config.logsDir }) });
+	const lookedGoals = makeGoalsDraftRuntime({ ...goalsRound, store: auditedGoals, host: config.workerName ?? "worker", redact: publishRedactor(secretValuesIn(env)) });
+	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals });
 	// Issue #1314: a drafted fix, from a question group's kept questions. No token is made for it, on this host or in its container.
 	fixDrafts = makeFixDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
 		drafts: makeFixDrafts({ redis }), groups: questionGroupStore, host: config.workerName ?? "worker", log,
@@ -4362,6 +4377,8 @@ export async function startWorker(
 		projectIdOf: gitlabProjectIdOf,
 		work: workStore,
 		hasJob: async (jobId, queue) => Boolean(await queueNamed(queue).getJob(jobId)),
+		// Issue #1674: the goal the person picked for it on New task.
+		giveGoal: makeGiveGoal({ read: readGoalsNow, store: auditedGoals, now }),
 	}).start());
 	// Issue #1581: the look at the default branch after a merge, once a minute, one worker at a time for each automation.
 	const mainFixes = makeMainFixes({
@@ -4767,6 +4784,8 @@ export async function startWorker(
 		store: goalStore, log,
 		read: readGoalsNow,
 	}).start());
+	// And pi's own look at them, which costs money: once a day and after new tasks, and never where a person turned it off (goals-draft-clock.mjs).
+	extraClosers.push(makeGoalsLookClock({ ...goalsRound, terms: () => { const { provider, model } = getSettings(); return { provider, model }; }, enqueue: (id) => enqueueGoalsDraftJob(runtimeQueue, { id }) }).start());
 	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell(openedNeedOf(record));
 	mainNeeds = needsPerson === null ? null : (id, pullRequest) => needsPerson.tell({ event: "main", cue: "take-out", jobId: id, id: `take-out:${id}`, generation: pullRequest });
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every

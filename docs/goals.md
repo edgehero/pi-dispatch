@@ -4,7 +4,7 @@ A goal says what work is for: "Billing launch" on 15 Jan, or "Exports are stable
 console, `/goals`, and each goal has one too. They say whether a goal gets there in time, what holds it up and what happened to it.
 
 A goal is not the `goals` text of a [roadmap](roadmaps.md). That text tells the flow what to steer by. A goal is what pi-dispatch measures
-the roadmap against. Nothing about a goal starts work or spends money.
+the roadmap against. No goal starts a run. One thing about goals costs money: pi's [look at them](#let-pi-organise-them), which is on from the start.
 
 ## What a goal has
 
@@ -18,7 +18,8 @@ the roadmap against. Nothing about a goal starts work or spends money.
 
 **New goal** on Goals makes one. Everything else is on the goal's own page, under **The rest of it**: change it, let it help another goal,
 give it a task, say that it is reached, or end it. Each shows a preview with what it does to the other goals, waits for your Confirm, is in the audit
-log and has an Undo. Only a signed-in operator can: no agent, job or page a job made changes a goal, and the Assistant only reads them.
+log and has an Undo. Only a signed-in operator can: no agent, job or page a job made changes a goal. pi can, as far as you
+[let it](#what-pi-may-do), and the Assistant can only ask it to look.
 
 ## Subgoals
 
@@ -37,7 +38,7 @@ A subgoal whose day is after the day of a goal it helps is allowed. The preview 
 
 A task is for one goal at most. The first of these that fits decides:
 
-1. what a person said: with **Give it a task** on a goal's page, or on a project's [Roadmap](roadmaps.md#the-roadmap-tab), where you drag it to the goal's row or pick the goal in its menu. You can also say that a task is for no goal;
+1. what you or pi said: you with the goal on New task, with **Give it a task** on a goal's page, or on a project's [Roadmap](roadmaps.md#the-roadmap-tab), where you drag it to the goal's row or pick the goal in its menu. You can also say that a task is for no goal;
 2. the [plan](workflows.md#the-delivery-chain) that made the task;
 3. a label that a goal has;
 4. a part that a goal has: the part whose label or files the task fits.
@@ -104,6 +105,58 @@ the one whose goal has the least slack. **Needs you**, on Home, in Tasks and on 
   read. After you change that goal here, give it a task or let another goal help it, what is kept here counts and no longer what the file says, also after an Undo. Where the file has another day, the page says so.
   Give it another name in the file before that, and it is another goal. What was finished for the old name is kept, and counts again if the name comes back.
 - **A plan you confirmed in New task** is a goal too, with its words, its tasks and its day. It stays when the plan itself is gone.
+
+## Let pi organise them
+
+pi can keep the goals in order for you. It reads your goals, their days and sentences, and the titles of the open tasks. It sees no code, no text of an issue
+and no money, and it has no tools. The titles may come from strangers, so they reach the model as data, and whatever comes back can only
+be one of the changes in the table below, about goals and tasks that exist.
+
+**It looks by itself, and that costs money.** One look costs at most $0.40, and pi begins at most 4 a day by itself for the whole deployment, so at most $1.60 a day.
+Each look's cap is held before it starts and counts in your [budgets](costs.md). pi looks:
+
+- once a day, where a goal changed since the last look;
+- after new tasks that have no goal, at least an hour after the look before;
+- when you press **Organise with pi** on Goals, or ask the [Assistant](fleet-chat.md).
+
+It does not look by itself while there is no goal at all, where nothing changed, or for the rest of the day (UTC) after a look that failed, also one you asked for.
+
+### What pi may do
+
+**Organise with pi** has a switch for each kind of change:
+
+| | From the start | Switched the other way |
+|---|---|---|
+| Look by itself | on | only when you ask |
+| Give a task a goal, or say it needs none | alone, with an Undo | it asks you |
+| Link a goal to another goal | it asks you | alone |
+| Make, split or join goals | it asks you | alone |
+| Change a name or a day | it asks you | alone |
+| Say that a goal is reached | never | |
+| End a goal | never. Two goals that pi joins become one, and the one that is empty then is ended | |
+
+A task that you gave a goal keeps it: pi may only propose another, whatever the switches say. The same goes for joining a goal with such a task into another one, and for any
+change that would make a goal reached. Nothing pi does here starts a run or moves a task on the roadmap. What pi did alone stands on Goals for a
+day, with one **Undo** for all of it. Every change is in the audit log with who made it, pi or a person.
+
+### A proposal
+
+What pi may not do alone comes as one proposal, on Goals under **pi suggests**. Each change has its reason and a box. Take out the ticks of what you do not want.
+Under them stands what the proposal does to the slack of each goal. The preview says it again for the changes you kept, one **Confirm** makes them all, and one **Undo** takes them all back.
+Not what you meant? Say what you want in your own words, and pi makes another, which costs a look.
+
+- **It fits or it is out of date.** When a goal or a task in it changed since, nothing of it can be saved, and pi can make it again.
+- **An Undo leaves alone** what somebody changed since, and a goal you said is reached stays reached.
+- **What you leave out stays out.** pi does not propose it again for 30 days. The same goes for what you took back, and for all of it after **Not now**.
+- **A new proposal takes the old one's place.** It keeps what you did not answer yet and what still fits, unless you asked for it in your own words.
+- A look and its proposal are kept for a week.
+
+### Its limits
+
+`PI_GOALS_LOOK_COST_USD` changes what one look may cost, up to $1.00, and `0` turns every look off, yours too. Set it for the worker and the console: the lower
+of the two holds. A look uses the deployment's model, and needs the new [job image](job-image.md). One that failed says why, and what it cost, on Goals.
+
+New task fills in a goal without any model: the one whose label or part the task gets, or else the only goal that names the project. You see it before you confirm, and can pick another.
 
 ## Ending a goal
 

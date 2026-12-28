@@ -15,6 +15,9 @@ export const partsDraftJobId = (id) => `parts-draft-${id}`;
 export const isPartsDraftJobId = (jobId) => typeof jobId === "string" && jobId.startsWith("parts-draft-") && isTaskDraftId(jobId.slice(12));
 /** Whether a draft's queue data asks for parts. */
 export const isPartsDraft = (data) => isTaskDraft(data) && data.taskDraft?.parts === true;
+/** The same of pi's look at the goals (issue #1674, goals-draft-runtime.mjs), which is a draft of a task about the goals. */
+export const goalsDraftJobId = (id) => `goals-draft-${id}`;
+export const isGoalsDraft = (data) => isTaskDraft(data) && data.taskDraft?.goals === true;
 /**
  * What a draft's resolved job is about, a drafted fix (issue #1314) as a draft of a task, as a job on it names its own: `{ kind, repo }` of a repository, `{ kind: "local", folder }` of a folder, or
  * null for any other job. The draft runs in no folder and on no item, so this is what its pause windows and the limits of its repository or
