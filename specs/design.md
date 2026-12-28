@@ -20971,6 +20971,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **Two chips a row (2026-12-15, #1325).** `kit.mjs` `chips`: what matters most first, the rest after them in words, so nothing is
     lost and nothing is behind a "+3". Each caller orders its own: a roadmap's and a list's item what blocks it, a trigger that it
     may land its change and what makes a run cost more, before the venue and the image an operator set (`trigger-list.mjs`). Two tables where each chip is a column's own word are listed in the same test.
+  - **A calm page's shared parts (2026-12-28, #1706).** The classes every page of #1675 is built from (`calm`, `cl`, `ways`, `ask1`, `rq`, `op`,
+    `st`, `sp`, `nt`, `gl-row`, `pv`) are bundle.css's own section "a calm page", moved there from the cards, so a card and its page read one rule
+    and no page's sheet repeats it. `kit.mjs` draws them: `lineList` a line that opens, with a value or a sentence, `ways` The rest of it
+    (`REST_TITLE`), each with its value now, and `story` what happened, in order; `goals-draw.mjs` `goalRow` is a goal as a line. A line or a
+    way that opens nothing for its reader has no arrow, and says why. The section's phone layout starts at 988 px where the rest of bundle.css
+    has 760: that width is a page's (`shellMedia`'s), and up to there the sidebar leaves a page no more room than a phone has.
   - **The one shell (AMENDED 2026-12-11, #1356, part of #1352).** Every page is drawn in the WorkShell card's frame
     (`shell.mjs` `shellHtml`; the two bullets above describe the pill bar as it was): a sidebar (`sections.mjs`
     `SIDEBAR`: Work, then System, each item a section of #1259 lighting where the page stands, Tasks carrying the Parked
@@ -30092,3 +30098,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`DES-PROJECT-PROGRESS` AMENDED**: why a proposal is a draft's job, and why what is not there is dropped. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `DES-PROJECT-PROGRESS`**: facts and one fold, the week's own record, pictures on disk, and counts made before the page. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "Shared pools": one place where a name becomes models, what a change does to a job by its stage, the draw id of a review, and the console's one planner. |
+| 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px. |

@@ -178,7 +178,7 @@ export function goalsHolds(view) {
   const by = new Map(goalsOf(view).map((g) => [g.id, g]));
   const both = free.filter((t) => t.two?.length > 1);
   const bothLines = both.slice(0, 3).map((t) => line(html`<b>${ctx.titles[t.ref] ?? ctx.short(t.ref)}</b> ${ctx.operator ? `fits ${listed(t.two.map((id) => by.get(id)?.name ?? "a goal"))}, so it is for none of them.` : `fits ${plural(t.two.length, "goal")}, so it is for none of them.`}`));
-  return card({ title: W.holds, body: html`${rows.length === 0 ? line(W.holdsNone) : html`<ul class="cl">${shown.map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span><small>${plural(h.goals, "goal")}</small></a></li>`)}</ul>`}${rows.length > shown.length ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rows.length - shown.length)} more in Needs you</a>` : null}${freeLine}${bothLines}${both.length > 3 ? line(`${plural(both.length - 3, "more task")} ${both.length === 4 ? "fits" : "fit"} two goals or more.`) : null}` });
+  return card({ title: W.holds, body: html`${rows.length === 0 ? line(W.holdsNone) : ui.lineList(shown.map((h) => ({ mark: goalMark("waits", ctx.operator), title: holdWords(h, ctx), small: plural(h.goals, "goal"), href: holdHref(h) })))}${rows.length > shown.length ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rows.length - shown.length)} more in Needs you</a>` : null}${freeLine}${bothLines}${both.length > 3 ? line(`${plural(both.length - 3, "more task")} ${both.length === 4 ? "fits" : "fit"} two goals or more.`) : null}` });
 }
 
 // ---- the map ------------------------------------------------------------------------------------------------------------------

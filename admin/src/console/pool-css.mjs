@@ -5,45 +5,12 @@ import { MIX_FIT } from "./pool-mix.mjs";
  * WorkPools, WorkPool and WorkPoolPick cards' own rules, with the calm page's list and its ways (#1675), which bundle.css has none of.
  */
 export const POOL_CSS = `
-.cl a:not(.btn)::after, .ways a::after { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 3px 0 0; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
 .mr a, .pl a, .pu a { position: relative; }
 .mr.mr a, .mr.mr .mr__h, .pl.pl a, .pu.pu a, .pu.pu .pu__h { padding-right: 24px; }
 .mr a::after, .pl a::after, .pu a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
-.cl a:hover b, .cl a:hover > span, .ways a:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.calm, .pk-w, .cl, .ways, .mx__k, .mx1, .pk-o { overflow-wrap: anywhere; }
+.pk-w, .mx__k, .mx1, .pk-o { overflow-wrap: anywhere; }
 #p-wae-pool .btn, #p-wae-steps .btn { min-width: 0; height: auto; min-height: 38px; white-space: normal; overflow-wrap: anywhere; } #p-wae-pool .btn--sm, #p-wae-steps .btn--sm { min-height: 30px; }
-.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; margin: 0; padding: 0; list-style: none; }
-.ways li { border-top: 1px solid var(--line); }
-.ways li:nth-child(-n + 3) { border-top: 0; }
-.ways a { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
-.ways a > span:not(.mk) { flex: 1; min-width: 0; }
-.ways b { font-weight: 600; }
-.ways small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.ways a > .ic { flex: none; margin-top: 2px; }
-.ways .mk { flex: none; }
-.calm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
-.calm .wf-head { margin-bottom: 4px; }
-.calm .wf-sub { font-size: 16px; line-height: 24px; }
-.calm .wf-sub .wf-ptag { vertical-align: 1px; margin-right: 6px; }
-.calm .wf-card { padding: 24px; }
-.calm .wf-cols { align-items: stretch; }
-.calm .wf-cols > .wf-stack { align-content: stretch; }
-.cl--say.cl--say a { align-items: flex-start; }
-.cl--say a > span small.cl-x, .cl--say a > span > small { display: block; margin-top: 2px; font-weight: 400; line-height: 18px; }
 .cl { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
-.cl li { border-top: 1px solid var(--line); }
-.wf-card__h + .cl li:first-child, .pg-say + .cl li:first-child { border-top: 0; }
-.cl a { display: flex; align-items: center; gap: 12px; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
-.cl a > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; }
-.cl small { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 13px; }
-.cl .mk { flex: none; }
-.calm .wf-card__end { gap: 6px 16px; }
-.gl-pick { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip--on { background: var(--primary); color: var(--on-primary); }
-.cl--act.cl--say li, .cl--act.cl--say a.btn { align-items: center; }
-.cl--act li { display: flex; align-items: center; gap: 14px; }
-.cl--act a:first-child { flex: 1; min-width: 0; }
-.cl--act a.btn { flex: none; justify-content: center; min-width: 112px; padding: 0 12px; font-size: 13px; font-weight: 650; }
 .mx__k + .setl, [data-mix] + .setl { margin-top: 14px; }
 .setr[data-pool-row] { flex-wrap: nowrap; }
 .setr[data-pool-row] > span { flex: 1; }
@@ -52,7 +19,6 @@ export const POOL_CSS = `
 .setr > span > .field__check + small { margin-left: 24px; }
 .calm .act > .tk__acts, .calm .act > .setl + .tk__acts { margin-top: 14px; }
 .calm .setl .setr { padding: 11px 0; }
-.cl--say a > .ic { margin-top: 2px; }
 .mx { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; margin: 4px 0 0; }
 .mx, .pl__m { container: mix / inline-size; }
 .mx__l { overflow-wrap: normal; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; }
@@ -156,9 +122,6 @@ dd > span > .mx1 small { white-space: normal; }
   .mx .mx__n, .mx .mx__v { display: none; } .mx__c.mx__c { display: block; } .mx-l { display: inline; color: var(--ink-muted); font-weight: 600; margin-right: 6px; }
 }
 @media (max-width: 760px) {
-  .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; } .ways li:nth-child(3) { border-top: 1px solid var(--line); } .ways small { display: none; } .ways a { gap: 9px; padding: 7px 0; font-size: 14px; line-height: 19px; }
-  .calm, .calm .wf-cols, .calm .wf-stack { gap: 12px; } .calm .wf-card { padding: 20px 18px; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; }
-  .cl--act.cl--say li { flex-wrap: wrap; gap: 0; padding-bottom: 12px; } .cl--act.cl--say a:first-child { flex: 1 0 100%; padding-bottom: 8px; } .cl--act.cl--say a.btn { min-width: 0; margin-left: 30px; }
   .mx { grid-template-columns: 42px minmax(0, 1fr); } .mx__j { height: 14px; } .mx__k { margin: 8px 0 0; gap: 3px 14px; font-size: 12.5px; } .mx1 { grid-template-columns: 90px auto; justify-content: start; } .mx1 small { white-space: normal; } .cl--say a:has(.mx1) { flex-wrap: wrap; } .cl--say .mx1 { flex: 1 0 calc(100% - 26px); margin-left: 26px; }
   .mr a { padding: 10px 0; } .mr--5 .mr__d { grid-column: 3; grid-row: 2; } .mr__d { text-align: right; white-space: nowrap; } .mr__d b { font-size: 13px; } .mr--5 .mr__d b + small { display: none; } .mr--3 a { padding: 6px 0; } .mr--3 .mr__n small { display: none; } .mr--3 .mr__d { display: flex; gap: 8px; align-items: center; } .mr--3 a { grid-template-columns: 20px minmax(0, 1fr) fit-content(55%); gap: 10px; } .mr--3 .mr__d b { white-space: normal; } .mr--3 ul { grid-template-columns: minmax(0, 1fr); } .mr--3 li:nth-child(2) { border-top: 1px solid var(--line); } .mr--3 .mr__c--out.mr__c--out { grid-template-columns: auto; justify-content: end; } .mr--3 .mr__c--out .mb { display: none; } .mr--5 .mr__c .mb { display: none; }
   .pl a { padding: 12px 0; } .pl__u small { display: none; } .pl .mx__v--one.mx__v--one { display: none; }

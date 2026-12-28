@@ -114,7 +114,7 @@ export function poolRest(view) {
     canAct(view) ? ["rerun", "Who changed it", "each change, in the audit log", hrefOf("audit", { q: "model-pool-edit" })] : null,
     offered ? ["failed", "Delete", uses === 0 ? "nothing draws from it" : "once nothing draws from it", `${poolHref(pool, { remove: "1" })}#p-wpl-delete`] : null,
   ].filter(Boolean);
-  return card("The rest of it", html`<ul class="ways">${ways.map(([glyph, title, words, href]) => html`<li><a href="${href}">${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b><small>${words}</small></span></a></li>`)}</ul>`);
+  return card(ui.REST_TITLE, ui.ways(ways.map(([icon, title, small, href]) => ({ icon, title, small, href }))));
 }
 
 // ---- the forms -----------------------------------------------------------------------------------------------------------------------
@@ -182,7 +182,7 @@ export function poolUse(view) {
   const uses = new Set(pool.uses.filter((u) => u.part === "work").map((u) => u.index));
   const rows = list(view.data?.snapshot?.triggers?.triggers).filter((t) => t.runKind !== "command" && !uses.has(t.index));
   const shown = rows.slice(0, 12), now = (t) => (t.modelPool ? `draws from ${poolTitleOf(t.modelPool.name)}` : t.modelSelection ? "a pool of its own" : t.modelRole ? `the role ${t.modelRole}` : t.model ?? "the deployment's model");
-  return card("Use it in another", html`${rows.length === 0 ? say("Every automation that runs a model draws from it already.") : html`<ul class="cl cl--say">${shown.map((t) => html`<li><a href="${hrefOf("trigger-edit", { index: t.index, pool: pool.name })}#p-wae-pool">${ui.icon("bolt", { size: "sm" })}<span>${poolName(view, t.index)}<small>${now(t)}</small></span></a></li>`)}</ul>`}${rows.length > shown.length ? note(html`${rows.length - shown.length} more on <a class="link" href="${hrefOf("automation")}">Automations</a>.`) : null}${note("It opens the automation's Edit tab with this pool filled in.")}`);
+  return card("Use it in another", html`${rows.length === 0 ? say("Every automation that runs a model draws from it already.") : ui.lineList(shown.map((t) => ({ mark: "bolt", title: poolName(view, t.index), small: now(t), href: `${hrefOf("trigger-edit", { index: t.index, pool: pool.name })}#p-wae-pool` })), { say: true })}${rows.length > shown.length ? note(html`${rows.length - shown.length} more on <a class="link" href="${hrefOf("automation")}">Automations</a>.`) : null}${note("It opens the automation's Edit tab with this pool filled in.")}`);
 }
 
 /** Whether a draw could meet a plan and a key, as far as this page knows: with the logins unread, two providers could. */
@@ -195,11 +195,11 @@ export function poolVersions(view) {
   if (isNew(view) || pool === null || view.query?.versions !== "1") return html``;
   const m = modelsOf(view), all = versionsOf(view, pool.name), title = poolTitleOf(pool.name), offered = editOffered(view);
   const free = list(m.scopes).filter((scope) => !all.some((p) => p.scope === scope));
-  const lines = all.map((p) => html`<li><a href="${poolHref(p)}">${ui.icon("folder", { size: "sm" })}<span>${p.scope === "default" ? "Every project" : p.scope}<small>${p.uses.length === 0 ? "not used" : plural(p.uses.length, "automation")}</small></span>${mixLine(partsOf(m, p))}</a></li>`);
+  const lines = ui.lineList(all.map((p) => ({ mark: "folder", title: p.scope === "default" ? "Every project" : p.scope, small: p.uses.length === 0 ? "not used" : plural(p.uses.length, "automation"), href: poolHref(p), end: mixLine(partsOf(m, p)) })), { say: true });
   const make = offered && free.length > 0 ? html`<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hiddenField("op", "new")}${hiddenField("name", pool.name)}${pool.candidates.map((c) => html`<input type="hidden" data-pool-row="${c.ref}" value="${modelSelectionWeight({ weights: pool.weights ?? undefined }, c.ref)}">`)}${field("A version for", pick("scope", free.map((scope) => [scope, scope === "default" ? "Every project" : scope]), free[0]))}${mixes(view, partsOf(m, pool)) ? limitRows(view, pool.uses) : null}${acts(ui.btn({ type: "submit", kind: "sm", label: "Preview the version", icon: "eye", scripted: true }))}</form>` : null;
   const common = all.find((p) => p.scope === "default");
   const back = offered && pool.scope !== "default" && common !== undefined ? takeAway(view, pool, common, ui.btn({ type: "submit", kind: ["sm", "ghost"], label: `Let ${pool.scope} use the common one`, scripted: true })) : null;
-  return card("A version for one project", html`<ul class="cl cl--say">${lines}</ul>${make}${back}${note(`A project's automations keep saying ${title}, and draw from their own version. It starts as a copy of this one.`)}`, { sub: title });
+  return card("A version for one project", html`${lines}${make}${back}${note(`A project's automations keep saying ${title}, and draw from their own version. It starts as a copy of this one.`)}`, { sub: title });
 }
 
 export function poolDelete(view) {

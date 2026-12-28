@@ -436,6 +436,57 @@ export function slots({ run = 0, hold = 0, free = 0, label = null } = {}) {
   return html`<span class="sls" role="img" aria-label="${name}">${dots(running, "sl sl--run")}${dots(held, "sl sl--hold")}${dots(open, "sl")}${more > 0 ? `+${grouped(more, "slots")}` : null}</span>`;
 }
 
+// ---- a calm page (#1675) ----------------------------------------------------------------------------------------------------
+
+/** The one name of the list under a calm page that holds everything else a person can read or do there. */
+export const REST_TITLE = "The rest of it";
+/** What a line or a way starts with: a mark a page drew itself, or a sprite icon's name, drawn small. */
+const lead = (glyph) => (glyph === null ? null : isSafeHtml(glyph) ? glyph : icon(glyph, { size: "sm" }));
+/** A line without `href` is an anchor without one: it opens nothing, and the stylesheet draws no arrow on it. */
+const lineHref = (href, helper) => (href === null ? null : html` href="${hrefOf(href, helper)}"`);
+
+/**
+ * Lines that open, one under the other: `rows` of `{ mark, title, small, href, end, button }`, null rows left out. `mark` is a sprite icon's
+ * name or a mark the page drew (`mark()`, `goalMark()`), `small` what stands at the right, `end` more after it, a picture of a value for
+ * one, and `button` a `btn` beside the line. `say` puts `small` under the title, for a sentence rather than a value. Null for no line at all.
+ */
+export function lineList(rows, { say = false, cls = null } = {}) {
+  const shown = rows.filter((r) => r !== null && r !== undefined);
+  if (shown.length === 0) return null;
+  const acts = shown.some((r) => given(r.button));
+  return html`<ul class="${classes("cl", acts && "cl--act", say && "cl--say", cls)}">${shown.map(({ mark: glyph = null, title, small = null, href = null, end = null, button = null }) => {
+    const words = given(small) ? html`<small>${small}</small>` : null;
+    return html`<li><a${lineHref(href, "lineList")}>${lead(glyph)}<span>${title}${say ? words : null}</span>${say ? null : words}${end}</a>${button}</li>`;
+  })}</ul>`;
+}
+
+/**
+ * The ways on, for the card named `REST_TITLE`: `rows` of `{ icon, title, small, href }`, null rows left out. `small` is its value now, so many
+ * a line is read and never opened. A row without `href` is a fact, or a way this reader does not have, and then `small` says why.
+ */
+export function ways(rows) {
+  const shown = rows.filter((r) => r !== null && r !== undefined);
+  if (shown.length === 0) return null;
+  return html`<ul class="ways">${shown.map(({ icon: glyph, title, small = null, href = null }) => {
+    const inner = html`${lead(glyph)}<span><b>${title}</b>${given(small) ? html`<small>${small}</small>` : null}</span>`;
+    return html`<li>${href === null ? html`<div>${inner}</div>` : html`<a href="${hrefOf(href, "ways")}">${inner}</a>`}</li>`;
+  })}</ul>`;
+}
+
+/** What a line of a story is marked with: it went well, it went wrong, a person was asked, or a sprite icon for the rest. */
+function storyDot(kind) {
+  if (kind === "you") return mark("ask", { word: "It asked", beside: true });
+  if (kind === "attention") return html`<i class="st-i tone-attention">${icon("attention", { size: "sm" })}</i>`;
+  return html`<i class="${classes("st-i", kind === "done" && "tone-ok st-i--ok")}">${icon(kind, { size: "sm" })}</i>`;
+}
+/**
+ * What happened, in order: `rows` of `{ at, kind, title, text, more }`. `at` is the time as the page draws it (`clockHtml`), `kind` as `storyDot`
+ * takes it, `text` in one sentence what came of it, `more` a figure or a line's own details. `then` is what is still to come, in words.
+ */
+export function story(rows, { then = [] } = {}) {
+  return html`<ol class="st-l">${rows.map(({ at = null, kind, title, text = null, more = null }) => html`<li>${at ?? html`<time></time>`}${storyDot(kind)}<span><b>${title}</b>${given(text) ? html`<small>${text}</small>` : null}${more}</span></li>`)}${then.map((title) => html`<li class="st-to"><time></time><i class="st-i"></i><span><b>${title}</b></span></li>`)}</ol>`;
+}
+
 // ---- containers ----------------------------------------------------------------------------------------------------------
 
 /**
