@@ -3,6 +3,7 @@ One item of a roadmap, calm: when does its turn come, and why is it there?
 **Planned (#1675).** Not built. It takes the place of WorkRoadmapItem once it is, on the same address, and that card goes.
 
 **How a person uses it.**
+- **Start it (#1724)** stands beside Move and Pin here. Its preview names the automation and the most it may cost, and says when Now is full.
 - **Where it stands** is drawn: a block for each item of a lane, and this one dark. Why it stands there is one line, with Move and Pin under it.
 - **What it waits for, and what waits for it** is a chain of three.
 - **What it may take**: from tasks like it, never a guess of a model.

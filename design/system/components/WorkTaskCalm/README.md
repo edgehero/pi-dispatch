@@ -3,6 +3,7 @@ A task, calm: what it asks you, in full, and everything that happened until now.
 **Planned (#1675).** Not built. It takes the place of WorkTask once it is, on the same address, and that card goes.
 
 **How a person uses it.**
+- **Before, and after (#1724)**: a message names the project and how many goals it holds up, and opens this request itself. After Send the page says what happens now, offers Tell me when it is done for this one task, and shows the next request. Done names its goal and how many tasks that still needs. A task that is planned has Start it, behind a preview with its automation and the most it may cost.
 - **Message pi** and **Stop this task** stand beside the title. Stop asks what should stop: the question, the attempt that runs, or the task. **Keep this answer** makes it a standing answer, so pi does not ask it again.
 - **The title is the question**, once. Its project and its goal stand under it.
 - **The request in full** leads, as Tasks has it: what it is about, the pictures, what pi found, the choices, the reasons, the votes, and the tasks and goals it holds up with their slack. Nothing of it is folded. Send opens the preview it has today.

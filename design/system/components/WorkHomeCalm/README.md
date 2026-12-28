@@ -6,9 +6,9 @@ Home, calm: what needs you, whether the goals are on time, and today.
 - **One sentence** under the greeting: the goal that ends first, and what it needs from you.
 - **What should pi do next?** is one line to type in. It takes the sentence to New task, where you write the rest or let pi draft it.
 - **Needs you**: the first request, to answer here: what it is about, what pi suggests and why, the choices and your own words. What it holds up stands above it. Details opens it whole. Two more are lines that say what they are about, the rest a number.
-- **Goals**: each with its day, the projects that work toward it, its slack and a mark for each subgoal. Under them the two subgoals whose day comes first, with their project.
+- **Goals**: each with its day, the projects that work toward it, its slack, a mark for each subgoal and how many are proven. Under them the two subgoals whose day comes first, with their project, and a goal that was completed and is not proven yet.
 - **Where the work is**: the six lanes as numbers. Needs you is the number of the sidebar, everything that waits for a person, so there are never two.
-- **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list.
+- **Today**: what ran and what is next, as bars. The ? says what each colour is. What pi did opens the same as a list. In the morning it opens on the night: from when you were last here, at least 3 hours and at most 24, with what was merged, what failed, and a goal that was completed or proven (#1724).
 - **Pinned**: each pinned page or file as a small picture with its name, the first three on a phone. Who pinned it, how long it stays and Unpin are on hover, and on All kept pages. One that is gone says so.
 - **pi suggests**: the first one with its reason, to try here, and the others as lines. On a phone those are a number.
 - **Last 7 days**: what was merged each day, and what was paid.

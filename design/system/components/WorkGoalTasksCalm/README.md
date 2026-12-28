@@ -3,6 +3,7 @@ New task, A goal, as several tasks, calm: what should be true at the end, and wh
 **Planned (#1675).** Not built. It takes the place of WorkGoal once it is, on the same address, and that card goes.
 
 **How a person uses it.**
+- **From a goal (#1724)**: Plan its tasks on the page of a goal opens this with the goal, its project and its day filled in. Its tasks then belong to that goal, and each can be started with Start it.
 - **What should be true at the end?** One field, the project beside it, and a day if it has one. **Draft its tasks** lets the Assistant write them, **Write them yourself** is free.
 - **Its tasks** are drawn in the order that follows from what needs what: tasks above each other run at the same time, and the drawing ends at the day with what is left over. Under it a line for each: its repository, what it comes after, and whether it goes into Now or Next. Up, Down and a pencil stand on the line. Read all 4 texts opens them one by one: nothing is created that was not read.
 - **What happens** says it in four steps, and under them who works on each, the goal it helps (#1674), its review, its follow-ups, merging, and until when it keeps moving. These are the automation's own.

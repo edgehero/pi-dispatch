@@ -15,13 +15,14 @@ own page: 330 is what those take on the fullest page (325). And he said that tex
 request in full ([data-full]) counts for neither words nor height.
 
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one, and features.py whether what was
-built in the two weeks to 28 Dec is still in sight or one press away."""
+built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks five things a person does, step by step."""
 import html, re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
 from paths import COMPONENTS
 import reach
 import features
+import routes
 from playwright.sync_api import sync_playwright
 
 CALM = {"words": 330, "panels": 7, "wide": 2000, "phone": 2900}
@@ -98,6 +99,9 @@ def main():
         gone = features.problems(card)
         print("\n".join(["", *gone]) if gone else f"all {len(features.FEATURES)} features of the last two weeks are where they should be")
         failed += len(gone)
+        lost = routes.problems(card)
+        print("\n".join(["", *lost]) if lost else f"all {sum(map(len, routes.ROUTES.values()))} steps of {len(routes.ROUTES)} routes are there")
+        failed += len(lost)
         b.close()
     print(f"{failed} cards with problems")
     return 1 if failed else 0

@@ -6,7 +6,7 @@ Projects, calm: one line for each project.
 - **A line**: the project, the goals it works toward, a mark for each part, and how many things need you.
 - **What is off** is one line under its name, the worst only. A project where all is fine has none.
 - **The order**: what needs you first, then what is late, then by name.
-- **Coming up**: the next three days that a goal has.
+- **Coming up**: the next days that a goal has, its own or the day it is proven.
 - **Merged**: one bar for each project, over 30 days.
 - **New project** opens a page of its own.
 - **Its tabs**: Projects, Timeline and Lists (WorkTimeline, WorkLists), as today.

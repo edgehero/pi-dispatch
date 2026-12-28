@@ -1,7 +1,7 @@
 {
   "card": "WorkGoalPage",
   "pr": 1674,
-  "words": "90f32d34b0777e14f267b8e2f44b7276f09563567ac411972291c91a92d0deaa",
+  "words": "9b7b966591a10987fae67bf205a2b59ab808f74181dd84e3181cff6318231070",
   "elements": [
     {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests"},
     {"el":"p-wgp-helps","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["It helps","2 goals"]},
@@ -20,13 +20,16 @@
     {"el":"What it still needs: its open tasks as bars in time, by lane, with today, its day, and how many are done","kind":"readme","status":"new","panel":"p-wgp-needs","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal.operator"],"shows":["Now","Next","2 tasks are done."]},
     {"el":"What happened, the newest first, and beside it the days of slack until today","kind":"readme","status":"new","panel":"p-wgp-story","source":"admin/src/console/goals-draw.mjs#slackSvg","golden":["panels/goal.operator"],"shows":["sam moved its day","from 20 Oct to 24 Oct","1 to 8 days"]},
     {"el":"Its parts: the last 10 weeks of the parts it is about","kind":"readme","status":"new","panel":"p-wgp-works","source":"admin/src/console/panels/goal-page.mjs#goalParts","golden":["panels/goal.operator"],"shows":["Rate limits","Week of"],"reason":"the newest picture stands on Progress, one press away"},
-    {"el":"The rest of it is a line each","kind":"readme","status":"new","panel":"p-wgp-rest","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal.operator"],"shows":["Reached when","What belongs to it","Help another goal","End it"]},
+    {"el":"The rest of it is a line each","kind":"readme","status":"new","panel":"p-wgp-rest","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal.operator"],"shows":["Reached when","What belongs to it","Help another goal","End it"],"reason":"as built a goal has one end, Reached; #1723 parts it into completed and proven"},
     {"el":"The goal with its path and slack; its first request; its cost, counted once","kind":"provides","status":"new","panel":"p-wgp-rest","source":"admin/src/console/goals-load.mjs#loadGoalPage","golden":["panels/goal.operator"],"shows":"$3.40"},
-    {"el":"Reached","kind":"state","status":"new","panel":"p-wgp-story","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal-reached.operator"],"shows":["It is reached","It is not reached any more"]},
+    {"el":"Reached","kind":"state","status":"new","panel":"p-wgp-story","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal-reached.operator"],"shows":["It is reached","It is not reached any more"],"reason":"as built a goal has one end, Reached; #1723 parts it into completed and proven"},
     {"el":"Late","kind":"state","status":"new","panel":"p-wgp-story","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal-late.operator"],"shows":"It is late"},
     {"el":"No day","kind":"state","status":"new","panel":"p-wgp-needs","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal-no-day.operator"],"shows":"has no forecast."},
     {"el":"Ended","kind":"state","status":"new","panel":"p-wgp-rest","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal-ended.operator"],"shows":"Go on with it"},
     {"el":"Its day, its words, its links and its tasks changed","kind":"state","status":"new","panel":"p-wgp-form","source":"admin/src/console/panels/goal-page.mjs#goalFormPanel","golden":["panels/goal-change.operator"],"shows":"data-action=\"goal-change\""},
-    {"el":"As a viewer","kind":"state","status":"new","panel":"p-wgp-helps","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.viewer"],"shows":"A goal"}
+    {"el":"As a viewer","kind":"state","status":"new","panel":"p-wgp-helps","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.viewer"],"shows":"A goal"},
+    {"el":"p-goal-track","kind":"panel","status":"illustrative","reason":"#1723 builds it: the goal from its start to its proof, with the day of each step"},
+    {"el":"p-wgp-just","kind":"panel","status":"illustrative","reason":"#1723 and #1724 build it: how the page of a new goal opens, with Plan its tasks"},
+    {"el":"Plan its tasks and Give it a task as lines in sight, and Say it is completed","kind":"readme","status":"illustrative","reason":"#1723 and #1724 build them; as built Give it a task and Say it is reached are lines, and Plan its tasks is not there"}
   ]
 }

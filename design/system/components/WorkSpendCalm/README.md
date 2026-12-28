@@ -3,6 +3,7 @@ System > Spend, calm: what does pi cost, and is it inside my limits?
 **Planned (#1675).** Not built. It takes the place of WorkSpend once it is, on the same address, and that card goes.
 
 **How a person uses it.**
+- **More or less than before (#1724)** is one sentence under the numbers, with the automation that made most of the difference. Paid dollars only.
 - **Paid** leads: today, the last 7 days and what merged for it. A bar for each day against the limit of a day, and under it how many merged. A run on a plan is in no bar.
 - **Limits**: a bar for each, today, this week, this month and the ones of a project. Change them opens the form.
 - **On plans**: the runs, what they would have cost at list price, and each plan in its own unit. It is never added to what was paid (#1457).

@@ -2,6 +2,11 @@
 Overview (WorkProject), Projects (WorkProjects) and Home (WorkHome). The data stands here once, so the four agree."""
 from pulse import ic
 
+# two checks, as a message that was read: completed, and it held
+CHECKS = ('<svg class="ic ic--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" '
+          'd="M2.5 12.8 6.8 17l8-9M11 16.2l.8.8 9.7-10"/></svg>')
+gicon = lambda glyph: CHECKS if glyph == "proven" else ic(glyph, "ic ic--sm")
+
 WEEKS = ["5 Oct", "12 Oct", "19 Oct", "26 Oct", "2 Nov", "9 Nov", "16 Nov", "23 Nov", "30 Nov", "7 Dec"]   # Mondays; the last one is this week so far
 # 0 not started, 1 planned, 2 being built, 3 works, 4 proven, x broke, q not known, u could not be read
 PST = {"0": ("", "", "Not started"), "1": ("clock", "idle", "Planned"), "2": ("running", "running", "Being built"), "3": ("done", "ok", "Works"),
@@ -34,14 +39,14 @@ def lane(name, s, more="", small=False):
     for c, n in runs_of(s):
         glyph, tone, word = PST[c]
         said.append(f"{word.lower()} from {WEEKS[at]}")
-        inner = "" if c in "0qu" else ic(glyph, "ic ic--sm") + (f"<b>{word}</b>" if n >= (4 if small else 2) else "")
+        inner = "" if c in "0qu" else gicon(glyph) + (f"<b>{word}</b>" if n >= (4 if small else 2) else "")
         blocks.append(f'<i class="pg-s pg-s--{c}{f" tone-{tone}" if tone else ""} pg-w{n}">{inner}</i>')
         at += n
     c, n = runs_of(s)[-1]
     glyph, tone, word = PST[c]
     since = "all 10 weeks" if n == len(WEEKS) else f"since {WEEKS[-n]}"
     return (f'<li class="pg-r"><a class="pg-n" href="#">{name}</a><span class="pg-b" role="img" aria-label="{name}: {", ".join(said)}">{"".join(blocks)}</span>'
-            f'<span class="pg-now tone-{tone}">{ic(glyph, "ic ic--sm")}<span><b>{word}</b><small>{more or since}</small></span></span></li>')
+            f'<span class="pg-now tone-{tone}">{gicon(glyph)}<span><b>{word}</b><small>{more or since}</small></span></span></li>')
 
 
 def part_lines(p, more=None, small=False):
@@ -55,14 +60,14 @@ def weeks_head(on=None, small=False):
 
 
 def legend():
-    return '<p class="pg-k">' + "".join(f'<span><i class="pg-s pg-s--{c} tone-{PST[c][1]}">{ic(PST[c][0], "ic ic--sm")}</i>{PST[c][2]}</span>' for c in "1234x") + "</p>"
+    return '<p class="pg-k">' + "".join(f'<span><i class="pg-s pg-s--{c} tone-{PST[c][1]}">{gicon(PST[c][0])}</i>{PST[c][2]}</span>' for c in "1234x") + "</p>"
 
 
 def marks(p):
     """One mark for each part, by its state now: on a project's card and on Home."""
     order = sorted(PARTS[p], key=lambda x: "x43210".index(x[1][-1]))
     lab = ", ".join(f"{n} {PST[s[-1]][2].lower()}" for n, s in order)
-    return f'<span class="pg-ms" role="img" aria-label="{lab}">' + "".join(f'<i class="pg-s pg-s--{s[-1]} tone-{PST[s[-1]][1]}">{ic(PST[s[-1]][0], "ic ic--sm")}</i>' for _, s in order) + "</span>"
+    return f'<span class="pg-ms" role="img" aria-label="{lab}">' + "".join(f'<i class="pg-s pg-s--{s[-1]} tone-{PST[s[-1]][1]}">{gicon(PST[s[-1]][0])}</i>' for _, s in order) + "</span>"
 
 
 def screen(week, caption="", cls=""):

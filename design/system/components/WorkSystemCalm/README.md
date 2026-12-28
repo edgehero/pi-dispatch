@@ -3,6 +3,7 @@ System, calm: is everything running, and if not, what do I press?
 **Planned (#1675).** Not built. It takes the place of WorkSystem once it is, on the same address, and that card goes.
 
 **How a person uses it.**
+- **Once it works again (#1724)** the line of a fault stays until you have seen it. It says since when, and which work was refused meanwhile, with Run it again.
 - **The line under the title** says it: running, with 3 problems.
 - **Needs a look** leads: each problem, what it stops, and one button. It is not there when nothing is wrong.
 - **In line**: each waiting job with its reason, and Cancel or Start now.
@@ -12,7 +13,7 @@ System, calm: is everything running, and if not, what do I press?
 - **The rest of it**: health, queues and pauses, what each queue holds, locks, kept sandboxes, the network, subscriptions.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wsc-look`, `p-wsc-line`, `p-wsc-limits`, `p-wsc-machines`, `p-wsc-next`, `p-wsc-rest`, `p-wsc-pause`, `p-wsc-health`, `p-wsc-queues`, `p-wsc-all`, `p-wsc-states`.
+**Panels.** `p-wsc-look`, `p-wsc-line`, `p-wsc-limits`, `p-wsc-machines`, `p-wsc-next`, `p-wsc-rest`, `p-wsc-again`, `p-wsc-pause`, `p-wsc-health`, `p-wsc-queues`, `p-wsc-all`, `p-wsc-states`.
 
 **The server provides.** What WorkSystem has today.
 
