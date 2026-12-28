@@ -285,7 +285,7 @@ test("the words the root README's new section leans on are in its glossary", () 
 test("What a job gets says what the trigger's page does: the card by its name, the buttons by theirs, what it refuses, and the preview shown", () => {
   const section = ROOT.slice(ROOT.indexOf("## What a job gets\n"), ROOT.indexOf("## Words used here\n"));
   const words = section.replaceAll("**", "").replace(/\s+/g, " ");
-  for (const said of [TRIGGER_GETS_WORDS.title, "Preview the change", "Confirm", "Undo", "job cap", "is marked unknown", "can only lower"]) assert.ok(words.includes(said), said);
+  for (const said of [TRIGGER_GETS_WORDS.title, "Preview the change", "Every detail", "Undo", "job cap", "is marked unknown", "can only lower"]) assert.ok(words.includes(said), said);
   // Each of these had no referent for someone new to this, and each has plain words now.
   for (const stumble of ["for free", "the one you set for everything", "Nothing is written", "as before", "would get the same", "has not reported", "in one bar", "on this machine", "says no here", "the model a job starts on", "even if you would confirm"]) assert.ok(!words.includes(stumble), stumble);
   assert.ok(section.includes("console/console-trigger-change.png"), "the section shows the preview it describes");
