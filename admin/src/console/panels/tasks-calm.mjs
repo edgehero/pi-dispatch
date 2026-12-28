@@ -23,7 +23,7 @@ import { setsOnBoard } from "../../work-set-view.mjs";
 import { HOME_LANES } from "./frame.mjs";
 import { count, plural, snapshotMissingText } from "./common.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo } from "./overview.mjs";
-import { NEED_ANCHOR, needKeyOf, needTaskOf, queueOf, rowTitle } from "./needs.mjs";
+import { GOALS_UNREAD, NEED_ANCHOR, needKeyOf, needTaskOf, queueOf, rowTitle } from "./needs.mjs";
 import { storyHtml } from "./task.mjs";
 import { folderSaid } from "./folder-task.mjs";
 import { FIX_MARK, NO_MARK, TASK_WORDS, actsOf, checksWords, closedWhileWorking, currentVerdict, doingWords, followUpOf, laneTime, listSay, mergeActs, progressOf, ptagOf, rejectionSaid, reviewSetFor, sayOf, stepWords, storyOf, taskStepOf, tasksBoard, titleOf, waitLine } from "./tasks.mjs";
@@ -197,6 +197,8 @@ export function calmBoard(view) {
     operatorOf(view) && view.data?.workTitles?.unreachable === true ? (words === null ? TASK_WORDS.titlesUnread : TASK_WORDS.searchTitlesUnread) : null,
     view.data?.workSets?.state === "unread" ? SET_WORDS.unread : null,
   ].filter((x) => x !== null).map(note);
+  // Nor where the page is asked for one goal and the goals were not read: which tasks are its own is then not known.
+  if (typeof q.goal === "string" && !Array.isArray(view.data?.goals?.goals)) return box(html`${notes}${note(GOALS_UNREAD)}`);
   // Over lanes read in part there is no "no task": the part that was not read may hold some.
   if (board.total === 0 && board.read !== "partial") {
     const every = html` <a class="link" href="${calmHref(view, { project: null, goal: null, who: null, q: null, all: null, open: null })}">${TASK_WORDS.showEvery}</a>`;

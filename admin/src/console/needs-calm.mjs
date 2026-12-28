@@ -137,7 +137,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
     ...(drawn < 0 ? [] : small(needImagesWhole(bits.run))),
     ...(links === null ? [] : [links]),
   ];
-  const waiting = (item.blockRows ?? []).length === 0 ? holds : ui.lineList(item.blockRows.map((b) => ({ title: html`<b>${b.why.charAt(0).toUpperCase()}${b.why.slice(1)}</b>`, small: html`<span class="code">${b.ref}</span>` })));
+  const waiting = (item.blockRows ?? []).length === 0 ? holds : ui.lineList(item.blockRows.map((b) => ({ title: html`<b>${b.why.charAt(0).toUpperCase()}${b.why.slice(1)}</b>`, small: b.title ? html`${b.tag ?? null}${b.title}` : html`<span class="code">${b.ref}</span>`, ...(b.href ? { href: b.href } : {}) })));
   const waits = waiting === null && goals === null ? null : part(5, CALM_WORDS.holds, html`${waiting}${goals}`);
   const left = about.length === 0 && found.length === 0 && (waits === null || !holdsLeft) && told === null ? null : html`${about.length === 0 ? null : part(1, null, about)}${found.length === 0 ? null : part(3, null, found)}${holdsLeft ? waits : null}${told}`;
 

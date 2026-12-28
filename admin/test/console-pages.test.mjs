@@ -234,7 +234,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   }
   for (const role of ["operator", "viewer"]) {
     assert.match(first[`parked.${role}`].html, /<b>(?:Awaiting input|Question), api#131<\/b>/, `${role}: the parked run names its task`);
-    assert.match(first[`parked.${role}`].html, /2 changes wait for (?:you|a person)/, `${role}: the roadmap beside it`);
+    assert.match(first[`parked.${role}`].html, /2 changes to billing&#39;s roadmap wait for (?:you|a person)/, `${role}: the roadmap beside it`);
   }
   assert.match(first["run.viewer"].html, /awaiting-input/);
   // Issue #643: the live transcript section, outside every panel. The fixture's run has ended and Valkey holds no

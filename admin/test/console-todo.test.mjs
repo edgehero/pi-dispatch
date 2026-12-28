@@ -92,7 +92,7 @@ test("a held To do leaves Needs you for In line with its day, in every count, an
   const board = await drawTasks({ snapshot: s });
   assert.match(board, /Ordered: it asks again on Tue 20 Oct/);
   const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(record({ hold: HOLD })) });
-  assert.match(page, /<p class="tln__h tone-idle">In line<\/p>/);
+  assert.match(page, /<div class="tln__h tone-idle"><h2>In line<\/h2><\/div>/);
   assert.match(page, /Ordered by rob-token, <time [^>]+>[^<]+<\/time>\. It asks again on Tue 20 Oct: Did it arrive\?/);
   assert.ok(page.includes("30 days after the day a person gave"), "its expiry is the hold's");
   for (const said of ["pi asked for something only a person can do", "rob-token ordered it, due Tue 20 Oct"]) assert.ok(page.includes(said), said);

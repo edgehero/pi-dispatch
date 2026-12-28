@@ -439,7 +439,7 @@ A question can say what it rests on: `read`, up to eight files, each a `path` (2
 `found`, a few words on one line (80 at most). The task's page shows them under **What pi read**, before the other files its run
 opened, which the page takes from the [live transcript](console.md#the-live-transcript) for as long as that is kept: a day after the run.
 
-An operator alone reads them. Both are a model's words, cleaned of the job's secrets as every text of a request is, and a path that
+An operator alone reads them, on the pages: the Assistant and the fleet chat are given neither. Both are a model's words, cleaned of the job's secrets as every text of a request is, and a path that
 held a secret is left out with its line. Neither is in the run record or in a log. The runner offers `read` where its worker writes
 `PI_REQUEST_READ`; with an older image or worker there are only the paths.
 

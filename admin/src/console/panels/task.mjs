@@ -43,7 +43,8 @@ import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./ove
 import { chainParts } from "./task-chain.mjs";
 import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
 import { setOfItem } from "../../work-set-view.mjs";
-import { answeringJobOf, answersOf, draftStateOf, requestParts, withdrawQuestionHtml } from "./request.mjs";
+import { mayEndTask } from "@edgehero/pi-dispatch/follow-up";
+import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, withdrawQuestionHtml } from "./request.mjs";
 import { workBody } from "./run.mjs";
 import { FIX_MARK, NO_MARK, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, triggerWords, waitActs, waitLine } from "./tasks.mjs";
 
@@ -183,15 +184,17 @@ export function taskHeadEnd(view) {
 
 /** What Stop this task offers: withdraw what it asks, cancel the attempt at work, or take it out of line; how it stands first. Null where nothing of it can be stopped here. */
 function stopParts(view) {
-  const { card, requests } = taskOf(view);
+  const { item, card, record, requests } = taskOf(view);
   if (!canAct(view)) return null;
   // Once it has its answer the question is not open to withdraw, and an answer in line is taken back where it is said (`answeredHtml`).
   const withdraws = requests.filter((p) => answeringJobOf(p, view) === null).map((p) => withdrawQuestionHtml(p, view)).filter((x) => x !== null);
   if (card?.lane === "line" && requests.some((p) => view.data?.requestAnswers?.[p.jobId]?.plan)) return null;
   const cancels = card === null || !["work", "line"].includes(card.lane) ? [] : actsOf(card, boardView(view), { cancel: card.lane === "work" ? TASK_PAGE_WORDS.cancel : TASK_PAGE_WORDS.unline }).slice(-1).filter(() => card.lane === "work" ? activeRow(view, card.jobs[0]) !== null : true);
-  if (withdraws.length === 0 && cancels.length === 0) return null;
+  // Its end, where a person may give it one: the same act as How should this task end? has, here in its known place.
+  const closes = record !== null && localShort(item) === null && mayEndTask(record, "close").ok ? [ui.actForm({ action: "task-end", hidden: [["item", item], ["choice", "close"]], label: END_WORDS.close, kind: ["sm", "danger"], icon: "cancel" })] : [];
+  if (withdraws.length === 0 && cancels.length === 0 && closes.length === 0) return null;
   const say = card?.lane === "work" ? "pi is at work on it." : card?.lane === "line" ? "It is in line, and nothing runs." : "It waits for you, and nothing runs.";
-  return { say: html`<b>${say}</b> What should happen to it?`, body: html`${withdraws}${cancels}` };
+  return { say: html`<b>${say}</b> What should happen to it?`, body: html`${withdraws}${cancels}${closes}` };
 }
 
 // ---- the states a line says (the card's `p-wkc-states`) -------------------------------------------------------------------------------
@@ -319,7 +322,7 @@ function whoAsked(view, p) {
 function lineActs(view, card, requests) {
   if (card?.lane !== "line" || requests.length > 0) return null;
   const at = boardView(view);
-  const acts = actsOf(card, at);
+  const acts = actsOf(card, at, { cancel: TASK_PAGE_WORDS.unline });
   return acts.length === 0 ? waitActs(waitLine(card, at), at) : html`<div class="tk__acts" data-slot-here>${acts}</div>`;
 }
 
@@ -352,7 +355,7 @@ export function taskAsk(view) {
 }
 
 /** The requests of a task on their purple ground, one under the other: each a sheet of its own. `n` how many wait for a person. */
-const ground = (title, parts, { tone = null, n = null } = {}) => html`<div class="nq nq--own"><p class="tln__h tone-${tone ?? "idle"}">${title}${n === null ? null : html`<b>${count(n)}</b>`}</p>${parts}</div>`;
+const ground = (title, parts, { tone = null, n = null } = {}) => html`<div class="nq nq--own"><div class="tln__h tone-${tone ?? "idle"}"><h2>${title}</h2>${n === null ? null : html`<b>${count(n)}</b>`}</div>${parts}</div>`;
 
 /** Request `p` as the calm drawing takes it, with what its run spent and what waits behind it. What its pull request has stands over it (`taskStates`). */
 const partsOf = (p, view, { at, title = null, behind = null, run = null, i = 0 }) => requestParts(p, view, { id: `ans-${i + 1}`, at, facts: { title, beside: null, who: whoAsked(view, p), behind, spentMicros: run?.settledMicros ?? null, creditMicros: run?.creditMicros ?? null } });
@@ -385,6 +388,24 @@ function requestExtras(p, view) {
   return { checked, folds };
 }
 
+/** The tasks that wait for the answer to request `item`, asked on task `own`, each with its title and its own page, where the console keeps them. */
+export function blocksNamed(item, view, own) {
+  if (!Array.isArray(item.blockRows) || !operatorOf(view)) return item;
+  return { ...item, blockRows: item.blockRows.map((b) => {
+    const at = typeof b.ref === "string" ? blockItemOf(view, own, b.ref) : null;
+    const card = at === null ? null : cardOf(view.data.snapshot, at);
+    return at === null ? b : { ...b, title: titleOf(view, at), href: card === null ? null : hrefTo(view, "task", { item: at }), tag: ptagOf(card?.project ?? null, view.data.snapshot) };
+  }) };
+}
+/** The task a blocked reference (`web#12`, `#12`, `acme/web#12`) is, among the ones the console keeps; null where none or two are. */
+function blockItemOf(view, own, ref) {
+  const cards = view.data?.snapshot?.work?.cards;
+  const all = Array.isArray(cards) ? cards : Object.values(cards ?? {}).flat();
+  const wanted = ref.startsWith("#") ? (own === null ? null : `${own.slice(0, own.lastIndexOf("#"))}${ref}`) : null;
+  const found = all.filter((c) => typeof c?.item === "string" && (wanted !== null ? c.item === wanted : c.item === ref || c.item.endsWith(`:${ref}`) || shortRef(c.item) === ref));
+  return found.length === 1 ? found[0].item : null;
+}
+
 function askCard(view) {
   const { s, item, card, record, work, requests } = taskOf(view);
   const operator = operatorOf(view);
@@ -397,7 +418,7 @@ function askCard(view) {
     const one = requests.length === 1 && cardQuestions(card).length === 0;
     const parts = requests.map((p, i) => {
       const got = partsOf(p, view, { at, title, behind, run: runOf(p.jobId), i });
-      return needCalmHtml(got.item, { now: view.now, viewer: !operator, heading: !one || taskAsks(view) === null, parts: got.parts, who: askerOf(view, p), out: forgeOut(view, item), goals: goalsHeldHtml(view, holdIdOf(p)), holdsLeft: true, under: pauseOf(p, view), id: one ? null : `ask-${p.jobId}` });
+      return needCalmHtml(blocksNamed(got.item, view, item), { now: view.now, viewer: !operator, heading: !one || taskAsks(view) === null, parts: got.parts, who: askerOf(view, p), out: forgeOut(view, item), goals: goalsHeldHtml(view, holdIdOf(p)), holdsLeft: true, under: html`${approvalEndsHtml(p, view)}${pauseOf(p, view)}`, id: one ? null : `ask-${p.jobId}` });
     });
     // Issue #1461: and an always-on automation's question on it, answered on its page, as Needs you draws it.
     const asked = cardQuestions(card);
@@ -588,7 +609,7 @@ function readHtml(view) {
 /** How long pi worked on it and how long it waited for a person, from its runs as they are kept; the newest run's own page has all of what it read. */
 function soFarHtml(view) {
   const { card, record, requests } = taskOf(view);
-  const { workedMs, waitedMs } = workedAndWaited(record, { now: view.now, started: card?.lane === "work" ? activeRow(view, card.jobs[0])?.startedAt ?? null : null, asked: requests.filter((p) => answeringJobOf(p, view) === null).map((p) => p.parkedAt) });
+  const { workedMs, waitedMs } = workedAndWaited(record, { now: view.now, started: card?.lane === "work" && !view.data?.questionPauses?.byRun?.[card.jobs[0]] ? activeRow(view, card.jobs[0])?.startedAt ?? null : null, asked: requests.filter((p) => answeringJobOf(p, view) === null).map((p) => p.parkedAt) });
   const read = operatorOf(view) ? readHtml(view) : null;
   const facts = [...(workedMs > 0 ? [["pi worked", durText(workedMs)]] : []), ...(waitedMs > 0 ? [[operatorOf(view) ? "It waited for you" : "It waited for a person", durText(waitedMs)]] : [])];
   return facts.length === 0 && read === null ? null : html`<div class="st-f">${facts.length === 0 ? null : html`<h3>${TASK_PAGE_WORDS.soFar}</h3>${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}`}${read}</div>`;

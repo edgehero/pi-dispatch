@@ -111,7 +111,7 @@ test("a request is found by its item, so it stands while the lanes were not read
   assert.equal(answerFormOf(page, "parked-answer").elements.filter((el) => el.type === "radio").length, 3);
   // Two requests on one task: each whole, with its own form.
   const two = section(await drawTask(API131, { parked: [ASK, { ...ASK, jobId: "gh-2f6b", parkedAt: ASK.parkedAt + 5 }] }), "p-wkc-ask");
-  assert.match(two, /Needs you<b>2<\/b>/);
+  assert.match(two, /<h2>Needs you<\/h2><b>2<\/b>/);
   assert.equal([...two.matchAll(/<h2 class="rq-q">(?:<a [^>]*>)?Per API key, or per account\?/g)].length, 2, "and each its own title, since the page has one of the task");
   assert.deepEqual(formsOf(two).filter((f) => f.action === "parked-answer").map((f) => posted(f).jobId), ["gh-2f6a", "gh-2f6b"]);
 });
@@ -258,7 +258,7 @@ test("an answered request says what was asked, what was answered, who sent it, i
   const drawn = async (got, over = {}) => drawTask(API131, { ...(await inLine(got)), ...over });
   const page = await drawn({ plan: PLAN, auditSeq: 45 });
   const ask = section(page, "p-wkc-ask");
-  assert.match(ask, /<p class="tln__h tone-idle">Its answer<\/p>/);
+  assert.match(ask, /<div class="tln__h tone-idle"><h2>Its answer<\/h2><\/div>/);
   assert.match(page, /<h1[^>]*>Per API key, or per account\?<\/h1>/, "the question stays to be read");
   assert.ok(ask.includes("The issue mentions both."));
   assert.deepEqual(formsOf(section(page, "p-wt-head")), [], "its question has its answer: nothing to withdraw but that");
@@ -715,4 +715,18 @@ test("the request a run waits on, from its own page's data: its record, the ques
   assert.equal(requestOfRun(asked).question.mode, "fresh", "a question asked without a conversation waits on its record");
   assert.equal(requestOfRun({ ...asked, question: { question: { ...fresh.question, askedRunId: "gh-later" } } }), null, "a later run asks it now");
   assert.equal(requestOfRun({ ...asked, question: { question: { ...fresh.question, state: "claimed" } } }), null);
+});
+
+test("what pi read and found is an operator's page's alone: no viewer sees it from a shared load, and no chat is given it", async () => {
+  const texts = { ...TEXTS, [ASK.question.id]: { ...TEXTS[ASK.question.id], request: { ...TEXTS[ASK.question.id].request, read: [{ path: "src/READ-PATH.ts", found: "READ-FOUND" }] } } };
+  const opts = { fleet: (s) => taskFleet(s, { texts }) };
+  const page = await drawTask(API131, opts);
+  assert.ok(page.includes("src/READ-PATH.ts") && page.includes("READ-FOUND"));
+  const live = await taskData(API131, { ...opts, live: true });
+  assert.match(JSON.stringify(live.data), /READ-FOUND/, "the shared load holds it for its operators");
+  for (const role of ["viewer", "agent"]) assert.doesNotMatch(JSON.stringify(await pages.pagePanels("task", { query: live.query, session: { name: "x", role }, data: live.data, readOnly: false })), /READ-/, role);
+  const s = await tasksSnapshot({ parked: [ASK] });
+  const chat = await pageForChat({ path: hrefOf("task", { item: API131 }) }, { pages, pageDeps: { fleet: opts.fleet(s), now: () => TASKS_NOW } }, { role: "operator", person: "ops" });
+  assert.equal(chat.page, "task");
+  assert.doesNotMatch(JSON.stringify(chat), /READ-/);
 });

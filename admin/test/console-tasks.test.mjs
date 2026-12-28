@@ -254,6 +254,9 @@ test("a markup-laden title reaches an operator's board escaped, and no viewer, a
     const drawn = await pages.pagePanels("tasks", { query, session: { name: "x", role }, data, readOnly: false });
     assert.ok(!JSON.stringify(drawn).includes("TITLE-TEXT"), `${role}, from a shared load`);
   }
+  // Nor may a viewer find a task by the words of a title it cannot read: that would tell them.
+  const found = async (role) => { const panels = await pages.pagePanels("tasks", { query: { ...query, open: null, q: "TITLE-TEXT" }, session: { name: "x", role }, data, readOnly: false }); return (String(panels.find((p) => p.id === "p-wtc-board").html).match(/class="tc-c"/g) ?? []).length; };
+  assert.deepEqual([await found("operator"), await found("viewer")], [1, 0]);
   assert.ok(!JSON.stringify(data.snapshot).includes("TITLE-TEXT"), "the snapshot holds none");
   const { agentReadProjection } = await import("../src/agent-read.mjs");
   assert.ok(!JSON.stringify(agentReadProjection(data)).includes("TITLE-TEXT"), "nor an agent's copy of the data");
@@ -830,4 +833,14 @@ test("a second request has its own link, question and target on the task", async
   assert.doesNotMatch(await drawTasks({ snapshot, role: "viewer" }), /The test is flaky|Your answer starts/);
   const task = await drawTask("github:acme/web#610", { parked: FRESH, fleet: freshFleet });
   assert.match(task, /id="ask-gh-f611" tabindex="-1"[^]*The test is flaky/);
+});
+
+test("a page asked for one goal says that the goals were not read, and never that nothing needs a person", async () => {
+  const goals = { shown: async () => ({ unreadable: "timeout" }) };
+  const goal = "g000000000001";
+  for (const page of ["tasks", "parked"]) for (const role of ["operator", "viewer"]) {
+    const drawn = await drawTasks({ page, role, goals, query: `goal=${goal}` });
+    assert.match(drawn, /The goals could not be read, so what stands for this one is not known\./, `${page}, ${role}`);
+    assert.doesNotMatch(drawn, /Nothing here (?:needs you|waits for a person)|No task in flight matches/, `${page}, ${role}`);
+  }
 });

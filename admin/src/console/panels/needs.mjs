@@ -39,8 +39,8 @@ import { fileTrouble } from "./config.mjs";
 import { decisionsInFull, decisionsRoadmap, decisionsWait, DECISION_WORDS, goalWaitsText, goalsWaiting } from "./goal-decisions.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { askHref, askItemOf, hrefTo, needsCountOf, needsItemsOf, needsNotes, needsOf, projectsByJob, waitingTail } from "./overview.mjs";
-import { answersOf, draftReady, draftStateOf, requestParts } from "./request.mjs";
-import { askerOf, forgeOut, goalsHeldHtml, pauseOf, storyHtml } from "./task.mjs";
+import { answersOf, approvalEndsHtml, draftReady, draftStateOf, requestParts } from "./request.mjs";
+import { askerOf, blocksNamed, forgeOut, goalsHeldHtml, pauseOf, storyHtml } from "./task.mjs";
 import { ptagOf, storyOf, titleOf } from "./tasks.mjs";
 
 /** How many rows a page of the tab draws, and so how many requests one load reads the words of. */
@@ -101,7 +101,7 @@ export function cutWords(text, max = NEEDS_WORDS) {
 /** A row's own key in an address: twelve digits of a digest over its kind and its record's id, so it says nothing and lasts as long as the row. */
 export function needKeyOf(it) {
   const p = it.request ?? null;
-  const own = p !== null ? p.question?.id ?? p.questionId ?? p.approval?.requestId ?? p.jobId : it.hold?.[0] ?? it.jobId ?? `${it.ref ?? ""} ${it.project ?? ""}`;
+  const own = p !== null ? p.question?.id ?? p.questionId ?? p.approval?.requestId ?? p.jobId : it.hold?.[0] ?? it.jobId ?? `${it.ref ?? ""} ${it.project ?? ""}${typeof it.need === "string" ? ` ${it.need}` : ""}`;
   return createHash("sha256").update(`${it.kind}\n${own}`).digest("hex").slice(0, 12);
 }
 
@@ -129,7 +129,7 @@ function keepsOf(view) {
     if (named === null) return true;
     return item !== null ? named(cardOf(view.data?.snapshot, item) ?? { item }) : parts.every((part) => String(it.ref ?? "").toLowerCase().includes(part));
   };
-  return { filtered, keeps };
+  return { filtered, keeps, goalsUnread: goal !== null && !Array.isArray(view.data?.goals?.goals) };
 }
 
 /**
@@ -144,7 +144,7 @@ export function queueOf(view) {
   const at = s.work === undefined ? { ...s, work: { read: "unreadable", cards: null } } : s;
   const need = needsOf(at, { now: view.now });
   const jobs = projectsByJob(s);
-  const { filtered, keeps } = keepsOf(view);
+  const { filtered, keeps, goalsUnread } = keepsOf(view);
   const items = needsItemsOf(need, view, jobs).filter(keeps);
   const council = need.withCouncil.length === 0 ? [] : needsItemsOf(needsOf(at, { now: view.now, held: true }), view, jobs).filter((it) => it.withCouncil === true && keeps(it));
   const attention = items.filter((it) => !isPress(it));
@@ -156,7 +156,9 @@ export function queueOf(view) {
   // Home says something of the first few alone, the ones a person reads before the machinery's.
   if (view.page === "overview") {
     const [first = null, ...next] = [...attention, ...decisions, ...press];
-    const shown = [first, ...next.slice(0, HOME_ROWS - 1)].filter((it) => it !== null);
+    // A goal that waits always has its line here, whatever else is before it: nothing else on Home leads to it.
+    const goalNext = next.find((it) => it.kind === "goal-decisions");
+    const shown = [first, ...(goalNext === undefined ? next.slice(0, HOME_ROWS - 1) : [...next.filter((it) => it !== goalNext).slice(0, HOME_ROWS - 2), goalNext].sort((a, b) => next.indexOf(a) - next.indexOf(b)))].filter((it) => it !== null);
     return { need, items, attention, press, council, decisions, waiting, first, next: shown.slice(1), shown: shown.filter((it) => it.kind !== "goal-decisions"), picked: first, counted: needsCountOf(need), beside: true };
   }
   const beside = view.page === "tasks";
@@ -173,7 +175,7 @@ export function queueOf(view) {
   const known = needsCountOf(need);
   const hidden = filtered ? 0 : Math.max(0, (known?.count ?? items.length) - items.length);
   const counted = known === null ? null : filtered ? { count: items.length, atLeast: known.atLeast } : known;
-  return { need, items, attention, press, council, decisions, waiting, shown, more: items.length - shown.length + hidden, hidden, picked, counted, filtered, part, parts, beside };
+  return { need, items, attention, press, council, decisions, waiting, shown, more: items.length - shown.length + hidden, hidden, picked, counted: goalsUnread ? null : counted, filtered, goalsUnread, part, parts, beside };
 }
 
 const ids = (list) => [...new Set(list.filter((id) => /^[a-f0-9]{64}$/.test(id ?? "")))];
@@ -331,13 +333,16 @@ const note = (body) => html`<p class="wf-sys__l">${body}</p>`;
 /** What the list stands on and could not read, and what waits beside it without needing a person: the sentences every Needs you list says. */
 function notesHtml(view, got) {
   const notes = needsNotes(view.data.snapshot, view, got.need, got.items);
-  return html`${decisionNotes(got)}${notes}${got.beside ? null : answererNotes(view).map(note)}`;
+  return html`${got.goalsUnread ? note(GOALS_UNREAD) : null}${decisionNotes(got)}${notes}${got.beside ? null : answererNotes(view).map(note)}`;
 }
 
 /** Whether a goal may wait for a decision that this read did not see: then nobody says that nothing waits. */
 export const decisionsMissing = (got) => got.waiting !== null && (got.waiting.unread || got.waiting.later.length > 0);
 /** Which goals' decisions could not be read, in a line, or null. */
 export const decisionNotes = (got) => (!decisionsMissing(got) ? null : note(got.waiting.unread ? DECISION_WORDS.unread : `${got.waiting.later.join(", ")}: ${DECISION_WORDS.later}`));
+
+/** Said where a page is asked for one goal and which tasks stand for it was not read: an empty list is then not "none". */
+export const GOALS_UNREAD = "The goals could not be read, so what stands for this one is not known. The next refresh tries again.";
 
 /** The answers that wait in line, each with its Undo while it can be taken back: a press is not a page away from the place it was given. */
 function answeredHere(view) {
@@ -390,10 +395,15 @@ export function askFirst(view, it) {
   const words = it.request && canAct(view) && buttons !== null ? ui.btn({ href, kind: ["sm"], icon: "edit", label: W.own }) : null;
   // One an approval on its task goes before takes no answer yet, and says so.
   const first = it.request && comesFirst(it.request, view) !== null && typeof it.after === "string" ? html`<p class="ask1__t">${it.after}</p>` : null;
-  return html`<div class="ask1" data-ask data-slot-here>${about}${title}${said === null ? null : html`<p class="ask1__t">${cutWords(said, FIRST_WORDS)}</p>`}${council}${suggests}${first}<div class="tk__acts">${buttons ?? it.act ?? it.acts ?? null}${words}${open}</div></div>`;
+  // What went wrong on its pull request while it waits.
+  const beside = it.beside ? html`<p class="ask1__t">${it.beside}</p>` : null;
+  return html`<div class="ask1" data-ask data-slot-here>${about}${title}${said === null ? null : html`<p class="ask1__t">${cutWords(said, FIRST_WORDS)}</p>`}${beside}${council}${suggests}${first}<div class="tk__acts">${buttons ?? it.act ?? it.acts ?? null}${words}${open}</div></div>`;
 }
 
 // ---- the open one ------------------------------------------------------------------------------------------------------------
+
+/** What stands behind the answer: what pi-dispatch itself knows of the request, and the folds its task keeps. */
+const checkedWays = ({ checked, folds }) => ui.ways([...folds, checked.length === 0 ? null : { icon: "shield", title: "What was checked", small: "by pi-dispatch", body: html`<dl class="wf-props">${checked.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` }]);
 
 /** The open row in full: what it is about, its pictures, what pi found, the answer beside it, why, what waits for it and what happened. */
 export function needInFull(view, it) {
@@ -420,7 +430,7 @@ export function needInFull(view, it) {
   // Why no draft stands for it, or that one is on its way, as its task's own page says it at its top.
   const draft = draftStateOf(p, view), pause = pauseOf(p, view);
   const drafted = draft === null ? null : html`<p class="ny__s">${draft.text.startsWith(draft.title) ? null : html`${draft.title}. `}${draft.text}${draft.href ? html` <a class="link" href="${draft.href}">${draft.label}</a>` : null}</p>`;
-  return needCalmHtml(got.item, { ...common, parts: got.parts, who: askerOf(view, p), out: item === null ? null : forgeOut(view, item), under: drafted === null ? pause : html`${drafted}${pause}` });
+  return needCalmHtml(blocksNamed(got.item, view, item), { ...common, parts: got.parts, who: askerOf(view, p), out: item === null ? null : forgeOut(view, item), under: html`${approvalEndsHtml(p, view)}${drafted}${pause}${checkedWays(got)}` });
 }
 
 /** `p-wtc-you`: what needs a person, beside the one that is open. One line where nothing does; the list alone where one button settles each. */
@@ -434,13 +444,13 @@ export function needsPanel(view) {
   const { need, items, shown, council, picked, counted, filtered, part, parts } = got;
   const lanes = view.data.snapshot.work?.read ?? null;
   // What the list stands on and could not read: then its count is a floor, and an empty list says nothing of "nothing".
-  const short = need.unread.length > 0 || lanes !== "whole" || decisionsMissing(got);
+  const short = need.unread.length > 0 || lanes !== "whole" || got.goalsUnread || decisionsMissing(got);
   const n = counted === null ? "not known" : `${counted.atLeast ? "at least " : ""}${count(counted.count)}`;
   const notes = notesHtml(view, got);
   const waits = got.beside ? council.slice(0, BESIDE.council) : [];
   if (items.length === 0 && waits.length === 0 && got.decisions.length === 0 && picked === null && got.hidden === 0 && (!got.beside || answeredRows(view.data.snapshot).length === 0)) {
-    const says = filtered ? (operator ? W.emptyFilter : W.emptyFilterViewer) : short ? W.emptyRead : need.noWorker ? W.emptyStopped : operator ? W.emptyTitle : W.emptyViewer;
-    const good = filtered || !(short || need.noWorker);
+    const says = short ? W.emptyRead : filtered ? (operator ? W.emptyFilter : W.emptyFilterViewer) : need.noWorker ? W.emptyStopped : operator ? W.emptyTitle : W.emptyViewer;
+    const good = !short && (filtered || !need.noWorker);
     const tail = filtered || short || decisionsWait(view.data.snapshot) ? null : waitingTail(view.data.snapshot, view);
     return html`<div class="nq nq--none"><p class="tln__h tone-${good ? "ok" : "attention"}">${good ? ui.mark("ready") : markHtml("failed")}<span>${says}${tail === null || tail === "" ? null : html`<small>${capital(tail.replace(/^[,;]\s*/, ""))}</small>`}</span></p>${notes}</div>`;
   }
@@ -511,5 +521,6 @@ export function needsRest(view) {
     lines.length === 0 && lost === null && unread === null ? null : part(W.settled, html`${lines.length === 0 ? null : ui.lineList(lines, { say: true })}${lost}${unread === null ? null : note(unread)}`),
     answered === null ? null : part(W.answered, html`${ui.lineList(answered.lines, { say: true })}${answered.more > 0 ? note(`${count(answered.more)} more wait for their run.`) : null}`),
   ].filter((x) => x !== null);
+  if (operatorOf(view)) parts.push(ui.ways([{ icon: "edit", title: "Answers pi may draft", small: "its rules", href: hrefOf("answer-rules") }]));
   return parts.length === 0 ? html`` : html`<div class="wf-card" data-slot-above>${parts}</div>`;
 }

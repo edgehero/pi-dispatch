@@ -3,6 +3,9 @@ import { test } from "node:test";
 import { makePassedService, NEEDS_PASSED_KEY, parsePassed, PASSED_KEPT_MS } from "../src/needs-passed.mjs";
 import { ACTION_AGENT_POLICIES } from "../src/action-policy.mjs";
 import { ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { loadPageData } from "../src/console/pages.mjs";
+import { passedText } from "../src/console/panels/needs.mjs";
 import { PASS_ACTION, PASS_WORDS } from "../src/console/pass-actions.mjs";
 import { ASK, drawTask, gh, only } from "./helpers/task-page-goldens.mjs";
 
@@ -71,6 +74,9 @@ test("a person passes a question or an approval on, the preview says what it doe
   assert.equal((await action.preview({ id: "q-1", to: "sam" }, ctxOf(redis))).unchanged, "sam has this request already.");
   await service(redis).pass("q-1", { to: null, by: "sam", was: { to: "sam", by: "ops", at: NOW } });
   assert.deepEqual(await action.apply(again, ctxOf(redis)), { invalid: PASS_WORDS.changed }, "it changed hands since the preview");
+  const over = ctxOf(redis);
+  over.a.fleet = { snapshot: async () => ({ parked: [] }) };
+  assert.deepEqual(await action.apply(again, over), { invalid: PASS_WORDS.over }, "and it was answered since");
 });
 
 test("it goes only to someone who can answer it, and only while it waits", async () => {
@@ -105,4 +111,14 @@ test("a task's page offers it in the rest of it, names who has it to an operator
   assert.ok(!(await page({ beside: { passed: { read: async () => ({ unread: "error" }) } } })).includes("Pass it to someone"));
   for (const role of ["viewer", "agent"]) assert.ok(!(await page({ ...at(has), role })).includes("sam"), role);
   assert.ok(!(await page({ ...at(has), readOnly: true })).includes('data-action="request-pass"'), "a read-only console changes nothing");
+});
+
+test("who has a request is in an operator's load alone, and in no list, chat or agent's copy", async () => {
+  const load = (session) => loadPageData("parked", {}, { fleet: { snapshot: async () => ({ parked: PARKED }) }, passed: { read: async () => ({ rows: { "q-1": { to: "sam", by: "ops", at: NOW } }, people: ["ops", "sam"] }) }, now: () => NOW }, session);
+  assert.equal((await load({ role: "operator" })).passed?.rows["q-1"].to, "sam");
+  for (const session of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }]) assert.equal((await load(session)).passed, undefined, JSON.stringify(session));
+  const it = { request: { jobId: "gh-1", reason: "awaiting-input", question: { id: "q-1" } } };
+  const data = { passed: { rows: { "q-1": { to: "sam", by: "ops", at: NOW } } } };
+  assert.deepEqual(["operator", "viewer", "agent"].map((role) => passedText({ role, data }, it)), ["passed to sam", null, null]);
+  assert.equal("passed" in agentReadProjection(data), false);
 });

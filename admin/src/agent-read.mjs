@@ -463,6 +463,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1568: what people settled on a task, or keep for a whole project, is their own words, read by its runs and reviews and by no
   // agent of a console.
   if (key === "settled" || key === "projectSettled") return undefined;
+  // Issue #1706: nor who has a request by name: that is a person's, for the people who answer.
+  if (key === "passed" && value !== null && typeof value === "object" && "rows" in value) return undefined;
   // Nor its finish line, Done means: a person's words, the issue's and what reviews found beside them.
   if (key === "finishLine" || key === "questionPauses" || key === "pausedAsks" || key === "pausedSandboxes") return undefined;
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a

@@ -11,8 +11,10 @@
  *   - `back`, the Undo line's `[words, small]`, or null for the action's own sentence where that is short enough. One that
  *     says "No Undo" is used only where there is none.
  *
+ *   - `changed`, for an act that changes values: the composer says which, out of the planner's own lines (`changesIn`).
+ *
  * WHAT NO ENTRY CAN FORGET. The composer adds these itself: what it may cost (out of the reserve, or out of the
- * button's own words), that it lets a job do more (`widens`), and, last and always, whether there is an Undo. They have
+ * button's own words), what it lets a job do more (`widens`), how many jobs in line it refuses, and, last and always, whether there is an Undo. They have
  * their places first; an entry's own lines fill what is left of the four, and the rest of them stands under Every detail.
  * `console-preview-ask.test.mjs` goes over every action of the console and holds all of it.
  *
@@ -55,10 +57,48 @@ function costLine(label, reserve) {
 
 /** The Undo line: `back` where the entry has one, else the action's own sentence where it is short. */
 function undoLine(back, undo, undoable) {
-  // An entry's "No Undo" is for the preview that has none: a run in line can be cancelled again, one that began cannot.
-  const [words = null, small = null] = Array.isArray(back) && !(undoable && /^No Undo/.test(back[0])) ? back : [null, null];
+  // An entry's "No Undo" is for the preview that has none: a run in line can be cancelled again, one that began cannot. And its way
+  // back is for the preview that has one: an answer in a resident's own inbox is not withdrawn, and a file that never was not put back.
+  const stands = Array.isArray(back) && (/^No Undo/.test(back[0]) ? !undoable : undoable || !/^(?:Undo|Withdraw|There is an Undo)\b/.test(back[0]));
+  const [words = null, small = null] = stands ? back : [null, null];
   const own = String(undo ?? "").replace(/^No undo: /, "").replace(/\.$/, "");
   return ["rerun", words ?? (undoable ? "There is an Undo" : "No Undo"), small ?? (own.length <= ASK_LIMITS.small ? shortRef(own) : "")];
+}
+
+/** What an act changes, as its planner says it a line each (`Turns: 30 to no limit.`): `[{ label, value }]`, without the lines that explain, which begin with other words or run on. */
+export function changesIn(summary) {
+  const out = [];
+  for (const line of summary.slice(1)) {
+    const m = /^((?:[A-Z][\w -]{0,28}|run\.\w+)): ([^\n]{1,160}?)\.?$/.exec(line);
+    // The first of a name is what changes; a second one explains what that means (`Turns: no limit. A run goes on until ...`).
+    if (m === null || /^(?:This |No longer$|Now$|Undo$|Agent|Person)/.test(m[1]) || out.some((c) => c.label === m[1])) continue;
+    out.push({ label: m[1], value: m[2].replace(/\. .*$/s, "") });
+  }
+  return out;
+}
+/** Those as the preview shows them: the one value large, as `[from, to]`, or a line that names the first and what else changes. */
+function changedOf(summary) {
+  const all = changesIn(summary);
+  if (all.length === 0) return { change: null, line: null };
+  const [from, to] = all[0].value.split(/ to (?!the |a |an )/);
+  if (all.length === 1 && to !== undefined && all[0].label.length + all[0].value.length <= 44) return { change: [`${all[0].label}: ${shortRef(from)}`, shortRef(to)], line: null };
+  const first = `${all[0].label}: ${all[0].value}`;
+  const rest = all.slice(1).map((c) => `${c.label}: ${c.value}`).join("; ");
+  return { change: null, line: first.length <= ASK_LIMITS.words ? ["config", first, rest] : ["config", all[0].label + (all.length > 1 ? `, and ${all.slice(1).map((c) => c.label).join(", ")}` : ""), all[0].value] };
+}
+/** What it lets a job do more, in the planner's own words; the first where there are several, and how many more. */
+function widerSmall(summary) {
+  const all = summary.map((line) => /^This widens [^.:]*[.:] (?:[A-Z][^.:]{0,40}: )?(.+?)(?:\. [A-Z].*)?\.?$/s.exec(line)?.[1]).filter(Boolean);
+  if (all.length === 0) return "";
+  const more = all.length > 1 ? `, and ${all.length - 1} more` : "";
+  return `${cut(shortRef(all[0]), ASK_LIMITS.small - more.length)}${more}`;
+}
+/** That the file it writes is one an older machine cannot read, as the planners say it, or null. */
+const olderLine = (said) => (/(?:earlier release does not read that|from before this release refuses it whole)/.test(said) ? ["attention", "Upgrade every machine first", "an older one can't read this file"] : null);
+/** The jobs in line it refuses, or null where it refuses none, or the entry says so itself. */
+function refusedLine(said, own) {
+  const n = Number(/refuses (\d+) (?:of this trigger's )?jobs? in line/.exec(said)?.[1] ?? 0);
+  return n === 0 || own.some((l) => / in line would be refused/.test(l[1])) ? null : ["attention", `${n === 1 ? "1 job in line is" : `${n} jobs in line are`} refused by it`, "before it spends anything"];
 }
 
 /**
@@ -78,8 +118,10 @@ export function askOf(name, { out = {}, body = {}, label = "Confirm", undo = nul
   const go = valueOf(entry.go, ask) ?? ask.label;
   const money = moneyIn(label)?.[0].trim() ?? null;
   const cost = paid || money !== null || out.reserve ? costLine(label, out.reserve) : null;
-  const fixed = [cost, more && entry.wide !== true ? ["shield", "It lets its jobs do more than now", ""] : null].filter(Boolean);
-  const own = (valueOf(entry.say, ask) ?? []).filter(Boolean).slice(0, Math.max(0, ASK_LIMITS.lines - 1 - fixed.length));
+  const says = (valueOf(entry.say, ask) ?? []).filter(Boolean);
+  const changed = entry.changed === true ? changedOf(summary) : { change: null, line: null };
+  const fixed = [olderLine(said), refusedLine(said, says), cost, more && entry.wide !== true ? ["shield", "It lets its jobs do more than now", widerSmall(summary)] : null].filter(Boolean);
+  const own = [changed.line, ...says].filter(Boolean).slice(0, Math.max(0, ASK_LIMITS.lines - 1 - fixed.length));
   const lines = [...own, ...fixed, undoLine(valueOf(entry.back, ask), undo, undoable)].map(([icon, words, small]) => ({ icon, words: cut(String(words), ASK_LIMITS.words), small: cut(String(small ?? ""), ASK_LIMITS.small) }));
   const title = subject?.text ?? null;
   const titled = title !== null && title.length <= 60 && question.includes(subject.ref) ? question.replace(subject.ref, () => title) : question;
@@ -88,6 +130,6 @@ export function askOf(name, { out = {}, body = {}, label = "Confirm", undo = nul
     about: titled !== question ? subject.ref : title,
     lines,
     go: `${go}${money === null || !/\$/.test(money) ? "" : `, ${money.replace(/^for /, "")}`}`,
-    change: valueOf(entry.change, ask) ?? null,
+    change: valueOf(entry.change, ask) ?? changed.change,
   };
 }

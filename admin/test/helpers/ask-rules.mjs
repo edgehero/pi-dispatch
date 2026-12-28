@@ -4,7 +4,7 @@
  * for the most it may pay. `faults` answers what is wrong, in words; none is an empty list.
  */
 import assert from "node:assert/strict";
-import { ACTIONS, plannedAsk } from "../../src/console/actions.mjs";
+import { ACTIONS, metaOf, plannedAsk } from "../../src/console/actions.mjs";
 import { ASK_LIMITS } from "../../src/console/preview-ask.mjs";
 import { ICON_NAMES } from "../../src/console/pulse-icons.mjs";
 
@@ -46,7 +46,7 @@ export function faults(ask, { undoable }) {
     unsaidWord(ask) === null ? null : `its button says "${unsaidWord(ask)}", which its question does not`,
     ask.lines.length < 2 || ask.lines.length > ASK_LIMITS.lines ? `it has ${ask.lines.length} lines` : null,
     /^(There is an Undo|No Undo|Undo |Withdraw |Take it back undoes )/.test(last?.words ?? "") ? null : "its last line says nothing of an Undo",
-    /^There is an Undo$/.test(last?.words ?? "") && !undoable ? "it promises an Undo there is none of" : null,
+    /^(?:There is an Undo|Undo |Withdraw )/.test(last?.words ?? "") && !undoable ? "it promises an Undo there is none of" : null,
     /^No Undo$/.test(last?.words ?? "") && undoable ? "it says No Undo where there is one" : null,
     said.some((t) => /undefined|\bnull\b|NaN|\[object|&(?:[a-z]+|#\d+);/.test(t)) ? "a hole or markup in its words" : null,
     ask.lines.some((l) => !ICON_NAMES.includes(l.icon)) ? "an icon the console has not" : null,
@@ -57,8 +57,9 @@ export function faults(ask, { undoable }) {
 /** A planner's own answer, held to the rules as the bar would say it; `held` counts the action. */
 export function heldAsk(name, out, body = {}, held = new Set()) {
   const action = ACTIONS.find((a) => a.name === name);
-  const ask = plannedAsk(action, out, body);
-  assert.deepEqual(faults(ask, { undoable: !/^No Undo/.test(ask.lines.at(-1).words) }), [], `${name}: ${JSON.stringify(ask)}`);
+  const meta = metaOf(action, out, body);
+  const ask = plannedAsk(action, out, body, { meta });
+  assert.deepEqual(faults(ask, { undoable: meta.undoable }), [], `${name}: ${JSON.stringify(ask)}`);
   held.add(name);
   return ask;
 }

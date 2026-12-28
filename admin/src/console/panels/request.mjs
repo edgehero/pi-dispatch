@@ -496,6 +496,15 @@ function waysOf(p, item, view, { id, at, drew }) {
 /** How it is answered from a person's own pi. */
 const terminalHtml = (p) => html`<p class="wf-sys__l"><span class="code">pi-dispatch chat ${p.jobId}</span> on a machine that keeps its session.</p>`;
 
+/** Which model each member of the council is, by its role; null where the record names none. */
+const councilModels = (council) => (Array.isArray(council.members) && council.members.length > 0 && council.members.every((m) => typeof m?.model === "string") ? council.members.map((m) => `${m.role}: ${m.model.slice(m.model.indexOf("/") + 1)}`).join(", ") : null);
+
+/** When an approval that was asked with a deadline is declined by itself, beside its answer: a person who is late decides nothing. Null for any other, and for who cannot answer. */
+export function approvalEndsHtml(p, view) {
+  const at = canAct(view) && p.reason === "awaiting-approval" ? own(view.data?.requestTexts?.texts, p.approval?.requestId)?.expiresAt : null;
+  return !Number.isSafeInteger(at) || answeringJobOf(p, view) !== null || endsOf(own(view.data?.parkedChecks, p.jobId)) !== null ? null : html`<p class="ny__s">With no answer it is declined by itself, ${clockHtml(at, view.now)}.</p>`;
+}
+
 /** What pi-dispatch itself knows of a request: who asked and when, what waits behind it, and what an answer holds. */
 function checkedOf(p, view, facts, council = null) {
   const limits = own(view.data?.parkedChecks, p.jobId);
@@ -508,8 +517,8 @@ function checkedOf(p, view, facts, council = null) {
   const behind = Array.isArray(facts.behind) ? facts.behind : null;
   const until = p.reason === "awaiting-approval" ? own(view.data?.requestTexts?.texts, p.approval?.requestId)?.expiresAt : p.question?.expiresAt;
   const open = p.reason === "awaiting-approval"
-    ? (Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
-    : Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}${expiryFromText(p.question)}; then it expires, and the flow may ask again`]] : [];
+    ? endsOf(limits) !== null || limits?.lost === true ? [["Open until", "a person ends it: the job that could end it is gone"]] : (Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}; then it counts as declined`]] : until === null ? [["Open until", "a person decides: it has no deadline"]] : [])
+    : Number.isSafeInteger(until) ? [["Open until", html`${clockHtml(until, view.now)}${expiryFromText(p.question)}; then it expires, and the flow may ask again. Sooner where its task closes`]] : [];
   // Issue #1470: what a report does, where it goes and that nobody can check it, as the card says them.
   const mine = !isTodo(p.question) || !canAct(view) ? [] : [["Your report", inFolder(p) ? FOLDER_ASK_WORDS.goes : `goes to pi and to operators: a number and a note never stand in a comment on ${shortItem(p.target)}`], ["Cannot check", "that it was done: Done is your word"]];
   const holds = limits?.ok !== true ? [] : isTodo(p.question) ? [["A report holds", html`${slot(limits.limitMicros, false)}${Number.isSafeInteger(limits.limitMicros) ? ", its limit" : null}`]] : p.reason === "awaiting-approval"
@@ -527,6 +536,7 @@ function checkedOf(p, view, facts, council = null) {
     ...holds,
     ...mine,
     ...open,
+    ...(isProtectedChange(p) ? [] : [["Written by", `${askerWord(p)}: its question, its facts and its choices are text here, and pi-dispatch follows none of them`]]),
   ];
 }
 
@@ -636,6 +646,7 @@ export function requestParts(p, view, { id, at, stays = false, facts = {} } = {}
     item: { ...bare, ...(missing === "" ? {} : { unread: missing }), more: effects, ...(guarded ? { todo: null } : {}), asked: { ...item.asked, pi: item.asked.pi ?? (item.suggest ? "this" : null) }, ...(unread && act ? { detail: COUNCILS_UNREAD_TEXT } : {}) },
     parts, checked: [...checkedOf(p, view, facts, council), ...(item.checked ?? []).filter(([what]) => what === "Held back")],
     folds: [
+      ...(council === null || typeof council.id !== "string" || typeof council.project !== "string" ? [] : [{ icon: "shield", title: "The council's own page", small: councilModels(council), href: councilHref(council.project, council.id) }]),
       ...(jev === null ? [] : [{ icon: "edit", title: "How its draft was decided", body: jev }]),
       ...(approval && !guarded ? [{ icon: "info", title: REQUEST_WORDS.cannotTitle, body: html`<ul class="ny__list">${APPROVAL_LIMITS.map(([t, text]) => html`<li><b>${t}</b> ${text}</li>`)}</ul>` }] : []),
       ...(act && limits?.ok === true && !guarded && !isTodo(p.question) ? [{ icon: "terminal", title: REQUEST_WORDS.terminal, body: terminalHtml(p) }] : []),

@@ -135,6 +135,9 @@ test("issue #1706: a run's attempts add the time each worked, once, and keep whe
 	const both = on(first, { attempt: 2, exitCode: 0, startedAt: at(30), endedAt: at(35) }, true);
 	assert.deepEqual([both.runs[0].workedMs, both.runs[0].startedAt], [15 * 60_000, AT]);
 	assert.equal(on(both, { attempt: 2, exitCode: 0, startedAt: at(30), endedAt: at(35) }, true).runs[0].workedMs, 15 * 60_000, "a second copy of an attempt adds nothing");
+	// Issue #1567: a run that waited for its answer in its own sandbox worked the rest of its time.
+	const waited = mergeWorkRun(emptyWorkRecord("github:acme/web#12", AT), workRunOf({ job: forgeJob(), record: runRecord({ exitCode: 0, startedAt: at(0), endedAt: at(630) }), final: true, runId: "gh-d-1", pausedMs: 600 * 60_000 }), AT + 1).runs[0];
+	assert.deepEqual([waited.workedMs, waited.pausedMs], [30 * 60_000, 600 * 60_000]);
 	const never = on(emptyWorkRecord("github:acme/web#12", AT), { outcome: "failed", reason: "container-never-started", startedAt: at(0), endedAt: at(10) }, true);
 	assert.deepEqual(["workedMs" in never.runs[0], "startedAt" in never.runs[0]], [false, false]);
 	const old = on(emptyWorkRecord("github:acme/web#12", AT), { exitCode: 0 }, true);

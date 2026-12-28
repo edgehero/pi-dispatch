@@ -5327,7 +5327,7 @@ const undoSaid = (undo) => (undo !== null && typeof undo === "object" ? { bar: S
  * asked at the confirm instead, `WRITE_RULES`). A bad inverse throws (`checkInverse`): the preview then fails loudly
  * with the console's log line.
  */
-function metaOf(action, out, body) {
+export function metaOf(action, out, body) {
   const summary = Array.isArray(out.summary) ? out.summary : [];
   const inverse = action.inverse(out, body) ?? null;
   checkInverse(action, inverse);

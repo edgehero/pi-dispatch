@@ -197,7 +197,7 @@ export const CALM_WIDTH = 1440;
 /** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. */
 export const CALM_MORE = Object.freeze({
 	"panels.tasks-list.operator": Object.freeze({ words: 420 }), "panels.tasks-todo-list.operator": Object.freeze({ words: 420 }),
-	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2400 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3000 }),
+	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2700, phone: 3500 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3000 }),
 	// Home before the first task is the first run's page, its steps written out.
 	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3000 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3000 }),
 });

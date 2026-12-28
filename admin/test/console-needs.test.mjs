@@ -276,7 +276,7 @@ test("a waiting roadmap is a row for every role, its words an operator's, and it
   const s = await needsSnapshot();
   const roadmap = (it) => it.kind === "roadmap";
   const operator = await opened(s, roadmap), viewer = await opened(s, roadmap, { role: "viewer" });
-  assert.match(text(operator), /One move waits for you api's roadmap asks to move api#170 into Now\..*It is on the launch path, says the roadmap's flow/);
+  assert.match(text(operator), /One move on api's roadmap waits for you api's roadmap asks to move api#170 into Now\..*It is on the launch path, says the roadmap's flow/);
   assert.match(operator, /href="\/projects\/api\/roadmap#p-wrm-waiting"[^>]*>(?:(?!<\/a>).)*Decide<\/a>/s);
   assert.match(text(viewer), /api's roadmap/);
   assert.ok(!viewer.includes("170") && !viewer.includes("<form") && !viewer.includes("Decide<"));

@@ -75,9 +75,26 @@ test("a roadmap's move says which goal it moves and how that stands then, and a 
 
 test("what a limit does to a job is what the worker does: one on runs or dollars refuses it, one at once lets it wait", () => {
   const line = (entry) => askOf("limit-add", { out: { summary: ["Add limit"], plan: { entry: { scope: "acme/web", ...entry } } }, label: "Add", undo: "Delete it", undoable: true }).lines.map((l) => l.words);
-  assert.ok(line({ day: 3 }).includes("Its jobs are refused once it is used up"));
-  assert.ok(line({ weekUsd: "20" }).includes("Its jobs are refused once it is used up"));
-  assert.ok(line({ concurrent: 1 }).includes("Its jobs wait while that many run"));
+  assert.ok(line({ day: 3 }).includes("Its jobs are refused past 3 runs a day"));
+  assert.ok(line({ weekUsd: "20" }).includes("Its jobs are refused past $20 a week"));
+  assert.ok(line({ concurrent: 1 }).includes("Its jobs wait while one of them runs"));
+  // A change shows both numbers, and says where it lets more through than now; a limit that goes says which one.
+  const edit = (before, entry) => askOf("limit-edit", { out: { summary: ["Edit scoped limit row 1"], plan: { before: { scope: "acme/web", ...before }, entry: { scope: "acme/web", ...entry } } }, label: "Change it", undo: "Back", undoable: true });
+  const up = edit({ day: 10 }, { day: 20 });
+  assert.deepEqual([up.change, up.lines[0].words, up.lines[0].small], [["10 runs a day", "20 runs a day"], "It lets more through than now", "10 runs a day becomes 20 runs a day"]);
+  assert.ok(!edit({ day: 20 }, { day: 10 }).lines.some((l) => /more through/.test(l.words)));
+  assert.deepEqual(edit({ day: 10, week: 30 }, { week: 30 }).change, ["10 runs a day", "no limit"]);
+  assert.equal(edit({ day: 10, week: 30 }, { day: 11, week: 31 }).change, null, "two numbers have no one that is large");
+  assert.equal(askOf("limit-delete", { out: { summary: ["Delete scoped limit row 2", "Remove scoped limit row 2: acme/api day 5 dayUsd 10"], plan: {} }, label: "Delete", undoable: false }).lines[0].words, "It lifts 5 runs a day and $10 a day");
+});
+
+test("a way back is promised only where there is one, and what an older machine can't read is said", () => {
+  const last = (name, undoable, undo) => askOf(name, { out: { summary: ["Do it"], plan: {}, payload: {} }, label: "Do it", undo, undoable }).lines.at(-1);
+  assert.deepEqual(last("todo-report", false, "Its own worker writes it into its inbox."), { icon: "rerun", words: "No Undo", small: "Its own worker writes it into its inbox" });
+  assert.equal(last("todo-report", true, "Withdraw").words, "Withdraw takes it back");
+  assert.equal(last("triggers-copy", false, "take it out there").words, "No Undo");
+  const older = "The triggers file goes to version 24. A worker, receiver or poller of an earlier release does not read that: upgrade every machine first.";
+  assert.ok(askOf("standing-answer-add", { out: { summary: ["Adopt \"Which key?\" for web", older], plan: {} }, label: "Adopt", undoable: false }).lines.some((l) => l.words === "Upgrade every machine first"));
 });
 
 test("the rules find what breaks them", () => {

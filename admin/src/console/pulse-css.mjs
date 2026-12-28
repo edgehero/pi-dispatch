@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "05b28d1303d5300ca01265809c9370bbddb7a0576264124a0208954d0b2c4a7a";
+export const PULSE_CSS_SHA256 = "2286b18dd5436a976fd15f233a8e0be4e1fbdf6a72c15ee5620020c27539d4b4";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2646,6 +2646,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .ways__b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 0 18px 28px; font-size: 14px; line-height: 21px; }
 .ways__b .link > .code { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }  /* a run's name stays whole on a line of its own, and breaks only where it is longer than one */
 .hm { position: relative; }
+.hm:not([open]) > .hm__b { display: none; }  /* a shut one would still be laid out, and widen the page */
 .hm > summary { list-style: none; }
 .hm > summary::-webkit-details-marker { display: none; }
 .hm__b { position: absolute; z-index: 6; top: calc(100% + 8px); right: 0; box-sizing: border-box; display: grid; gap: 12px; width: min(360px, calc(100vw - 32px)); padding: 16px 18px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .16); font-size: 14px; line-height: 20px; text-align: left; }
@@ -2681,6 +2682,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .cl a { display: flex; align-items: center; gap: 12px; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
 .cl a > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; }
 .cl small { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 13px; }
+.cl a > small { max-width: 60%; }
+.cl small .code { overflow-wrap: break-word; }  /* a reference goes to the next line whole */
 .cl .mk { flex: none; }
 .cl a:not([href])::after { display: none; }  /* a line that opens nothing has no arrow */
 .cl-more { color: var(--ink-muted); font-size: 13.5px; line-height: 20px; }
@@ -2768,6 +2771,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq-f .ny-img { max-width: none; }
 .rq-f figcaption { margin-top: 7px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .rq-ol { margin: 0; padding-left: 20px; list-style: decimal; font-size: 14.5px; line-height: 21px; }
+.rq .cslot { margin-top: 14px; }
 .rq .rq-k { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 12px 0 0; font-size: 13.5px; }
 .rq-all { display: none; }
 .rq-2 .textarea { width: 100%; margin-top: 8px; }
@@ -2786,7 +2790,6 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq-2 .ny__opt b { font-weight: 650; }
 .rq-2 .ny__opt small { font-size: 13px; line-height: 18px; }
 .rq-2 .ny__opt input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; }
-.rq-2 .ny__opt em { display: none; }  /* what pi suggests is said once, with its reason, under the answers */
 .rq-2 .ny__opt:has(input:checked) { box-shadow: inset 0 0 0 2px var(--parked); background: var(--parked-tint); }
 .rq-2 .ny--full .ny__acts { margin-top: 0; }
 .rq-2 .ny__f + .ny__acts { margin: 14px 0 10px; }
@@ -2940,7 +2943,6 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 }
 @media (max-width: 988px) {
   .flt .seg { width: 100%; box-sizing: border-box; }
-  .flt-s { display: flex; flex: 1 1 100%; max-width: none; margin: 0; }
   .wf--aside .lns { grid-template-columns: minmax(0, 1fr); }
   .lns { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .tln__h { padding-right: 24px; }
@@ -2953,6 +2955,14 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .tln--flat { margin-top: 14px; padding-top: 14px; }
   .tln--flat .tln__x { top: 14px; }
   .hb--wide li { grid-template-columns: 116px minmax(0, 1fr) 20px; }
+}
+@media (max-width: 760px) {  /* where the bar over the page has no search of its own */
+  .flt-s { display: flex; flex: 1 1 100%; max-width: none; margin: 0; }
+}
+@media (max-width: 988px) {  /* a finger needs more than the words are high; nothing moves for it */
+  .calm .wf-help, .calm .link, .calm .cl-more, .calm .rq-h a { position: relative; }
+  .calm .wf-help::before { content: ""; position: absolute; inset: -8px; }
+  .calm .link::before, .calm .cl-more::before, .calm .rq-h a::before { content: ""; position: absolute; inset: -5px 0; }
 }
 .nxt { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-radius: 999px; background: var(--surface); }
 .nxt input { flex: 1; min-width: 0; padding: 8px 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; }

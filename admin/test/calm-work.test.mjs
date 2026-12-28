@@ -65,6 +65,7 @@ test("how long pi worked and the task waited, from its kept runs, and at least t
   assert.deepEqual(of([run(0, 10), run(70, 90)]), [30, 0], "between two runs that asked nothing nobody was waited for");
   assert.deepEqual(of([run(0, 10, "awaiting-approval")], { asked: [AT - 5 * MIN] }), [10, 5], "one still open: until now, once");
   assert.deepEqual(of([run(0, 10, "awaiting-input")], { started: AT - 20 * MIN }), [30, 570], "the run at work now ends the wait and works on");
+  assert.deepEqual(of([{ ...run(0, 630), workedMs: 30 * MIN, pausedMs: 600 * MIN }]), [30, 600], "a run that waited in its own sandbox: its wait is a person's time");
   assert.deepEqual(of([{ reason: "ok", endedAt: T }, run(5, 10)]), [5, 0], "a run kept before the time was adds none");
   assert.deepEqual(workedAndWaited(null, { now: AT }), { workedMs: 0, waitedMs: 0 });
   assert.deepEqual(of([run(0, 10)], { started: AT + MIN }), [10, 0], "a clock that runs ahead takes nothing off");

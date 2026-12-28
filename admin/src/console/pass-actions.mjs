@@ -47,6 +47,9 @@ export function makePassActions({ snapshotOf }) {
     },
     async apply(entry, ctx) {
       const { id, to, was } = entry.payload;
+      // It may have been answered since the preview: a name would then stay beside nothing. Where that can't be read, the write goes on.
+      const fleet = await snapshotOf(ctx);
+      if (Array.isArray(fleet.snapshot?.parked) && !fleet.snapshot.parked.some((p) => holdIdOf(p) === id)) return { invalid: PASS_WORDS.over };
       const answer = await ctx.a.passed.pass(id, { to, by: byOf(ctx), was });
       return answer === "ok" ? { ok: true } : { invalid: PASS_WORDS.changed };
     },

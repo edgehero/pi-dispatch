@@ -16,7 +16,7 @@ const FORGE_STAYS = ["issue", "Nothing changes on the forge", ""];
 const RUNNING_ON = ["running", "What runs now goes on", ""];
 const LANES_ONLY = ["done", "It starts nothing by itself", ""];
 const READS = ["No Undo needed", "it only reads"];
-const MAYBE_TWICE = ({ has }) => (has(/already queued or running/) ? ["attention", "One like it runs or is in line already", ""] : null);
+const MAYBE_TWICE = ({ has }) => (has(/could not be checked/) ? ["attention", "One like it may run or be in line already", "that could not be checked"] : has(/already queued or running/) ? ["attention", "One like it runs or is in line already", ""] : null);
 const NO_COPY = ["No Undo", "to have it back, add it again: Every detail has its lines"];
 const SECRET_STAYS = ["shield", "The value is never shown", "it is sealed to that machine alone"];
 const val = (v) => (v === undefined || v === null || v === "" ? "not set" : String(v));
@@ -32,6 +32,12 @@ const boardAsk = (say, back = null) => ask(null, null, say, back);
 const knows = (q, go, say) => ask(q, go, [say, ["comment", "Later runs of the project read it", ""]], ["No Undo here", "change it in the project's Knowledge"]);
 const draftStop = (q, go) => ask(q, go, ({ has }) => [has(/has not begun/) ? ["done", "It has not begun, so nothing is spent", ""] : ["spend", "What it used until then is spent", ""]], ["No Undo", "ask again whenever you like"]);
 const setup = (q, go, say, back = null) => ask(q, go, say, back);
+/** The repositories that a project gets or loses, as its planner says them. */
+const joins = (said) => {
+  const of = (re) => [...said.matchAll(re)].map((m) => m[1]);
+  const [more, less] = [of(/^(\S+) joins the project\b/gm), of(/^(\S+) leaves the project\b/gm)];
+  return more.length + less.length === 0 ? null : ["folder", more.length > 0 ? `It gets ${more.length === 1 ? more[0] : plural(more.length, "repository", "repositories")}` : `It loses ${less.length === 1 ? less[0] : plural(less.length, "repository", "repositories")}`, more.length > 0 && less.length > 0 ? `and loses ${less.join(", ")}` : ""];
+};
 const interrupt = (a) => (a.has(/interrupt/i) ? ["attention", "A run at work may be cut off", ""] : null);
 const waitsThere = (a) => (a.has(/sandbox(es)? waits? there/) ? ["comment", "A question waits there for an answer", ""] : null);
 
@@ -56,7 +62,7 @@ export const PREVIEW_ASKS = Object.freeze({
 
   // ---- questions, approvals, To dos
   "question-answer": ask(null, answerVerb, ({ out, has }) => [has(/sandbox (is gone|closes)|starts a new run/i) ? ["play", "pi goes on in a new run", ""] : ["play", "pi goes on with your answer", ""], out.payload?.plan?.resident || out.free ? null : ["comment", "It also goes on the task, with your name", ""]], ["Withdraw takes it back", "until pi goes on"]),
-  "egress-answer": ask(({ t }) => (/list already$/.test(t) ? "Answer that it may reach them already" : t), ({ t }) => (/list already$/.test(t) ? "Answer" : "Allow"), ({ t }) => [/list already$/.test(t) ? ["globe", "They are on its list already", ""] : ["globe", "Its jobs may reach them from now on", "no other automation's jobs do"], ["play", "pi goes on with that answer", ""]], ["No Undo for the answer", "take the addresses off again on its page"], { wide: true }),
+  "egress-answer": ask(({ t }) => (/list already$/.test(t) ? "Answer that it may reach them already" : t), ({ t }) => (/list already$/.test(t) ? "Answer" : "Allow"), ({ t }) => [/list already$/.test(t) ? ["globe", "They are on its list already", ""] : ["globe", "Its jobs may reach them from now on", "no other automation's jobs do"], ["play", "pi goes on with that answer", "it goes on the task too, with your name"]], ["Withdraw takes the answer back", "the addresses stay on its list until a person takes them off"], { wide: true }),
   "question-withdraw": ask(({ t }) => t.replace(/ \(.*/, ""), null, [["comment", "It no longer waits for you", "and no answer can start a run"], ["runs", "What pi did stays", ""]], ["No Undo", "pi asks again if it still needs to know"]),
   "question-free": ask("Free the machine's place for this question now", "Free it now", [["layers", "Its place is free for the next job", ""], ["comment", "The question stays open", "an answer starts a new run on the same branch"], NOTHING_RUNS], ["No Undo", ""]),
   "question-keep": ask(({ pick, has }) => has(/a day longer/) ? "Keep pi's place a day longer" : `Keep pi's place longer, for ${pick(/for (\d+ hours)/) ?? "as long as it may"} in all`, "Keep it longer", [["hourglass", "Its machine holds pi's work until then", "nothing runs meanwhile"], ["comment", "After that an answer starts a new run", ""]], ["No Undo", "Free it now ends it"]),
@@ -67,9 +73,9 @@ export const PREVIEW_ASKS = Object.freeze({
   "council-take-over": ask(({ pick }) => `Decide ${shortOf(pick(/^Decide (\S+)/)) ?? "this"} yourself now`, "Decide now", [["comment", "The council stops", "its votes so far stay on its page"], ["hourglass", "The request still waits for your answer", ""]], ["No Undo", "it is not asked about this again"]),
   "approval-end": ask(null, "End the request", ({ has }) => [["done", has(/Nothing is approved/) ? "Nothing is approved and nothing starts" : "Nothing starts", ""], FORGE_STAYS], ["No Undo", "the task asks again if it still needs it"]),
   "parked-answer": ask(null, answerVerb, ({ t }) => [["play", "pi goes on in a new run", /^Decline/.test(t) ? "without what it asked for" : "with your answer"], ["comment", "Your answer also goes on the task", "with your name"]], ["Withdraw takes it back", "until its run starts"]),
-  "answer-withdraw": ask(null, "Take back", [["comment", "The request waits for you again", ""], ["spend", "Its run has not started", "so nothing was spent"]], ["No Undo", "answer it again in Needs you"]),
+  "answer-withdraw": ask(null, "Take back", ({ has }) => [has(/may not ask again/) ? ["attention", "The request may not ask again", "no open question of it is on record"] : ["comment", "The request waits for you again", ""], ["spend", "Its run has not started", "so nothing was spent"]], ["No Undo", "answer it again in Needs you"]),
   "answer-draft-drop": ask(null, "Drop the draft", [["comment", "The question still waits for you", "answer it in your own words"]], ["No Undo", ""]),
-  "change-approve": ask(null, "Add", [["pr", "They go in as one commit", "with your name in it"], ["play", "The checks run again, and pi goes on", ""]], ["Take it back undoes it", "with a commit, until somebody changes the same file"], { wide: true }),
+  "change-approve": ask(null, "Add", [["pr", "They go in as one commit", "with your name in it"], ["play", "The checks run again, and pi goes on", ""]], ({ plan }) => ["Take it back undoes it", `with a commit, until ${Number.isSafeInteger(plan.pr) ? `#${plan.pr}` : "its pull request"} merges`], { wide: true }),
   "change-take-back": ask(null, "Take back", [["pr", "One more commit puts the files as they were", ""], ["done", "Nothing else on the branch changes", ""]], ["No Undo", ""]),
   "standing-answer-add": ask(({ t }) => (/^Adopt "/.test(t) ? t.replace(/, about .*$/, "") : "Adopt this answer"), "Adopt", [["comment", "Later runs may use these words", "and a council may, to decide"], ["comment", "pi no longer has to ask this", ""]], ["No Undo here", "take it out in the project's Knowledge"]),
   "request-pass": ask(null, ({ plan }) => (plan.to === null ? "Take it back" : plan.own ? "Take it" : "Pass this request"), ({ plan }) => [plan.before === null || plan.to === null ? null : ["hourglass", `${plan.before} has it now`, ""], plan.to === null ? ["hourglass", "It waits for whoever comes first", ""] : ["eye", `Every operator reads ${plan.own ? "your" : "that"} name beside it`, "any of them can still answer it"], ["comment", "Nobody gets a message", "and nothing changes on the forge"]]),
@@ -83,7 +89,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "finish-set": ask(null, ({ t }) => (/^Take/.test(t) ? "Take off" : "Set"), ({ t }) => /^Take/.test(t) ? [["done", "Later runs work from the task alone", ""], RUNNING_ON] : [["done", "Later runs work to these lines", "a review judges the change by them alone"], RUNNING_ON]),
   "follow-up-stop": ask(null, null, [["cancel", "pi gets nothing more to do on it", "until you turn it on again"], ["running", "One that runs now goes on", ""]]),
   "follow-up-resume": ask(null, "Follow", [["rerun", "pi goes on when it goes red or can't merge", ""]]),
-  "task-end": ask(null, ({ t, label }) => (/^One last round/.test(t) ? "One last round" : /^Close/.test(t) ? "Close" : label), ({ t }) => (/^One last round/.test(t) ? [["play", "pi tries once more", "after that it is yours"], FORGE_STAYS] : /^Close/.test(t) ? [["issue", "The task and its pull request are closed", "nothing is merged"], ["comment", "One line on the pull request says so", ""]] : [["cancel", "pi gets nothing more to do on it", ""], FORGE_STAYS])),
+  "task-end": ask(null, ({ t, label }) => (/^One last round/.test(t) ? "One last round" : /^Close/.test(t) ? "Close" : label), ({ t }) => (/^One last round/.test(t) ? [["play", "pi works on its pull request once more", "after that it is yours"]] : /^Close/.test(t) ? [["issue", "The task and its pull request are closed", "nothing is merged"], ["comment", "One line on the pull request says so", ""]] : [["cancel", "pi gets nothing more to do on it", ""], FORGE_STAYS])),
 
   // ---- new work
   "task-create": ask(({ body, has }) => (has(/start .+ on it/) ? "Create this task and start pi on it" : "Create this task"), "Create", ({ out, has }) => [["issue", "It opens on the forge", "with pi-dispatch's own account"], has(/put in line on it/) ? ["play", "pi goes in line for it at once", ""] : null], ["No Undo", "it stays open on its forge"]),
@@ -91,8 +97,8 @@ export const PREVIEW_ASKS = Object.freeze({
   "task-draft-stop": draftStop("Stop the draft", "Stop the draft"),
   "folder-task-create": ask("Create this task and start pi on it", "Create", [["folder", "pi works on a copy of the folder", "the folder itself stays until you apply it"], ["done", "It stays in pi-dispatch", "no forge is asked anything"]], ["No Undo", "Drop puts it away"]),
   "folder-task-again": ask(null, "Run again", ({ has }) => [["folder", "It starts from the folder's last commit", has(/with the work there that is not committed/) ? "with your open changes" : ""], ["layers", "What the last run made stays until then", ""]], ["No Undo", "Cancel stops it"]),
-  "folder-task-apply": ask(null, "Apply", ({ pick }) => [["folder", "All of the files go in, or none", "none where one changed since"], ["done", "Nothing of them is run or committed", ""]]),
-  "folder-task-put-back": ask(({ t }) => t.replace(/^Make the folder what it was before (\S+) was applied.*/, "Put the folder back as it was before $1"), "Put back", [["folder", "All of the files go back, or none", "none where one changed since"]], ["No Undo", "what pi made stays kept for a while"]),
+  "folder-task-apply": ask(null, "Apply", ({ pick }) => [["folder", "All of the files go in, or none", "none where one changed since"], pick(/^(\d+) of these files hold/m) === null ? null : ["attention", `It writes over work of yours in ${plural(Number(pick(/^(\d+) of these files hold/m)), "file")}`, "not committed; a copy is kept for 7 days"], ["done", "Nothing of them is run or committed", ""]]),
+  "folder-task-put-back": ask(({ t }) => t.replace(/^Make the folder what it was before (\S+) was applied.*/, "Put the folder back as it was before $1"), "Put back", [["folder", "All of the files go back, or none", "none where one changed since"]], ["No Undo", "what pi made of these files is gone"]),
   "folder-task-drop": ask(null, "Drop", ({ has }) => [has(/thrown away/) ? ["attention", "What pi made is thrown away", ""] : ["done", "pi made nothing that is lost", ""], ["folder", "The folder itself stays as it is", ""]], ["No Undo", ""]),
   "plan-create": ask(null, "Create", ({ has }) => [["issue", "They open on the forge, in their order", "with pi-dispatch's own account"], ["layers", "They get their place on the roadmap", ""], has(/^Drive starts/m) ? ["play", "pi starts them by itself, in turn", ""] : null], ["No Undo", "they stay open on their forge"]),
   "plan-close": ask(null, null, [["done", "Its tasks stay open where they are", ""], ["layers", "None goes into Now by itself any more", ""]], ["No Undo", ""]),
@@ -139,10 +145,10 @@ export const PREVIEW_ASKS = Object.freeze({
   "automation-add": ask(({ t, body }) => (/^Save/.test(t) ? t : `Save ${t}`), "Save", [["flows", "It starts work by itself from now on", ""], ["spend", "Each run of it is paid", "up to its own limit"]]),
   "automation-delete": ask(({ t }) => t.replace(/, row \d+$/, ""), ({ t }) => t.replace(/, row \d+$/, ""), ({ has }) => [has(/No task of it is in line/) ? RUNNING_ON : ["cancel", "Its tasks in line are cancelled", "what runs now goes on"], has(/become/) ? ["layers", "The rows after it get a new address", ""] : null, has(/questions and approvals/i) ? ["comment", "Questions of later rows end too", ""] : null], ({ undoable }) => (undoable ? null : NO_COPY)),
   "trigger-add": ask("Add this automation", "Add", [["flows", "It starts work by itself from now on", ""], ["spend", "Each run of it is paid", "up to its own limit"]]),
-  "trigger-edit": ask(({ t }) => t.replace(/^Edit/, "Change"), "Change", [NEW_JOBS, FILE_COPIES]),
-  "trigger-delete": ask(null, ({ t }) => t, [["cancel", "Nothing starts it any more", ""], RUNNING_ON], NO_COPY),
-  "trigger-environment-edit": ask(null, "Change", [NEW_JOBS, FILE_COPIES], ["Undo puts the old values back", ""]),
-  "trigger-run-set": ask(null, setGo, [NEW_JOBS, FILE_COPIES]),
+  "trigger-edit": ask(({ t }) => t.replace(/^Edit/, "Change"), "Change", [NEW_JOBS, FILE_COPIES], null, { changed: true }),
+  "trigger-delete": ask(null, ({ t }) => t, [["cancel", "Nothing starts it any more", ""], RUNNING_ON], ["No Undo", "add it again from Every detail; its secrets are not in there"]),
+  "trigger-environment-edit": ask(null, "Change", [NEW_JOBS, FILE_COPIES], ["Undo puts the old values back", ""], { changed: true }),
+  "trigger-run-set": ask(null, setGo, [NEW_JOBS, FILE_COPIES], null, { changed: true }),
   "trigger-arm": ask(null, setGo, ({ t }) => [["play", /^Arm/.test(t) ? "Its next event starts it, once" : "Its next event starts nothing", ""]]),
   "trigger-name": ask(null, ({ t }) => (/^Call/.test(t) ? "Call" : null), [["tag", "Every page calls it that", ""], ["done", "What it does stays the same", ""]]),
   "trigger-off": ask(null, null, ({ has }) => [["cancel", "Nothing starts it any more", ""], ["running", "Jobs in line and their questions go on", ""], has(/needs? it switched there too/) ? FILE_COPIES : null]),
@@ -150,7 +156,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "trigger-fire": ask(({ t }) => (/^Fire /.test(t) ? t.replace(/^Fire (.*?),? (?:now, )?once.*$/, "Run $1 now") : "Run it now"), "Run now", (a) => [MAYBE_TWICE(a), ["play", "It runs once, now", ""], ["clock", "Its own schedule stays", ""]], ["No Undo", "Cancel stops it"]),
   "trigger-fire-elsewhere": ask(({ t }) => t.replace(/^Fire (.*?),? once.*$/, "Run $1 now"), "Run now", (a) => [MAYBE_TWICE(a), ["fleet", `It runs once, on ${a.p.host ?? a.host}`, "the machine that has the folder"], ["clock", "Its own schedule stays", ""]], ["No Undo", "Cancel stops it"]),
   "trigger-follow-up": ask(null, ({ t }) => /^(Turn follow-ups \w+|Put \w+ back|Back to shadow)/.exec(t)?.[0] ?? "Change", ({ t }) => [/ on /.test(t) ? ["rerun", "pi goes on when a change goes red", "or when it can't merge any more"] : ["cancel", "pi no longer goes on by itself", ""], ["clock", "It counts for changes from now on", ""]]),
-  "triggers-copy": ask(({ body, host, p }) => `Replace the automations of ${host} with those of ${p.from ?? "the other machine"}`, "Replace the automations", [["fleet", "They count there once it has read them", ""], ["layers", "It keeps its own file beside the new one", ""]], ["Undo puts its own file back", ""]),
+  "triggers-copy": ask(({ body, host, p }) => `Replace the automations of ${host} with those of ${p.from ?? "the other machine"}`, "Replace the automations", ({ has }) => [["fleet", "They count there once it has read them", ""], ["layers", has(/has no triggers file yet/) ? "It is the first file there" : "It keeps its own file beside the new one", ""]], ["Undo puts its own file back", ""]),
   "triggers-put-back": ask(({ host }) => `Put the automations of ${host} back`, "Put back", [["fleet", "It uses the file it had before", ""], ["done", "Only where nobody changed it since", ""]], ["No Undo", "you can copy them again"]),
   "plan-credit-use": ask(({ t }) => t.replace(/ when the plan is full$/, ""), ({ plan }) => (plan.on ? "Use the credit" : null), ({ plan }) => (plan.on ? [["spend", "Only once its plan is full", "and never past what is left of the credit"]] : [["spend", "Its jobs wait when its plan is full", ""]]), null, { wide: true }),
   "login-choose": ask(({ t }) => t.replace(/^Run (.*) on (\S+)$/, "Use $2 for the jobs of $1"), ({ plan }) => (plan.login === null ? null : `Use ${plan.login}`), ({ plan }) => [["spend", plan.login === null ? "The default login's plan pays again" : "That login's plan pays for them", ""], ["running", "What runs now stays on the login it has", ""]]),
@@ -161,8 +167,8 @@ export const PREVIEW_ASKS = Object.freeze({
   "starter-undo": ask(({ t }) => t, "Undo", ({ has }) => [["flows", "Its automations go again", ""], has(/cancels the tasks? in line/) ? ["cancel", "Its tasks in line are cancelled", "what runs now goes on"] : null, has(/folder and its pages stay/) ? ["folder", "The folders and pages of its desk stay", ""] : null]),
   "starter-upgrade": ask(null, null, ({ has }) => [has(/keeps/) ? ["edit", "What you changed yourself stays", ""] : ["layers", "Its files and automations are replaced", ""], ["done", "It uses the answers you gave before", ""]]),
   "starter-rollback": ask(null, null, ({ has }) => [["layers", "Its files and automations go back", ""], has(/you (e|c)|kept your change/) ? ["edit", "What you changed yourself stays", ""] : null], null),
-  "resident-add": ask(null, null, [["play", "It starts at once and stays on", ""], ["spend", "It may spend up to its limit each day", ""]]),
-  "resident-edit": ask(null, null, [["rerun", "It starts anew with what you changed", ""], ["spend", "Its limit for the day still holds", ""]]),
+  "resident-add": ask(null, null, ({ has }) => [has(/ would be refused as /) ? ["attention", "It would be refused as it is", "Every detail says why"] : ["play", "It starts at once and stays on", ""], ["spend", "It may spend up to its limit each day", ""]]),
+  "resident-edit": ask(null, null, ({ has }) => [["rerun", "It starts anew with what you changed", ""], has(/^A day at most: /m) ? null : ["spend", "Its limit for the day still holds", ""]], null, { changed: true }),
   "resident-delete": ask(({ plan, t }) => (plan.name ? `Delete ${plan.name}` : t), ({ plan, label }) => (plan.name ? `Delete ${plan.name}` : label), ({ has }) => [["cancel", "It stops within moments", "its folder and its pages stay"], has(/restart in a new segment/) ? ["flows", "The others it talks to start anew", ""] : null, has(/open question/) ? ["comment", "Its open questions are withdrawn", ""] : null]),
   "resident-pause": ask(({ out }) => `Pause ${out.target}`, null, [["pause", "It stops within moments", ""], ["spend", "It spends nothing while it is paused", ""]]),
   "resident-resume": ask(({ out }) => `Resume ${out.target}`, null, ({ has }) => [has(/crash loop/) ? ["attention", "It was stopped since it kept failing", ""] : null, ["play", "It starts again as it is set now", ""], ["spend", "It may spend up to its limit each day", ""]]),
@@ -206,7 +212,7 @@ export const PREVIEW_ASKS = Object.freeze({
 
   // ---- projects
   "project-add": ask(({ plan }) => `Add the project ${plan.added?.name ?? plan.added?.id ?? ""}`.trim(), "Add the project", [["folder", "Its repositories count for it from now on", ""], NOTHING_RUNS]),
-  "project-edit": ask(({ plan, t }) => (plan.after?.id ? `Change the project ${plan.after.name ?? plan.after.id}` : t), "Change the project", ({ has }) => [["folder", "New runs count by it", "old ones stay as they are"], has(/follow-ups are on again/i) ? ["rerun", "pi goes on by itself again there", "when a change goes red"] : null]),
+  "project-edit": ask(({ plan, t }) => (plan.after?.id ? `Change the project ${plan.after.name ?? plan.after.id}` : t), "Change the project", ({ has, said }) => [joins(said), ["folder", "New runs count by it", "old ones stay as they are"], has(/follow-ups are on again/i) ? ["rerun", "pi goes on by itself again there", "when a change goes red"] : null]),
   "project-delete": ask(({ plan }) => `Delete the project ${plan.deleted ?? ""}`.trim(), "Delete the project", ({ has }) => [["issue", "Its repositories, tasks and runs stay", ""], has(/Follow-ups are on again/) ? ["rerun", "pi goes on by itself again there", "the project had switched that off"] : null], NO_COPY),
   "project-bundle-set": ask(({ p }) => `Give the jobs of ${p.project} its secrets`, "Give its secrets", ({ has }) => [["key", "Every job of the project can use them", has(/from a fork/) ? "a change from a fork too" : ""]], null, { wide: true }),
   "project-bundle-unset": ask(({ p }) => `Take the secrets away from the jobs of ${p.project}`, "Take the secrets away", [["key", "Its next jobs start without them", ""], ["done", "The secrets themselves stay where they are", ""]]),
@@ -238,8 +244,8 @@ export const PREVIEW_ASKS = Object.freeze({
 
   // ---- money and limits
   "limit-add": ask(({ plan }) => `Add a limit for ${plan.entry?.scope ?? "this"}`, "Add a limit", (a) => [limitLine(a.plan.entry), NEW_JOBS]),
-  "limit-edit": ask(({ plan }) => `Change the limit of ${plan.entry?.scope ?? plan.before?.scope ?? "this"}`, "Change the limit", ({ has, plan }) => [has(/starts a new count/) ? ["attention", "It starts to count from nothing", "it is for something else than before"] : null, limitLine(plan.entry), NEW_JOBS]),
-  "limit-delete": ask(({ pick }) => `Delete the limit of ${pick(/row \d+: (?:project:)?(\S+)/) ?? "this"}`, "Delete the limit", [["spend", "Only the limits for everything are left", ""]], NO_COPY),
+  "limit-edit": ask(({ plan }) => `Change the limit of ${plan.entry?.scope ?? plan.before?.scope ?? "this"}`, "Change the limit", ({ has, plan }) => [liftLine(plan.before, plan.entry), has(/starts a new count/) ? ["attention", "It starts to count from nothing", "it is for something else than before"] : null, limitLine(plan.entry), NEW_JOBS], null, { change: ({ plan }) => limitChange(plan.before, plan.entry) }),
+  "limit-delete": ask(({ pick }) => `Delete the limit of ${pick(/row \d+: (?:project:)?(\S+)/) ?? "this"}`, "Delete the limit", ({ pick }) => [["attention", `It lifts ${limitText(limitOf(pick)) ?? "what the limit held"}`, "from the next job on"], ["spend", "Every other limit that counts them still holds", ""]], NO_COPY),
   "pause-windows": ask("Replace the quiet hours", "Replace the quiet hours", [["clock", "Nothing starts in the new hours", ""], RUNNING_ON]),
   "pause-window-add": ask("Add these quiet hours", "Add these quiet hours", (a) => [quietLine(a.plan.entry), RUNNING_ON]),
   "pause-window-edit": ask("Change these quiet hours", "Change these quiet hours", (a) => [quietLine(a.plan.entry), RUNNING_ON]),
@@ -285,7 +291,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "queue-resume": ask(({ p }) => `Resume the line ${p.queue}`, "Resume the line", [["play", "Its jobs start again", "and may spend, each up to its limit"]], ["No Undo", "you can pause it again"]),
   "fault-try": ask(null, null, [["play", "The first in line runs, for real", ""], ["hourglass", "The others wait to see how it goes", ""]], ["No Undo", ""]),
   "fault-go-on": ask(({ host, t }) => t.replace(/^Start jobs on (\S+) again$/, "Let jobs go on at $1"), null, [["play", "They start in their old order", "each up to its own limit"], ["attention", "The same fault stops them again", ""]], ["No Undo", ""]),
-  "host-restart": ask(({ host }) => `Restart the worker on ${host}`, "Restart the worker", ({ pick, has }) => [has(/interrupt|does not wait|at once/) && !has(/waits up to/) ? ["attention", "A run at work may be cut off", ""] : ["hourglass", `It waits for its jobs${pick(/waits up to (\d+) minutes/) ? `, up to ${pick(/waits up to (\d+) minutes/)} minutes` : ""}`, ""], ["fleet", "Other machines go on", ""]], ["No Undo", "it comes back by itself"]),
+  "host-restart": ask(({ host }) => `Restart the worker on ${host}`, "Restart the worker", ({ pick, has }) => [has(/interrupt|does not wait|at once/) && !has(/waits up to/) ? ["attention", "A run at work may be cut off", ""] : ["hourglass", `It waits for its jobs${pick(/waits up to (\d+) minutes/) ? `, up to ${pick(/waits up to (\d+) minutes/)} minutes` : ""}`, has(/restarts anyway/) ? "what still runs then is cut off" : ""], ["fleet", "Other machines go on", ""]], ["No Undo", "it comes back by itself"]),
   "receiver-restart": ask(null, null, [["bell", "An event from a forge may be missed for a moment", ""], RUNNING_ON], ["No Undo", "it comes back by itself"]),
   "console-restart": ask(null, "Restart this console", [["eye", "Open pages lose it for a moment", ""], ["running", "No job is touched", ""]], ["No Undo", "it comes back by itself"]),
   "egress-start": ask(null, null, [["globe", "Jobs there can reach their addresses again", ""]], ["No Undo", ""]),
@@ -296,7 +302,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "host-upgrade": ask(null, null, (a) => [["layers", "Its worker installs exactly that release", ""], ["hourglass", "It waits for its jobs, then starts again", a.pick(/or after (\d+) minutes/) ? `${a.pick(/or after (\d+) minutes/)} minutes at most` : ""]]),
   "host-import-pi": ask(null, "Import", [["layers", "Jobs there get the machine's own pi packages", ""], ["shield", "No login or key is copied", ""]], ["No Undo", "take one out in the overlay folder"]),
   "host-pi-update": ask(null, null, [["terminal", "Only the pi you use on that machine", ""], ["running", "No job changes", "each runs the pi of its own image"]], ["No Undo", ""]),
-  "host-leftover-remove": ask(null, "Remove", [["box", "Nothing runs in them", "each is looked at again first"], ["running", "A container of a running job stays", ""]], ["No Undo", ""]),
+  "host-leftover-remove": ask(null, "Remove", [["box", "No running job holds them", "what still runs inside is stopped"], ["running", "A container of a running job stays", ""]], ["No Undo", ""]),
   "host-disk-clean": ask(null, "Clean up", ({ has, pick }) => [["layers", "Old images and files go", "a job pulls or builds again what it needs"], has(/kept sandboxes? go/) ? ["terminal", `${pick(/(\d+) kept sandbox/) ?? "Some"} kept sandboxes go`, "nobody can open them after this"] : null], ["No Undo", ""]),
   "host-image-list": ask(null, null, [["eye", "Images pi-dispatch did not get itself", "you may tick which it may remove"]], READS),
   "host-image-adopt": ask(({ host }) => `Save which images on ${host} may go`, "Save", [["layers", "Nothing goes now", "a later clean-up takes what nothing uses"]], null, { wide: true }),
@@ -336,11 +342,11 @@ export const PREVIEW_ASKS = Object.freeze({
   "fleet-upgrade-rerun": ask(({ n }) => `Run ${plural(n, "run")} again`, "Run again", [["play", "The upgrade had refused them", "each is looked at again first"]], ["No Undo", "Cancel stops each, until it starts"]),
 
   // ---- the network and secrets
-  "egress-allow": ask(null, "Allow", [["globe", "Its jobs may reach them", "those that run now too"], FILE_COPIES], null, { wide: true }),
+  "egress-allow": ask(null, "Allow", ({ t, said }) => { const stays = [...said.matchAll(/^(\S+) stays blocked:/gm)].map((m) => m[1]), asked = t.replace(/^Allow | for .*$/g, "").split(/, | and /).length; return [stays.length < asked ? ["globe", "Its jobs may reach them", "those that run now too"] : null, stays.length > 0 ? ["attention", `${stays[0]}${stays.length > 1 ? ` and ${stays.length - 1} more` : ""} stays blocked`, "a block wins over every allow"] : null, FILE_COPIES]; }, null, { wide: true }),
   "egress-remove": ask(({ t }) => t, "Take off", [["globe", "Its jobs can't reach them any more", "those that run now too"], ["running", "An open connection stays until it ends", ""]]),
   "egress-block": ask(null, "Block", ({ plan, has }) => [["globe", "No job there may reach them", "whatever else allows it"], has(/runs? no egress policy/) ? ["attention", "A machine without this check still can", ""] : ["running", "An open connection stays until it ends", ""]]),
-  "secret-bundle-add": ask(({ plan }) => `Add the secrets ${plan.name}`, "Add the secrets", [["key", "It says where they are read from", "never a value"], ["done", "No project uses them yet", ""]], ["No Undo", "remove them again here"]),
-  "secret-bundle-remove": ask(({ plan }) => `Remove the secrets ${plan.name}`, "Remove the secrets", [["key", "Only the entry goes", "what reads them stays on the machine"]], ["No Undo", "add them again"]),
+  "secret-bundle-add": ask(({ plan, has }) => `${has(/This replaces the current resolver/) ? "Replace" : "Add"} the secrets ${plan.name}`, ({ has }) => `${has(/This replaces the current resolver/) ? "Replace" : "Add"} the secrets`, ({ has }) => [["key", "It says where they are read from", "never a value"], has(/This replaces the current resolver/) ? ["attention", "It takes the place of what is there now", "for every project that uses it"] : ["done", "A project gets them once its bundle names them", ""]], ["No Undo", "remove them again here"]),
+  "secret-bundle-remove": ask(({ plan }) => `Remove the secrets ${plan.name}`, "Remove the secrets", ({ has }) => [has(/jobs of (?:bundle|any bundle)\S* .*refused pre-spend after this/) ? ["attention", "Jobs that use them are refused from now on", "before they spend anything"] : null, ["key", "Only the entry goes", "what reads them stays on the machine"]], ["No Undo", "add them again"]),
   "secret-profile-add": ask(({ plan }) => `Add the secret source ${plan.name}`, "Add the source", [["key", "It says where secrets are read from", "never a value"], ["done", "No automation uses it yet", ""]], ["No Undo", "remove it again here"]),
   "secret-profile-remove": ask(({ plan }) => `Remove the secret source ${plan.name}`, "Remove the source", [["key", "Only the entry goes", "what reads them stays on the machine"]], ["No Undo", "add it again"]),
   "integration-add": ask(null, ({ t }) => t.replace(/ on .*$/, ""), ({ has }) => [["plug", "An automation can use it once you allow it", ""], has(/may then reach/) ? ["globe", "Every job there may reach its address", ""] : null], null, { wide: true }),
@@ -411,7 +417,7 @@ function valuesIn({ pick, has }) {
 }
 /** When a machine's own setting counts: at the worker's restart, by itself or by hand. */
 function restartLine({ p }) {
-  return p.restart === "now" ? ["rerun", `The ${/receiver/.test(String(p.applies)) ? "receiver" : "service"} there restarts at once`, ""] : p.restart === "drained" ? ["hourglass", "Its worker restarts once its jobs are done", ""] : ["rerun", "It counts after its worker's restart", ""];
+  return p.restart === "now" ? ["rerun", `The ${/receiver/.test(String(p.applies)) ? "receiver" : "service"} there restarts at once`, ""] : p.restart === "drained" ? ["hourglass", "Its worker restarts once its jobs are done", "or at its time limit, with what runs then cut off"] : ["rerun", "It counts after its worker's restart", ""];
 }
 /** The first goal a roadmap's change moves the end of, and how it stands then: the planner's own line, with how many more after it. */
 function goalLine(said) {
@@ -419,9 +425,29 @@ function goalLine(said) {
   return goals.length === 0 ? null : ["fit", cutTo(goals[0][1], 60), `${goals[0][2]} then${goals.length === 1 ? "" : `, and ${goals.length - 1} more`}`];
 }
 /** What a limit does to the jobs it is for: one on runs or dollars refuses them, one at once lets them wait, one of size sets what each gets. */
+const LIMIT_WORDS = Object.freeze([["concurrent", (n) => `${n} at once`], ["day", (n) => `${plural(n, "run")} a day`], ["week", (n) => `${plural(n, "run")} a week`], ["month", (n) => `${plural(n, "run")} a month`], ["dayUsd", (n) => `$${n} a day`], ["weekUsd", (n) => `$${n} a week`], ["monthUsd", (n) => `$${n} a month`]]);
+/** What a limit holds, in words, or null for one that only sizes a job. */
+function limitText(entry) {
+  const said = LIMIT_WORDS.filter(([k]) => entry?.[k] !== undefined).map(([k, words]) => words(entry[k]));
+  return said.length === 0 ? null : said.length === 1 ? said[0] : `${said.slice(0, -1).join(", ")} and ${said.at(-1)}`;
+}
+/** A limit as the planner writes it out: `acme/web day 10 dayUsd 5`. */
+const limitOf = (pick) => Object.fromEntries([...(pick(/^Remove scoped limit row \d+: \S+ (.*)$/m) ?? "").matchAll(/\b(concurrent|dayUsd|weekUsd|monthUsd|day|week|month) \$?([\d.]+)/g)].map((m) => [m[1], Number(m[2])]));
+/** The one number that changes, large; null where more than one does or the limit is for something else now. */
+function limitChange(before, after) {
+  if (!before || !after || before.scope !== after.scope) return null;
+  const moved = LIMIT_WORDS.filter(([k]) => before[k] !== after[k]);
+  return moved.length !== 1 ? null : [before, after].map((e) => (e[moved[0][0]] === undefined ? "no limit" : moved[0][1](e[moved[0][0]])));
+}
+/** That it lets more run or cost than now, and by what, or null. */
+function liftLine(before, after) {
+  if (!before || !after || before.scope !== after.scope) return null;
+  const up = LIMIT_WORDS.filter(([k]) => before[k] !== undefined && (after[k] === undefined || after[k] > before[k]));
+  return up.length === 0 ? null : ["attention", "It lets more through than now", up.map(([k, words]) => (after[k] === undefined ? `${words(before[k])} goes` : `${words(before[k])} becomes ${words(after[k])}`)).join(", ")];
+}
 function limitLine(entry) {
-  if (["day", "week", "month", "dayUsd", "weekUsd", "monthUsd"].some((k) => entry?.[k] !== undefined)) return ["cancel", "Its jobs are refused once it is used up", "until its day, week or month is over"];
-  return entry?.concurrent !== undefined ? ["hourglass", "Its jobs wait while that many run", ""] : ["layers", "It says how much of a machine its jobs get", ""];
+  if (["day", "week", "month", "dayUsd", "weekUsd", "monthUsd"].some((k) => entry?.[k] !== undefined)) return ["cancel", `Its jobs are refused past ${limitText(entry)}`, "until its day, week or month is over"];
+  return entry?.concurrent !== undefined ? ["hourglass", `Its jobs wait while ${entry.concurrent === 1 ? "one of them runs" : `${entry.concurrent} of them run`}`, ""] : ["layers", "It says how much of a machine its jobs get", ""];
 }
 /** Quiet hours in words: when, in whose clock, on which days and for whom. */
 function quietLine(entry) {

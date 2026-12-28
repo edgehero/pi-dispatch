@@ -219,7 +219,7 @@ export const NEED_IMAGE_GONE = Object.freeze({
 /** What Needs you means, behind its ? on Home and on Tasks' own list (issue #1325): the kinds, their order, and what is never in it. */
 export const NEEDS_YOU_HELP = Object.freeze({
   what: "Needs you",
-  body: "What goes no further without a person. Decide: a question, an approval, a merge left to a person. Do: a To do, and what has to be fixed before work goes on. Approve a change: a change to a protected file. Blocking first, then High, then what has waited longest. A request its project's council still has, a To do held until a day and a test pi runs itself are not here.",
+  body: "What goes no further without a person. Your attention: what you read and decide or do, such as a question, an approval, a To do or a change to a protected file. A goal waits: what a goal needs decided. One press: what one button settles. What holds up the most goals comes first, then Blocking, then High, then what has waited longest. A project's council may settle a question before you see it; a change to a protected file and a To do are always yours. A To do held until a day is not here.",
   docs: "docs/console.md#needs-you",
 });
 

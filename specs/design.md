@@ -21300,7 +21300,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **A task's page (NEW 2026-12-13, #1357, #1239; REDRAWN 2026-12-28, #1706, the WorkTaskCalm card).** `/tasks/<item>` has what the task asks, when it is done, what happened, and one line for everything else. The request is one function's parts,
     `panels/request.mjs` `requestParts`, drawn by `needs-calm.mjs` `needCalmHtml` on the task's page and in the list on Tasks alike; the run page keeps the older size (`requestFull`) over the same parts for the request its own data
     says it waits on (`requestOfRun`), so none can drift. **Nothing of a request is folded**: what a person decides by stood behind More from pi, one press out of sight. What nobody decides by (the checks, the facts, the runs, the
-    terminal route) is under The rest of it. **Time worked and waited** (`workedAndWaited`) is added up from the runs and answers the work record keeps, so it needs no store of its own and says less than all where runs are past their days, never more.
+    terminal route) is under The rest of it. **Time worked and waited** (`workedAndWaited`) is added up from the runs and answers the work record keeps, so it needs no store of its own and says less than all where runs are past their days, never more: a run that waits in its own sandbox (#1567) is one run, so its waits are told by the job (`runWithPauses` `waited`) and kept apart (`pausedMs`), and a run at work now that waited so before adds nothing until it ends.
     **What pi read** has two sources and says so by what it draws: the files the request names, with what pi found there, and the paths its transcript has. A path and a short finding are pi's words, so they are an operator's. REJECTED: the finding out of the transcript by a
     model (a paid job for a page), and a list of everything read in the run record (every role reads that). **Pass it to someone** is a name and no more: no right, no message, no lock, so a wrong name holds nothing up. REJECTED: assigning the forge's
     issue (an issue's assignee can start an automation), and a claim that keeps others from answering (a person who is away would hold the task). The load asks for one task (`boardQuery` `only`, the board's
@@ -21349,7 +21349,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (admin/src/console/preview-asks.mjs) has an entry for each action: its question, its button, its lines and its Undo line,
     each a string or a function of the planner's answer. `askOf` (preview-ask.mjs) puts them together and adds by itself what
     no entry may forget: the money, out of the action's own button and reserve, that it widens, and the Undo line, which says
-    "No Undo" only where the action has none. These have their places first, and the entry's own lines fill what is left of
+    "No Undo" only where the action has none and promises a way back only where it has one, whatever the entry says; that an older machine
+    cannot read the file it writes; and the jobs in line it refuses. These have their places first, and the entry's own lines fill what is left of
     the four. `previewBarHtml` draws them, with the planner's whole answer under Every detail. The task a preview is about is
     looked up for an operator (`subjectOf`), within 0.8 s and never as a reason to fail. An entry says only what is true of
     every preview of its action, or asks the preview. REJECTED: the words in each planner, whose lines are also an agent's

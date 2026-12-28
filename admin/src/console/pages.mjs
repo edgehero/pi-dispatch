@@ -2179,8 +2179,9 @@ export const findingsLoad = imagesLoad;
 function withoutImages(texts) {
   // Issue #1571: nor the lines of a change to a protected file, which are for a person's eyes on their own page.
   return Object.fromEntries(Object.entries(texts).map(([id, { change: _c, ...value } = {}]) => {
-    if (!Array.isArray(value?.request?.details) && !Array.isArray(value?.request?.questions)) return [id, value];
-    const { imagesHost: _h, ...request } = value.request;
+    // Issue #1706: nor the files pi read, with what it found in them: the same person's page has them, and no model of a chat.
+    if (value?.request === null || typeof value?.request !== "object" || (!Array.isArray(value.request.details) && !Array.isArray(value.request.questions) && value.request.read === undefined)) return [id, value];
+    const { imagesHost: _h, read: _r, ...request } = value.request;
     const heldOf = (images) => images.filter((image) => image?.held !== undefined).length;
     // Issue #1566: a set's images stand in the details of each of its questions, so those are counted and dropped alike.
     const counted = (holder) => (Array.isArray(holder.details) ? { ...holder, details: holder.details.map(({ images, ...d }) => ({ ...d, ...(Array.isArray(images) ? { imageCount: images.length - heldOf(images), heldCount: heldOf(images) } : {}) })) } : holder);

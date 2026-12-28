@@ -24,6 +24,7 @@ import { usd2 } from "../../panel.mjs";
 import { itemMark, markHtml } from "../needs-you.mjs";
 import { dayWords, goalSlackWords } from "../goal-part.mjs";
 import { dayLine, goalMark, goalRow, isLate, stateOf } from "../goals-draw.mjs";
+import { workItemOfRun } from "../../work-view.mjs";
 import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, unaskedQueuesText, waitingFloor } from "./common.mjs";
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
 import { UNREAD, activeUnread, hostsOf, hrefTo, needsCountOf, needsNotes, needsOf, overviewHeadline, projectsByJob, waitingOf } from "./overview.mjs";
@@ -111,7 +112,10 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
     const href = lane === "you" ? hrefTo(view, "parked") ?? "/parked" : `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
     return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${lane === "you" && view.role !== "operator" ? HOME_WORDS.youViewer : w.name}</span><b>${n}</b><span class="fl__t" aria-hidden="true"></span></a>`;
   });
-  return frame(html`<div class="fl__row">${steps}</div>${block.read === "partial" ? html`<p class="wf-sys__l">${HOME_WORDS.flowPartial}</p>` : null}`);
+  // What runs on no task (a schedule's or a folder's run) is on no lane, so Working alone would say less than runs. Not over lanes read in part.
+  const offTask = block.read === "whole" ? (Array.isArray(s.active) ? s.active : []).filter((row) => typeof row?.jobId === "string" && workItemOfRun(row) === null).length : 0;
+  const beside = offTask === 0 ? null : html`<p class="wf-sys__l">${plural(offTask, "run")} at work with no task. <a class="link" href="${hrefTo(view, "runs") ?? "/runs"}">Runs</a></p>`;
+  return frame(html`<div class="fl__row">${steps}</div>${beside}${block.read === "partial" ? html`<p class="wf-sys__l">${HOME_WORDS.flowPartial}</p>` : null}`);
 });
 
 /**
@@ -198,7 +202,7 @@ export function homeHeadline(view) {
   const n = got.counted.count;
   const least = got.counted.atLeast ? "at least " : "";
   const by = operator ? "you" : "a person";
-  const needs = held > 0 ? (held === 1 ? `One answer from ${by} ${onTime ? "keeps it that way" : "holds it up"}.` : `${count(held)} answers from ${by} ${onTime ? "keep it that way" : "hold it up"}.`)
+  const needs = held > 0 ? `It waits for ${held === 1 ? "one answer" : `${count(held)} answers`} from ${by}.`
     : n > 0 ? `${capital(`${least}${plural(n, "request")}`)} ${n === 1 && least === "" ? "needs" : "need"} ${by}.` : got.counted.atLeast ? "" : `Nothing needs ${by}.`;
   return html`${machine === null ? null : `${capital(String(machine.short))}. `}${stands} ${needs}`;
 }

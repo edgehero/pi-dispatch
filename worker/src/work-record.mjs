@@ -302,7 +302,7 @@ const containerRan = (record) => record.reason !== "container-never-started" && 
  * where the change is. `pullRequest` is the run's item when that is a pull request, which `noteRun` follows to the
  * issue it joined.
  */
-export function workRunOf({ job, record, final, runId, project = null }) {
+export function workRunOf({ job, record, final, runId, project = null, pausedMs = 0 }) {
 	const data = job?.data ?? {};
 	if (record === null || typeof record !== "object") return null;
 	if (WORK_UNFOLLOWED_PURPOSES.includes(record.purpose) || WORK_UNFOLLOWED_PURPOSES.includes(data.purpose)) return null;
@@ -348,7 +348,7 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 				: {}),
 			endedAt: msOf(record.endedAt),
 			// Issue #1706: when this attempt began, for how long pi worked on a task. One that started no container worked not at all.
-			...(containerRan(record) && msOf(record.startedAt) !== null ? { startedAt: msOf(record.startedAt) } : {}),
+			...(containerRan(record) && msOf(record.startedAt) !== null ? { startedAt: msOf(record.startedAt), ...(Number.isSafeInteger(pausedMs) && pausedMs > 0 ? { pausedMs } : {}) } : {}),
 		},
 	};
 }
@@ -381,7 +381,8 @@ export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, 
 	const runs = current.runs.map((r) => ({ ...r, attempts: [...r.attempts] }));
 	let entry = runs.find((r) => r.runId === run.runId);
 	if (entry === undefined) {
-		entry = { ...run, settledMicros: 0, attempts: [], final: false };
+		const { pausedMs: _counted, ...rest } = run;
+		entry = { ...rest, settledMicros: 0, attempts: [], final: false };
 		runs.push(entry);
 	}
 	const counted = entry.attempts.includes(attempt);
@@ -392,7 +393,12 @@ export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, 
 		entry.settledMicros += micros;
 		if (creditMicros > 0) entry.creditMicros = (entry.creditMicros ?? 0) + creditMicros;
 		// Issue #1706: the time each attempt worked, counted once as its spend is, and when the first of them began.
-		if (Number.isSafeInteger(run.startedAt) && Number.isSafeInteger(run.endedAt) && run.endedAt > run.startedAt) entry.workedMs = (entry.workedMs ?? 0) + (run.endedAt - run.startedAt);
+		if (Number.isSafeInteger(run.startedAt) && Number.isSafeInteger(run.endedAt) && run.endedAt > run.startedAt) {
+			// What it waited for a person in its own sandbox (#1567) is no work, and is kept beside it.
+			const paused = Math.min(run.pausedMs ?? 0, run.endedAt - run.startedAt);
+			entry.workedMs = (entry.workedMs ?? 0) + (run.endedAt - run.startedAt - paused);
+			if (paused > 0) entry.pausedMs = (entry.pausedMs ?? 0) + paused;
+		}
 		if (Number.isSafeInteger(run.startedAt)) entry.startedAt = Math.min(entry.startedAt ?? run.startedAt, run.startedAt);
 	}
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
@@ -1111,9 +1117,9 @@ export function makeReviewedBefore({ store }) {
  * item, final })` runs between the two (issue #1309 part 3): what the run pushed is noted before the look that judges it.
  */
 export function makeWorkRecorder({ store, onRun = null, log = () => {}, now = Date.now }) {
-	return async ({ job, record, final, runId, project = null }) => {
+	return async ({ job, record, final, runId, project = null, pausedMs = 0 }) => {
 		try {
-			const fact = workRunOf({ job, record, final, runId, project });
+			const fact = workRunOf({ job, record, final, runId, project, pausedMs });
 			if (fact === null) return;
 			const answer = await store.noteRun(fact);
 			if (answer !== "ok" && answer !== "unchanged") {

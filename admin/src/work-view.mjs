@@ -311,7 +311,7 @@ export function agentWorkRecord(r) {
       settledMicros: int(run?.settledMicros),
       ...creditPart(run),
       endedAt: int(run?.endedAt),
-      ...(int(run?.startedAt) === null ? {} : { startedAt: int(run.startedAt) }), ...(int(run?.workedMs) === null ? {} : { workedMs: int(run.workedMs) }),
+      ...(int(run?.startedAt) === null ? {} : { startedAt: int(run.startedAt) }), ...(int(run?.workedMs) === null ? {} : { workedMs: int(run.workedMs) }), ...(int(run?.pausedMs) === null ? {} : { pausedMs: int(run.pausedMs) }),
       ...(typeof run?.provider === "string" && typeof run?.model === "string" && splitModelEntry(`${run.provider}/${run.model}`) !== null
         ? { provider: run.provider, model: run.model, ...(run.notional === true ? { notional: true } : {}) }
         : {}),
@@ -702,7 +702,7 @@ export function agentWorkLanes(block) {
 const ASKED = new Set(["awaiting-input", "awaiting-approval"]);
 /**
  * How long pi worked on a task and how long the task waited for a person, in milliseconds (issue #1706), from its kept runs: the time each
- * run worked (`workedMs`, none on a run kept before it was), and from the end of each that asked to the start of the next. `started` is the
+ * run worked (`workedMs`, none on a run kept before it was, and without what it waited in its own sandbox, `pausedMs`), and from the end of each that asked to the start of the next. `started` is the
  * start of the run at work now and `asked` when each request that is still open was asked. What is not known is left out, so each is "at least".
  */
 export function workedAndWaited(record, { now, started = null, asked = [] }) {
@@ -712,6 +712,8 @@ export function workedAndWaited(record, { now, started = null, asked = [] }) {
   const workedMs = runs.reduce((sum, r) => sum + (Number.isSafeInteger(r.workedMs) ? r.workedMs : 0), working);
   let waitedMs = open.length === 0 ? 0 : Math.max(0, now - Math.min(...open));
   runs.forEach((r, i) => {
+    // A run that waited in its own sandbox asked and went on as the same run.
+    if (Number.isSafeInteger(r.pausedMs)) waitedMs += r.pausedMs;
     if (!ASKED.has(r.reason) || !Number.isSafeInteger(r.endedAt)) return;
     const next = runs[i + 1] === undefined ? (open.length === 0 ? started : null) : runs[i + 1].startedAt ?? null;
     if (Number.isSafeInteger(next) && next > r.endedAt) waitedMs += next - r.endedAt;
