@@ -323,6 +323,8 @@ import { makeTaskDraftRuntime } from "./task-draft-runtime.mjs";
 import { makeFixDrafts } from "./fix-draft.mjs";
 import { makePartsDrafts } from "./parts-draft.mjs";
 import { draftsBySubject, makePartsDraftRuntime } from "./parts-draft-runtime.mjs";
+import { makePlanDrafts } from "./plan-draft.mjs";
+import { makePlanDraftRuntime } from "./plan-draft-runtime.mjs";
 import { makeGoalsDrafts, makeGoalsPi } from "./goals-draft.mjs";
 import { makeGoalsLookClock } from "./goals-draft-clock.mjs";
 import { makeGoalsDraftRuntime } from "./goals-draft-runtime.mjs";
@@ -2980,7 +2982,15 @@ export async function startWorker(
 	};
 	const auditedGoals = makeGoalStore({ redis, now, audit: makeRoadmapAudit({ logsDir: config.logsDir }) });
 	const lookedGoals = makeGoalsDraftRuntime({ ...goalsRound, store: auditedGoals, host: config.workerName ?? "worker", redact: publishRedactor(secretValuesIn(env)) });
-	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals });
+	// Issue #1707: and the tasks of a goal, from the goal's words and what its project's repositories hold.
+	const draftedPlans = makePlanDraftRuntime({
+		drafts: makePlanDrafts({ redis }), host: config.workerName ?? "worker", capMicros: config.taskDraftCapMicros, log, now,
+		projects: () => projects.current,
+		mint: (repo, kind) => readTokenFor(repo, kind, "a goal's tasks"),
+		remoteUrlFor: cloneUrlFor,
+		redact: publishRedactor(secretValuesIn(env)),
+	});
+	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals, plans: draftedPlans });
 	// Issue #1314: a drafted fix, from a question group's kept questions. No token is made for it, on this host or in its container.
 	fixDrafts = makeFixDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
 		drafts: makeFixDrafts({ redis }), groups: questionGroupStore, host: config.workerName ?? "worker", log,
