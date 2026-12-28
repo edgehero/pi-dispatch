@@ -24,7 +24,7 @@ export const goalsDeps = (sample, { events = [], slack = {} } = {}) => {
   const read = goalRead(sample);
   const shown = (e, operator) => { if (operator) return e; const { by, line, ...rest } = e; return rest; };
   return {
-    moved: async (move) => movedOver(read, move),
+    moved: async (move) => movedOver(read, move), over: async (fn) => fn(read),
     shown: async ({ operator = false } = {}) => goalsShown(read, { operator }), detail: async (id) => (read.goals.has(id) ? goalDetail(read, id) : null),
     news: async ({ operator = false } = {}) => ({ events: events.map((e) => shown(e, operator)) }), story: async (id, { operator = false } = {}) => ({ events: events.filter((e) => e.goal === id).map((e) => shown(e, operator)), slack: slack[id] ?? [] }),
   };

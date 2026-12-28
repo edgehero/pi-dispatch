@@ -107,7 +107,7 @@ STATUS = {
     "WorkLogins": (BUILT, "Built by #1605, part of #1352: several logins of one subscription provider, on Connections, a project's Settings and an automation's Edit tab."),
     "WorkPlanCredit": (BUILT, "Built by #1606, part of #1352: the API credit a plan includes, a third number on Spend."),
     "WorkFault": (BUILT, "Built by #1580, part of #1352: one request when several runs stop for the same cause, what waits, what was tried and what changed just before, with three buttons. Its settings are each machine's own."),
-    "WorkGoals": (BUILT, "Built by #1674: goals over time with their subgoals, what happened and when, the map, and a subgoal that helps several goals. What pi suggests, proposes and may do comes last."),
+    "WorkGoals": (BUILT, "Built by #1674: goals over time with their subgoals, what happened and when, the map, and a subgoal that helps several goals. What pi suggests, what it proposes and what it may do stand here too."),
     "WorkGoalPage": (BUILT, "Built by #1674: one goal, what waits for you, what it still needs, what happened until now and what it helps, with each change to it."),
     "WorkRoadmapCalm": (BUILT, "Built by #1674, by the rules of #1675: a project's Roadmap tab by goal, and what a move does to each goal before it is confirmed. It took the place of the card of #1363, whose other parts are a line under The rest of it and whose timeline has a tab of its own."),
     "WorkHomeCalm": (PLANNED, "#1675. Home with one question: what needs me, and are we getting there? It replaces WorkHome once it is built."),

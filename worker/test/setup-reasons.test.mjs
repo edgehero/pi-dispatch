@@ -16,7 +16,7 @@ const LEFT_OUT = [
 	["a run carried on after its worker was lost", /^recovery-.+$/],
 	["a follow-up that stopped or had nothing left: its pull request's own state says whose it is (`followUp`)", /^follow-up-(?:cap|repeat|item-spend|head-taken|off|stale)$/],
 	["no run on an issue or a pull request: pi-dispatch's own jobs", /^(?:login-project-unknown|(?:watch|decide|question-group|dispatcher|workflow|merge-review|main-check|model-pool-check|package-canary|answer-draft|task-draft|fix-draft|portfolio|roadmap|council)-.+)$/],
-	["no run on an issue or a pull request: an image too old for one of those jobs", /^job-image-(?:merge-review|main-check|question-grouping|dispatcher-workflow|model-pool-check|package-canary|answer-draft|task-draft|fix-draft|parts-draft|watch|council)-unsupported$/],
+	["no run on an issue or a pull request: an image too old for one of those jobs", /^job-image-(?:merge-review|main-check|question-grouping|dispatcher-workflow|model-pool-check|package-canary|answer-draft|task-draft|fix-draft|parts-draft|goals-draft|watch|council)-unsupported$/],
 	["no run on an issue or a pull request: a folder on the host", /^(?:local-.+|folder-.+|resident-folder|venue-local-folders-unsupported)$/],
 ];
 

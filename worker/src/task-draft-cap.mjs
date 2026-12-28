@@ -1,5 +1,5 @@
 /**
- * What one draft of a task may spend (issue #1358 part 2), as the deployment sets it. Apart from the draft (task-draft.mjs), so
+ * What one draft of a task may spend (issue #1358 part 2), and one look at the goals (issue #1674), as the deployment sets it. Apart from the draft (task-draft.mjs), so
  * the worker's config reads the setting and takes in none of the rest.
  */
 import { MICROS_PER_USD, parseUsdMicros } from "./money.mjs";
@@ -12,11 +12,18 @@ export const TASK_DRAFT_CAP_MAX_MICROS = MICROS_PER_USD;
  * `PI_TASK_DRAFT_COST_USD` in micros: unset is `TASK_DRAFT_CAP_MICROS`, 0 turns drafts off, and one over
  * `TASK_DRAFT_CAP_MAX_MICROS` refuses the start, since a draft is a sentence made into a page.
  */
-export function taskDraftCap(env = {}) {
-	const raw = env?.PI_TASK_DRAFT_COST_USD;
-	if (raw === undefined || raw === null || raw === "") return TASK_DRAFT_CAP_MICROS;
+export const taskDraftCap = (env = {}) => capOf(env, "PI_TASK_DRAFT_COST_USD", TASK_DRAFT_CAP_MICROS, "it caps one draft of a task");
+
+/** What one look of pi at the goals may spend where the deployment says nothing else (issue #1674). */
+export const GOALS_LOOK_CAP_MICROS = 400_000;
+/** `PI_GOALS_LOOK_COST_USD` in micros, by the same rules: 0 turns every look off, the ones pi begins itself and the ones a person asks for. */
+export const goalsLookCap = (env = {}) => capOf(env, "PI_GOALS_LOOK_COST_USD", GOALS_LOOK_CAP_MICROS, "it caps one look at the goals");
+
+function capOf(env, key, ships, what) {
+	const raw = env?.[key];
+	if (raw === undefined || raw === null || raw === "") return ships;
 	if (/^0+(?:\.0*)?$/.test(String(raw))) return 0;
-	const micros = parseUsdMicros(raw, "PI_TASK_DRAFT_COST_USD");
-	if (micros > TASK_DRAFT_CAP_MAX_MICROS) throw Object.assign(new Error("PI_TASK_DRAFT_COST_USD must be at most 1.00: it caps one draft of a task"), { piDispatchConfig: true });
+	const micros = parseUsdMicros(raw, key);
+	if (micros > TASK_DRAFT_CAP_MAX_MICROS) throw Object.assign(new Error(`${key} must be at most 1.00: ${what}`), { piDispatchConfig: true });
 	return micros;
 }

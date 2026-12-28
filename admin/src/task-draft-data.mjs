@@ -3,7 +3,7 @@
  * draft's, so asking twice queues nothing new.
  */
 import { parseConnection } from "@edgehero/pi-dispatch/connection";
-import { QUEUE, closeWithin, enqueueFixDraftJob, enqueuePartsDraftJob, enqueueTaskDraftJob, makeQueue } from "@edgehero/pi-dispatch/queue";
+import { QUEUE, closeWithin, enqueueFixDraftJob, enqueueGoalsDraftJob, enqueuePartsDraftJob, enqueueTaskDraftJob, makeQueue } from "@edgehero/pi-dispatch/queue";
 import { CONFIRM_READ_TIMEOUT_MS, addNeverLeft, connectedQueue, dropDeadQueue } from "./job-actions.mjs";
 import { QUEUE_CLOSE_TIMEOUT_MS } from "./read-model.mjs";
 
@@ -25,3 +25,5 @@ export const enqueueTaskDraft = (id, options) => enqueueOnce(enqueueTaskDraftJob
 export const enqueueFixDraft = (id, options) => enqueueOnce(enqueueFixDraftJob, id, options);
 /** And for proposed parts (issue #1668, INT-PARTS-DRAFTS). */
 export const enqueuePartsDraft = (id, options) => enqueueOnce(enqueuePartsDraftJob, id, options);
+/** And for a look at the goals (issue #1674, INT-GOALS-DRAFTS). */
+export const enqueueGoalsDraft = (id, options) => enqueueOnce(enqueueGoalsDraftJob, id, options);

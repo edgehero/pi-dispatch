@@ -38,6 +38,7 @@ export const CHAT_TOOL_WORDS = Object.freeze({
   dispatch_answer: "Drafted an answer for you",
   // Issue #1310: a goal as several tasks, as a card.
   dispatch_plan: "Drafted a plan for you",
+  dispatch_goals_organise: "Let pi organise the goals",
   dispatch_trigger_add: "Add a trigger",
   dispatch_trigger_edit: "Change a trigger",
   dispatch_trigger_delete: "Delete a trigger",
@@ -422,6 +423,8 @@ function cardOf(c) {
   return rows.length === 0 ? null : { title: c.title, rows, foot: lineOf(c.foot, 200), ...(c.danger === true ? { danger: true } : {}) };
 }
 
+/** The tools whose card is bound to its very body, beside an answer's, and the action of each. */
+const BOUND_CARDS = Object.freeze({ dispatch_plan: "plan-create", dispatch_goals_organise: "goals-organise" });
 /**
  * A proposal as the page shows it: `{ action, body, why }`, and on `dispatch_answer`'s card (issue #1292) its `answer`
  * (`answerViewOf`); a proposal that names an answer action from any other tool is no card.
@@ -432,7 +435,7 @@ function proposalOf(name, out) {
   // Issue #1310: a goal's card is bound to its very body, as an answer card is (`dispatch_plan`, `chat-card`): its Review asks with its call.
   // A new automation's card confirms nothing (issue #1359), so "needs the person's confirm" is not said of it.
   const fill = fillHrefOf(out.action, body);
-  const base = { action: out.action, body, why: (card !== null || fill !== null) && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(name === "dispatch_plan" && out.action === "plan-create" && out.bound === true ? { bound: true } : {}), ...(fill === null ? {} : { fill }), ...(typeof out.seen === "string" && /^[0-9a-f]{32}$/.test(out.seen) ? { seen: out.seen } : {}) };
+  const base = { action: out.action, body, why: (card !== null || fill !== null) && out.why === CHAT_NEEDS_CONFIRM ? "" : text(out.why), ...(card === null ? {} : { card }), ...(BOUND_CARDS[name] === out.action && out.bound === true ? { bound: true } : {}), ...(fill === null ? {} : { fill }), ...(typeof out.seen === "string" && /^[0-9a-f]{32}$/.test(out.seen) ? { seen: out.seen } : {}) };
   if (!ANSWER_ACTIONS.includes(out.action)) return base;
   const answer = name === "dispatch_answer" ? answerViewOf(out.answer, out.action, body) : null;
   return answer === null ? null : { ...base, answer };

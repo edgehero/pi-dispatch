@@ -3,7 +3,10 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
-import { goalKeys } from "@edgehero/pi-dispatch/goal-store";
+import { backOf, changesOver } from "@edgehero/pi-dispatch/goal-changes";
+import { goalKeys, makeGoalStore } from "@edgehero/pi-dispatch/goal-store";
+import { heldChange } from "@edgehero/pi-dispatch/goal-turn";
+import { aboutNow, makeGoalsDrafts, makeGoalsPi } from "@edgehero/pi-dispatch/goals-draft";
 import { fileGoalId } from "@edgehero/pi-dispatch/goals";
 import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
 
@@ -12,6 +15,8 @@ import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "../src/console/goal-
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "../src/console/roadmap-actions.mjs";
 import { makeRoadmapService } from "../src/roadmap-view.mjs";
 import { GOAL_SET_ACTIONS, GOAL_SET_WRITE_RULES } from "../src/console/goals-actions.mjs";
+import { GOALS_DRAFT_ACTIONS, goalsDraftWriteRules } from "../src/console/goals-draft-actions.mjs";
+import { makeGoalsDraftService, proposalRows } from "../src/goals-draft-view.mjs";
 import { makeGoalsService } from "../src/goals-service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { storeRoadmap } from "../../worker/test/helpers/stored-roadmap.mjs";
@@ -507,3 +512,150 @@ test("a request of the flow applied moves the forecast along and says what the g
   assert.equal((await roadmapNow()).forecast[REF(2)].start, day(0));
 });
 
+// ---- pi organises the goals -----------------------------------------------------------------------------------------------------
+
+const LOOK_TERMS = { provider: "anthropic", model: "claude-x", capMicros: 400_000 };
+/** The console over this file's goals with a look in it that ended, as its worker leaves one: `changes` what it proposed, `did` what it did alone. */
+async function looked({ proposed = [], did = null, ...more } = {}) {
+  const goals = serviceOf();
+  const drafts = makeGoalsDrafts({ redis, now: async () => clock });
+  const service = makeGoalsDraftService({ redis, goals, logsDir: logs, now: () => clock, drafts, draftsOver: (client) => makeGoalsDrafts({ redis: client, now: async () => clock }) });
+  const about = await goals.over((read) => aboutNow(proposed, read), { fresh: true });
+  const { draft } = await drafts.add({ auto: true, by: "pi", on: "a".repeat(64), ...LOOK_TERMS, ...more });
+  await drafts.begin(draft.id, "studio");
+  assert.equal(await drafts.end(draft.id, { state: "drafted", proposed, did: did?.changes ?? [], about, ...(did && { back: did.back }), costMicros: 10_000 }), true);
+  return { goals, service, drafts, id: draft.id, ctx: { ...ctxOf(goals), a: { goals, goalsDrafts: service, env: {}, rm: { estimateReserve: () => ({ micros: 400_000 }), enqueueGoalsDraft: async () => ({ id: "x" }) }, paths: {}, fleet: { cancelActive: async () => ({ ack: true }) } }, reserveInputs: () => ({ overlay: { provider: "anthropic", model: "claude-x" } }), reserveInputsLive: async () => ({ notional: new Set() }) } };
+}
+const piAct = (name) => GOALS_DRAFT_ACTIONS.find((a) => a.name === name);
+async function piBoth(at, name, body) {
+  const out = await piAct(name).preview(body, at.ctx);
+  assert.equal(out.refusal ?? out.unchanged, undefined, `${name} ${JSON.stringify(body)}`);
+  const said = await piAct(name).apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: out.target }, at.ctx);
+  assert.equal(said.ok, true, JSON.stringify(said));
+  return { ...out, undo: goalsDraftWriteRules(() => "paid")[name].inverse(out) };
+}
+const NEW = "g0000000000aa";
+const stateNow = async () => { const [all, items] = await Promise.all([redis.hgetall(goalKeys.all), redis.hgetall(goalKeys.items)]); return { goals: Object.values(all).map(JSON.parse), items: Object.fromEntries(Object.entries(items).map(([k, v]) => [k, JSON.parse(v).goal])) }; };
+
+test("a proposal is kept in part: what hangs on a goal that is left out goes with it, the rest is written as one, and one Undo takes it all back", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", day: day(30), projects: ["api"] });
+  const proposed = [
+    { k: "new", goal: NEW, name: "Refunds are right", why: "Two tasks are about refunds." }, { k: "help", goal: NEW, on: launch, why: null }, { k: "task", ref: REF(1), goal: NEW, why: null },
+    { k: "task", ref: REF(2), goal: launch, why: "It is for the launch." }, { k: "day", goal: launch, day: day(20), why: "Customers wait." },
+  ];
+  const at = await looked({ proposed });
+  const was = await stateNow();
+  const open = (await at.service.page()).open;
+  assert.deepEqual([open.fits, proposalRows(open.changes).map((r) => r.ns)], [true, [[0, 1], [2], [3], [4]]]);
+  // A task whose new goal is left out is nothing by itself; and the first answer is the one that counts.
+  assert.match((await piAct("goals-keep").preview({ draft: at.id, keep: ["2"] }, at.ctx)).refusal, /needs a goal that you left out/);
+  // The new goal is left out and its task is not: that one goes too, and the preview says so.
+  const part = await piAct("goals-keep").preview({ draft: at.id, keep: ["2", "3", "4"] }, at.ctx);
+  assert.equal(part.payload.n, 2);
+  for (const line of ["Confirm 2 changes to the goals", "1 ticked change needs a goal you left out, so it is left out too", "3 changes left out: pi does not propose them again for 30 days", "It starts nothing, and one Undo takes all of it back"]) assert.ok(part.summary.includes(line), `${line}\n${part.summary.join("\n")}`);
+  assert.ok(part.summary.some((l) => /^Billing launch: 30 days of slack now|^Billing launch: .* now, .* then$/.test(l)), part.summary.join("\n"));
+  assert.deepEqual(await stateNow(), was, "a preview writes nothing");
+  const kept = await piBoth(at, "goals-keep", { draft: at.id, keep: ["3", "4"] });
+  let now = await stateNow();
+  assert.deepEqual([now.items, now.goals.map((g) => [g.name, g.day])], [{ [REF(2)]: launch }, [["Billing launch", day(20)]]]);
+  assert.deepEqual(audited().filter((r) => r.outcome === "goals-kept").map((r) => [r.change, r.goal, r.ref ?? null, r.writer]), [["task", launch, REF(2), { kind: "person", by: "sam" }], ["day", launch, null, { kind: "person", by: "sam" }]]);
+  assert.equal(JSON.stringify(audited()).includes("Customers wait"), false, "no reason in the audit file");
+  // Answered once.
+  assert.deepEqual(await at.service.answered(at.id, { by: "pat" }), { noted: false });
+  assert.equal((await at.drafts.read(at.id)).answer.by, "sam");
+  assert.match((await piAct("goals-keep").preview({ draft: at.id, keep: ["0"] }, at.ctx)).refusal, /answered already/);
+  assert.equal((await at.service.page()).open, null);
+  assert.deepEqual((await at.service.page()).did.map((d) => [d.of, d.by, d.changes.length]), [["kept", "sam", 2]]);
+  assert.deepEqual(kept.undo, { action: "goals-undo", body: { draft: at.id, of: "kept" } });
+  await piBoth(at, "goals-undo", kept.undo.body);
+  now = await stateNow();
+  assert.deepEqual([now.items, now.goals.map((g) => [g.name, g.day])], [{}, [["Billing launch", day(30)]]]);
+  assert.match((await piAct("goals-undo").preview(kept.undo.body, at.ctx)).refusal, /taken back already/);
+  assert.deepEqual((await at.service.page()).did, []);
+  // What was left out and what was taken back is not proposed again.
+  const no = await makeGoalsPi({ redis, now: () => clock }).no();
+  assert.equal(no.size, 5, [...no].join(" "));
+});
+
+test("a proposal is refused whole once a goal it is about is another one, and again at the confirm", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", day: day(30), projects: ["api"] });
+  const at = await looked({ proposed: [{ k: "task", ref: REF(2), goal: launch, why: null }, { k: "day", goal: launch, day: day(20), why: null }] });
+  const previewed = await piAct("goals-keep").preview({ draft: at.id, keep: ["0"] }, at.ctx);
+  assert.equal(previewed.refusal, undefined);
+  await both(at.goals, "goal-task", { ref: REF(2), goal: "none" });
+  const was = await stateNow();
+  assert.match((await piAct("goals-keep").apply({ payload: JSON.parse(JSON.stringify(previewed.payload)), target: at.id }, at.ctx)).invalid, /changed/);
+  assert.deepEqual(await stateNow(), was);
+  assert.equal((await at.service.page()).open.fits, false);
+  const late = await piAct("goals-keep").preview({ draft: at.id, keep: ["1"] }, at.ctx);
+  assert.match(late.refusal, /out of date and nothing was saved/, "also the change that this one did not touch");
+  assert.match((await piAct("goals-keep").preview({ draft: at.id, keep: [] }, at.ctx)).refusal, /No change is ticked/);
+  assert.match((await piAct("goals-keep").preview({ draft: at.id, keep: ["one"] }, at.ctx)).refusal, /places/);
+  assert.match((await piAct("goals-keep").preview({ draft: "f".repeat(16), keep: ["0"] }, at.ctx)).refusal, /not there any more/);
+});
+
+test("what pi did alone is taken back as one, but for what somebody changed since", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", day: day(30), projects: ["api"] });
+  const changes = [{ k: "task", ref: REF(1), goal: launch, why: null }, { k: "task", ref: REF(2), goal: launch, why: null }];
+  const read = await goals.over((r) => r, { fresh: true });
+  const who = { at: clock, by: "pi", role: "pi" };
+  const held = heldChange(read, changesOver(read, changes, who), who);
+  assert.equal(await makeGoalStore({ redis, now: () => clock, audit: { append() {} } }).write(held.got.write), true);
+  const at = await looked({ did: { changes, back: backOf(read, held.change) } });
+  assert.deepEqual((await at.service.page()).did.map((d) => [d.of, d.changes.length]), [["did", 2]]);
+  await both(at.goals, "goal-task", { ref: REF(1), goal: "none" });
+  const undo = await piAct("goals-undo").preview({ draft: at.id, of: "did" }, at.ctx);
+  assert.ok(undo.summary.some((l) => /changed by somebody since, and stays as it is/.test(l)), undo.summary.join("\n"));
+  await piBoth(at, "goals-undo", { draft: at.id, of: "did" });
+  assert.deepEqual((await stateNow()).items, { [REF(1)]: null }, "what a person said stays");
+});
+
+test("a switch is a person's: on is previewed with what it costs, off is done at once, each with its row, and Not now leaves the goals as they are", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", projects: ["api"] });
+  const at = await looked({ proposed: [{ k: "task", ref: REF(2), goal: launch, why: null }] });
+  const off = await piBoth(at, "goals-may", { what: "look", on: "false" });
+  assert.deepEqual([off.extra, off.undo], [{ atOnce: true }, { action: "goals-may", body: { what: "look", on: true } }]);
+  const on = await piAct("goals-may").preview({ what: "look", on: true }, at.ctx);
+  assert.equal(on.extra, undefined);
+  assert.ok(on.summary.some((l) => l.includes("$0.40 at most") && l.includes("$1.60 a day")), on.summary.join("\n"));
+  assert.match((await piAct("goals-may").preview({ what: "reached", on: true }, at.ctx)).refusal, /one of look, task, link, shape, words/);
+  assert.match((await piAct("goals-may").preview({ what: "task", on: true }, at.ctx)).unchanged, /on already/);
+  assert.equal((await at.service.page()).switches.look, false);
+  assert.deepEqual(audited().filter((r) => r.outcome === "goals-pi").map((r) => [r.switch, r.on, r.writer]), [["look", false, { kind: "person", by: "sam" }]]);
+  const was = await stateNow();
+  await piBoth(at, "goals-leave", { draft: at.id });
+  assert.deepEqual([await stateNow(), (await at.service.page()).open], [was, null]);
+  assert.equal((await makeGoalsPi({ redis, now: () => clock }).no()).size, 1);
+});
+
+test("Organise with pi says what it costs and reads, buys one look for a press made twice, and is refused where it is off, too dear or already at it", { skip }, async () => {
+  const goals = serviceOf();
+  await make(goals, { name: "Billing launch", projects: ["api"] });
+  const at = await looked();
+  clock += 60_000;
+  const ask = (body, more = {}) => piAct("goals-organise").preview(body, { ...at.ctx, a: { ...at.ctx.a, ...more } });
+  assert.match((await ask({}, { env: { PI_GOALS_LOOK_COST_USD: "0" } })).refusal, /turned off here/);
+  assert.match((await ask({}, { env: { PI_GOALS_LOOK_COST_USD: "a lot" } })).refusal, /does not read/);
+  assert.match((await ask({ words: "x".repeat(601) })).refusal, /1 to 600 characters/);
+  assert.match((await ask({}, { draftNeeds: () => 900_000 })).refusal, /One look with anthropic\/claude-x can cost up to \$0\.90, and a look may spend \$0\.40/);
+  assert.equal((await ask({}, { draftNeeds: (terms, weighed) => { assert.equal(weighed.maxTokens, 4096); return 10_000; } })).refusal, undefined);
+  const out = await ask({ words: "Put the refunds together." });
+  assert.equal(out.summary[0], "Let pi look at the goals, for up to $0.40");
+  for (const said of [/^Model: anthropic\/claude-x$/, /^Your words: Put the refunds together\.$/, /2 goals, and 2 tasks without one/, /never says that a goal is reached and never ends one/, /stops at \$0\.40 at most, held before it starts/]) assert.ok(out.summary.some((l) => said.test(l)), `${said}\n${out.summary.join("\n")}`);
+  const entry = { payload: JSON.parse(JSON.stringify(out.payload)), target: out.target };
+  const [one, two] = [await piAct("goals-organise").apply(entry, at.ctx), await piAct("goals-organise").apply(entry, at.ctx)];
+  assert.match(one.jobId, /^goals-draft-[0-9a-f]{16}$/);
+  assert.deepEqual(two, one);
+  assert.match((await ask({})).refusal, /looking at the goals already/);
+  await piBoth(at, "goals-organise-stop", { draft: one.jobId.slice("goals-draft-".length) });
+  assert.equal((await at.service.page()).draft.state, "stopped");
+  // Valkey took the ask and no queue took the job: it is over, and nothing stands in the way of the next press.
+  const down = { ...at.ctx, a: { ...at.ctx.a, rm: { ...at.ctx.a.rm, enqueueGoalsDraft: async () => ({ unreachable: true }) } } };
+  const next = await piAct("goals-organise").preview({}, down);
+  assert.deepEqual(await piAct("goals-organise").apply({ payload: next.payload, target: next.target }, down), { unreachable: true });
+  assert.equal((await ask({})).refusal, undefined);
+});

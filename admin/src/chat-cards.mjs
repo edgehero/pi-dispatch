@@ -232,7 +232,7 @@ export function seenOf(action, body, out) {
 
 /** Every action that has a card here. A council's three are `council-chat.mjs`'s, an answer's and a goal's their own drafts. */
 export const CARD_ACTIONS = Object.freeze(Object.keys(CARDS));
-export const OWN_CARD_ACTIONS = Object.freeze([...COUNCIL_CHAT_ACTIONS, "parked-answer", "question-answer", "todo-hold", "todo-report", "plan-create", "trigger-delete"]);
+export const OWN_CARD_ACTIONS = Object.freeze([...COUNCIL_CHAT_ACTIONS, "parked-answer", "question-answer", "todo-hold", "todo-report", "plan-create", "goals-organise", "trigger-delete"]);
 
 /** The card of one change, or null for an action that has none here: `{ title, rows: [[name, text]], danger? }`, every row one line. */
 export function cardFor(action, body, out = null) {

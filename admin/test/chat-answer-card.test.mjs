@@ -659,3 +659,22 @@ test("confirms of one card at once: one takes it, the others are refused; a tick
   assert.equal(got.filter((g) => g.ok === true).length, 1, JSON.stringify(got));
   assert.ok(got.filter((g) => g.ok !== true).every((g) => /already sent/.test(g.refusal)));
 });
+
+test("issue #1674: a look at the goals is a card bound to its very words, and only its own preview takes it", { skip }, async () => {
+  const c = await start();
+  const draft = (call, input) => c.chat.tool({ turn: c.turn, call, tool: "dispatch_goals_organise", input });
+  const got = await draft("call_g", { words: "Put the refunds together." });
+  assert.equal(got.ok, true, JSON.stringify(got));
+  assert.deepEqual([got.value.action, got.value.body, got.value.bound], ["goals-organise", { words: "Put the refunds together." }, true]);
+  assert.ok(got.value.card.rows.some(([k, v]) => k === "It may cost" && v === "$0.40 at most"));
+  assert.match((await draft("call_g", {})).error, /already drafted a card/);
+  assert.deepEqual((await draft("call_h", {})).value.body, {});
+  assert.match((await draft("call_i", { words: "a\u200bb" })).error, /dispatch_goals_organise: words/);
+  const cookie = await c.login(OP);
+  const preview = (body, call = "call_g") => c.send("/api/act/goals-organise/preview", { cookie, body, asked: answerAskedBy(c.conv, call) });
+  assert.deepEqual([(await preview({ words: "Something else." })).status, (await preview({ words: "Something else." })).json.error], [409, CHAT_CARD_REFUSALS.notThis]);
+  assert.equal((await c.send("/api/act/goals-organise/preview", { cookie, body: got.value.body, asked: `chat=${c.conv}` })).status, 403);
+  // Past the card's own gate: this console has no goals, which is what it then says.
+  assert.match((await preview(got.value.body)).json.error, /goals-organise action needs/);
+  assert.match((await c.send("/api/act/goals-keep/preview", { cookie, body: {}, asked: answerAskedBy(c.conv, "call_g") })).json.error, /./);
+});

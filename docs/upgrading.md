@@ -444,6 +444,16 @@ nothing.
 
 ## 5.10.0
 
+### pi looks at your goals by itself, and that costs money (#1674)
+
+**After this upgrade pi [organises your goals](goals.md#let-pi-organise-them) without being asked, for at most $0.40 a look and 4 looks a day: up to $1.60 a day for the whole
+deployment.** It begins only where there is a goal, so also where `projects.json` has one. It gives tasks a goal by itself, with an Undo, and asks you about everything else. It starts no run.
+
+- **To keep it off**, set `PI_GOALS_LOOK_COST_USD=0` for the worker and the console before you upgrade. That turns off your own **Organise with pi** too.
+- **To be asked first**, press **Organise with pi** on Goals after the upgrade, and switch off **Look by itself**. Your own press still works. Switch off **Give a task a goal** and pi asks before every change.
+- **Upgrade the job image with the workers.** An older image is refused before it spends anything (`job-image-goals-draft-unsupported`), and an older worker leaves the job alone.
+- **Each look counts in your budgets**, with its whole cap held before it starts. Where a budget is full there is no look that day.
+
 ### Goals have subgoals and a page of their own (#1674)
 
 [Goals](goals.md) is a new page in the sidebar, and each goal has one too: its subgoals, its tasks, its slack from day to day and what happened to it.
@@ -457,7 +467,7 @@ nothing.
 - **A move that changes a goal asks first.** It used to apply at once. Its preview says the slack of each goal before and after. A project without goals keeps the old way.
 - **Needs you puts what holds up the most goals first**, on every page. Without goals its order is as it was.
 - **Upgrade the workers before you copy the new example flow.** `roadmap-keeper` may now say for which goal it moves something (`forGoal`), and only where the worker's snapshot has `goalList`. Your own copy of the flow goes on as it is.
-- **The story starts with the first look** of an upgraded worker. Every worker may look, one does, every 10 minutes. It asks no forge and no model, and starts nothing.
+- **The story starts with the first check** of an upgraded worker. One worker checks how the goals stand every 10 minutes. That asks no forge and no model, costs nothing and starts nothing. It is another thing than pi's own look.
 - **Upgrade the consoles together.** One of 5.9.0 still shows the goals of `projects.json` alone, and its form still writes that file.
 - **Going back to 5.9.0**: `projects.json` is as it was, so the goals it holds are back. The goals you made here and the tasks you gave them stay in Valkey, unread, until you upgrade again.
 
@@ -2313,7 +2323,12 @@ Release numbers come from the git tags.
 | `goals:all`, `goals:items`, `goals:now`, `goals:done`, `goals:events`, `goals:events:*`, `goals:slack:*`, `goals:rev`, `goals:look` in Valkey | NEW ([what each holds](backup.md)). Written by a person's change and by one worker's look. An earlier release reads none of them. A goal carries `v: 1`; one with a higher number is shown by none and changed by none. |
 | Roadmap audit | NEW rows for a change to a goal. An earlier release reads none of them. |
 | `projects.json` | Nothing, and it is never written: a project's `goal` is read as before. |
-| Job data, triggers file, settings, job image | Nothing. |
+| `goals:pi`, `goals:pi:*` and `goals:drafts*` in Valkey | NEW: what pi may do alone, what you did not want, what it saw, and its looks of the last week. An earlier release reads none of them. |
+| Job data | A look at the goals (`taskDraft.goals`) is version 31, which an earlier worker holds (`newer-release`) without spending. No other job moves. |
+| Settings | NEW `PI_GOALS_LOOK_COST_USD`, $0.40 where it is not set. The worker refuses to start on one it cannot read or over 1.00. |
+| Job image | NEW capability `goalsDraft`, which only a look at the goals needs. |
+| Tasks written in New task (`tasks:new`) | NEW, optional: `goal`. An earlier worker leaves it out, and the task has no goal until somebody gives it one. |
+| Triggers file | Nothing. |
 | The roadmap snapshot (`/job/roadmap.json`) | `goal` is the first goal with a day that names the project or a part of it, in the same two fields, and null where there is none. NEW `goalList`, and `goal` on each item. |
 | `roadmap:<p>` in Valkey | NEW, only after a person moved an item that has a forecast: `shifts`, the forecasts of the newest 10 moves, for their Undo. An earlier release ignores it and keeps the roadmap as it reads it; the flow's next update writes one without it. |
 | `/outbox/roadmap.json` and the roadmap's log | NEW `forGoal` in an update, and `goal` beside a change of the log. A worker of an earlier release refuses an update that holds `forGoal` whole, so a flow writes it only where the snapshot has `goalList`. An earlier console ignores the log's. |

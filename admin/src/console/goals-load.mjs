@@ -2,6 +2,7 @@
  * What the goals' two pages read beside the goals themselves (issue #1674; `data.goals` is the pages' shared read, pages.mjs): what happened, one goal in full, its parts' weeks, and
  * for an operator's load alone the titles of the tasks the page names. A title is a stranger's text, so no load made for a viewer, an agent or the Assistant holds one.
  */
+import { goalsPiRefs } from "./panels/goals-pi.mjs";
 import { PROGRESS_WEEKS, progressShown } from "../progress-view.mjs";
 import { STORY_SHOWN } from "./goals-draw.mjs";
 import { wordsLoad } from "./project-pages-load.mjs";
@@ -23,7 +24,8 @@ export async function loadGoalsPage(deps, { data, query, who, askedOr }) {
   if (typeof deps.goals?.news !== "function") return;
   data.goalNews = await askedOr(() => deps.goals.news({ operator: wordsLoad(who) }), { unreadable: "timeout" });
   const events = data.goalNews?.events ?? [];
-  await titlesRead(deps, { data, who, askedOr }, [...(data.goals?.goals ?? []).flatMap((g) => g.holds.map((h) => h.ref)), ...(data.goals?.free ?? []).filter((t) => t.two !== undefined).slice(0, 3).map((t) => t.ref), ...events.slice(0, query.all === true || query.news !== undefined ? TITLES_MAX : STORY_SHOWN * 4).map((e) => e.ref).filter((ref) => ref !== undefined)]);
+  if (who?.role === "operator" && typeof deps.goalsDrafts?.page === "function") data.goalsPi = { ...await askedOr(() => deps.goalsDrafts.page(), { unreadable: "timeout" }), terms: deps.goalsDrafts.terms() };
+  await titlesRead(deps, { data, who, askedOr }, [...(data.goals?.goals ?? []).flatMap((g) => g.holds.map((h) => h.ref)), ...goalsPiRefs(data.goalsPi), ...(data.goals?.free ?? []).filter((t) => t.two !== undefined).slice(0, 3).map((t) => t.ref), ...events.slice(0, query.all === true || query.news !== undefined ? TITLES_MAX : STORY_SHOWN * 4).map((e) => e.ref).filter((ref) => ref !== undefined)]);
 }
 
 export async function loadGoalPage(deps, { data, query, who, now, askedOr }) {

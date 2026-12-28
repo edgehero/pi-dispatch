@@ -8,19 +8,14 @@
  * folders, labels, readme }] }`. What it writes is `/outbox/parts-draft.json`, `{ version: 1, parts: [{ name, test, label, files, repo }] }`, taken by the
  * worker only where the digest on the signed exit line is the file's (`note`), and held there to what is in the repositories.
  *
- * ITS CAP IS CENTS, SO EVERY CALL IS WEIGHED BEFORE IT IS MADE, by the cost guard's own bound for such a job (`taskDraftCostBound`). Where the cap has
- * no room for all of it, every list and README keeps its head. Where it has no room for even that, nothing is asked.
+ * Where its cap has no room for all of it (proposal-call.mjs), every list and README keeps its head.
  */
-import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
-import { join } from "node:path";
-import { clampThinkingLevel } from "@earendil-works/pi-ai/compat";
-import { knownAnswerSecretMatcher } from "./answer-secrets.mjs";
 import { LAYOUT } from "./layout.mjs";
-import { COST_CAP, SUBSCRIPTION_ALLOWANCE, TASK_DRAFT_INVALID, configError } from "./outcome.mjs";
+import { TASK_DRAFT_INVALID, configError } from "./outcome.mjs";
+import { executeProposal } from "./proposal-call.mjs";
 import { withoutKeys } from "./repository-secrets.mjs";
-import { TASK_DRAFT_SHAPE_BYTES, fenced, headOf } from "./task-draft.mjs";
-import { taskDraftCostBound } from "./usage-meter.mjs";
+import { fenced, headOf } from "./task-draft.mjs";
 
 export const PARTS_DRAFT_PATH = `${LAYOUT.job}/parts-draft.json`;
 export const PARTS_DRAFT_FILE = "parts-draft.json";
@@ -28,11 +23,8 @@ export const PARTS_DRAFT_FILE = "parts-draft.json";
 export const PARTS_LIMITS = Object.freeze({ parts: 10, nameChars: 40, testChars: 200, files: 10, repositories: 5, folders: 400, labels: 100, readmeBytes: 8192 });
 /** The most one call may write, its thinking included. */
 export const PARTS_DRAFT_MAX_TOKENS = 2048;
-const CALL_MS = 120_000;
 /** What one call may hold of the repositories together, in bytes of each kind. */
 const VIEW = Object.freeze({ folders: 12_000, labels: 3000, readme: 8000 });
-/** The least of that worth asking with. */
-const LEAST = 0.05;
 const KEY_RE = /^repo-[1-5]$/;
 const bytes = (text) => Buffer.byteLength(text, "utf8");
 const bad = () => configError("the job's parts draft input is invalid or newer than this runner", TASK_DRAFT_INVALID);
@@ -126,59 +118,8 @@ export function readPartsAnswer(text, { room, keys }) {
 	return { draft: { version: 1, parts } };
 }
 
-const textOf = (terminal) => (Array.isArray(terminal?.content) ? terminal.content.filter((block) => block?.type === "text").map((block) => block.text).join("") : "");
-
-/**
- * Write the proposal. Answers and options as `executeTaskDraft`'s: `{ refused }` before any call, or `{ stop, terminal }`, `stop` null for one that is
- * written, else `cost`, `unanswered` or `no-draft`.
- */
-export async function executePartsDraft({ input, runtime, provider, model, capMicros, billed = true, spent = () => 0, stopped = () => null, exceeded = () => false, note = () => {}, log = () => {}, outbox = LAYOUT.outbox, env = process.env, fs = nodeFs, now = Date.now, bound = taskDraftCostBound }) {
-	const chat = runtime.getModel(provider, model);
-	if (!chat || (chat.type !== undefined && chat.type !== "chat")) return { refused: TASK_DRAFT_INVALID };
-	const containsSecret = knownAnswerSecretMatcher(env);
-	// env-internal OPENAI_API_KEY: the provider key the worker wrote for this job, handed back to the provider it is for (council.mjs `callOptions`).
-	const key = env.OPENAI_API_KEY;
-	const level = clampThinkingLevel(chat, "off");
-	const base = { ...(level === "off" ? {} : { reasoning: level }), ...(chat.provider === "openai" && chat.baseUrl === "https://api.openai.com/v1" && typeof key === "string" && key.startsWith("sk-") ? { apiKey: key } : {}) };
-	const contextAt = (share, problem) => ({ systemPrompt: PARTS_DRAFT_RULES, messages: [{ role: "user", content: messageOf(input, share, problem), timestamp: now() }] });
-	const most = (context) => (billed ? bound("streamSimple", chat, { ...context, shape: "x".repeat(TASK_DRAFT_SHAPE_BYTES) }, { ...base, maxTokens: PARTS_DRAFT_MAX_TOKENS }, env) : 0);
-	// Room in the model's window, two bytes to a token, whatever a call costs.
-	const window = Number.isFinite(chat.contextWindow) && chat.contextWindow > 0 ? Math.max(0, 2 * (chat.contextWindow - PARTS_DRAFT_MAX_TOKENS)) : Infinity;
-	const fits = (context) => bytes(JSON.stringify(context)) <= window && most(context) <= capMicros - spent();
-	/** The largest message there is room for, by a hundredth, or null where not even the least of it fits. */
-	const largest = (problem) => {
-		let [low, high] = [Math.round(LEAST * 100), 100];
-		if (!fits(contextAt(low / 100, problem))) return null;
-		while (low < high) {
-			const mid = Math.ceil((low + high) / 2);
-			if (fits(contextAt(mid / 100, problem))) low = mid;
-			else high = mid - 1;
-		}
-		return contextAt(low / 100, problem);
-	};
-	const ended = (stop, terminal = null) => ({ stop: exceeded() || [COST_CAP, SUBSCRIPTION_ALLOWANCE].includes(stopped()) ? "cost" : stop, terminal });
-
-	let problem = null;
-	for (let tries = 0; tries < 2; tries += 1) {
-		const context = largest(problem);
-		if (context === null) {
-			if (tries > 0) return ended("no-draft");
-			const needs = most(contextAt(LEAST, null));
-			log("parts_draft_over_cap", { capMicros, needsMicros: Number.isFinite(needs) ? needs : null });
-			return { refused: COST_CAP };
-		}
-		let terminal = null;
-		try { terminal = await runtime.completeSimple(chat, context, { ...base, maxTokens: PARTS_DRAFT_MAX_TOKENS, signal: AbortSignal.timeout(CALL_MS) }); } catch {}
-		log("parts_draft_call", { bytes: bytes(JSON.stringify(context)), stop: terminal?.stopReason ?? null });
-		if (stopped() !== null || exceeded() || terminal === null || ["error", "aborted"].includes(terminal.stopReason)) return ended("unanswered", terminal);
-		const said = terminal.stopReason === "length" ? { problem: "it was cut off because it was too long" } : readPartsAnswer(textOf(terminal), { room: input.room, keys: input.repositories.map((r) => r.key) });
-		const text = said.draft ? JSON.stringify(said.draft) : "";
-		if (said.draft && !containsSecret(text)) {
-			fs.writeFileSync(join(outbox, PARTS_DRAFT_FILE), text, { mode: 0o600, flag: "wx" });
-			note(createHash("sha256").update(text).digest("hex"));
-			return { stop: null, terminal };
-		}
-		problem = said.problem ?? "it held a value that may not be written down; leave it out";
-	}
-	return ended("no-draft");
-}
+/** Write the proposal (proposal-call.mjs, whose options and answers these are). */
+export const executePartsDraft = ({ input, ...options }) => executeProposal({
+	event: "parts_draft", file: PARTS_DRAFT_FILE, maxTokens: PARTS_DRAFT_MAX_TOKENS, rules: PARTS_DRAFT_RULES,
+	messageOf: (share, problem) => messageOf(input, share, problem), read: (text) => readPartsAnswer(text, { room: input.room, keys: input.repositories.map((r) => r.key) }),
+}, options);

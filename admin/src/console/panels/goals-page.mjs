@@ -16,6 +16,7 @@ import { DAY_MS, STORY_SHOWN, axisOf, axisRow, dayCell, dayLine, goalMark, isLat
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
+import { goalsPiMay, goalsPiProposal, goalsPiTips, organiseButton } from "./goals-pi.mjs";
 import { card, line, operatorOf, projectTag } from "./project-list-parts.mjs";
 
 export const GOALS_WORDS = Object.freeze({
@@ -60,7 +61,7 @@ const at = (view, more, hash = "") => `${hrefOf("goals", goalQuery({ ...view.que
 const drawnFor = (view) => { const goals = goalsOf(view) ?? []; return typeof view.query?.project === "string" ? goals.filter((g) => g.projects.includes(view.query.project)) : goals; };
 
 export function goalsHeadEnd(view) {
-  return changesOffered(view) && goalsOf(view) !== null ? html`<div class="wf-head__end">${ui.btn({ href: at(view, { form: "new" }, "#p-wgl-new"), icon: "plus", label: W.make })}</div>` : null;
+  return changesOffered(view) && goalsOf(view) !== null ? html`<div class="wf-head__end">${organiseButton(view)}${ui.btn({ href: at(view, { form: "new" }, "#p-wgl-new"), icon: "plus", label: W.make })}</div>` : null;
 }
 export const goalsTabs = (view) => ui.tabs([{ href: at(view, { view: null }), label: "Over time", icon: "clock", current: view.query?.view !== "map" }, { href: at(view, { view: "map" }), label: "Map", icon: "flows", current: view.query?.view === "map" }], { label: "Goals views" });
 
@@ -254,5 +255,5 @@ export function goalsHeadline(view) {
   const parts = [you > 0 ? `${count(you)} ${operatorOf(view) ? (you === 1 ? "needs you" : "need you") : you === 1 ? "needs a person" : "need a person"}` : null, late > 0 ? `${count(late)} ${late === 1 ? "is" : "are"} late` : null].filter((w) => w !== null);
   return `${plural(mine.length, "goal")}${parts.length === 0 ? ", none late" : `: ${parts.join(", ")}`}.`;
 }
-export const GOALS_PANELS = Object.freeze([["p-wgl-time", (view) => (view.query?.view === "map" ? null : goalsTime(view))], ["p-wgl-map", (view) => (view.query?.view === "map" ? goalsMap(view) : null)], ["p-wgl-new", goalsNew], ["p-wgl-news", goalsNews], ["p-wgl-holds", goalsHolds], ["p-wgl-when", goalsWhen]]);
-export const GOALS_LAYOUT = Object.freeze([{ cls: "calm", items: ["p-wgl-time", "p-wgl-map", "p-wgl-new", { cls: "gl-2", items: ["p-wgl-news", { cls: "wf-stack", items: ["p-wgl-holds", "p-wgl-when"] }] }] }]);
+export const GOALS_PANELS = Object.freeze([["p-wgl-time", (view) => (view.query?.view === "map" ? null : goalsTime(view))], ["p-wgl-map", (view) => (view.query?.view === "map" ? goalsMap(view) : null)], ["p-wgl-new", goalsNew], ["p-wgl-proposal", goalsPiProposal], ["p-wgl-may", goalsPiMay], ["p-wgl-news", goalsNews], ["p-wgl-holds", goalsHolds], ["p-wgl-tips", goalsPiTips], ["p-wgl-when", goalsWhen]]);
+export const GOALS_LAYOUT = Object.freeze([{ cls: "calm", items: ["p-wgl-time", "p-wgl-map", "p-wgl-new", "p-wgl-proposal", "p-wgl-may", { cls: "gl-2", items: ["p-wgl-news", { cls: "wf-stack", items: ["p-wgl-holds", "p-wgl-tips", "p-wgl-when"] }] }] }]);

@@ -2,6 +2,11 @@
  * The rules of the goals' two pages (issue #1674): the WorkGoals and WorkGoalPage cards' own, which bundle.css has none of. Each page's rules are confined to it
  * (`pageCss`), so the names the cards share with the roadmap's timeline (`.gt-`) are this page's alone here.
  */
+/** What a change does to each goal's slack, a line a goal: under pi's proposal and under a move on the Roadmap. */
+const EFFECT_CSS = `.ef { display: grid; gap: 9px; align-content: start; margin: 0; padding: 0; list-style: none; }
+.ef li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0 8px; align-items: center; font-size: 14px; line-height: 20px; } .ef li > span:first-child { overflow-wrap: anywhere; } .ef .ic { color: var(--ink-faint); } .ef li > span:nth-child(2), .ef small { color: var(--ink-muted); } .ef b { color: var(--tone-ink); } .ef small { grid-column: 1 / -1; font-size: 12.5px; line-height: 17px; }
+.ef-l { display: inline-flex; flex-wrap: wrap; gap: 0 8px; align-items: center; vertical-align: top; } .ef-l > b { overflow-wrap: anywhere; } .ef-l > b:last-child { color: var(--tone-ink); }
+@media (max-width: 760px) { .ef li { grid-template-columns: auto auto minmax(0, 1fr); } .ef li > span:first-child { grid-column: 1 / -1; } }`;
 export const GOALS_CSS = `
 .calm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
 .calm .wf-card { padding: 24px; } .calm .wf-cols { align-items: stretch; } .calm .wf-cols > .wf-stack { align-content: stretch; }
@@ -77,6 +82,10 @@ export const GOALS_CSS = `
 .gl-side { display: grid; gap: 10px; margin: 0; } .ha b, .ha small { overflow-wrap: anywhere; } .ha li > a:not([href]) { padding-right: 0; } .ha li > a:not([href])::after { display: none; }
 @media (max-width: 760px) { .gt-r--1 .gt-g { padding-left: 14px; } .gt-r--2 .gt-g { padding-left: 28px; } }
 @media (max-width: 760px) { .ha em { grid-column: 2; grid-row: auto; justify-self: start; text-align: left; } }
+.gpp { display: grid; margin: 0; padding: 0; list-style: none; } .gpp li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; } .gpp li:first-child { border-top: 0; padding-top: 0; } .gpp li > :last-child { display: grid; min-width: 0; overflow-wrap: anywhere; } .gpp small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.bx { flex: none; appearance: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin: 0; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--ink-faint); cursor: pointer; } .bx:checked { background: var(--primary); box-shadow: none; } .bx:checked::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid var(--on-primary); border-width: 0 2px 2px 0; transform: rotate(45deg); } .bx:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+#p-wgl-may td { white-space: normal; } #p-wgl-may td .act { display: inline-flex; margin-right: 6px; vertical-align: middle; } #p-wgl-tips .stt .wf-fold { margin-top: 4px; } #p-wgl-may .wf-h3 { margin: 8px 0 0; color: var(--ink); font-size: 15px; letter-spacing: 0; text-transform: none; } #p-wgl-proposal .ef { margin: 8px 0 16px; } #p-wgl-proposal .gpp { margin-bottom: 14px; }
+${EFFECT_CSS}
 `;
 
 /**
@@ -102,14 +111,13 @@ export const ROADMAP_CSS = `
 .rg-g { display: grid; gap: 3px; align-content: start; justify-items: start; min-width: 0; padding: 12px 8px 12px 0; } .rg-g > a { color: var(--ink); text-decoration: none; } .rg-g b { font-size: 15px; line-height: 20px; overflow-wrap: anywhere; } .rg-g small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .rg-g .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; } .rg-h a { display: block; color: var(--ink-muted); overflow-wrap: anywhere; } .rg-say { margin: 0; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; }
 .rg-c { display: grid; align-content: start; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); } .rg-c--0 { box-sizing: border-box; background: none; border: 1px dashed var(--line); }
-.rm-items, .ef { display: grid; gap: 9px; align-content: start; margin: 0; padding: 0; list-style: none; } .rg-c .rm-items { min-height: 20px; height: 100%; } .rg-l { display: none; } .rg-m { margin-top: 9px; font-size: 13px; }
+.rm-items { display: grid; gap: 9px; align-content: start; margin: 0; padding: 0; list-style: none; } .rg-c .rm-items { min-height: 20px; height: 100%; } .rg-l { display: none; } .rg-m { margin-top: 9px; font-size: 13px; }
 .rm-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 4px; align-items: start; border-radius: 8px; } a.rg-i { display: flex; align-items: flex-start; gap: 9px; min-width: 0; color: var(--ink); font-size: 13.5px; line-height: 20px; font-weight: 600; text-decoration: none; } .rg-i > span { min-width: 0; overflow-wrap: anywhere; } .rg-i small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 400; }
 .rm-item .gl-m { width: 20px; height: 20px; border-radius: 6px; } .rm-item .gl-m--no, .rm-item .gl-m--line { background: var(--surface); }
 .rm-item > .rm-move { padding: 0; background: none; border: 0; box-shadow: none; } .rm-move > summary { display: flex; align-items: center; justify-content: center; width: 24px; height: 20px; padding: 0; border-radius: 6px; color: var(--ink-faint); } .rm-move > summary:hover { color: var(--ink); background: var(--surface); } .rm-move > summary .ic { margin: 0; }
 .rm-move:not([open]) > .wf-fold__b { overflow: auto; } .rm-item:has(> .rm-move[open]) { padding: 8px; background: var(--surface); } .rm-item > .rm-move[open] { display: contents; } .rm-move[open] > summary { grid-column: 2; grid-row: 1; } .rm-move[open]::details-content { display: contents; } .rm-move > .wf-fold__b { grid-column: 1 / -1; display: grid; gap: 8px; justify-items: start; min-width: 0; padding: 8px 0 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .rm-move .wf-tag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; } .rm-move .act { max-width: 100%; } .rm-move select { max-width: 100%; }
-.ef li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0 8px; align-items: center; font-size: 14px; line-height: 20px; } .ef li > span:first-child { overflow-wrap: anywhere; } .ef .ic { color: var(--ink-faint); } .ef li > span:nth-child(2), .ef small { color: var(--ink-muted); } .ef b { color: var(--tone-ink); } .ef small { grid-column: 1 / -1; font-size: 12.5px; line-height: 17px; }
-.ef-l { display: inline-flex; flex-wrap: wrap; gap: 0 8px; align-items: center; vertical-align: top; } .ef-l > b { overflow-wrap: anywhere; } .ef-l > b:last-child { color: var(--tone-ink); }
+${EFFECT_CSS}
 .calm .wf-next small { font-size: 13px; line-height: 18px; } .calm .wf-next b { font-weight: 600; overflow-wrap: anywhere; }
 .rm-lanes--dragging .rg-c { outline: 1px dashed var(--line-strong); }
 @media (max-width: 1180px) { .wf-cols--even { grid-template-columns: minmax(0, 1fr); } .rg-r { grid-template-columns: 160px repeat(3, minmax(0, 1fr)); } .rg-r--all { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ways li:nth-child(3) { border-top: 1px solid var(--line); } }
@@ -117,6 +125,6 @@ export const ROADMAP_CSS = `
   .calm, .calm .wf-cols, .calm .wf-stack { gap: 12px; } .calm > section > .wf-card, .calm .wf-stack > section > .wf-card { padding: 18px; }
   .ways { gap: 0 18px; } .ways small { display: none; } .ways a { gap: 9px; padding: 7px 0; font-size: 14px; line-height: 19px; }
   .rg-r--h { display: none; } .rg { gap: 18px; } .rg-r { grid-template-columns: minmax(0, 1fr); gap: 8px; } .rg-g { padding: 0; } .rg-c--0 { display: none; } .rg-l { display: block; margin-bottom: 6px; color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 650; }
-  .rm-move > summary { width: 44px; height: 44px; margin: -10px -10px -10px 0; } .ef li { grid-template-columns: auto auto minmax(0, 1fr); } .ef li > span:first-child { grid-column: 1 / -1; font-weight: 600; }
+  .rm-move > summary { width: 44px; height: 44px; margin: -10px -10px -10px 0; } .ef li > span:first-child { font-weight: 600; }
 }
 `;

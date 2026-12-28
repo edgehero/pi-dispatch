@@ -102,7 +102,8 @@ export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ g
 		const at = goalOf(t.ref, { labels: t.labels, paths: known?.paths ?? null, whole: known?.whole === true });
 		taskGoal.set(t.ref, at);
 		// Also one that is for none, or whose goal ended: somebody sorts this project's tasks, and what has no goal there is for none.
-		if (at.two !== undefined || (at.by !== undefined && at.by !== "plan")) { if (!sorted.has(t.project) || begun.get(t.project) === lower(t.ref)) sorted.set(t.project, lower(t.ref)); }
+		// (pi's word that one is upkeep sorts nothing.)
+		if (at.two !== undefined || (at.by !== undefined && at.by !== "plan" && at.idle !== true)) { if (!sorted.has(t.project) || begun.get(t.project) === lower(t.ref)) sorted.set(t.project, lower(t.ref)); }
 		if (at.goal === null || !own.has(at.goal)) continue;
 		if (lanes.get(t.ref) === "notPlanned") continue;
 		own.get(at.goal).push({ ref: t.ref, project: t.project, lane: lanes.get(t.ref) ?? null, end: index.end(t.ref), by: at.by });

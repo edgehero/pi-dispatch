@@ -57,14 +57,25 @@ export function partsDraftRequestBytes({ project = "", repositories, taken = [] 
 	return PARTS_DRAFT_FIXED_BYTES + (repositories.length - 1) * PARTS_DRAFT_REPOSITORY_BYTES + [project, ...repositories].reduce((n, text) => n + said(text), 0) + (taken.length === 0 ? 0 : taken.reduce((n, name) => n + said(name) + 2, 70));
 }
 
+/** The runner's `GOALS_DRAFT_MAX_TOKENS`: a list of changes is longer than one task. */
+export const GOALS_DRAFT_MAX_TOKENS = 4096;
+/** The same of a look at the goals (issue #1674): its rules, its forms and the least view of the lists, all of them long. */
+export const GOALS_DRAFT_FIXED_BYTES = 5300;
+/** The bytes of the request that asks what pi would change about the goals, with a person's `words` or none, at the least view of the lists. */
+export function goalsDraftRequestBytes({ words = null } = {}) {
+	if (words === null) return GOALS_DRAFT_FIXED_BYTES;
+	const fence = (words.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
+	return GOALS_DRAFT_FIXED_BYTES + 150 + bytes(JSON.stringify(words)) + 2 * fence;
+}
+
 /**
- * The most the call that writes a draft can cost on `model`, a request of `request` bytes, in micro-dollars: `taskDraftCostBound`'s rule for a
+ * The most the call that writes a draft can cost on `model`, a request of `request` bytes and an answer of `maxTokens` at most, in micro-dollars: `taskDraftCostBound`'s rule for a
  * call that names its cap and thinks the least the model can. 0 for a model that costs nothing, Infinity where the runner can bound no
  * call to it (an api its bound does not price, as Radius', among them), null where its price or its limit is not known here. An OpenAI
  * model is taken to be called with an API key: without one the runner weighs it by its whole limit, and refuses it there before it is
  * asked. Over a page's own words the number is at most 6.3% above the runner's, never below it: a draft it lets through has room.
  */
-export function draftNeedsMicros(model, request) {
+export function draftNeedsMicros(model, request, maxTokens = TASK_DRAFT_MAX_TOKENS) {
 	const usable = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 	if (typeof model?.api === "string" && !runnerPricesApi(model.api)) return Infinity;
 	const fields = ["input", "output", "cacheRead", "cacheWrite"];
@@ -76,7 +87,7 @@ export function draftNeedsMicros(model, request) {
 	if (tables.every((t) => fields.every((f) => t[f] === 0)) && bases.every((t) => (t.imageOutput ?? 0) === 0)) return 0;
 	const limit = usable(model.maxTokens) && model.maxTokens > 0 ? model.maxTokens : null;
 	if (typeof model.api !== "string" || limit === null) return null;
-	let output = TASK_DRAFT_MAX_TOKENS;
+	let output = maxTokens;
 	if (completionsOwnServer(model)) {
 		if (model.compat?.maxTokensField !== "max_tokens") return Infinity;
 	} else if (MAX_TOKENS_UNSENT_APIS.includes(model.api) || (model.api === "openai-responses" && model.compat?.supportsMaxOutputTokens === false)) output = limit;

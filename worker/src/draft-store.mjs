@@ -71,6 +71,7 @@ const contended = () => Object.assign(new Error("a draft that changes at every r
  *   `end(id, next)`      write its end; true where this write is the one that ended it. A late end of one called `lost` counts, and
  *                        one that never began cost nothing, whatever ended it
  *   `stop(id)`           a person's stop: "stopped" (it never begins), "running" (its run has to be stopped), or null
+ *   `note(id, step)`     write what became of one that ended: `step(draft)` the next record, or undefined to leave it. Answers the record as written, or null
  */
 export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => randomBytes(8).toString("hex"), key, isId, recordOf, digestOf, standsAt, limits }) {
 	const swap = async ({ id, raw }, next) => Number(await redis.eval(SWAP_SCRIPT, 1, key, id, raw, next === null ? "" : JSON.stringify(next), String(limits.keepMs))) === 1;
@@ -156,6 +157,9 @@ export function makeDraftStore({ redis, now = valkeyClock(redis), newId = () => 
 		async end(id, next) {
 			const open = next.state === "drafted" ? [...DRAFT_OPEN, "lost"] : DRAFT_OPEN;
 			return (await change(id, (d, at) => (open.includes(d.state) ? { ...d, ...(d.state === "pending" && { costMicros: 0 }), ...next, endedAt: iso(at) } : undefined))) !== null;
+		},
+		async note(id, step) {
+			return change(id, (d) => (DRAFT_OPEN.includes(d.state) ? undefined : step(d)));
 		},
 		async stop(id) {
 			const ended = await change(id, (d, at) => (d.state === "pending" ? { ...d, state: "stopped", endedAt: iso(at) } : undefined));

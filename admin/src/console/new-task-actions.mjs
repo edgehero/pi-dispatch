@@ -14,8 +14,10 @@ import { NEW_TASKS_IN_HAND_MAX } from "@edgehero/pi-dispatch/new-task";
 import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { draftMarks } from "@edgehero/pi-dispatch/task-draft";
 import { FORGE_WORDS, TaskRefused, automationName, planNewTask, projectsRead, readTaskTriggers, taskMergeWords } from "../new-task-view.mjs";
+import { isEnded } from "@edgehero/pi-dispatch/goals";
 import { turnsText } from "../no-limit-words.mjs";
 import { poolTitleOf } from "../pool-names.mjs";
+import { escapeInterpreted } from "../panel.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { byOf } from "./roadmap-actions.mjs";
@@ -84,6 +86,14 @@ export const NEW_TASK_ACTIONS = [
       const same = await ctx.a.newTask.sameAs(ask);
       if (same?.unreadable) return { refusal: "the deployment's Valkey did not answer, so whether this task was asked for already is not known. Nothing was made", status: 503, state: "valkey" };
       if (same?.id) return { refusal: ALREADY(same.id), refusalHtml: html`You asked for this same task a moment ago, so it is not made again: <a class="link" href="${`/tasks/new?ask=${same.id}`}">see what became of it</a>, or change its words.` };
+      // Issue #1674: the goal it is for, by its name as it is now.
+      let forGoal = null;
+      if (typeof ask.goal === "string") {
+        const got = await ctx.a.goals?.over?.((read) => ({ goal: read.goals.get(ask.goal) ?? null }), { fresh: true });
+        if (got === undefined || got.unreadable) return { refusal: "the goals could not be read, so whether this one is still there is not known. Nothing was made", status: 503, state: "valkey" };
+        if (got.goal === null || isEnded(got.goal)) return { refusal: "the goal you picked is not there any more: reload the page and pick another. Nothing was made" };
+        forGoal = got.goal.name;
+      }
       const reserve = starts ? ctx.a.rm.estimateReserve?.({ ...plan.entry.run, kind: place.kind }, ctx.reserveInputs()) ?? null : null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was made` };
       const own = Object.keys(plan.options).length > 0;
@@ -93,6 +103,7 @@ export const NEW_TASK_ACTIONS = [
         line(words.body === null ? "No text" : `Text: as below, ${bytes(words.body)} bytes, as you wrote it`),
         line(`Opened on ${place.repo} with pi-dispatch's own ${forge} account, and recorded as yours`),
         ...(place.kind === "azure" ? [line(ITEM_MAKE_AZURE_UNTESTED)] : []),
+        ...(ask.goal === undefined ? [] : [forGoal === null ? line("It needs no goal") : line(`It belongs to the goal ${escapeInterpreted(forGoal)}`, html`It belongs to the goal <b>${forGoal}</b>`)]),
         ...(starts ? [
           line(`Then ${automationName(plan.automation)} is put in line on it, as ${plan.automation.labels.length === 1 ? `the label ${plan.automation.labels[0]}` : `the labels ${plan.automation.labels.join(" and ")}`} would, and the label goes on last`),
           runLine(plan, ctx),
@@ -129,7 +140,7 @@ export const NEW_TASK_ACTIONS = [
 /** Its write rules; `paidLabel` is the table's own, so this paid confirm names its cost as every other one does. */
 export const newTaskWriteRules = (paidLabel) => ({
   "task-create": {
-    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "start", "only", "flow", "model", "maxTurns", "image"],
+    fields: ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "goal", "start", "only", "flow", "model", "maxTurns", "image"],
     danger: false,
     undo: (out) => (out.free ? "The issue stays on its forge, where nothing is deleted from here: close it there." : "The issue stays on its forge, where nothing is deleted from here; cancel its run on its task."),
     inverse: () => null,

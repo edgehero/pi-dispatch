@@ -18,6 +18,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
+import { isGoalId } from "./goal-id.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { grantMerges } from "./merge-grant.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
@@ -312,6 +313,8 @@ export function askOf(text) {
 		member: a.member,
 		same: a.same,
 		...(automation !== null && { automation, options }),
+		// Issue #1674: the goal a person picked for it, null for one that needs none. Left out where they left it to what its label and its part say.
+		...((a.goal === null || isGoalId(a.goal)) && { goal: a.goal }),
 		...words,
 		...(typeof a.host === "string" && a.host.length <= 64 && { host: a.host }),
 		...Object.fromEntries(["takenAt", "madeAt", "settledAt"].filter((k) => timeOf(a[k]) !== null).map((k) => [k, a[k]])),

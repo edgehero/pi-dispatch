@@ -242,6 +242,14 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "parts-remove": rule("person", "Whether a project still has a part is a person's to say, on its Progress."),
   "parts-draft": rule("person", "A proposal of parts sends a project's folders, labels and README to a model and costs money; only a person asks for one."),
   "parts-draft-stop": rule("person", "A person stops the proposal they asked for, on the project's Progress."),
+  // Issue #1674: pi's look at the goals: what it may change alone and what of its proposal is kept are a person's to say. The Assistant
+  // may put the ask on a card, in the person's words, which they confirm; no agent and no kept page asks for one.
+  "goals-organise": rule("chat-card", "A look sends the goals and the titles of the open tasks to a model and costs money; only a person confirms one: on Goals, or on the Assistant's card.", "dispatch_goals_organise"),
+  "goals-organise-stop": rule("person", "A person stops pi's look at the goals, on Goals."),
+  "goals-keep": rule("person", "What of pi's proposal becomes so is a person's to confirm, on Goals; no tool can."),
+  "goals-leave": rule("person", "Leaving out what pi proposed is a person's to say, on Goals."),
+  "goals-undo": rule("person", "Taking back what pi changed about the goals is a person's, on Goals."),
+  "goals-may": rule("person", "What pi may change about the goals without asking is a person's to say; no tool can."),
   "part-mark": rule("person", "Only a test of main or a person says that a part works; no tool can."),
   "project-repair": rule("person", "Which label says that a task is repair is a person's to say, on the project's Progress."),
   "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),

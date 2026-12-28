@@ -31,7 +31,16 @@ test("start gives the runtime this host's projects, its triggers file, a token t
 	// Issue #1668: the parts of a project go the same way, and which of the two a job is is its own reference's to say.
 	const parts = blockOf("draftedParts = makePartsDraftRuntime({");
 	for (const part of ["makePartsDrafts({ redis })", "capMicros: config.taskDraftCapMicros", "projects: () => projects.current", 'readTokenFor(repo, kind, "a project\'s parts")', "gateForges[kind].reads(repo)", "publishRedactor(secretValuesIn(env))"]) assert.ok(parts.includes(part), part);
-	assert.match(start, /taskDrafts = draftsBySubject\(\{ tasks: draftedTasks, parts: draftedParts \}\);/);
+	// Issue #1674: and a look at the goals, which gets no way to make a token and a store that writes its audit rows.
+	const [round, goals] = [blockOf("const goalsRound = {").split("\n\t};")[0], start.split("\n").find((l) => l.includes("lookedGoals = makeGoalsDraftRuntime("))];
+	for (const part of ["makeGoalsDrafts({ redis })", "makeGoalsPi({ redis, now })", "read: () => readGoalsNow()", "capMicros: config.goalsLookCapMicros", "workStore.titlesOf(refs)"]) assert.ok(round.includes(part), part);
+	for (const part of ["...goalsRound", "store: auditedGoals", "publishRedactor(secretValuesIn(env))"]) assert.ok(goals.includes(part), part);
+	assert.ok(start.includes("const auditedGoals = makeGoalStore({ redis, now, audit: makeRoadmapAudit({ logsDir: config.logsDir }) });"));
+	// The goal picked on New task is written by the same store, once the forge made the issue.
+	assert.ok(start.includes("giveGoal: makeGiveGoal({ read: readGoalsNow, store: auditedGoals, now }),"));
+	assert.ok(!/mint|[tT]oken/.test(round + goals));
+	assert.match(start, /extraClosers\.push\(makeGoalsLookClock\(\{ \.\.\.goalsRound, terms: \(\) => \{ const \{ provider, model \} = getSettings\(\); return \{ provider, model \}; \}, enqueue: \(id\) => enqueueGoalsDraftJob\(runtimeQueue, \{ id \}\) \}\)\.start\(\)\);/);
+	assert.match(start, /taskDrafts = draftsBySubject\(\{ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals \}\);/);
 	assert.match(start, /const readTokenFor = [^]{0,400}permissions: \{ contents: "read", metadata: "read" \}/);
 	assert.equal([...start.matchAll(/\n\t{3,4}taskDrafts,\n/g)].length, 2, "handed to the pickup and to the preparer");
 	assert.equal([...start.matchAll(/\|\| isDraftJob\(job\)\) return(?: true)?;/g)].length, 2);

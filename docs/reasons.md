@@ -1069,6 +1069,13 @@ Nothing was spent, and Zero touch says so.
 
 What to do: rebuild or replace the image with one declaring `fixDraft` and `exitAuth`. See [job images](job-image.md).
 
+### job-image-goals-draft-unsupported
+
+The image does not declare [looks at the goals](goals.md#let-pi-organise-them) (issue #1674), so its runner would run an ordinary agent on an empty prompt.
+Nothing was spent, and Goals says so.
+
+What to do: rebuild or replace the image with one declaring `goalsDraft` and `exitAuth`. See [job images](job-image.md).
+
 ### job-image-parts-draft-unsupported
 
 The image does not declare [proposed parts](progress.md#let-pi-propose-them) (issue #1668), so its runner would run an ordinary agent on an empty prompt.

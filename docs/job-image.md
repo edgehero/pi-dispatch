@@ -169,6 +169,10 @@ runs asked stands in a fence, as data. Without it, the worker refuses the draft 
 worker-written `parts-draft.json` input and asks one model for a list of parts, twice at most, with no pi session and no tool, under the job's cap. The folder names, labels and
 READMEs stand in a fence, as data. Without it, the worker refuses the job before spending (`job-image-parts-draft-unsupported`). No other job needs it.
 
+**`goalsDraft` (issue #1674).** [pi's look at your goals](goals.md#let-pi-organise-them) needs this capability, with `exitAuth`. It proves that the runner reads the
+worker-written `goals-draft.json` input and asks one model for a list of changes, twice at most, with no pi session and no tool, under the job's cap. Goals and task titles
+stand in a fence, as data. Without it, the worker refuses the look before spending (`job-image-goals-draft-unsupported`). No other job needs it.
+
 **`sandboxLayout` and the WORKDIR (issue #683).** `sandboxLayout` says the runner reads `PI_JOB_LAYOUT` and, under
 `sandbox`, finds every job path under `/sandbox`, and that the image carries `/opt/pi-dispatch/pi-landlock`, the write
 confinement a venue that copies the job's files starts the runner through. Only such a venue (OpenShell) needs it;

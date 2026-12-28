@@ -1,7 +1,7 @@
 {
   "card": "WorkGoalPage",
   "pr": 1674,
-  "words": "56625cc5b7c4b69ae39d10e28aaf3fbcbc3431a6518f0f3eacee96b934ad8559",
+  "words": "90f32d34b0777e14f267b8e2f44b7276f09563567ac411972291c91a92d0deaa",
   "elements": [
     {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests"},
     {"el":"p-wgp-helps","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["It helps","2 goals"]},
