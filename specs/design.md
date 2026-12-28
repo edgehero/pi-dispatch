@@ -28330,7 +28330,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   new run; letting drive start what the flow placed, since the flow reads issue
   text (`CONST-ISSUE-TEXT-IS-DATA`) and a run costs money; a switch each for into and out of Now; a count of its own for moves
   into Now, since one number is easier to read and the Now limit bounds them too.
-- **A goal's day is the project's, and its slack is worked out, never stored (AMENDED 2026-12-24, #1363).** `goal` is a name and
+- **A goal's day is the project's, and its slack is worked out, never stored (AMENDED 2026-12-24, #1363; SUPERSEDED in part by `DES-GOALS` 2026-12-28, #1674: goals have a store, tasks name one, and a slack a day is kept as history).** `goal` is a name and
   a day beside `roadmap`, not in it: a project without a kept roadmap may have one, and the `goals` text steers a flow where a
   day measures it. Projects share one by its name, with no store of goals of its own, so nothing has to be made first; the cost
   is that two of them can say two days, and then both are said. The path and the slack are a pure function over what the roadmap
@@ -29006,10 +29006,28 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   `DES-DOLLAR-RESERVE-AND-SETTLE`, `INT-DEFER-REASON-KEY`, `INT-REASON-CATALOG`, `CONST-BUDGET-BEFORE-TOKENS`,
   `CONST-RETRY-INFRA-ONLY`, `CONST-TRIGGER-AUTHOR-GATE`
 
+## DES-GOALS
+
+- **Status**: **LANDED in part** (2026-12-28, issue #1674, `REQ-GOALS`, `INT-GOALS`).
+- **In Valkey, not in `projects.json`.** A person's file cannot hold what changes many times a day, and a worker never writes it. The central lists are kept so too. The file's goals stay readable, so going back to the release before loses nothing that was in it.
+  REJECTED: moving the file's goals at the upgrade, which writes a person's file unasked and strands a rollback.
+- **An id worked out from what a goal is.** One from the file or a plan has its address, its history and its links before anybody changed it, and its first change is stored under the same id. REJECTED: a new id at the first change, which breaks each link to it.
+- **One revision for all goals.** Whether a link makes a circle depends on every other goal, so a write is held to everything that was read. Goals change a few times a day and a lost race only reads again. REJECTED: a revision a goal, under which two links made at once close a circle.
+- **The look first, then the change.** A person's change does the worker's look in the same write, so what happened in the minutes before is neither lost nor called that person's doing.
+- **One function for a goal's state, and one read for all of them.** Every page, preview and look goes through `goalsNow` over one read of the fleet, so no page says something else than the story, and forty goals cost as many reads as four.
+- **One goal a task.** Two would count its cost twice and make "what is this for" a list. What two goals share is a subgoal of both.
+- **Two goals at one step are none.** A guess would be wrong half the time and nobody would see it; none is said, with both named.
+- **A project counts whole until somebody sorted a task there.** That is what a goal with a day meant before tasks named one, so nobody's slack changes at the upgrade. From the first word on, tasks nobody gave a goal would make each goal late for work that is not its own. A mark says that it is so, by the task that began it: read from the open tasks alone, the last one done would turn the whole project back into the goal's work, and read from the finished ones, one closed as not planned would.
+- **A goal of the file is stored as soon as something points at it.** Its id is its name's, so another name in the file would leave a task or a link on a goal that is not there. REJECTED: an error at the rename, which nobody would see.
+- **A person's word that a goal is reached is over once it is not.** Kept, a repaired part or a proven subgoal would write in that person's name what they never said of it. Subgoals do not end the word, they only stand above it: a link that is undone must leave the goal as it was.
+- **An own task in Later is "not reached in time"**, not unknown: nobody forecasts Later, and a goal whose work is parked there is not on its way.
+- **Traces to**: `REQ-GOALS`, `INT-GOALS`, `DES-ROADMAPS`, `DES-PROJECT-PROGRESS`
+
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1674, goals with subgoals) | **NEW `DES-GOALS`**. **`DES-ROADMAPS` AMENDED**: its goal's day is superseded in part. |
 | 2026-12-27 (#1650) | **`DES-FIX-DRAFT` AMENDED**: a replay goes through the limits by the pickup's own rules, the machine's room is the worker's own row, and the skills are the kept run's copy. UNCHANGED, checked: `DES-HOST-BUDGET`, `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`. |
 | 2026-12-27 (#1605, the width check's browsers) | **`DES-OPERATOR-CONSOLE` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |
 | 2026-12-24 (#1308, #1361, what became of the work, on the pages) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: one reader, one list of words and one kit of numbers for every page that says what was delivered. `DES-OUTCOMES-FROM-FORGE-READS` UNCHANGED, checked. |

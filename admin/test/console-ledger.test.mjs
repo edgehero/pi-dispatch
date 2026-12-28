@@ -87,6 +87,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1317: what a project knows, its Knowledge tab.
   WorkKnowledge: 1363,
   WorkProgress: 1668,
+  // Issue #1674: the goals over time and on the map, and one goal's own page.
+  WorkGoals: 1674, WorkGoalPage: 1674,
   WorkViews: 1363,
   // Issue #1359 (row 5): New automation and an automation's Edit tab, the WorkAutomationEdit card, built whole but for the watch
   // and learning forms; its Follow-ups (#1309) and When it asks (#1242) are parts of it.

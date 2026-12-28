@@ -4,6 +4,7 @@
  * network, no file. Each page is loaded by the console's own loader, so its filters, its role's copy and its reads are the real ones.
  */
 import { readerOf } from "./draw-as.mjs";
+import { goalsDeps } from "./goal-reads.mjs";
 import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
@@ -81,7 +82,7 @@ const TITLES = { web: "Sort exports by date", api: "Export filters", docs: "Expo
 export const outcomesSnapshot = () => ({
   doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1, sealKeyId: "k1" }, { name: "build3", hostRequests: 1, sealKeyId: "k2" }],
   triggers: { count: 3, triggers: OUTCOME_NAMES.map(({ label, index }) => ({ index, type: "label", any: ["pi"], forge: "github", name: label })) },
-  projects: { projects: ["web", "api", "docs"].map((id) => ({ id, ...(id === "api" && { goal: { name: "The billing launch" } }) })) },
+  projects: { projects: ["web", "api", "docs"].map((id) => ({ id, ...(id === "api" && { goal: { name: "The billing launch", date: "2027-01-15" } }) })) },
 });
 /** The card's four weeks of api, as a worker kept them (issue #1572): counts, what was paid and what plans carried, in micros. */
 export const WEEK_ROWS = Object.freeze([
@@ -121,6 +122,7 @@ export async function drawOutcomes(query = "", { role = "operator", readOnly = f
       snapshot: async () => (projects === undefined ? outcomesSnapshot() : { ...outcomesSnapshot(), projects: { projects } }), parkedCount: async () => 0,
       workTitles: async (items) => ({ titles: titles ? Object.fromEntries(items.map((item) => [item, TITLES[/acme\/(\w+)/.exec(item)?.[1]] ?? "Tidy the tools"])) : {} }),
     },
+    goals: goalsDeps({ projects: projects ?? outcomesSnapshot().projects.projects, now: NOW }),
     weeks: { read: async (asked) => { if (week instanceof Error) throw week; return typeof week === "function" ? week(asked) : { ...week, project: asked.project.id }; } },
     learned: async () => { if (learned instanceof Error) throw learned; return learned; },
     roadmap: { decisions: async (ids) => ({ rows: ids.map((project) => ({ project, open: decisions })) }) },

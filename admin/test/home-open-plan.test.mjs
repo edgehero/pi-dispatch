@@ -32,7 +32,7 @@ const textOf = (html) => String(html).replace(/<[^>]+>/g, " ").replace(/&#39;/g,
 
 test("a plan in the facts Home's line holds: counts, its first task that is not done, and its slack by the last forecast still open", () => {
   const of = (more, forecast = FORECAST) => openPlanOf(planOf(more), roadmapOf(forecast), NOW);
-  assert.deepEqual(of(), { project: "api", goal: planOf().goal, by: day(30), done: 0, tasks: 2, refs: [API(176), API(177)], first: { n: 1, state: "made", ref: API(176) }, slack: { state: "slack", days: 15 } });
+  assert.deepEqual(of(), { id: "p16450000000000aa", project: "api", goal: planOf().goal, by: day(30), done: 0, tasks: 2, refs: [API(176), API(177)], first: { n: 1, state: "made", ref: API(176) }, slack: { state: "slack", days: 15 } });
   const closed = { closedAt: new Date(NOW - DAY).toISOString() };
   assert.deepEqual([of({ tasks: [task(1, closed), task(2)] }).done, of({ tasks: [task(1, closed), task(2)] }).first.ref], [1, API(177)]);
   assert.deepEqual(of({ tasks: [task(1, closed), task(2, closed)] }).slack, { state: "reached", days: null });

@@ -44,6 +44,9 @@ import { declaredPlans } from "./declared-plans.mjs";
 import { automationRows } from "./run-automation.mjs";
 import { makeWeekCloser, makeWeekReader, makeWeekStore } from "./week-store.mjs";
 import { makeAskNotes } from "./progress-asks.mjs";
+import { makeGoalLook } from "./goal-look.mjs";
+import { goalForFlow, makeGoalReader, readHolds } from "./goal-read.mjs";
+import { makeGoalStore } from "./goal-store.mjs";
 import { makeProgressLook, makeRunningItems } from "./progress-look.mjs";
 import { makeWeekPictures } from "./progress-picture.mjs";
 import { makeProgressStore } from "./progress-store.mjs";
@@ -3406,7 +3409,10 @@ export async function startWorker(
 	const planNeedsNow = async (project) => planNeedsOf((await goalPlans.rows(project)).map((r) => r.plan));
 	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
-	const roadmapSnapshot = makeRoadmapSnapshot({ projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log });
+	const goalStore = makeGoalStore({ redis, now });
+	const roadmapSnapshot = makeRoadmapSnapshot({
+		projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log, goalOf: (project) => goalForFlow(project, { store: goalStore, projects: projects.current ?? [] }),
+	});
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
 	// What is being worked anywhere in the fleet: a queued or running job on the shared queue or any host's own (a job that needs
@@ -4747,6 +4753,12 @@ export async function startWorker(
 		},
 	}) : null;
 	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
+	// Issue #1674: how the goals stand, kept each look. It asks no forge and calls no model, and writes no audit row: a person's change does.
+	const goalCouncils = makeCouncilStore({ redis, now });
+	extraClosers.push(makeGoalLook({
+		store: goalStore, log,
+		read: makeGoalReader({ redis, store: goalStore, projects: () => projects.current, now, holds: () => readHolds({ questions: questionStore, approvals: approvalStore, councils: goalCouncils, now: now() }), busy: async () => new Set([...(await workingRefs())].map((ref) => ref.toLowerCase())) }),
+	}).start());
 	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell(openedNeedOf(record));
 	mainNeeds = needsPerson === null ? null : (id, pullRequest) => needsPerson.tell({ event: "main", cue: "take-out", jobId: id, id: `take-out:${id}`, generation: pullRequest });
 	// Which POLICY reasons page the operator. Paid terminals only: worker-abort, runner-policy and every

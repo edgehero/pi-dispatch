@@ -1,18 +1,16 @@
 /**
- * A project's goal as the pages draw it (issue #1363, the WorkRoadmap card's `p-wrm-goal` and the WorkTimeline card's
- * `p-wtl-path`): its name and day, the days of slack, the path of items it still needs, and what keeps the slack unknown. One
- * way for every page that draws one: a project's Roadmap tab, Projects > Timeline, and the Projects list and Settings after them.
+ * A goal as the pages of the work draw it (issue #1363, the WorkRoadmap card's `p-wrm-goal` and the WorkTimeline card's
+ * `p-wtl-path`; issue #1674): its name and day, the days of slack, the path of items it still needs, and what keeps the slack unknown. One
+ * way for every page that draws one: a project's Roadmap tab, Projects > Timeline and the Projects list.
  *
- * The path and the slack are the worker's (`goal-path.mjs`), worked out here from the roadmaps the page read; nothing here
- * estimates. LATE AND NOT KNOWN ARE DIFFERENT WORDS: "3 days late" is a number the forecasts or the calendar give, "The slack is
+ * What a goal is, its path and its slack are the worker's (`goal-state.mjs`), as the page read them (`data.goals`, goals-service.mjs); nothing here
+ * works one out. LATE AND NOT KNOWN ARE DIFFERENT WORDS: "3 days late" is a number the forecasts or the calendar give, "The slack is
  * not known" names each item that has no forecast or whose links were not read.
  *
  * WHO SEES WHAT. A goal's name is a person's words: an operator reads it, a viewer its day, its slack and its path's references
- * (REQ-CONSOLE-SECURITY). An agent's copy of a page holds the day alone (`agent-read.mjs`), so a goal without its name is drawn
- * without a path: which projects share it is not known there.
+ * (REQ-CONSOLE-SECURITY). An agent's copy of a page holds days, states and references (`agent-read.mjs`), and never a goal's name.
  */
-import { goalPath } from "@edgehero/pi-dispatch/goal-path";
-import { dayNumberOf, sharedGoals } from "@edgehero/pi-dispatch/project-goal";
+import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { hrefOf } from "./addresses.mjs";
@@ -32,62 +30,59 @@ const named = (refs) => (refs.length <= NAMED_MAX ? listed(refs) : `${refs.slice
 
 /** The goal words, exported for the ledger and the tests. */
 export const GOAL_DATE_WORDS = Object.freeze({
-  none: "No goal with a day is set.",
-  noneAct: "Give this project a goal and its day, and its slack and the path to it stand here.",
-  unshared: "Which projects share this goal is not known here, so its slack and its path are not worked out.",
-  set: "Set the goal",
-  change: "Change the goal",
+  none: "No goal of this project is open.",
+  noneAct: "Give it a goal and a day, and its slack and the path to it stand here.",
+  unread: "The goals could not be read just now.",
+  set: "New goal",
+  change: "Open the goal",
   whole: "The whole path",
 });
 const W = GOAL_DATE_WORDS;
 
-/** What a roadmap's read gives the path: the roadmap in force and the last facts, or that it was not read. A roadmap that is off is none. */
-function projectOf(p, read) {
-  if (!p.roadmap || p.roadmap.mode === "off") return { id: p.id, roadmap: null, facts: null };
-  if (!read || read.unreadable || read.current?.corrupt) return { id: p.id, unread: true, roadmap: null, facts: null };
-  return { id: p.id, roadmap: read.current?.roadmap ?? null, facts: read.facts && !read.facts.corrupt ? read.facts : null };
+/** What a goal's row stands on (`goalsShown`, goals-service.mjs), as the drawings of its path take it: the slack's word with its days counted up, the path, and what is not known. */
+const gotOf = (g) => ({ state: g.slack.word, days: g.slack.days === null ? null : Math.abs(g.slack.days), path: g.path, missing: g.missing, projects: g.without, later: g.later });
+const over = (g) => g.ended !== undefined || g.state === "reached";
+const drawn = (g) => ({ id: g.id, key: g.id, name: g.name, projects: g.projects, dates: g.days ?? (g.day === null ? [] : [g.day]), got: gotOf(g) });
+const rowsOf = (goals) => (Array.isArray(goals?.goals) ? goals.goals : []);
+
+/** Every goal that has a day of its own and is not over, the earliest day first: `[{ id, key, name, projects, dates, got }]`. `goals` what a page read of them, or null. */
+export const datedGoals = (goals) => rowsOf(goals).filter((g) => !over(g) && (g.own !== undefined || g.days !== undefined)).map(drawn).sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+
+/** The goals of project `id` that are not over: the ones that name it or a part of it first, then the ones a task of it is for, each kind by its day. */
+export function goalsOfProject(goals, id) {
+  const near = (g) => (g.named.includes(id) || g.parts.some((p) => p.project === id) ? 0 : g.tasks.some((t) => t.project === id) ? 1 : 2);
+  return rowsOf(goals).filter((g) => !over(g) && g.projects.includes(id)).sort((a, b) => near(a) - near(b) || (a.day ?? "9999").localeCompare(b.day ?? "9999")).map(drawn);
 }
 
-/**
- * Every goal of `projects` (the snapshot's rows), the earliest day first: `[{ key, name, projects, dates, date, got }]`, `got` the
- * worker's `goalPath` over `reads` (project id to its roadmap's read), or null for a goal without its name.
- */
-export function datedGoals({ projects, reads, now }) {
-  const rows = (Array.isArray(projects) ? projects : []).filter((p) => p !== null && typeof p === "object");
-  const today = Math.floor(now / DAY_MS);
-  const byId = new Map(rows.map((p) => [p.id, p]));
-  const nameless = rows.filter((p) => p.goal && typeof p.goal.name !== "string" && dayNumberOf(p.goal.date) !== null).map((p) => ({ key: `project:${p.id}`, name: null, projects: [p.id], dates: [p.goal.date], date: p.goal.date, got: null }));
-  const goals = sharedGoals(rows).map((g) => ({ ...g, got: goalPath({ dates: g.dates, today, projects: g.projects.map((id) => projectOf(byId.get(id), reads.get(id))) }) }));
-  return [...goals, ...nameless].sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+/** The projects whose roadmap is on that work toward the goal project `id` shows, itself left out: whose roadmaps a page of it reads too. */
+export function goalSharers(projects, goals, id) {
+  const on = new Set((Array.isArray(projects) ? projects : []).filter((p) => p?.roadmap && p.roadmap.mode !== "off").map((p) => p.id));
+  return (goalsOfProject(goals, id)[0]?.projects ?? []).filter((p) => p !== id && on.has(p));
 }
 
-/** The projects whose roadmap is on that share project `id`'s goal, itself left out: whose roadmaps a page of it reads too. */
-export function goalSharers(projects, id) {
-  const rows = (Array.isArray(projects) ? projects : []).filter((p) => p !== null && typeof p === "object");
-  const goal = sharedGoals(rows).find((g) => g.projects.includes(id));
-  return (goal?.projects ?? []).filter((p) => p !== id && rows.find((row) => row.id === p)?.roadmap && rows.find((row) => row.id === p).roadmap.mode !== "off");
-}
-
-/** A goal's day, or each where its projects say more than one. */
-export const goalDays = (g, now) => listed(g.dates.map((date) => dayText(dateMs(date), now)));
+/** A goal's day, or each where its projects say more than one, or that it has none. */
+export const goalDays = (g, now) => (g.dates.length === 0 ? "no day" : listed(g.dates.map((date) => dayText(dateMs(date), now))));
 /** A goal as a sentence names it: an operator reads its name, a viewer "the goal". */
 export const goalSaid = (g, { operator }) => (operator && g.name !== null ? g.name : "the goal");
+/** A goal's own page, which is where it is changed. */
+export const goalLinkTo = (g, words) => html`<a class="link" href="${hrefOf("goal", { id: g.id })}">${words}</a>`;
 
-/** The slack in a few words, the drawing's note and a line's bold start: a number where one is known, and never a guess. A goal without its name has none worked out, so it is not known. */
-export function slackWords({ got }) {
-  switch (got?.state) {
-    case "reached": return "nothing left to do";
-    case "idle": return "nothing in Now or Next";
-    case "slack": return got.days === 0 ? "no slack left" : `${plural(got.days, "day")} of slack`;
-    case "late": case "past": return `${plural(got.days, "day")} late`;
-    case "dates": return "no one day";
-    default: return "slack not known";
-  }
+/** Where a goal for project `id` is made: the page Goals with its form open and the project in it. */
+export const newGoalHref = (id) => `${hrefOf("goals", { project: id, form: "new" })}#p-wgl-new`;
+
+/** The slack in a few words, the drawing's note and a line's bold start: a number where one is known, and never a guess. */
+export const slackWords = ({ got }) => goalSlackWords({ word: got.state, days: got.days === null ? null : ["late", "past"].includes(got.state) ? -got.days : got.days });
+
+/** A day (`2027-01-15`) as a page writes it, on `today`, the day's number. */
+export const dayWords = (date, today) => dayText(dateMs(date), dayMs(today));
+/** The slack of a goal in a few words (issue #1674, `goalsNow`): `{ word, days }`, `days` below 0 for a late one. The same words on every page and in every preview. */
+export function goalSlackWords({ word, days }) {
+  if (days !== null) return days < 0 ? `${plural(-days, "day")} late` : days === 0 ? "no slack left" : `${plural(days, "day")} of slack`;
+  return { later: "not reached in time", idle: "nothing in Now or Next", none: "no day", dates: "no one day", reached: "reached" }[word] ?? "slack not known";
 }
 
 /** Why the slack is not known, a sentence each, naming the items: `short` a reference as the page draws it. */
 export function missingWords({ got }, short) {
-  if (got === null) return [];
   const of = (why) => got.missing.filter((row) => row.why === why);
   const refs = (rows) => named(rows.map((row) => short(row.ref)));
   const none = of("no-forecast"), passed = of("forecast-passed"), items = of("item-unread"), links = of("links-unread"), blockers = of("blocker-unread");
@@ -105,12 +100,14 @@ export function missingWords({ got }, short) {
 }
 
 /** The slack's sentence: its words in bold and what they mean. */
-function slackSentence(g, { now }) {
+function slackSentence(g, { now, short }) {
   const { got } = g;
   const words = slackWords(g);
   const bold = `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
   if (got.state === "unknown") return ["The slack is not known.", null];
-  if (got.state === "idle") return [bold, `${plural(got.open, "item")} ${got.open === 1 ? "is" : "are"} open elsewhere in its projects; the goal counts one once it stands in Now or Next.`];
+  if (got.state === "idle") return [bold, "No slack is counted until a task of it stands there."];
+  if (got.state === "none") return ["No day.", "It has no slack until it has a day."];
+  if (got.state === "later") return [bold, `${named(got.later.map(short))} ${got.later.length === 1 ? "is" : "are"} for it and ${got.later.length === 1 ? "stands" : "stand"} in Later.`];
   if (got.state === "dates") return ["No one day.", `${g.projects.length === 2 ? "Its two projects" : "Its projects"} say ${goalDays(g, now)}, so no slack is counted until they say the same.`];
   if (got.state === "late") return [bold, `The last forecast on its path ends after ${goalDays(g, now)}.`];
   if (got.state === "past") return [bold, `${goalDays(g, now)} went by with ${plural(got.path.length, "item")} still open.`];
@@ -137,8 +134,7 @@ function pathSentence(g, { now, short, waits, council, operator, then = false })
  */
 export function goalLines(g, { now, short, waits, council = new Set(), operator, then = false, parts }) {
   const { say, note, fold } = parts;
-  if (g.got === null) return note(W.unshared);
-  const [bold, text] = slackSentence(g, { now });
+  const [bold, text] = slackSentence(g, { now, short });
   const path = pathSentence(g, { now, short, waits, council, operator, then });
   const why = missingWords(g, short);
   const table = g.got.path.length === 0 ? null : fold(W.whole, plural(g.got.path.length, "item"), ui.tbl({
@@ -160,7 +156,7 @@ export function goalLines(g, { now, short, waits, council = new Set(), operator,
  * the items on its path, the links between them, and the items its day follows: those nothing else on the path waits for.
  */
 export function goalOnGantt(g, { now, operator }) {
-  const path = g.got?.path ?? [];
+  const { path } = g.got;
   const waitedFor = new Set(path.flatMap((row) => row.after));
   const words = slackWords(g);
   return {

@@ -9,7 +9,7 @@ import { CHAT_IN_KEY, CHAT_OUT_PREFIX, CHAT_TURN_PREFIX } from "@edgehero/pi-dis
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
 import { spentOf, spentWords } from "../src/console/chat-parts.mjs";
 import { KNOWLEDGE_ACTION_NAMES } from "../src/console/knowledge-actions.mjs";
-import { PROJECT_GOAL_ACTION } from "../src/console/project-goal-actions.mjs";
+import { GOAL_SET_ACTION_NAMES } from "../src/console/goals-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // The console's side of the fleet chat (issue #1191, INT-CONSOLE-CHAT-API): a person's turn into chat:in, the answer
@@ -408,12 +408,12 @@ test("issue #1317: after words from outside, no card of the Assistant adopts a n
   turns.push(t.turn);
   await redis.hset(`${CHAT_META_PREFIX}${who}:${t.conv}`, "outsideSince", String(Date.now()));
   const ask = (call, tool, input) => chat.tool({ turn: t.turn, call, tool, input });
-  for (const [i, tool] of ["dispatch_knowledge_adopt", "dispatch_standing_answer_add", "dispatch_project_goal", "note_propose"].entries()) assert.match((await ask(`n${i}`, tool, { project: "web", id: "a" })).error, /not one of the Assistant's tools/, tool);
+  for (const [i, tool] of ["dispatch_knowledge_adopt", "dispatch_standing_answer_add", "dispatch_goal_make", "note_propose"].entries()) assert.match((await ask(`n${i}`, tool, { project: "web", id: "a" })).error, /not one of the Assistant's tools/, tool);
   for (const [i, [tool, input]] of [["dispatch_resident_edit", { name: "labeler", proposeNotes: true }], ["dispatch_resident_add", { name: "helper", purpose: "p", command: "/desk b", models: ["a/b"], dayHoldUsd: "1", proposeNotes: true }], ["dispatch_trigger_edit", { index: 0, proposeNotes: true }], ["dispatch_trigger_edit", { index: 0, knowledge: true }], ["dispatch_project_edit", { id: "web", goal: { name: "x", date: "2027-01-01" } }]].entries()) {
     assert.match((await ask(`f${i}`, tool, input)).error, /is not one of this tool's inputs/, `${tool} ${Object.keys(input).at(-1)}`);
   }
   // What a Confirm may carry out is what a tool stands for, and none stands for one of these.
-  const persons = [...KNOWLEDGE_ACTION_NAMES, PROJECT_GOAL_ACTION];
+  const persons = [...KNOWLEDGE_ACTION_NAMES, ...GOAL_SET_ACTION_NAMES];
   assert.deepEqual(Object.values(TOOL_ACTIONS).filter((action) => persons.includes(action)), []);
   assert.deepEqual([planned, executed], [[], []]);
 });

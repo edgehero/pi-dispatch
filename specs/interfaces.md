@@ -14629,8 +14629,8 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   `reorder`, `next-later` and `add-later` (`ROADMAP_ALONE_DEFAULT`), as before. `PROJECTS_VERSION` is 5,
   `PROJECTS_FIELD_VERSIONS.goal` is 5 and so is each new word of `alone` (`ROADMAP_ALONE_VERSIONS`): a file is written at the
   lowest version it needs, and one that holds either under a lower version is refused. Every writer of the admin's carries
-  both whole. **Who writes them**: a goal the console's `project-goal` alone (`planProjectGoal`, a person's: no pi tool, no
-  agent's token, no fleet chat, no kept page), audited as `project-edit`; `alone` the console's `roadmap-settings`, a
+  both whole. **Who writes them**: a goal nobody but a person's editor (AMENDED 2026-12-28, #1674: `project-goal` is gone, the file's goals are read as goals of
+  `INT-GOALS`, and every writer still carries the field); `alone` the console's `roadmap-settings`, a
   person's as it was. The goal's name follows `name`'s rule: never in a run record, a log line, a refusal, the host registry or
   `/api/state`; an agent's read of a project holds its `date` alone. Tests: `worker/test/project-goal.test.mjs`,
   `worker/test/projects.test.mjs`, `admin/test/console-actions.test.mjs`.
@@ -15165,7 +15165,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   on its fact, or more links than a fact holds) and `blocker-unread` (with `on`), and `projects` each project whose roadmap did not
   read (`unread`), that keeps none (`none`), or whose items did not read whole while no item is on the path (`items-unread`): what
   was not read is not known, never done. A day gone by with an item open is `past` whatever is missing. Tests:
-  `worker/test/goal-path.test.mjs`.
+  `worker/test/goal-path.test.mjs`. **AMENDED 2026-12-28 (#1674)**: this is the path of a goal that names projects in which no task was given one; which tasks a goal needs otherwise, `later`, `none` and `reached` are `INT-GOALS`' (`goalsNow`), on the same parts (`pathIndex`, `pathFrom`, `heldOf`).
+  The snapshot's `goal` is the first with a day that names the project or a part of it.
 - **Status**: **LANDED** (2026-12-06, #1254): `worker/src/roadmap-snapshot.mjs`, `roadmap-plan.mjs` and
   `roadmap-collect.mjs`.
 - **The job**: a cron entry with `kind: "local"` and `run.roadmap: { project }` (`INT-TRIGGERS-FILE-CONTRACT`). It is a
@@ -18787,6 +18788,8 @@ in.
 
 ## INT-CONSOLE-AUDIT-LOG
 
+- **Goals (AMENDED 2026-12-28, #1674)**: `goal-make`, `goal-change`, `goal-help`, `goal-reached`, `goal-end`, `goal-task` and `goal-unmake`, each a person's alone and through `auditedWrite`, a `write` row whose `kind` names it and whose target is the goal's id, or the task's
+  reference where a task is given to none. No row holds a goal's words; those are in the roadmap audit (`INT-GOALS`). `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **A change to a protected file (AMENDED 2026-12-23, #1571)**: two action names, `change-approve` and `change-take-back`, each a person's alone, each a `write` row whose target is the run that asked. The worker writes what became of it, one `write-applied` row a file, `kind` `change-applied` or
   `change-taken-back`, with the person's name, the repository, the pull request, the path and the commit. `CONSOLE_AUDIT_ACTIONS` is UNCHANGED, checked.
 - **The merge stop (AMENDED 2026-12-05, #1228, LANDED)**: `merge-gate-stop` and `merge-gate-resume`, each through
@@ -25099,6 +25102,22 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 - **Compatibility**: read by no part of this project. `REQ-CONSOLE-SECURITY` (c) UNCHANGED, checked: no route and no credential
   is added.
 
+## INT-GOALS
+
+**A person's change and the worker's look -> Valkey -> every page of the console** (issue #1674, `REQ-GOALS`, `DES-GOALS`).
+
+- **Status**: **LANDED** (2026-12-28): `worker/src/goals.mjs`, `goal-store.mjs`, `goal-story.mjs`, `goal-state.mjs`, `goal-read.mjs`, `goal-turn.mjs`.
+- **`goals:all`**: a hash of an id to `{ v: 1, id, name, why?, day?, helps, projects, parts: [{ project, part }], label?, made?, reached?, ended? }`, the last three `{ at, by, role }`, `made` left out for one of `projects.json`. `id` is `g` and 12 hex digits for one made on the pages, `f` and 12 for one of `projects.json` (of `goalKeyOf` its name), `p` and the plan's id for a plan's.
+  `name` 1 to 120 characters on one line, `why` at most 600, `day` a real day from 2000 to 2099, `helps` and `parts` at most 20, `projects` at most 50, 8 subgoals under one goal, 3 levels. A record is rebuilt from its known fields; one with a higher `v`, or that does not read, is listed as unread and never written.
+- **`goals:items`**: a hash of a task's reference in small letters to `{ goal, by, role, at, plan?, before? }`, `goal` null for "for none". `role` `plan` is what a look kept of a plan's tasks, and stands below a person's word, which keeps that goal in `plan`, and in `before` the goal the task was for by itself. One of a task that is known to be closed goes 400 days after it was said, unless its plan is still there.
+- **`goals:now`**: a hash of a goal to how it stood at the last look (`keptNext`). **`goals:done`**: a hash of a finished task to `{ goal, project, at, pull?, micros }`, 400 days. One closed as not planned is none; one that is open again is taken out. One whose goal is not there stays, and one a person says is for none stays with `goal` null. **`goals:sorted`**: a hash of a project to the task, in small letters, by which its tasks are sorted; without it a goal that names the project counts all of its Now and Next. In `goals:now` a request stays in `holds` from the line that says it waits until it waits for nobody, or its task is another goal's or none's.
+- **`goals:events`** the newest 1000 lines the page Goals lists, **`goals:events:<id>`** the newest 200 of one goal. A line is `{ at, goal, k }` with `k` one of `GOAL_EVENTS` and, where known, `by`, `role`, `ref`, `line`, `ms`, `on`, `from`, `to`, `pulls`, `slack: [before, after]`, `above: [{ goal, slack?, count? }]` and `under`. A slack is a number of days, below 0 when late, or a word of `GOAL_SLACKS`. One that does not read is left out.
+- **`goals:slack:<id>`**: a hash of a UTC day to the last slack of that day, 400 days.
+- **`goals:rev`**: counts every write. A write is one script (`GOAL_SCRIPTS.WRITE`) that does nothing where the count is another than the read had, so no two changes make a circle between them, and no page shows a change without its line. A read takes the count before and after what it reads, and reads again where they differ: reads alone, as every page's. **`goals:look`**: which worker looks, 10 minutes.
+- **Audit**: a change's rows go to the roadmap audit (`makeRoadmapAudit`) before the write, `goal-made`, `goal-changed`, `goal-reached`, `goal-ended`, `goal-task` or `goal-unmade`, with the goal's id and what stood before. A goal's words are in that file and in no log line, metric, run record or refusal.
+- **What a page reads**: `goalsShown` (`{ at, today, newer, goals, free }`), `goalDetail`, `goalNews`, `goalStory`, `goalTitles`, each `{ unreadable }` where it could not be read. `free` are the tasks without a goal, `two` the goals of one that fits several. An agent's copy is rebuilt by `admin/src/goals-agent.mjs`: a part is its project and its state there, for its id is made from its name.
+- **Mixed versions**: an earlier release reads none of these keys, and draws the goals of `projects.json` as they stand in that file.
+
 ## INT-BACKUP-MANIFEST
 
 **`pi-dispatch backup` -> the backup folder -> `pi-dispatch restore`.** The file a backup writes last,
@@ -25188,6 +25207,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1674, goals with subgoals) | **NEW `INT-GOALS`**. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: nothing writes `goal` any more; the field, its version and its readers stay. **`INT-ROADMAP-CONTRACT` AMENDED**: which goal the snapshot holds, and which goals the path rule is of. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: the seven kinds of goals. The job data's, the triggers file's and the projects file's versions are UNCHANGED, checked. |
 | 2026-12-27 (#1662, a canary past a run without its sandbox) | **`INT-HOST-REQUESTS` AMENDED**: the canary's plan refuses `canary-sandbox`, and `sources` leaves out runs whose sandbox is gone. |
 | 2026-12-27 (#1650) | **`INT-HOST-REQUESTS` AMENDED**: the canary's plan refuses `canary-window`, `canary-room` and `canary-scope`, its last ending gained `window`, `room`, `limit` and `limits`, and `canary-venue` no longer covers limits, pause windows or a machine budget. UNCHANGED, checked: `INT-RUN-HISTORY-FILE-CONTRACT` (a replay's record carries the `project` and `size` every job's does). |
 | 2026-12-25 (#1308, the review of its pages) | **`INT-RUN-OUTCOME` AMENDED**, its report: `recorded` on a row and a group, and `run-records-missing` of a narrowed report. **`INT-CONSOLE-STATE-API` AMENDED**: `delivered.recordsGone`. The record, its keys, its looks and `outcomes30d` UNCHANGED, checked: its `complete` is false for every project while a run record of its 30 days is gone. |

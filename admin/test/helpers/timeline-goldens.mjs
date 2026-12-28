@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { goalsData } from "./goal-reads.mjs";
 import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 
 // Issue #1363: Projects > Timeline as the WorkTimeline card draws it, in the states no seeded deployment holds at once: every
@@ -134,7 +135,7 @@ async function draw({ role = "operator", readOnly = false, query = "", roadmaps 
   // Which item a resident's question names, and the titles of the items, are read for an operator's load alone, as the loader does.
   const own = role === "operator" ? { residentItems: RESIDENT_ITEMS, roadmapTitles: { titles: TIMELINE_TITLES } } : {};
   const snap = snapshot === null ? { ...SNAPSHOT(), projects: { projects } } : snapshot;
-  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, centralLists: lists, ...(kept && { parkedCount: kept }), ...own }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, goals: goalsData({ projects: snap.projects?.projects ?? projects, roadmaps, now: NOW }, role === "operator"), centralLists: lists, ...(kept && { parkedCount: kept }), ...own }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }

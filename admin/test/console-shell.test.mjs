@@ -32,7 +32,7 @@ const ROLES = ["viewer", "operator"];
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
   // Issue #1259: a page whose path carries its subject is drawn with one, as its address always gives it.
-  const SAMPLE = { task: "item=github%3Aacme%2Fapi%23131", run: "id=gh-1", resident: "name=triage", "resident-messages": "name=triage", "resident-history": "name=triage", "resident-edit": "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", "project-roadmap-update": "id=billing", "project-roadmap-item": "id=billing&item=github%3Aacme%2Fbilling%2344", "project-skills": "id=billing", "project-knowledge": "id=billing", "project-progress": "id=billing", "project-views": "id=billing", council: "id=billing", starter: "name=dev-team" };
+  const SAMPLE = { goal: "id=g0123456789ab", task: "item=github%3Aacme%2Fapi%23131", run: "id=gh-1", resident: "name=triage", "resident-messages": "name=triage", "resident-history": "name=triage", "resident-edit": "name=triage", artifact: "id=gh-1&name=a.html", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=billing", "project-home": "id=billing", "project-runs": "id=billing", "project-roadmap": "id=billing", "project-roadmap-update": "id=billing", "project-roadmap-item": "id=billing&item=github%3Aacme%2Fbilling%2344", "project-skills": "id=billing", "project-knowledge": "id=billing", "project-progress": "id=billing", "project-views": "id=billing", council: "id=billing", starter: "name=dev-team" };
   const q = query ?? parsePageQuery(name, SAMPLE[name] ?? "").query;
   const out = await renderPage(name, { query: q, session: { name: sessionName, role }, data: { now: 0, env: {}, ...data }, readOnly, theme, flash, maxStreams, slot, ...(restart === undefined ? {} : { restart }) });
   return { status: out.status, html: String(out.html) };
@@ -59,9 +59,9 @@ function boxSpans(html) {
 const count = (text, needle) => text.split(needle).length - 1;
 const sideOf = (page) => /<nav class="wf-side" aria-label="Console">([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
 
-test("the sidebar is the eight sections, Work then System, and every page is in one section (issues #1259, #1356)", () => {
-  assert.deepEqual(NAV, ["home", "tasks", "projects", "automation", "runs", "fleet", "spend", "settings"]);
-  assert.deepEqual([...SIDEBAR.work, ...SIDEBAR.system].map(([, label]) => label), ["Home", "Tasks", "Projects", "Automations", "Runs", "Fleet", "Spend", "Settings"]);
+test("the sidebar is the nine sections, Work then System, and every page is in one section (issues #1259, #1356, #1674)", () => {
+  assert.deepEqual(NAV, ["home", "goals", "tasks", "projects", "automation", "runs", "fleet", "spend", "settings"]);
+  assert.deepEqual([...SIDEBAR.work, ...SIDEBAR.system].map(([, label]) => label), ["Home", "Goals", "Tasks", "Projects", "Automations", "Runs", "Fleet", "Spend", "Settings"]);
   // Issue #1356: the System heading opens the System page, its section's, so every section has its way in.
   assert.deepEqual([...NAV, "system"].sort(), SECTIONS.map((s) => s.id).sort(), "an item for every section, the System heading for System's, and none that is not one");
   assert.ok(Object.isFrozen(NAV) && Object.isFrozen(SECTIONS) && Object.isFrozen(SIDEBAR) && Object.isFrozen(SIDEBAR.work) && Object.isFrozen(SIDEBAR.system));

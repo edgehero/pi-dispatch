@@ -26,7 +26,7 @@ const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
 /**
  * The snapshot's body for one project: `{ body }`, or `{ outcome: "policy", reason }`. `settings` the project's roadmap
- * settings, `goal` its goal (`{ name, date }`, projects.json's own, or null), `current` the stored `{ id, roadmap }` (or null), `pins` `{ ref: lane }`, `last` the last outcome (or null),
+ * settings, `goal` its goal (`{ name, date }`, or null), `current` the stored `{ id, roadmap }` (or null), `pins` `{ ref: lane }`, `last` the last outcome (or null),
  * `read` `readRoadmapItems`' answer, `decisions` the decisions' record (`decisionsOf`), or null where it could not be read.
  */
 export function buildRoadmapSnapshot({ project, settings, goal = null, current, pins = {}, last = null, read, decisions = decisionsOf(null) }) {
@@ -117,16 +117,16 @@ function orderOf(items, at) {
  * The builder prepare.mjs asks for a confirmed roadmap job: `(job, project) => { body } | { outcome: "policy", reason }`.
  * `projects()` is the live parsed projects.json, `store` the roadmap store, `readItems(members)` `readRoadmapItems` over
  * the host's readers. A store that does not answer throws, and the job's attempt retries; a forge that does not answer
- * is an unread repository the snapshot says, never a refusal.
+ * is an unread repository the snapshot says, never a refusal. `goalOf(project)` the goal it is kept for, `{ name, day }` or null (issue #1674).
  */
-export function makeRoadmapSnapshot({ projects = () => [], store, readItems, now = () => Date.now(), log = () => {} }) {
+export function makeRoadmapSnapshot({ projects = () => [], store, readItems, goalOf = async () => null, now = () => Date.now(), log = () => {} }) {
 	return async function roadmapSnapshot(job, project) {
 		const entry = (projects() ?? []).find((p) => p.id === project);
 		if (!entry) return { outcome: "policy", reason: ROADMAP_NO_PROJECT };
 		if (!entry.roadmap || entry.roadmap.mode === "off") return { outcome: "policy", reason: ROADMAP_OFF };
-		let current, pins, last, decisions;
+		let current, pins, last, decisions, goal;
 		try {
-			[current, pins, last, decisions] = await Promise.all([store.current(project), store.pins(project), store.last(project), store.decisions(project)]);
+			[current, pins, last, decisions, goal] = await Promise.all([store.current(project), store.pins(project), store.last(project), store.decisions(project), goalOf(project)]);
 		} catch (error) {
 			// Valkey did not answer: the attempt retries (`CONST-RETRY-INFRA-ONLY`), as a portfolio snapshot's does.
 			throw new InfraRetry("the roadmap snapshot could not be read", { cause: error });
@@ -135,6 +135,6 @@ export function makeRoadmapSnapshot({ projects = () => [], store, readItems, now
 		// The Roadmap page's facts, from the read this job's snapshot is built from (issue #1254, the Roadmap tab).
 		const mirrorRef = last && !last.corrupt && typeof last.mirror?.ref === "string" ? last.mirror.ref : null;
 		await keepRoadmapFacts(store, project, mirrorRef === null ? read : { ...read, items: (read?.items ?? []).filter((i) => i.ref !== mirrorRef), ...(Array.isArray(read?.done) && { done: read.done.filter((i) => i.ref !== mirrorRef) }) }, now(), log, { roadmap: current && !current.corrupt ? current.roadmap ?? null : null });
-		return buildRoadmapSnapshot({ project, settings: entry.roadmap, goal: entry.goal ?? null, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read, decisions });
+		return buildRoadmapSnapshot({ project, settings: entry.roadmap, goal: goal === null ? null : { name: goal.name, date: goal.day }, current: current?.corrupt ? null : current, pins, last: last?.corrupt ? null : last, read, decisions });
 	};
 }

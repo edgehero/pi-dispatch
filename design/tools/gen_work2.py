@@ -754,7 +754,7 @@ README2 = {
 
 **How a person uses it.**
 - **Tabs**: Overview, Progress (WorkProgress), Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
-- **Goal**: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. An operator changes its name and day here.
+- **Goal**: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. Its name leads to the goal's own page (WorkGoalPage), where it changes.
 - **What works** (#1668): one line for each part of the project over the last 10 weeks, each with its state now, the newest picture and one sentence. Progress opens all of it (WorkProgress). Without parts it is one line that offers to name them.
 - **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles. A project that opens with another view has that view drawn here.
 - **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none. One that names no repository stands on every project it may start work in, and a line says so.

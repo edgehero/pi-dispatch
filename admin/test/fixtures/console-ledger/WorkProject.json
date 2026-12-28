@@ -1,7 +1,7 @@
 {
   "card": "WorkProject",
   "pr": 1363,
-  "words": "32fbf865b50cf213669da088e1e6e3a6af341b5d5a357682aad936b46d5eaa55",
+  "words": "b430f296ba568d585b48309047ecfb15facf1fb81419d8de745f156874ee6613",
   "elements": [
     {
       "el": "p-wp-goal",
@@ -201,7 +201,7 @@
       ]
     },
     {
-      "el": "Goal: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. An operator changes its name and day here",
+      "el": "Goal: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. Its name leads to the goal's own page (WorkGoalPage), where it changes",
       "kind": "readme",
       "status": "new",
       "panel": "p-wp-goal",
@@ -216,7 +216,7 @@
         "Its goal waits for 6 decisions",
         "/projects/api/roadmap#p-wrm-decisions",
         "Now, 2 of 3:",
-        "data-action=\"project-goal\""
+        "Open the goal"
       ]
     },
     {

@@ -16,7 +16,7 @@ import { lookupRoute } from "../src/console/server.mjs";
 // this console answers.
 
 /** A subject for each page whose path carries one, as its query takes it. */
-const SUBJECTS = Object.freeze({ trigger: { index: "2" }, "trigger-tasks": { index: "2" }, "trigger-edit": { index: "2" }, "trigger-merging": { index: "2" }, "trigger-history": { index: "2" }, resident: { name: "triage" }, starter: { name: "dev-team" }, project: { id: "billing" }, task: { item: "github:acme/api#131" } });
+const SUBJECTS = Object.freeze({ goal: { id: "g0123456789ab" }, trigger: { index: "2" }, "trigger-tasks": { index: "2" }, "trigger-edit": { index: "2" }, "trigger-merging": { index: "2" }, "trigger-history": { index: "2" }, resident: { name: "triage" }, starter: { name: "dev-team" }, project: { id: "billing" }, task: { item: "github:acme/api#131" } });
 
 /** A query each page needs to open at all, beyond its subject: a kept file names its run and its file. */
 const NEEDS = Object.freeze({ ...SUBJECTS, artifact: { id: "gh-1", name: "report.html" }, "watch-board": { rule: "shop-5xx" } });
@@ -27,7 +27,7 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "project", "project-home", "project-knowledge", "project-progress", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-skills", "project-views", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "goal", "project", "project-home", "project-knowledge", "project-progress", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-skills", "project-views", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
 });
 
 test("issue #1359: an always-on automation's four views, each its own address, its name the one segment, and the old address still its Overview", () => {

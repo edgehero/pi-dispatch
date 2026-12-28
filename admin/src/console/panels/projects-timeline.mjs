@@ -198,8 +198,7 @@ export function timelineModel(view) {
     return false;
   };
   const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
-  const reads = new Map((Array.isArray(got.rows) ? got.rows : []).map((r) => [r.project, r.read]));
-  const goals = datedGoals({ projects: view?.data?.snapshot?.projects?.projects, reads, now });
+  const goals = datedGoals(view?.data?.goals ?? null);
   const lists = listTimelineRows(view?.data?.centralLists ?? null, rows);
   const shownIds = projects.map((p) => p.project);
   const query = view?.query ?? {};

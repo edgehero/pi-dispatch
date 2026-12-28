@@ -87,6 +87,9 @@ export const PAGE_PATHS = Object.freeze({
   "resident-edit": "/automation/residents/:name/edit",
   starters: "/automation/starters",
   starter: "/automation/starters/:name",
+  // Issue #1674: every goal over time, and one goal (the WorkGoals and WorkGoal cards).
+  goals: "/goals",
+  goal: "/goals/:id",
   projects: "/projects",
   // Issue #1254: every project's roadmap on one timeline. An exact path, matched before `/projects/:id`, so a project of
   // the id `timeline` (which the console refuses to make, and the worker still loads) has its Overview at

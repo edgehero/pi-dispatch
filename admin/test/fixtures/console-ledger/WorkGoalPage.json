@@ -1,0 +1,32 @@
+{
+  "card": "WorkGoalPage",
+  "pr": 1674,
+  "words": "56625cc5b7c4b69ae39d10e28aaf3fbcbc3431a6518f0f3eacee96b934ad8559",
+  "elements": [
+    {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests"},
+    {"el":"p-wgp-helps","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["It helps","2 goals"]},
+    {"el":"p-wgp-needs","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["What it still needs","4 tasks"]},
+    {"el":"p-wgp-story","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["What happened","Days of slack"]},
+    {"el":"p-wgp-works","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalParts","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"Its parts"},
+    {"el":"p-wgp-more","kind":"panel","status":"new","as":"p-wgp-form","source":"admin/src/console/panels/goal-page.mjs#goalFormPanel","golden":["panels/goal-change.operator","panels/goal-help.operator","panels/goal-task.operator","panels/goal-end.operator"],"shows":"Close","reason":"the lines of The rest of it open one form at a time, instead of one fold with all of them"},
+    {"el":"p-wgp-parent","kind":"panel","status":"new","as":"p-wgp-needs","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal-top.operator"],"shows":["4 subgoals","Invoices are right"],"reason":"the same panel: a goal with subgoals has those first, then the tasks under them"},
+    {"el":"p-wgp-states","kind":"panel","status":"illustrative","reason":"the card's list of states; each is held below on the panel it belongs to"},
+    {"el":"p-wgp-rest","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["The rest of it","each task once"]},
+    {"el":"p-wgp-lead","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalLead","golden":["panels/goal.operator"],"shows":"Every export finishes or says why","reason":"the sentence under the card's heading, a panel of its own so a live page redraws it; an operator's alone"},
+    {"el":"p-wgp-missing","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalMissing","golden":["panels/goal-gone.operator"],"shows":"There is no such goal","reason":"an address that names no goal, which the card does not draw"},
+    {"el":"Its project stands beside its day, under the name, and then what the goal is for","kind":"readme","status":"new","panel":"p-wgp-lead","source":"admin/src/console/panels/goal-page.mjs#goalLead","golden":["panels/goal.operator"],"shows":"Every export finishes or says why"},
+    {"el":"It waits for you leads, with what it is about","kind":"readme","status":"new","panel":"p-wgp-ask","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator"],"shows":["How many rows may one export hold?","Answer it"],"reason":"the answer is given on its task's page, where the question stands whole with its choices"},
+    {"el":"It helps: each goal it helps, with its projects and one mark for each of that goal's subgoals","kind":"readme","status":"new","panel":"p-wgp-helps","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator"],"shows":["Billing launch","Customers help themselves"]},
+    {"el":"What it still needs: its open tasks as bars in time, by lane, with today, its day, and how many are done","kind":"readme","status":"new","panel":"p-wgp-needs","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal.operator"],"shows":["Now","Next","2 tasks are done."]},
+    {"el":"What happened, the newest first, and beside it the days of slack until today","kind":"readme","status":"new","panel":"p-wgp-story","source":"admin/src/console/goals-draw.mjs#slackSvg","golden":["panels/goal.operator"],"shows":["sam moved its day","from 20 Oct to 24 Oct","1 to 8 days"]},
+    {"el":"Its parts: the last 10 weeks of the parts it is about","kind":"readme","status":"new","panel":"p-wgp-works","source":"admin/src/console/panels/goal-page.mjs#goalParts","golden":["panels/goal.operator"],"shows":["Rate limits","Week of"],"reason":"the newest picture stands on Progress, one press away"},
+    {"el":"The rest of it is a line each","kind":"readme","status":"new","panel":"p-wgp-rest","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal.operator"],"shows":["Reached when","What belongs to it","Help another goal","End it"]},
+    {"el":"The goal with its path and slack; its first request; its cost, counted once","kind":"provides","status":"new","panel":"p-wgp-rest","source":"admin/src/console/goals-load.mjs#loadGoalPage","golden":["panels/goal.operator"],"shows":"$3.40"},
+    {"el":"Reached","kind":"state","status":"new","panel":"p-wgp-story","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal-reached.operator"],"shows":["It is reached","It is not reached any more"]},
+    {"el":"Late","kind":"state","status":"new","panel":"p-wgp-story","source":"admin/src/console/panels/goal-page.mjs#goalStory","golden":["panels/goal-late.operator"],"shows":"It is late"},
+    {"el":"No day","kind":"state","status":"new","panel":"p-wgp-needs","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal-no-day.operator"],"shows":"has no forecast."},
+    {"el":"Ended","kind":"state","status":"new","panel":"p-wgp-rest","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal-ended.operator"],"shows":"Go on with it"},
+    {"el":"Its day, its words, its links and its tasks changed","kind":"state","status":"new","panel":"p-wgp-form","source":"admin/src/console/panels/goal-page.mjs#goalFormPanel","golden":["panels/goal-change.operator"],"shows":"data-action=\"goal-change\""},
+    {"el":"As a viewer","kind":"state","status":"new","panel":"p-wgp-helps","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.viewer"],"shows":"A goal"}
+  ]
+}

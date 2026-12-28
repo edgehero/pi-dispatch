@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { goalsData } from "./goal-reads.mjs";
 import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { ROADMAP_FLAGGED, ROADMAP_GOALS, ROADMAP_MOVE } from "./council-goldens.mjs";
 
@@ -29,13 +30,15 @@ const kept = (extra = {}) => ({ current: { id: ID, at: "2026-10-08T14:00:00.000Z
  */
 export const ROADMAP_TITLES = Object.freeze({ [R(12)]: "Export filters, in the API", [R(15)]: "Clear error for expired keys", [R(9)]: "Rate limit docs page", [R(21)]: "A read-only GraphQL API for every account that exports more than a thousand rows a day" });
 
+/** Every goal over the page's own roadmap and those of the projects that share it. */
+const goalsOver = (at, roadmap, sharers, role) => goalsData({ projects: at.projects?.projects ?? [], roadmaps: (id) => (id === "web" ? roadmap : sharers?.rows?.find((r) => r.project === id)?.read), now: NOW }, role === "operator");
 async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined, councils = null, titles = ROADMAP_TITLES, settings = {}, own = {}, sharers = null }) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names is read for an operator's load alone (`residentItems`), as the loader does, and
   // so are the titles of the items (`roadmapTitles`).
   const items = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
-  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, settings, own), roadmap, now: NOW, ...items, ...(sharers === null ? {} : { goalRoadmaps: sharers }), ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, settings, own), roadmap, now: NOW, goals: goalsOver(snapshot(mode, live, members, settings, own), roadmap, sharers, role), ...items, ...(sharers === null ? {} : { goalRoadmaps: sharers }), ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -272,6 +275,8 @@ export const ROADMAP_KEPT_LANES = ROADMAP.lanes;
  */
 export function keptContext(lanes = ROADMAP.lanes, view = null) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(view === null ? "id=web" : `id=web&view=${view}`));
-  // Issue #1363: and the operator's titles of the items, as `draw` hands them, so the page is the golden's byte for byte.
-  return { query: parsed.query, session: { name: "ops", role: "operator" }, data: { snapshot: snapshot("keep", {}), roadmap: kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { ...ROADMAP, lanes } } }), now: NOW, roadmapTitles: { titles: ROADMAP_TITLES } }, readOnly: false, theme: null, maxStreams: 4 };
+  // Issue #1363: and the operator's titles of the items, as `draw` hands them, and the goals (#1674), so the page is the golden's byte for byte.
+  const at = snapshot("keep", {});
+  const roadmap = kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { ...ROADMAP, lanes } } });
+  return { query: parsed.query, session: { name: "ops", role: "operator" }, data: { snapshot: at, roadmap, now: NOW, goals: goalsOver(at, roadmap, null, "operator"), roadmapTitles: { titles: ROADMAP_TITLES } }, readOnly: false, theme: null, maxStreams: 4 };
 }

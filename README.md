@@ -416,7 +416,7 @@ updates by itself ([updates](docs/console.md#updates)).
 **Projects:** group your repositories into a project, with its own limits, share of the budget and history, and see
 [what its runs loaded](#what-a-job-gets) on each machine ([projects](docs/projects.md), [budget split](docs/allocation.md)). Its page says what
 it works toward and by which day, what it merged and what that cost, whether its main branch is green, and what waits for you
-([goals](docs/roadmaps.md#a-goal-and-its-day), [health targets](docs/watch.md#health-targets), [what a project knows](docs/knowledge.md), [views](docs/project-views.md), [progress week by week](docs/progress.md)).
+([goals](docs/goals.md), [health targets](docs/watch.md#health-targets), [what a project knows](docs/knowledge.md), [views](docs/project-views.md), [progress week by week](docs/progress.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-25">
@@ -1020,7 +1020,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 
 **Money and machines:** [costs](docs/costs.md), [insights](docs/insights.md), [graph](docs/graph.md),
 [scoped limits](docs/scoped-limits.md), [projects](docs/projects.md), [allocation](docs/allocation.md),
-[portfolio manager](docs/portfolio-manager.md), [roadmaps](docs/roadmaps.md), [project views](docs/project-views.md), [progress](docs/progress.md), [sizing](docs/sizing.md).
+[portfolio manager](docs/portfolio-manager.md), [goals](docs/goals.md), [roadmaps](docs/roadmaps.md), [project views](docs/project-views.md), [progress](docs/progress.md), [sizing](docs/sizing.md).
 
 **Models and keys:** [provider keys](docs/provider-keys.md), [model relay](docs/model-relay.md), [subscription auth](docs/subscription-auth.md),
 [model roles](docs/model-roles.md), [model failover](docs/model-failover.md), [model proposals](docs/model-proposals.md),

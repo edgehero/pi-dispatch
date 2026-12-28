@@ -47,6 +47,7 @@ import { requestSandboxEnd } from "@edgehero/pi-dispatch/sandbox-sessions";
 import { ENVELOPE_EXPECTED_LINES, PACKAGE_MOVED_SENTENCE, PACKAGE_NOT_TAKEN_SENTENCE, UPDATES_UNREAD_SENTENCE } from "../src/console/actions.mjs";
 import { creditFixture, loginsFixture } from "./helpers/logins-fixture.mjs";
 import { LOGIN_ACTION_NAMES } from "../src/console/login-actions.mjs";
+import { GOAL_SET_ACTION_NAMES } from "../src/console/goals-actions.mjs";
 import { switchPartialWords, actionNamed, agentFailure, AGENT_QUEUES_SHORT, AGENT_QUEUES_SHORT_LASTING, agentShortWord, AGENT_REFUSED, AGENT_UNCONFIRMED, PAUSE_SNAPSHOT_TIMEOUT_MS, START_USED } from "../src/console/actions.mjs";
 import { GOAL_FIELDS } from "../src/goal-view.mjs";
 import { ACTIONS, planForCard, DELETE_LINE_MOVED, SUPERSEDED_UNREAD_SENTENCE, supersededLeftOut, CONFIG_FIX_ACTIONS, atIndex, AUDIT_FAILED, BULK_MAX, CANCEL_TIMEOUT_SENTENCE, capturingAudit, confirmAction, DIFF_LINES_MAX, diffHtmlOf, dryRunFs, lineDiff, PREVIEW_AGAIN, previewAction, previewPaid, reserveText, queueErroredRefusal, queueUnreadRefusal, RESUME_WAITING_UNKNOWN, resumeManyUndo, SNAPSHOT_TIMEOUT_MS, SNAPSHOT_TIMEOUT_SENTENCE, SNAPSHOT_UNREAD_SENTENCE, SWITCH_ERRORED_LINE, SWITCH_QUEUES_NAMED, SWITCH_SILENT_LINE, SWITCH_SHORT_LINES, SWITCH_UNREAD_LINES, switchReadLine, textHtml, TRIGGER_FORM, UNDO_SENTENCES, VALKEY_UNREACHABLE, waitingLine, START_NOW_STILL_LINE, START_NOW_OLDER_LINE, COOLDOWN_CLEAR_LINE, AUTOMATION_DELETE_AFTER, AUTOMATION_DELETE_BACK, heldChangeLines, heldLabelText } from "../src/console/actions.mjs";
@@ -475,7 +476,9 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1581: main after a merge.
     "main-test": "main-test", "main-let-go": "main-let-go", "main-set": "main-set",
     // Issue #1309: a trigger's follow-ups and a project's opt-out, each audited as the edit of its file it is.
-    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "part-save": "project-edit", "parts-add": "project-edit", "parts-remove": "project-edit", "parts-draft": "parts-draft", "parts-draft-stop": "parts-draft-stop", "part-remove": "project-edit", "part-mark": "part-mark", "project-repair": "project-edit", "project-goal": "project-edit",
+    "trigger-follow-up": "trigger-edit", "project-follow-ups": "project-edit", "project-merge-shadow": "project-edit", "project-fix-drafts": "project-edit", "project-custom-views": "project-edit", "project-model-relay": "project-edit", "project-task-kinds": "project-edit", "part-save": "project-edit", "parts-add": "project-edit", "parts-remove": "project-edit", "parts-draft": "parts-draft", "parts-draft-stop": "parts-draft-stop", "part-remove": "project-edit", "part-mark": "part-mark", "project-repair": "project-edit",
+    // Issue #1674: a goal's seven, each audited under its own name.
+    ...Object.fromEntries(GOAL_SET_ACTION_NAMES.map((name) => [name, name])),
     // What a person does about a task whose follow-ups stopped, each audited under its own name.
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
@@ -629,7 +632,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "parts-add": ["project", ...Array.from({ length: 10 }, (_, i) => ["add", "name", "test", "label", "files", "repo"].map((key) => `${key}${i + 1}`)).flat()], "parts-remove": ["project", "parts"], "parts-draft": ["project", "again"], "parts-draft-stop": ["draft"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "project-goal": ["project", "name", "date", "clear"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "parts-add": ["project", ...Array.from({ length: 10 }, (_, i) => ["add", "name", "test", "label", "files", "repo"].map((key) => `${key}${i + 1}`)).flat()], "parts-remove": ["project", "parts"], "parts-draft": ["project", "again"], "parts-draft-stop": ["draft"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "goal-make": GOAL_FORM_FIELDS, "goal-change": ["goal", ...GOAL_FORM_FIELDS], "goal-help": ["goal", "helps", "stop"], "goal-reached": ["goal", "on"], "goal-end": ["goal", "again"], "goal-task": ["ref", "goal"], "goal-unmake": ["goal"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -686,7 +689,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
   // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
   // Issue #1640: paid extra usage, set and off. Issue #1642: a login of another machine, named and taken out.
-  assert.equal(ACTIONS.length, 301 + SETUP_ACTION_NAMES.length);
+  // Issue #1674: a goal's seven, where a project's goal had one.
+  assert.equal(ACTIONS.length, 307 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -706,6 +710,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
 // Issue #737: every action's rules over the preview's own shapes, each sentence and label as a
 // literal, so a reworded Undo, a dropped inverse or a label that says "$0.00" fails here by name. `undo` is `[bar,
 // banner]` (one sentence twice where the bar's does not point at the preview); `done` is the banner's title.
+const GOAL_ID = "g00000000000a";
+const GOAL_FORM_FIELDS = Object.freeze(["name", "why", "day", "helps", "projects", "parts", "label"]);
 const OFF_ENTRY = Object.freeze({ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix" }, off: true });
 /** A project's council as the worker reads it (issue #1242). */
 const COUNCIL_SAID = parseCouncilSettings({ mode: "shadow", members: [{ role: "risk", model: "anthropic/claude-opus-5-5", looksFor: "what cannot be undone" }, { role: "cost", model: "openai/gpt-5.2" }], mandate: { classes: ["scope"], gates: ["budget-raise"] } }, "council", "x");
@@ -798,8 +804,17 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["envelope-rebase", { plan: { from: `0123abcd${"0".repeat(56)}`, to: `89abcdef${"0".repeat(56)}`, own: true } }, twice("Set alloc:envelope:expected back to 0123abcd"), { action: "envelope-rebase", body: { to: `0123abcd${"0".repeat(56)}` } }, "Re-base", "alloc:envelope:expected names 89abcdef"],
     // Issue #1309: turned on, what each may cost is on the button; turned off, nothing is spent and nothing is said of a cost.
     ["trigger-follow-up", { plan: { row: "trigger row 2", title: "Turn follow-ups on for trigger row 2", undo: "Back to shadow", inverse: { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, done: "Follow-ups are on for trigger row 2", each: { micros: 2_000_000, from: "automation" }, followUp: { raises: true, before: { said: { mode: "shadow" } }, after: { said: { mode: "on" } } } } }, twice("Back to shadow"), { action: "trigger-follow-up", body: { index: 1, pageDigest: "a".repeat(64), followUp: null } }, "Turn on for up to $2.00 each", "Follow-ups are on for trigger row 2"],
-    ["project-goal", { plan: { project: "web", before: null, after: { name: "Launch", date: "2027-01-15" } } }, twice("Clear web's goal again"), { action: "project-goal", body: { project: "web", clear: true } }, "Set the goal", "Set web's goal"],
-    ["project-goal", { plan: { project: "web", before: { name: "Launch", date: "2027-01-15" }, after: null } }, twice("Set web's goal back to what it was"), { action: "project-goal", body: { project: "web", name: "Launch", date: "2027-01-15" } }, "Clear the goal", "web has no goal now"],
+    // Issue #1674: a goal made, changed, linked, reached, ended and gone on with, and a task given to it; the Undo of making one has none.
+    ["goal-make", { target: GOAL_ID, payload: { name: "Launch" } }, twice("Take the goal out again"), { action: "goal-unmake", body: { goal: GOAL_ID } }, "Make the goal", "Made the goal Launch"],
+    ["goal-change", { target: GOAL_ID, payload: { name: "Launch", before: { day: "2027-01-15" } } }, twice("Put the goal back as it was"), { action: "goal-change", body: { goal: GOAL_ID, day: "2027-01-15" } }, "Change the goal", "Changed the goal Launch"],
+    ["goal-help", { target: GOAL_ID, payload: { name: "Exports", on: "Launch", no: false, body: { goal: GOAL_ID, helps: "g00000000000b", stop: true } } }, twice("Let it help that goal no longer"), { action: "goal-help", body: { goal: GOAL_ID, helps: "g00000000000b", stop: true } }, "Link the goals", "Exports helps Launch"],
+    ["goal-help", { target: GOAL_ID, payload: { name: "Exports", on: "Launch", no: true, body: { goal: GOAL_ID, helps: "g00000000000b" } } }, twice("Let it help that goal again"), { action: "goal-help", body: { goal: GOAL_ID, helps: "g00000000000b" } }, "Take the link away", "Exports no longer helps Launch"],
+    ["goal-reached", { target: GOAL_ID, payload: { name: "Launch", on: true } }, twice("Take back that it is reached"), { action: "goal-reached", body: { goal: GOAL_ID, on: false } }, "Say it is reached", "Launch is reached"],
+    ["goal-reached", { target: GOAL_ID, payload: { name: "Launch", on: false } }, twice("Say again that it is reached"), { action: "goal-reached", body: { goal: GOAL_ID, on: true } }, "Take it back", "Nobody says any more that Launch is reached"],
+    ["goal-end", { target: GOAL_ID, payload: { name: "Launch", again: false } }, twice("Go on with the goal"), { action: "goal-end", body: { goal: GOAL_ID, again: true } }, "End the goal", "Ended Launch"],
+    ["goal-end", { target: GOAL_ID, payload: { name: "Launch", again: true } }, twice("End the goal again"), { action: "goal-end", body: { goal: GOAL_ID } }, "Go on with it", "Went on with Launch"],
+    ["goal-task", { target: "github:acme/web#1", payload: { name: "Launch", ref: "github:acme/web#1", body: { ref: "github:acme/web#1", goal: "" } } }, twice("Put the task back where it was"), { action: "goal-task", body: { ref: "github:acme/web#1", goal: "" } }, "Change its goal", "github:acme/web#1 is for Launch"],
+    ["goal-unmake", { target: GOAL_ID, payload: { name: "Launch" } }, twice("No undo: make the goal again"), null, "Take the goal out", "Took the goal Launch out"],
     ["project-fix-drafts", { plan: { project: "web", on: false } }, twice("Turn drafted fixes on again for web"), { action: "project-fix-drafts", body: { project: "web", on: true } }, "Turn drafted fixes off", "Drafted fixes are off for web"],
     ["project-follow-ups", { plan: { project: "web", on: false } }, twice("Turn follow-ups on again for web"), { action: "project-follow-ups", body: { project: "web", on: true } }, "Turn follow-ups off", "Follow-ups are off for web"],
     ["task-end", { plan: { ref: "web#538", choice: "last", each: { micros: 2_000_000, from: "automation" } } }, twice("Stop following drops it while no look has sent it, and cancelling its run stops it after that."), null, "One last round for up to $2.00", "Its last round was asked for on web#538; the next look at its pull request sends it"],
@@ -7854,12 +7869,12 @@ test("the configuration actions that write Valkey take no becauseRun: the split'
   assert.equal(asked, 0, "refused before the refusal's record is read");
   // Every other configuration action changes a file alone, and takes it.
   // Issue #1359: and an automation's Delete, which writes the file and then cancels what it has in line.
-  // Issue #1363: and a project's goal.
   // Issue #1315: and what a project keeps from agents.
   // Issue #1311: and whether a project's jobs hold the model key.
   // Issue #1329: and whether it shows custom views.
   // Issue #1668: and a project's parts, without the word of a person that one works, which Valkey keeps.
-  assert.equal(CONFIG_FIX_ACTIONS.length, 41);
+  assert.equal(CONFIG_FIX_ACTIONS.length, 40);
+  for (const name of GOAL_SET_ACTION_NAMES) assert.ok(!CONFIG_FIX_ACTIONS.includes(name) && !ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), `${name}: a goal is kept in Valkey (#1674)`);
   for (const name of CONFIG_FIX_ACTIONS) assert.ok(ACTIONS.find((a) => a.name === name).fields.includes("becauseRun"), name);
   const linked = await c.act("setting-set", { key: "maxTurns", value: "35", becauseRun: "gh-refusal" });
   assert.equal(linked.status, 200, linked.text);
@@ -8612,54 +8627,28 @@ test("issue #1311: a person puts the model key in a project's jobs and takes it 
   assert.deepEqual([back.preview.danger, back.confirm.status, held()], [false, 200, ["merge-shadow"]], "its Undo, which takes nothing away");
 });
 
-test("issue #1363: a person sets, changes and clears a project's goal through the real pipeline, with its Undo; no viewer, agent, page or read-only console does", async () => {
+test("issue #1674: no viewer, agent, page a job wrote or read-only console changes a goal, and no action writes a goal of projects.json", async () => {
   const { paths } = deployment();
   const GOAL = { name: "Billing launch", date: "2027-01-15" };
-  const file = (projects, version = 5) => writeFileSync(paths.projectsFile, `${JSON.stringify({ version, projects }, null, 2)}\n`);
-  const held = (id = "web") => JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === id);
-  file([{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" } }, { id: "docs", members: ["github:acme/docs"], goal: { name: "billing  LAUNCH", date: "2027-02-01" } }]);
+  writeFileSync(paths.projectsFile, `${JSON.stringify({ version: 5, projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" }, goal: GOAL }] }, null, 2)}\n`);
   const c = await start({ paths });
   const readOnly = await start({ paths, readOnly: true });
-  const set = { project: "web", ...GOAL };
-  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("project-goal", set, await c.cookieFor(token))).status, 403, "an operator alone");
-  assert.equal((await readOnly.act("project-goal", set)).status, 403);
   const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
-  assert.equal((await c.post("/api/act/project-goal/preview", set, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "nor a page a job wrote");
-  // The preview says what it becomes and who shares it, where their dates differ, and writes nothing.
-  const bytes = read(paths.projectsFile);
-  const p = await c.act("project-goal", set);
-  assert.equal(p.status, 200, p.text);
-  assert.equal(read(paths.projectsFile), bytes);
-  assert.deepEqual([p.json().paid, p.json().danger, p.json().atOnce === true, p.json().confirmLabel], [false, false, false, "Set the goal"]);
-  assert.match(p.text, /no goal to Billing launch, 2027-01-15/);
-  assert.match(p.text, /Shared with docs, whose goal has the same name/);
-  assert.match(p.text, /docs says 2027-02-01: until the dates are the same, every page that draws the goal says both and picks none/);
-  const done = await c.both("project-goal", set);
-  assert.equal(done.confirm.status, 200, done.confirm.text);
-  assert.deepEqual([held().goal, held().roadmap.mode, lastWrite(c).kind, lastWrite(c).outcome], [GOAL, "keep", "project-edit", "ok"]);
-  assert.deepEqual(done.confirm.json().change.inverse, { action: "project-goal", body: { project: "web", clear: true } });
-  assert.equal(done.confirm.json().change.summary, "Set web's goal", "what a line under the page says names no goal");
-  const changed = await c.both("project-goal", { ...set, date: "2027-02-01" });
-  assert.deepEqual(changed.confirm.json().change.inverse, { action: "project-goal", body: { project: "web", ...GOAL } });
-  assert.doesNotMatch(changed.confirm.text, /picks none/, "the same day: nothing to say");
-  assert.match((await c.act("project-goal", { ...set, date: "2027-02-01" })).text, /says this already/);
-  // Every other writer keeps it: the project's own fields, its roadmap, its follow-ups.
+  const bodies = { "goal-make": { name: "Launch" }, "goal-change": { goal: GOAL_ID, name: "Launch" }, "goal-help": { goal: GOAL_ID, helps: "g00000000000b" }, "goal-reached": { goal: GOAL_ID, on: true }, "goal-end": { goal: GOAL_ID }, "goal-task": { ref: "github:acme/web#1", goal: GOAL_ID }, "goal-unmake": { goal: GOAL_ID } };
+  assert.deepEqual(Object.keys(bodies).sort(), [...GOAL_SET_ACTION_NAMES].sort());
+  const others = [await c.cookieFor(VIEW_TOKEN), await c.cookieFor(AGENT_TOKEN)];
+  for (const [name, body] of Object.entries(bodies)) {
+    for (const cookie of others) assert.equal((await c.act(name, body, cookie)).status, 403, `${name}: an operator alone`);
+    assert.equal((await readOnly.act(name, body)).status, 403, name);
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: nor a page a job wrote`);
+  }
+  // Every writer of the file leaves the goal it has as it is.
   for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-custom-views", { project: "web", on: false }], ["project-task-kinds", { project: "web", kind: "product", label: "customer" }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
     const got = await c.both(name, body);
     assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
-    assert.deepEqual([held().goal, held("docs").goal.date], [{ ...GOAL, date: "2027-02-01" }, "2027-02-01"], name);
+    assert.deepEqual(JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web").goal, GOAL, name);
   }
-  assert.equal(JSON.parse(read(paths.projectsFile)).version, 7, "a project that shows no custom views needs 7 (issue #1329)");
-  const cleared = await c.both("project-goal", { project: "web", clear: true });
-  assert.deepEqual([cleared.preview.confirmLabel, Object.hasOwn(held(), "goal"), held().followUps, held().roadmap.nowLimit], ["Clear the goal", false, false, 3]);
-  assert.equal((await c.both("project-goal", cleared.confirm.json().change.inverse.body)).confirm.status, 200);
-  assert.deepEqual(held().goal, { ...GOAL, date: "2027-02-01" }, "its Undo");
-  // What is no goal is refused, and no refusal repeats the name.
-  for (const body of [{ name: "Secret plan" }, { date: "2027-01-15" }, { name: " ", date: "2027-01-15" }, { name: "Secret plan", date: "2027-02-30" }, { name: "Secret plan", date: "15 Jan" }, { name: "Secret plan\u202e", date: "2027-01-15" }, { name: `Secret plan ${"x".repeat(120)}`, date: "2027-01-15" }, { ...GOAL, clear: true }, { name: ["Secret plan"], date: "2027-01-15" }]) {
-    const res = await c.act("project-goal", { project: "web", ...body });
-    assert.ok(res.status >= 400 && res.status < 500, `${JSON.stringify(body)}: ${res.status}`);
-    assert.doesNotMatch(res.text, /Secret plan/);
-  }
+  assert.ok(!ACTIONS.some((a) => a.name === "project-goal"), "the file's goal has no action of its own any more");
 });
 
 test("issue #1363: the two switches of a roadmap's settings, off until a person confirms them, one box for into Now and out of it", async () => {

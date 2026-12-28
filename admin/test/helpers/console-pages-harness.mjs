@@ -193,6 +193,9 @@ export const SHOTS = Object.freeze([
   ["project-knowledge", "project-knowledge", "id=web"],
   // Issue #1668: how a project's parts move; the fixture's web has none.
   ["project-progress", "project-progress", "id=web"],
+  // Issue #1674: the goals over time, and one goal, over their own sample.
+  ["goals", "goals", ""],
+  ["goal", "goal", "id=g000000000003"],
   ["project-views", "project-views", "id=web"],
   // Issue #1240: a project's latest councils; one council is drawn over the panel goldens (council-goldens.mjs).
   ["council", "council", "id=web"],
@@ -687,6 +690,8 @@ async function renderInChild() {
       projectView: (id, snapshot) => readProjectView({ id, snapshot, env, paths: fleetPaths, now: NOW, fleet: reader, pricing }),
       // Issue #1254: billing's roadmap, from the store seeded above, as serve hands it (`fleet.roadmap`).
       roadmap: reader.roadmap,
+      // Issue #1674: the goals, over the same store.
+      goals: reader.goals,
       // Issue #1363: a roadmap item's project's measured item cost, `alloc:snapshot` through the reader Budget split's goes
       // through, as serve hands it, over the seeded store, which keeps no snapshot.
       portfolioEvidence: () => RM.readPortfolioEvidence({ redis: admin }),
@@ -800,6 +805,11 @@ async function renderInChild() {
     // Issue #1361: and what the pages that change the fleet read.
     const CHANGE_SHOT = { ...MACHINE_SHOT, consoleVersion: "5.9.0", fleetChanges: fleetChanges({ leaving: bound(), upgrade: upgradeRead(upgradeRecord()), valkey: valkeyAt({ listen: "10.0.0.5" }) }) };
     const ITEM_SHOT = { ...deps, work: reader.work };
+    // Issue #1674: the goals of the card's sample beside this fixture's own fleet, so the frame around them is every page's.
+    const GOALS_SHOT = await (async () => {
+      const sample = await (await import("./goals-goldens.mjs")).goalDepsOf();
+      return { ...deps, goals: sample.goals, projectProgress: sample.projectProgress, fleet: { ...deps.fleet, workTitles: sample.fleet.workTitles } };
+    })();
     // Issue #1645: Home's open plan with a date, on billing, whose first task that is not done is the first on its Now. Read by the worker's own words of a plan over billing's roadmap as seeded, with a forecast for each task.
     const HOME_SHOT = await (async () => {
       const { openPlanOf } = await import("../../src/open-plans.mjs");
@@ -814,7 +824,7 @@ async function renderInChild() {
     for (const [shot, name, qs] of SHOTS) {
       const parsed = P.parsePageQuery(name, new URLSearchParams(qs));
       if (parsed.refusal) throw new Error(`${shot}: ${parsed.refusal}`);
-      const data = await P.loadPageData(name, parsed.query, name === "overview" ? HOME_SHOT : name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : name === "models-edit" ? { role: "operator" } : undefined);
+      const data = await P.loadPageData(name, parsed.query, name === "overview" ? HOME_SHOT : name === "artifact" ? ARTIFACT_SHOT : name === "kept-pages" ? KEPT_SHOT : name === "chat" ? CHAT_SHOT : name === "locks" ? LOCKS_SHOT : name === "host" || name === "host-settings" ? MACHINE_SHOT : ["host-retire", "host-add", "upgrade"].includes(name) ? CHANGE_SHOT : name === "project-roadmap-item" ? ITEM_SHOT : ["goals", "goal"].includes(name) ? GOALS_SHOT : deps, name === "chat" ? { role: "operator", person: "ops" } : name === "models-edit" ? { role: "operator" } : undefined);
       if (name === "connections") {
         // Assert outside the page's tolerant read boundary: a reader failure must not
         // become a newly accepted unavailable-state golden in this healthy fixture.
@@ -826,11 +836,11 @@ async function renderInChild() {
       // Issue #1359: Watch's shots read the file forms of the fixture's watch rules (`WATCH_FILE`), for an operator, as the page reads its own.
       const watchForms = (role, read) => (["watch", "watch-board"].includes(name) && role === "operator" && read?.fileForms ? { ...read, fileForms: readFileFormEntries({ triggersPath: "/fixture/watch-triggers.json", fs: { readFileSync: () => JSON.stringify(WATCH_FILE) } }) } : read);
       for (const role of ROLES) {
-        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, name === "network" ? await P.loadPageData(name, parsed.query, NETWORK_SHOT, { role }) : ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
+        pages[`${shot}.${role}`] = await draw(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: watchForms(role, ["goals", "goal"].includes(name) ? await P.loadPageData(name, parsed.query, GOALS_SHOT, { role }) : name === "network" ? await P.loadPageData(name, parsed.query, NETWORK_SHOT, { role }) : ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role }) : data), readOnly: false });
       }
       // The operator's page on a read-only console (serve's read-only mode, issue #737 review round 2): the frame draws
       // its chip and every write form is withheld, so it is a page of its own, held to the same rules but to no golden.
-      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: name === "network" ? await P.loadPageData(name, parsed.query, NETWORK_SHOT, { role: "operator", readOnly: true }) : ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
+      readOnly[shot] = await draw(name, { query: parsed.query, session: { name: "ops", role: "operator" }, data: ["goals", "goal"].includes(name) ? await P.loadPageData(name, parsed.query, GOALS_SHOT, { role: "operator", readOnly: true }) : name === "network" ? await P.loadPageData(name, parsed.query, NETWORK_SHOT, { role: "operator", readOnly: true }) : ["watch", "watch-board", "zero-touch", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "resident", "resident-messages", "resident-history", "resident-edit", "dispatchers", "tasks", "task", "task-new"].includes(name) ? await P.loadPageData(name, parsed.query, deps, { role: "operator", readOnly: true }) : data, readOnly: true });
     }
     if (hostile) {
       // The hostile run's own detail page: its id is outside the run-id charset, so the query is refused before any read.

@@ -55,6 +55,7 @@ import { PROJECT_VIEW_DRAW } from "./project-view-goldens.mjs";
 import { PROJECT_PAGE_DRAW } from "./project-page-goldens.mjs";
 import { PROJECT_KNOWLEDGE_DRAW } from "./project-knowledge-goldens.mjs";
 import { PROJECT_PROGRESS_DRAW } from "./project-progress-goldens.mjs";
+import { GOALS_DRAW } from "./goals-goldens.mjs";
 import { CHAT_VIEW_DRAW } from "./chat-proposed-view-goldens.mjs";
 import { PAGES as CONSOLE_PAGES } from "../../src/console/pages.mjs";
 import { drawProjectViewPreview } from "../../src/console/project-view-page.mjs";
@@ -2085,6 +2086,7 @@ const DRAW = {
   ...PROJECT_PAGE_DRAW,
   ...PROJECT_KNOWLEDGE_DRAW,
   ...PROJECT_PROGRESS_DRAW,
+  ...GOALS_DRAW,
   ...PROJECT_VIEWS_DRAW,
   ...CHAT_VIEW_DRAW,
   ...TASKS_DRAW, ...TASK_DRAW, ...FOLLOW_DRAW, ...FOLLOW_CONFIRM,

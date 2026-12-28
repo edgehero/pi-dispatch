@@ -325,12 +325,11 @@ test("an agent's token reads what is blocked and held up as a viewer does, and w
   const held = /hold up \d+ items?|holds up \d+ items?/;
   assert.equal(held.exec(await read("agent", "projects", "p-wps-across"))[0], held.exec(await read("viewer", "projects", "p-wps-across"))[0]);
   assert.equal(await read("agent", "projects-timeline", "p-wtl-blocked"), await read("viewer", "projects-timeline", "p-wtl-blocked"));
-  // A goal's name is a person's words, so which projects share it, its path and its slack are not worked out: said, not left out.
-  assert.match(agent, /Its goal, 25 Oct · slack not known/);
+  // A goal's name is a person's words; its day, its slack and which projects share it are not (issue #1674), so an agent reads them as a viewer does.
+  assert.match(agent, /Its goal, 25 Oct · 13 days of slack/);
   const overview = await read("agent", "project-home", "p-wp-goal", "id=api");
-  assert.match(overview, /Slack not known\. Which projects share this goal is not known here, so its slack and its path are not worked out\./);
-  assert.match(await read("agent", "projects-timeline", "p-wtl-parked"), /web#415: waits for a person holds up nothing; whether its goal waits on it is not known/);
-  assert.doesNotMatch(await read("viewer", "projects-timeline", "p-wtl-parked"), /not known/);
+  assert.match(overview, /Its goal, 25 Oct 3 of 7 closed in 14 days 13 days of slack\. On its path: api#131 \(waits for a person\), api#158, web#520, then api#163 and 1 more\./);
+  assert.equal(await read("agent", "projects-timeline", "p-wtl-parked"), await read("viewer", "projects-timeline", "p-wtl-parked"));
   assert.match(await read("agent", "project-home", "p-wp-settings", "id=api"), /Its runs load not known/);
 });
 

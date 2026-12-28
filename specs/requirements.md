@@ -2227,8 +2227,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   its own type and `nosniff`. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `admin/test/console-todo-photo.test.mjs` (who may), `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
 - **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
   goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
-  a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. Only `project-goal` sets it, a
-  person's alone, and no kept page may ask for it (`admin/test/console-goal-dates.test.mjs`, `admin/test/console-actions.test.mjs`).
+  a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. **AMENDED 2026-12-28 (#1674)**: so are what a
+  goal is for, its label, the name of a part, a task's title, what a request asks and who did something. An agent's copy holds the days, states, slack, counts, the goals' ids
+  and references, rebuilt field by field (`admin/src/goals-agent.mjs`), and of a part its project and state: a part's id is made from its name. The Assistant, a model, reads no goal's name for any role. Only a person sets one (`REQ-GOALS`), and no kept page may
+  ask for it (`admin/test/console-goals.test.mjs`, `admin/test/console-actions.test.mjs`).
 - **AMENDED 2026-12-24 (#1360), a run's raw log.** Raw container output (`PI_CAPTURE_JOB_LOGS`) shall reach a signed-in
   operator who asked for it, on the console of the machine that captured it, and nobody and nothing else: `GET /api/run-log`
   (`INT-CONSOLE-RUN-LOG`), an operator's route that a viewer and an agent token are refused with 403. No page, page's data, state
@@ -3109,6 +3111,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-28 (#1674), Goals and One goal from their cards.** `/goals` shall be drawn as the WorkGoals card and `/goals/<id>` as the WorkGoalPage card draws it, each in the one shell and read anew when it is opened (not live), and Goals stands in the sidebar. Goals has a row for each goal over time (`p-wgl-time`: what it was from day to day, its day, its slack; its subgoals under it, and under every
+  goal they help) or the map of which helps which (`p-wgl-map`), what happened (`p-wgl-news`), what holds them up (`p-wgl-holds`, the request that holds up most goals first, then the one whose goal has the least slack) and when a goal moves (`p-wgl-when`). What waits for a person or is late stands first, and past 8 goals that help no other the page says how many more. One goal has
+  what waits for a person (`p-wgp-ask`), what it helps, what it still needs by lane, its story with its slack, its parts, and the rest of it with its forms. Every goal and every subgoal is a link to its page, and every event to what did it. Which words a reader sees is `REQ-CONSOLE-SECURITY`'s.
 - **AMENDED 2026-12-24 (#1363), the Projects list and a project's Overview from their cards.** `/projects` shall be drawn as the
   WorkProjects card and `/projects/<id>` as the WorkProject card draws it, each in the one shell and LIVE (read at most every 5 s,
   `LIVE_DEFAULTS.pageMinMs`; until then neither was live). A panel shall be read on its own: a read that failed says so in its panel,
@@ -3146,7 +3151,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     said. Then each goal with a day, the jobs in line, how many of them are for a machine that is gone (AMENDED 2026-12-25, #1361: they are
     no request, on Needs you nor here) and what is of no project, with why. New project is
     `project-add` as it was, with its preview, Confirm and audit row.
-  - **The Overview**: the goal (`p-wp-goal`, its form `project-goal`), the board in short or the view the project opens with
+  - **The Overview**: the goal (`p-wp-goal`, with the way to the goal's own page, AMENDED 2026-12-28, #1674), the board in short or the view the project opens with
     (`p-wp-board`), what starts work here (`p-wp-chains`; an automation that names no repository
     stands on every project of its forge, and the panel says why; an Azure DevOps rule's repository is a member's last part), what it delivered (`p-wp-delivered`), its views (`p-wp-views`, the one it opens with always among those named; its words to the Assistant only where one is switched on); beside them
     what waits for a person (`p-wp-you`), health (`p-wp-health`), what it knows (`p-wp-knowledge`), its council (`p-wp-council`), recent
@@ -6452,7 +6457,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-ACTIONS
 
-- **AMENDED 2026-12-24 (#1363), a project's goal, and what a roadmap may do alone.** `project-goal` (fields `project`, `name`,
+- **AMENDED 2026-12-28 (#1674), goals.** `goal-make`, `goal-change`, `goal-help`, `goal-reached`, `goal-end`, `goal-task` and `goal-unmake` (`admin/src/console/goals-actions.mjs`) take the place of
+  `project-goal`, which is gone: no action writes a `goal` into `projects.json` any more. Each has a preview that says what it does to every goal it changes, a Confirm, an audit row before the write and an Undo (`goal-unmake`, the Undo
+  of a new goal, has none). They are a person's alone (`action-policy.mjs`), free, and start nothing. A confirm holds each goal it touches to what the preview read, and is refused as out of date otherwise.
+- **AMENDED 2026-12-24 (#1363), a project's goal, and what a roadmap may do alone (its first half SUPERSEDED 2026-12-28, #1674).** `project-goal` (fields `project`, `name`,
   `date`, or `clear`) shall set, change or clear a project's goal in `projects.json` through the one funnel of that file, with its
   preview, Confirm, Undo and audit row (`project-edit`); the preview names the projects that share the goal and says where their
   days differ. It is a person's alone (`action-policy.mjs`: no agent's token, tool, fleet chat card or kept page), and every other
@@ -16885,6 +16893,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 ## REQ-ROADMAPS
 
+- **AMENDED 2026-12-28 (#1674)**: a project's goals are `REQ-GOALS`'. The first item below, that a goal is a name and a day in `projects.json` and shared by its name, says how the goals of that file are read, and no longer what a goal is; that nothing
+  but Now and Next is needed holds for a project where no task was given a goal. The Roadmap tab and Projects > Timeline draw them from the one read (`goalsShown`), and the flow's snapshot holds the first with a day that names the project or a part of it.
 - **AMENDED 2026-12-24 (#1363, a goal with a day, and what the flow may do in Now)**. LANDED:
   - A project's goal has a name and a day of its own, set by a person alone (`INT-PROJECTS-FILE-CONTRACT` `goal`); projects whose
     goals have one name share it, and two days for one name are both said and never picked from.
@@ -17244,10 +17254,32 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   holds it. Given an update that puts an open question, or a new one, under the id of a decided one, or words a decided one otherwise, it is open and counted, and no job has the old answer under it. Given a viewer, an agent or a read-only console, nothing can be answered and no word of a decision is in what a viewer or an agent is sent. Tests: `worker/test/roadmap-decisions.test.mjs`, `worker/test/roadmap-store.integration.test.mjs`, `worker/test/roadmap-collect.test.mjs`,
   `admin/test/console-goal-decisions.test.mjs`, `admin/test/console-actions.test.mjs`.
 
+## REQ-GOALS
+
+- **Status**: **LANDED in part** (2026-12-28, issue #1674): the goals, their record, the pages Goals and One goal: `worker/src/goals.mjs`, `goal-state.mjs`, `goal-story.mjs`, `goal-turn.mjs`, `goal-read.mjs`, `goal-store.mjs`, `goal-look.mjs`,
+  `admin/src/goals-service.mjs`, `goals-agent.mjs`, `admin/src/console/goals-actions.mjs`, `goals-draw.mjs`, `panels/goals-page.mjs`, `panels/goal-page.mjs`. NOT YET: the Roadmap by goal, and what pi organises by itself.
+- **Statement**: A person shall say what work is for as goals, which may have subgoals; every task shall be for one goal or none; and the console shall say of each goal whether it is reached in time, what holds it up and what happened to it.
+- **What a goal is**: a name, what it is for, a day if it has one, the goals it helps, and what belongs to it: projects, parts, a label. A goal may help several, and is one goal under each: it and its tasks count once.
+  A circle, a fourth level and a ninth subgoal are refused in the preview, the circle with the goals in it named. A subgoal with a later day than a goal it helps is allowed, and the preview says that the goal waits for it.
+- **Which goal a task is for**: what somebody said, then the plan that made it, a label, a part. Two goals at one step are none, and the page Goals names both. Of a goal that ended its tasks are for none, and are no other goal's by a later step. A person's word keeps what the task was for by itself, for when it is taken back, also of a finished one. A finished task counts for the goal it was for then, once, with what it cost.
+- **State**: reached, waits, late, under way or not started, the first that fits, worked out by one function for every page. A goal with subgoals is reached once they all are, and nobody can say so for it; one without when its parts are proven or a person says so. A part that breaks takes that back, for the goal and for every goal it helps. A person's word ends there. It says nothing while the goal has subgoals, and no line but of that person's own change says in their name that a goal is reached.
+- **Path and slack**: its own open tasks, those of its subgoals that are not reached, and what any of them waits for. Everything on Now and Next of a project it names counts too, until somebody sorted a task there by a word, a label or a part; it stays so once that task is over, however it ended, and not where the task loses its goal again while it is open or the word is taken back. The slack is a number only where the forecasts give one. A goal with a day and an own task in Later is not reached in time. What is missing is named, and is never late.
+- **What happened**: each change of a goal is one line with when, who or what did it, the slack before and after and what it did to each goal it helps. A person's change writes it with the change; one worker for the whole fleet looks every 10 minutes for the rest. No model writes one, and the look asks no forge. One slack a day is kept.
+- **Goals that were there**: a `goal` of `projects.json` and a confirmed plan are goals from the start, under an id worked out from what they are. The file is never written. From its first change, or the first task or link given to it, the stored record is the goal, also after an Undo, with nobody named as who made it, and the page says where the file has another day. A plan's goal and its tasks stay when the plan is gone.
+- **An ended goal** keeps its story, holds nothing up and is in no other goal's path. Its subgoals stay with the other goals they help; its own tasks are for none, and none is closed.
+- **Who**: every signed-in reader sees days, states, slack, counts and references; words are an operator's (`REQ-CONSOLE-SECURITY`). A change is an operator's, through a preview and a Confirm.
+- **It fails closed**: goals that could not be read are said to be that, never none. One that a newer release wrote is counted, is not drawn and is never written over, also not from the file or its plan. A write whose audit row cannot be written does not happen. Where a list of what waits, or one request on it, did not answer, the look writes nothing. A goal that is not in a read, by another name in the file or a newer release's record, loses nothing that was finished for it.
+- **Bounds**: forty goals cost as many reads as four, and the page draws 8 that help no other, with how many more. `INT-GOALS` has the rest.
+- **Not here**: a percentage of a goal; a goal that starts work.
+- **Traces to**: `REQ-ROADMAPS`, `REQ-PROJECT-PROGRESS`, `REQ-GOAL-DECISIONS`, `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `INT-GOALS`, `INT-ROADMAP-CONTRACT`, `INT-PROJECTS-FILE-CONTRACT`, `DES-GOALS`, `CONST-ISSUE-TEXT-IS-DATA`
+- **Acceptance**: Given a subgoal under two goals, it stands under both and its tasks count once. Given a day moved, a part proven and a part broken, each gives one line with the slack before and after; the broken one takes back the goal and every goal it helps. Given a circle, a fourth level or a ninth subgoal, the preview refuses and nothing is written. Given the `projects.json` of a release before this one, its goals are drawn and its bytes stay. Given a plan confirmed
+  before this, it is a goal with its tasks. Given a viewer, an agent or the Assistant, no goal's name is in what it is sent. Tests: `worker/test/goals.test.mjs`, `goal-turn.test.mjs`, `goal-path.test.mjs`, `goal-store.integration.test.mjs`, `project-goal.test.mjs`, `admin/test/console-goals.test.mjs`, `goals-actions.valkey.test.mjs`, `console-actions.test.mjs`, `console-goal-dates.test.mjs`.
+
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1674, goals with subgoals) | **NEW `REQ-GOALS`**. **`REQ-ROADMAPS` AMENDED**: a project's goals are those. **`REQ-CONSOLE-SECURITY` AMENDED**: which words of a goal are an operator's. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: seven actions of goals, and `project-goal` is gone. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Goals and One goal, and the goal of a project's Overview leads to its page. **`CONST-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: nothing of a goal starts a run. |
 | 2026-12-27 (#1662, a canary past a run without its sandbox) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: such a run makes room for the next, in the canary and its preview. |
 | 2026-12-27 (#1650, a canary goes through the limits) | **`REQ-MODEL-PROPOSALS-AND-CANARY` AMENDED**, NEW top bullet: a replay reserves in the original run's own limits, runs at its size, refuses in a pause window and has the skills the automation brought; a full limit ends the experiment with what was done. **`REQ-ZERO-TOUCH-RATE` AMENDED**: the command is shown beside limits and own skills. UNCHANGED, checked: `REQ-SCOPED-LIMITS`, `REQ-HOST-BUDGET` and `REQ-SCOPED-PAUSE-WINDOWS` (their rules are asked, not restated). |
 | 2026-12-27 (#1640, #1642, paid extra usage and another machine's login from the console) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-auth-extra`, `host-auth-extra-stop`, `host-auth-link` and `host-auth-unlink`. UNCHANGED, checked: `REQ-WORK-LOGINS`, which login a job gets, and `REQ-SUBSCRIPTION-AUTHENTICATION`, what paid extra usage lets a job do. |
