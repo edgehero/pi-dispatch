@@ -1,7 +1,7 @@
 {
   "card": "WorkRoadmapCalm",
   "pr": 1674,
-  "words": "cb27bb64a3f64621e720d6fbd4ce18041948a1cd8ca9a9c3eea486379eab94e0",
+  "words": "7ec70d31ce7eb02a5c8c788568209d93c002fe782693bbb7d6fef2a867bf2ba5",
   "elements": [
     {"el":"p-wrc-road","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-goals.mjs#roadmapRoad","golden":["project-roadmap.operator","project-roadmap.viewer","panels/roadmap-by-goal.operator","panels/roadmap-by-goal.viewer"],"shows":"The roadmap by goal"},
     {"el":"p-wrc-tip","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-goals.mjs#roadmapTipPanel","golden":["panels/roadmap-by-goal.operator"],"shows":["pi suggests","Move it","Not now"],"reason":"one of the moves the roadmap's flow asked for, so where it asked none the panel is empty; a viewer has none"},
@@ -72,6 +72,8 @@
     {"el":"Forecasts from outcomes (#1308)","kind":"provides","status":"illustrative","reason":"The outcome records (#1308) say what became of work, not how long a kind of task takes. The path's forecasts are the roadmap flow's own, and an item without one makes the slack not known."},
     {"el":"The December story: exports across api, web and billing, and the billing launch on 15 Jan; titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"Sample data. The goldens draw web's roadmap of acme/web and northwind-platform/checkout-api, with sample titles."},
     {"el":"One roadmap for api on every card: Now holds api#131, api#165, api#160 and the plan's two; Next holds six, api#147 first","kind":"sample","status":"illustrative","reason":"Sample data shared with the board, Home and the project's page."},
-    {"el":"Each goal stands above its subgoals, and When closes every row with the day it is completed and the day it is proven; a goal stays until all of it is proven","kind":"readme","status":"illustrative","reason":"#1723 builds it: as built a row is a subgoal that names what it helps, and the row of a reached goal goes"}
+    {"el":"Each goal stands above its subgoals, and When closes every row with the day it is completed and the day it is proven; a goal stays until all of it is proven","kind":"readme","status":"illustrative","reason":"#1723 builds it: as built a row is a subgoal that names what it helps, and the row of a reached goal goes"},
+    {"el":"p-wrc-over","kind":"panel","status":"illustrative","reason":"#1723 builds it: the lanes as they are with the mouse on a task"},
+    {"el":"With the mouse or the keyboard on a task its goal stays and the rest steps back, with the goal, its day and what it helps under the lane; on a goal everything that helps it stays","kind":"readme","status":"illustrative","reason":"#1723 builds it: as built a task says its goal by its row alone"}
   ]
 }

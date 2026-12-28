@@ -21,7 +21,8 @@ DONE = [("limits", "Rate limits hold", "api", ("safe",), "done", "2 of 7 days", 
 SAFE = ("safe", "The API is safe to build on")
 # when each is completed and proven: the day it was, or the day it is to be, and how many of the 7 days went by
 ENDS = {"launch": ("", "by 15 Jan", "from 22 Jan", 0), "self": ("", "by 1 Mar", "from 8 Mar", 0), "exports": ("", "by 8 Jan", "from 15 Jan", 0), "schedule": ("", "by 15 Jan", "from 22 Jan", 0),
-        "safe": ("done", "7 Dec", "from 14 Dec", 2), "limits": ("done", "7 Dec", "from 14 Dec", 2), "webhooks": ("proven", "26 Oct", "2 Nov", 7), "checkout": ("proven", "30 Nov", "7 Dec", 7), "signin": ("proven", "12 Oct", "19 Oct", 7)}
+        "safe": ("done", "7 Dec", "from 14 Dec", 2), "limits": ("done", "7 Dec", "from 14 Dec", 2), "webhooks": ("proven", "26 Oct", "2 Nov", 7), "checkout": ("proven", "30 Nov", "7 Dec", 7), "signin": ("proven", "12 Oct", "19 Oct", 7),
+        "invoices": ("", "by 12 Jan", "from 19 Jan", 0), "answers": ("", "by 15 Feb", "from 22 Feb", 0)}
 
 IN_NOW = {"invoices": "1 in Now", "exports": "3 in Now", "schedule": "2 in Now", "answers": "nothing in Now"}   # what the roadmaps hold for each
 # api's roadmap by goal: the lanes the Roadmap cards draw, each item in the row of its goal. (state, title)
@@ -115,27 +116,53 @@ def goal_ends(goal):
 HERE = [("launch", '<a href="#">3 in web and billing</a>', ("exports",)), ("self", '<a href="#">Exports are stable</a> above, <a href="#">2 in web and docs</a>', ("schedule",)), ("safe", "", ("limits", "webhooks"))]
 
 
-def road():
+# Which goal a task is for, with the mouse on it (#1723). Every goal has a number on the page. What a person points at has gof-o and the
+# number of its goal, and what stays has a gof-k for each number it stays for, so a little css does it and no script. 0 is no goal.
+NO = {"exports": 1, "launch": 2, "self": 3, "schedule": 4, "safe": 5, "limits": 6, "webhooks": 7, "invoices": 8, "answers": 9, "checkout": 10, "signin": 11}
+HELPS = {s[0]: s[3] for s in (*SUBS, *DONE)}
+
+
+def of_goal(goal):
+    return f"gof-o{NO.get(goal, 0)}"
+
+
+def stays(goal, task=False):
+    """A goal stays for itself, for the goals it helps, and for what helps it. A task stays for its goal and for the goals that one helps."""
+    near = [goal, *HELPS.get(goal, ())] + ([] if task else [k for k, h in HELPS.items() if goal in h])
+    return "gof-u " + " ".join(f"gof-k{NO.get(g, 0)}" for g in near)
+
+
+def goal_tip(goal, slack=""):
+    """What stands beside a task on the roadmap: its goal, its day, and what that goal helps."""
+    if not goal:
+        return '<span class="gtip" aria-hidden="true"><b>No goal yet</b><small>Drag it to a goal&#39;s row, or pick one in its menu.</small></span>'
+    s = next(x for x in (*SUBS, *DONE) if x[0] == goal)
+    names = {t[0]: t[1] for t in TOP} | {SAFE[0]: SAFE[1]}
+    return f'<span class="gtip" aria-hidden="true"><b>{gmark(s[4])}{s[1]}</b><small>Completed {ENDS[goal][1]}{f", {slack}" if slack else ""}</small><small>Helps {" and ".join(names[h] for h in s[3])}</small></span>'
+
+
+def road(on=()):
     """The roadmap by goal: each goal above its subgoals, the one that ends first on top. A subgoal has a row with its items in Now, Next
-    and Later. Every row ends with the days it is completed and proven. A goal stays here until all of it is proven."""
-    item = lambda s, t: f'<li><a href="#">{gmark(s)}<span>{t}</span></a></li>'
+    and Later. Every row ends with the days it is completed and proven. A goal stays here until all of it is proven. on: a goal and a task,
+    drawn as with the mouse on it."""
+    item = lambda s, t, g, sl: f'<li{" class=is-on" if on and t == on[1] else ""}><a class="{of_goal(g)}" href="#">{gmark(s)}<span>{t}</span></a>{goal_tip(g, sl)}</li>'
     lanes = {k: (slack, ls) for k, slack, *ls in ROAD}
     say = {**{t[0]: t[1] for t in TOP}, SAFE[0]: SAFE[1]}
     slack = {t[0]: t[3].replace("On time, ", "") for t in TOP} | {"safe": "3 days early"}
     marks = {"launch": "you", "self": "you", "safe": "done"}
-    cells = lambda ls: "".join(f'<div class="rg-c rg-c--{k.lower()}{"" if x else " rg-c--0"}"><span class="rg-l">{k}</span><ul>{"".join(item(*i) for i in x)}</ul></div>' for k, x in zip(("Now", "Next", "Later"), ls))
+    cells = lambda ls, g, sl: "".join(f'<div class="rg-c rg-c--{k.lower()}{"" if x else " rg-c--0"}"><span class="rg-l">{k}</span><ul>{"".join(item(*i, g, sl) for i in x)}</ul></div>' for k, x in zip(("Now", "Next", "Later"), ls))
     out = ['<div class="rg-r rg-r--h" aria-hidden="true"><span></span><span><b>Now</b> 5 of 5</span><span><b>Next</b></span><span><b>Later</b></span><span><b>When</b></span></div>']
     for gid, more, mine in HERE:
         rows = []
         for k in mine:
             s = next(x for x in (*SUBS, *DONE) if x[0] == k)
             sl, ls = lanes.get(k, ("", None))
-            mid = cells(ls) if ls else f'<div class="rg-c rg-c--all"><a href="#">{s[6]} tasks done</a></div>'
-            rows.append(f'<div class="rg-r"><div class="rg-g"><a href="#">{gmark(s[4])}<b>{s[1]}</b></a>{f"<small>{sl}</small>" if sl else ""}</div>{mid}{goal_ends(k)}</div>')
-        out.append(f'<section class="rg-t" aria-label="{say[gid]}"><div class="rg-h1"><div class="rg-n"><a href="#">{gmark(marks[gid])}<b>{say[gid]}</b></a><small>{slack[gid]}</small></div>'
+            mid = cells(ls, k, sl) if ls else f'<div class="rg-c rg-c--all"><a href="#">{s[6]} tasks done</a></div>'
+            rows.append(f'<div class="rg-r {stays(k)}"><div class="rg-g"><a class="{of_goal(k)}" href="#">{gmark(s[4])}<b>{s[1]}</b></a>{f"<small>{sl}</small>" if sl else ""}</div>{mid}{goal_ends(k)}</div>')
+        out.append(f'<section class="rg-t" aria-label="{say[gid]}"><div class="rg-h1 {stays(gid)}"><div class="rg-n"><a class="{of_goal(gid)}" href="#">{gmark(marks[gid])}<b>{say[gid]}</b></a><small>{slack[gid]}</small></div>'
                    f'<div class="rg-m">{gmarks(gid)}<span>{counted(gid)}</span>{f"<span>{more}</span>" if more else ""}</div>{goal_ends(gid)}</div>{"".join(rows)}</section>')
-    out.append(f'<section class="rg-t" aria-label="No goal"><div class="rg-r"><div class="rg-g"><b>No goal</b></div>{cells(lanes[None][1])}<span></span></div></section>')
-    return f'<div class="rg">{"".join(out)}</div><a class="cl-more" href="#">2 proven goals</a>'
+    out.append(f'<section class="rg-t" aria-label="No goal"><div class="rg-r {stays(None, True)}"><div class="rg-g"><b>No goal</b></div>{cells(lanes[None][1], None, "")}<span></span></div></section>')
+    return f'<div class="rg gof{f" gof--{NO.get(on[0], 0)}" if on else ""}">{"".join(out)}</div><a class="cl-more" href="#">2 proven goals</a>'
 
 
 def track(started, goal, left, after="7 days without a fault"):
@@ -193,6 +220,15 @@ GOALS_CSS = """
   .gm-list { display: grid; gap: 20px; } .gm-list > li { display: grid; gap: 10px; } .gm-list ul { display: grid; gap: 8px; }
   .gm-list .gm-g { height: auto; } .gm-list .gm-n { height: auto; min-height: 56px; padding: 9px 14px; }
 }
+"""
+
+# The rest steps back while a person points at a task or a goal, or has it under the keyboard. It is seen at once and read after a moment.
+HOVER_CSS = """
+.gof-u { transition: opacity .12s; } """ + " ".join(f".gof:has(.gof-o{i}:is(:hover, :focus-visible)) .gof-u:not(.gof-k{i}), .gof--{i} .gof-u:not(.gof-k{i}) {{ opacity: .26; }}" for i in range(25)) + """
+.gtip { position: absolute; z-index: 5; left: 0; top: calc(100% + 6px); display: grid; gap: 3px; box-sizing: border-box; width: 272px; padding: 12px 14px; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong), 0 10px 26px rgb(0 0 0 / .18); font-size: 14px; line-height: 19px; visibility: hidden; opacity: 0; transition: opacity .12s, visibility .12s; pointer-events: none; }
+.gtip b { display: flex; align-items: flex-start; gap: 8px; } .gtip small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; } .rg-c { position: relative; }
+.rg-c li:is(:has(> a:hover), :has(> a:focus-visible), .is-on) > .gtip { visibility: visible; opacity: 1; transition-delay: .25s; } .rg-c li:is(:has(> a:hover), :has(> a:focus-visible), .is-on) > a > span { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px), (hover: none) { .gof .gof-u.gof-u { opacity: 1; } .gof .gtip { display: none; } } @media (prefers-reduced-motion: reduce) { .gof-u, .gtip { transition: none; } }
 """
 
 # only for the cards that draw the two steps: the three goal pages, the Roadmap, Home and a project

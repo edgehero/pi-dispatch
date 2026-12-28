@@ -325,7 +325,8 @@ def roadmap_calm():
     tip = wcard("pi suggests", '<div class="ask1"><p class="ask1__s">Move Retry exports on HTTP 429 into Now</p><p class="ask1__w">Now is full, so Mail a link goes to Next</p></div>' +
                 effects([("Exports are stable", "2 days of slack", "20 days", "ok"), ("Customers can schedule an export", "25 days of slack", "18 days", "idle")]) + acts(btn("Move it"), btn("Not now", "ghost")), id_="p-wrc-tip")
     changed = wcard("Changed today", rows_([(gmark("line"), "Retry exports on HTTP 429 to Next", "Exports are stable needs it"), (gmark("no"), "A read-only GraphQL API stays in Later", "no goal")]), id_="p-wrc-changed", end='<a class="link" href="#">All, with Undo</a>')
-    own = wcard("Your own move, before you confirm it", '<p class="pg-say">Export filters to Later</p>' + effects([("Exports are stable", "2 days of slack", "not in time", "failed"), ("Billing launch", "7 days of slack", "waits for it", "failed"), ("Customers help themselves", "14 days of slack", "waits for it", "failed")]) +
+    over = wcard("With the mouse on a task, its goal stays", road(("exports", "Rate limit docs page")), id_="p-wrc-over", sub="the rest steps back. On a goal: everything that helps it stays")
+    own_ = wcard("Your own move, before you confirm it", '<p class="pg-say">Export filters to Later</p>' + effects([("Exports are stable", "2 days of slack", "not in time", "failed"), ("Billing launch", "7 days of slack", "waits for it", "failed"), ("Customers help themselves", "14 days of slack", "waits for it", "failed")]) +
                 acts(btn("Confirm the move", "primary"), btn("Cancel", "ghost")), id_="p-wrc-own")
     rest = ways("p-wrc-rest", [("config", "How this roadmap is kept", "pi asks before Now"), ("rerun", "Last update", "today 06:00"), ("edit", "Edit goals", "6 goals"), ("layers", "A plan: schedule an export", "0 of 4 done"), ("comment", "Decisions", "6 open"), ("shield", "What the council flagged", "1 item")])
     plan = wcard("A plan, opened", '<p class="pg-say">A customer can schedule an export, and gets it by mail</p>' + props([("Confirmed", "by ops, today 08:40"), ("By", "15 Jan"), ("Keeps moving", "until 8 Jan at the latest")]) + acts(btn("Open the plan", "", "chev-r"), btn("Close plan", "ghost")) + note("Close plan shows a preview first. It closes no issue and stops no run."), id_="p-wrc-plan")
@@ -343,7 +344,7 @@ def roadmap_calm():
         state_tile("fix", "A forecast is missing", "The effect says not known for that goal, and names the item.", ""),
         state_tile(None, "A move no goal feels", "The preview says that no goal changes.", ""),
         state_tile(None, "As a viewer", "The rows with their day and counts. No goal&#39;s name, no title, no move.", "")), id_="p-wrc-states")
-    return calm("Projects", "api", "", grid + cols2_(tip, changed) + rest, crumbs=("Projects",), tabs=views(PROJECT_TABS, "Roadmap", "Project views"), end=btn("Update now", "", "rerun", sm=False), below=cols2_(own + plan, kept) + goal_decisions() + states)
+    return calm("Projects", "api", "", grid + cols2_(tip, changed) + rest, crumbs=("Projects",), tabs=views(PROJECT_TABS, "Roadmap", "Project views"), end=btn("Update now", "", "rerun", sm=False), below=over + cols2_(own_ + plan, kept) + goal_decisions() + states)
 
 
 CSS24 = """
@@ -484,6 +485,7 @@ README24 = {
                           "- **Each goal stands above its subgoals**, the one that ends first on top, with its slack, a mark for each subgoal, and how many are completed and proven. A subgoal of this project has a row with its items. Those of other projects are a link. One that helps two goals stands under the first and is named under the other. **The last row** has the items without a goal.\n"
                           "- **When** closes every row, the goal's and each subgoal's: the day it is completed and the day it is proven. An outline is still to come and says by when or from when. Between the two it counts the 7 days.\n"
                           "- **A goal stays here** until it and all of its subgoals are proven. After that it is part of the last line. A row whose tasks are done says how many, and opens them.\n"
+                          "- **With the mouse on a task its goal stays**: its row, and the goals that one helps. The rest steps back, and a small sheet under the lane names the goal, its day and what it helps. On a goal it is the other way round: everything that helps it stays. The keyboard does the same. Nothing stands only there: on a phone, without a mouse, the goal stands above its tasks as always.\n"
                           "- **Now, Next, Later** are the lanes of today, with the same limit and the same order. Dragging an item sideways moves it to another lane, and to another row gives it another goal. Each item also has a Move menu.\n"
                           "- **A move says what it does to the goals** before it is confirmed: each goal's slack before and after. A goal without a change is not named.\n"
                           "- **pi suggests** one move, the one that helps the goals most, with the same effect beside it. It never moves what a person placed.\n"
@@ -509,7 +511,7 @@ README24 = {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS24:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + (TIME_CSS if name.startswith("WorkGoal") else "") + (ENDS_CSS if name.startswith("WorkGoal") or name == "WorkRoadmapCalm" else "") + CSS24)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + (TIME_CSS if name.startswith("WorkGoal") else "") + (ENDS_CSS if name.startswith("WorkGoal") or name == "WorkRoadmapCalm" else "") + (HOVER_CSS if name == "WorkRoadmapCalm" else "") + CSS24)
         if name in README24:
             readme(name, README24[name])
     print("work first, goals and calmer pages, written")
