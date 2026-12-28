@@ -54,9 +54,9 @@ test("a read's done items: references and closed words, the window, never an ope
   assert.deepEqual(plain.repos, [{ member: "github:acme/web", state: "read", count: 2 }]);
 });
 
-test("the bounds hold: at most 50 done items a project, the most recently closed, and the 200 open items untouched", async () => {
+test("the bounds hold: at most 50 done items a project, the most recently closed, and the open items' own bound untouched", async () => {
   const many = (base) => async () => ({ items: Array.from({ length: ROADMAP_DONE_MAX }, (_, i) => ({ kind: "issue", number: base + i, closedAt: iso(NOW - (base + i) * 60_000), reason: "completed" })) });
-  const openMany = async (repo, { limit }) => ({ items: Array.from({ length: Math.min(limit, 150) }, (_, i) => open(1000 + i)), cut: limit < 150 });
+  const openMany = async (repo, { limit }) => ({ items: Array.from({ length: Math.min(limit, 250) }, (_, i) => open(1000 + i)), cut: limit < 250 });
   const got = await readRoadmapItems({ members: ["github:acme/a", "github:acme/b"], readerFor: () => openMany, doneReaderFor: () => (repo, o) => many(repo === "acme/a" ? 1 : 100)(repo, o), now });
   assert.equal(got.items.length, ROADMAP_ITEMS_MAX, "the open budget is the open items' alone");
   assert.equal(got.done.length, ROADMAP_DONE_MAX);

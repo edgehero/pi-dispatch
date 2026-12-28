@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROADMAP_CHANGE_KINDS, ROADMAP_CHANGE_OUTCOMES, ROADMAP_MIN_GAP_MS, ROADMAP_PLAN_KEYS, applyRoadmapPlan, emptyRoadmap, parseRoadmapPlan, roadmapId, roadmapRefusal } from "../src/roadmap-plan.mjs";
+import { ROADMAP_CHANGE_KINDS, ROADMAP_CHANGE_OUTCOMES, ROADMAP_MIN_GAP_MS, ROADMAP_PLAN_KEYS, ROADMAP_PLAN_MAX_BYTES, applyRoadmapPlan, emptyRoadmap, parseRoadmapPlan, roadmapId, roadmapRefusal } from "../src/roadmap-plan.mjs";
 
 // Issue #1254: the roadmap's one judge, and what of a plan applies alone.
 
@@ -27,7 +27,7 @@ test("a plan is bounded JSON of known keys at every level, naming open items onc
   assert.deepEqual(refused(plan({ version: 2 })), ["version", "range"]);
   assert.deepEqual(refused(plan({ basis: "not-hex" })), ["basis", "type"]);
   assert.deepEqual(refused(plan({ goalsProposal: "x".repeat(601) })), ["goalsProposal", "text"]);
-  assert.deepEqual(refused("x".repeat(70 * 1024)), ["plan", "too-large"]);
+  assert.deepEqual(refused("x".repeat(ROADMAP_PLAN_MAX_BYTES + 1)), ["plan", "too-large"]);
 });
 
 test("a dependency names an open item, at most eight, never itself, and closes no cycle with the forge's own links", () => {

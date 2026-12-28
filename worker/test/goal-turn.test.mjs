@@ -28,6 +28,117 @@ test("the slack is a number only where every task on the path has a forecast", (
 	assert.deepEqual(says(readOf({ goals: [g()], tasks: { 1: { ...task, by: [2] }, 2: { goal: null, start: 5, days: 9 } } })), ["late", "late", -3], "what blocks a task of it is on its path");
 });
 
+test("an open item the last read left out makes the days not known, on a goal's own tasks, a part's project and a subgoal's (#1688)", () => {
+	const task = { goal: 1, start: 0, days: 5 };
+	const gaps = (read, n = 1) => { const row = rows(read).get(id(n)); return [row.slack.word, row.slack.days, row.without]; };
+	const unknown = ["unknown", null, [{ id: "api", why: "items-unread" }]];
+	const g = (more) => goal(1, { day: day(10), ...more });
+	assert.deepEqual(gaps(readOf({ goals: [g()], tasks: { 1: task }, cut: true })), unknown, "somebody sorts this project, and a task of it may be among the ones left out");
+	assert.deepEqual(gaps(readOf({ goals: [g()], tasks: { 1: { start: 0, days: 5 } }, cut: true })), unknown, "nobody does, and all of Now and Next counts");
+	assert.deepEqual(gaps(readOf({ goals: [g({ projects: [] })], tasks: { 1: task }, cut: true })), unknown, "it names no project, and its task is in one");
+	assert.deepEqual(gaps(readOf({ goals: [g({ projects: [], parts: [{ project: "api", part: "exports" }] })], cut: true })), unknown, "a part's project");
+	assert.deepEqual(gaps(readOf({ goals: [g({ projects: [] }), goal(2, { helps: [id(1)] })], tasks: { 1: { ...task, goal: 2 } }, cut: true })), unknown, "a subgoal's");
+	assert.deepEqual(gaps(readOf({ goals: [g({ projects: [] }), goal(2)], tasks: { 1: { ...task, goal: 2 } }, cut: true })), ["idle", null, []], "another goal's project says nothing of this one");
+	// Known whatever was left out: a day gone by, a task in Later, and what is reached.
+	assert.deepEqual(says(readOf({ goals: [g({ day: day(-2) })], tasks: { 1: task }, cut: true })), ["late", "past", -2]);
+	assert.equal(says(readOf({ goals: [g()], tasks: { 1: task, 2: { goal: 1, lane: "later" } }, cut: true }))[1], "later");
+	assert.equal(says(readOf({ goals: [g({ reached: { at: 1, by: "sam", role: "person" } })], tasks: { 1: task }, cut: true }))[1], "reached");
+	const links = readOf({ goals: [g()], tasks: { 1: task }, cut: true });
+	links.reads[0].facts.repos[0].itemsWhole = true;
+	assert.deepEqual(gaps(links), ["slack", 6, []], "links alone that went unread leave no item out");
+});
+
+test("a goal's own task that the last read left out makes its days not known, by a person's word, a label's or a plan's (#1688)", () => {
+	const web = { id: "web", members: ["github:acme/web"], roadmap: { mode: "propose" } };
+	const w = "github:acme/web#5";
+	// Its task in web was read, the one in api was not: api is named by nothing but that task.
+	const read = ({ cut = true, tasks = {}, done = [], work = {}, set = new Map(), kept = new Map(), repo = {} } = {}) => {
+		const got = readOf({ goals: [goal(1, { day: day(10), projects: [] })], tasks, done, work, kept, cut, projects: [...PROJECTS, web], set: new Map([[w, { goal: id(1), ...OPS }], ...set]) });
+		Object.assign(got.reads[0].facts.repos[0], repo);
+		got.reads.push({ id: "web", roadmap: { lanes: { now: [w], next: [], later: [], notPlanned: [] }, forecast: { [w]: { start: day(0), days: 2 } } }, facts: { cut: false, done: [], items: [{ ref: w, kind: "issue", member: "github:acme/web", blockedBy: [], blocks: [], closes: [], children: [], labels: [] }], repos: [{ member: "github:acme/web", state: "read" }] } });
+		return got;
+	};
+	const mine = new Map([[ref(2), { goal: id(1), ...OPS }]]);
+	const unknown = ["none", "unknown", null];
+	assert.deepEqual(says(read()), ["none", "slack", 9], "nothing says it has work in api");
+	assert.deepEqual([says(read({ set: mine })), rows(read({ set: mine })).get(id(1)).without], [unknown, [{ id: "api", why: "items-unread" }]]);
+	assert.deepEqual(says(read({ set: mine, repo: { itemsWhole: true } })), ["none", "slack", 9], "links alone: it is not open any more");
+	assert.deepEqual(says(read({ set: mine, cut: false })), ["none", "slack", 9], "a whole read says the same");
+	assert.deepEqual(says(read({ set: mine, cut: false, repo: { state: "unread" } })), unknown);
+	assert.deepEqual(says(read({ set: mine, done: [2] })), ["none", "slack", 9], "it is done");
+	assert.deepEqual(says(read({ set: mine, work: { 2: { itemState: "closed", closedAs: "not-planned" } } })), ["none", "slack", 9], "or closed, by what the forge said of it");
+	const dropped = read({ set: mine });
+	dropped.reads[0].roadmap.lanes.notPlanned.push(ref(2));
+	assert.deepEqual(says(dropped), ["none", "slack", 9], "one on Not planned is not of it");
+	// A label's: only what an earlier look kept of the goal still knows it, and goes on knowing it.
+	const labelled = [goal(1, { day: day(10), projects: [], label: "x" })];
+	const first = { goals: labelled, tasks: { 1: { days: 2, labels: ["x"] }, 2: { days: 20, labels: ["x"] } } };
+	const gone = { tasks: { 1: { days: 2, labels: ["x"] } }, cut: true };
+	assert.deepEqual(looks(first, gone, gone, { ...gone, cut: false }).map((t) => t.after.goals.get(id(1)).slack), [{ word: "unknown", days: null }, { word: "unknown", days: null }, { word: "slack", days: 9 }]);
+	// Also where it is the only one, which nothing but that look knows of.
+	assert.deepEqual(looks({ goals: labelled, tasks: { 2: { days: 5, labels: ["x"] } } }, { tasks: {}, cut: true }, { tasks: {}, cut: true }).map((t) => t.after.goals.get(id(1)).slack.word), ["unknown", "unknown"]);
+	// Another repository of the project was cut: this task's was read whole, so it is not open.
+	const beside = read({ set: mine, cut: false });
+	beside.reads[0].facts.repos.push({ member: "github:acme/other", state: "read", cut: true });
+	beside.reads[0].facts.cut = true;
+	assert.deepEqual(says(beside), ["none", "slack", 9]);
+	// Its last task: not known, never "nothing in Now or Next".
+	const last = (cut) => { const got = readOf({ goals: [goal(1, { day: day(10), projects: [] })], set: mine, cut }); return says(got); };
+	assert.deepEqual([last(true), last(false)], [unknown, ["none", "idle", null]]);
+	// An Azure work item is its project's, whichever repository read it.
+	const azure = readOf({ goals: [goal(1, { day: day(10), projects: [] })], set: new Map([["azure:proj#7", { goal: id(1), ...OPS }]]), cut: true });
+	azure.reads[0].facts.repos[0].member = "azure:Proj/web";
+	assert.deepEqual(says(azure), unknown);
+});
+
+test("days that are not known for want of a read are no task's doing in the story, there and back (#1688)", () => {
+	const first = { goals: [goal(1, { day: day(10) })], tasks: { 1: { goal: 1, days: 5 } } };
+	const [cut, whole] = looks(first, { cut: true }, {});
+	assert.deepEqual([cut, whole].map((t) => t.write.events.map((e) => [e.k, e.ref, e.slack])), [[["slack", undefined, [6, "unknown"]]], [["slack", undefined, ["unknown", 6]]]]);
+	// A forecast that went by is that task's, and one that another gives it is too.
+	const [without, again] = looks(first, { tasks: { 1: { goal: 1 } } }, { tasks: { 1: { goal: 1, days: 7 } } });
+	assert.deepEqual([without, again].map((t) => t.write.events.map((e) => [e.ref, e.slack])), [[[ref(1), [6, "unknown"]]], [[ref(1), ["unknown", 4]]]]);
+	// The one that had no forecast, also where another ends last; what makes it late is that other one.
+	const two = (day1, more) => ({ tasks: { 1: { goal: 1, days: day1 }, 2: { goal: 1, ...more } } });
+	const missing = (day1) => looks({ goals: first.goals, ...two(day1, {}) }, two(day1, { days: 2 }))[0].write.events.map((e) => [e.k, e.ref]);
+	assert.deepEqual([missing(5), missing(14)], [[["slack", ref(2)]], [["late", ref(1)]]]);
+});
+
+test("a task closed as not planned stays over for its goal once the read forgot it, until it is open again (#1688)", () => {
+	const plan = { ...PLAN, tasks: [{ n: 1, state: "made", ref: ref(2) }] };
+	// A plan's goal names its project, so its days are not known while that is cut: only the word is looked at.
+	for (const [name, first, on] of [["a person's word", { goals: [goal(1, { day: day(10), projects: [] })], set: new Map([[ref(2), { goal: id(1), ...OPS }]]) }, id(1)], ["a plan's", { plans: [plan] }, planGoalId(PLAN.id)]]) {
+		const shutNow = { tasks: {}, cut: true, done: [2] };
+		let turn = turnOf(readOf({ ...first, tasks: { 2: { days: 5 } } }));
+		const step = (more, i) => {
+			const read = readOf({ ...first, tasks: {}, cut: true, ...more, goals: [...turn.read.goals.values()].filter((g) => g.from === "store").map(({ from, fileDay, ...g }) => g), kept: turn.read.kept, set: turn.read.set, was: Object.fromEntries(turn.read.done), at: NOW + i * 600_000 });
+			for (const d of read.reads[0].facts.done) d.reason = "not-planned";
+			turn = turnOf(read);
+			return [first.plans ? null : turn.after.goals.get(on).without.length, turn.read.set.get(ref(2)).shut === true, turn.write.set.has(ref(2))];
+		};
+		assert.deepEqual([step({}, 1), step(shutNow, 2), step({}, 3), step({ tasks: { 2: { days: 5 } } }, 4), step({}, 5)], [[1, false, false], [0, true, true], [0, true, false], [1, false, true], [1, false, false]].map(([n, ...rest]) => [first.plans ? null : n, ...rest]), name);
+	}
+	// A word about it that follows keeps that, and its own word goes 400 days after it was said.
+	const shut = new Map([[ref(2), { goal: id(1), ...OPS, shut: true }]]);
+	const base = { goals: [goal(1, { day: day(10), projects: [] }), goal(2, { day: day(10), projects: [] })], set: shut, cut: true };
+	assert.equal(changeOf(readOf(base), { set: new Map([[ref(2), { goal: id(2), ...OPS }]]), who: OPS }).write.set.get(ref(2)).shut, true);
+	assert.equal(turnOf(readOf({ ...base, at: NOW + 401 * DAY_MS })).write.set.get(ref(2)), null);
+});
+
+test("a task that only a label made a goal's is not its own any more once the goal has another label (#1688)", () => {
+	const labelled = goal(1, { day: day(10), projects: [], label: "x", parts: [] });
+	const first = turnOf(readOf({ goals: [labelled], tasks: { 2: { days: 5, labels: ["x"] } } }));
+	const gone = readOf({ goals: [labelled], tasks: {}, cut: true, kept: first.read.kept });
+	const slackAfter = (g) => { const got = changeOf(gone, { goals: [g], who: OPS }); return [got.after.goals.get(id(1)).slack.word, Object.keys(got.write.kept.get(id(1)).own)]; };
+	assert.deepEqual(slackAfter({ ...labelled, name: "Another name" }), ["unknown", [ref(2)]]);
+	assert.deepEqual(slackAfter({ ...labelled, label: "y" }), ["idle", []]);
+	// The same for a part it is not about any more.
+	const part = goal(1, { day: day(10), projects: [], parts: [{ project: "api", part: "exports" }] });
+	const had = turnOf(readOf({ goals: [part], tasks: { 2: { days: 5, labels: ["area:exports"] } } }));
+	const read = readOf({ goals: [part], tasks: {}, cut: true, kept: had.read.kept });
+	assert.deepEqual([part, { ...part, parts: [] }].map((g) => changeOf(read, { goals: [g], who: OPS }).after.goals.get(id(1)).slack.word), ["unknown", "idle"]);
+});
+
 test("a project no task of which has a goal counts whole, and a plan's own tasks do not end that", () => {
 	const g = goal(1, { day: day(10) });
 	const tasks = { 1: { start: 0, days: 3 }, 2: { lane: "next", start: 3, days: 4 }, 3: { lane: "later" } };

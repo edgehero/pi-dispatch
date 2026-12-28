@@ -268,6 +268,20 @@ test("a closure after an incomplete read is still seen, and a slow forge never h
 	setRead({ items: [], repos: [{ member: "github:acme/web", state: "unread" }], cut: false });
 	assert.equal(await cadence.poll("web"), false);
 	assert.equal(store.s.facts, before);
+	// Links alone went unread (#1688): it holds every open item, so it takes the place of facts that do not, and of no others. No event.
+	const links = { items: [R(1)].map((ref) => ({ ref })), repos: [{ member: "gitlab:acme/web", state: "read", cut: true, itemsWhole: true }], cut: true };
+	redis.z.clear();
+	setRead(links);
+	assert.equal(await cadence.poll("web"), false);
+	assert.equal(store.s.facts, before, "whole facts stay");
+	store.s.facts = { cut: true, repos: [{ member: "gitlab:acme/web", state: "read", cut: true }], items: [] };
+	assert.equal(await cadence.poll("web"), false);
+	assert.deepEqual([store.s.facts.items.map((i) => i.ref), store.s.facts.repos[0].itemsWhole, redis.z.has("web")], [[R(1)], true, false]);
+	const short = { cut: true, repos: [{ member: "gitlab:acme/web", state: "read", cut: true }], items: [] };
+	store.s.facts = short;
+	setRead({ ...links, repos: [{ member: "gitlab:acme/web", state: "read", cut: true }] });
+	assert.equal(await cadence.poll("web"), false);
+	assert.equal(store.s.facts, short, "a read that left items out never does");
 	// A forge that does not answer: the due fires first, and a second tick while the first waits does nothing.
 	let release;
 	const slow = setup({ readItems: () => new Promise((resolve) => { release = () => resolve({ items: [], repos: [], cut: true }); }) });

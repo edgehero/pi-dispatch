@@ -172,9 +172,14 @@ export function doneByGoal(done) {
 export function standing(read, changed = {}) {
 	const { goals, set, done, kept, sorted } = { ...read, ...changed };
 	const did = doneByGoal(done);
+	// What somebody, a plan or an earlier look said is a goal's and nothing says is over: a read that left it out leaves the goal's slack unknown.
+	const over = (item) => done.has(item) || read.work.get(item)?.itemState === "closed" || read.work.get(item)?.pr?.state === "merged";
+	const said = new Map([...goals.keys()].map((id) => [id, []]));
+	for (const [item, v] of set) if (v?.shut !== true && !over(item)) said.get(v?.goal)?.push(item);
+	for (const [id, k] of kept) for (const ref of Object.keys(k.own ?? {})) if (!over(lower(ref)) && set.get(lower(ref)) === undefined) said.get(id)?.push(ref);
 	return goalsNow({
 		goals, projects: read.projects, reads: read.reads, goalOf: makeTaskGoals({ goals, set, plans: read.plans, projects: read.projects }), paths: read.paths, ran: read.ran, parts: read.parts, holds: read.holds,
-		kept: new Map([...goals.keys()].map((id) => [id, { began: kept.get(id)?.began === true, done: did.get(id) ?? [] }])), begun: sorted, today: read.today,
+		kept: new Map([...goals.keys()].map((id) => [id, { began: kept.get(id)?.began === true, done: did.get(id) ?? [] }])), begun: sorted, said, today: read.today,
 	});
 }
 

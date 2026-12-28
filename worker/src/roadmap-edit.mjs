@@ -43,6 +43,7 @@
  * or `{ drive, outcome, reason? }`: references, lanes and closed words, never model text.
  */
 import { DRIVE_BAR, shadowBar } from "./roadmap-drive.mjs";
+import { ROADMAP_ITEMS_MAX } from "./roadmap-items.mjs";
 import { isListId, listLabel, listLanesOf, readListBoard } from "./roadmap-lists.mjs";
 import { ROADMAP_WHY_MAX, emptyRoadmap, positionsOf } from "./roadmap-plan.mjs";
 import { moveOf, personItems } from "./roadmap-person.mjs";
@@ -442,9 +443,9 @@ export function makeEditsWithLists({ applyRoadmapEdit, applyListEdit = null }) {
  */
 export function roadmapLanesOf({ project, current, pins = {}, settings = {}, own = null, drive = null, lists = null }) {
 	const held = current && !current.corrupt && current.roadmap ? current.roadmap : null;
-	const lane = (name) => (Array.isArray(held?.lanes?.[name]) ? held.lanes[name].filter((r) => typeof r === "string").slice(0, 200) : []);
-	const dropped = Array.isArray(held?.lanes?.notPlanned) ? held.lanes.notPlanned.map((e) => e?.ref).filter((r) => typeof r === "string").slice(0, 200) : [];
-	return { version: 1, project, mode: typeof settings.mode === "string" ? settings.mode : null, lanes: { now: lane("now"), next: lane("next"), later: lane("later"), notPlanned: dropped }, pins: Object.fromEntries(Object.entries(pins ?? {}).slice(0, 200)), nowLimit: Number.isSafeInteger(settings.nowLimit) ? settings.nowLimit : null, movesPerUpdate: Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3, ...(drive !== null && { drive }), own, ...(Array.isArray(lists) && lists.length > 0 && { lists }) };
+	const lane = (name) => (Array.isArray(held?.lanes?.[name]) ? held.lanes[name].filter((r) => typeof r === "string").slice(0, ROADMAP_ITEMS_MAX) : []);
+	const dropped = Array.isArray(held?.lanes?.notPlanned) ? held.lanes.notPlanned.map((e) => e?.ref).filter((r) => typeof r === "string").slice(0, ROADMAP_ITEMS_MAX) : [];
+	return { version: 1, project, mode: typeof settings.mode === "string" ? settings.mode : null, lanes: { now: lane("now"), next: lane("next"), later: lane("later"), notPlanned: dropped }, pins: Object.fromEntries(Object.entries(pins ?? {}).slice(0, ROADMAP_ITEMS_MAX)), nowLimit: Number.isSafeInteger(settings.nowLimit) ? settings.nowLimit : null, movesPerUpdate: Number.isSafeInteger(settings.movesPerUpdate) ? settings.movesPerUpdate : 3, ...(drive !== null && { drive }), own, ...(Array.isArray(lists) && lists.length > 0 && { lists }) };
 }
 
 /**

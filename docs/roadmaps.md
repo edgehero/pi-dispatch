@@ -116,7 +116,7 @@ Now slot (a pull request waiting for your review has no question in Needs you to
 ```
 
 - Each item is one the update places on Now, Next or Later (`unknown-ref` otherwise: a dropped item waits for nothing),
-  at most 200.
+  at most 400.
 - `who` is `owner`, `person`, or the flow's own name for whom it waits, one line of at most 40 characters; `since` the
   day it began waiting (`YYYY-MM-DD`); `why` optional, one line of at most 140. A wait that breaks a rule refuses the
   update as `plan-invalid`, with `waitsFor`, `waitsFor.who`, `waitsFor.since` or `waitsFor.why` and the rule.
@@ -163,7 +163,7 @@ An update may name the decisions its project's goal waits for (issue #1573). The
 - **The one that holds up the most stands first**, counted in items that are still open. Then comes the one asked longest ago.
 - **Keep the exact words of a question.** What a person decided is decided for its question and its choices, whatever the `id`. Capitals and white space may differ and nothing else. In other words or with other choices it is a new question: it is open, and the page shows what was decided before beside it.
 - **In the same words it is not asked again**, unless the update says in `changed`, one line of at most 280 characters, which fact changed since.
-- **The whole update stays under 64 KiB.** 20 decisions with every field full do not fit in it in every script.
+- **The whole update stays under 128 KiB**, the items, their reasons and the decisions together.
 
 **To answer**, pick a choice or write your own words on Home or on the Roadmap tab, and confirm the preview. The answer is kept with your name and the time. Every later run of the project gets it
 as [settled](questions.md#an-answer-for-the-whole-project), and so does the next update. It starts no run and costs nothing. **Undo** takes it back, but not another answer of the project that yours replaced: the preview says when there was one. Only a signed-in operator can answer: no council, answer rule, job,
@@ -303,7 +303,7 @@ Under **Beside the lanes**, one of the lines of The rest of it, for an operator 
   DevOps), pick the lane and the end or the top of it, and press **Add**. The address is matched by its path against
   the project's repositories. Where `#1589` could be an item of several of them, pick the repository beside it. It
   applies at once, as a move does, with its **Undo** (off the lanes again).
-- **An item the last read does not hold** (one opened since, or one past the read's 200 items) is read on the forge by
+- **An item the last read does not hold** (one opened since, or one past the read's 400 items) is read on the forge by
   the host that keeps the roadmap (the one that serves its roadmap trigger), then placed, usually within a minute. Its
   line under the box says **being added**, then where it went with its **Undo**, or why it was not placed (closed, no
   such item, a place that is no longer there). It is never read through Update now, which is a paid run. A roadmap with
@@ -514,7 +514,7 @@ Pull requests take no "since" on GitHub and Forgejo, so their list is in the ord
 one someone commented on today sorts among this week's merges. Such a list is read on while a page ends inside the 14
 days, at most three pages; past that, the page says the bound took some.
 
-At most 50 items are kept for the project, the most recently closed, never counted against the 200 open items the
+At most 50 items are kept for the project, the most recently closed, never counted against the 400 open items the
 roadmap is judged on and never handed to the roadmap's job. Each repository's list is taken newest first, so the
 bound keeps the most recently closed whichever list a forge answers first, and the page says when the bound took some.
 A repository whose closed lists do not answer keeps what the last read found for it, while it is still in the window,

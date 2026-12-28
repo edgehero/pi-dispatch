@@ -34,7 +34,7 @@ import { outOfSight } from "./unseen.mjs";
 
 export const ROADMAP_VERSION = 1;
 export const ROADMAP_LANES = Object.freeze(["now", "next", "later", "notPlanned"]);
-export const ROADMAP_PLAN_MAX_BYTES = 64 * 1024;
+export const ROADMAP_PLAN_MAX_BYTES = 128 * 1024;
 export const ROADMAP_WHY_MAX = 140;
 export const ROADMAP_GOALS_MAX = 600;
 export const ROADMAP_DEPENDS_MAX = 8;
@@ -75,7 +75,7 @@ const WAIT_KEYS = new Set(["who", "since", "why"]);
 export const ROADMAP_WAIT_WHO = Object.freeze(["owner", "person"]);
 export const ROADMAP_WAIT_WHO_MAX = 40;
 /** The most waits one update declares: the roadmap's own item bound (`ROADMAP_ITEMS_MAX`). */
-export const ROADMAP_WAITS_MAX = 200;
+export const ROADMAP_WAITS_MAX = 400;
 /** What became of the pinned forge issue the flow mirrors the roadmap to (issue #1254, the Roadmap tab). */
 export const ROADMAP_MIRROR_OUTCOMES = Object.freeze(["written", "unchanged", "failed"]);
 /** A forge item's reference, as `roadmap-items.mjs` spells one: `github:acme/web#90`, `gitlab:acme/web!3`. */

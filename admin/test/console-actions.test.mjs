@@ -8943,7 +8943,7 @@ test("issue #1294: an item added by its reference or address, at once where the 
   // Not in the last read: asked of the host that keeps the roadmap, which reads it, then places it.
   const ask = await c.act("roadmap-add", { project: "web", item: "#40", repository: "github:acme/api", lane: "now" });
   assert.equal(ask.status, 200, ask.text);
-  assert.match(ask.json().summary.join(" "), /github:acme\/api#40 to Now on web's roadmap .*It is not in the last read of web's items \(one opened since, or one past the read's 200 items\), so the host that keeps the roadmap reads it on github:acme\/api, then puts it at the end of Now as your move/);
+  assert.match(ask.json().summary.join(" "), /github:acme\/api#40 to Now on web's roadmap .*It is not in the last read of web's items \(one opened since, or one past the read's 400 items\), so the host that keeps the roadmap reads it on github:acme\/api, then puts it at the end of Now as your move/);
   assert.equal(ask.json().overNow, true, "Now holds 1 of 1 already: past its limit, so the board shows this preview first");
   assert.match(ask.json().summary.join(" "), /Now then holds 2 items, over the project's limit of 1/);
   const asked = await c.confirm("roadmap-add", ask.json().ticket);

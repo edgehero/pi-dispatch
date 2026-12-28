@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { GOAL_PATH_MISSING, GOAL_PATH_STATES, GOAL_PROJECT_MISSING, forecastEnd, goalPath } from "../src/goal-path.mjs";
 import { dayNumberOf } from "../src/project-goal.mjs";
 import { roadmapFactsOf } from "../src/roadmap-collect.mjs";
+import { ROADMAP_ITEMS_MAX, readRoadmapItems } from "../src/roadmap-items.mjs";
 
 // Issue #1363: the path to a goal and its slack, by forecasts the roadmaps hold and never by a guess.
 
@@ -100,8 +101,35 @@ test("nothing in Now or Next is not nothing left: an item open elsewhere says so
 	for (const unread of [repo("unread"), repo("skipped"), repo("no-reader"), repo("read", { cut: true }), { repos: [] }, { cut: true }]) {
 		for (const items of [[], [item("api", 7)]]) assert.deepEqual([at(empty(items, unread)).state, at(empty(items, unread)).projects], ["unknown", [{ id: "api", why: "items-unread" }]], JSON.stringify(unread));
 	}
-	// With work on the path what is unread off it changes nothing: the path is what the goal needs.
-	assert.equal(at(card({ apiFacts: { ...facts("api", [item("api", 131), item("api", 140, [ref("api", 131)])]), ...repo("unread") } })).state, "slack");
+});
+
+test("with work on the path, an open item the read left out makes the days not known; links alone, and a folder, leave none out (#1688)", () => {
+	const items = [item("api", 131), item("api", 140, [ref("api", 131)])];
+	const beside = (row, more = {}) => at(card({ apiFacts: { ...facts("api", items), repos: [{ member: "github:acme/api", state: "read" }, row], ...more } }));
+	const docs = (state, extra = {}) => ({ member: "github:acme/docs", state, ...extra });
+	for (const row of [docs("unread"), docs("skipped"), docs("no-reader"), docs("read", { cut: true })]) {
+		const got = beside(row, { cut: true });
+		assert.deepEqual([got.state, got.days, got.path.length, got.missing, got.projects], ["unknown", null, 3, [], [{ id: "api", why: "items-unread" }]], JSON.stringify(row));
+	}
+	for (const facts_ of [{ repos: [] }, { cut: true }]) assert.equal(at(card({ apiFacts: { ...facts("api", items), ...facts_ } })).state, "unknown", "a cut nobody can place is one");
+	assert.deepEqual([docs("read", { cut: true, itemsWhole: true }), docs("read")].map((row) => [beside(row, { cut: row.cut === true }).state, beside(row).days]), [["slack", 7], ["slack", 7]]);
+	assert.deepEqual([beside({ member: "local:notes", state: "not-a-repository" }).state, beside({ member: "local:notes", state: "not-a-repository" }).days], ["slack", 7]);
+	assert.equal(at(card({ apiFacts: { ...facts("api", items), cut: true, repos: [{ member: "github:acme/api", state: "read", cut: true }] } }), "2027-02-01").state, "past", "a day gone by is known");
+});
+
+test("a project with 260 open items: the last of them counts, and one item past the bound makes the days not known (#1688)", async () => {
+	// Four items a day from 1 January, and a goal on 1 March: 260 of them end on 6 March.
+	const got = async (n) => {
+		const all = Array.from({ length: n }, (_, i) => ({ kind: "issue", number: i + 1, title: "t" }));
+		const read = await readRoadmapItems({ members: ["github:acme/web"], readerFor: () => async (_repo, { limit }) => ({ items: all.slice(0, limit), cut: n > limit }), now: () => Date.UTC(2026, 11, 28) });
+		const forecast = Object.fromEntries(all.map((_, i) => [ref("web", i + 1), on(new Date(Date.UTC(2027, 0, 1 + Math.floor(i / 4))).toISOString().slice(0, 10), 1)]));
+		const kept = roadmapFactsOf(read, 0);
+		const { state, days, missing, projects } = at([{ id: "web", roadmap: roadmap({ next: read.items.map((i) => i.ref) }, forecast), facts: kept }], "2026-12-28", ["2027-03-01"]);
+		return { state, days, missing: missing.length, projects };
+	};
+	assert.deepEqual(await got(260), { state: "late", days: 5, missing: 0, projects: [] });
+	assert.equal((await got(ROADMAP_ITEMS_MAX)).state, "late");
+	assert.deepEqual(await got(ROADMAP_ITEMS_MAX + 1), { state: "unknown", days: null, missing: 0, projects: [{ id: "web", why: "items-unread" }] });
 });
 
 test("a link that was not read, and a blocker no read can judge, make it not known", () => {
@@ -116,6 +144,8 @@ test("a link that was not read, and a blocker no read can judge, make it not kno
 test("the facts keep that an item's links were not read whole", () => {
 	const kept = roadmapFactsOf({ items: [{ ...item("api", 1), linksUnread: true }, item("api", 2)], repos: [] }, 0);
 	assert.deepEqual(kept.items.map((i) => i.linksUnread), [true, undefined]);
+	const rows = [{ member: "gitlab:acme/a", state: "read", cut: true, itemsWhole: true }, { member: "gitlab:acme/b", state: "read", cut: true }];
+	assert.deepEqual(roadmapFactsOf({ items: [], cut: true, repos: rows }, 0).repos, rows, "and of which repository only links went unread (#1688)");
 });
 
 test("a project whose roadmap is unread, or that keeps none, makes it not known and is named", () => {
@@ -133,7 +163,7 @@ test("two dates for one goal give no slack, and none is picked", () => {
 test("a ring of links is drawn in lane order and never loops; an item two projects hold takes the later forecast", () => {
 	const ring = [{ id: "api", roadmap: roadmap({ now: [ref("api", 1), ref("api", 2)] }, { [ref("api", 1)]: on("2027-01-02", 1), [ref("api", 2)]: on("2027-01-03", 1) }), facts: facts("api", [item("api", 1, [ref("api", 2)]), item("api", 2, [ref("api", 1)])]) }];
 	assert.deepEqual(refsOf(at(ring)), [ref("api", 1), ref("api", 2)]);
-	const both = [...ring, { id: "web", roadmap: roadmap({ now: [ref("api", 2)] }, { [ref("api", 2)]: on("2027-01-10", 2) }), facts: null }];
+	const both = [...ring, { id: "web", roadmap: roadmap({ now: [ref("api", 2)] }, { [ref("api", 2)]: on("2027-01-10", 2) }), facts: facts("web", []) }];
 	assert.deepEqual([at(both).days, at(both).path.length], [4, 2]);
 });
 

@@ -12,8 +12,8 @@
 import { closesOfBranch, ROADMAP_DONE_MAX, ROADMAP_DONE_PAGES, ROADMAP_LINK_READS_MAX, readLinks, openedBy } from "./roadmap-items.mjs";
 
 const PAGE = 50;
-/** The most pages of each list one repository's read asks for. */
-export const FORGEJO_ITEM_PAGES = 8;
+/** The most pages of each list one repository's read asks for: the bound at ten a page, since an instance may page smaller, and the empty one that is the end. It stops at the bound or the end, so a page of 50 asks nine. */
+export const FORGEJO_ITEM_PAGES = 41;
 
 function repoPath(repo) {
 	const parts = String(repo).split("/");
@@ -65,7 +65,8 @@ export function forgejoRoadmapReader({ request, linkReads = ROADMAP_LINK_READS_M
 		const items = issues.list.map((issue, i) => ({ kind: "issue", number: issue?.number, title: issue?.title, updatedAt: issue?.updated_at, draft: false, author: issue?.user?.login ?? null, labels: issue?.labels, blockedBy: read.links[i]?.blockedBy ?? [], blocks: read.links[i]?.blocks ?? [], ...(!read.links[i] && { linksUnread: true }) }));
 		const linksCut = read.cut;
 		for (const pr of pulls.list) items.push({ kind: "pr", closes: closesOfBranch(pr?.head?.ref), number: pr?.number, title: pr?.title, updatedAt: pr?.updated_at, draft: pr?.draft === true, author: pr?.user?.login ?? null, labels: pr?.labels });
-		return { items, cut: issues.cut || pulls.cut || linksCut };
+		const itemsCut = issues.cut || pulls.cut;
+		return { items, cut: itemsCut || linksCut, itemsCut };
 	};
 }
 

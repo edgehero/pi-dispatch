@@ -28478,7 +28478,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   across lanes is the board's and the Move menu's, never the Gantt's.
 - **Adding on the board: an ask of the host that keeps the roadmap, the person's words transient (AMENDED 2026-12-08,
   issue #1294, the add half).** An item the last read holds is placed by the console at once, as the person's move:
-  nothing about it needs the forge. One it does not hold (opened since the last read, or past its 200 items) needs a
+  nothing about it needs the forge. One it does not hold (opened since the last read, or past its 400 items) needs a
   read of the forge, and making a new issue a write on it, and the console holds no forge credential: only the host that
   serves the project's roadmap trigger reads its forges (roadmap-cadence.mjs). So the console keeps an ask in
   `roadmap:<p>:asks` and that host takes it on its roadmap tick, reads that one item and places it. Rejected: Update

@@ -39,6 +39,7 @@
  * it is also in its project's Now, by that project's drive.
  */
 import { isProjectId } from "./project-id.mjs";
+import { ROADMAP_ITEMS_MAX } from "./roadmap-items.mjs";
 import { personItems } from "./roadmap-person.mjs";
 import { ROADMAP_GOALS_MAX, ROADMAP_VERSION } from "./roadmap-plan.mjs";
 import { ROADMAP_LISTS_KEY, roadmapListKeys } from "./roadmap-store.mjs";
@@ -357,7 +358,7 @@ export async function readListBoard({ lists, listStore, store, id, projectIds = 
  */
 export function listLanesOf({ list, current, pins = {} }) {
 	const held = current && !current.corrupt && current.roadmap ? current.roadmap : null;
-	const lane = (name) => (Array.isArray(held?.lanes?.[name]) ? held.lanes[name].filter((r) => typeof r === "string").slice(0, 200) : []);
-	const dropped = Array.isArray(held?.lanes?.notPlanned) ? held.lanes.notPlanned.map((e) => e?.ref).filter((r) => typeof r === "string").slice(0, 200) : [];
-	return { id: list.id, projects: [...list.projects], lanes: { now: lane("now"), next: lane("next"), later: lane("later"), notPlanned: dropped }, pins: Object.fromEntries(Object.entries(pins ?? {}).slice(0, 200)), nowLimit: Number.isSafeInteger(list.nowLimit) ? list.nowLimit : null };
+	const lane = (name) => (Array.isArray(held?.lanes?.[name]) ? held.lanes[name].filter((r) => typeof r === "string").slice(0, ROADMAP_ITEMS_MAX) : []);
+	const dropped = Array.isArray(held?.lanes?.notPlanned) ? held.lanes.notPlanned.map((e) => e?.ref).filter((r) => typeof r === "string").slice(0, ROADMAP_ITEMS_MAX) : [];
+	return { id: list.id, projects: [...list.projects], lanes: { now: lane("now"), next: lane("next"), later: lane("later"), notPlanned: dropped }, pins: Object.fromEntries(Object.entries(pins ?? {}).slice(0, ROADMAP_ITEMS_MAX)), nowLimit: Number.isSafeInteger(list.nowLimit) ? list.nowLimit : null };
 }

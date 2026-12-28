@@ -202,7 +202,7 @@ test("the next update is told what is open since when, and what a person decided
 
 test("a snapshot that is full gives up its oldest answers before it refuses the update, and says how many", () => {
   let rec = EMPTY;
-  for (let i = 0; i < 100; i += 1) rec = decidedNow(rec, { ...read(D1), id: `N${i}`, question: `Number ${i}?` }, { answer: "y".repeat(1400), way: "words", at: AT + i, by: "ops" });
+  for (let i = 0; i < 100; i += 1) rec = decidedNow(rec, { ...read(D1), id: `N${i}`, question: `Number ${i}?` }, { answer: "é".repeat(1400), way: "words", at: AT + i, by: "ops" });
   const got = snapOf({ decisions: rec });
   assert.ok(Buffer.byteLength(got.body) <= ROADMAP_SNAPSHOT_MAX_BYTES);
   const { decided, left } = JSON.parse(got.body).decisions;

@@ -87,7 +87,7 @@ export function roadmapFactsOf(read, at, { previous = null, roadmap = null } = {
 	return {
 		at: new Date(at).toISOString(),
 		cut: read?.cut === true,
-		repos: (read?.repos ?? []).map((r) => ({ member: r.member, state: r.state, ...(r.cut === true && { cut: true }), ...(typeof r.done === "string" && { done: r.done }), ...(r.doneCut === true && { doneCut: true }) })),
+		repos: (read?.repos ?? []).map((r) => ({ member: r.member, state: r.state, ...(r.cut === true && { cut: true }), ...(r.itemsWhole === true && { itemsWhole: true }), ...(typeof r.done === "string" && { done: r.done }), ...(r.doneCut === true && { doneCut: true }) })),
 		items,
 		done: doneOf(read, at, prior, enteredBefore, new Set(items.map((i) => i.ref))),
 		...(read?.doneCut === true && { doneCut: true }),

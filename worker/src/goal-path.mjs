@@ -16,6 +16,9 @@
  * BY its day, that day included: work whose last day is the goal's own is in time with no slack left, work to the 8th and a goal
  * on the 15th leave 7 days, and work that runs one day past it is one day late.
  *
+ * A READ THAT LEFT ITEMS OUT MAKES THE SLACK UNKNOWN (issue #1688), also with items on the path: one it left out stands on no lane and
+ * is named by nobody, so the days would come from a part of the work and change with each read.
+ *
  * AN EMPTY PATH IS NOT AN END. Nothing is left only where every repository of the goal's projects was read whole and holds nothing
  * open. Something open outside Now and Next is `idle`: nobody said the goal needs it, nor that it does not. A repository not read
  * whole may hold anything.
@@ -30,8 +33,8 @@ import { ROADMAP_FORECAST_DAYS_MAX } from "./roadmap-plan.mjs";
  */
 export const GOAL_PATH_MISSING = Object.freeze(["no-forecast", "forecast-passed", "item-unread", "links-unread", "blocker-unread"]);
 /**
- * Why a project of the goal keeps it unknown: its roadmap did not read, it keeps none, or, where no item is on the path, its open
- * items were not read whole.
+ * Why a project of the goal keeps it unknown: its roadmap did not read, it keeps none, or its open items were not read whole. Where
+ * something is on the path that is `leftOut`, where nothing is it is what `readWhole` is not.
  */
 export const GOAL_PROJECT_MISSING = Object.freeze(["unread", "none", "items-unread"]);
 export const GOAL_PATH_STATES = Object.freeze(["reached", "idle", "slack", "late", "past", "unknown", "dates"]);
@@ -49,6 +52,22 @@ export function forecastEnd(forecast) {
 export const readWhole = (facts) => {
 	const repos = listOf(facts?.repos);
 	return repos.length > 0 && facts.cut !== true && repos.every((r) => r?.state === "read" && r.cut !== true);
+};
+
+/**
+ * Whether open items of a project may be missing from its facts: no read at all, a repository that did not read, was passed over or has no reader here, or one
+ * whose items were cut. Links alone that went unread leave no item out (the item says so itself), and a folder has none a forge could answer.
+ */
+const shortRow = (r) => (r?.state === "read" ? r.cut === true && r.itemsWhole !== true : r?.state !== "not-a-repository");
+export const leftOut = (facts) => {
+	const repos = listOf(facts?.repos);
+	return repos.length === 0 || repos.some(shortRow) || (facts.cut === true && repos.every((r) => r?.state === "read" && r.cut !== true));
+};
+
+/** Whether open items of the repository `ref` is in may be missing from a project's facts. An Azure work item is its project's, whichever repository read it. */
+export const leftOutOf = (facts, ref) => {
+	const of = memberOf(ref)?.toLowerCase();
+	return of !== undefined && listOf(facts?.repos).some((r) => shortRow(r) && typeof r?.member === "string" && (r.member.toLowerCase() === of || (of.startsWith("azure:") && r.member.toLowerCase().startsWith(`${of}/`))));
 };
 
 /** The projects whose roadmap says something, and the ones it is not known of, with why. */
@@ -155,7 +174,7 @@ export function goalPath({ dates, today, projects }) {
 	const { path, missing } = pathFrom(index, ["now", "next"].flatMap((lane) => held.flatMap((p) => listOf(p.roadmap.lanes?.[lane]).map((ref) => ({ ref, project: p.id })))), today);
 
 	const days = [...new Set(listOf(dates).map(dayNumberOf))].filter((d) => d !== null);
-	if (path.length === 0) for (const p of held) if (!readWhole(p.facts)) without.push({ id: p.id, why: "items-unread" });
+	for (const p of held) if (path.length === 0 ? !readWhole(p.facts) : leftOut(p.facts)) without.push({ id: p.id, why: "items-unread" });
 	const says = (state, count = null) => ({ state, days: count, date: days.length === 1 ? days[0] : null, path, missing, projects: without, open: index.open.size });
 	if (days.length !== 1) return says(days.length === 0 ? "unknown" : "dates");
 	const [date] = days;

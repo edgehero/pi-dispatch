@@ -220,7 +220,7 @@ test("what waits for a person: the open questions and approvals, without what a 
 });
 
 test("which projects are sorted, and what a task was for by itself, read back as they were written", { skip }, async () => {
-	const word = { goal: null, by: "sam", role: "person", at: NOW, plan: "p0123456789abcdef", before: id(2) };
+	const word = { goal: null, by: "sam", role: "person", at: NOW, plan: "p0123456789abcdef", before: id(2), shut: true };
 	const over = { goal: null, project: "api", at: NOW, micros: 3 };
 	await storeOf().write({ rev: "0", sorted: new Map([["api", "github:acme/api#1"], ["web", "github:acme/web#2"]]), set: new Map([["github:acme/api#1", word]]), done: new Map([["github:acme/api#1", over]]) });
 	const read = await storeOf().read();

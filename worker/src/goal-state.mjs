@@ -14,11 +14,11 @@
  * it. For a project a goal names where nobody sorted a task yet, by a word, a label or a part, everything on Now and Next counts, as it did before goals
  * had tasks. A plan's tasks do not end that: the plan says only which tasks are its own.
  *
- * ITS SLACK (`GOAL_SLACKS`) is a number only where every task on the path has a forecast. A task of its own in Later has no turn yet, so a goal with
+ * ITS SLACK (`GOAL_SLACKS`) is a number only where every task on the path has a forecast, and no open item of its projects was left out of the last read. A task of its own in Later has no turn yet, so a goal with
  * a day is not reached in time while one stands there (`later`): that is known, whatever else is missing.
  */
 import { goalsUnder, isEnded, dayOfGoal, subgoalMap } from "./goals.mjs";
-import { heldOf, pathFrom, pathIndex, readWhole } from "./goal-path.mjs";
+import { heldOf, leftOut, leftOutOf, pathFrom, pathIndex, readWhole } from "./goal-path.mjs";
 import { dayNumberOf } from "./project-goal.mjs";
 
 export const GOAL_STATES = Object.freeze(["none", "work", "waits", "late", "reached"]);
@@ -82,14 +82,15 @@ function slackOf({ day, dates, path, missing, without, later, today }) {
  * `reads` `[{ id, roadmap, facts, unread? }]` of every project; `goalOf(ref, known)` `makeTaskGoals`'; `paths` a Map of a task to `{ paths, whole }`; `ran` the tasks
  * a run was on, in small letters; `parts` a Map of `partKey` to `{ state, since }`, or null for one nobody could read; `holds` `[{ id, item, at, line? }]` what waits for a
  * person, by task or pull request; `kept` a Map of a goal to what was kept of it (`{ began, done: [{ project }] }`); `begun` a Map of a
- * project where somebody sorted a task to that task: it counts once the task is not open any more, and until then as the task itself stands; `today` the day's number.
+ * project where somebody sorted a task to that task (`said`, a Map of a goal to the tasks known to be its and not to be over, tells which of them a read left out): it counts once the task is not open any more, and until then as the task itself stands; `today` the day's number.
  */
-export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ goal: null }), paths = new Map(), ran = new Set(), parts = new Map(), holds = [], kept = new Map(), begun = new Map(), today }) {
+export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ goal: null }), paths = new Map(), ran = new Set(), parts = new Map(), holds = [], kept = new Map(), begun = new Map(), said = new Map(), today }) {
 	const { held, without } = heldOf(reads);
 	const index = pathIndex(reads);
 	const lanes = lanesOf(held);
 	const subs = subgoalMap(goals);
 	const wholeOf = new Map(held.map((p) => [p.id, readWhole(p.facts)]));
+	const short = new Set(held.filter((p) => leftOut(p.facts)).map((p) => p.id));
 
 	// Which goal each open task is for, and which projects have begun to say so.
 	const tasks = openTasks(index);
@@ -108,6 +109,10 @@ export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ g
 		if (lanes.get(t.ref) === "notPlanned") continue;
 		own.get(at.goal).push({ ref: t.ref, project: t.project, lane: lanes.get(t.ref) ?? null, end: index.end(t.ref), by: at.by });
 	}
+	// A task known to be a goal's that is not among the open items, in a repository of which some were left out: it may be open, so its projects count as the goal's (#1688).
+	const dropped = new Set([...lanes].filter(([, lane]) => lane === "notPlanned").map(([ref]) => lower(ref)));
+	const overNow = new Set(held.flatMap((p) => listOf(p.facts?.done)).map((d) => lower(d?.ref)));
+	const unseen = (id) => listOf(said.get(id)).filter((ref) => !openNow.has(lower(ref)) && !overNow.has(lower(ref)) && !dropped.has(lower(ref))).flatMap((ref) => held.filter((p) => leftOutOf(p.facts, ref)).map((p) => p.id));
 	const laneOrder = (row) => { const n = LANES.indexOf(row.lane); return n === -1 ? LANES.length : n; };
 	for (const rows of own.values()) rows.sort((a, b) => laneOrder(a) - laneOrder(b));
 	/** The projects of which a goal still counts everything on Now and Next. */
@@ -152,11 +157,13 @@ export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ g
 		]);
 		const { path, missing } = pathFrom(index, seeds, today);
 		const later = isIt ? [] : family.flatMap((g) => own.get(g.id)).filter((t) => t.lane === "later").map((t) => t.ref);
-		// What is not known of a project counts only where the goal counts everything of it: a task of a project nobody read is not known to be there at all.
+		// A project without a roadmap, or whose roadmap did not read, counts only where the goal names it.
 		const named = [...new Set(family.flatMap((g) => g.projects))];
 		const gaps = isIt ? [] : [
 			...without.filter((w) => named.includes(w.id)),
-			...(path.length === 0 ? [...new Set(family.flatMap(counted))].filter((id) => wholeOf.get(id) === false).map((id) => ({ id, why: "items-unread" })) : []),
+			// A read that left items out may have left out one of this goal, whoever sorted it (issue #1688).
+			...[...new Set([...named, ...family.flatMap((g) => [...g.parts.map((p) => p.project), ...own.get(g.id).map((t) => t.project), ...unseen(g.id)])])]
+				.filter((id) => short.has(id) || (path.length === 0 && wholeOf.get(id) === false && family.some((g) => counted(g).includes(id)))).map((id) => ({ id, why: "items-unread" })),
 		];
 		const { day, of } = dayOfGoal(goals, goal.id);
 		const slack = isIt ? { word: "reached", days: null } : slackOf({ day: dayNumberOf(day), dates: goal.days !== undefined, path, missing, without: gaps, later, today });

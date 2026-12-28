@@ -43,16 +43,16 @@ export function azureRoadmapReader({ request }) {
 		const key = projectName.toLowerCase();
 		if (!context.azureProjects.has(key)) {
 			context.azureProjects.add(key);
-			// One batch of work items at most (Azure's own bound), asked for one more than it keeps to tell a cut.
-			const top = Math.max(1, Math.min(limit, AZURE_ITEMS_BATCH));
+			// Asked for one more than it keeps, to tell a cut.
+			const top = Math.max(1, limit);
 			const states = AZURE_CLOSED_STATES.map((st) => `'${st}'`).join(", ");
 			const wiql = await request("POST", withVersion(`/${scope.project}/_apis/wit/wiql?$top=${top + 1}`), { query: `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] NOT IN (${states}) ORDER BY [System.ChangedDate] DESC` });
 			if (!Array.isArray(wiql?.workItems)) throw Object.assign(new Error("azure answered no work items"), { status: null });
-			const ids = wiql.workItems.map((w) => Number(w?.id)).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, Math.min(top, limit));
+			const ids = wiql.workItems.map((w) => Number(w?.id)).filter((id) => Number.isSafeInteger(id) && id > 0).slice(0, limit);
 			if (wiql.workItems.length > ids.length) cut = true;
-			if (ids.length > 0) {
+			for (let i = 0; i < ids.length; i += AZURE_ITEMS_BATCH) {
 				// errorPolicy=omit: an item deleted between the query and this read is left out, not a refused batch.
-				const got = await request("GET", withVersion(`/${scope.project}/_apis/wit/workitems?ids=${ids.join(",")}&$expand=relations&errorPolicy=omit`));
+				const got = await request("GET", withVersion(`/${scope.project}/_apis/wit/workitems?ids=${ids.slice(i, i + AZURE_ITEMS_BATCH).join(",")}&$expand=relations&errorPolicy=omit`));
 				for (const w of Array.isArray(got?.value) ? got.value : []) {
 					if (w === null || typeof w !== "object") continue;
 					const f = w.fields ?? {};
@@ -63,7 +63,6 @@ export function azureRoadmapReader({ request }) {
 			}
 		}
 		const left = Math.max(0, limit - items.length);
-		if (left === 0) return { items, cut: true };
 		const prs = await request("GET", withVersion(`/${scope.project}/_apis/git/repositories/${scope.repository}/pullrequests?searchCriteria.status=active&$top=${left + 1}`));
 		if (!Array.isArray(prs?.value)) throw Object.assign(new Error("azure answered no pull requests"), { status: null });
 		for (const pr of prs.value.slice(0, left)) items.push({ kind: "pr", closes: closesOfBranch(pr?.sourceRefName, scope.project), number: pr?.pullRequestId, title: pr?.title, updatedAt: pr?.creationDate, draft: pr?.isDraft === true, author: pr?.createdBy?.uniqueName ?? null });

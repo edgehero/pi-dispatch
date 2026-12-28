@@ -2,7 +2,7 @@
  * Where goals are kept (issue #1674, `INT-GOALS`), in Valkey:
  *
  *   goals:all          a hash of a goal's id to its record (goals.mjs). A goal is never taken away but by the Undo of its making: one that ended stays, with its story;
- *   goals:items        a hash of a task, in small letters, to the goal somebody said it is for: `{ goal, by, role, at, plan? }`, `goal` null for "for none", `plan` the goal of the plan that made it, `before` the goal it was for by itself;
+ *   goals:items        a hash of a task, in small letters, to the goal somebody said it is for: `{ goal, by, role, at, plan? }`, `goal` null for "for none", `plan` the goal of the plan that made it, `before` the goal it was for by itself, `shut` true once a read saw it closed as not planned;
  *   goals:now          a hash of a goal to what was kept of it at the last look (goal-story.mjs `keptNext`);
  *   goals:done         a hash of a finished task to the goal it was for: `{ goal, project, at, pull?, micros }`, so its cost counts once and stays when its labels go. `goal` null while a person says "for none";
  *   goals:sorted       a hash of a project to the task that said first that its tasks are sorted by goal: it stays so once that task is over;
@@ -61,7 +61,7 @@ const count = (v) => Number.isSafeInteger(v) && v >= 0;
 const isItem = (v) => typeof v === "string" && WORK_ITEM_RE.test(v);
 const rowsOf = (hash, of) => new Map(Object.entries(hash ?? {}).map(([key, raw]) => [key, of(raw, key)]).filter(([, v]) => v !== null));
 
-const setOf = (raw, key) => { const v = parsed(raw); return isItem(key) && plain(v) && (v.goal === null || isGoalId(v.goal)) && count(v.at) ? { goal: v.goal, at: v.at, by: typeof v.by === "string" ? v.by : null, role: typeof v.role === "string" ? v.role : null, ...(isGoalId(v.plan) && { plan: v.plan }), ...(isGoalId(v.before) && { before: v.before }) } : null; };
+const setOf = (raw, key) => { const v = parsed(raw); return isItem(key) && plain(v) && (v.goal === null || isGoalId(v.goal)) && count(v.at) ? { goal: v.goal, at: v.at, by: typeof v.by === "string" ? v.by : null, role: typeof v.role === "string" ? v.role : null, ...(isGoalId(v.plan) && { plan: v.plan }), ...(isGoalId(v.before) && { before: v.before }), ...(v.shut === true && { shut: true }) } : null; };
 const doneOf = (raw, key) => { const v = parsed(raw); return isItem(key) && plain(v) && (v.goal === null || isGoalId(v.goal)) && count(v.at) ? { goal: v.goal, project: isProjectId(v.project) ? v.project : null, at: v.at, micros: count(v.micros) ? v.micros : 0, ...(isItem(v.pull) && { pull: v.pull }) } : null; };
 
 /** The store over one Valkey client. `audit` `makeRoadmapAudit`'s, for one that writes. Throws where Valkey does not answer. */
