@@ -20,7 +20,6 @@ import { isModelPoolName, modelPoolVersions, poolsNamedBy, resolveModelPool, sam
 import { modelSelectionProblem, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
 import { identityForModelSelection, readModelSelection, unstartedChoice } from "@edgehero/pi-dispatch/model-selection-state";
-import { effectiveCostCapMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { isProjectId, parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
@@ -29,7 +28,7 @@ import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { capturePolicy, checkModelPolicy, envDigest } from "./model-role-plans.mjs";
-import { collectModelPolicies } from "./models-view.mjs";
+import { collectModelPolicies, hasOwnLimit } from "./models-view.mjs";
 import { modelPoolDigest, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { modelRefusalWhy } from "./words.mjs";
 
@@ -49,7 +48,7 @@ const PARTS = Object.freeze(["work", "review"]);
 const JOBS_READ_MS = 10_000;
 const NAMED_MAX = 5;
 /** The run's fields a pool's change may write, and a review's: what an Undo puts back, and nothing beside them. */
-const RUN_KEYS = Object.freeze(["provider", "model", "models", "fallbackModels", "modelSelection", "maxCostUsd"]);
+const RUN_KEYS = Object.freeze(["provider", "model", "models", "fallbackModels", "modelSelection", "maxCostUsd", "maxSubscriptionUsd"]);
 const REVIEW_KEYS = Object.freeze(["pool", "maxCostUsd"]);
 
 const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -80,7 +79,7 @@ function inputProblem(body) {
   if (body.op === "use" && body.name === null && body.part !== "review") return "An automation's work needs a pool. Choose a model for it on its Edit tab.";
   if (body.op === "delete" && body.to !== undefined && (!isModelPoolName(body.to) || body.to === body.name)) return "Choose another pool to move them to.";
   if (body.op === "delete" && body.ownCopies !== undefined && (typeof body.ownCopies !== "boolean" || (body.ownCopies && body.to !== undefined))) return "Move them to another pool, or give each its own copy, not both.";
-  if (body.limits !== undefined && (!plain(body.limits) || Object.entries(body.limits).some(([key, value]) => !/^\d{1,4}:(work|review)$/.test(key) || typeof value !== "string" || (!isNoLimit(value) && !/^\d{1,6}(\.\d{1,6})?$/.test(value.trim()))))) return "A limit is a number of dollars, or No limit.";
+  if (body.limits !== undefined && (!plain(body.limits) || Object.entries(body.limits).some(([key, value]) => !/^\d{1,4}:(work|review|plan)$/.test(key) || typeof value !== "string" || (!isNoLimit(value) && !/^\d{1,6}(\.\d{1,6})?$/.test(value.trim()))))) return "A limit is a number of dollars, or No limit.";
   return null;
 }
 
@@ -100,7 +99,8 @@ function setLimits(triggers, limits = {}) {
     const [index, part] = key.split(":");
     const entry = triggers[Number(index)];
     const target = part === "review" ? reviewOf(entry) : entry?.run;
-    if (plain(target)) target.maxCostUsd = value.trim();
+    // `plan` is what its runs may use of a plan, at list price (issue #1008).
+    if (plain(target)) target[part === "plan" ? "maxSubscriptionUsd" : "maxCostUsd"] = value.trim();
   }
 }
 
@@ -128,6 +128,7 @@ function proposed(raw, body, { uses, rowName }) {
     if (modelPoolDigest(held) !== body.expected) return refuse(`${title} changed since the page drew it, so nothing was changed. Reload the page and do it again.`, 409);
   }
   if (["new", "share"].includes(body.op) && held !== null) return refuse(`There is a pool ${title} already. Choose another name.`, 409);
+  if (body.op === "change" && body.limits === undefined && samePoolDraw(held, body) && same(held.candidates, body.candidates)) return { next: raw };
   if (body.op === "new" || body.op === "change") {
     set(body.scope, body.name, body);
     if (body.op === "change") setLimits(next.triggers, body.limits);
@@ -232,7 +233,7 @@ export function sharedPoolUses({ triggers = [], modelPools = {}, modelRoles = {}
   }));
 }
 
-const capped = (cap) => { if (isNoLimit(cap)) return true; try { return effectiveCostCapMicros(cap ?? undefined, null) > 0; } catch { return false; } };
+const capped = hasOwnLimit;
 /**
  * Whether a run of a pool could meet a model a plan pays for beside one a key pays for. `plans` is the providers a plan pays for here, or
  * null where nobody knows: then any other provider beside one that can be on a plan is such a mix, as `triggers check` has it.

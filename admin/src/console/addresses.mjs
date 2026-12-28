@@ -51,6 +51,9 @@ export const PAGE_PATHS = Object.freeze({
   models: "/spend/models",
   // Issue #1361: Models > Change, a role, a pool's weights, a canary and what doctor asks about models.
   "models-edit": "/spend/models/edit",
+  // Issue #1683: every model and pool with all its numbers, one click from Models, and the page of one shared pool.
+  "models-all": "/spend/models/all",
+  "model-pool": "/spend/models/pool",
   fleet: "/fleet",
   host: "/fleet/host",
   "host-settings": "/fleet/host/settings",
@@ -479,13 +482,14 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-venue-fix": "#p-wvn-one",
     "p-venue-compare": "#p-wvn-compare",
   }),
-  // Models before it was drawn from its card: what changes something stands on Models > Change.
+  // Models before it was drawn from its card: what changes something stands on Models > Change, and since #1683 every table on Models in full.
   [PAGE_PATHS.models]: Object.freeze({
-    "p-model-problems": "#p-wm2-states",
-    "p-roles": "#p-wm2-roles",
-    "p-model-pools": "#p-wm2-pools",
-    "p-cooldowns": "#p-wm2-cool",
-    "p-models": "#p-wm2-use",
+    ...Object.fromEntries(["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"].map((id) => [id, `${PAGE_PATHS["models-all"]}#${id}`])),
+    "p-model-problems": `${PAGE_PATHS["models-all"]}#p-wm2-states`,
+    "p-roles": "#p-wpls-roles",
+    "p-model-pools": "#p-wpls-pools",
+    "p-cooldowns": `${PAGE_PATHS["models-all"]}#p-wm2-cool`,
+    "p-models": `${PAGE_PATHS["models-all"]}#p-wm2-use`,
     "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wme-quota`,
     "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wme-canary`,
   }),

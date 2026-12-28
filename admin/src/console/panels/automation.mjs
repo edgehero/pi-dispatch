@@ -23,6 +23,7 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
+import { rowPoolTitle } from "../pool-named.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -233,6 +234,7 @@ export function ruleSentence(t, zone = null) {
  * pool's, or the deployment's own.
  */
 function modelWords(t) {
+  if (typeof t.modelPool?.name === "string") return `a model drawn from ${rowPoolTitle(t)}`;
   if (t.modelSelection?.kind === "random" || t.modelSelection?.kind === "ordered") return `a model drawn from its pool of ${plural(t.modelSelection.models?.length ?? 0, "model")}`;
   const model = typeof t.model === "string" ? t.model : null;
   if (model === null) return "the deployment's model";

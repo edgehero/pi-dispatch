@@ -114,7 +114,8 @@ export function modelsEditRole(view) {
 export function modelsEditPools(view) {
   const m = modelsOf(view);
   if (m.state === "unreadable") return html``;
-  const pools = list(m.randomPools);
+  // A shared pool (issue #1683) is changed on its own page, with everything that draws from it in the preview.
+  const pools = list(m.randomPools).filter((p) => !p.shared);
   if (pools.length === 0) return card("Pools", say("No automation draws its model from a pool."));
   const pool = pools.find((p) => String(p.index) === String(view.query?.pool ?? "")) ?? pools[0];
   const nav = tabs("Pools", pools.map((p) => [triggerNameAt(view, p.index, `Row ${p.index + 1}`), `${editHref({ pool: String(p.index) })}#p-wme-pools`, p === pool]));

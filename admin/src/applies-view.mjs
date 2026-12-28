@@ -60,6 +60,7 @@ import { resolveSettings, settingsVersionFor } from "@edgehero/pi-dispatch/runti
 import { concurrencyFor, dollarCapsFor, isModelScope, isProjectScope, limitFor, modelDollarRows, projectDollarCapsFor, projectRowFor } from "@edgehero/pi-dispatch/scoped-limits";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { selectedLocks, asWritten, isOff, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { poolTitleOf, runWithPool } from "./pool-names.mjs";
 import { recordInRepo } from "./costs.mjs";
 import { placementRows, triggerSandboxHosts } from "./console/trigger-sandbox.mjs";
 import { notionalBoundProviders, subscriptionAuthView } from "./subscription-auth-view.mjs";
@@ -148,6 +149,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     now,
     triggers: document?.triggers ?? null,
     modelRoles: document?.modelRoles ?? {},
+    modelPools: document?.modelPools ?? {},
     watchSources: document?.watchSources ?? {},
     reserves, credits,
     sizes,
@@ -214,7 +216,10 @@ function loginsFor(facts, subject, project) {
 const dataOf = ({ run, scope }) => ({ ...askedRun(run), ...(scope === null ? {} : scope.kind === "local" ? { folder: scope.folder } : { repo: scope.repo }) });
 
 /** The projects its repository may be in: its own, or with no repository yet every one whose roles could choose its model. */
-const projectsOf = (facts, subject) => (subject.scope !== null && facts.projects !== null ? [subject.project] : [null, ...Object.keys(facts.modelRoles).filter((id) => id !== "default")]);
+const projectsOf = (facts, subject) => (subject.scope !== null && facts.projects !== null ? [subject.project] : [null, ...new Set([...Object.keys(facts.modelRoles), ...Object.keys(facts.modelPools)].filter((id) => id !== "default"))]);
+
+/** Its run with the models of the shared pool it names (issue #1683), for the rows that speak of them: the version its project has. A name no pool has holds none. */
+const shownRun = (facts, subject) => runWithPool(subject.run, facts.modelPools, subject.scope !== null && facts.projects !== null ? subject.project : undefined);
 
 /**
  * Where its job stands and who may take it: `{ queues, hosts, own }`. A schedule's stands in its machine's own queue, where
@@ -300,7 +305,7 @@ function targetRow({ facts, run, reads, add, skip, here }) {
 export function appliesNeeds(facts, { index, event = null, place = null } = {}) {
   const subject = subjectOf(facts, { index, event, place });
   if (subject === null || subject.off) return { refs: [], locks: [], windows: [] };
-  return { refs: pickupCooldownRefs(dataOf(subject), { settings: facts.settings, modelRoles: facts.modelRoles, projects: projectsOf(facts, subject) }), locks: selectedLocks(subject.run, subject.scope?.repo) ?? [], windows: windowsOf(subject), ...(subject.on.type === "cron" && subject.run.onlyWhenOff ? { health: subject.run.onlyWhenOff.source } : {}) };
+  return { refs: pickupCooldownRefs(dataOf(subject), { settings: facts.settings, modelRoles: facts.modelRoles, modelPools: facts.modelPools, projects: projectsOf(facts, subject) }), locks: selectedLocks(subject.run, subject.scope?.repo) ?? [], windows: windowsOf(subject), ...(subject.on.type === "cron" && subject.run.onlyWhenOff ? { health: subject.run.onlyWhenOff.source } : {}) };
 }
 
 /**
@@ -373,7 +378,7 @@ const AT = Object.freeze({
   windows: { label: "Settings > Pause windows", page: "config", anchor: "p-wse2-windows" },
   limits: { label: "Settings > Scoped limits", page: "config", anchor: "p-wse2-limits" },
   settings: { label: "Settings", page: "config", anchor: "p-wse2-settings" },
-  models: { label: "Models", page: "models", anchor: "p-wm2-pools" },
+  models: { label: "Models", page: "models-all", anchor: "p-wm2-pools" },
   subscriptions: { label: "Connections", page: "connections", anchor: "p-wce-subs" },
   endpoints: { label: "Connections", page: "connections", anchor: "p-endpoints" },
   privateEndpoints: { label: "Connections", page: "connections", anchor: "p-private-endpoints" },
@@ -506,7 +511,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Models ──
   const asked = await readModelWorlds(dataOf(subject), {
-    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit === true,
+    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit === true,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
     status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null, loginCooldowns: reads?.loginCooldowns ?? null,
@@ -799,7 +804,7 @@ const projectAt = (project) => ({ label: `${project} > Settings`, page: "project
 /** The plans its models' calls run on, as their hosts publish them: `[{ id, provider, state, until, ownerHost }]`, each once. The machine is not in the answer. */
 function plansOf(facts, subject, worlds) {
   const view = subscriptionAuthView(facts.snapshot?.subscriptionAuth ?? null, { now: facts.now });
-  const asked = new Set([...worlds.flatMap((w) => [...(w.ref ? [w.ref] : []), ...w.left.map((l) => l.ref)]), ...(subject.run.modelSelection?.candidates ?? [])].map((ref) => splitModelEntry(ref)?.provider));
+  const asked = new Set([...worlds.flatMap((w) => [...(w.ref ? [w.ref] : []), ...w.left.map((l) => l.ref)]), ...(shownRun(facts, subject).modelSelection?.candidates ?? [])].map((ref) => splitModelEntry(ref)?.provider));
   const logins = [...new Set(worlds.map((w) => w.at.project ?? null))].map((project) => loginsFor(facts, subject, project));
   return view.connections.filter((row) => asked.has(row.provider) && (logins.length === 0 ? [null] : logins).some((chosen) => (Object.hasOwn(chosen ?? {}, row.provider) ? chosen[row.provider] === row.id : row.active === true))).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until, ownerHost: row.ownerHost }));
 }
@@ -815,7 +820,7 @@ function leftWords(reason, plan, facts) {
     "auth-model-not-offered": `${named} does not offer it`, "auth-venue-unsupported": "its plan does not run on this venue", "auth-adapter-unavailable": "its plan's package is not on its machine", "auth-adapter-disabled": "this rule leaves its plan's package out", "subscription-extra-usage": "its plan may bill extra",
     cooldown: "cooling down after its provider refused it", "model-cooldown": "cooling down after its provider refused it", "model-window": "its dollar window is full", "model-cost-cap-missing": "it has a dollar window, and a run has no limit to hold in it",
     "model-not-allowed": "it is not on the allowed list", "model-unknown": "no catalog knows it", "model-unpriced": "it has no known price", "provider-unconfigured": "no key for its provider", "endpoint-busy": "its model server is full",
-    "model-role-unknown": "its role is not declared", "model-role-unheld": "no machine can run a model of its role", "model-role-provider-conflict": "its provider clashes with its role's", "model-roles-invalid": "its role does not load",
+    "model-pool-unknown": "no shared pool has the name it draws from", "model-role-unknown": "its role is not declared", "model-role-unheld": "no machine can run a model of its role", "model-role-provider-conflict": "its provider clashes with its role's", "model-roles-invalid": "its role does not load",
   })[reason] ?? `refused as ${reason}`;
 }
 
@@ -828,7 +833,7 @@ function poolRole(facts, { run, project }) {
 const MISSING_WORDS = Object.freeze({ settings: "this deployment's settings were not read", plans: "whether it is on a plan was not read", keys: "no machine says which keys it holds", cooldowns: "Valkey did not answer", windows: "its dollar windows were not read", "models-file": "the models file was not read", usage: "how much of its plan is used was not read in the last 5 minutes, and is read again when a run starts" });
 
 function modelRows({ facts, subject, worlds, plans, add, skip, here }) {
-  const { run } = subject;
+  const run = shownRun(facts, subject), shared = run.modelPool ?? null, title = shared === null ? null : poolTitleOf(shared.name);
   const isPool = run.modelSelection !== undefined;
   const size = isPool ? run.modelSelection.candidates.length : 0;
   const list = run.models ?? facts.allowedModels;
@@ -836,7 +841,7 @@ function modelRows({ facts, subject, worlds, plans, add, skip, here }) {
   const planFor = (ref) => plans.find((plan) => plan.provider === splitModelEntry(ref)?.provider) ?? null;
   const chosen = worlds.filter((w) => w.state === "go");
   const drawable = worlds.some((w) => w.state === "unread") ? null : new Set(chosen.map((w) => w.ref)).size;
-  const pool = isPool ? { role: poolRole(facts, subject), size, drawable } : null;
+  const pool = isPool ? { role: title ?? poolRole(facts, { run, project: subject.project }), size, drawable } : null;
 
   // Which list, and who is not on it. The worker's own answer is below: the gate of a chosen model, or no model at all.
   const named = isPool ? run.modelSelection.candidates : [...new Set([...chosen.map((w) => w.ref), ...worlds.flatMap((w) => w.left).filter((l) => l.reason === "model-not-allowed").map((l) => l.ref)])];
@@ -844,8 +849,8 @@ function modelRows({ facts, subject, worlds, plans, add, skip, here }) {
   const off = outside.length > 0 && worlds.length > 0 && worlds.every((w) => w.state === "refuses" && ["model-selection-policy-changed", "model-selection-no-candidate", "model-failover-no-candidate"].includes(w.reason)) && (isPool || outside.length === named.length);
   const gate = off ? { state: "refuses", bound: "model-choice" } : overChosen(worlds, (w) => (w.gate === null ? { state: "clear" } : { state: "refuses", bound: "model-allowed" }));
   const refusal = chosen.find((w) => w.gate !== null)?.gate ?? null;
-  const whose = run.models !== undefined ? `its own list, ${run.models.length} ${run.models.length === 1 ? "model" : "models"}` : facts.settings === null ? "not known: this deployment's settings were not read" : list === null ? "any model: no list is set" : `this deployment's list, ${list.length} ${list.length === 1 ? "model" : "models"}`;
-  const extra = outside.length > 0 ? `; ${listed(outside)} ${outside.length === 1 ? "is" : "are"} not on it` : refusal !== null ? `; ${leftWords(refusal.reason, null, facts)}` : pool?.role ? `; the ${size} of ${pool.role} are on it` : "";
+  const whose = shared !== null ? (shared.missing === true ? `not known: no shared pool is named ${title}` : `the models of ${title}, ${size}`) : run.models !== undefined ? `its own list, ${run.models.length} ${run.models.length === 1 ? "model" : "models"}` : facts.settings === null ? "not known: this deployment's settings were not read" : list === null ? "any model: no list is set" : `this deployment's list, ${list.length} ${list.length === 1 ? "model" : "models"}`;
+  const extra = outside.length > 0 ? `; ${listed(outside)} ${outside.length === 1 ? "is" : "are"} not on it` : refusal !== null ? `; ${leftWords(refusal.reason, null, facts)}` : shared !== null ? "" : pool?.role ? `; the ${size} of ${pool.role} are on it` : "";
   // With no model chosen the list has nothing to answer for yet: what stopped the choice is the next row.
   add("allowed", ["model-choice", "model-allowed"], "Allowed", `${whose}${extra}`, gate.state === "later" ? "clear" : gate.state, allowedAt, asRow(gate, "model-allowed"));
 
@@ -1123,7 +1128,7 @@ function moneyRows({ facts, subject, worlds, add, without, skip, here }) {
   // those of the models it was passed over for, whose full window is why.
   if (limits === null) add("dollars-model", ["dollars-model"], "Dollars, one model", limitsUnread, "unknown", AT.limits);
   else {
-    const mine = [...(run.modelSelection?.candidates ?? []), ...(run.fallbackModels ?? []), ...worlds.flatMap((w) => [...(w.ref ? [w.ref] : []), ...w.left.map((l) => l.ref)])];
+    const mine = [...(shownRun(facts, subject).modelSelection?.candidates ?? []), ...(run.fallbackModels ?? []), ...worlds.flatMap((w) => [...(w.ref ? [w.ref] : []), ...w.left.map((l) => l.ref)])];
     const rows = new Map([...modelDollarRows(limits, mine), ...worlds.flatMap((w) => w.reserve?.rows ?? [])].map((row) => [row.ref, row]));
     if (rows.size === 0) without.push("dollars-model");
     for (const row of rows.values()) {

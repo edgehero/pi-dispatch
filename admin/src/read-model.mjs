@@ -3,7 +3,9 @@ import { readConsumerStatus, CONSUMER_READ_TIMEOUT_MS } from "@edgehero/pi-dispa
 import { readDiskHolds } from "@edgehero/pi-dispatch/disk-doctor";
 import { consumerHealthOf, withDiskHold } from "@edgehero/pi-dispatch/consumer-health";
 import { parseProposalConfig } from "@edgehero/pi-dispatch/model-proposal-config";
-import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
+import { copyModelSelection, modelSelectionProblem, namedPoolOf } from "@edgehero/pi-dispatch/model-ref";
+import { isModelPoolName } from "@edgehero/pi-dispatch/model-pools";
+import { poolOfJob, poolReader, poolsIn, withPool } from "./pool-names.mjs";
 import { makeHistoryReader, readHostHistory, historyRow } from "@edgehero/pi-dispatch/history-reader";
 import { readSubscriptionStatus } from "@edgehero/pi-dispatch/subscription-status";
 import { readSandboxInventories } from "@edgehero/pi-dispatch/sandbox-inventory";
@@ -4193,7 +4195,7 @@ export function readSettingsView({ settingsFile, fs = nodeFs }) {
  * shown can say the loaders refuse it (`doesNotLoad`): a key only then, and never its message, which names this host's path.
  * REJECTED: `invalid` for such a file, which draws no rows, so a person could not reach the row that needs fixing.
  */
-export function readTriggers({ triggersPath, fs = nodeFs }) {
+export function readTriggers({ triggersPath, projects = null, fs = nodeFs }) {
   // Only ENOENT is missing. A file that could not be read has rows nobody can see: read as absent, a page said the file does
   // not exist, an edit said "no trigger at row 3 (have 0)" with 13 in the file, and a bundle's removal said no project's jobs
   // depend on it, each of them a statement about a file nobody read.
@@ -4224,8 +4226,11 @@ export function readTriggers({ triggersPath, fs = nodeFs }) {
     return { invalid: 'triggers file must have a "triggers" array' };
   }
   const triggers = [];
+  // Issue #1683: an automation that names a shared pool shows that pool's models, the version its project has where the file says the
+  // project, with the name beside them.
+  const pools = poolsIn(parsed);
   entries.forEach((entry, index) => {
-    const display = normalizeTriggerForDisplay(entry);
+    const display = withPool(normalizeTriggerForDisplay(entry), entry?.run, pools, projects);
     // The RAW array position rides every display record (issue #54). It is the identity the receiver's
     // matched.index and the record's persisted triggerIndex both count -- cron entries AND unusable
     // entries included -- so it must be the file's position, not this filtered array's: a dropped entry
@@ -4238,7 +4243,9 @@ export function readTriggers({ triggersPath, fs = nodeFs }) {
   // The project secret bundles (issue #704), read as leniently as the entries: a key only when the file has the block,
   // so every other read is key-identical to before. Never a bundle's `ref` (`normalizeSecretBundlesForDisplay`).
   const bundles = normalizeSecretBundlesForDisplay(parsed?.secretBundles);
-  return { triggers, count: entries.length, ...(bundles !== null && { secretBundles: bundles }), ...(loaderRefuses(text, triggersPath) && { doesNotLoad: true }) };
+  // Issue #1683: the shared pools by name, for a review's line on a page that asks nothing else of them.
+  const sharedPools = Object.entries(pools).flatMap(([scope, named]) => Object.entries(named).map(([name, pool]) => ({ name, scope, candidates: [...pool.candidates], ...(pool.weights === undefined ? {} : { weights: { ...pool.weights } }) })));
+  return { triggers, count: entries.length, ...(sharedPools.length > 0 && { sharedPools }), ...(bundles !== null && { secretBundles: bundles }), ...(loaderRefuses(text, triggersPath) && { doesNotLoad: true }) };
 }
 
 /** Whether the loaders' own parser refuses these bytes. Pure: `parseTriggers` reads no file and no network, so asking it of text already read is no new read. */
@@ -4670,10 +4677,10 @@ const watchConfigurationError = (configuration) => Object.assign(new Error(`watc
 /** Whether the snapshot's word for the fleet's run mirror says it was on and did not answer: "unreachable (why)". */
 const mirrorDidNotAnswer = (word) => mirrorUnread(word);
 
-export function readTriggersWithInstructions({ triggersPath, fs = nodeFs, includeTasks = false, onEntries = null }) {
+export function readTriggersWithInstructions({ triggersPath, projects = null, fs = nodeFs, includeTasks = false, onEntries = null }) {
   let text = null;
   const capture = { readFileSync: (p, enc) => (text = fs.readFileSync(p, enc)) };
-  const view = readTriggers({ triggersPath, fs: capture });
+  const view = readTriggers({ triggersPath, projects, fs: capture });
   const instructions = {};
   const tasks = {};
   if (Array.isArray(view?.triggers) && typeof text === "string") {
@@ -4736,14 +4743,14 @@ function mergeGrantShown(grant) {
     ...(grant.together === true && { together: true }),
     ...(["merge", "squash", "rebase"].includes(grant.method) && { method: grant.method }),
     checksWaitMinutes: Number.isSafeInteger(grant.checksWaitMinutes) ? grant.checksWaitMinutes : 120,
-    ...(grant.review && typeof grant.review.flow === "string" && { review: { flow: grant.review.flow, ...(typeof grant.review.maxCostUsd === "string" && { maxCostUsd: grant.review.maxCostUsd }) } }),
+    ...(grant.review && typeof grant.review.flow === "string" && { review: { flow: grant.review.flow, ...(isModelPoolName(grant.review.pool) && { pool: grant.review.pool }), ...(typeof grant.review.maxCostUsd === "string" && { maxCostUsd: grant.review.maxCostUsd }) } }),
   };
 }
 
 /** An automation's own review (issue #1310, `run.review`), a skill's name and an amount, or null for none or a shape the loader refuses. */
 function reviewShown(review) {
   if (review === null || typeof review !== "object" || Array.isArray(review) || typeof review.flow !== "string" || !/^[a-z0-9_-]{1,64}$/.test(review.flow)) return null;
-  return { flow: review.flow, ...((typeof review.maxCostUsd === "string" || typeof review.maxCostUsd === "number") && { maxCostUsd: String(review.maxCostUsd) }) };
+  return { flow: review.flow, ...(isModelPoolName(review.pool) && { pool: review.pool }), ...((typeof review.maxCostUsd === "string" || typeof review.maxCostUsd === "number") && { maxCostUsd: String(review.maxCostUsd) }) };
 }
 
 /** A trigger's own follow-up settings (issue #1309 part 3), every field a closed word, a number or an amount; null for none, and `{ invalid: true }` for one the loader refuses, which is never the default. */
@@ -7670,7 +7677,7 @@ export function createFleetReader(
     async waiting() {
       const { queues, view } = await fleetRead();
       const projects = readProjects({ projectsPath: paths.projectsFile });
-      const triggers = readTriggers({ triggersPath: paths.triggersPath, fs });
+      const triggers = readTriggers({ triggersPath: paths.triggersPath, projects: projects?.projects ?? null, fs });
       return waitingOf(queues, Array.isArray(projects?.projects) ? projects.projects : null, Array.isArray(triggers?.triggers) ? triggers.triggers : null, false, view);
     },
     // Issue #1140: the open questions trigger `index` asked under `configDigest`, for the edit preview's count of those a
@@ -7758,16 +7765,16 @@ export function createFleetReader(
       // registered. With the instructions TEXT beside the view rather than inside it (issue #482): the view's records
       // are the model-callable `dispatch_triggers` result, and the words belong to the overlay alone.
       let triggerEntries = null;
+      // The projects as the WORKER reads them (issue #499 part C), read here rather than beside the settings below so the
+      // waiting read (issue #737) can name a waiting job's project from it, and a row the pool its project has (issue #1683).
+      const projectsView = readProjects({ projectsPath: paths.projectsFile });
       const { view: triggersView, instructions: triggerInstructions, tasks: triggerTasks } = readTriggersWithInstructions({
-        triggersPath: paths.triggersPath, includeTasks: true, onEntries: (entries) => { triggerEntries = entries; },
+        triggersPath: paths.triggersPath, projects: projectsView?.projects ?? null, includeTasks: true, onEntries: (entries) => { triggerEntries = entries; },
       });
       const localEventStatusesRead = readLocalEventStatuses(redis, triggersView?.triggers);
       const cronIds = Array.isArray(triggersView?.triggers)
         ? triggersView.triggers.filter((t) => t?.type === "cron" && typeof t?.id === "string" && t.id !== "").map((t) => t.id)
         : [];
-      // The projects as the WORKER reads them (issue #499 part C), read here rather than beside the settings below so the
-      // waiting read (issue #737) can name a waiting job's project from it.
-      const projectsView = readProjects({ projectsPath: paths.projectsFile });
       // Issue #1357: the roadmaps that wait for a person, started beside the other reads and awaited at the end.
       const roadmapsRead = roadmapsWaitingOf(projectsView);
       const refusedAsked = opts?.refusedHosts === true ? refusedRead() : null;
@@ -8273,8 +8280,8 @@ export function createFleetReader(
      * cards count. A profile's hosts are said as not read (`hostsUnreadable`), never as none.
      */
     fileViews() {
-      const triggers = readTriggersWithInstructions({ triggersPath: paths.triggersPath }).view;
       const projects = readProjects({ projectsPath: paths.projectsFile });
+      const triggers = readTriggersWithInstructions({ triggersPath: paths.triggersPath, projects: projects?.projects ?? null }).view;
       const settings = readSettingsView({ settingsFile: paths.settingsFile });
       const env = dollarEnvFn() ?? {};
       return {
@@ -8559,6 +8566,8 @@ export function createFleetReader(
           provider: text(data.provider ?? own.provider, RUN_PROVIDER_RE), model: text(data.model ?? own.model, RUN_MODEL_RE),
           maxTurns: isTurnLimit(maxTurns) ? maxTurns : null,
           project: text(projectOf(data, projects), PROJECT_ID_RE), host: text(host?.name, WORKER_NAME_RE),
+          // Issue #1683: the shared pool it draws from, as that stands now, and its own limit, which is what a paid model of it may cost.
+          ...(namedPoolOf(data.modelSelection) === null ? {} : { modelPool: poolOfJob(data, poolReader({ triggersPath: paths.triggersPath, projectsFile: paths.projectsPath ?? null, fs })), ...(isNoLimit(data.maxCostUsd) || /^\d{1,9}(\.\d{1,6})?$/.test(String(data.maxCostUsd ?? "")) ? { maxCostUsd: String(data.maxCostUsd) } : {}) }),
           queue: text(job.queueName ?? job.queue?.name, /^[A-Za-z0-9@._-]{1,200}$/),
           queuedAt: queuedAtOf(job), startedAt: instant(job.processedOn),
           triggerIndex: Number.isSafeInteger(data.trigger?.matched?.index) && data.trigger.matched.index >= 0 ? data.trigger.matched.index : null,
@@ -9040,16 +9049,18 @@ export function createFleetReader(
         // A folder or a file it could not read is a refusal all the same, and the page says that its answer is not whole.
         if (judged.refusal) return { refusal: judged.refusal, ...(/\b(?:could not|cannot) be read\b/.test(judged.refusal) ? { unread: true } : {}) };
         const settings = typeof paths.settingsFile === "string" && paths.settingsFile !== "" ? readSettingsView({ settingsFile: paths.settingsFile, fs }) : null;
-        const fork = await judgeFork(judged, { triggersPath, fs, overlay: settings?.overlay ?? {}, env });
+        const pools = poolReader({ triggersPath, projectsFile: paths.projectsPath ?? null, fs });
+        const fork = await judgeFork(judged, { triggersPath, fs, overlay: settings?.overlay ?? {}, env, pools });
         const { model, modelSelection } = judged.runFields ?? {};
-        const inputs = { overlay: settings?.overlay ?? {}, env, ...(typeof lookup.reserves === "function" ? await lookup.reserves().catch(() => ({})) : {}) };
+        const shared = poolOfJob(judged.job, pools);
+        const inputs = { overlay: settings?.overlay ?? {}, env, pools, ...(typeof lookup.reserves === "function" ? await lookup.reserves().catch(() => ({})) : {}) };
         const reserve = estimateReserve(judged.job, inputs);
         // A fork holds its job cap whatever a plan would bill, as its own preview says (`reserveInputs`).
         const forked = forkFormOf(judged, fork, { ...inputs, notional: null });
         // Issue #1603: what today has left for each, over the client this reader holds.
         const leftFor = (data, holds) => readDollarsLeft({ jobs: [{ data, reserve: holds }], paths, env, notional: inputs.notional ?? null, now: new Date(nowFn()), fs, redis, timeoutMs: FLEET_READ_TIMEOUT_MS });
         return {
-          ok: true, kind: judged.kind, model: model ?? null, pool: modelSelection?.strategy === "random" ? modelSelection.candidates.length : null,
+          ok: true, kind: judged.kind, model: model ?? null, pool: shared !== null ? shared.candidates?.length ?? 0 : modelSelection?.strategy === "random" ? modelSelection.candidates.length : null, ...(shared === null ? {} : { poolName: shared.name }),
           reserve, left: await leftFor(plannedJob(judged), reserve),
           fork: { ...forked, ...(forked.reserve ? { left: await leftFor({ ...plannedJob(judged), provider: fork.provider, model: fork.model, models: fork.models ?? undefined }, forked.reserve) } : {}) },
         };

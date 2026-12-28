@@ -80,7 +80,7 @@ const folders = new Map();
 function deployment(key, opts) {
   if (folders.has(key)) return folders.get(key);
   const dir = tempDir("pd-automation-golden-");
-  const doc = { ...(opts.watch ? { watchSources: WATCH_SOURCES } : {}), triggers: entries(opts), ...(opts.floor ? { mergeFloor: opts.floor } : {}), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}) };
+  const doc = { ...(opts.watch ? { watchSources: WATCH_SOURCES } : {}), triggers: entries(opts), ...(opts.floor ? { mergeFloor: opts.floor } : {}), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}), ...(opts.pools ? { modelPools: opts.pools } : {}), ...(opts.roles ? { modelRoles: opts.roles } : {}) };
   writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: triggersFileVersionFor(doc), ...doc }, null, 2)}\n`);
   if (opts.projects) writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 6, projects: opts.projects }));
   const path = join(dir, "triggers.json");
@@ -246,7 +246,7 @@ export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d
 const spentOn = (over = {}) => ({ paid: { trigger: [{ key: "rule:1", index: 1, type: "label", label: "Fix frontend issues", runs: 41, paidMicros: 24_800_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 9, planListMicros: 9_400_000, planListUnknown: 0, ...over }] }, records: { fromMs: NOW - 60 * 24 * HOUR, partial: false, others: true, short: false } });
 const SPENT = Object.freeze(spentOn());
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, editorSays = {}, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [], beside = {} } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, models = null, editorSays = {}, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [], beside = {} } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
@@ -260,6 +260,8 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     fleet: { ...tasksFleet(snapshot), ...networkReads({ entries: JSON.parse(readFileSync(path, "utf8")).triggers ?? null, ...network }), ...(skew === null ? {} : { triggerSkew: async (_index, _waiting, { byEntry = false } = {}) => (byEntry ? skew : { rows: [], queued: [], incomplete: true }) }), followUpTotals: async () => followUps, chainTotals: async () => chain, outcome: { unchanged: async (ids) => new Set(ids.filter((id) => unchanged.includes(id))) } },
     // Issue #1308: what its runs delivered, and what all of them cost, as Spend's read answers it.
     outcomes,
+    // Issue #1683: the pools and roles the file holds, as the real reader answers them.
+    ...(models === null ? {} : { modelsView: async () => (typeof models === "function" ? models(JSON.parse(readFileSync(path, "utf8"))) : models) }),
     insights: async () => { if (spent instanceof Error) throw spent; return spent; },
     now: () => NOW,
     chainPlans: async () => chainPlans,

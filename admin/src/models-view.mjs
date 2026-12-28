@@ -26,6 +26,7 @@ import { apiKeyVariable, declaredKeyName } from "@edgehero/pi-dispatch/provider-
 import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
 import { creditOfDraw, loginsOfWork, planPaysOf } from "./login-reach.mjs";
@@ -52,6 +53,9 @@ const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : nul
 const atOf = record => Date.parse(record?.endedAt ?? record?.startedAt ?? "");
 const roleValid = role => typeof role === "string" && MODEL_ROLE_RE.test(role) && !["inherit", "constructor", "prototype"].includes(role);
 const fields = (source, keys) => Object.fromEntries(keys.filter(key => source?.[key] !== undefined).map(key => [key, source[key]]));
+
+/** Whether an automation, or its review, has a limit of its own, No limit included: what a pool of plans and keys together needs (issue #1683). */
+export const hasOwnLimit = (cap) => { if (isNoLimit(cap)) return true; try { return effectiveCostCapMicros(cap ?? undefined, null) > 0; } catch { return false; } };
 
 /** The same authored inputs as doctor's model runs: prompt text and secret references never leave this projection. */
 export function collectModelPolicies({ entries = [], modelRoles = {}, modelPools = {}, projects = [], deployment = {}, envList = null, resolveFolder } = {}) {
@@ -325,7 +329,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
     const { provider: _provider, model: _model, fallbackModels: _list, ...own } = authored.run;
     // A review's record names no automation (merge-review.mjs), so its draws are told by the pool and the skill it reviews with.
     const entry = { ...authored, run: { ...own, models: run.models, modelSelection: run.modelSelection, maxCostUsd: run.maxCostUsd, ...(part === "review" ? { flow: reviewOfEntry(authored).flow } : {}) } };
-    return poolRowOf({ entry, authored, index: run.sourceIndex, more: { shared: { name: run.modelPool.name, scope: run.modelPool.scope }, part, off: authored.off === true },
+    return poolRowOf({ entry, authored, index: run.sourceIndex, more: { shared: { name: run.modelPool.name, scope: run.modelPool.scope }, part, off: authored.off === true, limited: hasOwnLimit(run.maxCostUsd) },
       drawn: r => r.modelSelection?.pool === run.modelPool.name && (part === "review" ? r.purpose === "merge-review" && r.flow === entry.run.flow : r.purpose !== "merge-review" && (r.triggerIndex === run.sourceIndex || (!Number.isSafeInteger(r.triggerIndex) && r.flow === entry.run.flow))) });
   };
   const randomPools = entries.flatMap((entry, index) => [...(ownPool(entry) ? [poolRowOf({ entry, index })] : []), ...sharedDraws.filter(run => run.sourceIndex === index).map(sharedRow)]);
@@ -337,7 +341,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
     const plain = poolRowOf({ entry: { on: {}, run: { kind: "github", modelSelection: { strategy: "random", ...pool }, models: pool.candidates } }, index: -1, drawn: r => r.modelSelection?.pool === name && (scope === "default" || r.project === scope) });
     const one = uses.length > 0 && uses.every(row => seen(row) === seen(uses[0])) ? uses[0] : plain;
     return { name, scope, digest: modelPoolDigest(pool), weights: pool.weights ?? null, candidates: one.candidates.map((c, i) => ({ ...c, share: modelSelectionShares({ strategy: "random", ...pool }).find(row => row.ref === c.ref).share, drawsToday: plain.candidates[i].drawsToday })),
-      ...(uses.some(row => seen(row) !== seen(uses[0])) ? { differs: true } : {}), uses: uses.map(({ index, part, off }) => ({ index, part, off })) };
+      ...(uses.some(row => seen(row) !== seen(uses[0])) ? { differs: true } : {}), uses: uses.map(({ index, part, off, limited }) => ({ index, part, off, limited })) };
   }));
   // One banner per candidate that cannot run, naming every pool it sits in (the WorkModels card's).
   const cannotRun = new Map();
@@ -393,9 +397,9 @@ export function keyReadsOf(snapshot) {
   }));
 }
 /** One trigger row's pool candidates' check lines, `ref -> line`, for the paid check's preview (the page's own words). */
-export function poolChecksOf({ entry, snapshot, forwardEnv = [], deployment = {} }) {
+export function poolChecksOf({ entry, candidates = entry?.run?.modelSelection?.candidates ?? [], snapshot, forwardEnv = [], deployment = {} }) {
   const keyReads = keyReadsOf(snapshot);
-  return new Map((entry?.run?.modelSelection?.candidates ?? []).filter(ref => splitModelEntry(ref)).map(ref => [ref, poolCheck({ entry, ref, deployment, forwardEnv, keyReads })]));
+  return new Map(candidates.filter(ref => splitModelEntry(ref)).map(ref => [ref, poolCheck({ entry, ref, deployment, forwardEnv, keyReads })]));
 }
 /** A paid result is old past two days, two of the default doctor interval, as a free read is past two of its host's. */
 const PAID_STALE_MS = 2 * DAY;
@@ -511,10 +515,12 @@ export async function readModelsHistory({ fleet, now, seed = null, within = null
  * `comparisonDays` (issue #1313) asks for what each model delivered over that range (`model-comparison.mjs`), with a read of every
  * machine's runs and outcomes of its own; without it the view has no `comparison`, and a caller that draws none reads none.
  *
+ * `history` false (issue #1683) leaves out the runs, for a page that asks only which pools and roles there are.
+ *
  * `files` (issue #1073) is the reader's `fileViews`, handed by a page whose snapshot failed: the settings overlay is
  * then the one that load read, not a second reading of the file.
  */
-export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null, comparisonDays = null } = {}) {
+export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null, comparisonDays = null, history = true } = {}) {
   now = typeof now === "function" ? now() : now;
   let configUnknown = false, overlayUnknown = false, entries = [], modelRoles = {}, modelPools = {}, projects = [], limits = [], overlay = null, envList = null;
   const held = snapshot ?? (files !== null && typeof files === "object" ? files : null);
@@ -552,7 +558,9 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   const source = snapshot?.recordDetails instanceof Map ? [...snapshot.recordDetails.values()] : Array.isArray(snapshot?.runs) ? snapshot.runs : null;
   let records, sourceRecords = [], historyCoverage = { partial: true };
   try {
-    if (reads.records) records = await reads.records();
+    // A page that asks only which pools and roles there are (issue #1683) reads no run.
+    if (!history) records = [];
+    else if (reads.records) records = await reads.records();
     else { historyCoverage = await readModelsHistory({ fleet, now, seed: source, within }); records = historyCoverage.records; sourceRecords = historyCoverage.sourceRecords; }
   } catch { records = null; }
   const policies = collectModelPolicies({ entries, modelRoles, modelPools, projects, deployment, envList });
@@ -588,7 +596,7 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
 }
 
 /** What the comparison takes of each automation's pools: its own, and each version of a shared one that its work or its review can meet. */
-const comparedPools = (entries, runs) => entries.flatMap((entry, index) => {
+export const comparedPools = (entries, runs) => entries.flatMap((entry, index) => {
   const flow = typeof entry?.run?.flow === "string" ? entry.run.flow : null, own = entry?.run?.modelSelection;
   return [...(own == null || namedPoolOf(own) !== null ? [] : [{ index, flow, selection: own }]),
     ...runs.filter(run => run.sourceIndex === index && run.modelPool !== undefined).map(run => ({ index, flow: run.part === "review" ? reviewOfEntry(entry).flow : flow, selection: run.modelSelection, shared: { ...run.modelPool }, part: run.part ?? "work" }))];

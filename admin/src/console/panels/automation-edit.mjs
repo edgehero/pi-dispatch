@@ -40,6 +40,7 @@ import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 import { VENUE_LABEL, docsHref, listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
+import { reviewOfRow } from "../pool-named.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { AUTOMATION_LOGIN_WORDS, automationCreditLine, automationLoginPart } from "./automation-login.mjs";
@@ -291,8 +292,8 @@ function modelBody(gets) {
   const share = (ref) => (m.sharesText ? (new RegExp(`${ref.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} (\\d+%)`).exec(m.sharesText)?.[1] ?? "") : "");
   const pool = m.candidates.length === 0 ? note("Add 1 to 16 exact provider/model references.") : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Model</th><th scope="col">Weight</th><th scope="col" class="num">Share</th></tr></thead><tbody>${m.candidates.map((ref, i) => html`<tr><td>${listChip("randomCandidates", ref, "the pool", m.weights && Object.hasOwn(m.weights, ref) ? m.weights[ref] : null)}</td><td><input class="wf-box wf-box--sm ae-n" type="text" inputmode="numeric" aria-label="${`Weight of ${ref}`}" value="${m.weights && Object.hasOwn(m.weights, ref) ? String(m.weights[ref]) : ""}" placeholder="1" data-gets-weight-for="${ref}" data-gets-word="pool weights changed" id="${`wae-weight-${i}`}"${DIS}></td><td class="num">${share(ref)}</td></tr>`)}</tbody></table></div>`;
   // A list, where the card draws three pressed buttons: the form's one handler reads its value, and a keyboard reaches it the same.
-  return html`<select class="select" aria-label="Model" data-gets-mode data-gets-was="${m.mode}"${DIS}>${mode("fixed", "One model")}${mode("fallback", "In order")}${mode("random", "Drawn from a pool")}</select>
-<div data-gets-fixed${m.mode === "random" ? html` hidden` : null}>${props([
+  return html`<select class="select" aria-label="Model" data-gets-mode data-gets-was="${m.mode}"${DIS}>${mode("fixed", "One model")}${mode("fallback", "In order")}${mode("random", "Drawn from a pool")}${m.mode === "shared" ? mode("shared", `From ${m.poolTitle}, a shared pool`) : null}</select>${note(html`${m.mode === "shared" ? "Its pool is chosen" : "It can draw from a shared pool too,"} under <a class="link" href="#p-wae-pool">Its model</a>.`)}
+<div data-gets-fixed${m.mode === "random" || m.mode === "shared" ? html` hidden` : null}>${props([
     ["Provider", box({ name: "provider", label: "Provider", value: m.provider, word: "provider changed", placeholder: m.deployment.provider ?? "the deployment's", list: "wae-providers" })],
     ["Model", box({ name: "model", label: "Model", value: m.model, word: "model changed", placeholder: m.deployment.model ?? "the deployment's", list: "wae-models" })],
   ])}</div>
@@ -391,13 +392,6 @@ export function reviewNotOffered(t) {
   if (t.runKind === "local") return "a run in a folder opens no pull request";
   if (Number.isSafeInteger(t.replicas) && t.replicas > 1) return "each replica opens a pull request of its own";
   return null;
-}
-
-/** The review an automation has, its grant's or its own, `{ flow, maxCostUsd?, grant }`, or null for none. */
-export function reviewOfRow(t) {
-  const grant = t?.mergeGrant?.review;
-  if (grant && typeof grant.flow === "string") return { ...grant, grant: true };
-  return t?.review && typeof t.review.flow === "string" ? { ...t.review, grant: false } : null;
 }
 
 /** What one review may cost, as Its chain says it: its own, else the automation's, else the deployment's. */

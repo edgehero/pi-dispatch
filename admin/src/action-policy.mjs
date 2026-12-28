@@ -98,6 +98,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "run-enqueue": rule("unattended", "Every local start passes the current process's six admission limits.", "dispatch_run"),
   "pause-windows": rule("person", "Replacing the whole list can release a person's pauses."),
   "model-role-edit": rule("person", "A person reviews role mappings and fallback changes; tools cannot adopt a model."),
+  // Issue #1683: one change reaches every automation that draws from the pool.
+  "model-pool-edit": rule("person", "Only a person changes a model pool, since every automation that uses it follows."),
   // Issue #1193 (the owner's 5 Dec decision): a resident's entry is written by a person's Confirm. The fleet chat may
   // propose an add, an edit or a delete as a card (never its own entry, never a person-only field); switching the fleet
   // chat on is setup's, a person's alone.

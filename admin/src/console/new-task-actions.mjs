@@ -15,6 +15,7 @@ import { ITEM_MAKE_AZURE_UNTESTED } from "@edgehero/pi-dispatch/roadmap-asks";
 import { draftMarks } from "@edgehero/pi-dispatch/task-draft";
 import { FORGE_WORDS, TaskRefused, automationName, planNewTask, projectsRead, readTaskTriggers, taskMergeWords } from "../new-task-view.mjs";
 import { turnsText } from "../no-limit-words.mjs";
+import { poolTitleOf } from "../pool-names.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { byOf } from "./roadmap-actions.mjs";
@@ -45,7 +46,7 @@ function runLine(plan, ctx) {
   const parts = [
     ["flow", "skill ", run.flow],
     // An automation with a pool has no one model, and a task does not choose one for it.
-    ["model", "model ", run.modelSelection === undefined ? modelOf(run, ctx.a.env, null) : `drawn from its pool: ${run.modelSelection.candidates.join(" or ")}`],
+    ["model", "model ", run.modelSelection === undefined ? modelOf(run, ctx.a.env, null) : (typeof run.modelSelection.pool === "string" ? `drawn from ${poolTitleOf(run.modelSelection.pool)}` : `drawn from its pool: ${run.modelSelection.candidates.join(" or ")}`)],
     ["maxTurns", "", run.maxTurns === undefined ? "the deployment's turns" : turnsText(run.maxTurns)],
     run.image === undefined ? ["image", "", "the deployment's image"] : ["image", "image ", run.image],
   ].map(([name, before, value], i) => {

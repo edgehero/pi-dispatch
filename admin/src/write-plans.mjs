@@ -30,6 +30,7 @@ import { ISSUE_ACTIONS, excludeExtensionToolsNearMiss, excludeExtensionsNearMiss
 import { DOLLAR_SETTING_KEYS, formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
+import { isModelPoolsNearMiss } from "@edgehero/pi-dispatch/model-pools";
 import { modelIdProblem, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { SIZE_LIMIT_FIELDS, USD_LIMIT_FIELDS } from "@edgehero/pi-dispatch/scoped-limits";
 import { TASK_KINDS, TASK_KIND_NONE, TASK_KIND_RULES_MAX, taskAutomationProblem, taskLabelProblem } from "@edgehero/pi-dispatch/task-kinds";
@@ -470,6 +471,14 @@ export function wideningFieldRefusal(params, tool) {
     return Object.entries(value).some(([key, entry]) => isModelRolesField(key) || hasRoles(entry));
   };
   if (hasRoles(params)) return `${tool} cannot set modelRoles: the role map is a reviewed operator file edit, never a tool write`;
+  // Issue #1683: nor the shared pools, wherever a call nests them: who changes one changes the models of every automation that draws from it.
+  const poolsSeen = new Set();
+  const hasPools = (value) => {
+    if (!value || typeof value !== "object" || poolsSeen.has(value)) return false;
+    poolsSeen.add(value);
+    return Object.entries(value).some(([key, entry]) => key === "modelPools" || isModelPoolsNearMiss(key) || hasPools(entry));
+  };
+  if (hasPools(params)) return `${tool} cannot set modelPools: a shared model pool is changed by a person on the Models page or in the reviewed triggers file, never by a tool`;
   // Auxiliary grants are hand-authored, like file secret grants below; the environment card has no field for them.
   const policySeen = new Set();
   const selectionPath = (value, path = "") => {
@@ -486,7 +495,7 @@ export function wideningFieldRefusal(params, tool) {
   };
   const selection = selectionPath(params);
   if (selection?.field === "run.auxiliaryModels") return `${tool} cannot set run.auxiliaryModels (sent as ${selection.at}): an auxiliary-model grant is set by hand in the triggers file, never by a tool.`;
-  if (selection !== null) return `${tool} cannot set run.modelSelection (sent as ${selection.at}): a random model pool is set by a person on that trigger's page, never by a tool.`;
+  if (selection !== null) return `${tool} cannot set run.modelSelection (sent as ${selection.at}): a random model pool, its own or a shared one, is set by a person on that trigger's page, never by a tool.`;
   // File references are operator-authored grants, including when nested in otherwise unknown tool data.
   const fileSeen = new Set();
   const filePath = (value, path = "") => {

@@ -49,6 +49,7 @@ import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RUN_ID_RE, ageText, bannerCut, canAct, cell, clockHtml, count, capMicrosOf, costText, exactTimeHtml, msOf, outcomeText, plural, runCost, runLink, runLoginOf, runLoginText, runLoginsHtml, table, targetLink, timeHtml, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
+import { poolDrawnHtml } from "../pool-named.mjs";
 import { knowledgeRows, proposedLinks, viewProposalText } from "./run-knowledge.mjs";
 export { viewProposalText };
 import { rerunRefusal } from "./run-actions.mjs";
@@ -1288,6 +1289,7 @@ export function runEndedProps(view) {
     ["Took", html`${tookText(r) ?? "-"}${Number.isFinite(ended) ? html` · ${timeHtml(ended, view.now)}` : null}`],
     ["Turns", turns],
     ["Model", html`${[r.provider, r.model].filter(Boolean).join(" / ") || "-"}${onLogin(r, view)}${role === null ? "" : `, for the role ${role}`}`],
+    ["Drew from", poolDrawnHtml(view, r)],
     ["Used", operator ? usedText(cost.cost) : null],
     ["Follow-ups", back],
   ]);

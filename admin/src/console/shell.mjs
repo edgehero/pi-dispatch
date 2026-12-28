@@ -504,6 +504,9 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   } else if (name === "fault") {
     // Issue #1580: a fault is a page under Needs you, by what it is with, as the WorkFault card's crumbs say it.
     parts.push(html`<a href="${PAGES.parked.path}">${PAGES.parked.title}</a>`, html`<span aria-current="page">${heading}</span>`);
+  } else if (name === "models-all" || name === "model-pool") {
+    // Issue #1683: a pool, and every number of the models, stand under Models, as the WorkPool card's crumbs say it.
+    parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">${name === "models-all" ? "In full" : crumb ?? heading}</span>`);
   } else if (name === "models-edit") {
     // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEdit card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);

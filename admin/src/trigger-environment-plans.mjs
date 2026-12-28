@@ -38,7 +38,7 @@ import { makeMcpCheck, mcpRouteCuts, reservedJobNames } from "@edgehero/pi-dispa
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { checkFailoverCandidate, selectFailoverJob } from "@edgehero/pi-dispatch/model-failover";
 import { RADIUS_COST_CAP_FIX, RADIUS_COST_CAP_LABEL } from "@edgehero/pi-dispatch/model-observation";
-import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { effectiveCostCapMicros, formatMicros, optionalUsdMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { outputCapView, outputUnboundable } from "@edgehero/pi-dispatch/output-cap";
@@ -53,6 +53,7 @@ import { notionalBoundProviders } from "./subscription-auth-view.mjs";
 import { dryRunFs } from "./console/actions.mjs";
 import { toolNamesOfRuns } from "./loaded-words.mjs";
 import { collectModelPolicies } from "./models-view.mjs";
+import { poolTitleOf } from "./pool-names.mjs";
 import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { followUpSettingsOf } from "./follow-up-view.mjs";
 import { followUpCapStarts, followUpCapText, followUpTriesText } from "./follow-up-words.mjs";
@@ -256,7 +257,9 @@ function changeWords(key, before, after, facts, effective = null) {
     case "models":
       return { line: listChange("Allowed models", before, after) };
     case "modelSelection": {
-      if (after === undefined) return { line: "Random selection: removed; fixed or ordered fallback mode applies." };
+      if (after === undefined) return { line: namedPoolOf(before) !== null ? `Shared pool: it draws from ${poolTitleOf(before.pool)} no longer; one model or ordered fallbacks apply.` : "Random selection: removed; fixed or ordered fallback mode applies." };
+      // Issue #1683: a shared pool is changed on its own page, so here only its name can come.
+      if (namedPoolOf(after) !== null) return { line: `Shared pool: each new run draws one model from ${poolTitleOf(after.pool)}, as that pool is when it starts. No primary or fallback order applies.` };
       // Issue #996: a weighted pool says each candidate's share of the pool, the page's own rule; one without weights reads as before.
       const shares = after.weights !== undefined && modelSelectionProblem(after) === null ? modelSelectionShares(after).map(({ ref, share }) => `${ref} ${modelShareText(share)}`).join(", ") : null;
       return { line: `Random selection: one eligible model from ${after.candidates.join(", ")}${shares === null ? "" : `, weighted to these shares of the pool: ${shares}`}, chosen once per new run. No primary or fallback order applies.` };
@@ -598,9 +601,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
   /** What a job of this entry resolves to under the file's role map and the projects, as the worker resolves it. */
   function policyOf({ entry, text, facts }) {
     try {
-      const roles = parseTriggersDocument(text, paths.triggersPath, triggersTables).modelRoles;
+      const { modelRoles: roles, modelPools } = parseTriggersDocument(text, paths.triggersPath, triggersTables);
       const projects = paths.projectsFile ? parseProjects(fs.readFileSync(paths.projectsFile, "utf8"), paths.projectsFile) : [];
-      return { resolved: collectModelPolicies({ entries: [entry], modelRoles: roles, projects, deployment: facts.deployment, envList: facts.envList, resolveFolder: (path) => fs.realpathSync(path) }) };
+      return { resolved: collectModelPolicies({ entries: [entry], modelRoles: roles, modelPools, projects, deployment: facts.deployment, envList: facts.envList, resolveFolder: (path) => fs.realpathSync(path) }) };
     } catch {
       return refuse("The trigger's project or role policy could not be read; correct those files before changing its model or cap.", 409);
     }

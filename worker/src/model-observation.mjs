@@ -9,17 +9,17 @@ import { reviewCapOf } from "./review-stage.mjs";
 
 /**
  * The projects a run's jobs can be in, ids and null for none, and whether that is a guess: a folder's or a named repository's one, and for
- * a forge event with no fully qualified repository every project with a member of that forge. Azure's run.repository alone is only a
+ * a forge event with no fully qualified repository every project with a member of that forge. A schedule on a repository names it in full; Azure's run.repository alone is only a
  * repository name, not enough to infer a project-qualified scope.
  */
 function projectsReached(run, { projects, resolveFolder, conservativeLocal }) {
-	const job = { ...run };
+	const job = { ...run, ...(typeof run.repo !== "string" && typeof run.repository === "string" && run.kind !== "azure" ? { repo: run.repository } : {}) };
 	let unknown = false;
 	if (job.kind === "local" && typeof job.folder === "string") {
 		try { job.folder = resolveFolder(job.folder); } catch { unknown = conservativeLocal; }
 	}
 	const holding = (test) => projects.filter((project) => project.members?.some((member) => typeof member === "string" && test(member))).map((project) => project.id);
-	const possible = unknown ? [null, ...holding(isAbsolute)] : run.kind === "local" || typeof run.repo === "string" ? [projectOf(job, projects)] : [null, ...holding((member) => member.startsWith(`${run.kind}:`))];
+	const possible = unknown ? [null, ...holding(isAbsolute)] : run.kind === "local" || typeof job.repo === "string" ? [projectOf(job, projects)] : [null, ...holding((member) => member.startsWith(`${run.kind}:`))];
 	return { job, unknown, possible: [...new Set(possible)] };
 }
 

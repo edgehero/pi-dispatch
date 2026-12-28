@@ -20,11 +20,12 @@ import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mc
 import { EXCLUDABLE_TOOL_NAMES, MCP_EXCLUDABLE_TOOL_NAMES, asWritten, mcpServerToolPattern, triggersFileVersionProblem, validateExcludeExtensionTools } from "@edgehero/pi-dispatch/triggers";
 import { flowBasisOf, hostsAgree } from "@edgehero/pi-dispatch/host-loads";
 import { overlayEntryNamed } from "@edgehero/pi-dispatch/loaded-record";
-import { modelSelectionProblem, modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
+import { modelSelectionProblem, namedPoolOf, modelSelectionShares, modelShareText } from "@edgehero/pi-dispatch/model-ref";
 import { optionalUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { hostLoadsRow, hostPiFor, sandboxFreshLine, triggerLastRun } from "./loaded-words.mjs";
-import { loaderTriggers, normalizeTriggerForDisplay } from "./read-model.mjs";
+import { loaderTriggers, normalizeTriggerForDisplay, readProjects } from "./read-model.mjs";
+import { poolTitleOf, poolsIn, withPool } from "./pool-names.mjs";
 import { triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { listed } from "./words.mjs";
 
@@ -113,13 +114,13 @@ const unique = (items) => [...new Set(items)];
  * `trigger.flowBasis`: the basis of this entry as the loaders parse it (`flowBasisOf`, issue #869), which a doctor's flow row must carry to
  * answer for it, or null where they refuse the file, since then no doctor has judged this file as it stands.
  */
-export function readTriggerGetsEntry({ triggersPath, index, withDigest = false, fs = nodeFs }) {
+export function readTriggerGetsEntry({ triggersPath, index, projectsPath = null, withDigest = false, fs = nodeFs }) {
   try {
     const text = fs.readFileSync(triggersPath, "utf8");
     const doc = JSON.parse(text);
     if (triggersFileVersionProblem(doc)?.newer === true) return null;
     const entry = doc?.triggers?.[index];
-    const trigger = entry === undefined ? null : normalizeTriggerForDisplay(entry);
+    const trigger = entry === undefined ? null : withPool(normalizeTriggerForDisplay(entry), entry?.run, poolsIn(doc), namedPoolOf(entry?.run?.modelSelection) === null ? null : readProjects({ projectsPath, fs }).projects ?? null);
     if (trigger === null) return null;
     const loaded = loaderTriggers(text, triggersPath);
     return { trigger: { ...trigger, index, flowBasis: loaded === null ? null : flowBasisOf(asWritten(loaded[index])) }, fileVersion: Number.isSafeInteger(doc?.version) ? doc.version : 1, ...(withDigest ? { pageDigest: triggerEntryDigest(entry) } : {}), ...(loaded === null ? { fileRefused: true } : {}) };
@@ -357,13 +358,16 @@ function modelRow({ trigger, defaults, modelChoices }) {
   // Issue #996: a weighted pool's shares of the whole pool, in whole percent, the doctor's rule; null for a pool without weights,
   // which reads as it always did.
   const shares = trigger.modelSelection?.weights !== undefined && modelSelectionProblem(trigger.modelSelection) === null ? modelSelectionShares(trigger.modelSelection) : null;
+  // Issue #1683: of a shared pool this row says the name and its models; the pool itself is changed on its own page, never in this form.
+  const pool = trigger.modelPool === undefined ? null : `${trigger.modelPool.name}${typeof trigger.modelPool.scope === "string" && trigger.modelPool.scope !== "default" ? ` of ${trigger.modelPool.scope}` : ""}`;
   const sharesText = shares === null ? null : shares.map(({ ref, share }) => `${ref} ${modelShareText(share)}`).join(", ");
   return {
-    mode: trigger.modelSelection?.strategy === "random" ? "random" : trigger.fallbackModels?.length ? "fallback" : "fixed",
-    candidates: trigger.modelSelection?.candidates ?? [],
+    mode: pool !== null ? "shared" : trigger.modelSelection?.strategy === "random" ? "random" : trigger.fallbackModels?.length ? "fallback" : "fixed",
+    candidates: pool !== null ? [] : trigger.modelSelection?.candidates ?? [],
+    ...(pool === null ? {} : { poolTitle: poolTitleOf(pool), pool: trigger.modelPool.name }),
     // Only for a weighted pool, so an unweighted one's row keeps its keys: each candidate's weight, which the form keeps on a save
     // for the candidates that stay, and the shares in words for the hint.
-    ...(shares === null ? {} : { weights: { ...trigger.modelSelection.weights }, sharesText }),
+    ...(shares === null || pool !== null ? {} : { weights: { ...trigger.modelSelection.weights }, sharesText }),
     provider: trigger.provider ?? "",
     model: trigger.model ?? "",
     cap: cap ?? "",
@@ -378,8 +382,8 @@ function modelRow({ trigger, defaults, modelChoices }) {
     models: unique(refs.map((ref) => ref.slice(ref.indexOf("/") + 1))),
     refs,
     read: [
-      trigger.modelSelection?.strategy === "random" ? `random choice from: ${sharesText ?? trigger.modelSelection.candidates.join(", ")}` : trigger.model ? `${trigger.provider ? `${trigger.provider} / ` : ""}${trigger.model}` : `the deployment’s model${defaults?.model ? `, ${defaults.provider ? `${defaults.provider} / ` : ""}${defaults.model}` : ""}`,
-      trigger.models ? `allowed: ${trigger.models.join(", ")}` : Array.isArray(allowed) ? "the deployment’s allowed list" : "any model allowed",
+      trigger.modelPool?.missing === true ? `the shared pool ${pool}, which is not in the file` : trigger.modelSelection?.strategy === "random" ? `random choice from${pool === null ? "" : ` the shared pool ${pool}`}: ${sharesText ?? trigger.modelSelection.candidates.join(", ")}` : trigger.model ? `${trigger.provider ? `${trigger.provider} / ` : ""}${trigger.model}` : `the deployment’s model${defaults?.model ? `, ${defaults.provider ? `${defaults.provider} / ` : ""}${defaults.model}` : ""}`,
+      pool !== null ? "allowed: the pool's own models" : trigger.models ? `allowed: ${trigger.models.join(", ")}` : Array.isArray(allowed) ? "the deployment’s allowed list" : "any model allowed",
       trigger.fallbackModels ? `fallbacks: ${trigger.fallbackModels.join(", ")}` : "no fallback",
       isNoLimit(cap) ? (deploymentCap !== null ? `no limit of its own, so the deployment’s $${deploymentCap} cap` : "no dollar limit") : cap !== null ? `$${cap} cap` : deploymentCap !== null ? `the deployment’s $${deploymentCap} cap` : "no cap of its own",
       // Only when set, so a trigger without one reads as it always did.

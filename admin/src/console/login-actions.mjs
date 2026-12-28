@@ -19,6 +19,7 @@ import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTrigg
 import { listed } from "../egress-plans.mjs";
 import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, loginReach, mayCall, runsNoModel, takesItsPlaceLines } from "../login-reach.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { poolsIn, projectOfRun, runWithPool } from "../pool-names.mjs";
 import { readProjects, readSettingsView, readTriggers } from "../read-model.mjs";
 import { readResidentsBlock } from "../residents-view.mjs";
 import { projectStartsOf, triggerMembers } from "../skills-view.mjs";
@@ -234,13 +235,16 @@ function projectChoiceLines({ id, provider }, ctx) {
   ];
 }
 
+/** The shared pools of the triggers file as it stands; none where it does not read, which the plan beside this line refuses. */
+const poolsHere = (ctx) => { try { return poolsIn(JSON.parse(ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8"))); } catch { return {}; } };
+
 /** Which credits the automation's jobs use with the mark as asked, and which whatever it says (login-reach.mjs): `never` where no job of it can spend one. */
 async function creditLines({ index, pageDigest, on }, ctx) {
   const entry = entryOf({ index, pageDigest }, ctx);
   if (entry === undefined) return { lines: [], never: false };
   const read = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
   const projects = read?.invalid || read?.unreadable ? null : read?.projects ?? [];
-  const reach = loginReach({ status: await statusOf(ctx), on: entry.on, run: entry.run, projects, deployment: modelsHere(ctx) });
+  const reach = loginReach({ status: await statusOf(ctx), on: entry.on, run: runWithPool(entry.run, poolsHere(ctx), projects === null ? undefined : projectOfRun(entry.run, projects)), projects, deployment: modelsHere(ctx) });
   return { lines: creditMarkLines(reach, on, { limited: creditMarkRefusal(entry.on, entry.run) === null }), never: reach !== null && reach.credits.length === 0 && apartWords(reach) !== null };
 }
 
