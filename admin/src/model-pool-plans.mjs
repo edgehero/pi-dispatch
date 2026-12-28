@@ -36,10 +36,10 @@ export const MODEL_POOL_EDIT_FIELDS = Object.freeze(["op", "scope", "name", "can
 export const MODEL_POOL_OPS = Object.freeze(["new", "change", "delete", "share", "use", "own", "restore"]);
 /** What each act takes beside itself: a field of another act is refused, never ignored. */
 const TAKES = Object.freeze({
-  new: ["scope", "name", "candidates", "weights"],
+  new: ["scope", "name", "candidates", "weights", "limits"],
   change: ["scope", "name", "candidates", "weights", "limits", "expected"],
   delete: ["scope", "name", "to", "ownCopies", "expected", "limits"],
-  share: ["scope", "name", "index", "pageDigest"],
+  share: ["scope", "name", "index", "limits", "pageDigest"],
   use: ["name", "index", "part", "limits", "pageDigest"],
   own: ["index", "candidates", "weights", "limits", "pageDigest"],
   restore: ["before", "after"],
@@ -63,11 +63,20 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const poolTitle = (scope, name) => (scope === "default" ? name : `${name} of ${scope}`);
 const poolBody = ({ candidates, weights }) => ({ candidates: [...candidates], ...(plain(weights) && Object.keys(weights).length > 0 ? { weights: { ...weights } } : {}) });
 
+const ROW_RE = /^(?:0|[1-9]\d{0,3})$/;
+/**
+ * Whether `part` is what `sliceOf` writes and nothing beside it. An Undo's body comes back from the browser, so a key it does not
+ * write is a change of an automation that no preview would name.
+ */
+const holds = (source, keys) => plain(source) && same(Object.keys(source).sort(), [...keys].sort());
+const isSlice = (part) => holds(part, ["pools", "rows"]) && (part.pools === null || plain(part.pools)) && plain(part.rows)
+  && Object.entries(part.rows).every(([index, row]) => ROW_RE.test(index) && holds(row, ["what", "run", "review"]) && typeof row.what === "string" && holds(row.run, RUN_KEYS) && (row.review === null || holds(row.review, REVIEW_KEYS)));
+
 function inputProblem(body) {
   if (!plain(body) || !MODEL_POOL_OPS.includes(body.op)) return "Choose what to do with the pool.";
   const strange = Object.keys(body).filter((key) => key !== "op" && !TAKES[body.op].includes(key) && body[key] !== undefined);
   if (strange.length > 0) return `The pool form sent a field that this change does not take: ${strange[0]}.`;
-  if (body.op === "restore") return plain(body.before) && plain(body.after) ? null : "There is nothing to put back.";
+  if (body.op === "restore") return isSlice(body.before) && isSlice(body.after) && same(Object.keys(body.before.rows), Object.keys(body.after.rows)) ? null : "There is nothing to put back.";
   if (TAKES[body.op].includes("scope") && !isProjectId(body.scope)) return "Choose every project, or one project.";
   if (body.op !== "own" && !(body.op === "use" && body.name === null) && !isModelPoolName(body.name)) return "A pool's name is a lowercase letter, then letters, digits, dash and underscore, at most 32 characters.";
   if (["new", "change"].includes(body.op) || (body.op === "own" && body.candidates !== undefined)) {
@@ -79,7 +88,7 @@ function inputProblem(body) {
   if (body.op === "use" && body.name === null && body.part !== "review") return "An automation's work needs a pool. Choose a model for it on its Edit tab.";
   if (body.op === "delete" && body.to !== undefined && (!isModelPoolName(body.to) || body.to === body.name)) return "Choose another pool to move them to.";
   if (body.op === "delete" && body.ownCopies !== undefined && (typeof body.ownCopies !== "boolean" || (body.ownCopies && body.to !== undefined))) return "Move them to another pool, or give each its own copy, not both.";
-  if (body.limits !== undefined && (!plain(body.limits) || Object.entries(body.limits).some(([key, value]) => !/^\d{1,4}:(work|review|plan)$/.test(key) || typeof value !== "string" || (!isNoLimit(value) && !/^\d{1,6}(\.\d{1,6})?$/.test(value.trim()))))) return "A limit is a number of dollars, or No limit.";
+  if (body.limits !== undefined && (!plain(body.limits) || Object.entries(body.limits).some(([key, value]) => !/^\d{1,4}:(work|review|plan)$/.test(key) || (value === null ? !["use", "own"].includes(body.op) : typeof value !== "string") || (value !== null && !isNoLimit(value) && !/^\d{1,6}(\.\d{1,6})?$/.test(value.trim()))))) return "A limit is a number of dollars, or No limit.";
   return null;
 }
 
@@ -100,7 +109,10 @@ function setLimits(triggers, limits = {}) {
     const entry = triggers[Number(index)];
     const target = part === "review" ? reviewOf(entry) : entry?.run;
     // `plan` is what its runs may use of a plan, at list price (issue #1008).
-    if (plain(target)) target[part === "plan" ? "maxSubscriptionUsd" : "maxCostUsd"] = value.trim();
+    const field = part === "plan" ? "maxSubscriptionUsd" : "maxCostUsd";
+    if (!plain(target)) continue;
+    if (value === null) delete target[field];
+    else target[field] = value.trim();
   }
 }
 
@@ -131,7 +143,7 @@ function proposed(raw, body, { uses, rowName }) {
   if (body.op === "change" && body.limits === undefined && samePoolDraw(held, body) && same(held.candidates, body.candidates)) return { next: raw };
   if (body.op === "new" || body.op === "change") {
     set(body.scope, body.name, body);
-    if (body.op === "change") setLimits(next.triggers, body.limits);
+    setLimits(next.triggers, body.limits);
     return { next };
   }
   if (body.op === "share") {
@@ -141,6 +153,7 @@ function proposed(raw, body, { uses, rowName }) {
     if (modelSelectionProblem(own) !== null) return refuse(`${rowName(body.index)} has no pool of its own to share.`, 409);
     set(body.scope, body.name, own);
     draw(got.entry.run, { strategy: "random", pool: body.name });
+    setLimits(next.triggers, body.limits);
     return { next };
   }
   if (body.op === "use") {
@@ -191,13 +204,15 @@ function proposed(raw, body, { uses, rowName }) {
   return { next };
 }
 
-/** What an Undo needs: the block, and of each row that moved the fields a pool's change writes. */
+/** Which automation a row is: what starts it and what it runs, so an Undo never lands on the one that took its row. */
+const whatOf = (entry) => sha([entry?.on ?? null, ...["kind", "flow", "task", "repository", "folder"].map((key) => entry?.run?.[key] ?? null)]);
+/** What an Undo needs: the block, and of each row that moved which automation it is and the fields a pool's change writes. */
 const pickKeys = (source, keys) => (plain(source) ? Object.fromEntries(keys.map((key) => [key, source[key] === undefined ? null : structuredClone(source[key])])) : null);
 function sliceOf(raw, rows) {
-  return { pools: raw.modelPools === undefined ? null : structuredClone(raw.modelPools), rows: Object.fromEntries(rows.map((index) => [index, { run: pickKeys(raw.triggers[index]?.run, RUN_KEYS), review: pickKeys(reviewOf(raw.triggers[index]), REVIEW_KEYS) }])) };
+  return { pools: raw.modelPools === undefined ? null : structuredClone(raw.modelPools), rows: Object.fromEntries(rows.map((index) => [index, { what: whatOf(raw.triggers?.[index]), run: pickKeys(raw.triggers?.[index]?.run, RUN_KEYS), review: pickKeys(reviewOf(raw.triggers?.[index]), REVIEW_KEYS) }])) };
 }
 function restored(raw, body) {
-  const rows = Object.keys(body.after.rows ?? {}).map(Number);
+  const rows = Object.keys(body.after.rows).map(Number);
   if (!same(sliceOf(raw, rows), body.after)) return refuse("The pools or the automations that draw from them changed after the edit being undone. Reload the page and change what you need there.", 409);
   const next = structuredClone(raw);
   if (body.before.pools === null) delete next.modelPools;
@@ -332,7 +347,8 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     } catch (error) {
       return refuse(`The triggers file would not load with this change${error?.piDispatchConfig === true ? `: ${String(error.message).replace(`: ${paths.triggersPath}`, "")}` : ""}.`, 409);
     }
-    const checked = checkModelPolicy({ loaded: nextLoaded, raw: next, projects, deployment, envList, models, fs: readFs, checkKnown: checkModelsKnown });
+    // Another automation that was broken before stays as it is: it holds back no change of a pool, its own repair least of all.
+    const checked = checkModelPolicy({ loaded: nextLoaded, raw: next, projects, deployment, envList, models, fs: readFs, checkKnown: checkModelsKnown, before: { loaded, raw }, candidates: body.candidates ?? [] });
     if (typeof checked === "string") return refuse(checked, 409);
 
     // Which automations draw from other models than before, in any project they run in.
@@ -340,31 +356,50 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     const key = (use) => `${use.index}:${use.part}`;
     const drawn = (use) => JSON.stringify((use?.versions ?? []).map((version) => [version.scope, version.pool.candidates, version.pool.weights ?? null]));
     const was = new Map(usesBefore.map((use) => [key(use), use]));
-    const moved = usesAfter.filter((use) => drawn(use) !== drawn(was.get(key(use))));
+    const rows = raw.triggers.flatMap((entry, index) => (same(entry, next.triggers[index]) ? [] : [index]));
+    // An automation that has a pool of its own after this is no use of a shared one, and it may draw from other models all the same.
+    const bodies = (versions) => JSON.stringify([...new Set(versions.map(({ pool }) => JSON.stringify([pool.candidates, pool.weights ?? null])))].sort());
+    const ownOf = (document, index) => { const run = document.triggers[index]?.run; return modelSelectionProblem(run?.modelSelection) === null ? { index, part: "work", name: null, off: document.triggers[index].off === true, cap: run.maxCostUsd ?? null, versions: [{ scope: null, pool: run.modelSelection }], said: rowName(index) } : null; };
+    const ownAfter = rows.map((index) => ownOf(next, index)).filter(Boolean);
+    const moved = [...usesAfter.filter((use) => drawn(use) !== drawn(was.get(key(use)))), ...ownAfter.filter((use) => bodies(use.versions) !== bodies(was.get(key(use))?.versions ?? ownOf(raw, use.index)?.versions ?? []))];
+    if (body.op === "share") {
+      // A project's own pool of that name goes before the one this makes, so what it draws there would be another mix.
+      const mine = ownOf(raw, body.index).versions, other = (usesAfter.find((use) => use.index === body.index && use.part === "work")?.versions ?? []).filter((version) => bodies([version]) !== bodies(mine));
+      if (other.length > 0) return refuse(`${list(other.map((version) => version.scope))} has a pool ${body.name} of its own with other models, so ${rowName(body.index)} would draw from those there. Choose another name.`, 409);
+    }
     const unknown = usesAfter.filter((use) => use.missing && !was.get(key(use))?.missing);
     if (unknown.length > 0) return refuse(`${few(unknown.map((use) => use.said))} would ask for a pool that is not there, and start nothing. Choose another pool for ${unknown.length === 1 ? "it" : "them"} first.`, 409);
     let bound = null;
     try { bound = await planProviders(); } catch { /* Not known: every provider that can be on a plan counts as one. */ }
     const plans = bound instanceof Set ? bound : null;
-    const need = moved.filter((use) => !capped(use.cap) && use.versions.some((version) => poolMixes(version.pool, plans)));
+    const limited = new Set(Object.keys(body.limits ?? {}).map((one) => Number(one.split(":")[0])));
+    const need = [...usesAfter, ...ownAfter].filter((use) => (moved.includes(use) || limited.has(use.index)) && !capped(use.cap) && use.versions.some((version) => poolMixes(version.pool, plans)));
     // An Undo puts back what stood, limits and all.
     if (need.length > 0 && body.op !== "restore") {
       return refuse(`${few(need.map((use) => use.said))} ${need.length === 1 ? "needs" : "need"} a limit first. This pool holds models a subscription pays for beside models an API key pays for, and without a limit of its own ${need.length === 1 ? "its jobs are" : "their jobs are"} refused. Give each a number${need.some((use) => use.part === "work") ? ", or No limit" : ""}.`, 409, { needLimits: need.map((use) => ({ index: use.index, part: use.part, said: use.said })) });
     }
-    const extra = Object.keys(body.limits ?? {}).filter((one) => { const use = usesAfter.find((row) => key(row) === one); return use === undefined || capped(use.part === "review" ? reviewCapOf(reviewOfEntry(raw.triggers[use.index]), raw.triggers[use.index].run) : raw.triggers[use.index].run.maxCostUsd); });
+    // On the automation's own form its limits are its own to change. Elsewhere one is only filled in where there is none.
+    const mine = body.op === "own" ? ["work", "plan"] : body.op === "use" ? (body.part === "review" ? ["review"] : ["work", "plan"]) : null;
+    const extra = Object.keys(body.limits ?? {}).filter((one) => {
+      if (mine !== null) return !mine.some((part) => one === `${body.index}:${part}`);
+      const use = usesAfter.find((row) => key(row) === one); return use === undefined || capped(use.part === "review" ? reviewCapOf(reviewOfEntry(raw.triggers[use.index]), raw.triggers[use.index].run) : raw.triggers[use.index].run.maxCostUsd); });
     if (extra.length > 0) return refuse("A limit was sent for an automation that has one, or that draws from no shared pool. Change it on its own page.", 409);
 
     // The pools and what moved, and nothing else of the file: an automation's secrets and instructions are no part of this change.
-    const textOf = (document, indexes) => `${JSON.stringify({ modelPools: document.modelPools ?? {}, ...(indexes.length > 0 ? { automations: Object.fromEntries(indexes.map((index) => [rowName(index), said(document.triggers[index])])) } : {}) }, null, 2)}\n`;
-    const rows = raw.triggers.flatMap((entry, index) => (same(entry, next.triggers[index]) ? [] : [index]));
+    const textOf = (document, indexes) => `${JSON.stringify({ modelPools: document.modelPools ?? {}, ...(indexes.length > 0 ? { automations: Object.fromEntries(indexes.map((index) => [indexes.some((other) => other !== index && rowName(other) === rowName(index)) ? `${rowName(index)} (row ${index + 1})` : rowName(index), said(document.triggers[index])])) } : {}) }, null, 2)}\n`;
     const queued = jobs ? await line({ beforeText, afterText: nextText, before: loaded, after: nextLoaded, projects, envList, plans }) : { uses: 0, rows: [], incomplete: false };
     const running = moved.filter((use) => !use.off);
     const own = rows.filter((index) => namedPoolOf(raw.triggers[index].run.modelSelection) !== null && modelSelectionProblem(next.triggers[index].run.modelSelection) === null);
     const summary = [
       headline(body),
-      running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${few(running.map((use) => use.said))}.`,
+      running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${list(running.map((use) => use.said))}.`,
       ...(own.length > 0 ? [`${few(own.map(rowName))} ${own.length === 1 ? "has a pool of its own" : "have pools of their own"} from now on, and later changes of the shared one do not reach ${own.length === 1 ? "it" : "them"}.`] : []),
-      ...Object.entries(body.limits ?? {}).map(([one, value]) => `${usesAfter.find((use) => key(use) === one).said}: ${isNoLimit(value) ? "no limit on what a run may cost" : `at most $${value.trim()} a run`}.`),
+      ...Object.entries(body.limits ?? {}).map(([one, value]) => {
+        const [index, part] = one.split(":"), plan = part === "plan" ? " on a plan" : "";
+        return `${part === "review" ? "The review of " : ""}${rowName(Number(index))}: ${value === null ? `no limit of its own${plan} any more` : isNoLimit(value) ? `no limit on what a run may cost${plan}` : `at most $${value.trim()} a run${plan === "" ? "" : `${plan}, at list price`}`}.`;
+      }),
+      // An Undo puts the limits back too, and says so where that leaves none.
+      ...(need.length > 0 ? [`${list(need.map((use) => use.said))} ${need.length === 1 ? "has" : "have"} no limit again, and ${need.length === 1 ? "its pool mixes" : "their pools mix"} plans and API keys: ${need.length === 1 ? "its" : "their"} jobs are refused until ${need.length === 1 ? "it has" : "each has"} a number, or No limit.`] : []),
       ...(queued.uses > 0 ? [`${plural(queued.uses, "job")} in line ${queued.uses === 1 ? "uses" : "use"} the new pool.`] : []),
       ...(queued.rows.length > 0 ? [`${plural(queued.rows.length, "job")} in line ${queued.rows.length === 1 ? "stops" : "stop"}, and nothing is spent on ${queued.rows.length === 1 ? "it" : "them"}: ${few(queued.rows.map((row) => `${row.jobId} as ${row.reason}${modelRefusalWhy(row.reason, row.why) ? ` (${modelRefusalWhy(row.reason, row.why)})` : ""}`))}.`] : []),
       ...(queued.incomplete ? ["Not every job in line could be read, so more of them may use the new pool or stop."] : []),

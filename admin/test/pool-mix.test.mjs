@@ -70,3 +70,11 @@ test("while weights change every row has its segment, one that is out a segment 
   assert.match(words(doc), /Plans 60% to 0% API keys 40% to 100%/);
   assert.equal(widths(String(doc).slice(String(doc).indexOf("data-mix-after"))).length, 2);
 });
+
+test("a share that rounds to nothing is still drawn: under 1%, and only a model that is stopped is left out", () => {
+  const thin = mixParts({ candidates: [{ ref: "openai/big", share: 100, shareNow: 100 }, { ref: "anthropic/tiny", share: 0, shareNow: 0, stoppedBy: null, stoppedCode: null }] });
+  assert.ok(thin[1].now > 0 && thin[1].set > 0);
+  const out = mixParts({ candidates: [{ ref: "openai/big", share: 50, shareNow: 100 }, { ref: "anthropic/tiny", share: 50, shareNow: 0, stoppedBy: "cooling down", stoppedCode: "cooling-down" }] });
+  assert.equal(out[1].now, 0);
+  assert.deepEqual([splitOf([{ kind: "plan", now: 100 }, { kind: "paid", now: 0.4 }]).plan, splitOf([{ kind: "plan", now: 100 }, { kind: "paid", now: 0 }]).plan], [99, 100], "where both draw, neither is said to draw nothing");
+});

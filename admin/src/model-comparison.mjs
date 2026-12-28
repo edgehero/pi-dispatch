@@ -200,9 +200,16 @@ export function compareModels({ report = null, records = null, unread = false, w
   // Reviews are followed by no outcome, so they are beside the runs above, and their record names no automation: their pool and their skill tell them.
   const reviews = [...byId.values()].filter((r) => r.purpose === "merge-review" && refOf(r) !== null && Number.isInteger(r.exitCode) && endOf(r) <= now && endOf(r) >= sinceMs);
   const drawnOf = (pool) => (pool.part === "review" ? reviews.filter((r) => r.modelSelection?.pool === pool.shared.name && r.flow === pool.flow) : recent.filter((r) => join[r.jobId]?.index === pool.index)).filter((r) => RANDOM_WHYS.includes(r.modelWhy));
+  // Where an automation meets more than one version of a pool, a run counts for the one its project draws from (issue #1683).
+  // A review's record names no project, so its versions are counted together, and the page says so.
+  const scopesOf = (pool) => (pool.shared === undefined ? [] : pools.filter((one) => one.index === pool.index && one.part === pool.part && one.shared?.name === pool.shared.name).map((one) => one.shared.scope));
+  const itsVersion = (r, pool) => {
+    const scopes = scopesOf(pool);
+    return scopes.length < 2 || pool.part === "review" || (scopes.includes(r.project) ? r.project : "default") === pool.shared.scope;
+  };
   const poolGroups = pools.filter((pool) => modelSelectionProblem(pool.selection) === null).slice(0, COMPARISON_LIMITS.groups).map((pool) => {
-    const drawn = drawnOf(pool);
-    const told = pool.part !== "review" || pools.filter((one) => one.part === "review" && one.shared.name === pool.shared.name && one.flow === pool.flow).every((one) => one.index === pool.index);
+    const drawn = drawnOf(pool).filter((r) => itsVersion(r, pool));
+    const told = pool.part !== "review" || scopesOf(pool).length < 2 && pools.filter((one) => one.part === "review" && one.shared.name === pool.shared.name && one.flow === pool.flow).every((one) => one.index === pool.index);
     const own = drawn.filter((r) => sameSet(r.modelSelection?.candidates ?? [], pool.selection.candidates) && pool.selection.candidates.includes(refOf(r)));
     const week = own.filter((r) => endOf(r) >= now - 7 * DAY);
     return {

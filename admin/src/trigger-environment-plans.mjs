@@ -52,7 +52,8 @@ import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscriptio
 import { notionalBoundProviders } from "./subscription-auth-view.mjs";
 import { dryRunFs } from "./console/actions.mjs";
 import { toolNamesOfRuns } from "./loaded-words.mjs";
-import { collectModelPolicies } from "./models-view.mjs";
+import { poolMixes } from "./model-pool-plans.mjs";
+import { collectModelPolicies, hasOwnLimit } from "./models-view.mjs";
 import { poolTitleOf } from "./pool-names.mjs";
 import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { followUpSettingsOf } from "./follow-up-view.mjs";
@@ -872,6 +873,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     for (const job of resolved.runs) {
       const random = job.modelSelection?.strategy === "random";
       const candidates = refsOf(job.modelSelection?.candidates);
+      // Issue #1683: a pool that mixes who pays needs a limit of its automation's own, or a pickup refuses each of its jobs.
+      if (random && candidates.length > 0 && !hasOwnLimit(job.maxCostUsd) && poolMixes(job.modelSelection, facts.notional ??= await notionalProviders())) warnings.add(`${job.part === "review" ? "The pool of its review" : "Its pool"} holds models a subscription pays for beside models an API key pays for, and without a limit of its own these jobs are refused (auth-route-unbounded). Give it a number${job.part === "review" ? "" : ", or No limit"}.`);
       const main = { provider: job.provider, id: job.model };
       const mainName = `${main.provider}/${main.id}`;
       const list = job.models ?? facts.envList ?? null;

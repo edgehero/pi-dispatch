@@ -2724,11 +2724,11 @@ ${FIT_JS}
     for (var g = 0; g < groups.length; g++) raw.push({ share: 0, w: 0, ref: null });
     for (var r = 0; r < rows.length; r++) if (raw[rows[r].at]) raw[rows[r].at] = { share: 100 * rows[r].weight / sum, w: Math.max(400 / px, 100 * rows[r].weight / sum), ref: rows[r].ref };
     for (var t = 0; t < raw.length; t++) total += raw[t].w;
-    var spoken = [], shares = form.querySelectorAll("[data-pool-share]");
+    var spoken = [], shares = form.querySelectorAll("[data-pool-share]"), paying = false;
     for (var s = 0; s < groups.length; s++) {
       var one = raw[s], w = total > 0 ? 100 * one.w / total : 0, texts = groups[s].querySelectorAll("text"), name = one.ref === null ? "" : one.ref.slice(one.ref.lastIndexOf("/") + 1);
-      var paid = one.ref !== null && plans.indexOf(one.ref.split("/")[0]) === -1, kind = paid ? "paid" : "plan", said = Math.round(one.share) + "%", wide = w * px / 100;
-      if (one.ref !== null) { groups[s].setAttribute("class", "mx__g--" + kind); spoken.push(name + " " + said); if (!paid) plan += one.share; }
+      var paid = one.ref !== null && plans.indexOf(one.ref.split("/")[0]) === -1, kind = paid ? "paid" : "plan", said = Math.round(one.share) < 1 ? "under 1%" : Math.round(one.share) + "%", wide = w * px / 100;
+      if (one.ref !== null) { groups[s].setAttribute("class", "mx__g--" + kind); spoken.push(name + " " + said); if (paid) paying = true; else plan += one.share; }
       groups[s].querySelector("rect").setAttribute("x", x.toFixed(2) + "%");
       groups[s].querySelector("rect").setAttribute("width", w.toFixed(2) + "%");
       for (var k = 0; k < texts.length; k++) texts[k].setAttribute("x", x.toFixed(2) + "%");
@@ -2745,7 +2745,7 @@ ${FIT_JS}
       x += w;
     }
     after.setAttribute("aria-label", mix.getAttribute("data-mix") + " after the change: " + (spoken.join(", ") || "no model"));
-    var was = mix.getAttribute("data-mix-was"), will = Math.round(plan), other = rows.length === 0 ? 0 : 100 - will;
+    var was = mix.getAttribute("data-mix-was"), will = plan > 0 && paying ? Math.min(99, Math.max(1, Math.round(plan))) : Math.round(plan), other = rows.length === 0 ? 0 : 100 - will;
     var words = function (before, now) { return was === null || before === now ? now + "%" : before + "% to " + now + "%"; };
     mix.querySelector("[data-mix-plan]").textContent = words(Number(was), will);
     mix.querySelector("[data-mix-paid]").textContent = words(100 - Number(was), other);
@@ -3265,10 +3265,13 @@ ${FIT_JS}
           if (drawn[pr].weight !== 1) { if (!out.weights) out.weights = {}; out.weights[drawn[pr].ref] = drawn[pr].weight; }
         }
       }
-      var caps = form.querySelectorAll("[data-pool-limit], [data-pool-limit-none]");
+      // A limit is sent where it is not what the page drew: a number, "none" for No limit, null for a box that was emptied.
+      var caps = form.querySelectorAll("[data-pool-limit]");
       for (var pl = 0; pl < caps.length; pl++) {
-        var none = caps[pl].getAttribute("data-pool-limit-none"), cap = none !== null ? (caps[pl].checked ? "none" : "") : caps[pl].value.replace("$", "").trim();
-        if (cap !== "") { if (!out.limits) out.limits = {}; out.limits[none !== null ? none : caps[pl].getAttribute("data-pool-limit")] = cap; }
+        var whose = caps[pl].getAttribute("data-pool-limit"), none = form.querySelector('[data-pool-limit-none="' + whose + '"]');
+        var had = none !== null && none.hasAttribute("checked") ? "none" : caps[pl].getAttribute("value") || "";
+        var cap = none !== null && none.checked ? "none" : caps[pl].value.replace("$", "").trim();
+        if (cap !== had) { if (!out.limits) out.limits = {}; out.limits[whose] = cap === "" ? null : cap; }
       }
       return out;
     }
@@ -3381,7 +3384,7 @@ ${FIT_JS}
       return row;
     }
     // Issue #1310: an automation's own review, its switch and its two boxes as the one value of run.review, or none.
-    if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}) : null };
+    if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}, typeof out.pool === "string" ? { pool: out.pool } : {}) : null };
     return out;
   }
   document.addEventListener("submit", function (ev) {

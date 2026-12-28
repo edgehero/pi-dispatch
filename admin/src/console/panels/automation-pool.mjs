@@ -14,6 +14,7 @@ import { mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { automationPickHref, namedParts, reviewOfRow, rowPoolTitle } from "../pool-named.mjs";
 import { automationOf } from "./automation-page.mjs";
 import { canAct, changesOffered, plural } from "./common.mjs";
+import { limitRows, mixes } from "./pool.mjs";
 import { partsOf, poolHref } from "./pools.mjs";
 import { acts, card, field, note, say } from "./spend-parts.mjs";
 
@@ -57,7 +58,7 @@ function sharedBody(view, t) {
     return html`<label class="wf-opt pk-o"><input type="radio" name="pk-pool" data-key="name" value="${pool.name}"${on ? html` checked` : null}><span><b>${poolTitleOf(pool.name)}${pool.scope === "default" ? "" : ` of ${pool.scope}`}</b><small>${parts.map((p) => p.name).join(", ")}</small></span>${mixLine(parts)}<small class="pk-u">${usersSaid(pool)}</small></label>`;
   });
   const open = pools.find((p) => p.name === chosen) ?? null;
-  return html`${gone}<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hidden("op", "use")}${hidden("part", "work")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}<div class="wf-opts" role="radiogroup" aria-label="Which pool">${rows}</div>${limitsBody(view, t)}<div class="tk__acts">${preview()}${open === null ? null : ui.btn({ label: `Open ${poolTitleOf(open.name)}`, href: poolHref(open), kind: ["sm", "ghost"], icon: "layers" })}</div></form>${note("A pool with plans and API keys in it needs a number on an API key, or No limit.")}`;
+  return html`${gone}<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hidden("op", "use")}${hidden("part", "work")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}<div class="wf-opts" role="radiogroup" aria-label="Which pool">${rows}</div>${limitsBody(view, t)}<div class="tk__acts">${preview()}${open === null ? null : ui.btn({ label: `Open ${poolTitleOf(open.name)}`, href: poolHref(open), kind: ["sm", "ghost"], icon: "layers" })}</div></form>${note("A pool with plans and API keys in it needs a number on an API key, or No limit. A box you leave alone stays as it is.")}`;
 }
 
 /** A shared pool is changed for all that draw from it, or left with a copy: the page asks which, and says who the others are. */
@@ -73,7 +74,7 @@ function forWhom(view, t) {
 function ownBody(view, t) {
   if (t.modelPool !== undefined) return forWhom(view, t);
   if (t.modelSelection === undefined) return html`${say("It has no pool of its own.")}${note(html`Choose Drawn from a pool under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#p-wae-it`}">Runs</a>, and name its models there.`)}`;
-  return html`<p class="pk-mx">${mixLine(namedParts(view, t.modelSelection))}</p>${note(html`Its models and weights are under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#p-wae-it`}">Runs</a>.`)}<p class="pk-l">Share it</p><form class="act" data-action="model-pool-edit" autocomplete="off">${hidden("op", "share")}${hidden("scope", "default")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}<div class="pk-f">${field("Its name", html`<input class="input" name="name" type="text" maxlength="32" placeholder="shop" spellcheck="false">`, { hint: "Lowercase letters, digits, - and _" })}</div><div class="tk__acts">${preview("Share it")}</div></form>${note(`${nameOf(view, t)} draws from it by its name from now on, and others can pick it.`)}`;
+  return html`<p class="pk-mx">${mixLine(namedParts(view, t.modelSelection))}</p>${note(html`Its models and weights are under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#p-wae-it`}">Runs</a>.`)}<p class="pk-l">Share it</p><form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hidden("op", "share")}${hidden("scope", "default")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}<div class="pk-f">${field("Its name", html`<input class="input" name="name" type="text" maxlength="32" placeholder="shop" spellcheck="false">`, { hint: "Lowercase letters, digits, - and _" })}</div>${mixes(view, namedParts(view, t.modelSelection)) && dollarsIn(t.maxCostUsd) === "" && !isNoLimit(t.maxCostUsd) ? limitRows(view, [{ index: view.query.index, name: nameOf(view, t), part: "work", limited: false }]) : null}<div class="tk__acts">${preview("Share it")}</div></form>${note(`${nameOf(view, t)} draws from it by its name from now on, and others can pick it.`)}`;
 }
 
 function roleBody(view, t) {

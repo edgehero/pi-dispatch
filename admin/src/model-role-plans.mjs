@@ -128,10 +128,22 @@ function knownProblem(refs, checkKnown, models) {
   return checked?.ok === true ? null : "The model catalog did not validate this role policy.";
 }
 
-export function checkModelPolicy({ loaded, raw, projects, deployment, envList, models, fs, checkKnown }) {
+/**
+ * `before` (issue #1683) is the file as it stands, for a change that leaves the roles alone: an automation that is as broken there holds it
+ * back no more. `candidates` are models no automation names yet, which are asked all the same.
+ */
+export function checkModelPolicy({ loaded, raw, projects, deployment, envList, models, fs, checkKnown, before = null, candidates = [] }) {
   const roles = loaded.modelRoles;
+  const collect = (document, facts) => collectModelPolicies({ entries: document.triggers, modelRoles: roles, modelPools: facts.modelPools, projects, deployment, envList, resolveFolder: path => fs.realpathSync(path) });
+  const checkKey = check => JSON.stringify([check.sourceIndex, check.reason, check.project ?? null]);
+  const runKey = run => JSON.stringify([run.sourceIndex, run.part ?? null, run.provider, run.model, run.models ?? null, run.modelSelection ?? null]);
+  const old = before === null ? { checks: [], runs: [] } : collect(before.raw, before.loaded), [oldChecks, oldRuns] = [new Set(old.checks.map(checkKey)), new Set(old.runs.map(runKey))];
+  if (candidates.length > 0) {
+    const problem = knownProblem(candidates.map((ref) => { const split = splitModelEntry(ref); return { provider: split.provider, id: split.model, main: true }; }), checkKnown, models);
+    if (problem) return problem;
+  }
   // A scope with no current trigger consumers is still policy: the next trigger must not discover an overflow.
-  for (const scope of ["default", ...Object.keys(roles).filter(scope => scope !== "default")]) {
+  if (before === null) for (const scope of ["default", ...Object.keys(roles).filter(scope => scope !== "default")]) {
     const merged = { ...(roles.default ?? {}), ...(scope === "default" ? {} : roles[scope] ?? {}) };
     const first = Object.keys(merged)[0];
     if (first) try {
@@ -146,14 +158,14 @@ export function checkModelPolicy({ loaded, raw, projects, deployment, envList, m
       }
     }
   }
-  const collected = collectModelPolicies({ entries: raw.triggers, modelRoles: roles, modelPools: loaded.modelPools, projects, deployment, envList, resolveFolder: path => fs.realpathSync(path) });
-  if (collected.checks.length) {
-    const check = collected.checks[0];
+  const collected = collect(raw, loaded), check = collected.checks.find(one => !oldChecks.has(checkKey(one)));
+  if (check !== undefined) {
     const row = Number.isSafeInteger(check.sourceIndex) ? automationName(raw.triggers[check.sourceIndex], check.sourceIndex, (_t, i) => `Trigger row ${i + 1}`) : "A configured trigger";
     const descriptions = { "model-role-unknown": "names a role that would no longer be declared", "model-role-provider-conflict": "has a provider that clashes with its role", "model-roles-invalid": "has conflicting role and trigger fallbacks or an expanded list above 16 models", "model-pool-unknown": "asks for a shared pool that is not there" };
     return `${row} ${descriptions[check.reason] ?? "cannot resolve under the proposed role policy"}; correct it before confirming.`;
   }
   for (const run of collected.runs) {
+    if (oldRuns.has(runKey(run))) continue;
     // A pool's jobs have no one model: each draws its own. So none is asked as the main one, and every model it may draw is.
     const pool = run.modelSelection;
     if (!pool && !splitModelEntry(`${run.provider}/${run.model}`)) return "An effective trigger model cannot be resolved; correct the deployment's provider and model.";

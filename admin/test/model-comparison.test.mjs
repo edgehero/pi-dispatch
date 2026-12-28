@@ -214,3 +214,18 @@ test("an agent gets whole numbers, model references and closed words, and no dig
   assert.equal(comparisonForAgent(null), null);
   assert.equal(comparisonForAgent(at({ report: null })).groups[0].rows[0].pulls, null);
 });
+
+test("where a pool has a version for a project, a run counts for the version its project draws from, and for one alone", () => {
+  const world = comparisonWorld(NOW), [pool] = world.pools;
+  const records = world.records.map((r, i) => (r.modelWhy === "random" ? { ...r, project: i % 2 === 0 ? "web" : "api" } : r));
+  const version = (scope) => ({ ...pool, part: "work", shared: { name: "strong", scope } });
+  const c = at({ records, pools: [version("default"), version("web")] }, world);
+  const runs = (scope) => c.groups.find((g) => g.shared?.scope === scope).rows.reduce((n, row) => n + row.runs, 0);
+  const web = records.filter((r) => r.modelWhy === "random" && r.project === "web").length;
+  assert.deepEqual([runs("web"), runs("default")], [web, 60 - web]);
+  // A review's record names no project, so its versions are counted together and say so.
+  const reviews = Array.from({ length: 4 }, (_, i) => ({ ...world.records[0], jobId: `gh-r${i}`, purpose: "merge-review", flow: "review", project: null, modelSelection: { ...pool.selection, pool: "strong" } }));
+  const review = (scope) => ({ ...version(scope), part: "review", flow: "review" });
+  const d = at({ records: [...world.records, ...reviews], pools: [review("default"), review("web")] }, world);
+  assert.deepEqual(d.groups.filter((g) => g.part === "review").map((g) => [g.together, g.rows.reduce((n, row) => n + row.runs, 0)]), [[true, 4], [true, 4]]);
+});

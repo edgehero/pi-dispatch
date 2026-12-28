@@ -8567,7 +8567,7 @@ export function createFleetReader(
           maxTurns: isTurnLimit(maxTurns) ? maxTurns : null,
           project: text(projectOf(data, projects), PROJECT_ID_RE), host: text(host?.name, WORKER_NAME_RE),
           // Issue #1683: the shared pool it draws from, as that stands now, and its own limit, which is what a paid model of it may cost.
-          ...(namedPoolOf(data.modelSelection) === null ? {} : { modelPool: poolOfJob(data, poolReader({ triggersPath: paths.triggersPath, projectsFile: paths.projectsPath ?? null, fs })), ...(isNoLimit(data.maxCostUsd) || /^\d{1,9}(\.\d{1,6})?$/.test(String(data.maxCostUsd ?? "")) ? { maxCostUsd: String(data.maxCostUsd) } : {}) }),
+          ...(namedPoolOf(data.modelSelection) === null ? {} : { modelPool: poolOfJob(data, poolReader({ triggersPath: paths.triggersPath, projectsFile: paths.projectsFile ?? null, fs })), ...(isNoLimit(data.maxCostUsd) || /^\d{1,9}(\.\d{1,6})?$/.test(String(data.maxCostUsd ?? "")) ? { maxCostUsd: String(data.maxCostUsd) } : {}) }),
           queue: text(job.queueName ?? job.queue?.name, /^[A-Za-z0-9@._-]{1,200}$/),
           queuedAt: queuedAtOf(job), startedAt: instant(job.processedOn),
           triggerIndex: Number.isSafeInteger(data.trigger?.matched?.index) && data.trigger.matched.index >= 0 ? data.trigger.matched.index : null,
@@ -9049,7 +9049,7 @@ export function createFleetReader(
         // A folder or a file it could not read is a refusal all the same, and the page says that its answer is not whole.
         if (judged.refusal) return { refusal: judged.refusal, ...(/\b(?:could not|cannot) be read\b/.test(judged.refusal) ? { unread: true } : {}) };
         const settings = typeof paths.settingsFile === "string" && paths.settingsFile !== "" ? readSettingsView({ settingsFile: paths.settingsFile, fs }) : null;
-        const pools = poolReader({ triggersPath, projectsFile: paths.projectsPath ?? null, fs });
+        const pools = poolReader({ triggersPath, projectsFile: paths.projectsFile ?? null, fs });
         const fork = await judgeFork(judged, { triggersPath, fs, overlay: settings?.overlay ?? {}, env, pools });
         const { model, modelSelection } = judged.runFields ?? {};
         const shared = poolOfJob(judged.job, pools);

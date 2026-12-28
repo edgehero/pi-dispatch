@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { createModelPoolActions } from "../src/model-pool-plans.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
+import { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
 import { modelsForAgent } from "../src/models-view.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -140,6 +141,28 @@ test("an automation picks a shared pool with its limits in the same write", asyn
   assert.match(bare.refusal, /needs a limit first/, "and without it nothing is written");
 });
 
+test("a limit is sent where it was changed: one left alone is not, one emptied is taken away, and the tick is No limit", async () => {
+  const { page, file, at } = await edit({ maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" }, "pick=shared&pool=light");
+  const sent = async (fn) => { const b = browser(page, "p-wae-pool"), [form] = b.forms; fn(b, form); return b.send(form); };
+  const box = (form, part) => form.querySelector(`[data-pool-limit="${at}:${part}"]`);
+  assert.equal((await sent(() => {})).limits, undefined, "nothing typed");
+  const both = await sent((b, form) => { b.type(box(form, "work"), "3.00"); b.type(box(form, "plan"), "9"); });
+  assert.deepEqual(both.limits, { [`${at}:work`]: "3.00", [`${at}:plan`]: "9" });
+  const { after } = await applied(world(file), both);
+  assert.deepEqual([after.triggers[at].run.maxCostUsd, after.triggers[at].run.maxSubscriptionUsd], ["3.00", "9"], "it had limits already");
+  assert.deepEqual((await sent((b, form) => b.type(box(form, "plan"), ""))).limits, { [`${at}:plan`]: null });
+  assert.deepEqual((await sent((b, form) => b.tick(form.querySelector(`[data-pool-limit-none="${at}:work"]`)))).limits, { [`${at}:work`]: "none" });
+});
+
+test("a review's price changed on Edit keeps the pool it draws from", async () => {
+  const { page } = await edit({ provider: undefined, model: undefined, models: undefined, modelSelection: NAMED, maxCostUsd: "2.00", mergeGrant: undefined, review: { flow: "review", maxCostUsd: "0.50", pool: "reviewers" } });
+  const w = runConsoleScript(CONSOLE_SCRIPT, page), form = w.document.querySelector('form[data-structured="review"]');
+  const cap = form.querySelector('[name="maxCostUsd"]'); cap.value = "0.75"; cap.dispatchEvent(new Event("input", { bubbles: true }));
+  w.submit(form);
+  assert.deepEqual(w.fetch.calls.at(-1).body.value, { flow: "review", maxCostUsd: "0.75", pool: "reviewers" });
+  assert.match(cardText(page), /the skill review, on a model from Reviewers, \$0\.50 at most/);
+});
+
 test("an automation shares the pool it has by a name, and draws from it by that name", async () => {
   const own = { strategy: "random", candidates: [SOL, QWEN], weights: { [SOL]: 3 } };
   const { page, file, at } = await edit({ provider: undefined, model: undefined, modelSelection: own, models: [SOL, QWEN], maxCostUsd: "2.00" });
@@ -228,7 +251,7 @@ test("what an agent reads of an automation, a job in line and a run keeps the po
  * `named` tells the name from the models itself, `carries` copies the field or asks only whether it is there.
  */
 const READERS = {
-  resolved: ["applies-view", "console/panels/automation", "console/panels/automation-fields", "console/panels/automation-page", "console/panels/automation-pool", "console/panels/pool", "console/panels/pools", "dashboard", "insights-assembly", "login-reach", "model-comparison", "model-role-plans", "models-view", "render", "run-fork", "trigger-environment-plans", "trigger-gets-view", "trigger-list", "trigger-machines-view"],
+  resolved: ["applies-view", "console/panels/automation", "console/panels/automation-edit", "console/panels/automation-fields", "console/panels/automation-page", "console/panels/automation-pool", "console/panels/pool", "console/panels/pools", "dashboard", "insights-assembly", "login-reach", "model-comparison", "model-role-plans", "models-view", "render", "run-fork", "trigger-environment-plans", "trigger-gets-view", "trigger-list", "trigger-machines-view"],
   named: ["agent-read", "console/actions", "console/new-task-actions", "console/pool-named", "model-pool-plans", "pool-names", "provider-inventory", "read-model"],
   carries: ["console/script", "job-actions", "new-task-view", "trigger-edit-core", "trigger-fire", "write-plans"],
 };
@@ -236,4 +259,27 @@ test("every console file that reads a pool is known to have the models in the na
   const at = fileURLToPath(new URL("../src/", import.meta.url));
   const reading = nodeFs.readdirSync(at, { recursive: true }).filter((file) => /\.(?:mjs|ts)$/.test(file) && !file.endsWith(".generated.mjs") && /\bmodelSelection\b/.test(nodeFs.readFileSync(join(at, file), "utf8"))).map((file) => file.replace(/\.(?:mjs|ts)$/, "")).sort();
   assert.deepEqual(reading, Object.values(READERS).flat().sort(), "a new reader of modelSelection meets a shared pool's name; resolve it (pool-names.mjs) and name the file here");
+});
+
+test("the digest an advice opens its form with is in no page of somebody who can't change a pool", async () => {
+  assert.match(String(await POOLS_DRAW["pools-populated.operator"]()), /advice=[0-9a-f]{8}/);
+  for (const name of ["pools-populated.viewer", "pools-agent.viewer", "pools-readonly.operator"]) assert.doesNotMatch(String(await POOLS_DRAW[name]()), /advice=/, name);
+});
+
+test("no page a job wrote may ask for a change of a pool", () => {
+  assert.ok(PAGE_UNASKABLE.includes("model-pool-edit") && !PAGE_ASKABLE_ACTIONS.includes("model-pool-edit"));
+});
+
+test("a version for a project, a version taken away and a pool that is shared each ask for the limits they need", async () => {
+  const open = FILE(); delete open.triggers[3].run.maxCostUsd;
+  const view = () => poolsView({ entries: open.triggers, pools: open.modelPools });
+  const draw = (query) => drawPools("model-pool", { query, view: view(), entries: open.triggers });
+  const common = browser(await draw({ name: "light", versions: "1" }), "p-wpl-project"), make = common.forms.find((f) => f.querySelector('select[name="scope"]'));
+  common.type(make.querySelector('[data-pool-limit="3:work"]'), "1.00");
+  const select = make.querySelector('[name="scope"]'); select.value = "web"; select.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.equal((await applied(world(open), common.send(make))).after.triggers[3].run.maxCostUsd, "1.00");
+  const own = browser(await draw({ name: "light", scope: "ops", versions: "1" }), "p-wpl-project"), back = own.forms.find((f) => f.querySelector('[name="op"]').value === "delete");
+  assert.ok(back.querySelector('[data-pool-limit="3:work"]'), "the common one mixes who pays");
+  own.type(back.querySelector('[data-pool-limit="3:work"]'), "1.50");
+  assert.equal((await applied(world(open), own.send(back))).after.triggers[3].run.maxCostUsd, "1.50");
 });

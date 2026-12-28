@@ -663,6 +663,18 @@ test("a cap below what any call needs refuses with a short task's amount, naming
 /** The hosts' published subscription status (issue #1008) with one Claude connection, bound or not, with or without paid overage. */
 const claudeStatus = ({ active = true, extraUsageCreditMicros = null } = {}) => ({ state: "ready", partial: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini2", active, state: "connected", compatibility: "verified", extraUsageCreditMicros }] });
 
+test("a limit taken off an automation whose pool mixes a plan with a key is warned about, since its jobs are refused without one (issue #1683)", async () => {
+  const candidates = ["anthropic/claude-haiku-4-5", "openai/gpt-5"], deps = { readSubscriptionStatus: async () => claudeStatus(), readHosts: async () => ({ hosts: [] }) };
+  const pool = { model: undefined, provider: undefined, modelSelection: { strategy: "random", candidates }, models: candidates, maxCostUsd: "5" };
+  const mixed = fixture({ run: pool, deps }), gone = await mixed.service.preview(ask(mixed, { maxCostUsd: null }), operator);
+  assert.ok(gone.summary, JSON.stringify(gone));
+  assert.match(gone.summary.join(" "), /beside models an API key pays for, and without a limit of its own these jobs are refused \(auth-route-unbounded\)/);
+  const lower = await mixed.service.preview(ask(mixed, { maxCostUsd: "4" }), operator);
+  assert.doesNotMatch(lower.summary.join(" "), /auth-route-unbounded/);
+  const keys = fixture({ run: pool, deps: { ...deps, readSubscriptionStatus: async () => claudeStatus({ active: false }) } });
+  assert.doesNotMatch((await keys.service.preview(ask(keys, { maxCostUsd: null }), operator)).summary.join(" "), /auth-route-unbounded/, "every one of them is paid by a key");
+});
+
 test("issue #1008: a model the published status binds to a subscription with no paid extra usage is not judged against the cap", async () => {
   const reads = [];
   const bound = fixture({ run: { provider: "anthropic", model: "claude-haiku-4-5" }, settings: { maxCostUsd: "5" }, deps: { readSubscriptionStatus: async () => (reads.push(1), claudeStatus()) } });

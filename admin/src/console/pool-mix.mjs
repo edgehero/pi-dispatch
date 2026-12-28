@@ -23,13 +23,17 @@ export function shortOf(refs) {
 }
 const planKind = (ref, on) => (isPlanName(String(ref).split("/")[0], on) ? "plan" : "paid");
 
+/** A share that rounds to 0 is still one a draw can pick: under 1%, and never none. */
+const least = (share) => (share === 0 ? 0.4 : share);
+/** Whether a model can't be drawn now: what the view says stops it, and never that its share is small. */
+const leftOut = (c) => c.shareNow === 0 && ((c.stoppedBy === undefined && c.stoppedCode === undefined) || (c.stoppedBy ?? null) !== null || (c.stoppedCode ?? null) !== null);
 /** The models of a pool as the drawing takes them. `rows` are the Models view's candidates; `known` false where who draws now was not read. */
 export function mixParts({ candidates, weights = null }, { known = true } = {}) {
   const rows = list(candidates), refs = rows.map((c) => c.ref), name = shortOf(refs);
   const shares = refs.length === 0 ? new Map() : new Map(modelSelectionShares({ strategy: "random", candidates: refs, ...(weights === null || weights === undefined ? {} : { weights }) }).map((row) => [row.ref, row.share]));
   // An agent's copy says only whether a model runs on a plan (`onPlan`): the plan's own name follows from it.
   const on = (c) => c.planOrKey ?? providerPlanOrKey(c.ref.split("/")[0], { subscription: c.onPlan === true });
-  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: on(c), kind: c.onExtraUsage ? "paid" : planKind(c.ref, on(c)), set: Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0, now: known && Number.isFinite(c.shareNow) ? c.shareNow : null, stop: c.stoppedBy ?? null }));
+  return rows.map((c, i) => ({ letter: letterOf(i), ref: c.ref, name: name(c.ref), on: on(c), kind: c.onExtraUsage ? "paid" : planKind(c.ref, on(c)), set: least(Number.isFinite(c.share) ? c.share : shares.get(c.ref) ?? 0), now: known && Number.isFinite(c.shareNow) ? (leftOut(c) ? 0 : least(c.shareNow)) : null, stop: c.stoppedBy ?? null }));
 }
 /** The same of a pool nobody read the state of: a run's record, a proposal. */
 export const mixOfRefs = (candidates, weights = null) => mixParts({ candidates: candidates.map((ref) => ({ ref, planOrKey: providerPlanOrKey(ref.split("/")[0], { subscription: false }) })), weights });
@@ -67,7 +71,9 @@ const spoken = (parts) => parts.filter((p) => p.share > 0).map((p) => `${p.name}
 export function splitOf(parts, key = "now") {
   const total = parts.reduce((n, p) => n + (p[key] ?? 0), 0);
   const plan = total === 0 ? 0 : Math.round((100 * parts.filter((p) => p.kind === "plan").reduce((n, p) => n + (p[key] ?? 0), 0)) / total);
-  return { none: total === 0, plan, paid: total === 0 ? 0 : 100 - plan, payer: payerOf(parts) };
+  // Where both draw, neither is said to draw nothing.
+  const both = new Set(parts.filter((p) => (p[key] ?? 0) > 0).map((p) => p.kind === "plan")).size > 1, said = both ? Math.min(99, Math.max(1, plan)) : plan;
+  return { none: total === 0, plan: said, paid: total === 0 ? 0 : 100 - said, payer: payerOf(parts) };
 }
 export const payerOf = (parts) => { const names = [...new Set(parts.filter((p) => p.kind === "paid").map((p) => p.on))]; return names.length === 0 ? "API keys" : names.length > 2 ? "API keys" : joinNames(names); };
 const shareAt = (parts, key, kind = (p) => p.kind) => parts.map((p) => ({ letter: p.letter, name: p.name, share: p[key] ?? 0, kind: kind(p) }));

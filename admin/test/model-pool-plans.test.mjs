@@ -77,6 +77,10 @@ test("what changed in between is refused, never written over", async () => {
   const moved = f.read(); moved.modelPools.default.light.candidates.push("anthropic/a"); f.write(moved);
   assert.match((await f.service.apply(out, operator)).invalid, /changed after the preview/);
   await refused(f, change({ expected: modelPoolDigest(LIGHT) }), /strong changed since the page drew it/);
+  // Which automations it reaches is compared too: a folder's project is read from the disk, which no file of these says.
+  const h = fixture(), seen = await preview(h, change()), before = h.text();
+  assert.match((await h.service.apply({ ...seen, payload: { ...seen.payload, effectDigest: "0".repeat(64) } }, operator)).invalid, /Which automations draw from the pool changed after the preview/);
+  assert.equal(h.text(), before);
   // An Undo of a pool that somebody changed since is refused as well.
   const g = fixture(), done = await confirm(g, change());
   await confirm(g, change({ weights: undefined, expected: modelPoolDigest(g.read().modelPools.default.strong) }));
@@ -194,4 +198,103 @@ test("what would not load or would start nothing is refused, by name", async () 
   const only = fixture({ document: { version: 27, modelPools: { default: { light: LIGHT }, ops: { light: { candidates: ["openai/c"] } } }, triggers: [entry("a", { modelSelection: named("light") })] } });
   await refused(only, { op: "delete", scope: "default", name: "light", expected: modelPoolDigest(LIGHT) }, /can't be deleted yet/);
   assert.deepEqual(await fixture().service.preview(change({ weights: STRONG.weights }), operator), { unchanged: "The pool is like this already." });
+});
+
+const MIXED = { candidates: ["anthropic/a", "openrouter/d"] };
+const withMixed = (f) => { const next = f.read(); next.modelPools.default.mixed = structuredClone(MIXED); f.write(next); return f; };
+
+test("an Undo puts back what a pool's change wrote and nothing else: a body with more in it is refused", async () => {
+  const f = fixture(), done = await confirm(f, { op: "use", ...at(f, 3), part: "work", name: "light" }), back = done.inverseBody, held = f.text();
+  const bent = (fn) => { const body = structuredClone(back); fn(body); return body; };
+  for (const [what, body] of Object.entries({
+    "a run field no pool's change writes": bent((b) => { b.before.rows[3].run.image = "evil"; }),
+    "a review field": bent((b) => { b.before.rows[3].review = { flow: "other" }; }),
+    "a row that is in one half": bent((b) => { b.before.rows[0] = b.before.rows[3]; }),
+    "a row that is no number": bent((b) => { for (const half of [b.before, b.after]) half.rows["__proto__x"] = half.rows[3]; }),
+    "a key beside them": bent((b) => { b.before.triggers = []; }),
+    "no rows": { op: "restore", before: { pools: null }, after: { pools: null } },
+    "nothing": { op: "restore" },
+  })) assert.equal((await f.service.preview(body, operator)).refusal, "There is nothing to put back.", what);
+  await refused(f, bent((b) => { for (const half of [b.before, b.after]) half.rows[99] = structuredClone(half.rows[3]); }), /changed after the edit being undone/);
+  assert.equal(f.text(), held);
+  await confirm(f, back);
+  assert.deepEqual(f.read().triggers, doc().triggers);
+});
+
+test("an Undo never lands on another automation that took the row", async () => {
+  const f = fixture(), done = await confirm(f, { op: "use", ...at(f, 3), part: "work", name: "light" });
+  const moved = f.read(), run = moved.triggers[3].run; moved.triggers[3] = { ...entry("other", {}), run: { ...run, flow: "other" } }; f.write(moved);
+  await refused(f, done.inverseBody, /changed after the edit being undone/);
+});
+
+test("the limits on an automation's own form are its own to change: a number, No limit, one on a plan, and none", async () => {
+  const use = (f, limits) => ({ op: "use", ...at(f, 1), part: "work", name: "light", limits });
+  const f = fixture(), out = await confirm(f, use(f, { "1:work": "3.00", "1:plan": "5" }));
+  assert.deepEqual([f.read().triggers[1].run.maxCostUsd, f.read().triggers[1].run.maxSubscriptionUsd], ["3.00", "5"], "it had 2.00 before");
+  assert.match(out.summary.join(" "), /at most \$3\.00 a run\..*at most \$5 a run on a plan, at list price\./);
+  await confirm(f, out.inverseBody);
+  assert.deepEqual(f.read().triggers, doc().triggers);
+  const g = fixture(), gone = await confirm(g, use(g, { "1:work": null }));
+  assert.equal(Object.hasOwn(g.read().triggers[1].run, "maxCostUsd"), false);
+  assert.match(gone.summary.join(" "), /no limit of its own any more/, "a limit that goes is said");
+  const h = withMixed(fixture());
+  await refused(h, { ...use(h, { "1:work": null }), name: "mixed" }, /needs a limit first/);
+  const k = fixture();
+  await refused(k, use(k, { "0:work": "3.00" }), /A limit was sent for an automation/);
+  assert.equal((await k.service.preview(change({ limits: { "1:work": null } }), operator)).status, 400, "a pool's page takes no limit away");
+});
+
+test("a copy of its own that mixes plans and keys needs a limit as the shared pool does, and says that it draws from other models", async () => {
+  const f = withMixed(fixture()), body = () => ({ op: "own", ...at(f, 0), candidates: MIXED.candidates });
+  await refused(f, body(), /needs a limit first/);
+  const out = await confirm(f, { ...body(), limits: { "0:work": "1.00" } });
+  assert.equal(f.read().triggers[0].run.maxCostUsd, "1.00");
+  assert.match(out.summary.join(" "), /1 automation or review draws by it from its next run/);
+  assert.doesNotMatch(out.summary.join(" "), /No automation draws from other models/);
+  const same = fixture(), kept = await preview(same, { op: "own", ...at(same, 0) });
+  assert.match(kept.summary.join(" "), /No automation draws from other models/, "the same models are no change of its draw");
+});
+
+test("an Undo that leaves a mixed pool without a limit says so", async () => {
+  const f = fixture(), raw = f.read(); raw.modelPools.default.strong = structuredClone(MIXED); raw.triggers[1].run.maxCostUsd = "2.00"; f.write(raw);
+  const out = await confirm(f, change({ candidates: STRONG.candidates, weights: undefined, expected: modelPoolDigest(MIXED) }));
+  assert.match((await preview(f, out.inverseBody)).summary.join(" "), /api.* has no limit again, and its pool mixes plans and API keys/);
+});
+
+test("an automation that was broken already holds back no change of a pool, and a model nobody knows still does", async () => {
+  const f = fixture(), raw = f.read(); raw.triggers.push(entry("broken", { modelSelection: named("gone") })); f.write(raw);
+  await confirm(f, change());
+  await refused(f, change({ candidates: ["anthropic/a", "openai/nobody"], weights: undefined, expected: modelPoolDigest(f.read().modelPools.default.strong) }), /unknown to the pinned catalog/);
+  await refused(f, { op: "new", scope: "default", name: "fresh", candidates: ["openai/nobody"] }, /unknown to the pinned catalog/);
+  await confirm(f, { op: "use", ...at(f, 4), part: "work", name: "light" });
+});
+
+test("a pool is never shared under a name that a project has with other models", async () => {
+  const f = fixture(), raw = f.read(); raw.modelPools.ops.pair = { candidates: ["openai/c"] }; f.write(raw);
+  await refused(f, { op: "share", scope: "default", name: "pair", ...at(f, 2) }, /ops has a pool pair of its own with other models/);
+  const g = fixture(), same = g.read(); same.modelPools.ops.pair = structuredClone(LIGHT); g.write(same);
+  await confirm(g, { op: "share", scope: "default", name: "pair", ...at(g, 2) });
+});
+
+test("a project's version, a version taken away and a pool that is shared each take the limit they need in the same write", async () => {
+  const f = fixture(), version = { op: "new", scope: "ops", name: "strong", candidates: MIXED.candidates };
+  await refused(f, version, /needs a limit first/);
+  await confirm(f, { ...version, limits: { "0:work": "1.00" } });
+  assert.equal(f.read().triggers[0].run.maxCostUsd, "1.00");
+  const g = fixture(), raw = g.read(); raw.modelPools.default.strong = structuredClone(MIXED); raw.modelPools.ops.strong = { candidates: ["openai/c"] }; g.write(raw);
+  const back = { op: "delete", scope: "ops", name: "strong", expected: modelPoolDigest({ candidates: ["openai/c"] }) };
+  await refused(g, back, /needs a limit first/);
+  await confirm(g, { ...back, limits: { "0:work": "none" } });
+  const h = fixture(), own = h.read(); own.triggers[2].run = { ...own.triggers[2].run, modelSelection: { strategy: "random", ...MIXED }, models: MIXED.candidates }; h.write(own);
+  const share = { op: "share", scope: "default", name: "pair", ...at(h, 2) };
+  await confirm(h, { ...share, limits: { "2:work": "4.00" } });
+  assert.equal(h.read().triggers[2].run.maxCostUsd, "4.00");
+});
+
+test("a preview names every automation it reaches, and tells two with one name apart", async () => {
+  const many = doc(); many.triggers = Array.from({ length: 9 }, (_, i) => ({ ...entry(`a${i}`, { modelSelection: named("strong") }), name: i < 7 ? `Job ${i}` : "Twin" }));
+  const f = fixture({ document: many }), out = await preview(f, change());
+  for (const name of ["Job 0", "Job 6", "Twin"]) assert.ok(out.summary[1].includes(name), name);
+  const g = fixture({ document: many }), asked = await preview(g, change({ limits: { "7:work": "1.00", "8:work": "2.00" } }));
+  assert.match(asked.afterText, /Twin \(row 8\)[^]*Twin \(row 9\)/);
 });

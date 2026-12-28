@@ -309,7 +309,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
       : new Map();
     return { index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}), ...more,
       // Issue #1361: what one run may cost, the weights as the file has them, and the row as this page read it, for the weights' form.
-      capMicros, planCapUsd: ["string", "number"].includes(typeof entry.run.maxSubscriptionUsd) ? String(entry.run.maxSubscriptionUsd) : null, weights: sel.weights ?? null, pageDigest: triggerEntryDigest(authored),
+      ...(more.limited === undefined ? { limited: hasOwnLimit(entry.run.maxCostUsd) } : {}), capMicros, planCapUsd: ["string", "number"].includes(typeof entry.run.maxSubscriptionUsd) ? String(entry.run.maxSubscriptionUsd) : null, weights: sel.weights ?? null, pageDigest: triggerEntryDigest(authored),
       candidates: prelim.map(({ blocker, ...c }) => ({
         ...c,
         shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),

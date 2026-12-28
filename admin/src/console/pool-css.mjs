@@ -120,7 +120,7 @@ export const POOL_CSS = `
 .pu__few { color: var(--ink-muted); font-weight: 500; }
 .pu__c .mb { margin-bottom: 1px; }
 .pk-l { margin: 16px 0 6px; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; }
-.pk-f { display: grid; gap: 14px; max-width: 320px; }
+.pk-f { display: grid; gap: 14px; max-width: 320px; margin-bottom: 14px; }
 .setr > .pk-two { display: flex; flex: none; gap: 14px; align-items: center; }
 .pk-lim { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
 .pk-lim { align-items: end; }

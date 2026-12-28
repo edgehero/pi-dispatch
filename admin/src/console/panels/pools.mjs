@@ -148,7 +148,7 @@ export function poolTips(view, only = null) {
   const name = (a) => shortOf([a.from?.ref ?? a.from, a.to?.ref ?? a.to]);
   for (const a of c === null ? [] : list(c.advice)) {
     if (!a.from?.pulls || !a.to?.pulls) continue;
-    const short = name(a), pool = a.shared ?? null, days = { days: String(c.days), advice: a.digest };
+    const short = name(a), pool = a.shared ?? null, days = { days: String(c.days), ...(can ? { advice: a.digest } : {}) };
     if (only !== null && !(pool !== null && pool.name === only.name && pool.scope === only.scope)) continue;
     const spent = a.from.pulls.paidPerMergedMicros > 0 ? `, at ${usd(a.from.pulls.paidPerMergedMicros)} each` : "";
     if (a.kind === "shared-own") out.push({ title: `Give ${poolName(view, a.index)} a ${poolTitleOf(pool.name)} of its own${only === null ? "" : `, without ${short(a.without)}`}`, words: `${short(a.without)} ${at(a.from)} there${spent}. The ${a.others.models === 1 ? "other one" : `other ${a.others.models}`} merged ${a.others.merged} of ${a.others.decided}.${only !== null && a.uses > 1 ? ` The ${a.uses === 2 ? "other automation keeps" : `other ${a.uses - 1} automations keep`} this one.` : ""}`, href: `${poolHref(pool, { copy: String(a.index), ...days })}#p-wpl-copy`, button: can ? { label: "Open the copy" } : null });

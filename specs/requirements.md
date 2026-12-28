@@ -4469,10 +4469,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - a change of a shared pool is one ticket (`model-pool-edit`): the preview names every automation and review it reaches, the jobs in line
     that use it, and the jobs that would be refused, as the worker's own functions say it; Confirm is refused once the pool, the automation or
     another file the preview read is not what it showed; Undo puts the file back, and is refused where a later change stands;
-  - a pool that starts to mix a plan with an API key asks for each missing dollar limit, and pool and limits are one write;
+  - a pool that starts to mix a plan with an API key asks for each missing dollar limit, and pool and limits are one write. So does a copy
+    of an automation's own, a version made or taken away and a pool that is shared; an Undo or an edit that leaves none says what that stops;
+  - on its own form an automation's limits are its own to change or to take away, each said in the preview. A limit nobody touched is not sent;
+  - Undo takes back the fields a pool's change writes and no other, on the automation it was made on. An automation that was broken before a
+    change holds the change back no more, and a pool is not shared under a name that a project has with other models;
   - a pool in use is not deleted: its automations move to another pool in the same write, or each gets a copy of its own;
-  - only a person's operator session at the console previews or confirms it; the tools, a chat's agent and an automation are refused by name;
-  - colour says who pays, a plan or dollars, and never which model is better; a model that cannot run now keeps its place in what was set;
+  - only a person's operator session at the console previews or confirms it; the tools, a chat's agent, an automation and a page a job wrote
+    (`PAGE_UNASKABLE`) are refused by name;
+  - colour says who pays, a plan or dollars, and never which model is better; a model that cannot run now keeps its place in what was set,
+    and one with a share too small to round is under 1%, never left out;
   - advice compares only runs that drew from the same set of models, under ten decided pull requests it shows counts and no percentage, and
     it changes nothing by itself;
   - no page says of a plan, a cooldown or a file it could not read that nothing is there.

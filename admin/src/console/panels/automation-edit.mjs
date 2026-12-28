@@ -40,6 +40,7 @@ import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 import { VENUE_LABEL, docsHref, listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
+import { poolTitleOf } from "../../pool-names.mjs";
 import { reviewOfRow } from "../pool-named.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
@@ -453,8 +454,8 @@ export function chainEditBody(view, t) {
   }
   const on = r !== null;
   const sw = html`<label class="wf-sw${on ? " wf-sw--on" : ""}"><input type="checkbox" name="on" aria-label="Review"${on ? html` checked` : null}${DIS}></label>`;
-  const small = on ? `after the checks: the skill ${r.flow}, on ${t.model ? `${t.model.startsWith("role:") ? `a model from ${t.model.slice(5)}` : t.model}` : "its model"}, ${reviewCapWords(r, t)} at most` : "not set: no second agent reads the change";
-  return html`<form class="act" data-action="trigger-run-set" data-structured="review" data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(view.query.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${view.data.triggerGets.pageDigest}">${chainStages(t, { review: sw, reviewSmall: small, reviewOff: !on, repair: repair.small, repairOff: repair.off })}${reviewBoxes({ flow: r?.flow ?? "review", cap: typeof r?.maxCostUsd === "string" ? `$${r.maxCostUsd}` : "", names: { flow: "flow", cap: "maxCostUsd" }, disabled: true })}${errSlot("value")}<div class="tk__acts"><button class="btn btn--sm" type="submit"${DIS}>Preview</button></div></form>${note(EDIT_WORDS.reviewAfter)}`;
+  const small = on ? `after the checks: the skill ${r.flow}, on ${typeof r.pool === "string" ? `a model from ${poolTitleOf(r.pool)}` : t.modelSelection !== undefined ? "a model from the pool of the work" : t.model ? `${t.model.startsWith("role:") ? `a model from ${t.model.slice(5)}` : t.model}` : "its model"}, ${reviewCapWords(r, t)} at most` : "not set: no second agent reads the change";
+  return html`<form class="act" data-action="trigger-run-set" data-structured="review" data-slot-to="${EDIT_CHANGE_AT}" autocomplete="off"><input type="hidden" name="index" value="${String(view.query.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${view.data.triggerGets.pageDigest}">${chainStages(t, { review: sw, reviewSmall: small, reviewOff: !on, repair: repair.small, repairOff: repair.off })}${reviewBoxes({ flow: r?.flow ?? "review", cap: typeof r?.maxCostUsd === "string" ? `$${r.maxCostUsd}` : "", names: { flow: "flow", cap: "maxCostUsd" }, disabled: true })}${typeof r?.pool === "string" ? html`<input type="hidden" name="pool" value="${r.pool}">` : null}${errSlot("value")}<div class="tk__acts"><button class="btn btn--sm" type="submit"${DIS}>Preview</button></div></form>${note(EDIT_WORDS.reviewAfter)}`;
 }
 
 /**
