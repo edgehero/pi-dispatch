@@ -1,7 +1,9 @@
 // Issue #1683 (the WorkPoolMix card): the drawing of a pool's mix, in every size and state, and what a screen reader is told.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mixChange, mixDrawn, mixFull, mixLine, mixNow, mixOfRefs, mixParts, shortOf, splitOf } from "../src/console/pool-mix.mjs";
+import { POOL_CSS } from "../src/console/pool-css.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { mixChange, mixDrawn, mixFit, mixFull, mixLine, mixNow, mixOfRefs, mixParts, shortOf, splitOf } from "../src/console/pool-mix.mjs";
 
 const PLAN = { planOrKey: "Claude" }, KEY = { planOrKey: "OpenRouter" };
 const row = (ref, share, shareNow, more = {}) => ({ ref, share, shareNow, ...(ref.startsWith("openrouter/") ? KEY : PLAN), ...more });
@@ -77,4 +79,15 @@ test("a share that rounds to nothing is still drawn: under 1%, and only a model 
   const out = mixParts({ candidates: [{ ref: "openai/big", share: 50, shareNow: 100 }, { ref: "anthropic/tiny", share: 50, shareNow: 0, stoppedBy: "cooling down", stoppedCode: "cooling-down" }] });
   assert.equal(out[1].now, 0);
   assert.deepEqual([splitOf([{ kind: "plan", now: 100 }, { kind: "paid", now: 0.4 }]).plan, splitOf([{ kind: "plan", now: 100 }, { kind: "paid", now: 0 }]).plan], [99, 100], "where both draw, neither is said to draw nothing");
+});
+
+test("a name stands on its segment only where the bar is wide enough for it, on the page and as it is typed", () => {
+  const parts = mixParts({ candidates: [row("anthropic/claude-sonnet-5-5", 75, 75), row("google/gemini-4-neon", 25, 25)] }), full = String(mixFull(parts, "Strong"));
+  // 13 letters on a quarter of the bar: the bar has to be four times as wide as the words, with the label beside it.
+  assert.equal(mixFit(13, 25), "mx__f--640"); assert.ok(full.includes('<text class="mx__n mx__f--640"'), full.slice(0, 900));
+  assert.match(String(mixNow(parts, "Strong")), /<tspan class="mx__f--\d+">gemini-4-neon <\/tspan>25%/);
+  assert.equal(mixFit(60, 5), "mx__n--s", "no bar is that wide"); assert.equal(mixFit(3, 0), "mx__n--s", "a segment of no width");
+  for (const at of full.matchAll(/mx__f--(\d+)/g)) assert.ok(POOL_CSS.includes(`@container mix (max-width: ${at[1] - 0.02}px) { .mx__f--${at[1]} { display: none; } }`), at[1]);
+  const typed = new Function(`${/function mixFit\([^]*?\n  \}/.exec(CONSOLE_SCRIPT)[0]} return mixFit;`)();
+  for (const [chars, width] of [[13, 25], [3, 14.29], [60, 5], [3, 0], [17, 43]]) assert.equal(typed(chars, width), mixFit(chars, width));
 });

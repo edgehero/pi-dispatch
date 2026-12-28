@@ -100,10 +100,15 @@ const pool = (query = {}, over = {}) => drawPools("model-pool", { ...over, query
 const adviceOf = (view, kind) => view.comparison.advice.find((a) => a.kind === kind);
 /** Ten pools under two scopes: past eight each is one row, with the scopes above the list. */
 const MANY = Object.freeze({ default: { ...POOLS_FILE.default, ...Object.fromEntries(["cheap", "docs", "fast", "long", "nightly"].map((name, i) => [name, { candidates: [[HAIKU, SONNET, SOL, QWEN, GEMINI][i], DEEPSEEK] }])) }, ops: { light: POOLS_FILE.ops.light, runbooks: { candidates: [OPUS, GEMINI] } } });
+/** The longest name a pool, a role or an automation takes, in letters that never wrap by themselves, in the cards and past eight in the rows. */
+const LONG = "m".repeat(32), LONG_REF = `anthropic/${"m".repeat(60)}`, LONG_POOL = Object.freeze({ candidates: [LONG_REF, SOL, QWEN], weights: { [LONG_REF]: 3 } });
+const LONG_ENTRIES = Object.freeze([auto("m".repeat(60), LONG, LONG, { maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" }), auto(`n${"m".repeat(59)}`, LONG, LONG)]);
+const longView = (more = {}) => poolsView({ entries: LONG_ENTRIES, drawn: [], roles: { default: { [LONG]: { model: LONG_REF, fallbackModels: [SONNET] } } }, pools: { default: { ...POOLS_FILE.default, ...more, [LONG]: LONG_POOL }, ops: { ...POOLS_FILE.ops, [LONG]: LONG_POOL } } });
 const without = (change) => poolsView({ change });
 const unread = (m) => { Object.assign(m, { state: "unreadable", partial: true, configProblem: { file: "triggers file", word: "does not load" }, sharedPools: [], randomPools: [] }); };
 const SHARED = Object.freeze({ modelSelection: { strategy: "random", pool: "strong" }, provider: undefined, model: undefined, models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" });
 const REVIEWED = Object.freeze({ ...SHARED, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: "reviewers" } } });
+const longAutomation = drawPoolAutomation({ query: "", file: { pools: { default: { ...POOLS_FILE.default, [LONG]: LONG_POOL } }, run: { ...SHARED, modelSelection: { strategy: "random", pool: LONG }, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: LONG } } } } });
 const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { run } })(page);
 
 /** Models with shared pools, the page of one, and an automation that draws from one (the WorkPools, WorkPool and WorkPoolPick cards). */
@@ -113,6 +118,10 @@ export const POOLS_DRAW = Object.freeze({
   "pools-agent.viewer": () => models({ role: "agent" }),
   "pools-readonly.operator": () => models({ readOnly: true }),
   "pools-many.operator": () => models({ view: poolsView({ pools: MANY }), query: { show: "every" } }),
+  "pools-long.operator": () => models({ view: longView(), entries: LONG_ENTRIES }),
+  "pools-long-many.operator": () => models({ view: longView(MANY.default), entries: LONG_ENTRIES }),
+  "pool-long.operator": () => pool({ name: LONG }, { view: longView(), entries: LONG_ENTRIES }),
+  "pool-long-change.operator": () => pool({ name: LONG, change: "weights" }, { view: longView(), entries: LONG_ENTRIES }),
   "pools-none.operator": () => models({ view: poolsView({ pools: {}, entries: POOLS_ENTRIES.slice(-1), drawn: [] }), entries: POOLS_ENTRIES.slice(-1) }),
   "pools-none.viewer": () => models({ role: "viewer", view: poolsView({ pools: {}, entries: POOLS_ENTRIES.slice(-1), drawn: [] }), entries: POOLS_ENTRIES.slice(-1) }),
   "pools-unreadable.operator": () => models({ view: without(unread) }),
@@ -137,6 +146,8 @@ export const POOLS_DRAW = Object.freeze({
   "automation-pool-role.operator": () => edit("pick=role", {}),
   "automation-pool-own.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", candidates: [SOL, QWEN] }, models: [SOL, QWEN] }),
   "automation-pool-gone.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", pool: "nobody" } }),
+  "automation-pool-long.operator": () => longAutomation("trigger-edit"),
+  "automation-draws-long.operator": () => longAutomation("trigger"),
   "automation-draws.operator": () => edit("", REVIEWED, {}, "trigger"),
   "automation-draws.viewer": () => edit("", REVIEWED, { role: "viewer" }, "trigger"),
 });

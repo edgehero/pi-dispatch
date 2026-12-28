@@ -205,6 +205,7 @@ import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
 import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../text-fit.mjs";
+import { MIX_CHAR, MIX_LABEL, MIX_STEP, MIX_WIDEST } from "./pool-mix.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
@@ -2714,6 +2715,11 @@ ${FIT_JS}
     }
     return out;
   }
+  // The width a bar needs for these words on a segment of \`w\` percent, as pool-mix.mjs's \`mixFit\` has it.
+  function mixFit(chars, w) {
+    var at = Math.ceil(((chars * ${MIX_CHAR} + 20) * (100 / w) + ${MIX_LABEL}) / ${MIX_STEP}) * ${MIX_STEP};
+    return at > ${MIX_WIDEST} ? "mx__n--s" : "mx__f--" + at;
+  }
   // The mix after the change, redrawn from what the form says now (pool-mix.mjs's \`mixChange\`, whose widths these are).
   function redrawMix(form) {
     var mix = form.querySelector("[data-mix]");
@@ -2727,14 +2733,15 @@ ${FIT_JS}
     var spoken = [], shares = form.querySelectorAll("[data-pool-share]"), paying = false;
     for (var s = 0; s < groups.length; s++) {
       var one = raw[s], w = total > 0 ? 100 * one.w / total : 0, texts = groups[s].querySelectorAll("text"), name = one.ref === null ? "" : one.ref.slice(one.ref.lastIndexOf("/") + 1);
-      var paid = one.ref !== null && plans.indexOf(one.ref.split("/")[0]) === -1, kind = paid ? "paid" : "plan", said = Math.round(one.share) < 1 ? "under 1%" : Math.round(one.share) + "%", wide = w * px / 100;
+      var paid = one.ref !== null && plans.indexOf(one.ref.split("/")[0]) === -1, kind = paid ? "paid" : "plan", said = Math.round(one.share) < 1 ? "under 1%" : Math.round(one.share) + "%";
       if (one.ref !== null) { groups[s].setAttribute("class", "mx__g--" + kind); spoken.push(name + " " + said); if (paid) paying = true; else plan += one.share; }
       groups[s].querySelector("rect").setAttribute("x", x.toFixed(2) + "%");
       groups[s].querySelector("rect").setAttribute("width", w.toFixed(2) + "%");
       for (var k = 0; k < texts.length; k++) texts[k].setAttribute("x", x.toFixed(2) + "%");
       texts[0].textContent = name;
-      texts[0].setAttribute("class", "mx__n" + (wide > name.length * 7.2 + 20 ? "" : " mx__n--s"));
-      texts[1].textContent = one.ref !== null && wide > said.length * 7.4 + 14 ? said : "";
+      texts[0].setAttribute("class", "mx__n " + mixFit(name.length, w));
+      texts[1].textContent = one.ref !== null ? said : "";
+      texts[1].setAttribute("class", "mx__v " + mixFit(said.length, w));
       texts[2].textContent = w < 6 ? "" : String.fromCharCode(65 + s) + (w > 16 ? " " + said : "");
       if (bands[s]) {
         var bx = Number(bands[s].getAttribute("data-x")), bw = Number(bands[s].getAttribute("data-w")), l = bx.toFixed(2), rr = (bx + bw).toFixed(2), m = x.toFixed(2), n = (x + w).toFixed(2);

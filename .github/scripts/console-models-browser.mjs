@@ -74,8 +74,9 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       const shot = await tab.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip }, 60000);
       writeFileSync(join(shots, `${name}.png`), Buffer.from(shot.data, "base64"));
     };
-    // Issue #1361: Models reads and Change models holds every form, so each is painted for who may do what on it.
-    const PAINTED = { models: { path: "/spend/models", titles: ["Pools", "Who does what", "Cooling down", "Plans and the key", "Models in use"] }, "models-edit": { path: "/spend/models/edit", titles: ["Change a role", "Pools", "Proposals and canaries", "Plans", "Model lifecycle checks"] } };
+    // Issue #1361: Models reads and Change models holds every form, so each is painted for who may do what on it. Issue #1683: Models is the calm
+    // page, which holds no form, and what it was is Models in full.
+    const PAINTED = { calm: { path: "/spend/models", titles: ["Pools", "Who does what"] }, models: { path: "/spend/models/all", titles: ["Pools", "Who does what", "Cooling down", "Plans and the key", "Models in use"] }, "models-edit": { path: "/spend/models/edit", titles: ["Change a role", "Pools", "Proposals and canaries", "Plans", "Model lifecycle checks"] } };
     const paintPage = async (page, { role, width, theme, readOnly = false, name = "models" }) => {
       const at = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
@@ -87,13 +88,13 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       for (const title of PAINTED[page].titles) assert.ok(actual.headings.includes(title), `${at}: ${title}`);
       assert.deepEqual(actual.cut, [], `${at}: a control that shows only after scrolling sideways`);
       const writes = actual.forms.filter((action) => /^(?:model|host-canary|cooldown|trigger-environment)/.test(action));
-      if (role === "operator" && !readOnly) assert.ok(name === "models-empty" || writes.includes(page === "models" ? "cooldown-clear" : "model-role-edit"), `${at}: ${writes.join(", ")}`);
+      if (role === "operator" && !readOnly && page !== "calm") assert.ok(name === "models-empty" || writes.includes(page === "models" ? "cooldown-clear" : "model-role-edit"), `${at}: ${writes.join(", ")}`);
       else { assert.deepEqual(writes, [], at); assert.equal(actual.commands, false, at); }
       // Both are Spend's in the sidebar for every role, and both stand under its view Models.
       assert.equal(actual.section, "Spend"); assert.equal(actual.tab, "Models");
       if (page === "models-edit") assert.equal(await evaluate("document.querySelector('.wf-crumbs a[href=\"/spend/models\"]')!==null"), true);
       if (name === "models" && page === "models-edit") for (const fact of ["$0.24", "$0.06", "120,000", "140,000"]) assert.ok(actual.text.includes(fact), `${at}: ${fact}`);
-      await capture(`${name}-${page === "models" ? "" : "edit-"}${role}${readOnly ? "-readonly" : ""}-${theme}-${width}`); paints++;
+      await capture(`${name}-${{ models: "", calm: "calm-" }[page] ?? "edit-"}${role}${readOnly ? "-readonly" : ""}-${theme}-${width}`); paints++;
     };
     const paint = async (what) => { for (const page of Object.keys(PAINTED)) await paintPage(page, what); };
 
@@ -302,7 +303,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await navigate("/spend/models/edit");
     const original = fixture.document();
     stage = "Change opens the role's form, keyboard preview, exact diff and persistence";
-    await navigate("/spend/models"); await click('#p-wm2-roles a[href="/spend/models/edit#p-wme-role"]'); await until("location.pathname==='/spend/models/edit'&&document.readyState==='complete'");
+    await navigate("/spend/models/all"); await click('#p-wm2-roles a[href="/spend/models/edit#p-wme-role"]'); await until("location.pathname==='/spend/models/edit'&&document.readyState==='complete'");
     const EDITOR = '#p-wme-role form[data-action="model-role-edit"]';
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(EDITOR)}+' [name=model]').value`), MODEL_REFS.primary);
     assert.deepEqual(fixture.document(), original, "Opening the form changes no file");
@@ -378,7 +379,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await navigate("/spend/models/edit"); assert.equal(await evaluate(`document.querySelector(${JSON.stringify(CHECKS)}+' [name=openai]').checked`), true, "the page shows what was saved");
 
     stage = "every old anchor of Models lands on what took its part";
-    for (const [old, now] of [["p-roles", "/spend/models#p-wm2-roles"], ["p-cooldowns", "/spend/models#p-wm2-cool"], ["p-proposals", "/spend/models/edit#p-wme-canary"], ["p-subscription-quota", "/spend/models/edit#p-wme-quota"]]) {
+    for (const [old, now] of [["p-roles", "/spend/models#p-wpls-roles"], ["p-cooldowns", "/spend/models/all#p-wm2-cool"], ["p-wm2-plans", "/spend/models/all#p-wm2-plans"], ["p-proposals", "/spend/models/edit#p-wme-canary"], ["p-subscription-quota", "/spend/models/edit#p-wme-quota"]]) {
       await navigate("/fleet"); await sendOn(evaluate, `location.assign('/spend/models#${old}')`);
       await until(`location.pathname+location.hash===${JSON.stringify(now)}`);
     }
@@ -386,10 +387,12 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     stage = "no-JavaScript facts, plain links and disabled writes";
     await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/spend/models/edit");
     assert.ok(await evaluate("[...document.querySelectorAll('#p-wme-watch form,#p-wme-canary form,#p-wme-pools form')].flatMap(f=>[...f.querySelectorAll('button[type=submit]')]).every(e=>e.disabled)"));
-    await capture("models-edit-no-javascript"); await navigate("/spend/models");
+    await capture("models-edit-no-javascript"); await navigate("/spend/models/all");
     assert.ok(await evaluate("document.querySelector('nav.wf-side a[href=\"/spend\"][aria-current=\"page\"]')!==null"));
     assert.ok(await evaluate("document.querySelector('#p-wm2-roles a[href^=\"/spend/models/edit\"]')!==null"));
-    await capture("models-no-javascript");
+    await capture("models-no-javascript"); await navigate("/spend/models");
+    assert.ok(await evaluate("document.querySelector('main a[href^=\"/spend/models/pool?new=1\"]')!==null&&document.querySelector('main a[href^=\"/spend/models/all\"]')!==null"));
+    await capture("calm-no-javascript");
     await tab.send("Emulation.setScriptExecutionDisabled", { value: false }); await navigate("/spend/models");
     stage = "CSP negative control";
     await evaluate("(()=>{const e=document.createElement('div');e.setAttribute('style','color:red');document.body.append(e);})()");

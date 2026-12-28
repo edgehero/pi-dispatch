@@ -220,7 +220,7 @@ function scopeRule(prefix, { prelude, body }) {
 }
 
 /**
- * `css` with every selector confined to `prefix` (`body[data-page="runs"]`): one rule per line, `@media`
+ * `css` with every selector confined to `prefix` (`body[data-page="runs"]`): one rule per line, `@media` and `@container`
  * kept around its own rules (one level), `html`, `body` and `:root` at a selector's start mapped to the prefix itself.
  * Throws on anything it cannot confine (see the header): any other at-rule, a nested `@media`, a selector that names
  * the document after its start or starts with a combinator, an empty selector, a nested rule.
@@ -230,7 +230,7 @@ export function scopeCss(prefix, css) {
   return cssBlocks(css)
     .map((block) => {
       if (!block.prelude.startsWith("@")) return scopeRule(prefix, block);
-      if (!/^@media[\s(]/.test(block.prelude)) throw new Error(`css: an at-rule that cannot be scoped: ${block.prelude}`);
+      if (!/^@(?:media|container)[\s(]/.test(block.prelude)) throw new Error(`css: an at-rule that cannot be scoped: ${block.prelude}`);
       const inner = cssBlocks(block.body);
       for (const r of inner) if (r.prelude.startsWith("@")) throw new Error(`css: an at-rule inside ${block.prelude}: ${r.prelude}`);
       return `${squash(block.prelude)}{${inner.map((r) => scopeRule(prefix, r)).join("")}}`;

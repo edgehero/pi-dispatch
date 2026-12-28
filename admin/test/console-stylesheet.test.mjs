@@ -162,6 +162,7 @@ body.dark   .c{color:blue}
   const refused = [
     ["@import 'x.css';", /statement with no block/],
     ["@charset \"utf-8\"; a{b:c}", /statement with no block/],
+    ["@container x (y){@media (z){a{b:c}}}", /an at-rule inside/],
     ["@keyframes spin{from{x:1}to{x:2}}", /at-rule that cannot be scoped/],
     ["@supports (x:y){a{b:c}}", /at-rule that cannot be scoped/],
     ["@media (x){@media (y){a{b:c}}}", /at-rule inside/],

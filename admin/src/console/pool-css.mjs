@@ -1,3 +1,5 @@
+import { MIX_FIT } from "./pool-mix.mjs";
+
 /**
  * A model pool drawn (issue #1683): its mix, a pool as a line of a list, its models and what each merged for each automation. The WorkPoolMix,
  * WorkPools, WorkPool and WorkPoolPick cards' own rules, with the calm page's list and its ways (#1675), which bundle.css has none of.
@@ -8,6 +10,8 @@ export const POOL_CSS = `
 .mr.mr a, .mr.mr .mr__h, .pl.pl a, .pu.pu a, .pu.pu .pu__h { padding-right: 24px; }
 .mr a::after, .pl a::after, .pu a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
 .cl a:hover b, .cl a:hover > span, .ways a:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.calm, .chs, .cl, .ways, .mx__k, .mx1, .pk-o { overflow-wrap: anywhere; }
+#p-wae-pool .btn, #p-wae-steps .btn { min-width: 0; height: auto; min-height: 38px; white-space: normal; overflow-wrap: anywhere; } #p-wae-pool .btn--sm, #p-wae-steps .btn--sm { min-height: 30px; }
 .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; margin: 0; padding: 0; list-style: none; }
 .ways li { border-top: 1px solid var(--line); }
 .ways li:nth-child(-n + 3) { border-top: 0; }
@@ -26,7 +30,7 @@ export const POOL_CSS = `
 .calm .wf-cols > .wf-stack { align-content: stretch; }
 .cl--say.cl--say a { align-items: flex-start; }
 .cl--say a > span small.cl-x, .cl--say a > span > small { display: block; margin-top: 2px; font-weight: 400; line-height: 18px; }
-.cl { display: grid; margin: 0; padding: 0; list-style: none; }
+.cl { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
 .cl li { border-top: 1px solid var(--line); }
 .wf-card__h + .cl li:first-child, .pg-say + .cl li:first-child { border-top: 0; }
 .cl a { display: flex; align-items: center; gap: 12px; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
@@ -50,7 +54,9 @@ export const POOL_CSS = `
 .calm .setl .setr { padding: 11px 0; }
 .cl--say a > .ic { margin-top: 2px; }
 .mx { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; margin: 4px 0 0; }
-.mx__l { color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; }
+.mx, .pl__m { container: mix / inline-size; }
+${MIX_FIT}
+.mx__l { overflow-wrap: normal; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; }
 .mx__b { display: block; width: 100%; overflow: visible; }
 .mx__b rect { stroke: var(--surface); stroke-width: 2; }
 .mx__g--plan rect { fill: var(--running); }
@@ -129,7 +135,7 @@ export const POOL_CSS = `
 .pk-o.pk-o { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 90px; gap: 10px 14px; align-items: center; }
 .pk-o .mx1.mx1 { grid-template-columns: minmax(0, 1fr); gap: 5px; width: 160px; }
 .pk-o > span:nth-child(2) { display: grid; gap: 2px; font-size: 14px; }
-.pk-n { width: 58px; text-align: right; white-space: nowrap; }
+.pk-n { min-width: 58px; text-align: right; white-space: nowrap; }
 #p-wpls-many .gl-pick { margin-bottom: 4px; }
 .pk-o .mx1, #p-wpp-named .mx1, #p-wpl-project .mx1, #p-wpls-many .mx1 { grid-template-columns: 150px 158px; font-size: 13px; }
 #p-wpp-named .mx1--drawn small { white-space: normal; }
@@ -143,12 +149,13 @@ dd > span > .mx1 small { white-space: normal; }
 .pk-lim + .tk__acts, #p-wae-pool .wf-opts + .tk__acts, .pk-lim ~ .tk__acts, #p-wae-steps .setl + .tk__acts { margin-top: 14px; }
 .cl--pool.cl--pool a { flex-wrap: wrap; gap: 6px 12px; }
 .cl--pool a > .mx1 { flex: 0 0 100%; padding-left: 28px; grid-template-columns: 120px minmax(0, 1fr); font-size: 13px; }
+@media (min-width: 761px) and (max-width: 1180px) { .pl a { grid-template-columns: 130px minmax(0, 1fr) 190px; column-gap: 22px; } }
 @media (max-width: 760px) {
   .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; } .ways li:nth-child(3) { border-top: 1px solid var(--line); } .ways small { display: none; } .ways a { gap: 9px; padding: 7px 0; font-size: 14px; line-height: 19px; }
   .calm, .calm .wf-cols, .calm .wf-stack { gap: 12px; } .calm .wf-card { padding: 20px 18px; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; }
   .cl--act.cl--say li { flex-wrap: wrap; gap: 0; padding-bottom: 12px; } .cl--act.cl--say a:first-child { flex: 1 0 100%; padding-bottom: 8px; } .cl--act.cl--say a.btn { min-width: 0; margin-left: 30px; }
-  .mx { grid-template-columns: 42px minmax(0, 1fr); } .mx__j { height: 14px; } .mx__k { margin: 8px 0 0; gap: 3px 14px; font-size: 12.5px; } .mx__b .mx__n, .mx__b .mx__v { display: none; } .mx__c.mx__c { display: block; } .mx-l { display: inline; color: var(--ink-muted); font-weight: 600; margin-right: 6px; } .mx1 { grid-template-columns: 90px auto; justify-content: start; } .cl--say a:has(.mx1) { flex-wrap: wrap; } .cl--say .mx1 { flex: 1 0 calc(100% - 26px); margin-left: 26px; }
-  .mr a { padding: 10px 0; } .mr--5 .mr__d { grid-column: 3; grid-row: 2; } .mr__d { text-align: right; white-space: nowrap; } .mr__d b { font-size: 13px; } .mr--5 .mr__d b + small { display: none; } .mr--3 a { padding: 6px 0; } .mr--3 .mr__n small { display: none; } .mr--3 .mr__d { display: flex; gap: 8px; align-items: center; } .mr--3 a { gap: 10px; } .mr--3 ul { grid-template-columns: minmax(0, 1fr); } .mr--3 li:nth-child(2) { border-top: 1px solid var(--line); } .mr--3 .mr__c--out.mr__c--out { grid-template-columns: auto; justify-content: end; } .mr--3 .mr__c--out .mb { display: none; } .mr--5 .mr__c .mb { display: none; }
+  .mx { grid-template-columns: 42px minmax(0, 1fr); } .mx__j { height: 14px; } .mx__k { margin: 8px 0 0; gap: 3px 14px; font-size: 12.5px; } .mx__b .mx__n, .mx__b .mx__v { display: none; } .mx__c.mx__c { display: block; } .mx-l { display: inline; color: var(--ink-muted); font-weight: 600; margin-right: 6px; } .mx1 { grid-template-columns: 90px auto; justify-content: start; } .mx1 small { white-space: normal; } .cl--say a:has(.mx1) { flex-wrap: wrap; } .cl--say .mx1 { flex: 1 0 calc(100% - 26px); margin-left: 26px; }
+  .mr a { padding: 10px 0; } .mr--5 .mr__d { grid-column: 3; grid-row: 2; } .mr__d { text-align: right; white-space: nowrap; } .mr__d b { font-size: 13px; } .mr--5 .mr__d b + small { display: none; } .mr--3 a { padding: 6px 0; } .mr--3 .mr__n small { display: none; } .mr--3 .mr__d { display: flex; gap: 8px; align-items: center; } .mr--3 a { grid-template-columns: 20px minmax(0, 1fr) fit-content(55%); gap: 10px; } .mr--3 .mr__d b { white-space: normal; } .mr--3 ul { grid-template-columns: minmax(0, 1fr); } .mr--3 li:nth-child(2) { border-top: 1px solid var(--line); } .mr--3 .mr__c--out.mr__c--out { grid-template-columns: auto; justify-content: end; } .mr--3 .mr__c--out .mb { display: none; } .mr--5 .mr__c .mb { display: none; }
   .pl a { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding: 12px 0; } .pl__m { grid-column: 1 / -1; grid-row: 2; } .pl__u { text-align: right; } .pl__u small { display: none; } .pl .mx__v--one.mx__v--one { display: none; }
   .pu__h { display: none; } .pu a { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; } .pu__n { grid-column: 1 / -1; } .pu__c .mb { display: none; } .pu__c::before { content: attr(data-l) " "; color: var(--ink-muted); font-size: 13px; font-weight: 600; } .pu__c b small { display: block; margin: 0; } .pu__c .pu__few { font-size: 13px; } .pk-o.pk-o { grid-template-columns: auto minmax(0, 1fr) auto; } .pk-o .mx1.mx1 { grid-column: 2 / -1; grid-row: 2; } .pk-o .mx1.mx1, #p-wpp-named .mx1.mx1, #p-wpl-project .mx1.mx1, #p-wpls-many .mx1.mx1 { grid-template-columns: 72px auto; } #p-wpls-many .pk-n { order: -1; } #p-wpls-many .cl a > .ic { order: -3; } #p-wpls-many .cl a > span:not(.mx1) { order: -2; flex: 1 1 0; } .pk-u { grid-column: 3; grid-row: 1; }
 }
