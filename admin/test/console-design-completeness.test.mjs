@@ -28,6 +28,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkProjectSettingsCalm: "Planned by #1675, in the one layout of #1352: a project's Settings drawn calm; it takes WorkProjectSettings's ledger over when it is built.",
   WorkProjectCouncilCalm: "Planned by #1675, in the one layout of #1352: a project's council drawn calm; it takes that part of WorkProjectSettings's ledger over when it is built.",
   WorkHostCalm: "Planned by #1675, in the one layout of #1352: the page of a machine drawn calm; it takes WorkHost's ledger over when it is built.",
+  WorkOutcomesCalm: "Planned by #1675, in the one layout of #1352: Outcomes drawn calm; it takes WorkOutcomes's ledger over when it is built.",
+  WorkNewTaskCalm: "Planned by #1675, in the one layout of #1352: New task drawn calm; it takes WorkNewTask's ledger over when it is built.",
   WorkAutomationEditCalm: "Planned by #1675, in the one layout of #1352: an automation's Edit tab drawn calm; it takes that part of WorkAutomationEdit's ledger over when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",
   WorkModelsCalm: "Proposed by #1675, in the one layout of #1352: a panel for each pool, from before a pool had a name. WorkPools (#1683) is what Models became.",

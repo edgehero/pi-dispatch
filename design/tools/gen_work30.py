@@ -106,7 +106,7 @@ def quiet_page():
         state_tile(None, "None set", "One line: it may run at any time.", btn("Add quiet hours", "", "plus")),
         state_tile(None, "Two at the same time", "They add up. It may run when the last one ends.", ""),
         state_tile("fix", "No open hour in the week", "Together they cover the whole week, so nothing starts. It names both.", btn("Change", "")),
-        state_tile(None, "You start one yourself", "It asks: start it now, or let it wait until 04:00.", btn("Start it now", "") + btn("Let it wait", "ghost")),
+        state_tile(None, "You start one yourself", "It waits too, until 04:00, and says so. The button starts it now, for this one time.", btn("Start it now", "", "play")),
         state_tile(None, "The night the clock changes", "It follows the clock of its time zone, twice through the hour that comes twice.", ""),
         state_tile("fix", "The worker does not read the file", "The hours are saved and nothing waits. It says which setting is missing.", btn("Open Settings", "")),
         state_tile("fix", "The hours could not be read", "The week is not drawn and says so. It never draws an open week in its place.", ""),
@@ -157,6 +157,7 @@ README30 = {
                          "- **What comes in waits, and runs after it.** That stands on the pause, beside the switch that drops it.\n"
                          "- **Add quiet hours** draws the new hours in the week while you type, and says which starts move and to when. Then Preview and Confirm.\n"
                          "- **All quiet hours** is one list, on Automations, in Settings and on a project, with how many automations each holds. A pause stands in it too.\n"
+                         "- **A run you start yourself waits too.** It says until when, with **Start it now** beside it, which lets this one through and leaves the hours as they are. An agent has no such button. Decided on 28 Dec.\n"
                          "- **On a line**, such as in the list of automations, it is a word: paused until, or quiet until, and how many tasks wait.\n"
                          "- **What is built and what is not**: a window for a repository, a folder or everything is, in Settings (WorkSettingsEdit). One for an automation or a project, and Pause until, come with #1693. Until then the choice For has what can be chosen, and Pause until is not there.",
                          ["p-wqh-on", "p-wqh-until", "p-wqh-paused", "p-wqh-edit", "p-wqh-all", "p-wqh-line", "p-wqh-what", "p-wqh-states"], "The pause windows with their scope, time zone, days and dates, and the pauses until a time (#1693); the starts to come of each schedule, moved to where they really start; how many jobs wait, and for which window.",

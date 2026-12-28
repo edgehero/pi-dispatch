@@ -9,6 +9,7 @@ When something may run: its quiet hours, a pause until a time, and its runs, whe
 - **What comes in waits, and runs after it.** That stands on the pause, beside the switch that drops it.
 - **Add quiet hours** draws the new hours in the week while you type, and says which starts move and to when. Then Preview and Confirm.
 - **All quiet hours** is one list, on Automations, in Settings and on a project, with how many automations each holds. A pause stands in it too.
+- **A run you start yourself waits too.** It says until when, with **Start it now** beside it, which lets this one through and leaves the hours as they are. An agent has no such button. Decided on 28 Dec.
 - **On a line**, such as in the list of automations, it is a word: paused until, or quiet until, and how many tasks wait.
 - **What is built and what is not**: a window for a repository, a folder or everything is, in Settings (WorkSettingsEdit). One for an automation or a project, and Pause until, come with #1693. Until then the choice For has what can be chosen, and Pause until is not there.
 
