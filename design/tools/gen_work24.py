@@ -27,29 +27,31 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
 PCLM = f"**Planned ({CALM_NO}).** Not built. It takes the place of {{old}} once it is, on the same address, and that card goes."
 
 
-def calm_side(active, here=""):
+def calm_side(active, here="", shell=""):
     """The sidebar: every page one click away, the projects and System's four pages too. They had gone from the first calm drawings,
-    and the owner missed them (27 Dec). One count, one problem line. Past 8 projects: the last ones opened, and All projects."""
+    and the owner missed them (27 Dec). One count, one problem line. Past 8 projects: the last ones opened, and All projects. shell: fresh is a console
+    where nothing ran yet, so it has no projects, no counts and no problems (#1734). viewer is someone who looks along: no New task, no pi to ask, and no count in purple, since nothing there needs them."""
     cur = lambda n, on: ' aria-current="page"' if n == on else ""
     top = lambda i, n, x="": f'<a href="#"{cur(n, active if not here else "") or (" class=cs-in" if n == active else "")}>{ic(i)}<span>{n}</span>{x}</a>'
     group = lambda rows: '<div class="wf-projs">' + "".join(rows) + "</div>"
     projs = group(f'<a href="#"{cur(p, here)}><span class="{slot_class("wf-pdot", p)}" aria-hidden="true"></span><span>{p}</span></a>' for p, _ in SIDEBAR_PROJECTS)
+    if shell == "fresh": projs = ""
     system = group(f'<a href="#"{cur(n, here)}><span>{n}</span></a>' for _, n in SYSTEM_NAV)
-    nav = (top("home", "Home") + top("flag", "Goals") + top("issue", "Tasks", f'<span class="wf-badge" aria-label="{NEEDS} need you">{NEEDS}</span>') + top("folder", "Projects") + projs + top("bolt", "Automations") +
-           top("fleet", "System", '<span class="wf-health tone-attention cs-p" aria-label="3 problems"><span class="dot"></span>3</span>') + system)
+    nav = (top("home", "Home") + top("flag", "Goals") + top("issue", "Tasks", "" if shell else f'<span class="wf-badge" aria-label="{NEEDS} need you">{NEEDS}</span>') + top("folder", "Projects") + projs + top("bolt", "Automations") +
+           top("fleet", "System", "" if shell == "fresh" else '<span class="wf-health tone-attention cs-p" aria-label="3 problems"><span class="dot"></span>3</span>') + system)
     return f"""<nav class="wf-side" aria-label="Console">
   <a class="wf-brand" href="#"><span class="brandpill__m">pi</span>pi-dispatch</a>
-  <a class="btn btn--primary wf-new" href="#">{ic("plus", "ic ic--sm")}New task<kbd>N</kbd></a>
+  {"" if shell == "viewer" else f'<a class="btn btn--primary wf-new" href="#">{ic("plus", "ic ic--sm")}New task<kbd>N</kbd></a>'}
   <div class="wf-nav">{nav}</div>
   <div class="wf-foot">
-    <a class="wf-ask" href="#">{ic("comment")}<span>Ask pi</span><kbd>⌘K</kbd></a>
-    <span class="wf-me">{person("op")}<span><b>ops</b><small>Operator</small></span></span>
+    {'<span class="wf-me">' + person("le") + "<span><b>lee</b><small>Looks along</small></span></span>" if shell == "viewer" else f'''<a class="wf-ask" href="#">{ic("comment")}<span>Ask pi</span><kbd>⌘K</kbd></a>
+    <span class="wf-me">{person("op")}<span><b>ops</b><small>Operator</small></span></span>'''}
   </div>
 </nav>"""
 
 
-def calm_tabbar(active):
-    items = [("home", "Home"), ("flag", "Goals"), ("issue", "Tasks"), ("comment", "Ask pi"), ("more", "Menu")]
+def calm_tabbar(active, shell=""):
+    items = [("home", "Home"), ("flag", "Goals"), ("issue", "Tasks"), ("folder", "Projects") if shell == "viewer" else ("comment", "Ask pi"), ("more", "Menu")]
     return '<nav class="wf-tabbar" aria-label="Console, on a phone">' + "".join(f'<a href="#"{" aria-current=" + chr(34) + "page" + chr(34) if n == active else ""}>{ic(i)}<span>{n}</span></a>' for i, n in items) + "</nav>"
 
 
@@ -60,11 +62,11 @@ def ways(id_, rows, title="The rest of it"):
     return f'<section class="wf-card" id="{id_}" data-panel data-ways><div class="wf-card__h"><h2>{title}</h2></div><ul class="ways">{li}</ul></section>'
 
 
-def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below="", here="", lead="", search="Search"):
+def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below="", here="", lead="", search="Search", shell=""):
     cr = ('<nav class="wf-crumbs" aria-label="Where you are">' + "".join(f'<a href="#">{c}</a> <span aria-hidden="true">/</span> ' for c in crumbs) + f'<span aria-current="page">{here or title}</span></nav>') if crumbs else ""
     return f"""<a class="skip" href="#main">Skip to content</a>
 <div class="wf">
-{calm_side(active, next((c for c in (*crumbs[1:2], title) if c in [n for _, n in SYSTEM_NAV] + [p for p, _ in SIDEBAR_PROJECTS]), ""))}
+{calm_side(active, next((c for c in (*crumbs[1:2], title) if c in [n for _, n in SYSTEM_NAV] + [p for p, _ in SIDEBAR_PROJECTS]), ""), shell)}
 <main id="main" class="wf-main">
 <div class="calm" data-calm>
 <div class="wf-top">{cr}<label class="wf-search">{ic("search", "ic ic--sm")}<input type="search" placeholder="{search}" aria-label="{search}"></label></div>
@@ -73,7 +75,7 @@ def calm(active, title, sub, inner, crumbs=(), end="", tabs="", below="", here="
 </div>
 {f'<div class="offpage"><p class="offpage__h">Not on the page: its other parts and states</p>{below}</div>' if below else ""}
 </main>
-{calm_tabbar(active if active in ("Home", "Goals", "Tasks") else "Menu")}
+{calm_tabbar(active if active in ("Home", "Goals", "Tasks") else "Menu", shell)}
 </div>"""
 
 
@@ -272,6 +274,7 @@ def home_calm():
         state_tile("ready", "Nothing needs you", "The panel is one line, Nothing needs you, and Goals leads.", ""),
         state_tile(None, "No goals yet", "One line in that panel: say what this works toward.", btn("New goal", "", "plus")),
         state_tile("fix", "A goal is late", "The sentence under the greeting says it: The billing launch is 3 days late.", ""),
+        state_tile("fix", "A machine does not answer", "The sentence under the greeting says it: build3 is away since 14:20, and 2 tasks wait for it.", btn("Open build3", "")),
         state_tile("fix", "Something could not be read", "The panel says what could not be read. It never says that nothing needs you.", ""),
         state_tile("fix", "The page is not live", "Only then a line says so, on top: Not live since 15:20.", ""),
         state_tile(None, "Nothing is pinned", "The panel is not there. A kept page has the button that pins it.", ""),

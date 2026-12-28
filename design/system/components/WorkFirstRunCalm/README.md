@@ -7,9 +7,11 @@ Home before the first task, calm: what do I do first, and what will pi do then?
 - **What may pi do on its own?** Three choices side by side. More than one may be ticked, and nothing is saved before you saw it.
 - **What happens to a task** is drawn, with the one place where it stops for you.
 - **Your first task**, and **Or tell pi what you work on**.
+- **Turn it on** opens its preview: you label, pi fixes, you merge.
+- **The first finished task (#1734)** stands here once, with what it took and three things to do next.
 - It goes once the first task ran.
 
-**Panels.** `p-wfrc-way`, `p-wfrc-pick`, `p-wfrc-moves`, `p-wfrc-task`, `p-wfrc-talk`, `p-wfrc-xlanes`, `p-wfrc-xsteps`.
+**Panels.** `p-wfrc-way`, `p-wfrc-pick`, `p-wfrc-moves`, `p-wfrc-task`, `p-wfrc-talk`, `p-wfrc-sure`, `p-wfrc-won`, `p-wfrc-xlanes`, `p-wfrc-xsteps`.
 
 **The server provides.** What WorkFirstRun has today (#1365).
 

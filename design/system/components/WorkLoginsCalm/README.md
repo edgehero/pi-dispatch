@@ -8,9 +8,10 @@ Settings > Connections > Subscriptions, calm: which login has room, and which wo
 - **Which work uses which** is drawn from the widest to the narrowest. The lowest line that fits wins. Choose a login opens the form of a project or an automation.
 - **When one is full**: what waits and what goes on, and the switch Go on with the next login. It is off until a person turns it on.
 - **The rest of it**: one pool with two logins, paid extra usage, the reserve, where a login is named and how each provider signs in.
+- **A login that is signed out (#1734)** moves to the first place, with how many tasks wait. Sign in again opens three steps, the last of them done by the machine. Then the page says what goes on.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wlgc-each`, `p-wlgc-who`, `p-wlgc-full`, `p-wlgc-rest`, `p-wlgc-all`, `p-wlgc-set`, `p-wlgc-next`, `p-wlgc-wait`, `p-wlgc-pool`, `p-wlgc-rules`, `p-wlgc-shows`, `p-wlgc-add`, `p-wlgc-states`, `p-wlgc-credit`, `p-wlgc-creditset`, `p-wlgc-creditstates`.
+**Panels.** `p-wlgc-each`, `p-wlgc-who`, `p-wlgc-full`, `p-wlgc-rest`, `p-wlgc-out`, `p-wlgc-signed`, `p-wlgc-signin`, `p-wlgc-all`, `p-wlgc-set`, `p-wlgc-next`, `p-wlgc-wait`, `p-wlgc-pool`, `p-wlgc-rules`, `p-wlgc-shows`, `p-wlgc-add`, `p-wlgc-states`, `p-wlgc-credit`, `p-wlgc-creditset`, `p-wlgc-creditstates`.
 
 **The server provides.** What WorkLogins has today.
 

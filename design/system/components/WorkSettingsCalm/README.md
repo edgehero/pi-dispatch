@@ -5,7 +5,7 @@ Settings, calm: is everything connected, and does it tell me when it should?
 **How a person uses it.**
 - **Connected**: every connection on a line with whether it works. What is wrong is red and says what. A line opens its form.
 - **Kept safe**: the last backup, who may sign in, the secrets, the audit log (#1382), with Back up now and Restore.
-- **When it tells you** (#1326) and **How it works for you** (#1325) are switches, changed where they stand.
+- **When it tells you** (#1326), with a machine that goes away while work waits for it (#1734), and **How it works for you** (#1325) are switches, changed where they stand.
 - **Tools pi can use** (#1323): what is on, and three more to add in one press.
 - **The rest of it**: the defaults for every job, what jobs hold (#1311), updates, reach per machine, deliveries, limits.
 - **Search** finds a setting by its name, wherever it is set: for everything, a project or an automation.

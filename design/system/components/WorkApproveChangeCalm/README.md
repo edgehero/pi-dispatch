@@ -7,9 +7,10 @@ A task that asks for a change to a protected file, calm: what are the lines, wha
 - **When is it done?** is the part that every task has: the steps, Done means, and about when.
 - **After you approve**: one commit in your name, its checks, and pi goes on.
 - **The rest of it**: how each kind of line is read, who moves each step on, and what was applied before.
+- **Once you approved (#1734)** the same steps show where it is, with Tell me when it is done, Take it back and the next request. **Once you declined** it says what pi does without the change.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wacc-ask`, `p-wacc-done`, `p-wacc-then`, `p-wacc-rest`, `p-wacc-preview`, `p-wacc-applied`, `p-wacc-reach`, `p-wacc-how`, `p-wacc-states`.
+**Panels.** `p-wacc-ask`, `p-wacc-done`, `p-wacc-then`, `p-wacc-rest`, `p-wacc-after`, `p-wacc-no`, `p-wacc-preview`, `p-wacc-applied`, `p-wacc-reach`, `p-wacc-how`, `p-wacc-states`.
 
 **The server provides.** What WorkApproveChange has today (#1571).
 

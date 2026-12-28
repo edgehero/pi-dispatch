@@ -101,6 +101,11 @@ def steps_(rows):
     return '<ol class="sp">' + "".join(f'<li class="sp__s sp__s--{st if st in ("done", "you", "now", "to") else "set"}"><i>{ic({"done": "done", "you": "comment", "now": "running", "to": "clock"}.get(st, st), "ic ic--sm")}</i><b>{n}</b><small>{s}</small></li>' for st, n, s in rows) + "</ol>"
 
 
+def phm(rows):
+    """Messages as a phone shows them: who it is about and what it is, never a question's words. rows: title, line, time."""
+    return '<div class="phm">' + "".join(f'<div class="phm-1"><span class="brandpill__m">pi</span><span><b>{t}</b><small>{w}</small></span><time>{at}</time></div>' for t, w, at in rows) + "</div>"
+
+
 # ---------------------------------------------------------------- Tasks
 def filters():
     """What the board and Needs you show: one project or all, one goal or all."""
@@ -167,10 +172,16 @@ def task_calm():
     stop = wcard("Stop this task opens this", say("<b>It waits for you now, and nothing runs.</b> What should happen to it?") + acts(btn("Withdraw the question", ""), btn("Close this task", "", "cancel")) + note("While pi is at work it offers Cancel the attempt, which keeps the task open, or Close this task. Each has an Undo until pi goes on."), id_="p-wkc-stop")
     after = wcard("After you send it", steps_([("done", "Council split", ""), ("done", "Per API key", "by ops, 15:41"), ("now", "pi goes on", "in line"), ("to", "Review", ""), ("to", "Merge", "yours")]) + acts(btn("Tell me when it is done", "", "comment"), btn("Undo", "ghost", "rerun")) + lines([(mark("decide"), "Next: raise a limit to $8.00?", f'{ptag("web")}9 more', "")]) +
                  note("Undo works until pi goes on. Finished work sends no message, unless you ask for it here."), id_="p-wkc-after")
-    msg = wcard("The message on your phone", '<div class="phm">' + "".join(f'<div class="phm-1"><span class="brandpill__m">pi</span><span><b>{t}</b><small>{w}</small></span><time>{at}</time></div>' for t, w, at in (("api asks you a question", "It holds up 2 goals.", "15:13"), ("api: your task is done", "You asked to hear of it.", "18:52"))) + "</div>" +
+    msg = wcard("The message on your phone", phm([("api asks you a question", "It holds up 2 goals.", "15:13"), ("api: your task is done", "You asked to hear of it.", "18:52")]) +
                 note("It names the project and how much waits, never the question itself. It opens this request, not the list. The second one opens the result."), id_="p-wkc-msg")
     planned = wcard("Before it starts", f'<p class="ask1__w">{ptag("api")}Customers can schedule an export</p><p class="pg-say">Keep an export schedule for each account</p><p class="ask1__t">It stands in Now, and nothing runs yet.</p>' + acts(btn("Start it", "primary", "play"), btn("Change it", "", "edit")) +
                     f'<p class="ask1__t"><b>Start it opens its preview:</b> Fix api issues takes it, with models from Strong, for at most $5.00. The issue gets the label {code("pi:fix")}.</p>', id_="p-wkc-start")
+    plan = wcard("It waits for a plan", '<p class="pg-say">Goes on by itself at 17:10</p><p class="ask1__t">In about 1 and a half hours. Claude, work is full until then. Waiting costs nothing, and its place in line stays.</p>' + acts(btn("Start it on another model", "", "play"), btn("Open Subscriptions", "ghost", "chev-r"), btn("Take it out of line", "ghost", "cancel")) +
+                 '<p class="ask1__t"><b>Another model opens its preview:</b> qwen3-coder on OpenRouter, for this task alone, at most $2.00 paid.</p>', id_="p-wkc-plan")
+    out = wcard("It waits for a sign-in", '<p class="pg-say">Claude, work is signed out since 15:31</p><p class="ask1__t">It goes on once somebody signed in, and ends after 7 days without. 2 other tasks wait for the same.</p>' + acts(btn("Sign in again", "primary", "plug"), btn("Start it on another model", "", "play")), id_="p-wkc-out")
+    mach = wcard("It waits for its machine", '<p class="pg-say">build3 has not answered since 14:20</p>' + steps_([("done", "Read", ""), ("done", "Change", "until 14:19"), ("now", "Waits for build3", "22 minutes"), ("to", "Test", ""), ("to", "Open", "")]) +
+                 '<p class="ask1__t">Its work until 14:19 is kept on build3. pi goes on from there by itself once build3 is back.</p>' + acts(btn("Open build3", "", "chev-r"), btn("Start again on another machine", "ghost", "rerun")) +
+                 note("Starting again begins from the start, for at most $5.00, and drops what was kept. After 7 days, or once build3 is retired, the task ends and says so."), id_="p-wkc-mach")
     ok, tests = ("done", "once"), ("done", "9 of 9 passed")
     goes = wcard("The same part, as it goes on", lives([
         ("Done in about 2 hours", "Today around 17:40. pi changes the code.", [("now", "step 3 of 5"), later, later, later, mine]),
@@ -206,7 +217,7 @@ def task_calm():
         state_tile(None, "The council still has it", "Its votes so far, and a button that asks you now.", btn("Decide now", "")),
         state_tile(None, "No goal", "The goals leave It holds up, and one line offers to pick a goal.", btn("Pick a goal", "", "flag")),
         state_tile(None, "As a viewer", "Its state, how long and its project. No question and no answer.", "")), id_="p-wkc-states")
-    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + done_ + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=cols2_(msg + planned, after) + goes + cols2_(end_ + kept, how + stop) + protect + states)
+    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + done_ + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=cols2_(msg + planned, after) + cols2_(plan, out) + mach + goes + cols2_(end_ + kept, how + stop) + protect + states)
 
 
 # ---------------------------------------------------------------- Automations
@@ -322,7 +333,7 @@ def run_calm():
         state_tile("run", "At work", "What pi does now leads, live, with Message pi and Cancel (WorkRunLive).", ""), state_tile("ask", "It asks you", "The question leads, with its answers, as on its task.", ""),
         state_tile("fix", "It failed", "One sentence why, what it had done, and the one button that helps.", btn("Try again", "", "rerun")), state_tile("fix", "It was refused", "Nothing was spent. The limit that stopped it, and its link.", ""),
         state_tile(None, "It changed nothing", "pi says why no change was needed.", ""), state_tile(None, "No pictures", "The panel lists the kept files, or is not there.", ""),
-        state_tile(None, "It declares no steps", "The phases that pi names, with their time.", ""), state_tile("fix", "The review rejected it", "Its rounds are used up. You say how it ends.", btn("Choose how it ends", "")), state_tile(None, "No review", "Nobody read the change. The line offers one.", btn("Add one on the automation", "")), state_tile(None, "As a viewer", "Its state, time and cost. No text and no file.", "")), id_="p-wrnc-states")
+        state_tile(None, "It declares no steps", "The phases that pi names, with their time.", ""), state_tile("ready", "It was cut short once", "build3 was away for 42 minutes. $0.04 of the $0.71 went to the minute that pi did again.", ""), state_tile("fix", "The review rejected it", "Its rounds are used up. You say how it ends.", btn("Choose how it ends", "")), state_tile(None, "No review", "Nobody read the change. The line offers one.", btn("Add one on the automation", "")), state_tile(None, "As a viewer", "Its state, time and cost. No text and no file.", "")), id_="p-wrnc-states")
     return calm("Tasks", "Sort exports by date", f'{ptag("web")} Billing launch', cols2_(res, look) + did + cols2_(found, cost) + rest, crumbs=("Tasks", "Sort exports by date"), here="First run", end=btn("Open the task", "", "chev-r", sm=False) + btn("Run again", "", "rerun", sm=False), below=cols2_(part("WorkRunActions", "p-wra-rerun", "p-wrnc-again", "Run again opens this"), part("WorkRunActions", "p-wra-fork", "p-wrnc-fork", "Fork opens this")) + states)
 
 
@@ -398,6 +409,7 @@ README25 = {
                        "- **What happened** is the story: a line for each thing that happened, with its time, who did it and what came of it in one sentence. While pi is at work its own steps are the last lines, and they grow.\n"
                        "- **So far** beside it: how long pi worked, how long it waited for you, and what pi read, with what it found there. Transcript opens the run.\n"
                        "- **The rest of it** is a line each: its automation, its runs, everything that happened, what was checked, its cost with the model and the machine, the answers pi may draft (`/parked/rules`), answering from your own pi, and passing it to someone. Everything that happened has each event with its source, for who looks for a fault.\n"
+                       "- **When it waits for something that is not you (#1734)** the page opens on that, in one sentence: for a plan, with the time it goes on by itself; for a sign-in, with the button for it; for its machine, with what is kept there. Waiting costs nothing. Another model and another machine each open a preview with what that may cost.\n"
                        "- **Its other states** stand under the page on this card: a change to a protected file (#1571), a fault it waits for (#1580), an automation that went (#1542), at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.",
                        ["p-wkc-ask", "p-wkc-done", "p-wkc-way", "p-wkc-rest", "p-wkc-goes", "p-wkc-end", "p-wkc-settled", "p-wkc-how", "p-wkc-stop", "p-wkc-after", "p-wkc-change", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).",
                        "About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences. The first calm drawing folded the pictures and kept the story behind a line. The owner missed both: on the page of one task there is room for them.\n\n" + BOUND, PCD("WorkTask")),
@@ -435,7 +447,8 @@ README25 = {
                       "- **What the review found**: a line for each note, with what it asks.\n"
                       "- **What it took**: paid, list price, turns, and the plan it drew from. Paid and list price are never one sum.\n"
                       "- **Run again** and **Open the task** stand on top. **The rest of it** is a line each: its automation, tool calls, related runs, what the agent could read, what it loaded, the limits it ran under, the model with the machine and its memory, its sandbox, and going on in a terminal.\n"
-                      "- **Its other states** stand under the page on this card: at work, it asks you, failed, refused, changed nothing.",
+                      "- **A run that was cut short (#1734)** says so in one line: which machine, for how long, and what the work that was done again cost.\n"
+                       "- **Its other states** stand under the page on this card: at work, it asks you, failed, refused, changed nothing.",
                       ["p-wrnc-out", "p-wrnc-look", "p-wrnc-did", "p-wrnc-review", "p-wrnc-cost", "p-wrnc-more", "p-wrnc-states"], "What a run's page has today, and the time each step took (#1603).",
                       "Most people want to see what came out. Whoever looks for a fault has all of today's facts a line further.\n\n" + BOUND, PCD("WorkRun")),
 }

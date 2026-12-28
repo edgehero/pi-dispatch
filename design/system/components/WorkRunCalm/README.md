@@ -9,6 +9,7 @@ A run, calm: what came out, how it looks, what pi did and what it took.
 - **What the review found**: a line for each note, with what it asks.
 - **What it took**: paid, list price, turns, and the plan it drew from. Paid and list price are never one sum.
 - **Run again** and **Open the task** stand on top. **The rest of it** is a line each: its automation, tool calls, related runs, what the agent could read, what it loaded, the limits it ran under, the model with the machine and its memory, its sandbox, and going on in a terminal.
+- **A run that was cut short (#1734)** says so in one line: which machine, for how long, and what the work that was done again cost.
 - **Its other states** stand under the page on this card: at work, it asks you, failed, refused, changed nothing.
 
 **Panels.** `p-wrnc-out`, `p-wrnc-look`, `p-wrnc-did`, `p-wrnc-review`, `p-wrnc-cost`, `p-wrnc-more`, `p-wrnc-states`.
