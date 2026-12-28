@@ -453,6 +453,10 @@ nothing.
   change in the console what you saved counts, and a later edit of the file changes that goal no more; its page says so where the two have another day.
 - **A goal with a task of its own in Later is not reached in time**, on every page. Give no task to a goal and nothing of its slack changes.
 - **A part on [Progress](progress.md) counts its tasks on the roadmap.** 5.9.0 never saw them there, so a part whose tasks were only on the roadmap read as not started. It says planned after the upgrade.
+- **A project's Roadmap has a row for each goal** in place of three lanes, and its timeline has a tab of its own. Everything else of the page is behind a line under **The rest of it**. Old links and bookmarks open what they opened.
+- **A move that changes a goal asks first.** It used to apply at once. Its preview says the slack of each goal before and after. A project without goals keeps the old way.
+- **Needs you puts what holds up the most goals first**, on every page. Without goals its order is as it was.
+- **Upgrade the workers before you copy the new example flow.** `roadmap-keeper` may now say for which goal it moves something (`forGoal`), and only where the worker's snapshot has `goalList`. Your own copy of the flow goes on as it is.
 - **The story starts with the first look** of an upgraded worker. Every worker may look, one does, every 10 minutes. It asks no forge and no model, and starts nothing.
 - **Upgrade the consoles together.** One of 5.9.0 still shows the goals of `projects.json` alone, and its form still writes that file.
 - **Going back to 5.9.0**: `projects.json` is as it was, so the goals it holds are back. The goals you made here and the tasks you gave them stay in Valkey, unread, until you upgrade again.
@@ -2310,7 +2314,9 @@ Release numbers come from the git tags.
 | Roadmap audit | NEW rows for a change to a goal. An earlier release reads none of them. |
 | `projects.json` | Nothing, and it is never written: a project's `goal` is read as before. |
 | Job data, triggers file, settings, job image | Nothing. |
-| The roadmap snapshot | `goal` is the first goal with a day that names the project or a part of it, in the same two fields, and null where there is none. |
+| The roadmap snapshot (`/job/roadmap.json`) | `goal` is the first goal with a day that names the project or a part of it, in the same two fields, and null where there is none. NEW `goalList`, and `goal` on each item. |
+| `roadmap:<p>` in Valkey | NEW, only after a person moved an item that has a forecast: `shifts`, the forecasts of the newest 10 moves, for their Undo. An earlier release ignores it and keeps the roadmap as it reads it; the flow's next update writes one without it. |
+| `/outbox/roadmap.json` and the roadmap's log | NEW `forGoal` in an update, and `goal` beside a change of the log. A worker of an earlier release refuses an update that holds `forGoal` whole, so a flow writes it only where the snapshot has `goalList`. An earlier console ignores the log's. |
 
 
 ### 5.10.0

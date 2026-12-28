@@ -28407,7 +28407,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   is named on its bar and in the table. The seed carries no reason or text, so one drawing serves every role.
 - **Every roadmap's timeline is the server's (AMENDED 2026-12-21, #1363).** The one layout's cards draw a timeline as a
   picture of a few dozen bars and their arrows, in bundle.css's marks (`.gt`), which the server knows whole: a project's own
-  (WorkRoadmap) and every project's (WorkTimeline, `/projects/timeline`) are drawn by `roadmap-gantt.mjs` from the same rows,
+  (WorkRoadmap; since 2026-12-28 a tab of its own beside WorkRoadmapCalm, #1674) and every project's (WorkTimeline, `/projects/timeline`) are drawn by `roadmap-gantt.mjs` from the same rows,
   every position an SVG attribute, so the same roadmaps on the same day draw the same bytes, with no script and no second
   stylesheet; the library above draws the run timeline alone. Every project's adds a band a project, each central list's band
   with its items drawn again as their projects' bars, and arrows across projects, from a roadmap's `dependsOn` and from the
@@ -29043,12 +29043,19 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **A goal of the file is stored as soon as something points at it.** Its id is its name's, so another name in the file would leave a task or a link on a goal that is not there. REJECTED: an error at the rename, which nobody would see.
 - **A person's word that a goal is reached is over once it is not.** Kept, a repaired part or a proven subgoal would write in that person's name what they never said of it. Subgoals do not end the word, they only stand above it: a link that is undone must leave the goal as it was.
 - **An own task in Later is "not reached in time"**, not unknown: nobody forecasts Later, and a goal whose work is parked there is not on its way.
+- **A move writes the forecasts its preview used.** Worked out for the preview alone, the page Goals would say the old slack until the flow's next update, a day later. The roadmap keeps what was there itself, so an Undo carries no forecast in its address and gives back the very roadmap that was. REJECTED: asking the flow after each move, which is a paid run.
+- **Nothing starts sooner by itself.** Moving an item out of the way leaves a gap that only the flow, or a person, fills: a sum that pulls work forward promises a day nobody said.
+- **A preview only where a goal feels the move.** A Confirm at each drag would make the board useless, and none would let a drag make a launch late unseen. The page asks for the preview each time and confirms it by itself where it changes no goal.
+- **A drop on a row is one action with two writes.** A goal and a lane are kept in two stores, and no write covers both. The goal goes first: a task in the wrong lane is seen on the board, a goal that was not given is not. REJECTED: two actions from the page, with two Undos of which one is forgotten.
+- **pi's suggestion is one of the requests that wait already.** The best of them by the same sum costs nothing and leaves the council's word in force. REJECTED: a model that looks for moves at each page.
+- **A flow says what a move is for and gives no goal.** The flow reads issue text, which is data; a goal decides what a person sees first.
 - **Traces to**: `REQ-GOALS`, `INT-GOALS`, `DES-ROADMAPS`, `DES-PROJECT-PROGRESS`
 
 ## Revision History
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1674, the Roadmap by goal) | **`DES-GOALS` AMENDED**: a move writes its forecasts, asks only where a goal feels it, and a drop on a row is one action. **`DES-ROADMAPS` AMENDED**: a project's timeline is a tab of its own. |
 | 2026-12-28 (#1674, goals with subgoals) | **NEW `DES-GOALS`**. **`DES-ROADMAPS` AMENDED**: its goal's day is superseded in part. |
 | 2026-12-27 (#1650) | **`DES-FIX-DRAFT` AMENDED**: a replay goes through the limits by the pickup's own rules, the machine's room is the worker's own row, and the skills are the kept run's copy. UNCHANGED, checked: `DES-HOST-BUDGET`, `DES-SCOPED-LIMITS-AND-FOLDER-MUTEX`. |
 | 2026-12-27 (#1605, the width check's browsers) | **`DES-OPERATOR-CONSOLE` AMENDED**: the console width check deals the same runs over four browsers instead of three, inside the same deadline. No run, width or rule changes. |

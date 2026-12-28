@@ -202,7 +202,7 @@ test("a project's Roadmap tab says With the council on the item, and in what wai
     const page = await ROADMAP_DRAW[`roadmap-with-council.${role}`]();
     const waiting = textOf(panel(page, "p-wrm-waiting"));
     assert.match(waiting, /web#15 is with its council No person has to decide it yet\. Its council/, role);
-    const at = page.indexOf('title="github:acme/web#15">acme/web#15</a>');
+    const at = page.indexOf('title="github:acme/web#15"><i class="gl-m');
     const item = page.slice(at, page.indexOf("</li>", at));
     assert.match(item, /<span class="badge tone-idle"><svg[^]*?<\/svg>With the council<\/span>/, role);
     assert.doesNotMatch(textOf(item), /waits for (you|a person|your)|Needs (you|a person)/);

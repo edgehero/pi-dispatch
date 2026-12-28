@@ -46,7 +46,7 @@ import { automationRows } from "./run-automation.mjs";
 import { makeWeekCloser, makeWeekReader, makeWeekStore } from "./week-store.mjs";
 import { makeAskNotes } from "./progress-asks.mjs";
 import { makeGoalLook } from "./goal-look.mjs";
-import { goalForFlow, makeGoalReader, readHolds } from "./goal-read.mjs";
+import { goalForFlow, goalsForFlow, makeGoalReader, readHolds } from "./goal-read.mjs";
 import { makeGoalStore } from "./goal-store.mjs";
 import { makeProgressLook, makeRunningItems } from "./progress-look.mjs";
 import { makeWeekPictures } from "./progress-picture.mjs";
@@ -3411,8 +3411,12 @@ export async function startWorker(
 	const planTaker = makePlanTaker({ plans: goalPlans, store: roadmapStore, projects: () => projects.current, makeItem: makeItemNow, linkItem: linkItemNow, work: workStore, host: config.workerName ?? "worker", now, log });
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const goalStore = makeGoalStore({ redis, now });
+	// Issue #1674: every goal as the pages have them, for the look, and for a roadmap's flow, which says for which goal it moves something.
+	const goalCouncils = makeCouncilStore({ redis, now });
+	const readGoalsNow = makeGoalReader({ redis, store: goalStore, projects: () => projects.current, now, holds: () => readHolds({ questions: questionStore, approvals: approvalStore, councils: goalCouncils, now: now() }), busy: async () => new Set([...(await workingRefs())].map((ref) => ref.toLowerCase())) });
+	const workGoalsOf = async (project) => goalsForFlow(project, await readGoalsNow());
 	const roadmapSnapshot = makeRoadmapSnapshot({
-		projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log, goalOf: (project) => goalForFlow(project, { store: goalStore, projects: projects.current ?? [] }),
+		projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log, goalOf: (project) => goalForFlow(project, { store: goalStore, projects: projects.current ?? [] }), workGoalsOf,
 	});
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });
@@ -3494,7 +3498,7 @@ export async function startWorker(
 		const [on, stopped] = await Promise.all([driveSwitch.state(project), driveSwitch.stopped()]);
 		return on !== null && stopped === null;
 	};
-	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, workingRefs, driveStarter, planNeeds: planNeedsNow, log });
+	const collectRoadmap = makeCollectRoadmap({ store: roadmapStore, projects: () => projects.current, readItems: readRoadmapItemsNow, checkRoadmapFlag, driveStore, driveTriggers, busyRefs, workingRefs, goalIds: async (project) => new Set((await workGoalsOf(project)).list.map((g) => g.id)), driveStarter, planNeeds: planNeedsNow, log });
 	// Issue #1254, edits by jobs and residents: where a project's roadmap stands, for a job of it (null unless its roadmap
 	// is in keep or drive mode), and the one applier both jobs and residents go through.
 	// A central list's edits by a job or a resident of one of its projects go through their own applier, beside the
@@ -4759,10 +4763,9 @@ export async function startWorker(
 	}) : null;
 	if (needsPerson) { needsPerson.start(); extraClosers.push(needsPerson); }
 	// Issue #1674: how the goals stand, kept each look. It asks no forge and calls no model, and writes no audit row: a person's change does.
-	const goalCouncils = makeCouncilStore({ redis, now });
 	extraClosers.push(makeGoalLook({
 		store: goalStore, log,
-		read: makeGoalReader({ redis, store: goalStore, projects: () => projects.current, now, holds: () => readHolds({ questions: questionStore, approvals: approvalStore, councils: goalCouncils, now: now() }), busy: async () => new Set([...(await workingRefs())].map((ref) => ref.toLowerCase())) }),
+		read: readGoalsNow,
 	}).start());
 	needsOpened = needsPerson === null ? null : (record) => needsPerson.tell(openedNeedOf(record));
 	mainNeeds = needsPerson === null ? null : (id, pullRequest) => needsPerson.tell({ event: "main", cue: "take-out", jobId: id, id: `take-out:${id}`, generation: pullRequest });

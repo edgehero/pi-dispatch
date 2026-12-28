@@ -2,7 +2,7 @@
  * New task, as a goal (issue #1310, the WorkGoal card): the goal in a person's words for one project, its tasks in order with each
  * text to read, where each goes on the roadmap and what happens, all in the New task dialog's second tab (`/tasks/new?goal=1`);
  * then, at the same address with its plan (`&plan=`), what became of each and the plan's record, with Close plan. And the plan in
- * short on the project's Roadmap (WorkRoadmap `p-wrm-plan`), with the mark "from a plan" on each item it placed.
+ * short on the project's Roadmap (WorkRoadmapCalm `p-wrm-plan`), with the mark "from a plan" on each item it placed.
  *
  *   p-wg-dialog   the dialog, its two tabs;              p-wg-place   where its tasks go, under the goal;
  *   p-wg-plan     its tasks, in order, as a form;        p-wg-review  what happens when you create them;
@@ -332,7 +332,7 @@ function viewerPlanHtml(plan, lanes) {
 }
 
 /**
- * `p-wrm-plan`, the WorkRoadmap card's: each plan of the project in short, the newest first, for an operator its words and
+ * `p-wrm-plan`, the WorkRoadmapCalm card's: each plan of the project in short, the newest first, for an operator its words and
  * Close plan, for a viewer and an agent its state, counts and references alone. Nothing where the project has none.
  */
 export function roadmapPlans(view, m) {

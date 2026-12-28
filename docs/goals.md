@@ -37,7 +37,7 @@ A subgoal whose day is after the day of a goal it helps is allowed. The preview 
 
 A task is for one goal at most. The first of these that fits decides:
 
-1. what a person said, with **Give it a task** on a goal's page. You can also say there that a task is for no goal;
+1. what a person said: with **Give it a task** on a goal's page, or on a project's [Roadmap](roadmaps.md#the-roadmap-tab), where you drag it to the goal's row or pick the goal in its menu. You can also say that a task is for no goal;
 2. the [plan](workflows.md#the-delivery-chain) that made the task;
 3. a label that a goal has;
 4. a part that a goal has: the part whose label or files the task fits.
@@ -81,6 +81,8 @@ forecasts the flow wrote count, never the three days a timeline draws for an ite
 | No day | neither the goal nor one it helps has a day |
 | No one day | two projects give one goal two days in `projects.json`. Give it a day here |
 
+A move on the Roadmap [says what it does to each goal](roadmaps.md#what-a-move-does-to-the-goals) before you confirm it.
+
 ## What happened
 
 **What happened** on a goal's page is its story, newest first: made, changed, reached, not reached any more, a part that is proven or broke, its day moved,
@@ -94,7 +96,7 @@ Each goal keeps 200 lines and one slack a day for 400 days, and Goals keeps the 
 ## What holds them up
 
 Goals lists what waits for a person and holds up a goal: a question, an approval, a To do. The one that holds up most goals stands first, then
-the one whose goal has the least slack.
+the one whose goal has the least slack. **Needs you**, on Home, in Tasks and on a project, has the same order: what holds up most goals, then the least slack, then what blocks, then the oldest.
 
 ## Goals you had already
 

@@ -5,7 +5,7 @@ why. A flow keeps it current; pi-dispatch checks each update, keeps the roadmap,
 on its own and what waits for you. Issue #1254.
 
 This page covers the roadmap job, its modes, what each update becomes, the Roadmap tab where you move, pin and settle
-what waits for you, its timeline, one item's page and an update's, when it updates on its own, drive, which starts runs
+what waits for you, what a move does to your goals, its timeline, one item's page and an update's, when it updates on its own, drive, which starts runs
 from Now, every project on one timeline (Projects, Timeline) and the central lists (Projects, Lists).
 
 ## How it works
@@ -14,7 +14,7 @@ from Now, every project on one timeline (Projects, Timeline) and the central lis
    [`examples/roadmap`](../examples/roadmap/README.md)).
 2. Before the job starts, the worker reads the project's open items and their links from each member repository
    ([`INT-ROADMAP-ITEMS`](../specs/interfaces.md)) and writes the facts to `/job/roadmap.json`: references, lanes,
-   places, pins, links, your goals, the goal's name and day, and your limits. No title, no issue text, no author. It also reads what each
+   places, pins, links, your goals for the flow, each [goal](#which-goal-a-move-is-for) with its day and slack, and your limits. No title, no issue text, no author. It also reads what each
    repository closed in the last 14 days, for the Timeline ([What was done](#what-was-done)); the job never gets that.
 3. The flow reads what each item says with its own read-only token, decides the lanes, and writes
    `/outbox/roadmap.json`.
@@ -128,6 +128,22 @@ Now slot (a pull request waiting for your review has no question in Needs you to
   worker of an earlier release refuses an update that holds `waitsFor` whole, as `plan-invalid` (`plan`,
   `unknown-key`), and applies nothing of it. The example flow writes waits only when the snapshot has the key.
 
+### Which goal a move is for
+
+With goals in the snapshot, an update may say for which goal it places an item, and **Changed today** then says that this goal needs it:
+
+```json
+"forGoal": { "github:acme/web#15": "g0123456789ab" }
+```
+
+- Each item is one the update places, and the value is a goal's id from the snapshot's `goalList`. Anything else refuses the update as `plan-invalid`, with `forGoal`. An id that no
+  goal has any more is left out, and the move stands.
+- It gives no item a goal: a person does that.
+- `/job/roadmap.json` holds `goalList`, at most 40 goals the project's items work for: each one's id, name, day, days of slack and how many goals it helps. Each item has `goal`, the id of the goal it is
+  for or null. `goalList` is null where the goals could not be read or left no room. Its presence says that the worker takes `forGoal`: one of an earlier release refuses such an update whole,
+  as `plan-invalid` (`plan`, `unknown-key`).
+- The example flow puts what a late goal needs first, then what helps the most goals. It never moves what you pinned.
+
 ### What a goal waits for
 
 An update may name the decisions its project's goal waits for (issue #1573). They stand first on Home, and a person decides them:
@@ -179,28 +195,25 @@ when it finishes (within 10 minutes of the last one kept).
 
 ## The Roadmap tab
 
-Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, then Roadmap), drawn as the WorkRoadmap card
-draws it (#1363): the goals, the lanes and a plan on the left, what waits for you, what changed and how the roadmap is
-kept on the right, and the timeline across the page under them. It kept the address the old tab had, and so did Projects'
-Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-roadmap-waiting`) lands on what took its part
-([console.md](console.md#roadmaps-the-timeline-and-lists)).
+Each project has one, at `/projects/<id>/roadmap` (Projects, then the project, then Roadmap), drawn as the WorkRoadmapCalm card
+draws it (#1674). It answers what is worked on now, and for which [goal](goals.md). The timeline has a tab of its own beside it. Links and bookmarks to
+the page's earlier parts still open them ([console.md](console.md#roadmaps-the-timeline-and-lists)).
 
-- **Goal**: the project's goal with its day, how many days of slack it has or how late it is, the path of items it still
-  needs, and the way to the goal's own page ([a goal and its day](#a-goal-and-its-day)). Under it your goals for the
-  flow, as you wrote them (only an operator sees them), and how many items closed in the last 14 days against what is open
-  on Now, Next and Later. Above them, each state the roadmap is in, with what is left to do: no roadmap yet,
-  no trigger keeps it, its automation switched off, the first update not run, the last update refused or clamped, the
-  forge mirror not written, items closed on the forge, a viewer's page, a console that takes no changes.
-- **Now, Next, Later**: Now (of its limit), Next and Later side by side (one under another on a narrow screen), and,
-  folded under them, Not planned. Each item shows its reference, its lane badge (where its task stands, as Home and
-  Tasks name it: In line, Working, Needs you, In review, Ready to merge, Done; else Blocked or Not started) and its
-  marks: from a plan, pinned by you, put here by an agent, a job or a resident, blocked by an item, its open pull
-  request. Under it, for an operator, its title where pi-dispatch has worked on it (the roadmap itself keeps no issue
-  text) and the flow's one-line reason after the pencil; for everyone, pi-dispatch's facts after the shield: what holds
-  it, what it cost so far, its forecast, what it is a part of and what it waits on and holds up. A legend under the lanes
-  says the three marks: a title in bold is the issue's, the pencil the flow's, the shield pi-dispatch's. An item the
-  last read no longer found open says Done; it leaves at the next update. A project with several repositories has a
-  filter per repository.
+- **A row for each goal** this project works toward, the one that ends first on top, with its day, its slack or how late it is and the goals it helps. Its
+  name leads to its own page. Across stand **Now** (of its limit), **Next** and **Later**, with each item in the row of the goal it is for. The last row, **No goal**, holds the rest.
+  A goal of another project that an item here is for has a row too, with that project's name. Eight rows and six items a lane are drawn, and a line says how many more there are.
+- **Where no task has a goal yet**, a goal of the project counts everything in Now and Next. With one such goal the items stand in its row, and the row says why. With several they
+  stand under No goal.
+- **A pull request that closes an open issue** is that issue's work: it stands in the issue's row, and gets its goal from it.
+- **An item** shows its state as a mark, its title for an operator and its reference. Its button opens what else is known: the flow's reason, its forecast, what
+  holds it, what it cost so far, where it can go, its goal, and **Pin**. An item whose goal ended or is reached says so and stands under No goal until somebody gives it another.
+  One that the last read no longer found open says Done, and leaves at the next update.
+- **pi suggests**: of the moves the last update asks you for, the one that helps the goals most, with what it does to each. **Move it** and **Not now** are the same as on the request
+  itself. A move the council flagged is never suggested. No model is asked for this.
+- **Changed today**: what moved today and which goal needs it. **All, with Undo** opens the whole list.
+- **The rest of it** has a line for each other part of the page, with how it stands now. A line opens its part.
+- **The state of the roadmap** stands above the rows where there is something to do: no roadmap yet, no trigger keeps it, its automation switched off, the first update not run, the last
+  update refused or clamped, the forge mirror not written, items closed on the forge, a console that takes no changes. A project with several repositories has a filter per repository.
 - **Short references**: a reference drops what every repository of the project shares: the forge when they are all on
   one forge, the owner when they all have one owner (`web#12` for a project of `github:acme/web` alone,
   `github:billing#41` for `github:acme/billing` and `gitlab:acme/billing-ui`). A reference of a repository that is not
@@ -208,15 +221,16 @@ Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-ro
 - **Moving items**: drag an item to another lane, or up and down its own; the place it will land shows while you drag.
   Take hold of it anywhere but its reference, which opens the item's own page.
   Hold Cmd (on a Mac) or Ctrl and click items to pick several, then drag one of them to move them together, in the order they stood. On
-  a phone, and from the keyboard, the small **Move** under an item opens to **To the top**,
-  **Up**, **Down**, **To the bottom**, one button for each other lane, and **Pin**. A move applies at once: the board
-  is drawn again where you are, a line above it says what moved and where ("Moved github:acme/web#21 to Next, 2 of
-  3."), a screen reader hears the same, and **Undo** beside it puts each item back in its lane at its place, as the
-  roadmap is then (an item that was on no lane goes off the lanes again). A move that would fill Now past its limit
-  shows its preview first, as every other change on the console does. Moving a pinned item takes its pin with it; no
+  a phone, and from the keyboard, the small button of an item opens **To the top**,
+  **Up**, **Down**, **To the bottom**, one button for each other lane, its goal, and **Pin**. A move that changes no goal's slack applies at once: the board
+  is drawn again where you are, a line above it says what moved and where, a screen reader hears the same, and **Undo** beside it puts each item back in its lane at its place, as the
+  roadmap is then (an item that was on no lane goes off the lanes again). A move that changes a goal, or that would fill Now past its limit,
+  shows its preview first ([below](#what-a-move-does-to-the-goals)). Moving a pinned item takes its pin with it; no
   update moves a pinned item, and a request about it waits until you take the pin off. Moving needs JavaScript, as
   every change on the console does. Viewers, and a console that takes no changes, show no drag and no Move.
-- **Adding items**: under the lanes, the **Add** box, **Not on the roadmap** and **Make a new item**
+- **Giving an item another goal**: drag it to another row, or pick the goal in its menu. A drop on another row's lane does both at once: the goal and the lane, with one preview and one
+  Undo. No goal takes its goal away. Only a signed-in operator can; an agent moves items between lanes and gives none a goal.
+- **Adding items**: under **Beside the lanes**, the **Add** box, **Not on the roadmap** and **Make a new item**
   ([Adding and making items](#adding-and-making-items), below).
 - **Waiting for you**: a line for each thing that waits: an item a run parks (Answer it, in Needs you) or a resident
   asks about (its question on its page), an item the flow's update says waits for you, and then what the update left:
@@ -238,21 +252,19 @@ Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-ro
   shows its preview and waits for your Confirm. Then, each folded: when and how it runs (its automation, its schedule,
   the daily hour, and 15 minutes after an event; its flow, folder and model; its pinned issue), and your goals in a box
   of their own, with **Save goals** (always a preview and a Confirm), **Clear the goals**, and **Draft them with the
-  Assistant** where one is declared (**Change these words** under the goals opens it; **Edit goals** beside the goal's heading
-  opens the form with its name and day). **Last update** at its head opens the newest
+  Assistant** where one is declared (**Change these words** under the goals opens it; a goal's name and day are changed on its own page). **Last update** at its head opens the newest
   update's own page ([an update's own page](#an-updates-own-page)). In drive mode, [drive's shadow record](#drives-shadow) as a bar with what it would start and its
   switches, and its record folded; what the Assistant may do here (read and say what is next; move, add or pin an item;
   apply a request, one into Now included, or a proposal, or keep the roadmap as it is; switch drive's real starts on at
   the bar, or off, or stop every project's drive; propose a new issue, which you confirm; draft the goals); and what
   never happens, in any mode.
-- **Timeline**: the roadmap as a timeline, under the rest ([The Timeline](#the-timeline), below).
 - **Update now**, at the head of the page, runs the flow at once where a trigger keeps the roadmap (a paid run, with a
   preview; a person's).
 
 Viewers see references, lanes, statuses, pins and pi-dispatch's facts, the goal's day, its slack and its path among them;
-titles, the flow's reasons, the goals and the goal's name are shown to operators.
-Every change is audited, and every change but a move or an add on the board goes through a preview and a confirm (a
-move or an add applies at once, with its Undo beside it: the owner's decisions of 7 and 8 Dec 2026, #1294). An agent token may make the same changes at once
+titles, the flow's reasons, the goals and a goal's name are shown to operators.
+Every change is audited, and every change but an add on the board, and a move that changes no goal, goes through a preview and a confirm (those
+apply at once, with their Undo beside them: the owner's decisions of 7 and 8 Dec 2026, #1294). An agent token may make the same changes at once
 (below); the goals, the goal and its day, the mode, what the flow may change alone, Update now, drive's switch and making a new item on the forge are yours alone (an agent's
 make is a card you confirm), and an agent never keeps new goals as they are for you.
 
@@ -263,15 +275,27 @@ a goal is what pi-dispatch measures the roadmap against. A goal can have subgoal
 makes it, changes it and gives it tasks. [How a goal works](goals.md) says which task is for which goal, what its path and its slack are, and
 what each word about them means.
 
-A roadmap shows the goals its project works toward. The goal panel of the Roadmap tab holds the first of them: a goal the project itself belongs to, then
-one a task of it is for, the earliest day first. Where the project has none it leads to **New goal**. A goal with a day is a diamond on the project's timeline and
+A roadmap shows each goal its project works toward as a row, with its day and its slack. **New goal** makes the first one. A goal with a day is a diamond on the project's timeline and
 on **Projects, Timeline**, with the bars and links of its path outlined. A viewer sees the day, the slack and the path, and never the goal's name.
 
 A project's `goal` in `projects.json` ([the field](projects.md#the-file)) still works. It is a goal from the start, and pi-dispatch only reads it there.
 
+### What a move does to the goals
+
+Before you confirm a move, its preview names every goal it changes, with the slack before and after: "Exports are stable: 1 day late now, 2 days of slack then". It
+is worked out from the forecasts the roadmap holds, and no model is asked.
+
+- **Into Now** an item starts today, or once what blocks it ends. **Into Next** it starts after the last forecast in Now. It takes as many days as its forecast said.
+- What waits for the item moves back with it where it has to. Nothing is moved forward: nobody said that it could begin sooner.
+- **In Later** a task has no turn yet, so a goal with a task of its own there is not reached in time.
+- **"Slack not known"** is said where an item has no forecast, with the item named. A move of an item without one gives it none.
+- The forecasts are kept with the move, so the goals' pages say what the preview said. **Undo** puts them back. The flow's next update makes its own.
+
+Where the goals cannot be read, the preview says so and the move is still possible.
+
 ### Adding and making items
 
-Under the lanes, for an operator on a console that takes changes:
+Under **Beside the lanes**, one of the lines of The rest of it, for an operator on a console that takes changes:
 
 - **Add**: type the item as `#1589`, `web#1589`, `acme/web#1589` or `github:acme/web#1589` (`!3` for a GitLab merge
   request or an Azure DevOps pull request), or paste its address on the forge (an issue or a pull request on GitHub, an
@@ -415,8 +439,8 @@ items API. A parent the host's GitLab account cannot see is not named.
 
 ### The Timeline
 
-**Timeline: what waits on what** draws the roadmap in time, under the lanes and the rest (or first, where the project
-opens on it): a band each for Now, Next and Later, a row per item with its short reference (whole when you point at it)
+**Timeline: what waits on what** has a tab of its own beside the Roadmap (`?view=timeline`) and draws the roadmap in time:
+a band each for Now, Next and Later, a row per item with its short reference (whole when you point at it)
 and, for an operator, its title where pi-dispatch knows it. Every item is a bar: the flow's forecast where it made one
 (dashed, in the running tint), otherwise an estimate (dashed, grey): the roadmap's order in time, three days an item,
 your Now limit at a time, never before what it depends on. An item being worked is solid up to today and its forecast
@@ -450,9 +474,9 @@ On a project's own timeline an operator drags a row by its label up or down with
 as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A line shows where it will land,
 and Escape puts it back. A move to another lane is made on the lanes or from the item's Move.
 
-The tab opens with the lanes first, unless you (or an agent, the Assistant included: `dispatch_roadmap_view`) made the
+A project's Roadmap opens with its rows by goal, unless you (or an agent, the Assistant included: `dispatch_roadmap_view`) made the
 timeline the project's default with **Open it on the timeline first** under it. An address that names a view
-(`?view=lanes` or `?view=timeline`) opens that one first.
+(`?view=lanes` or `?view=timeline`) opens that one.
 
 **Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, drawn the same way by the
 server: a band a project, each central list's band under them with its items drawn again as their projects' bars, and one

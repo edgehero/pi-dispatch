@@ -1,5 +1,5 @@
 /** #750: trigger states outside the fixture deployment, drawn by production renderers. */
-import { councilOf } from "./council-settings-goldens.mjs";
+import { councilOf } from "./council-fixture.mjs";
 import assert from "node:assert/strict";
 import { TURNS_REFUSED } from "../../src/trigger-environment-plans.mjs";
 import { html } from "../../src/console/html.mjs";

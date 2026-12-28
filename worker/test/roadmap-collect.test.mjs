@@ -55,6 +55,42 @@ test("the snapshot holds facts only: references, lanes, pins and links, the pers
   assert.deepEqual(buildRoadmapSnapshot({ project: "web", settings: settings("keep"), current: null, read: { items: many } }), { outcome: "policy", reason: ROADMAP_SNAPSHOT_OVERSIZE });
 });
 
+const G = { list: [{ id: "g00000000000a", name: "Exports are stable", day: "2027-01-06", slack: 3, helps: 2 }, { id: "g00000000000b", name: "Docs", day: null, slack: null, helps: 0 }], of: new Map([[R(2), "g00000000000a"]]) };
+test("the snapshot holds the goals its items work for and which item is for which; one that has no room for them, or could not read them, says so and still keeps the roadmap (#1674)", async () => {
+  const build = (list, workGoals = G) => JSON.parse(buildRoadmapSnapshot({ project: "web", settings: settings("keep"), current: null, read: { items: list }, workGoals }).body);
+  const body = build(items);
+  assert.deepEqual([body.goalList, body.items.map((i) => i.goal)], [G.list, [null, "g00000000000a", null, null]]);
+  assert.deepEqual([build(items, null).goalList, build(items, null).items[1].goal], [null, null]);
+  // As many items as still fit without the goals: with them it is over, so they go and the items stay.
+  const many = (n) => Array.from({ length: n }, (_, i) => ({ ...items[0], ref: R(i + 1) }));
+  let n = 100;
+  while (buildRoadmapSnapshot({ project: "web", settings: settings("keep"), current: null, read: { items: many(n + 1) } }).body !== undefined) n += 1;
+  const full = build(many(n));
+  assert.deepEqual([full.goalList, full.items.length, full.items.every((i) => i.goal === null)], [null, n, true]);
+  const logged = [];
+  const snap = (workGoalsOf) => makeRoadmapSnapshot({ projects: projects("keep"), store: memoryStore(), readItems: async () => ({ items }), workGoalsOf, log: (event, more) => logged.push([event, more.project, more.code]) })(job, "web");
+  assert.deepEqual(JSON.parse((await snap(async () => G)).body).goalList, G.list);
+  assert.equal(JSON.parse((await snap(() => { throw Object.assign(new Error("x"), { code: "ETIMEDOUT" }); })).body).goalList, null);
+  assert.deepEqual(logged, [["roadmap_goals_unread", "web", "ETIMEDOUT"]]);
+});
+
+test("an update says beside a move which goal it is for: a goal that is there, else nothing, and the move stands either way (#1674)", async () => {
+  const update = { version: 1, basis: null, lanes: { next: [R(2), R(3)], later: [R(1), R(4)] }, forGoal: { [R(2)]: "g00000000000a", [R(3)]: "g0000000000ff" } };
+  const run = async (goalIds, plan = update) => {
+    const rows = [];
+    const store = memoryStore();
+    const write = store.write;
+    store.write = async (p, asked) => { rows.push(asked.row); return write(p, asked); };
+    let asked = 0;
+    const got = await makeCollectRoadmap({ store, projects: projects("keep"), readItems: async () => ({ items }), checkRoadmapFlag: () => "web", goalIds: async (p) => { asked += 1; return goalIds(p); }, now: () => Date.parse("2026-12-06T12:00:00Z") })({ job, prepared: { outboxDir: outbox(plan) }, project: "web" });
+    assert.equal(got.outcome, "applied");
+    return { asked, goals: Object.fromEntries(rows[0].changes.filter((c) => "goal" in c).map((c) => [c.ref, c.goal])), changes: rows[0].changes.length };
+  };
+  assert.deepEqual(await run(async () => new Set(["g00000000000a"])), { asked: 1, goals: { [R(2)]: "g00000000000a" }, changes: 4 });
+  assert.deepEqual(await run(async () => { throw new Error("down"); }), { asked: 1, goals: {}, changes: 4 });
+  assert.equal((await run(async () => new Set(), { ...update, forGoal: {} })).asked, 0, "the goals are read only where the update names one");
+});
+
 test("a roadmap job of a project that is gone or whose roadmap is off is refused before it spends", async () => {
   const store = memoryStore();
   const snap = (p) => makeRoadmapSnapshot({ projects: p, store, readItems: async () => ({ items, repos: [], cut: false }) });

@@ -42,14 +42,14 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "dec8e3890862ab9eb6b653d7fe27783f250dc645875902e5d093e7704eab4254", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "e31b7fe04b887ecc31184074084771204ee6e6e2151a535b6b9395b3ef3b8025", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
 });
 
 /** Classes a page draws that no rule names: a test, the script or a colour of its parent's reads each. One that gains a rule comes off. */
-const NO_RULE = new Set("as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-items rm-lane rm-lanes rm-move run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done tone-fleet transcript undo up-look vwc__strip wf-slot--free wl__do wt--ven".split(" "));
+const NO_RULE = new Set("as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done tone-fleet transcript undo up-look vwc__strip wf-slot--free wl__do wt--ven".split(" "));
 test("every class a recorded page draws has a rule in the stylesheet, so a join or a clean-up that drops a block of them shows (#1366)", () => {
   const GOLDENS = new URL("./fixtures/console/", import.meta.url);
   const ruled = new Set([...[CONSOLE_CSS, ...Object.values(PAGE_CSS)].join("\n").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
@@ -109,14 +109,13 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "goal"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
   for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"]) assert.equal(Object.hasOwn(PAGE_CSS, page), false, `${page} (issue #1361) is drawn with the bundle's rules alone`);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "project"), false, "a project's Settings (issue #1363, the WorkProjectSettings card) is drawn with the bundle's rules alone");
-  assert.equal(Object.hasOwn(PAGE_CSS, "project-roadmap"), false, "a project's Roadmap tab (issue #1363) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkLists card) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "zero-touch"), false, "Runs > Zero touch (issue #1360, the WorkZeroTouch card) too");

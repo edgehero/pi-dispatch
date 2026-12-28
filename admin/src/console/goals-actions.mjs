@@ -7,6 +7,7 @@
  *   goal-reached   say that a goal without subgoals is reached, or take that back
  *   goal-end       end a goal, or go on with an ended one (`again`). Its subgoals stay with the other goals they help
  *   goal-task      give a task a goal, say that it is for none (`none`), or take back what was said (empty)
+ *   goal-place     give a task another goal and move it to a lane, as a drop on the Roadmap does (`goal-place.mjs`)
  *   goal-unmake    take a goal out that was just made: the Undo of `goal-make` alone
  *
  * A PREVIEW SAYS WHAT THE CHANGE DOES: the slack of each goal it touches before and after, and that one is reached or is not any more. What can not be is refused there and
@@ -17,12 +18,13 @@
  */
 import { randomBytes } from "node:crypto";
 import { GOAL_LEVELS_MAX, GOAL_SUBGOALS_MAX, goalFieldsOf, isEnded, isGoalId, laterThan, storedGoalOf } from "@edgehero/pi-dispatch/goals";
+import { issueOfPull } from "@edgehero/pi-dispatch/goal-state";
 import { ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { escapeInterpreted } from "../panel.mjs";
 import { dayWords, goalSlackWords } from "./goal-part.mjs";
 import { byOf, roleOf } from "./roadmap-actions.mjs";
 
-export const GOAL_SET_ACTION_NAMES = Object.freeze(["goal-make", "goal-change", "goal-help", "goal-reached", "goal-end", "goal-task", "goal-unmake"]);
+export const GOAL_SET_ACTION_NAMES = Object.freeze(["goal-make", "goal-change", "goal-help", "goal-reached", "goal-end", "goal-task", "goal-place", "goal-unmake"]);
 const FIELDS = Object.freeze(["name", "why", "day", "helps", "projects", "parts", "label"]);
 
 const refuse = (refusal, status = 409) => ({ refusal, status });
@@ -92,7 +94,7 @@ function effectWords({ before, after, goals }, about, but = null) {
 const laterWords = (goals, id, today) => laterThan(goals, id).map((g) => `${dayWords(goals.get(id).day, today)} is after ${nameOf(g)}, ${dayWords(g.day, today)}. That goal would wait for it`);
 
 /** The preview every one of them shares: `build(read, who)` answers the change, or a refusal; `say(got)` its lines and what is kept for the Undo. */
-async function preview(ctx, build, say) {
+export async function preview(ctx, build, say) {
   const got = await ctx.a.goals.plan(build, whoOf(ctx));
   if (got.unreadable) return { ...refuse(got.unreadable === "projects-unread" ? PROJECTS_UNREAD : UNREAD, 503), state: "valkey" };
   if (got.problem) return refuse(problemWords(got));
@@ -104,7 +106,7 @@ async function preview(ctx, build, say) {
   const dayless = first.filter((g) => g.days !== undefined && got.goals.get(g.id).day === undefined).map((g) => `${nameOf(g)} has two days in projects.json, and none from now on until you give it one`);
   return { target, payload: { change: got.payload, ...more }, summary: [...summary, ...dayless, ...kept] };
 }
-const applyIt = (outcome) => async (entry, ctx) => {
+export const applyIt = (outcome) => async (entry, ctx) => {
   const { change, row = {} } = entry.payload;
   const got = await ctx.a.goals.apply(change, whoOf(ctx), { outcome, goal: entry.target, ...row });
   if (got.unreadable) return { invalid: got.unreadable === "no-logs-dir" ? "This console has no logs directory, so the change could not be written down and nothing was changed" : UNSURE, partial: got.unreadable !== "no-logs-dir" };
@@ -259,29 +261,56 @@ const end = {
   apply: applyIt("goal-ended"),
 };
 
+/**
+ * The change that gives task `ref` goal `id` (`none` for no goal, empty to take back what was said), for the goals service's `plan`: `{ build, was }`, `was` what a person or pi had
+ * said of it before, as the same field.
+ */
+export function taskChange(ref, id) {
+  const key = ref.toLowerCase();
+  const out = { was: "", build(read, who) {
+    const at = isGoalId(id) ? goalOf(read, id) : null;
+    if (at?.refusal) return at;
+    if (!read.reads.some((p) => (p.facts?.items ?? []).some((i) => i.ref.toLowerCase() === key)) && !read.done.has(key)) return refuse(`${ref} is no open task of a project with a roadmap, as far as its last read knows. Nothing was changed.`, 404);
+    // A pull request that closes an open issue is that issue's work (`openTasks`): a goal of its own would say nothing.
+    const items = read.reads.flatMap((p) => p.facts?.items ?? []);
+    const issue = id === "" ? null : issueOfPull(items.find((i) => i.ref.toLowerCase() === key), new Set(items.map((i) => i.ref)));
+    if (issue !== null) return refuse(`${ref} closes ${issue}, so it is for what ${issue} is for. Give ${issue} the goal. Nothing was changed`);
+    const said = read.set.get(key);
+    out.was = said === undefined || said.role === "plan" ? "" : said.goal ?? "none";
+    if (out.was === id) return { unchanged: `${ref} is ${id === "" ? "with no word of a person" : "said to be so"} already; nothing was changed` };
+    return { set: new Map([[key, id === "" ? null : { goal: id === "none" ? null : id, ...who }]]) };
+  } };
+  return out;
+}
+/** What `taskChange` did, in words: what is asked, and whose the task was and is where that is another goal. `ids` the two goals. */
+export function taskLines(got, ref, id) {
+  const of = (now) => [...now.tasks].find(([r]) => r.toLowerCase() === ref.toLowerCase())?.[1]?.goal ?? null;
+  const [old, next] = [of(got.before), of(got.after)];
+  const name = (g) => (g === null ? "no goal" : nameOf(got.goals.get(g)));
+  return {
+    head: id === "" ? `Take back what was said of ${ref}` : id === "none" ? `${ref} is for no goal` : `${ref} is for ${name(id)}`,
+    then: old === next ? [] : [`It was for ${name(old)}, and is for ${name(next)} then`], ids: [old, next].filter((g) => g !== null),
+  };
+}
+/** Whether a body names a goal of a task as those two take it, or the refusal. */
+export const taskAsked = ({ ref, goal: id }) => {
+  if (typeof ref !== "string" || !ROADMAP_REF_RE.test(ref)) return refuse("ref must name a task as the roadmap spells it, such as github:acme/web#12", 400);
+  if (typeof id !== "string" || (id !== "" && id !== "none" && !isGoalId(id))) return refuse("goal must be a goal's id, none, or empty to take back what was said", 400);
+  return null;
+};
+
 const task = {
   name: "goal-task", kind: "goal-task", paid: false, bulk: false, needs: ["goals"],
   async preview(body, ctx) {
     const { ref, goal: id } = body ?? {};
-    if (typeof ref !== "string" || !ROADMAP_REF_RE.test(ref)) return refuse("ref must name a task as the roadmap spells it, such as github:acme/web#12", 400);
-    if (typeof id !== "string" || (id !== "" && id !== "none" && !isGoalId(id))) return refuse("goal must be a goal's id, none, or empty to take back what was said", 400);
-    const key = ref.toLowerCase();
-    let was = "";
-    return preview(ctx, (read, who) => {
-      const at = isGoalId(id) ? goalOf(read, id) : null;
-      if (at?.refusal) return at;
-      if (!read.reads.some((p) => (p.facts?.items ?? []).some((i) => i.ref.toLowerCase() === key)) && !read.done.has(key)) return refuse(`${ref} is no open task of a project with a roadmap, as far as its last read knows. Nothing was changed.`, 404);
-      const said = read.set.get(key);
-      was = said === undefined || said.role === "plan" ? "" : said.goal ?? "none";
-      if (was === id) return { unchanged: `${ref} is ${id === "" ? "with no word of a person" : "said to be so"} already; nothing was changed` };
-      return { set: new Map([[key, id === "" ? null : { goal: id === "none" ? null : id, ...who }]]) };
-    }, (got) => {
-      const of = (now) => { const at = [...now.tasks].find(([r]) => r.toLowerCase() === key)?.[1]; return at?.goal ?? null; };
-      const [old, next] = [of(got.before), of(got.after)];
-      const name = (g) => (g === null ? "no goal" : nameOf(got.goals.get(g)));
+    const wrong = taskAsked({ ref, goal: id });
+    if (wrong) return wrong;
+    const change = taskChange(ref, id);
+    return preview(ctx, change.build, (got) => {
+      const { head, then, ids } = taskLines(got, ref, id);
       return {
-        target: isGoalId(id) ? id : ref, body: { ref, goal: was }, name: isGoalId(id) ? got.goals.get(id).name : null, ref, row: { ref, for: id === "" ? null : id },
-        summary: [id === "" ? `Take back what was said of ${ref}` : id === "none" ? `${ref} is for no goal` : `${ref} is for ${name(id)}`, ...(old === next ? [] : [`It was for ${name(old)}, and is for ${name(next)} then`]), ...effectWords(got, [old, next].filter((g) => g !== null)), "Its place on the roadmap stays"],
+        target: isGoalId(id) ? id : ref, body: { ref, goal: change.was }, name: isGoalId(id) ? got.goals.get(id).name : null, ref, row: { ref, for: id === "" ? null : id },
+        summary: [head, ...then, ...effectWords(got, ids), "Its place on the roadmap stays"],
       };
     });
   },

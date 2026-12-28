@@ -4,6 +4,8 @@
  "top": ["/fleet#p-fleet-tabs", "/fleet/locks#p-locks-tabs"],
  "moved": {
   "/automation/triggers/3/merging#p-wa1-classes": "/automation/triggers/3/merging#p-wmg-classes",
+  "/projects/web/roadmap#p-wrm-goal": "/projects/web/roadmap#p-wrc-road",
+  "/projects/web/roadmap#p-wrm-lanes": "/projects/web/roadmap#p-wrc-road",
   "/settings#cf-files": "/settings#p-wse2-settings",
   "/settings#cf-mcp-servers": "/settings/connections#p-mcp",
   "/settings#cf-navigation": "/settings#p-wse-general",
@@ -164,7 +166,7 @@
   "/fleet/locks": ["p-wlk-how", "p-wlk-line", "p-wlk-list", "p-wlk-states"],
   "/": ["p-wh-activity", "p-wh-flow", "p-wh-new", "p-wh-next", "p-wh-pins", "p-wh-runs", "p-wh-suggest", "p-wh-week", "p-wh-work", "p-wh-you"],
   "/parked": ["p-wrq-checked", "p-wrq-council", "p-wrq-how", "p-wrq-needs", "p-wrq-settled", "p-wrq-states"],
-  "/projects/web/roadmap": ["p-wrm-changed", "p-wrm-goal", "p-wrm-keep", "p-wrm-lanes", "p-wrm-plan", "p-wrm-timeline", "p-wrm-waiting"],
+  "/projects/web/roadmap": ["p-wrm-changed", "p-wrm-keep", "p-wrm-plan", "p-wrm-timeline", "p-wrm-waiting"],
   "/projects/web/roadmap/github%3Aacme%2Fweb%2312": ["p-wri-cost", "p-wri-deps", "p-wri-history", "p-wri-item", "p-wri-off", "p-wri-parts"],
   "/projects/web/roadmap/update": ["p-wru-changes", "p-wru-judge", "p-wru-read", "p-wru-states"],
   "/projects/web/runs": ["p-runs"],

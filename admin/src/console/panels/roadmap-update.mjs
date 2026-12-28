@@ -67,6 +67,7 @@ export const ROADMAP_SNAPSHOT_WORDS = Object.freeze([
   ["mode", "off, advise, keep or drive"],
   ["goals", "the words a person wrote for the flow to steer by"],
   ["goal", "the project's goal, its name and its day, where it has one"],
+  ["goalList", "every goal the items work for: its id, its name, its day, its days of slack and how many goals it helps"],
   ["decisionNotes", "the project's council's decision notes, once it keeps them (empty now)"],
   ["limits", "how many items Now holds, and how many moves one update may make"],
   ["alone", "what the flow may change alone"],
@@ -80,7 +81,7 @@ export const ROADMAP_SNAPSHOT_WORDS = Object.freeze([
 ]);
 export const ROADMAP_SNAPSHOT_ITEM_WORDS = Object.freeze([
   ["ref", "its reference"], ["kind", "an issue or a pull request"], ["lane", "its lane, or none yet"], ["position", "its place in its lane"],
-  ["pinned", "the lane a person pinned it to"], ["draft", "a draft pull request"], ["updatedAt", "when it last changed"],
+  ["pinned", "the lane a person pinned it to"], ["goal", "the goal it is for, by its id"], ["draft", "a draft pull request"], ["updatedAt", "when it last changed"],
   ["blockedBy", "what blocks it, by the forge's links"], ["blocks", "what it blocks"], ["parent", "what it is a part of"],
   ["children", "its parts"], ["closes", "what a pull request closes"],
 ]);
@@ -97,6 +98,7 @@ export const ROADMAP_PLAN_WORDS = Object.freeze({
   goalsProposal: `new goals, at most ${ROADMAP_GOALS_MAX} characters, which wait for a person and never apply alone`,
   mirror: `the pinned issue the flow wrote, and whether it was ${ROADMAP_MIRROR_OUTCOMES.join(", ")}`,
   decisions: `what the goal waits for a person to decide, the whole list, at most ${DECISIONS_MAX}: each with a question, why, ${DECISION_CHOICES.min} to ${DECISION_CHOICES.max} choices, one it suggests and the items it unblocks. A person alone decides one; an update without the key leaves the list as it was`,
+  forGoal: "the goal an item is placed for, by its id from the snapshot; the page says it beside the move, and the item is given no goal by it",
 });
 
 /** What a change of a judged plan came to (`ROADMAP_CHANGE_OUTCOMES`), as its Result says it and as the outcome words list it, to `you` or "a person". */

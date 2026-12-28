@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "dec8e3890862ab9eb6b653d7fe27783f250dc645875902e5d093e7704eab4254";
+export const PULSE_CSS_SHA256 = "e31b7fe04b887ecc31184074084771204ee6e6e2151a535b6b9395b3ef3b8025";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1254,7 +1254,7 @@ input.cst-n { width: 76px; }
 @container (max-width: 400px) { .wps-axis { font-size: 19px; } }
 @container (max-width: 295px) { .wps-axis { font-size: 25px; } }
 
-/* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmap, WorkRun, WorkBoard, #1470, #1310) ============ */
+/* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmapCalm, WorkRun, WorkBoard, #1470, #1310) ============ */
 /* Moved from the Work cards' page style, so the console can paste them: a To do's mark, steps and what Done asks, and a goal's
    tasks. With them, what those cards draw since: a tag that is no state, a task of a goal as a form, and a review's findings. */
 /* a To do (#1470): the parcel, the steps a person ticks, and the fields of the choice that is picked */
@@ -1538,7 +1538,7 @@ input.cst-n { width: 76px; }
   .rsum .tax--wide { display: none; }
 }
 
-/* ============ a project's roadmap (WorkRoadmap, WorkTimeline, WorkRoadmapItem, #1363): Now, Next and Later, and the timeline ============ */
+/* ============ a project's roadmap (WorkRoadmapCalm, WorkTimeline, WorkRoadmapItem, #1363): Now, Next and Later, and the timeline ============ */
 /* Moved from the Work cards' page style. The lanes are three columns of their items that stack on a narrow screen; the
    timeline is an SVG whose every position is an attribute, so it needs no style attribute, and it scrolls inside its frame. */
 .rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

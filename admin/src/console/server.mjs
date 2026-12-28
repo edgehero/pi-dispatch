@@ -1035,7 +1035,7 @@ export async function answerFlashNow(flash, pageDeps, data = null) {
 }
 
 /** Issue #1294: the Roadmap tab's panels a move changes, which the board draws again in place after one. */
-export const ROADMAP_BOARD_PANELS = Object.freeze(["p-wrm-lanes", "p-wrm-timeline", "p-wrm-changed"]);
+export const ROADMAP_BOARD_PANELS = Object.freeze(["p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", "p-wrc-more", "p-wrm-changed", "p-wrm-timeline"]);
 
 /**
  * `GET /api/roadmap/board?id=<project>&repo=&view=`: the Roadmap tab's board drawn again, `{ panels: [{ id, html }] }`,

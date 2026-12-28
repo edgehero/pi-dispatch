@@ -1,5 +1,5 @@
 /**
- * A goal as the pages of the work draw it (issue #1363, the WorkRoadmap card's `p-wrm-goal` and the WorkTimeline card's
+ * A goal as the pages of the work draw it (issue #1363, the WorkRoadmapCalm card's `p-wrm-goal` and the WorkTimeline card's
  * `p-wtl-path`; issue #1674): its name and day, the days of slack, the path of items it still needs, and what keeps the slack unknown. One
  * way for every page that draws one: a project's Roadmap tab, Projects > Timeline and the Projects list.
  *
@@ -114,28 +114,26 @@ function slackSentence(g, { now, short }) {
   return [bold, null];
 }
 
-/** The path in words, as the card says it: each item in order, the ones that wait for a person or are with their council marked, then the goal's day. */
-function pathSentence(g, { now, short, waits, council, operator, then = false }) {
+/** The path in words, as the WorkTimeline card says it: each item in order, the ones that wait for a person or are with their council marked, then the goal's day. */
+function pathSentence(g, { now, short, waits, council, operator }) {
   const { path } = g.got;
   if (path.length === 0) return null;
   const mark = (ref) => `${short(ref)}${waits.has(ref) ? (operator ? " (needs you)" : " (needs a person)") : council.has(ref) ? ` (${WITH_COUNCIL})` : ""}`;
   const more = path.length - NAMED_MAX;
   const refs = path.slice(0, NAMED_MAX).map((row) => mark(row.ref));
-  // The last is said after a "then" where nothing follows it; on the timeline the goal's own day does.
-  const words = more > 0 ? `${refs.join(", ")} and ${more} more` : then || refs.length === 1 ? refs.join(", ") : `${refs.slice(0, -1).join(", ")}, then ${refs.at(-1)}`;
-  return then ? `${words}, then ${goalSaid(g, { operator })} on ${goalDays(g, now)}.` : `On its path: ${words}.`;
+  return `${refs.join(", ")}${more > 0 ? ` and ${more} more` : ""}, then ${goalSaid(g, { operator })} on ${goalDays(g, now)}.`;
 }
 
 /**
- * What a goal's panel says under its heading: the slack and the path in one line, then each thing that keeps the slack unknown,
+ * What Projects > Timeline says of a goal under its heading: the slack and the path in one line, then each thing that keeps the slack unknown,
  * and, folded, every item of the path with its forecast. `waits` the references that wait for a person, `council` the ones that are with
  * their council and no person's yet, `short` a reference as
  * the page draws it, `parts` the page's own `say`, `note` and `fold`.
  */
-export function goalLines(g, { now, short, waits, council = new Set(), operator, then = false, parts }) {
+export function goalLines(g, { now, short, waits, council = new Set(), operator, parts }) {
   const { say, note, fold } = parts;
   const [bold, text] = slackSentence(g, { now, short });
-  const path = pathSentence(g, { now, short, waits, council, operator, then });
+  const path = pathSentence(g, { now, short, waits, council, operator });
   const why = missingWords(g, short);
   const table = g.got.path.length === 0 ? null : fold(W.whole, plural(g.got.path.length, "item"), ui.tbl({
     label: "The path to the goal",

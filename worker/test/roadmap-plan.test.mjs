@@ -163,9 +163,20 @@ test("the cycle check counts the stored dependencies an update does not replace 
   assert.equal(parseRoadmapPlan(text({ [refs[0]]: [refs[2]], [refs[1]]: [refs[0]] }), { project: "web", items, current }).ok, true, "an update that replaces the stored edge makes no cycle");
 });
 
+test("which goal an item is placed for: an item the update places and a goal's id, beside the roadmap and no part of its id (#1674)", () => {
+  const lanes = { now: [R(1)], next: [R(2)] };
+  const said = parse(plan({ lanes, forGoal: { [R(1)]: "g00000000000a", [R(2)]: "p0123456789abcdef" } })).plan;
+  assert.deepEqual(said.forGoal, { [R(1)]: "g00000000000a", [R(2)]: "p0123456789abcdef" });
+  const silent = parse(plan({ lanes })).plan;
+  assert.deepEqual(silent.forGoal, {});
+  assert.equal(roadmapId(said.roadmap), roadmapId(silent.roadmap));
+  const refused = (forGoal) => { const got = parse(plan({ lanes, forGoal })); return [got.field, got.rule]; };
+  assert.deepEqual([refused([]), refused("g00000000000a"), refused({ [R(1)]: "Exports are stable" }), refused({ [R(1)]: null }), refused({ [R(3)]: "g00000000000a" })], [["forGoal", "type"], ["forGoal", "type"], ["forGoal", "type"], ["forGoal", "type"], ["forGoal", "unknown-ref"]]);
+});
+
 test("the contract's lists are the judge's own: every top key it takes, and every change kind and outcome it makes (#1363)", () => {
   // Each key of ROADMAP_PLAN_KEYS is taken at the top of a plan, and a key outside it is refused.
-  const values = { version: 1, basis: null, lanes: { now: [R(1)] }, why: {}, forecast: {}, dependsOn: {}, waitsFor: {}, goalsProposal: null, mirror: null, decisions: [] };
+  const values = { version: 1, basis: null, lanes: { now: [R(1)] }, why: {}, forecast: {}, dependsOn: {}, waitsFor: {}, goalsProposal: null, mirror: null, decisions: [], forGoal: {} };
   assert.deepEqual(Object.keys(values), [...ROADMAP_PLAN_KEYS], "the test sets each key, in the contract's order");
   assert.equal(parse(JSON.stringify(values)).ok, true);
   for (const key of ROADMAP_PLAN_KEYS) assert.notEqual(parse(JSON.stringify({ ...values, [key]: values[key] })).rule, "unknown-key", key);

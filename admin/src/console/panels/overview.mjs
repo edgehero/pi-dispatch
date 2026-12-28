@@ -81,7 +81,7 @@ import { decisionsCount, decisionsSentence } from "./goal-decisions.mjs";
 import { waitsForTest } from "@edgehero/pi-dispatch/work-lanes";
 import { rejectionStays } from "../review-part.mjs";
 import { comesFirst, waitsPaused } from "../pause-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldWords, heldUnnamedOf, markOfItem, needGroupOf, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_GROUPS, NEED_KINDS, NEED_WHY, NEEDS_YOU_HOME_MAX, approvalEndForm, askerWord, endWords, endsOf, heldWords, heldUnnamedOf, holdIdOf, markOfItem, needGroupOf, needTab, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -1046,7 +1046,7 @@ export function needsItemsOf(need, view, projects) {
       : fresh ? `${waitsPaused(p, view) ? "Your answer goes to the run that waits for it." : "Your answer starts a new run."}${forge ? ` It is posted on ${forge} with your name.` : ""}`
       : p.question?.mode === "resume" && check?.ok === true ? `Your answer resumes this run.${forge ? ` It is posted on ${forge} with your name.` : ""}` : null;
     items.push({
-      kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, request: p, onHold: todoHeld(p.question, view.now) !== null, ...(first !== null ? { waitsTurn: true } : {}), limits: check?.ok === true ? check : null,
+      kind, ...(word ? { word } : {}), result, project, prio: requestPriority(p, view.now), at, hold: [holdIdOf(p)], request: p, onHold: todoHeld(p.question, view.now) !== null, ...(first !== null ? { waitsTurn: true } : {}), limits: check?.ok === true ? check : null,
       // Issue #1357: what its own page draws the answer from (`panels/request.mjs`), an operator's who may answer alone.
       asked: full ? { text: said, choices, labelOf, suggested: marked, advised: advised !== null, why: rec?.why ?? null, change: typeof rec?.change === "string" ? rec.change : null } : { text: null, choices: [], labelOf: null, suggested: null, why: null, change: null },
       jobId: typeof p.jobId === "string" ? p.jobId : null,
@@ -1170,7 +1170,7 @@ export function needsItemsOf(need, view, projects) {
   // And what went wrong on the pull request of a task that asks, which waits behind the answer.
   for (const it of items) if (it.request && typeof it.request.target === "string") it.beside = meanwhileText(cardOf(view?.data?.snapshot, workItemOfRun(it.request)));
   // Issue #1356: each item's project as the card colours it, by its place in the projects file.
-  return needsYouOrder(items).map((it) => (typeof it.project === "string" ? { ...it, slot: projectSlot(it.project, view?.data?.snapshot) } : it));
+  return needsYouOrder(items, view?.data?.snapshot?.goalsHeld).map((it) => (typeof it.project === "string" ? { ...it, slot: projectSlot(it.project, view?.data?.snapshot) } : it));
 }
 
 /** The Needs you kinds that are the machinery's problems (issue #1356); a request or a failed job is not one. */

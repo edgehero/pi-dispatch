@@ -7,6 +7,10 @@ import { goalKeys } from "@edgehero/pi-dispatch/goal-store";
 import { fileGoalId } from "@edgehero/pi-dispatch/goals";
 import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
 
+import { ACTIONS } from "../src/console/actions.mjs";
+import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "../src/console/goal-place.mjs";
+import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "../src/console/roadmap-actions.mjs";
+import { makeRoadmapService } from "../src/roadmap-view.mjs";
 import { GOAL_SET_ACTIONS, GOAL_SET_WRITE_RULES } from "../src/console/goals-actions.mjs";
 import { makeGoalsService } from "../src/goals-service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -20,7 +24,8 @@ const skip = url ? false : "needs VALKEY_TEST_URL";
 const NOW = Date.UTC(2026, 11, 9, 15, 13);
 const day = (n) => new Date(NOW + n * 86_400_000).toISOString().slice(0, 10);
 const REF = (n) => `github:acme/api#${n}`;
-const redis = skip ? null : makeRedisClient(url, { db: 2 });
+// A database no test runs a whole worker on: its look at the goals would write here too (`console-todo-walk` does on 2).
+const redis = skip ? null : makeRedisClient(url.replace(/\/\d+$/, "").concat("/11"));
 let logs = null;
 let clock = NOW;
 let projects = [];
@@ -31,7 +36,7 @@ after(async () => { if (redis) { await wipe(); redis.disconnect(); } });
 const open = (n, more = {}) => ({ ref: REF(n), kind: "issue", title: `Task ${n}`, labels: [], blockedBy: [], closes: [], ...more });
 async function roadmap(lanes, items, forecast = {}) {
   await storeRoadmap(redis, "api", { lanes, forecast }, clock);
-  await redis.set(roadmapKeys("api").items, JSON.stringify({ at: clock, items, done: [], repositories: [{ repo: "github:acme/api", ok: true, truncated: false }] }));
+  await redis.set(roadmapKeys("api").items, JSON.stringify({ at: clock, items, done: [], repos: [{ member: "github:acme/api", state: "read" }] }));
 }
 beforeEach(async () => {
   clock = NOW;
@@ -258,3 +263,247 @@ test("a goal a newer release wrote is left alone, and a projects file that does 
   const out = await act("goal-make").preview({ name: "X" }, ctxOf(fresh));
   assert.deepEqual([out.status, out.state], [503, "valkey"]);
 });
+
+// ---- a move on the roadmap ----
+const actsOf = () => ({ goals: serviceOf(), roadmap: makeRoadmapService({ redis, logsDir: logs, now: () => clock }), rm: { readProjects: () => ({ projects }) }, paths: { projectsFile: "/projects.json" } });
+const RULES = { ...ROADMAP_WRITE_RULES, ...GOAL_PLACE_WRITE_RULES };
+const moveAct = (name) => [...ROADMAP_ACTIONS, ...GOAL_PLACE_ACTIONS].find((a) => a.name === name);
+const moveCtx = (more = {}) => ({ a: actsOf(), now: () => clock, session, ...more });
+async function moved(name, body) {
+  const out = await moveAct(name).preview(body, moveCtx());
+  assert.equal(out.refusal ?? out.unchanged, undefined, `${name} ${JSON.stringify(body)}`);
+  assert.deepEqual(await moveAct(name).apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: out.target }, moveCtx()), { ok: true });
+  return { ...out, undo: RULES[name].inverse(out) };
+}
+/** The roadmap as it is, without what its moves keep for their Undo. */
+const roadmapNow = async () => { const { shifts: _, ...roadmap } = JSON.parse(await redis.get(roadmapKeys("api").roadmap)).roadmap; return roadmap; };
+const laneOf = async (ref) => Object.entries((await roadmapNow()).lanes).find(([, l]) => l.includes(ref))?.[0] ?? null;
+
+test("a move says what each goal feels of it, and the page says the same once it is made; its Undo gives everything back", { skip }, async () => {
+  const goals = serviceOf();
+  await roadmap({ now: [REF(1)], next: [REF(2), REF(3)] }, [open(1), open(2), open(3)], { [REF(1)]: { start: day(0), days: 2 }, [REF(2)]: { start: day(12), days: 3 }, [REF(3)]: { start: day(2), days: 1 } });
+  const launch = await make(goals, { name: "Billing launch", day: day(30) });
+  const stable = await make(goals, { name: "Exports are stable", day: day(17), helps: [launch] });
+  const other = await make(goals, { name: "Something else", day: day(40) });
+  await both(goals, "goal-task", { ref: REF(2), goal: stable });
+  await both(goals, "goal-task", { ref: REF(3), goal: other });
+  const before = await roadmapNow();
+
+  const sooner = await moved("roadmap-move", { project: "api", ref: REF(2), lane: "now" });
+  assert.deepEqual(sooner.summary.slice(1, 3), ["Exports are stable: 3 days of slack now, 15 days of slack then", "Billing launch: 16 days of slack now, 28 days of slack then"], sooner.summary.join(" | "));
+  assert.ok(!sooner.summary.some((l) => l.includes("Something else")), "a goal that stays as it is is not named");
+  assert.deepEqual(sooner.extra, { overNow: false, goals: true });
+  const said = async (id) => (await serviceOf().shown({ operator: true })).goals.find((g) => g.id === id).slack;
+  assert.deepEqual([await said(stable), await said(launch)], [{ word: "slack", days: 15 }, { word: "slack", days: 28 }]);
+
+  const later = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "later" }, moveCtx());
+  assert.deepEqual(later.summary.slice(1, 3), ["Exports are stable: 15 days of slack now, not reached in time then", "Billing launch: 28 days of slack now, waits for Exports are stable then"]);
+
+  assert.deepEqual(sooner.undo, { action: "roadmap-move", body: { project: "api", ref: REF(2), lane: "next", position: 1, back: true } });
+  await moved("roadmap-move", sooner.undo.body);
+  assert.deepEqual(await roadmapNow(), before);
+
+  const none = await moveAct("roadmap-move").preview({ project: "api", ref: REF(1), lane: "next" }, moveCtx());
+  assert.equal(none.summary[1], "No goal changes");
+  assert.equal(none.extra.goals, false);
+});
+
+test("a missing forecast reads not known and names the task, before and after", { skip }, async () => {
+  const goals = serviceOf();
+  await roadmap({ now: [REF(1)], next: [REF(2)] }, [open(1), open(2)], { [REF(1)]: { start: day(0), days: 2 } });
+  const id = await make(goals, { name: "Exports are stable", day: day(17) });
+  await both(goals, "goal-task", { ref: REF(2), goal: id });
+  const out = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "now" }, moveCtx());
+  assert.equal(out.summary[1], `Exports are stable: slack not known now, slack not known then. ${REF(2)} has no forecast`);
+});
+
+test("an agent's move reads no goal's name, and goals that did not read stop no move", { skip }, async () => {
+  const goals = serviceOf();
+  const id = await make(goals, { name: "Exports are stable", day: day(17) });
+  await both(goals, "goal-task", { ref: REF(2), goal: id });
+  const agent = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "later" }, moveCtx({ session: { role: "agent", name: "helper" } }));
+  assert.ok(!JSON.stringify(agent).includes("Exports are stable"));
+  assert.match(agent.summary[1], new RegExp(`^goal ${id}: `));
+  const ctx = moveCtx();
+  ctx.a.goals = { moved: async () => ({ unreadable: "timeout" }) };
+  const blind = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "now" }, ctx);
+  assert.equal(blind.summary[1], "What it does to the goals could not be read");
+  assert.equal(blind.payload.roadmap.forecast[REF(2)].start, day(0), "its forecast moves along all the same");
+});
+
+test("a task dropped on another goal's row gets that goal and its lane as one change with one Undo", { skip }, async () => {
+  const goals = serviceOf();
+  const a = await make(goals, { name: "First", day: day(17) });
+  const b = await make(goals, { name: "Second", day: day(20) });
+  await both(goals, "goal-task", { ref: REF(2), goal: a });
+  const before = await roadmapNow();
+  const goalOfTask = async () => (await serviceOf().shown({ operator: true })).tasks[REF(2)].goal;
+
+  const drop = await moved("goal-place", { project: "api", ref: REF(2), goal: b, lane: "now", below: REF(1) });
+  assert.equal(drop.summary[0], `${REF(2)} is for Second`);
+  assert.ok(drop.summary.includes("It was for First, and is for Second then"), drop.summary.join(" | "));
+  assert.ok(drop.summary.some((l) => l.startsWith("First: ")) && drop.summary.some((l) => l.startsWith("Second: ")), drop.summary.join(" | "));
+  assert.ok(drop.summary.includes("It moves from Next to Now"));
+  assert.equal(RULES["goal-place"].done(drop), `${REF(2)} is for Second, and in Now`);
+  assert.deepEqual([await goalOfTask(), await laneOf(REF(2))], [b, "now"]);
+
+  await moved("goal-place", drop.undo.body);
+  assert.deepEqual([await goalOfTask(), await laneOf(REF(2))], [a, "next"]);
+  assert.deepEqual(await roadmapNow(), before);
+
+  const same = await moved("goal-place", { project: "api", ref: REF(2), goal: "none", lane: "next", above: REF(1) });
+  assert.ok(same.summary.includes("It stays in Next"));
+  assert.equal(same.payload.move, null);
+  assert.deepEqual([await goalOfTask(), await laneOf(REF(2))], [null, "next"]);
+  assert.deepEqual(same.undo.body, { project: "api", ref: REF(2), goal: a, back: true }, "its lane was not changed, so it is no part of the Undo");
+  await moved("goal-place", same.undo.body);
+  assert.equal(await goalOfTask(), a);
+
+  const again = await moveAct("goal-place").preview({ project: "api", ref: REF(2), goal: a, lane: "next" }, moveCtx());
+  assert.match(again.unchanged, /already; nothing was changed/);
+  const placed = await roadmapNow();
+  const only = await moved("goal-place", { project: "api", ref: REF(2), goal: a, lane: "later" });
+  assert.equal(only.summary[0], `Move ${REF(2)} from Next to Later`);
+  assert.deepEqual([await goalOfTask(), await laneOf(REF(2))], [a, "later"]);
+  assert.equal(only.undo.action, "roadmap-move", "its goal was not changed, so it is no part of the Undo");
+  await moved("roadmap-move", only.undo.body);
+  assert.deepEqual([await goalOfTask(), await roadmapNow()], [a, placed]);
+});
+
+test("an Undo of a drop gives back what the drop changed, and nothing somebody changed since", { skip }, async () => {
+  const goals = serviceOf();
+  const [a, b] = [await make(goals, { name: "First" }), await make(goals, { name: "Second" })];
+  const goalOfTask = async () => (await serviceOf().shown()).tasks[REF(2)].goal;
+  const its = await moved("goal-place", { project: "api", ref: REF(2), goal: a, lane: "next" });
+  await moved("roadmap-move", { project: "api", ref: REF(2), lane: "now" });
+  await moved(its.undo.action, its.undo.body);
+  assert.deepEqual([await goalOfTask(), await laneOf(REF(2))], [null, "now"], "the lane is somebody's since");
+  await both(goals, "goal-task", { ref: REF(2), goal: a });
+  const lane = await moved("goal-place", { project: "api", ref: REF(2), goal: a, lane: "later" });
+  await both(goals, "goal-task", { ref: REF(2), goal: b });
+  await moved(lane.undo.action, lane.undo.body);
+  assert.deepEqual([await goalOfTask(), await laneOf(REF(2))], [b, "now"], "and so is the goal");
+});
+
+test("a move waits for a Confirm only where a goal's words change with it, or where nobody could read that", { skip }, async () => {
+  const goals = serviceOf();
+  await roadmap({ now: [REF(1)], next: [REF(2), REF(3)] }, [open(1), open(2), open(3)], { [REF(1)]: { start: day(0), days: 2 } });
+  const id = await make(goals, { name: "Exports are stable", day: day(17) });
+  await both(goals, "goal-task", { ref: REF(2), goal: id });
+  const within = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "next", below: REF(3) }, moveCtx());
+  assert.equal(within.extra.goals, false, "its slack was not known and is not known");
+  assert.ok(within.summary.some((l) => l.startsWith("Exports are stable: slack not known now, slack not known then")), within.summary.join(" | "));
+  assert.equal((await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "later" }, moveCtx())).extra.goals, true);
+  const ctx = moveCtx();
+  ctx.a.goals = { ...serviceOf(), moved: async () => ({ unreadable: "timeout" }) };
+  const unread = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "next", below: REF(3) }, ctx);
+  assert.equal(unread.extra.goals, true);
+  assert.ok(unread.summary.includes("What it does to the goals could not be read"));
+});
+
+test("the pages say what a move said as soon as it is made: any act of the console drops the read they share", { skip }, async () => {
+  const a = actsOf();
+  const ctx = { a, now: () => clock, session };
+  await roadmap({ now: [REF(1)], next: [REF(2)] }, [open(1), open(2)], { [REF(1)]: { start: day(0), days: 2 }, [REF(2)]: { start: day(12), days: 3 } });
+  const id = await make(a.goals, { name: "Exports are stable", day: day(17) });
+  await both(a.goals, "goal-task", { ref: REF(2), goal: id });
+  const slack = async () => (await a.goals.shown()).goals.find((g) => g.id === id).slack.days;
+  assert.equal(await slack(), 3);
+  const whole = ACTIONS.find((x) => x.name === "roadmap-move");
+  const out = await whole.preview({ project: "api", ref: REF(2), lane: "now" }, ctx);
+  assert.deepEqual(await whole.apply({ payload: out.payload, target: out.target }, ctx), { ok: true });
+  assert.equal(await slack(), 15);
+  // What a page's own read is behind is judged on the roadmap the caller read: a move already made is no gain of the next.
+  const now = await roadmapNow();
+  await redis.set(roadmapKeys("api").roadmap, JSON.stringify({ ...JSON.parse(await redis.get(roadmapKeys("api").roadmap)), roadmap: { ...now, forecast: { ...now.forecast, [REF(2)]: { start: day(5), days: 3 } } } }));
+  const seen = await a.goals.moved({ project: "api", planned: await roadmapNow(), moves: [], current: await roadmapNow(), kept: true });
+  assert.deepEqual([seen.before, seen.after].map((s) => s.goals.get(id).slack.days), [10, 10]);
+});
+
+test("a pull request that closes an open issue is that issue's work: it is given no goal of its own", { skip }, async () => {
+  const goals = serviceOf();
+  const id = await make(goals, { name: "First" });
+  await roadmap({ now: [REF(1)], next: [REF(2), REF(5)] }, [open(1), open(2), open(5, { kind: "pr", closes: [REF(2)] })]);
+  const words = `${REF(5)} closes ${REF(2)}, so it is for what ${REF(2)} is for. Give ${REF(2)} the goal. Nothing was changed`;
+  assert.equal((await moveAct("goal-place").preview({ project: "api", ref: REF(5), goal: id, lane: "now" }, moveCtx())).refusal, words);
+  assert.equal((await act("goal-task").preview({ ref: REF(5), goal: "none" }, ctxOf(goals))).refusal, words);
+  await roadmap({ now: [REF(1)], next: [REF(5)] }, [open(1), open(5, { kind: "pr", closes: [REF(2)] })]);
+  assert.equal((await act("goal-task").preview({ ref: REF(5), goal: id }, ctxOf(goals))).refusal, undefined, "the issue is closed, so it is work of its own");
+});
+
+test("the first items of a roadmap that was never kept are felt by the goals too, and a goal is given there without a lane", { skip }, async () => {
+  const goals = serviceOf();
+  const late = await make(goals, { name: "Past its day", day: day(-3), projects: ["api"] });
+  const given = await make(goals, { name: "Has a task", day: day(17) });
+  await both(goals, "goal-task", { ref: REF(1), goal: given });
+  await redis.del(roadmapKeys("api").roadmap);
+  const its = await moveAct("goal-place").preview({ project: "api", ref: REF(2), goal: given }, moveCtx());
+  assert.equal(its.refusal, undefined);
+  assert.equal(its.payload.move, null);
+  const later = await moveAct("roadmap-move").preview({ project: "api", ref: REF(1), lane: "later" }, moveCtx());
+  assert.equal(later.extra.goals, true);
+  assert.ok(later.summary.some((l) => l.startsWith("Has a task: ")), later.summary.join(" | "));
+  await both(goals, "goal-task", { ref: REF(2), goal: late });
+  const now = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "now" }, moveCtx());
+  assert.equal(now.extra.goals, true, now.summary.join(" | "));
+});
+
+test("on a roadmap that is switched off a move goes by its links still, and is felt by no goal", { skip }, async () => {
+  const goals = serviceOf();
+  await make(goals, { name: "Exports are stable", day: day(17), projects: ["api"] });
+  projects = [{ ...projects[0], roadmap: { mode: "off" } }];
+  await roadmap({ now: [REF(1)], next: [REF(2)] }, [open(1), open(2, { blockedBy: [REF(1)] })], { [REF(1)]: { start: day(0), days: 5 }, [REF(2)]: { start: day(12), days: 3 } });
+  const out = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "now" }, moveCtx());
+  assert.equal(out.payload.roadmap.forecast[REF(2)].start, day(5));
+  assert.ok(out.summary.includes("No goal changes"), out.summary.join(" | "));
+  assert.equal(out.extra.goals, false);
+});
+
+test("a drop on another row is refused whole where it can not be, and says so where only its goal was changed", { skip }, async () => {
+  const goals = serviceOf();
+  const a = await make(goals, { name: "First" });
+  const drop = (body) => moveAct("goal-place").preview({ project: "api", ref: REF(2), goal: a, lane: "now", ...body }, moveCtx());
+  assert.match((await drop({ ref: "nothing" })).refusal, /ref must name a task/);
+  assert.match((await drop({ ref: REF(77) })).refusal, /not an open item/);
+  assert.match((await drop({ goal: "g000000000000" })).refusal, /no such goal/i);
+  assert.match((await drop({ lane: "soon" })).refusal, /lane must be one of/);
+  assert.match((await drop({ above: REF(99) })).refusal, /is not in Now/);
+  const out = await drop({});
+  await moved("roadmap-move", { project: "api", ref: REF(1), lane: "later" });
+  const said = await moveAct("goal-place").apply({ payload: out.payload, target: out.target }, moveCtx());
+  assert.match(said.invalid, /^Its goal was changed, and its lane was not: /);
+  assert.equal(said.partial, true);
+  // The goal first: where that is out of date by now, the lane stays too.
+  const b = await make(goals, { name: "Second" });
+  const stale = await drop({ goal: b });
+  await both(goals, "goal-task", { ref: REF(2), goal: "" });
+  assert.equal((await moveAct("goal-place").apply({ payload: stale.payload, target: stale.target }, moveCtx())).ok, undefined);
+  assert.equal(await laneOf(REF(2)), "next");
+  // Goals that do not read: a goal cannot be given.
+  const ctx = moveCtx();
+  ctx.a.goals = { ...serviceOf(), moved: async () => ({ unreadable: "timeout" }) };
+  assert.match((await moveAct("goal-place").preview({ project: "api", ref: REF(2), goal: b, lane: "now" }, ctx)).refusal, /could not be read, so nothing was changed/);
+});
+
+test("a goal that ended is named by no move, though its project's Now would change it", { skip }, async () => {
+  const goals = serviceOf();
+  const going = await make(goals, { name: "Goes on", day: day(30), projects: ["api"] });
+  const over = await make(goals, { name: "Given up", day: day(30), projects: ["api"] });
+  await both(goals, "goal-end", { goal: over });
+  const out = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "later" }, moveCtx());
+  assert.ok(out.summary.some((l) => l.startsWith("Goes on: ")), out.summary.join(" | "));
+  assert.ok(!out.summary.some((l) => l.includes("Given up")), out.summary.join(" | "));
+  assert.ok(going);
+});
+
+test("a request of the flow applied moves the forecast along and says what the goals feel of it", { skip }, async () => {
+  const goals = serviceOf();
+  await roadmap({ now: [REF(1)], next: [REF(2)] }, [open(1), open(2)], { [REF(1)]: { start: day(0), days: 2 }, [REF(2)]: { start: day(12), days: 3 } });
+  const id = await make(goals, { name: "Exports are stable", day: day(17) });
+  await both(goals, "goal-task", { ref: REF(2), goal: id });
+  await redis.set(roadmapKeys("api").proposal, JSON.stringify({ basis: null, roadmap: null, requests: [{ kind: "into-now", ref: REF(2), from: "next", to: "now", why: "It ends first." }], changes: [], at: new Date(clock).toISOString() }));
+  const out = await moved("roadmap-apply", { project: "api", request: 1 });
+  assert.equal(out.summary[1], "Exports are stable: 3 days of slack now, 15 days of slack then");
+  assert.equal((await roadmapNow()).forecast[REF(2)].start, day(0));
+});
+

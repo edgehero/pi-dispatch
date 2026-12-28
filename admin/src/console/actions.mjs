@@ -129,6 +129,7 @@ import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from ".
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
 import { GOAL_SET_ACTIONS, GOAL_SET_ACTION_NAMES, GOAL_SET_WRITE_RULES } from "./goals-actions.mjs";
+import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "./goal-place.mjs";
 import { PARTS_DRAFT_ACTIONS, PARTS_DRAFT_ACTION_NAMES, partsDraftWriteRules } from "./parts-draft-actions.mjs";
 import { PART_ACTION_NAMES, PART_WRITE_RULES, partActions } from "./project-part-actions.mjs";
 import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
@@ -1695,6 +1696,7 @@ const configActions = [
   }),
   // Issue #1674: the goals, which goals help which and which task is for one, a person's (goals-actions.mjs).
   ...GOAL_SET_ACTIONS,
+  ...GOAL_PLACE_ACTIONS,
   // Issue #1668: the parts of a project, what a person marks as working and which label says repair (project-part-actions.mjs).
   ...partActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings). Issue #1363: a change
@@ -4452,6 +4454,7 @@ const WRITE_RULES = {
   [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
   [PROJECT_FIX_DRAFTS_ACTION]: PROJECT_FIX_DRAFTS_WRITE_RULE,
   ...GOAL_SET_WRITE_RULES,
+  ...GOAL_PLACE_WRITE_RULES,
   ...PART_WRITE_RULES,
   ...partsDraftWriteRules(paidLabel),
   // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
@@ -4508,7 +4511,7 @@ function withRules(a) {
       },
     } : {}),
   };
-  return Object.freeze({ ...wrapped, apply(entry, ctx) {
+  return Object.freeze({ ...wrapped, async apply(entry, ctx) {
     const interventionOrigin = ctx.interventionOrigin === "agent" || ctx.session?.role === "agent" ? "agent" : "human";
     const rm = { ...ctx.a.rm };
     // Issue #1136: a job the two cancels remove before it ran ends in the job lifecycle feed of the surface that removed it
@@ -4520,7 +4523,8 @@ function withRules(a) {
     if (typeof rm.enqueueTriggerFire === "function") rm.enqueueTriggerFire = (plan, opts) => ctx.a.rm.enqueueTriggerFire(plan, { ...opts, interventionOrigin });
     if (typeof rm.enqueueDispatchRun === "function") rm.enqueueDispatchRun = (args) => ctx.a.rm.enqueueDispatchRun({ ...args, interventionOrigin });
     const fleet = ctx.a.fleet && { ...ctx.a.fleet, ...(typeof ctx.a.fleet.cancelActive === "function" ? { cancelActive: (args) => ctx.a.fleet.cancelActive({ ...args, interventionOrigin }) } : {}) };
-    return wrapped.apply(entry, { ...ctx, interventionOrigin, a: { ...ctx.a, rm, ...(fleet ? { fleet } : {}) } });
+    // Issue #1674: the page drawn after it says what the goals are then, whichever act it was.
+    try { return await wrapped.apply(entry, { ...ctx, interventionOrigin, a: { ...ctx.a, rm, ...(fleet ? { fleet } : {}) } }); } finally { ctx.a.goals?.forget?.(); }
   } });
 }
 

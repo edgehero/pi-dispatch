@@ -33,7 +33,7 @@ import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispa
 import { agentCouncilSettings, agentGoalDecisions, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
 import { goalsOfProject } from "./console/goal-part.mjs";
-import { needGroupOf, needsYouOrder, requestPriority } from "./console/needs-you.mjs";
+import { holdIdOf, needGroupOf, needsYouOrder, requestPriority } from "./console/needs-you.mjs";
 import { agentFaults, faultWaits, faultsUnread, openFaultsOf } from "./faults-view.mjs";
 import { needsCountOf, needsOf } from "./console/panels/overview.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
@@ -282,8 +282,8 @@ async function roadmapsOf(d, snapshot, dl) {
 }
 
 /**
- * `dispatch_parked`: every open question and approval in Needs you's order (`needsYouOrder`: blocking, then high, then
- * the longest waiting), then the ones a run is answering now, which that list only names; each with its project,
+ * `dispatch_parked`: every open question and approval in Needs you's order (`needsYouOrder`: what holds up the most goals, then
+ * blocking, then high, then the longest waiting), then the ones a run is answering now, which that list only names; each with its project,
  * repository and item, its run (or the resident that asks), how long it has waited, its priority (the run record's,
  * normal when the request named none), how many items it says it blocks, the roadmap items it holds up, whether a run is
  * answering it now and its page; and the roadmaps that wait for a person. An operator also reads what it blocks (each
@@ -301,7 +301,7 @@ export async function parkedForChat(_input, d, who) {
   const open = list(s.parked).filter((p) => p && p.answered !== true);
   // Issue #1461: the longest waiting by when a question opened (`waitingSinceOf`), as Needs you orders it; `parkedAt` below stays
   // when its run parked or last asked it, and `waitedMs` runs from when it opened.
-  const inOrder = (answering) => needsYouOrder(open.filter((p) => (typeof p.answering === "string") === answering).map((p) => ({ p, prio: requestPriority(p, data.now ?? null), at: waitingSinceOf(p) }))).map(({ p }) => p);
+  const inOrder = (answering) => needsYouOrder(open.filter((p) => (typeof p.answering === "string") === answering).map((p) => ({ p, prio: requestPriority(p, data.now ?? null), at: waitingSinceOf(p), hold: [holdIdOf(p)] })), s.goalsHeld).map(({ p }) => p);
   const rows = [...inOrder(false), ...inOrder(true)];
   // The roadmaps, and an operator's own reads (what each request says it blocks, the item a resident's question names),
   // made together under the call's deadline: none needs another's answer.

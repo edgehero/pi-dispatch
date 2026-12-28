@@ -986,7 +986,10 @@ export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(
       this.assigned.push(String(u));
     },
     replace(u) {
-      this.replaced.push(String(u));
+      // A fragment of the page itself: the address is swapped in place, with no new entry and nothing loaded.
+      if (!String(u).startsWith("#")) return void this.replaced.push(String(u));
+      this.hash = String(u);
+      history.states.push(`${this.pathname}${this.search}${this.hash}`);
     },
     reload() {
       this.reloads += 1;

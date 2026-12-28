@@ -1,5 +1,5 @@
 /**
- * A project's roadmap as a timeline, drawn by the server (issue #1363, the WorkRoadmap card's `p-wrm-timeline`): one SVG in the
+ * A project's roadmap as a timeline, drawn by the server (issue #1363, the WorkRoadmapCalm card's `p-wrm-timeline`): one SVG in the
  * card's `.gt` marks, inside a frame that scrolls sideways (`.gt-wrap`), a legend under it, and the same facts as a table in a
  * fold. Every position is an SVG attribute (the console's CSP takes no style attribute), every number through the kit's
  * `svgNum`, so no value of a store reaches an attribute but a reference, which the template escapes.

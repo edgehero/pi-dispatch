@@ -19,12 +19,12 @@ function data({ work = null, titles = undefined, log = [], lanes = { now: [R(1),
   };
 }
 async function page(d, { role = "operator", readOnly = false } = {}) {
-  const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web"));
+  const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web&view=timeline"));
   return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: d, readOnly, theme: null, maxStreams: 4 })).html);
 }
 const itemOf = (html, ref) => {
-  // Issue #1363: each item's reference links to its own page.
-  const at = html.indexOf(`<a class="tk__ref" href="/projects/web/roadmap/${encodeURIComponent(ref)}" title="${ref}">`);
+  // Issue #1674: the item's mark and title link to its own page; on the timeline's tab the rows stand beside it.
+  const at = html.indexOf(`<a class="rg-i" draggable="false" href="/projects/web/roadmap/${encodeURIComponent(ref)}" title="${ref}">`);
   assert.ok(at > 0, `${ref} is drawn`);
   return html.slice(at, html.indexOf("</li>", at));
 };
@@ -44,7 +44,7 @@ test("each item's lane badge is its task's lane, as Home names it, and pi-dispat
 test("a title is an operator's, read for an operator's page alone and never for the Assistant's copy of it", async () => {
   const titles = { titles: { [R(1)]: "Export filters <in the API>", [R(3)]: "Rate limit docs page" } };
   const op = await page(data({ titles }));
-  assert.match(itemOf(op, R(1)), /<b>Export filters &lt;in the API&gt;<\/b>/, "escaped, after the reference");
+  assert.match(itemOf(op, R(1)), /<span>Export filters &lt;in the API&gt;<\/span><\/a>/, "escaped, in place of the reference");
   assert.match(op, /<text class="gt-ttl"[^>]*>Export filters &lt;in the API&gt;<\/text>/, "and beside its row on the timeline");
   const viewer = await page(data({ titles }), { role: "viewer" });
   assert.doesNotMatch(viewer, /Export filters|Rate limit docs page/, "a viewer's page draws none, whatever data it is handed");

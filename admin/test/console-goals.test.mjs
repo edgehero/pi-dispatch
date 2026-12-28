@@ -180,7 +180,7 @@ test("what a person can do is one form at a time, and a console that takes no ch
   assert.equal(actions(await formOf("change", ID.old)).length, 0);
   for (const form of GOAL_FORMS) assert.equal((await formOf(form, ID.exports, { readOnly: true })).includes("<form"), false, form);
   assert.deepEqual(actions(panel(await page("goals", "form=new"), "p-wgl-new")), ["goal-make"]);
-  for (const name of ["goal-make", "goal-change", "goal-help", "goal-task", "goal-end", "goal-reached"]) assert.ok(GOAL_SET_ACTION_NAMES.includes(name));
+  for (const name of ["goal-make", "goal-change", "goal-help", "goal-task", "goal-end", "goal-reached", "goal-place"]) assert.ok(GOAL_SET_ACTION_NAMES.includes(name));
 });
 
 test("a goal of projects.json is a goal at once with its tasks, and once it was changed here the page says that the file has another day", async () => {

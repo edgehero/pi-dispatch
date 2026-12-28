@@ -24,7 +24,10 @@
 import Sortable from "sortablejs/modular/sortable.complete.esm.js";
 
 /** What a pointer down on these starts no drag from: links, controls, the Move fold, what an item depends on. */
-const NOT_A_HANDLE = "a, button, summary, select, input, textarea, label, details.rm-move, .rm-deps, [data-fixed]";
+const NOT_A_HANDLE = "a:not(.rg-i), button, summary, select, input, textarea, label, details.rm-move, .rm-deps, [data-fixed]";
+
+/** The click a browser makes where a drag that began on an item's link ends: not a press on the link. */
+const noClick = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
 
 export function mountBoard({ root, move }) {
   if (!root || typeof move !== "function") return null;
@@ -63,9 +66,10 @@ export function mountBoard({ root, move }) {
     selectedClass: "rm-picked",
     scroll: true,
     bubbleScroll: true,
-    onStart: () => root.classList.add("rm-lanes--dragging"),
+    onStart: () => { root.classList.add("rm-lanes--dragging"); document.addEventListener("click", noClick, true); },
     onEnd: (ev) => {
       root.classList.remove("rm-lanes--dragging");
+      setTimeout(() => document.removeEventListener("click", noClick, true), 0);
       const items = ev.items && ev.items.length > 0 ? ev.items : [ev.item];
       const refs = items.map((el) => el.getAttribute("data-ref")).filter(Boolean);
       const lane = ev.to?.getAttribute("data-lane");
@@ -79,6 +83,9 @@ export function mountBoard({ root, move }) {
       const body = { ...(project ? { project } : { list: listId }), lane, ...(refs.length === 1 ? { ref: refs[0] } : { refs }) };
       if (after) body.above = after.getAttribute("data-ref");
       else if (before) body.below = before.getAttribute("data-ref");
+      // Issue #1674: on a roadmap by goal each row's lane is a list of its own, and an item let go on another row gets that row's goal. One at a time: several change their lane alone.
+      const goal = ev.to.getAttribute("data-goal");
+      if (goal && goal !== ev.from.getAttribute("data-goal") && refs.length === 1) body.goal = goal;
       move(body);
     },
   }));

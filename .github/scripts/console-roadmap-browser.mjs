@@ -9,8 +9,8 @@
  * longer names) and short on the panel goldens (`northwind-platform/checkout-api#1589`), so a rule that stops wrapping
  * them is seen here, at 1060 and 1280 px, in both themes.
  *
- * WHAT IT CHECKS on each roadmap golden (`ROADMAP_DOCS`; since #1363 a project's tab is the WorkRoadmap card's, its lanes in the
- * left column and its timeline, drawn by the server, across the page): every Not planned, Done and Move fold opened first, so what
+ * WHAT IT CHECKS on each roadmap golden (`ROADMAP_DOCS`; since #1674 a project's tab is the WorkRoadmapCalm card's, a row for each
+ * goal across the page, and its timeline, drawn by the server, a tab beside it): every Not planned, Done and Move fold opened first, so what
  * they hold is measured too; then
  *   - no reference, chip, Move control or form control in a lane ends past its lane's edge (`.rm-lanes`, the dependency
  *     lists included), and Now, Next and Later fill their row, leaving no empty column beside them;
@@ -38,6 +38,8 @@ export const ROADMAP_DOCS = Object.freeze([
 	"panels.projects-timeline-working.operator", "panels.projects-timeline-working.viewer",
 	"panels.roadmap-working.operator", "panels.roadmap-working.viewer",
 	"panels.roadmap-gantt.operator", "panels.roadmap-gantt.viewer",
+	// Issue #1674: a row for each goal, with all its items, and what one goal alone has.
+	"panels.roadmap-by-goal.operator", "panels.roadmap-by-goal.viewer", "panels.roadmap-by-goal-many.operator", "panels.roadmap-by-goal-all.operator", "panels.roadmap-by-goal-none.operator",
 	// Central lists: the Lists tab's board, its four lanes as the WorkLists card draws them (#1363), and its long names.
 	"projects-lists.operator", "projects-lists.viewer",
 	"panels.lists-board.operator", "panels.lists-board.viewer", "panels.lists-long.operator",
@@ -73,9 +75,9 @@ export function roadmapMetrics() {
 		const edge = box(lane);
 		// The lane's inside: its border box less its borders, so a part drawn over the border counts as out.
 		const inner = { left: edge.left + parseFloat(style.borderLeftWidth), right: edge.right - parseFloat(style.borderRightWidth) };
-		// Issue #1363: a project's lanes are the WorkRoadmap card's (`.rm`): a reference is `.tk__ref`, a mark a `.wf-tag` or a
+		// Issue #1363: a project's lanes are the WorkRoadmapCalm card's (`.rg-c`): an item is `.rg-i`, a list's reference `.tk__ref`, a mark a `.wf-tag` or a
 		// `.badge`, the Move fold's summary and its buttons the controls; a central list's lanes keep the old classes.
-		const parts = [...lane.querySelectorAll(".code, .tk__ref, .chip, .wf-tag, .badge, .rm-move > summary, .rm-acts .select, .rm-acts .btn, .rm-move .btn")].filter(shown).map((e) => ({ kind: e.matches(".code, .tk__ref") ? "reference" : e.matches(".chip, .wf-tag, .badge") ? "chip" : "control", text: (e.getAttribute("title") || e.textContent || "").trim().slice(0, 80), ...box(e) }));
+		const parts = [...lane.querySelectorAll(".code, .tk__ref, .rg-i, .chip, .wf-tag, .badge, .rm-move > summary, .rm-acts .select, .rm-acts .btn, .rm-move .btn")].filter(shown).map((e) => ({ kind: e.matches(".code, .tk__ref, .rg-i") ? "reference" : e.matches(".chip, .wf-tag, .badge") ? "chip" : "control", text: (e.getAttribute("title") || e.textContent || "").trim().slice(0, 80), ...box(e) }));
 		return { name: (lane.querySelector(".rm-lane__t") ?? lane.querySelector(".wf-h3"))?.textContent.trim().split(/\s+/)[0] ?? "a lane", fold: lane.matches(".rm-lane--fold"), outer: edge.right, ...inner, parts };
 	});
 	const row = document.querySelector(".rm-lanes");
@@ -97,14 +99,14 @@ export function roadmapMetrics() {
 	const main = document.querySelector("main");
 	const mainStyle = getComputedStyle(main);
 	const content = { left: box(main).left + parseFloat(mainStyle.paddingLeft), right: box(main).right - parseFloat(mainStyle.paddingRight) };
-	// Issue #1363: a project's Roadmap tab is the WorkRoadmap card's columns, with its timeline across the page under them; every
+	// Issue #1674: a project's Roadmap tab is its rows across the page, or its timeline on that tab; issue #1363: every
 	// project's timeline is the WorkTimeline card's chart across the page, with its row of three cards under it; a central list's
 	// board is the WorkLists card's, the first card of a column beside its side cards.
 	const listBoard = document.querySelector("#p-wl-board");
-	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? document.querySelector(".rm-board") ?? document.querySelector("#p-wrm-timeline") ?? document.querySelector("#p-wtl-chart");
+	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? ["#p-wrc-road", "#p-wrm-timeline", "#p-wtl-chart"].map((at) => document.querySelector(at)).find((e) => e && shown(e)) ?? null;
 	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".gt-row3");
 	return {
-		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row), chart,
+		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row && shown(row)), chart,
 		board: boardEl && shown(boardEl) ? box(boardEl) : null, boardInColumn: Boolean(boardEl && boardEl === listBoard), cards: cards && shown(cards) ? box(cards) : null,
 		errors: { csp: window.__pdCsp || [], errors: window.__pdErrors || [] },
 	};

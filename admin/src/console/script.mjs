@@ -996,7 +996,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (to && to.charAt(0) === "#") to = to.slice(1);
     var target = to ? document.getElementById(to) : null;
     if (!target || (document.getElementById(id) && !target.firstChild)) return;
-    history.replaceState(history.state, "", location.pathname + location.search + "#" + to);
+    // Issue #1674: replaced as an address and not by the history alone, which would leave :target where it was: a part of the Roadmap is drawn by it.
+    location.replace("#" + to);
     if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
   }
   try { moveOldAnchor(); } catch (e) { /* the page opens at its top */ }
@@ -3414,7 +3415,7 @@ ${FIT_JS}
     // Issue #1294: a Move menu's button moves at once with an Undo, as a drop does (boardMove, below); so do the board's
     // Add box and each Not on the roadmap button. Making a new item writes on the forge, so it previews as any form.
     // A central list's board (Projects > Lists) moves the same way: list-move, its Move menu and Not on the list's buttons.
-    if ((action === "roadmap-move" || action === "roadmap-add" || action === "list-move") && typeof form.closest === "function" && form.closest("[data-board-menu]")) {
+    if ((action === "roadmap-move" || action === "roadmap-add" || action === "goal-place" || action === "list-move") && typeof form.closest === "function" && form.closest("[data-board-menu]")) {
       var moveBody;
       try { moveBody = bodyOf(form); } catch (e) { return; }
       boardMove(moveBody, form, action);
@@ -3724,9 +3725,11 @@ ${FIT_JS}
   var BOARD_LANE_RE = /^(?:now|next|later|notPlanned)$/;
   var BOARD_PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
   var BOARD_LIST_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
-  // The panel that holds the page's board: a project's lanes, else a central list's.
+  // The panel that holds the page's board: the first that has one (a project's rows, or its timeline on its tab), else a central list's.
   function boardPanel() {
-    return document.getElementById("p-wrm-lanes") || document.getElementById("p-wl-board");
+    var root = document.querySelector("[data-roadmap-board]");
+    var at = root && typeof root.closest === "function" ? root.closest("[data-panel]") : null;
+    return at || document.getElementById("p-wrc-road") || document.getElementById("p-wl-board") || document.getElementById("p-wrm-timeline");
   }
   function boardElement() {
     return document.querySelector("[data-roadmap-board]") || document.querySelector("[data-list-board]");
@@ -3769,7 +3772,7 @@ ${FIT_JS}
     var b = boardLine();
     if (!b) return;
     b.text.textContent = sentence;
-    boardUndoBody = inverse && (inverse.action === "roadmap-move" || inverse.action === "list-move") && inverse.body && typeof inverse.body === "object" ? inverse.body : null;
+    boardUndoBody = inverse && (inverse.action === "roadmap-move" || inverse.action === "goal-place" || inverse.action === "list-move") && inverse.body && typeof inverse.body === "object" ? inverse.body : null;
     boardUndoAction = boardUndoBody === null ? null : inverse.action;
     b.undo.hidden = boardUndoBody === null;
     b.line.hidden = false;
@@ -3782,7 +3785,8 @@ ${FIT_JS}
   function boardSentence(change, body) {
     var said = change && typeof change.summary === "string" ? change.summary : "Moved";
     if (typeof body.ref === "string" && typeof body.lane === "string" && BOARD_LANE_RE.test(body.lane) && typeof document.querySelector === "function") {
-      var list = document.querySelector('.rm-items[data-lane="' + body.lane + '"]');
+      // A place is said where the lane is one list: by goal it is one for each row, and a place among them says nothing.
+      var list = document.querySelector('.rm-items[data-lane="' + body.lane + '"]:not([data-goal])');
       var items = list ? list.querySelectorAll("li.rm-item") : [];
       for (var i = 0; i < items.length; i++) if (items[i].getAttribute("data-ref") === body.ref) said += ", " + (i + 1) + " of " + items.length;
     }
@@ -3814,7 +3818,8 @@ ${FIT_JS}
   // How often a page reads what was asked of the host again while one waits: the board's, below, and an item's page's.
   var ASKS_AGAIN_MS = 5000;
   function boardTyping() {
-    var panel = boardPanel();
+    // Issue #1674: a project's Add box stands in a part of its own, beside the board's.
+    var panel = document.getElementById("p-wrc-more") || boardPanel();
     if (!panel) return false;
     var at = document.activeElement;
     // An open lane select is in use; an empty field with the focus (the Add box after an add) is not being typed in.
@@ -3827,7 +3832,7 @@ ${FIT_JS}
     if (boardWatching || typeof document.querySelector !== "function") return;
     var asks = document.querySelector("[data-roadmap-asks-pending]");
     var root = document.querySelector("[data-board-add]");
-    var project = root ? (root.closest("[data-panel]") || document).querySelector("[data-roadmap-board]") : null;
+    var project = root ? document.querySelector("[data-roadmap-board]") : null;
     var id = project ? project.getAttribute("data-roadmap-board") : null;
     if (!asks || !id) return;
     boardWatching = true;
@@ -3883,7 +3888,7 @@ ${FIT_JS}
   // A move past the Now limit: the slot's own preview, from the answer already in hand, over a hidden form of the move
   // so Preview again and the confirm go as any form's do (a confirm reloads the page).
   function boardPreview(body, b, action) {
-    var host = document.getElementById(action === "list-move" ? "p-wl-board" : "p-wrm-lanes");
+    var host = document.getElementById(action === "list-move" ? "p-wl-board" : "p-wrc-road");
     if (action !== "list-move" && (!host || !host.querySelector("[data-roadmap-board]"))) host = document.getElementById("p-wrm-timeline");
     if (!host || typeof document.createElement !== "function") return;
     var form = document.createElement("form");
@@ -3910,7 +3915,8 @@ ${FIT_JS}
   function boardMove(body, opener, action) {
     // A body that names a list is a list's move, whatever asked for it; one that names a project a project's.
     var list = body && typeof body.list === "string" ? body.list : null;
-    action = list !== null ? "list-move" : action === "roadmap-add" ? "roadmap-add" : "roadmap-move";
+    // Issue #1674: one that names a goal is a drop on that goal's row, which gives the item the goal too.
+    action = list !== null ? "list-move" : action === "roadmap-add" ? "roadmap-add" : body && typeof body.goal === "string" ? "goal-place" : "roadmap-move";
     if (boardBusy || typeof fetch !== "function" || !slot || !body || (list !== null ? !BOARD_LIST_RE.test(list) || body.project !== undefined : typeof body.project !== "string" || !BOARD_PROJECT_RE.test(body.project))) return;
     boardBusy = true;
     var root = boardElement();
@@ -3944,7 +3950,8 @@ ${FIT_JS}
       if (!r.ok) return redraw(errorOf(r), null);
       if (b.unchanged === true) return redraw(Array.isArray(b.summary) && typeof b.summary[0] === "string" ? b.summary[0] : "Nothing was moved.", null);
       if (typeof b.ticket !== "string") return redraw("The console answered with no preview; nothing was moved.", null);
-      if (b.overNow === true) return boardRefresh(body.project, function () { end(); boardPreview(body, b, action); }, list);
+      // Issue #1674: a move that changes a goal says so before it is made. An Undo is made at once: it puts back what the reader just saw.
+      if (b.overNow === true || (b.goals === true && body.back !== true && !Array.isArray(body.places))) return boardRefresh(body.project, function () { end(); boardPreview(body, b, action); }, list);
       return post("/api/act/" + action + "/confirm", { ticket: b.ticket }, true).then(function (c) {
         var cb = c.body || {};
         if (c.status === 401) return away(c);

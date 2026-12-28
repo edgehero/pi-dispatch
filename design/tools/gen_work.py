@@ -901,7 +901,7 @@ def activity(id_="p-wh-activity", n=7, home=False):
                  end=f'<span class="live live--sm" role="status"><span class="dot"></span>Live</span>')
 
 
-# The words of the plan of #1310, which WorkGoal, WorkRoadmap and this page draw (gen_work3 `PLAN` has its tasks; its last bar on
+# The words of the plan of #1310, which WorkGoal, WorkRoadmapCalm and this page draw (gen_work3 `PLAN` has its tasks; its last bar on
 # api's timeline ends on 21 Dec, 25 days before its date, 15 Jan). The billing launch is the project's own goal, not this.
 PLAN_WORDS = "A customer can schedule an export, and gets it by mail."
 
@@ -1230,12 +1230,12 @@ def decided_banner():
     return banner("ok", "done", f"Decided for api: {FREE}", "Charge for exports at launch, or later? By ops, 15:41. Every later run of api gets it as a settled answer, and so does the next roadmap update.", btn("Undo", "ghost"))
 
 
-def goal_decisions(id_="p-wrm-decisions"):
-    """The same list on the project's Roadmap, with what was decided, by whom and when (#1573)."""
+def goal_decisions(id_="p-wrc-decisions"):
+    """The same list on the project's Roadmap, opened from its line there, with what was decided, by whom and when (#1573)."""
     rows = "".join(f'<tr><td>{mark("ready")}</td><td><span class="wt__t"><b title="{d}">{q}</b></span></td><td>{a}</td><td>{w}</td><td>{btn("Undo", "ghost", "rerun")}</td></tr>' for d, q, a, w in DECIDED)
     table = ('<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Decision</th><th scope="col">Answer</th><th scope="col">Who and when</th><th scope="col"></th></tr></thead>'
              f'<tbody>{rows}</tbody></table></div>')
-    return wcard("Decisions", dec_pair("wdc-r") + f'<h3 class="wf-h3">Decided</h3>{table}' + note("Later runs and reviews get these from the project&#39;s newest 25 settled answers, gone 35 days after the last run. The next roadmap update gets them from here.") +
+    return wcard("Decisions, opened", dec_pair("wdc-r") + f'<h3 class="wf-h3">Decided</h3>{table}' + note("Later runs and reviews get these from the project&#39;s newest 25 settled answers, gone 35 days after the last run. The next roadmap update gets them from here.") +
                  f'<h3 class="wf-h3">After you decide the first</h3>{decided_banner()}',
                  id_=id_, sub=f"{len(DECISIONS)} open, the one that holds up the most first")
 
@@ -2126,7 +2126,7 @@ MAP_PAGES = [
     ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
     ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),
     ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
-    ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmap"),
+    ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmapCalm"),
     ("Roadmap item", "/projects/:id/roadmap/:item", [], "Projects &gt; a project &gt; Roadmap &gt; an item", "WorkRoadmapItem"),
     ("Roadmap update", "/projects/:id/roadmap/update", [], "Projects &gt; a project &gt; Roadmap &gt; Last update", "WorkRoadmapRun"),
     ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
@@ -2228,7 +2228,7 @@ def map_page():
     nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHome"),
            ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkRequests, WorkBoard, WorkTask"),
            ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkWeek, WorkZeroTouch"),
-           ("Projects", "Projects", "overview, progress, roadmap, views, knowledge, skills: WorkProject, WorkProgress, WorkRoadmap, WorkViews, WorkKnowledge, WorkSkills"),
+           ("Projects", "Projects", "overview, progress, roadmap, views, knowledge, skills: WorkProject, WorkProgress, WorkRoadmapCalm, WorkViews, WorkKnowledge, WorkSkills"),
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
            ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleet, WorkJobs, WorkHost"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),

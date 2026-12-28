@@ -15,7 +15,10 @@ from goals_time import *
 
 GOALS_NO, CALM_NO = "#1674", "#1675"
 PGOL = f"**Planned ({GOALS_NO}).** Not built. Today a project has one goal at most, a name and a day; projects share one by its name; no goal is part of another, and no task says which goal it is for."
-PRMP = f"**Planned ({GOALS_NO}, drawn by the rules of {CALM_NO}).** Not built. It takes the place of WorkRoadmap once it is, on the same address, and that card goes. Today a roadmap has one goal for all of it, and no item says which goal it is for."
+BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`. It took the place of the card of #1363, whose other parts are drawn as they were: each stands on the page only while its line under The rest of it, or a link from before, names it. "
+        "As built it draws otherwise: a title only where pi-dispatch worked on the item (the roadmap keeps no issue text), else its reference; the first 8 goals and 6 items of a goal in a lane, with a link to the rest; "
+        "what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; "
+        "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
 PCLM = f"**Planned ({CALM_NO}).** Not built. It takes the place of {{old}} once it is, on the same address, and that card goes."
 
 
@@ -319,7 +322,7 @@ def roadmap_calm():
         state_tile("fix", "A forecast is missing", "The effect says not known for that goal, and names the item.", ""),
         state_tile(None, "A move no goal feels", "The preview says that no goal changes.", ""),
         state_tile(None, "As a viewer", "The rows with their day and counts. No goal&#39;s name, no title, no move.", "")), id_="p-wrc-states")
-    return calm("Projects", "api", "", grid + cols2_(tip, changed) + rest, crumbs=("Projects",), tabs=views(PROJECT_TABS, "Roadmap", "Project views"), end=btn("Update now", "", "rerun", sm=False), below=cols2_(own + plan, kept) + states)
+    return calm("Projects", "api", "", grid + cols2_(tip, changed) + rest, crumbs=("Projects",), tabs=views(PROJECT_TABS, "Roadmap", "Project views"), end=btn("Update now", "", "rerun", sm=False), below=cols2_(own + plan, kept) + goal_decisions() + states)
 
 
 CSS24 = """
@@ -462,10 +465,10 @@ README24 = {
                           "- **Changed today**: each move of the roadmap's flow with the goal it was for. All, with Undo, opens the last update (WorkRoadmapRun).\n"
                           "- **The rest of it** is a line each: how the roadmap is kept (Off, Advise, Keep, Drive), its last update, Edit goals, its plans, the open decisions, and what the council flagged. Update now stands on top.\n"
                           "- **Its other states** stand under the page on this card, never on it.",
-                          ["p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-own", "p-wrc-more", "p-wrc-states"],
+                          ["p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", "p-wrc-own", "p-wrc-plan", "p-wrc-kept", "p-wrc-decisions", "p-wrc-states"],
                           "The roadmap as the store holds it, with each item's goal (#1674); each goal's path and slack; the slack again with one item in another lane, which is a sum over the forecasts the roadmap holds and no model call.",
                           "Goals say why and by when. The roadmap says what and in which order. Apart, a person has to keep both in mind. Together, the goal's day orders the roadmap, and the roadmap's forecasts say whether the goal is reached in time.\n\n"
-                          "**What left the page**: the decisions stand in Needs you and on their goal, a plan is a goal with its tasks in its row, the timeline has its own page, and how the roadmap is kept is a line under The rest of it.\n\n" + BOUND, PRMP),
+                          "**What left the page**: the decisions stand in Needs you and on their goal, a plan is a goal with its tasks in its row, the timeline has its own page, and how the roadmap is kept is a line under The rest of it.\n\n" + BOUND, BRMP),
     "WorkProjectCalm": rd("A project's Overview, calm: what is off, what waits for you, what it works toward, and what works.",
                           "- **What is off** is one line on top, and only then.\n"
                           "- **Needs you**: the first request of this project, to answer here with what it is about and why pi suggests an answer, and the others as lines that say what they are about.\n"

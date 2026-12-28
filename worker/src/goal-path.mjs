@@ -21,7 +21,7 @@
  * whole may hold anything.
  */
 import { dayNumberOf } from "./project-goal.mjs";
-import { blockersOf } from "./roadmap-drive.mjs";
+import { blockersIn } from "./roadmap-drive.mjs";
 import { ROADMAP_FORECAST_DAYS_MAX } from "./roadmap-plan.mjs";
 
 /**
@@ -83,11 +83,12 @@ export function pathIndex(projects) {
 	const done = new Set(facts.done.map((d) => d?.ref));
 	const whole = new Set(facts.repos.filter((r) => r?.state === "read" && r.cut !== true).map((r) => r.member));
 	const known = new Map();
+	const blockers = blockersIn(facts);
 	return {
 		open,
 		closed: (ref) => !open.has(ref) && (done.has(ref) || whole.has(memberOf(ref))),
-		// Asked once for an item, whichever goals it is on the path of: each answer reads the facts from end to end.
-		blockers: (ref) => known.get(ref) ?? known.set(ref, blockersOf(ref, { facts })).get(ref),
+		// Asked once for an item, whichever goals it is on the path of.
+		blockers: (ref) => known.get(ref) ?? known.set(ref, blockers(ref)).get(ref),
 		projectOf: (ref) => holder.get(ref) ?? null,
 		end: (ref) => ends.get(ref) ?? null,
 	};

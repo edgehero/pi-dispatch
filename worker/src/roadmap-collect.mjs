@@ -147,9 +147,10 @@ export function itemsToJudge(read, current) {
  * The collector. `store` the roadmap store, `projects()` the live parsed projects.json, `readItems(members)`
  * `readRoadmapItems` over the host's readers (read again here: an item closed since the snapshot is no longer one a plan
  * may place), `checkRoadmapFlag(job)` the live file's project for this job (triggers-file.mjs). `workingRefs(project)` the items
- * a job is queued or running for, or a question is open on (issue #1363); a caller that gives none leaves it unread.
+ * a job is queued or running for, or a question is open on (issue #1363); a caller that gives none leaves it unread. `goalIds(project)` a Set of
+ * the ids of its goals (issue #1674): a move is said to be for one of them alone, and for none where they do not read.
  */
-export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), workingRefs = async () => null, driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now(), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+export function makeCollectRoadmap({ store, projects = () => [], readItems, checkRoadmapFlag = async () => null, driveStore = null, driveTriggers = () => [], busyRefs = async () => new Set(), workingRefs = async () => null, goalIds = async () => new Set(), driveStarter = null, planNeeds = async () => new Map(), fs = nodeFs, log = () => {}, now = () => Date.now(), pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
 	return async function collectRoadmap({ job, prepared, project }) {
 		if (typeof project !== "string") return null;
 		const jobId = job?.id ?? null;
@@ -266,8 +267,11 @@ export function makeCollectRoadmap({ store, projects = () => [], readItems, chec
 				await askDecisions(parsed.plan.decisions);
 				return await done("proposed", null, { proposed: applied.changes.length, requests: applied.requests.length });
 			}
-			// The log row names each change and its outcome (references, lanes and kinds, never a reason), for the tab's What changed.
-			const changed = applied.changes.slice(0, 40).map(({ ref, from, to, kind, outcome }) => ({ ref, from, to, kind, outcome }));
+			// The log row names each change and its outcome (references, lanes and kinds, and the goal the flow said it is for, never a reason), for the tab's What changed.
+			const { forGoal } = parsed.plan;
+			const known = Object.keys(forGoal).length === 0 ? new Set() : await Promise.resolve().then(() => goalIds(project)).catch((error) => { log("roadmap_goals_unread", { jobId, project, code: typeof error?.code === "string" ? error.code : "error" }); return new Set(); });
+			const goalOf = (ref) => (Object.hasOwn(forGoal, ref) && known.has(forGoal[ref]) ? { goal: forGoal[ref] } : {});
+			const changed = applied.changes.slice(0, 40).map(({ ref, from, to, kind, outcome }) => ({ ref, from, to, kind, outcome, ...goalOf(ref) }));
 			const write = await store.write(project, { roadmap: applied.roadmap, expectedId: stored?.id ?? null, writer: { kind: "roadmap-job", jobId }, row: { outcome: "applied", ...counts, changes: changed }, now: at });
 			if (write.outcome === "stale") return await done("refused", "plan-stale");
 			if (write.outcome === "busy") return await done("refused", "plan-busy");

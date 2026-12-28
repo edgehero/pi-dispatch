@@ -57,6 +57,9 @@ import { PROJECT_PAGE_DRAW } from "./project-page-goldens.mjs";
 import { PROJECT_KNOWLEDGE_DRAW } from "./project-knowledge-goldens.mjs";
 import { PROJECT_PROGRESS_DRAW } from "./project-progress-goldens.mjs";
 import { GOALS_DRAW } from "./goals-goldens.mjs";
+import { goalsDeps } from "./goal-reads.mjs";
+import { SAMPLE as GOALS_SAMPLE } from "./goals-goldens.mjs";
+import { ROADMAP_BY_GOAL_DRAW, sampleOf as roadmapSampleOf } from "./roadmap-by-goal-goldens.mjs";
 import { CHAT_VIEW_DRAW } from "./chat-proposed-view-goldens.mjs";
 import { PAGES as CONSOLE_PAGES } from "../../src/console/pages.mjs";
 import { drawProjectViewPreview } from "../../src/console/project-view-page.mjs";
@@ -2090,6 +2093,14 @@ const DRAW = {
   ...PROJECT_KNOWLEDGE_DRAW,
   ...PROJECT_PROGRESS_DRAW,
   ...GOALS_DRAW,
+  ...ROADMAP_BY_GOAL_DRAW,
+  // Issue #1674: a person's own move before it is confirmed, with what it does to each goal: the real preview over the sample's roadmap and goals.
+  "roadmap-by-goal-move.operator": async () => {
+    const sample = { ...GOALS_SAMPLE, ...roadmapSampleOf() };
+    const world = actionWorld({ projects: sample.projects, views: { roadmap: { read: async (id) => sample.roadmaps[id] }, goals: goalsDeps(sample) } });
+    const answer = await world.preview("roadmap-move", { project: "api", ref: "github:acme/api#158", lane: "later" });
+    return openSlotAfter(await ROADMAP_BY_GOAL_DRAW["roadmap-by-goal.operator"](), "p-wrc-road", { inner: answerHtml(answer, 200, "roadmap-move") });
+  },
   ...PROJECT_VIEWS_DRAW,
   ...CHAT_VIEW_DRAW,
   ...TASKS_DRAW, ...TASK_DRAW, ...FOLLOW_DRAW, ...FOLLOW_CONFIRM,

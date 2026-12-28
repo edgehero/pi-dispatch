@@ -51,7 +51,7 @@ const svgOf = (html) => /<svg class="gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
 
 test("a resident's open question that names an item parks that item, on the lanes and the timeline, with the way to the question on its page", async () => {
   const d = data({ parked: [asked(QID)], residentItems: { items: { [QID]: "github:Acme/Web#2" } } });
-  const lanes = await page("id=web", d);
+  const lanes = await page("id=web&view=timeline", d);
   assert.match(lanes, /resident planner asks: awaiting owner decision/, "the cue's own words");
   assert.match(lanes, new RegExp(`<b>Answer planner about web#2</b> <small>awaiting owner decision\\. <a class="link" href="/automation/residents/planner\\?question=${QID}#lp-q-${QID.slice(0, 12)}">Read and answer it on its page</a>`), "the question on its resident's page, where its answer is given");
   assert.match(svgOf(lanes), /<text class="gt-note gt-note--parked"[^>]*>resident planner: awaiting owner decision<\/text>/, "the timeline says it beside the bar");
@@ -75,10 +75,10 @@ test("the mark goes when the question does, and needs the operator's read of its
   assert.deepEqual(statuses([asked(QID, { answered: true })], { [QID]: R(2) }), []);
   assert.deepEqual(statuses([asked(QID)], null), [], "no item read: nothing marked");
   assert.deepEqual(statuses([asked(QID2)], { [QID]: R(2) }), [], "a question whose item was not read");
-  const viewer = await page("id=web", data({ parked: [asked(QID)] }), "viewer");
+  const viewer = await page("id=web&view=timeline", data({ parked: [asked(QID)] }), "viewer");
   assert.ok(!barsOf("id=web", data({ parked: [asked(QID)] }), "viewer").rows.some((r) => r.parkedBy === "resident"), "a viewer's load holds no item, so nothing is marked");
   assert.doesNotMatch(viewer, /planner/);
-  const unread = await page("id=web", data({ parked: [asked(QID)], residentItems: { unreachable: true } }));
+  const unread = await page("id=web&view=timeline", data({ parked: [asked(QID)], residentItems: { unreachable: true } }));
   assert.doesNotMatch(unread, /awaiting owner decision/);
 
   // The load reads the items for an operator alone, on any console, and only where the snapshot lists such a question.
@@ -97,15 +97,15 @@ test("the mark goes when the question does, and needs the operator's read of its
 
 test("what the flow says an item waits for: drawn as a parked one from that day, whom for in the reader's words, and what is after it says so", async () => {
   const roadmap = { ...ROADMAP, waitsFor: { [R(2)]: { who: "owner", since: "2026-10-03", why: "secret wait reason" }, [R(5)]: { who: "the billing team", since: "2026-10-06" }, [R(4)]: { who: "owner", since: "2026-10-01" } } };
-  const op = await page("id=web", data({ roadmap }));
+  const op = await page("id=web&view=timeline", data({ roadmap }));
   assert.match(op, /waits for you since 3 Oct/);
   assert.match(op, /waits for the billing team since 6 Oct/, "an operator reads the flow's own label");
   assert.match(op, /<b>web#2 waits for you<\/b> <small>the flow's update says so, since 3 Oct\. <svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"><\/use><\/svg><span class="sr">The flow's reason: <\/span>secret wait reason<\/small>/, "and its why, with the flow's mark, under Waiting for you");
-  const viewer = await page("id=web", data({ roadmap }), "viewer");
+  const viewer = await page("id=web&view=timeline", data({ roadmap }), "viewer");
   assert.match(viewer, /waits for a person since 3 Oct/);
   assert.match(viewer, /waits for a person since 6 Oct/);
   for (const secret of ["secret wait reason", "billing team"]) assert.ok(!viewer.includes(secret), `a viewer never reads ${secret}`);
-  const html = await page("id=web", data({ roadmap }));
+  const html = await page("id=web&view=timeline", data({ roadmap }));
   const seed = barsOf("id=web", data({ roadmap }));
   const of = (ref) => seed.rows.find((r) => r.ref === ref);
   assert.deepEqual([of(R(2)).parkedBy, of(R(2)).parkedWho, of(R(2)).parkedSince, of(R(2)).waiting, of(R(2)).start], ["wait", "you", Date.UTC(2026, 9, 3), true, Date.UTC(2026, 9, 3)]);
@@ -116,7 +116,7 @@ test("what the flow says an item waits for: drawn as a parked one from that day,
   assert.match(html, /waits for you<\/td>|waits for you</);
   assert.match(html, /2026-10-03 \(waiting since\)/);
   const vseed = barsOf("id=web", data({ roadmap }), "viewer");
-  assert.match(svgOf(await page("id=web", data({ roadmap }), "viewer")), /waits for a person since 6 Oct/, "the timeline's note in the viewer's words");
+  assert.match(svgOf(await page("id=web&view=timeline", data({ roadmap }), "viewer")), /waits for a person since 6 Oct/, "the timeline's note in the viewer's words");
   assert.equal(vseed.rows.find((r) => r.ref === R(5)).parkedWho, "a person", "the flow's label is an operator's");
   assert.ok(!JSON.stringify(vseed).includes("secret wait reason"));
   // A wait that is not one (a bad day, a label too long) is no wait.
@@ -128,7 +128,7 @@ test("what the flow says an item waits for: drawn as a parked one from that day,
 });
 
 test("what was done in the last 14 days: finished bars under the lanes from where the roadmap first held each, a not-planned close told apart, and gone after 14 days", async () => {
-  const html = await page("id=web", data());
+  const html = await page("id=web&view=timeline", data());
   const seed = barsOf("id=web", data());
   const done = seed.rows.filter((r) => r.lane === "done");
   assert.deepEqual(done.map((r) => [r.ref, r.done]), [["github:acme/web#8", "merged"], [R(7), "completed"], [R(9), "not-planned"]], "the most recently closed first; one closed 20 days ago is gone");
@@ -144,7 +144,7 @@ test("what was done in the last 14 days: finished bars under the lanes from wher
   assert.match(html, /closed: not planned/, "the table tells a not-planned close apart");
   assert.match(html, /2026-09-29 \(entered the roadmap\)/);
   // The timeline's own band, as the WorkRoadmap card draws it: a check for a done item, a cross for a not-planned one, every role's.
-  const lanes = svgOf(await page("id=web", data(), "viewer"));
+  const lanes = svgOf(await page("id=web&view=timeline", data(), "viewer"));
   assert.match(lanes, /<text class="gt-grp" x="10" y="[\d.]+">Done \(14 days\)<\/text>/);
   assert.match(lanes, /<rect class="gt-b gt-b--fin"[^>]*\/><text class="gt-note gt-note--fin"[^>]*>\u2713 merged 7 Oct<\/text>/);
   assert.match(lanes, /<rect class="gt-b gt-b--np"[^>]*\/><text class="gt-note gt-note--fin"[^>]*>\u2715 closed: not planned 5 Oct<\/text>/);
@@ -187,14 +187,14 @@ test("the timeline draws a done bar with its mark, a wait and a resident's quest
   // Issue #1363: the browser's chart (timeline-client.mjs) drew these until every roadmap's timeline became the server's
   // (`roadmap-gantt.mjs`), and the chart's code went; the same claims, held to the drawing the page now serves.
   const roadmap = { ...ROADMAP, waitsFor: { [R(2)]: { who: "<b>ops</b>", since: "2026-10-03" } } };
-  const svg = svgOf(await page("id=web", data({ roadmap })));
+  const svg = svgOf(await page("id=web&view=timeline", data({ roadmap })));
   assert.match(svg, /<text class="gt-grp" x="10" y="[\d.]+">Done \(14 days\)<\/text>/);
   assert.match(svg, /<text class="gt-note gt-note--fin"[^>]*>✕ closed: not planned 5 Oct<\/text>/);
   assert.match(svg, /<text class="gt-note gt-note--parked"[^>]*>waits for &lt;b&gt;ops&lt;\/b&gt; since 3 Oct<\/text>/, "the flow's label, an operator's, as text");
   // #3 comes after #2 in the flow's order and #2 waits for a person: its note says so, never that it starts when a slot frees.
   assert.match(svg, /<text class="gt-note gt-note--plan"[^>]*>after web#2 \(waits for &lt;b&gt;ops&lt;\/b&gt;\)<\/text>/);
   assert.doesNotMatch(svg, /<b>ops<\/b>|starts when a Now slot frees/);
-  const resident = svgOf(await page("id=web", data({ parked: [asked(QID)], residentItems: { items: { [QID]: R(2) } } })));
+  const resident = svgOf(await page("id=web&view=timeline", data({ parked: [asked(QID)], residentItems: { items: { [QID]: R(2) } } })));
   assert.match(resident, /<text class="gt-note gt-note--parked"[^>]*>resident planner: awaiting owner decision<\/text>/);
 });
 
@@ -206,14 +206,14 @@ test("an item a lane still holds is shown there as closed on the forge, never al
   const rows = barsOf("id=web", d).rows;
   assert.equal(rows.filter((r) => r.ref === R(2)).length, 1, "one row for #2");
   assert.equal(rows.find((r) => r.ref === R(2)).lane, "next", "on its lane, closed");
-  const lanes = await page("id=web", d);
-  assert.match(lanes, new RegExp(`<a class="tk__ref" href="/projects/web/roadmap/${encodeURIComponent(R(2))}" title="${R(2)}">web#2</a><span class="tk__acts"><span class="badge tone-ok">`), "drawn on its lane, done");
+  const lanes = await page("id=web&view=timeline", d);
+  assert.match(lanes, new RegExp(`title="${R(2)}"><i class="gl-m gl-m--line tone-ok" role="img" aria-label="Closed on the forge"[^]*?<b class="sr">More about ${R(2)}</b></summary><div class="wf-fold__b"><span class="tk__acts"><span class="badge tone-ok">`), "drawn on its lane, done");
   assert.equal(svgOf(lanes).split(`<title>${R(2)}</title>`).length, 2, "and one row of the timeline");
 });
 
 test("which item a resident's question names is an operator's alone, whatever data a viewer's page is handed", async () => {
   const d = data({ parked: [asked(QID)], residentItems: { items: { [QID]: R(2) } } });
-  const viewer = await page("id=web", d, "viewer");
+  const viewer = await page("id=web&view=timeline", d, "viewer");
   assert.doesNotMatch(viewer, /planner/);
   assert.doesNotMatch(viewer, /awaiting owner decision/i);
 });
@@ -221,7 +221,7 @@ test("which item a resident's question names is an operator's alone, whatever da
 test("a repository whose closed lists did not answer is said so, not called cut", async () => {
   const d = data();
   d.roadmap.facts.repos = [{ member: "github:acme/web", state: "read", done: "unread" }];
-  const lanes = await page("id=web", d);
+  const lanes = await page("id=web&view=timeline", d);
   assert.match(lanes, /The closed lists of 1 repository did not answer at the last read, so what it closed is not shown\./);
   assert.doesNotMatch(lanes, /were cut at their bound/);
   assert.equal(lanes.split("The closed lists of 1 repository").length, 2, "said once, under the timeline");

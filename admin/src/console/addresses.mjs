@@ -342,21 +342,22 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
  * Projects > Lists, before #1556 drew the first of them from its card), by the anchor a link or a bookmark named one with,
  * and what took its part on the page at the same address. Needs you and a council's page linked `#p-roadmap-waiting` until
  * then. A fragment never reaches the server, so no redirect can move it: the page's script swaps it in place
- * (`script.mjs`), where the page draws the new one and nothing of the old id. The old Goals card lands on Goals, which every
- * role reads (its box to change them is an operator's fold under How this roadmap is kept); the roadmap's states stand at the
- * top of Goals; drive and the settings are parts of How this roadmap is kept; About this list is a fold of the board with no
+ * (`script.mjs`), where the page draws the new one and nothing of the old id. The old Goals card and the roadmap's states land on the rows by goal (issue #1674), the states at their top; drive and the settings are parts of How this roadmap is kept; About this list is a fold of the board with no
  * anchor of its own, so its old anchor lands on the board, and so does what held the old page, which stands at its top.
  */
 export const OLD_PANEL_ANCHORS = Object.freeze({
-  "p-roadmap-state": "p-wrm-goal",
-  "p-roadmap-lanes": "p-wrm-lanes",
+  "p-roadmap-state": "p-wrc-road",
+  "p-roadmap-lanes": "p-wrc-road",
   "p-roadmap-plan": "p-wrm-plan",
   "p-roadmap-timeline": "p-wrm-timeline",
   "p-roadmap-waiting": "p-wrm-waiting",
   "p-roadmap-drive": "p-wrm-keep",
-  "p-roadmap-goals": "p-wrm-goal",
+  "p-roadmap-goals": "p-wrc-road",
   "p-roadmap-settings": "p-wrm-keep",
   "p-roadmap-changes": "p-wrm-changed",
+  // Issue #1674: the goal and the lanes of a project's Roadmap, before its rows by goal.
+  "p-wrm-goal": "p-wrc-road",
+  "p-wrm-lanes": "p-wrc-road",
   "p-projects-timeline": "p-wtl-chart",
   // Issue #1363: the Projects list's cards and a project's Overview's, before the WorkProjects and WorkProject cards.
   "p-projects-list": "p-wps-grid",

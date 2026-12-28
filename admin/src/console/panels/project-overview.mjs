@@ -189,7 +189,7 @@ export const overviewGoal = (view) => {
     parts.push(goalLine("layers", html`<b>Now${limit}:</b> ${laneLine(view, m, "now", 6)}. <b>Next:</b> ${laneLine(view, m, "next", 3)}.`));
   }
   if (on && typeof m.settings.goals === "string" && m.settings.goals.trim() !== "") {
-    const change = m.act ? line(link(`${roadmap}#p-wrm-goal`, "Change these words on its roadmap")) : null;
+    const change = m.act ? line(link(`${roadmap}#wrm-goals`, "Change these words on its roadmap")) : null;
     parts.push(m.operator ? foldHtml(W.steers, html`${m.settings.goals.split("\n").filter((l) => l.trim() !== "").map((l) => html`<p class="gps__goal">${l}</p>`)}${change}`) : line(W.steersViewer));
   }
   if (got !== null) parts.push(line(html`${goalLinkTo(got.goal, GOAL_DATE_WORDS.change)}${got.more > 0 ? html`. It has ${plural(got.more, "more goal")}: <a class="link" href="${hrefOf("goals", { project: id })}">all its goals</a>` : null}`));

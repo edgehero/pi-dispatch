@@ -15,12 +15,16 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
    - `roadmap`: the id of the roadmap in force (null when there is none yet);
    - `goals`: the person's own goals for the project, in their words;
    - `goal`: what the project works towards and its day, `{ name, date }`, or null (absent from an older worker);
+   - `goalList`: every goal the project's items work for, the most pressing first: its `id`, `name`, `day` (or null), `slack`
+     (the days left when all it needs is done, below zero when it is late, null when nobody can say) and `helps`, how many
+     other goals it helps. When the snapshot has no `goalList` at all, or it is null, leave `forGoal` out of your update: an
+     older worker refuses the key, and null says the goals could not be read;
    - `limits.now`: how many items Now holds at most; `limits.movesPerUpdate`: how many items may change lanes without a
      person in one update;
    - `alone`: what applies without a person (`reorder`, `next-later`, `add-later`, and, where a person switched them on,
      `into-now`, `out-of-now` and `drop`);
    - `items`: each open item in the roadmap's order, with `ref`, `kind`, `lane` and `position` (null when no lane holds
-     it yet), `pinned` (a lane a person fixed, which you keep), `draft`, `updatedAt`, and its forge links (`blockedBy`,
+     it yet), `pinned` (a lane a person fixed, which you keep), `goal` (the id of the goal it is for, or null), `draft`, `updatedAt`, and its forge links (`blockedBy`,
      `blocks`, `parent`, `children`, `closes`);
    - `waitsFor`: the items the roadmap says wait for a person, each with the day it began (`since`). When the snapshot
      has no `waitsFor` at all, the worker is older and refuses an update that has one: leave it out of yours;
@@ -44,6 +48,9 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
    - Not planned is what you would not do, each with a one line reason. A drop is a request too, unless `alone` holds `drop`.
    - With a `goal`, what it needs comes first: put it on Now or Next, and give each of those items a `forecast`. The days left
      until its day are counted from your forecasts, and one item without a forecast leaves them unknown.
+   - With a `goalList`, weigh a move by what it does to the goals: an item of a goal that is late or has little slack goes before
+     one of a goal with time, and of two alike the one whose goal helps more goals. An item for no goal comes after those that
+     have one, unless it cannot wait. You give no item a goal: a person does.
    - Keep every pinned item in its lane. An item blocked by another goes after it.
 4. Write `/outbox/roadmap.json`:
 
@@ -62,6 +69,7 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
      "dependsOn": { "github:acme/web#9": ["github:acme/web#15"] },
      "waitsFor": { "github:acme/web#12": { "who": "owner", "since": "2026-12-03", "why": "Its pull request waits for the owner's review." } },
      "goalsProposal": null,
+     "forGoal": { "github:acme/web#15": "g0123456789ab" },
      "decisions": [
        {
          "id": "D1",
@@ -81,6 +89,8 @@ You change nothing on the forge, except the one pinned roadmap issue when you ar
    - Each ref once, and only refs from the snapshot. An item you leave out stays where it was.
    - Each reason is one line of at most 140 characters, in your own words: never copy an issue's text.
    - `forecast` and `dependsOn` are optional. `goalsProposal` is new goals you propose, which a person decides on.
+   - `forGoal` is optional: for each item you move for a goal, that goal's `id` from `goalList`. The person reads it beside the
+     move, as "Exports are stable needs it".
    - `waitsFor` is optional: each item in Now, Next or Later that cannot move until a person answers (a question to
      the owner, a pull request waiting for his review), with `who` (`owner`, `person`, or a short name of at most 40
      characters), `since` (the day it began waiting: keep the snapshot's day while it still waits) and a one line

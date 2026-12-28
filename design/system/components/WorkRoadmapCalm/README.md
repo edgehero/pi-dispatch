@@ -1,6 +1,6 @@
 A project's Roadmap by goal: what each goal has in Now, Next and Later, and what a move does to the goals.
 
-**Planned (#1674, drawn by the rules of #1675).** Not built. It takes the place of WorkRoadmap once it is, on the same address, and that card goes. Today a roadmap has one goal for all of it, and no item says which goal it is for.
+**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`. It took the place of the card of #1363, whose other parts are drawn as they were: each stands on the page only while its line under The rest of it, or a link from before, names it. As built it draws otherwise: a title only where pi-dispatch worked on the item (the roadmap keeps no issue text), else its reference; the first 8 goals and 6 items of a goal in a lane, with a link to the rest; what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.
 
 **How a person uses it.**
 - **A row for each goal** this project works on, the one that ends first on top, with its day, its slack and the goals it helps. **The last row** has the items without a goal.
@@ -11,7 +11,7 @@ A project's Roadmap by goal: what each goal has in Now, Next and Later, and what
 - **The rest of it** is a line each: how the roadmap is kept (Off, Advise, Keep, Drive), its last update, Edit goals, its plans, the open decisions, and what the council flagged. Update now stands on top.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wrc-road`, `p-wrc-tip`, `p-wrc-changed`, `p-wrc-own`, `p-wrc-more`, `p-wrc-states`.
+**Panels.** `p-wrc-road`, `p-wrc-tip`, `p-wrc-changed`, `p-wrc-rest`, `p-wrc-own`, `p-wrc-plan`, `p-wrc-kept`, `p-wrc-decisions`, `p-wrc-states`.
 
 **The server provides.** The roadmap as the store holds it, with each item's goal (#1674); each goal's path and slack; the slack again with one item in another lane, which is a sum over the forecasts the roadmap holds and no model call.
 

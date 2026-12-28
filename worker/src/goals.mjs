@@ -16,6 +16,7 @@
  * A name and a sentence are a person's words, or pi's that a person confirmed: for operators, and in no log line and no refusal.
  */
 import { createHash } from "node:crypto";
+import { GOAL_ID_RE, isGoalId } from "./goal-id.mjs";
 import { PLAN_ENDED } from "./goal-plan.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { GOAL_NAME_MAX, dayNumberOf, goalKeyOf, sharedGoals } from "./project-goal.mjs";
@@ -35,9 +36,7 @@ export const GOAL_SUBGOALS_MAX = 8;
 export const GOAL_HELPS_MAX = 20;
 export const GOAL_PARTS_MAX = 20;
 export const GOAL_PROJECTS_MAX = 50;
-/** `g` one made on the pages, `f` one from projects.json, `p` one from a plan. */
-export const GOAL_ID_RE = /^(?:g[0-9a-f]{12}|f[0-9a-f]{12}|p[0-9a-f]{16})$/;
-export const isGoalId = (v) => typeof v === "string" && GOAL_ID_RE.test(v);
+export { GOAL_ID_RE, isGoalId };
 export const GOAL_ROLES = Object.freeze(["person", "pi", "agent"]);
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);

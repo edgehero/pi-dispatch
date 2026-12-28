@@ -1,10 +1,11 @@
+import { boardOf } from "../src/console/task-board.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { REQUEST_IMAGE_HELD } from "@edgehero/pi-dispatch/artifacts-record";
-import { heldHostsText, heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
-import { loadPageData, renderPage } from "../src/console/pages.mjs";
+import { heldHostsText, heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, taskHoldId, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
+import { PAGE_READS, loadPageData, renderPage } from "../src/console/pages.mjs";
 import { html } from "../src/console/html.mjs";
 
 /**
@@ -405,4 +406,27 @@ test("a host left out as a possible secret is counted, and the count is all that
   assert.equal(heldHostsText({ held: { hosts: 1 } }), "1 host it asked to reach left out: a part of it may be a secret");
   assert.equal(heldHostsText({ held: { hosts: 3 } }), "3 hosts it asked to reach left out: a part of each may be a secret");
   for (const none of [null, {}, { held: null }, { held: { hosts: 0 } }, { held: { hosts: -1 } }, { held: { hosts: "2" } }]) assert.equal(heldHostsText(none), null);
+});
+
+test("what holds up the most goals stands first, then the least slack, then today's order (#1674)", () => {
+  const held = { a: { goals: ["g1"], slack: 2 }, b: { goals: ["g1", "g2"], slack: 30 }, c: { goals: ["g3"], slack: null }, "task:github:acme/web#4": { goals: ["g2"], slack: -3 } };
+  const items = [
+    { ref: "blocking", prio: "blocking", at: 1, hold: [] }, { ref: "one goal, 2 days", at: 9, hold: ["a"] }, { ref: "one goal, slack not known", prio: "blocking", at: 1, hold: ["c"] },
+    { ref: "two goals", prio: "low", at: 99, hold: ["b"] }, { ref: "one goal, late", at: 50, hold: [taskHoldId("github:Acme/web#4")] }, { ref: "old", at: 2 },
+  ];
+  assert.deepEqual(needsYouOrder(items, held).map((i) => i.ref), ["two goals", "one goal, late", "one goal, 2 days", "one goal, slack not known", "blocking", "old"]);
+  assert.deepEqual(needsYouOrder(items).map((i) => i.ref), needsYouOrder(items.map(({ hold, ...i }) => i)).map((i) => i.ref), "without goals nothing changes");
+  const twice = [{ ref: "one goal by two requests", at: 1, hold: ["x", "y"] }, { ref: "two goals by one", at: 2, hold: ["z"] }];
+  assert.deepEqual(needsYouOrder(twice, { x: { goals: ["a"], slack: 1 }, y: { goals: ["a"], slack: 1 }, z: { goals: ["a", "b"], slack: 9 } }).map((i) => i.ref), ["two goals by one", "one goal by two requests"], "a goal counts once");
+  const snapshot = { goalsHeld: held, parked: [
+    { jobId: "r1", reason: "awaiting-input", question: { id: "a" } }, { jobId: "r2", reason: "awaiting-approval", approval: { requestId: "b" } }, { jobId: "r3", question: { id: "z" }, request: { priority: "blocking" } },
+  ], work: { cards: { you: [{ item: "github:acme/web#3", asks: ["r3"], since: 1 }, { item: "github:acme/web#1", asks: ["r1"], since: 2 }, { item: "github:acme/web#4", since: 9 }, { item: "github:acme/web#2", asks: ["r2"], since: 3 }] } } };
+  assert.deepEqual(boardOf(snapshot).lanes.you.cards.map((c) => c.item.slice(-2)), ["#2", "#4", "#1", "#3"]);
+});
+
+test("every page that lists what waits for a person reads the goals its order goes by (#1674)", () => {
+  // One item's own page draws that item's card alone, so nothing there has an order.
+  const lists = Object.entries(PAGE_READS).filter(([page, reads]) => reads.includes("workCards") && page !== "project-roadmap-item");
+  assert.ok(lists.length > 10);
+  assert.deepEqual(lists.filter(([, reads]) => !reads.includes("goals")).map(([page]) => page), []);
 });
