@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { Redis } from "ioredis";
@@ -13,6 +12,7 @@ import { plansKey } from "../src/goal-plan.mjs";
 import { progressKeys } from "../src/progress-store.mjs";
 import { makeRoadmapAudit, roadmapKeys } from "../src/roadmap-store.mjs";
 import { workFactsKey } from "../src/work-record.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // A write is one Lua script over the goals' keys, which have fixed names, so this file has a database of its own. Gated on VALKEY_TEST_URL.
 const url = process.env.VALKEY_TEST_URL;
@@ -40,8 +40,8 @@ const roadmap = (items, forecast = {}) => redis.mset(
 before(async () => { if (skip) return; redis = new Redis(url); await redis.select(14); });
 /** Only what this file writes: other files' tests run on this database at the same time. */
 const wipe = async () => { for (const pattern of ["goals:*", "roadmap:api*", "progress:part:api:*", "work:f:github:acme/api#*"]) { const keys = await redis.keys(pattern); if (keys.length > 0) await redis.del(...keys); } };
-beforeEach(async () => { clock = NOW; if (skip) return; await wipe(); if (logs) rmSync(logs, { recursive: true, force: true }); logs = mkdtempSync(join(tmpdir(), "goals-")); });
-after(async () => { if (!skip) await wipe(); if (logs) rmSync(logs, { recursive: true, force: true }); await redis?.quit(); });
+beforeEach(async () => { clock = NOW; if (skip) return; await wipe(); logs = tempDir("goals-"); });
+after(async () => { if (!skip) await wipe(); await redis?.quit(); });
 
 test("a write stands whole or not at all, and only while nobody wrote since", { skip }, async () => {
 	const store = storeOf();

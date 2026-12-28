@@ -22,7 +22,7 @@ import { GOAL_EVENTS_KEPT, GOAL_NEWS, GOAL_NEWS_KEPT, GOAL_SLACK_DAYS, goalEvent
 import { isProjectId } from "./project-id.mjs";
 import { WORK_ITEM_RE } from "./work-record.mjs";
 
-export const GOAL_LOOK_MS = 5 * 60_000;
+export const GOAL_LOOK_MS = 10 * 60_000;
 /** How long a finished task is remembered with its goal. */
 export const GOAL_DONE_KEPT_MS = 400 * 86_400_000;
 export const goalKeys = Object.freeze({

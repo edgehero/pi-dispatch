@@ -186,7 +186,7 @@ Timeline and Lists; a link to one of the old pages' panels by its anchor (`#p-ro
 ([console.md](console.md#roadmaps-the-timeline-and-lists)).
 
 - **Goal**: the project's goal with its day, how many days of slack it has or how late it is, the path of items it still
-  needs, and, for an operator, the form that sets it ([a goal and its day](#a-goal-and-its-day)). Under it your goals for the
+  needs, and the way to the goal's own page ([a goal and its day](#a-goal-and-its-day)). Under it your goals for the
   flow, as you wrote them (only an operator sees them), and how many items closed in the last 14 days against what is open
   on Now, Next and Later. Above them, each state the roadmap is in, with what is left to do: no roadmap yet,
   no trigger keeps it, its automation switched off, the first update not run, the last update refused or clamped, the
@@ -258,34 +258,16 @@ make is a card you confirm), and an agent never keeps new goals as they are for 
 
 ### A goal and its day
 
-A project can have one goal with a name and a day, such as "Billing launch" on 15 Jan. It is not the `goals` text: that tells the
-flow what to steer by, while the goal's day is what pi-dispatch measures the roadmap against. Set it, change it or clear it in the
-goal panel of the Roadmap tab. Each change shows a preview, waits for your Confirm, is in the audit log and has an Undo. Only a
-person can: no agent, chat, job or tool sets a goal. It lives in `projects.json` ([the field](projects.md#the-file)).
+[Goals](goals.md) say what the work is for: "Billing launch" on 15 Jan. That is not the `goals` text, which tells the flow what to steer by:
+a goal is what pi-dispatch measures the roadmap against. A goal can have subgoals, helps other goals, and has a page of its own, where a person
+makes it, changes it and gives it tasks. [How a goal works](goals.md) says which task is for which goal, what its path and its slack are, and
+what each word about them means.
 
-**Projects that share a goal** give it the same name (capitals and extra spaces do not matter). The page then counts over all of
-them. If they give two days for one name, the page says both and counts no slack until they agree.
+A roadmap shows the goals its project works toward. The goal panel of the Roadmap tab holds the first of them: a goal the project itself belongs to, then
+one a task of it is for, the earliest day first. Where the project has none it leads to **New goal**. A goal with a day is a diamond on the project's timeline and
+on **Projects, Timeline**, with the bars and links of its path outlined. A viewer sees the day, the slack and the path, and never the goal's name.
 
-**The path** is what the goal still needs: every open item on Now and Next of its projects, and every open item one of those waits
-for by the forge's "blocked by" links, wherever it stands. Later and Not planned are left out unless something on Now or Next waits
-for them.
-
-**The slack** is the number of days from the last day of the last forecast on the path to the goal's day. Work whose last day is
-the 8th, with a goal on the 15th, leaves 7 days. Work that ends on the goal's own day is in time, with no slack left. Days are
-calendar days (UTC), so neither a clock change nor your time zone matters. pi-dispatch counts
-only forecasts the flow wrote. The three days a timeline draws for an item without a forecast are a drawing, and are never
-counted.
-
-| The page says | What it means |
-|---|---|
-| 7 days of slack, or no slack left | every item on the path has a forecast, and the last one ends in time |
-| 3 days late | the last forecast ends after the goal's day, or the day went by with an item still open |
-| The slack is not known | something is missing, and the page names it: an item without a forecast, one whose forecast went by while it is still open, one whose links were not read whole, a project of the goal without a roadmap, or a repository whose items were not read whole |
-| Nothing in Now or Next | the goal needs nothing right now, but items are open elsewhere in its projects, and the page says how many; the goal counts one once it stands in Now or Next |
-| Nothing left to do | every item of its projects was read, and none is open |
-
-The goal is a diamond on the project's timeline and on **Projects, Timeline**, with the bars and links of its path outlined.
-A viewer sees the day, the slack and the path, and never the goal's name.
+A project's `goal` in `projects.json` ([the field](projects.md#the-file)) still works. It is a goal from the start, and pi-dispatch only reads it there.
 
 ### Adding and making items
 
@@ -488,7 +470,7 @@ do, a resident's question about it, the flow's wait for you), with everything th
 across projects, the one that holds up most first, and **Decide**, which opens where it is answered: its task's page, or the
 resident's question. The items with their council stand under it, in no count and with no Decide, each with what it holds up and
 the way to its council. **Blocked** lists what the forge says is blocked by an open item, by what, and how long the person up its
-chain has waited, or that what blocks it is with its council. **The path to a goal** says, for each goal with a day, the earliest first, its slack and the items it still needs
+chain has waited, or that what blocks it is with its council. **The path to a goal** says, for each [goal](goals.md) with a day of its own, the earliest first, its slack and the items it still needs
 ([a goal and its day](#a-goal-and-its-day)); a row of Needs you that is on such a path says so.
 
 ### What was done

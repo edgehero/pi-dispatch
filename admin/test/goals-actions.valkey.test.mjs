@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
@@ -10,6 +9,7 @@ import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
 
 import { GOAL_SET_ACTIONS, GOAL_SET_WRITE_RULES } from "../src/console/goals-actions.mjs";
 import { makeGoalsService } from "../src/goals-service.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1674: what a person changes of the goals, each act previewed, confirmed and undone against a real Valkey, whose one script writes a change whole. The goals' keys have fixed
 // names, so this file takes a database no other test keeps goals in, and removes only what it wrote. Gated on VALKEY_TEST_URL.
@@ -25,7 +25,7 @@ let clock = NOW;
 let projects = [];
 /** Only what this file writes: other files' tests run on this database at the same time. */
 const wipe = async () => { for (const pattern of ["goals:*", "roadmap:api*", "progress:part:api:*", "work:f:github:acme/api#*"]) { const keys = await redis.keys(pattern); if (keys.length > 0) await redis.del(...keys); } };
-after(async () => { if (redis) { await wipe(); redis.disconnect(); } if (logs) rmSync(logs, { recursive: true, force: true }); });
+after(async () => { if (redis) { await wipe(); redis.disconnect(); } });
 
 const open = (n, more = {}) => ({ ref: REF(n), kind: "issue", title: `Task ${n}`, labels: [], blockedBy: [], closes: [], ...more });
 async function roadmap(lanes, items, forecast = {}) {
@@ -37,8 +37,7 @@ beforeEach(async () => {
   projects = [{ id: "api", members: ["github:acme/api"], roadmap: { mode: "keep" }, progress: { parts: [{ id: "exports", name: "Exports", label: "exports" }] } }, { id: "docs", members: ["github:acme/docs"], goal: { name: "The docs stay true", date: day(20) } }];
   if (skip) return;
   await wipe();
-  if (logs) rmSync(logs, { recursive: true, force: true });
-  logs = mkdtempSync(join(tmpdir(), "goals-act-"));
+  logs = tempDir("goals-act-");
   await roadmap({ now: [REF(1)], next: [REF(2)] }, [open(1), open(2)], { [REF(1)]: { start: day(0), days: 2 }, [REF(2)]: { start: day(2), days: 3 } });
 });
 const serviceOf = () => makeGoalsService({ redis, logsDir: logs, projects: () => projects, now: () => clock });

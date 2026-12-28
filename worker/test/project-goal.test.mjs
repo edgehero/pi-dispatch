@@ -82,7 +82,7 @@ test("projects whose goals have the same name share it, and two dates for one na
 
 test("the roadmap flow reads the goal its project works toward, as the goals have it (issue #1674)", async () => {
 	const store = { current: async () => null, pins: async () => ({}), last: async () => null, items: async () => null, setItems: async () => {}, decisions: async () => null };
-	const snap = (projects, stored = []) => makeRoadmapSnapshot({ projects: () => parse(projects), store, goalOf: async (id) => goalOfProject(goalsOf({ stored, projects: parse(projects) }), id), readItems: async () => ({ items: [], repos: [], cut: false }) })({}, "web");
+	const snap = (projects, stored = []) => makeRoadmapSnapshot({ projects: () => parse(projects), store, goalOf: async (id) => goalOfProject(goalsOf({ stored, projects: parse(projects) }), id), readItems: async () => ({ items: [], repos: [], cut: false }), now: () => Date.UTC(2026, 11, 28) })({}, "web");
 	assert.deepEqual(JSON.parse((await snap([web({ goal: GOAL, roadmap: { mode: "keep" } })])).body).goal, GOAL);
 	assert.equal(JSON.parse((await snap([web({ roadmap: { mode: "keep" } })])).body).goal, null);
 	// Changed on the Goals page: the record counts, and the file stays as it was.
