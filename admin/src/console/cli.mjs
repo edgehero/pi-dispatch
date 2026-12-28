@@ -60,6 +60,7 @@ import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../n
 import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
 import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
+import { planDraftWeighed } from "../plan-draft-view.mjs";
 import { goalsDraftWeighed } from "../goals-draft-view.mjs";
 import { draftTermsOf, goalsTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePassedService } from "../needs-passed.mjs";
@@ -1366,7 +1367,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         return got.unreadable ? { project, unread: true } : { project, plans: plansWithin(got.plans, now()) };
       },
       // Issue #1310: where a goal may go, from this host's projects and triggers files as they are now (goal-view.mjs).
-      goal: (query = {}) => goalPlaces({ projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), entries: readTaskTriggers({ path: side.paths.triggersPath, fs }).entries ?? null, env: side.env ?? {}, query }),
+      goal: (query = {}) => {
+        const places = goalPlaces({ projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), entries: readTaskTriggers({ path: side.paths.triggersPath, fs }).entries ?? null, env: side.env ?? {}, query });
+        // Issue #1707: what pi's draft of its tasks is made with here (plan-draft-view.mjs).
+        const terms = draftTerms();
+        return !places?.members?.length ? places : { ...places, drafter: { ...terms, needsMicros: draftNeeds(terms, planDraftWeighed({ ...places.project, members: places.members })) } };
+      },
       // And a task pi-dispatch keeps itself, whole, for an operator's own page of it (folder-task-view.mjs).
       folderTasks: fleet.folderTasks,
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
@@ -1498,6 +1504,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,
     partsDrafts: fleet.partsDrafts,
+    planDrafts: fleet.planDrafts,
     goalsDrafts: fleet.goalsDrafts,
     folderTasks: fleet.folderTasks,
     zeroTouch,

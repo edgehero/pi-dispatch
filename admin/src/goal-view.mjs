@@ -54,7 +54,7 @@ export function goalBodyOf(body) {
   return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks, ...(given(b.aim) && { aim: b.aim }), ...(given(b.helps) && b.helps !== "none" && { helps: b.helps }) };
 }
 
-/** A plan's goal and tasks as the form's flat body: what the fleet chat's card binds and New task's form is filled with. */
+/** A plan's goal and tasks as the form's flat body: what the fleet chat's card binds and nothing else. */
 export function goalFlatOf({ project, goal, by = null, tasks }) {
   const out = { project, goal, ...(by ? { by } : {}) };
   tasks.forEach((t, i) => {
@@ -203,26 +203,26 @@ export { automationName };
 
 /**
  * What the goal's form is drawn from, by the files as they are now: `{ projects, project, members, keeper, keeperIndex, automation,
- * grant, chat }`. `projects` every project with a repository on a forge (a goal opens issues); `project` the one the address
+ * grant }`. `projects` every project with a repository on a forge (a goal opens issues); `project` the one the address
  * names, or the only one there is, else null; `keeper` why no machine would take one (`goalKeeperOf`); `grant` whether a merge grant
- * would leave every task to a person. `projects` null where projects.json could not be read. `chat` whether the fleet chat is set up.
+ * would leave every task to a person. `projects` null where projects.json could not be read.
  */
-export function goalPlaces({ projects, entries, env = {}, query = {}, chat = false }) {
+export function goalPlaces({ projects, entries, env = {}, query = {} }) {
   if (!Array.isArray(projects)) return null;
   const rows = projects.filter((p) => typeof p?.id === "string" && forgeMembersOf(p).length > 0);
   const named = typeof query.project === "string" ? projects.find((p) => p?.id === query.project) ?? null : rows.length === 1 ? rows[0] : null;
-  if (named === null) return { projects: rows, project: null, chat };
+  if (named === null) return { projects: rows, project: null };
   const members = forgeMembersOf(named);
   const keeper = goalKeeperOf(named, entries);
   const keeperIndex = Array.isArray(entries) ? entries.findIndex((t) => asWritten(t)?.on?.type === "cron" && asWritten(t)?.run?.roadmap?.project === named.id) : -1;
   const automation = goalAutomationOf(named, entries);
   return {
-    projects: rows, project: { id: named.id, roadmap: named.roadmap ?? null }, members, keeper, keeperIndex: keeperIndex < 0 ? null : keeperIndex, automation,
-    grant: grantRefuses(automation, members, env), chat,
+    projects: rows, project: { id: named.id, roadmap: named.roadmap ?? null, ...(named.progress !== undefined && { progress: named.progress }) }, members, keeper, keeperIndex: keeperIndex < 0 ? null : keeperIndex, automation,
+    grant: grantRefuses(automation, members, env),
   };
 }
 
-/** The refusals a goal meets, each in the card's words (`p-wg-refused`). Each ends with what was made: nothing. */
+/** The refusals a goal meets, each in the card's words (`p-wgn-refused`). Each ends with what was made: nothing. */
 export const GOAL_REFUSALS = Object.freeze({
   off: (p) => `${p} has no roadmap, so there is no Now or Next to place tasks in. Turn one on in its Settings, or add one task at a time. Nothing was made`,
   none: (p) => `no automation keeps ${p}'s roadmap (a schedule with run.roadmap for it), and the machine that runs one opens a goal's issues, so no machine can. Add one first. Nothing was made`,
@@ -331,7 +331,7 @@ export async function planGoal(body, ctx) {
 }
 
 /**
- * The fleet chat's card of a goal (issue #1310, WorkGoal's `p-wg-chat`), from what `planGoal` judged: each task with its repository,
+ * The fleet chat's card of a goal (issue #1310, WorkGoalTasksCalm's `p-wgn-chat`), from what `planGoal` judged: each task with its repository,
  * where it goes and what it needs, its text under it, then what its Confirm does, as the preview says it. At most 12 rows: the eight
  * tasks and four of what it does.
  */

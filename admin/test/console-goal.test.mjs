@@ -214,7 +214,7 @@ test("the form's script: Add a task shows the next row, Up and Down swap two wit
   w.document.querySelector('[data-goal-op="add"]').dispatchEvent(new Event("click", { bubbles: true }));
   assert.equal(shown(), 4);
   assert.equal(field(w, "title4").disabled, false);
-  assert.equal(w.document.querySelector("[data-goal-count]").textContent, "4");
+  assert.equal(w.document.querySelector("[data-goal-count]").textContent, "4 of 8 at most");
   field(w, "title4").value = "Four";
   field(w, "needs4-2").checked = true;
   // Three goes up past Two: it still needs One, now as task 2; Four needs Two, which is task 3 now.
@@ -234,7 +234,9 @@ test("the form's script: Add a task shows the next row, Up and Down swap two wit
   // Now holds 3 of its 5: two go into Now, the rest into Next, as the tags and the lines say.
   assert.deepEqual(w.document.querySelectorAll("[data-goal-lane]").slice(0, 3).map((t) => t.textContent), ["Now", "Now", "Next"]);
   assert.equal(field(w, "title4").disabled, true, "the row taken out is left out of what is sent");
-  assert.equal(w.document.querySelector("[data-goal-next]").textContent, "task 3, in this order, after what is there");
+  assert.deepEqual(w.document.querySelectorAll("[data-goal-steps] li b").map((b) => b.textContent), ["3 issues open", "1 and 2 go into Now", "You start each one", "A pull request, then your merge"]);
+  assert.equal(w.document.querySelectorAll("[data-goal-steps] li small")[1].textContent, "3 follows by itself");
+  assert.equal(w.document.querySelector("[data-goal-create]").textContent, "Create 3 issues");
 });
 
 // ---- the fixes of the reviews (issue #1310) ---------------------------------------------------------------------------------

@@ -2229,7 +2229,7 @@ const DRAW = {
     return councilSettingsPage({ council: councilOf({ dayUsd: "2.00" }), flash: done.body.change });
   },
   ...NEW_TASK_DRAW,
-  // Issue #1310: a goal as several tasks (the WorkGoal card), and what its Create, Close plan and Try this one again preview.
+  // Issue #1310: a goal as several tasks (the WorkGoalTasksCalm card), and what its Create, Close plan and Try this one again preview.
   ...GOAL_DRAW,
   ...Object.fromEntries([["plan-create-preview.operator", false], ["plan-create-drive-preview.operator", true]].map(([name, drives]) => [name, async () => {
     const dir = tempDir("goal-goldens-");
@@ -2239,12 +2239,12 @@ const DRAW = {
     const read = goalRoadmapRead(drives ? { real: { on: true, by: "ops", at: new Date(NOW).toISOString() } } : {});
     const answer = await actionWorld({ paths: { triggersPath }, rm: { readProjects: () => ({ projects }) }, roadmap: { read: async () => read } }).preview("plan-create", GOAL_BODY);
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
-    return openSlotAfter(await GOAL_DRAW[drives ? "task-new-goal-drive.operator" : "task-new-goal.operator"](), "p-wn-next", { inner: answerHtml(answer, 200, "its Create") });
+    return openSlotAfter(await GOAL_DRAW[drives ? "task-new-goal-drive.operator" : "task-new-goal.operator"](), "p-wntc-steps", { inner: answerHtml(answer, 200, "its Create") });
   }])),
   "plan-close-preview.operator": async () => {
     const answer = await actionWorld({ roadmap: { plan: async () => ({ id: GOAL_PLAN_OPEN.id, raw: JSON.stringify(GOAL_PLAN_OPEN), plan: GOAL_PLAN_OPEN }) } }).preview("plan-close", { project: "api", plan: GOAL_PLAN_OPEN.id });
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
-    return openSlotAfter(await GOAL_DRAW["task-new-goal-open.operator"](), "p-wn-next", { inner: answerHtml(answer, 200, "Close plan") });
+    return openSlotAfter(await GOAL_DRAW["task-new-goal-open.operator"](), "p-wntc-steps", { inner: answerHtml(answer, 200, "Close plan") });
   },
   // Issue #1358: a task pi-dispatch keeps itself, on its own page.
   ...FOLDER_TASK_DRAW,

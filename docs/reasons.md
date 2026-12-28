@@ -1090,6 +1090,13 @@ spent, and main keeps the word it had.
 
 What to do: rebuild or replace the image with one declaring `mainVerdict`. See [job images](job-image.md).
 
+### job-image-plan-draft-unsupported
+
+The image does not declare [drafts of a goal's tasks](work.md#let-pi-draft-a-goals-tasks) (issue #1707), so its runner would run an ordinary agent on an empty prompt.
+Nothing was spent, and the goal's form says so.
+
+What to do: rebuild or replace the image with one declaring `planDraft` and `exitAuth`. See [job images](job-image.md).
+
 ### job-image-task-draft-unsupported
 
 The image does not declare [drafts of a task](work.md#a-draft-by-pi) (issue #1358), so its runner would run an ordinary agent on

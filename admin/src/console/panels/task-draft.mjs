@@ -60,9 +60,9 @@ const onOf = (nt) => (nt.repository ? nt.repository.repo : nt.folder && folderLo
 
 /** The button that asks for one. It belongs to the form `draftAsk` draws, so it stands wherever the page needs it. */
 const askButton = (label, capMicros, primary = false) => html`<button class="${`btn btn--sm${primary ? " btn--primary" : ""}`}" type="submit" form="wn-ask">${ui.icon("edit", { size: "sm" })}${label}, up to ${usd(capMicros)}</button>`;
-const offered = (nt) => Number.isSafeInteger(nt?.drafter?.capMicros) && nt.drafter.capMicros > 0;
+export const offered = (nt) => Number.isSafeInteger(nt?.drafter?.capMicros) && nt.drafter.capMicros > 0;
 /** Why the deployment's model can write no draft inside the cap, two sentences, or null where it can or nothing is known against it. */
-function shortOf(nt, view) {
+export function shortOf(nt, view) {
   const { needsMicros } = nt.drafter;
   if (!offered(nt) || !draftShort(nt.drafter, needsMicros, notionalBoundProviders(view.data?.snapshot?.subscriptionAuth, { now: view.now }))) return null;
   return draftShortSaid(nt.drafter, needsMicros);
@@ -167,9 +167,9 @@ const failedSaid = (d) => ({
 }[d.why] ?? ["The draft failed", "It ended before it was done."]);
 
 /** What an ended draft cost, where that is known: the worker's own number, else the whole cap that was held. */
-const costSaid = (d) => (d.costMicros === 0 ? null : Number.isSafeInteger(d.costMicros) ? html` It cost ${moneyHtml(d.costMicros)}.` : html` Its whole cap, ${moneyHtml(d.capMicros)}, counts as spent.`);
+export const costSaid = (d) => (d.costMicros === 0 ? null : Number.isSafeInteger(d.costMicros) ? html` It cost ${moneyHtml(d.costMicros)}.` : html` Its whole cap, ${moneyHtml(d.capMicros)}, counts as spent.`);
 /** Where the way out is, for a reason whose fix has a page. */
-const WAY = Object.freeze({ repository: ["connections", "/settings/connections", "Open Connections", "chev-r"], model: ["connections", "/settings/connections", "Open Connections", "chev-r"], image: ["fleet", "/fleet", "Open Fleet", "fleet"] });
+export const WAY = Object.freeze({ repository: ["connections", "/settings/connections", "Open Connections", "chev-r"], model: ["connections", "/settings/connections", "Open Connections", "chev-r"], image: ["fleet", "/fleet", "Open Fleet", "fleet"] });
 
 /**
  * `p-wntc-drafts`: where the draft the address names stands, and the one thing to do next. Empty with no draft, and above a form that

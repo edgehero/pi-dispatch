@@ -1,5 +1,5 @@
 /**
- * A task with no forge on the pages (issue #1358, the WorkNewTask card's `p-wn-folder` and `p-wn-applied`): New task on a folder, and on the
+ * A task with no forge on the pages (issue #1358, the WorkNewTaskCalm card's `p-wntc-folder` and `p-wntc-applied`): New task on a folder, and on the
  * task's own page what its run changed, with every way on from there.
  *
  * NEW TASK ON A FOLDER is the same dialog with the folder's own rows: no automation starts it, so a person picks one of the skills the folder's
@@ -237,7 +237,7 @@ const dayHtml = (at) => {
   return html`<span title="${`${till.toISOString().slice(0, 16).replace("T", " ")} UTC`}">${keptUntil(at)}</span>`;
 };
 
-/** `p-wn-back`, on its task once it is applied: what of the person's was kept, and the way back while it is. */
+/** `p-wntc-back`, on its task once it is applied: what of the person's was kept, and the way back while it is. */
 function keptHtmlOf(t, view) {
   const k = t.kept;
   if (k === undefined) return null;
@@ -250,7 +250,7 @@ function keptHtmlOf(t, view) {
   return html`<p class="wf-say"><b>${files} ${k.files === 1 ? "was" : "were"} kept</b> on ${host}${sizeSaid(k.bytes)}, until ${dayHtml(k.at)}, with the work in ${k.files === 1 ? "it" : "them"} that was not committed${named.length === 0 ? null : html`: ${namesHtml(named.map((path) => ({ path })), k.files - named.length)}`}.</p>${k.undone ? tile("They were not put back", html`${backSaid(k.undone)} Your files stay kept, in <span class="code">${keptPlace(t, k.id)}</span>, where <span class="code">kept.json</span> says which is which.`, { fix: true }) : null}${k.state !== "kept" ? html`<p class="wf-sys__l">${FOLDER_TASK_WORDS.putting}</p>` : canAct(view) ? html`<div class="tk__acts" data-slot-here>${actForm("folder-task-put-back", t, FOLDER_TASK_WORDS.back)}</div>` : null}<p class="wf-hint">Put them back makes the folder what it was before the Apply${added}. It is refused, and nothing is written, where one of these files changed since. One that is as your last commit has it is written over, and the preview names it: git has it.</p>`;
 }
 
-/** `p-wn-applied`, on its task: what pi changed, and what a person does with it. */
+/** `p-wntc-applied`, on its task: what pi changed, and what a person does with it. */
 function changeHtml(t, view) {
   const c = t.change;
   const act = canAct(view);

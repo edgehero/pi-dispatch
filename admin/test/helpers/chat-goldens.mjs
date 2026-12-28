@@ -148,7 +148,7 @@ export const CHAT_CARDS_CONV = Object.freeze({
 export const CHAT_SETUP_ANSWERED_CONV = Object.freeze(setupConv({ answered: true }));
 
 /**
- * Issue #1310 (the WorkGoal card's `p-wg-chat`): a goal the fleet chat drafted as a card bound to its very body, each task's text and
+ * Issue #1310 (the WorkGoalTasksCalm card's `p-wgn-chat`): a goal the fleet chat drafted as a card bound to its very body, each task's text and
  * what its Confirm does, its Review asking with its call.
  */
 const PLAN_BODY = Object.freeze({ project: "api", goal: "A customer can schedule an export, and gets it by mail.", title1: "Keep an export schedule for each account", repository1: "github:acme/api", text1: "An account can have up to 5 schedules.", title2: "Mail a link when an export is done", repository2: "github:acme/api", text2: "One mail, with a link that works for 7 days.", title3: "Document scheduled exports", repository3: "github:acme/api-docs", text3: "One page.", "needs3-1": true, "needs3-2": true });
@@ -351,7 +351,7 @@ export const CHAT_DRAW = Object.freeze({
   // Issue #1328: a view it proposed, before the console's script puts the drawn card in its place, and one the person confirmed.
   "chat-view-link.operator": (over) => draw(`conv=${CHAT_VIEW_CONV.id}`, over),
   "chat-view-confirmed.operator": () => draw(`conv=${CHAT_VIEW_CONFIRMED_CONV.id}`),
-  // Issue #1310: a goal drafted as a card bound to its body (WorkGoal's `p-wg-chat`).
+  // Issue #1310: a goal drafted as a card bound to its body (WorkGoalTasksCalm's `p-wgn-chat`).
   "chat-plan.operator": () => draw(`conv=${CHAT_PLAN_CONV.id}`),
   // Issue #1242: a project's council from the chat, and the same on a console that takes no changes.
   "chat-council.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`),

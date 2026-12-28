@@ -21,10 +21,10 @@ const words = (world) => form(world).querySelector("[data-nt-words]");
 const typed = (world, el, value) => { world.type(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); };
 const click = (world, el) => el.dispatchEvent(new Event("click", { bubbles: true }));
 const draw = (state) => NEW_TASK_DRAW[`task-draft-${state}.operator`]();
-const panelOf = (page) => /<section id="p-wn-pi" data-panel>([^]*?)<\/section>/.exec(page)[1];
+const panelOf = (page) => /<section id="p-wntc-drafts" data-panel>([^]*?)<\/section>/.exec(page)[1];
 const texts = (html) => html.replace(/<template[^]*?<\/template>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 /** What the stream brings as pi is done. */
-const arrives = async (world) => world.streams[0].emit("panel", { id: "p-wn-pi", html: panelOf(await draw("done")) });
+const arrives = async (world) => world.streams[0].emit("panel", { id: "p-wntc-drafts", html: panelOf(await draw("done")) });
 
 test("the address takes a draft by its id alone, and the form is for that draft's repository, or the one the person picked since", async () => {
   assert.deepEqual(parsePageQuery("task-new", new URLSearchParams(`draft=${ID}`)).query, { draft: ID });
@@ -129,7 +129,7 @@ test("the stream draws the panel the page has, and only the panel: the form it s
   for (const drafted of [DRAFT, { ...DRAFT, state: "lost", host: "mini1", startedAt: DRAFT.at }]) {
     const { query, data } = await newTaskData({ query: `draft=${ID}`, drafted, who: { live: true, readOnly: false } });
     const panels = await pagePanels("task-new", { query, session: { name: "ops", role: "operator" }, data, readOnly: false });
-    assert.deepEqual(panels.map((p) => p.id).filter((id) => id.startsWith("p-wn")), ["p-wn-pi", "p-wn-next"]);
+    assert.deepEqual(panels.map((p) => p.id).filter((id) => id.startsWith("p-wntc")), ["p-wntc-drafts", "p-wntc-steps"]);
     assert.ok((await drawNewTask({ query: `draft=${ID}`, drafted })).includes(panels[0].html) && !/<textarea|<input class/.test(panels[0].html));
   }
 });
@@ -197,7 +197,7 @@ test("a draft that arrives opens by itself only where nothing was written meanwh
   const untouched = open(running);
   await arrives(untouched);
   assert.equal(untouched.location.reloads, 1);
-  const ready = (world) => /pi's draft is ready/.test(world.document.querySelector("#p-wn-pi").textContent);
+  const ready = (world) => /pi's draft is ready/.test(world.document.querySelector("#p-wntc-drafts").textContent);
   for (const [name, value] of [["title", "Mine"], ["doneWhen", "It works"], ["body", "Other words"]]) {
     const tab = fakeStorage();
     const world = open(running, AT, { sessionStorage: tab });
@@ -205,7 +205,7 @@ test("a draft that arrives opens by itself only where nothing was written meanwh
     assert.equal(ready(world), false);
     await arrives(world);
     assert.deepEqual([world.location.reloads, ready(world), field(world, name).value], [0, true, value], name);
-    assert.equal(world.document.querySelector("#p-wn-pi a").getAttribute("href"), AT);
+    assert.equal(world.document.querySelector("#p-wntc-drafts a").getAttribute("href"), AT);
     // Opened, it is in the form, and what was written waits to be put back.
     const then = open(await draw("done"), AT, { sessionStorage: tab });
     assert.match(field(then, "title").value, /^Export button/);
@@ -369,7 +369,7 @@ test("that pi's draft is ready is said where the options are too, once, and goes
   typed(world, field(world, "maxTurns"), "");
   click(world, use);
   assert.equal(use.getAttribute("href"), AT, "as it is set when it is pressed");
-  await world.streams[0].emit("panel", { id: "p-wn-pi", html: panelOf(await draw("gone")) });
+  await world.streams[0].emit("panel", { id: "p-wntc-drafts", html: panelOf(await draw("gone")) });
   assert.equal(there().length, 0);
 });
 
@@ -410,7 +410,7 @@ test("a title is one line in a field that wraps: pasted lines are joined, and En
 // ---- on a folder -------------------------------------------------------------------------------------------------------------
 
 const drawOn = (state) => NEW_TASK_DRAW[`task-draft-folder-${state}.operator`]();
-const arrivesOn = async (world) => world.streams[0].emit("panel", { id: "p-wn-pi", html: panelOf(await drawOn("done")) });
+const arrivesOn = async (world) => world.streams[0].emit("panel", { id: "p-wntc-drafts", html: panelOf(await drawOn("done")) });
 const ticked = (world, name, value = true) => { const box = field(world, name); box.checked = value; box.dispatchEvent(new Event("input", { bubbles: true })); };
 const chosen = (world, value) => { const list = field(world, "flow"); list.value = value; list.dispatchEvent(new Event("input", { bubbles: true })); };
 

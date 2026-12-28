@@ -27,7 +27,7 @@ import { poolBoundLine } from "../../pool-cost-words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { NO_LIMIT_WORDS, isNoLimit, turnLimitText } from "../../no-limit-words.mjs";
-import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, plural, unreadText } from "./common.mjs";
+import { RELOAD_TEXT, beatFresh, canAct, changesOffered, moneyHtml, unreadText } from "./common.mjs";
 import { hrefTo, projectSlot, slotsOf } from "./overview.mjs";
 import { folderBefore, folderForm } from "./folder-task.mjs";
 import { TASK_DRAFT_WORDS, draftAsk, draftFields, draftHelp, draftHint, draftNotes, draftOffer, draftPlaced, draftShown, tile } from "./task-draft.mjs";

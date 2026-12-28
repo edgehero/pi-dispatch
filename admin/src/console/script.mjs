@@ -4,6 +4,7 @@ import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
 import { VIEW_HEIGHT_EVERY_MS, VIEW_HEIGHT_MAX, VIEW_HEIGHT_MIN, VIEW_NUMBERS_EVERY_MS } from "./project-view-snapshot.mjs";
+import { GOAL_UNTITLED, goalSaid } from "./goal-said.mjs";
 import { timeWords } from "./when.mjs";
 /**
  * The console's one browser script, served from `/static/console.js` (issue #640). A string module rather than a file
@@ -2059,6 +2060,7 @@ ${FIT_JS}
         // Its draft has a page of its own too, which says where it stands; pressed twice, both answers lead to the one there is.
         // A task pi-dispatch keeps itself is there at once, so its own page is where it goes on.
         if (slotAction === "folder-task-create" && typeof b.folderTask === "string" && /^local:[a-z0-9-]{1,32}#[1-9][0-9]{0,9}$/.test(b.folderTask)) { newTaskForget(); reloadDone("/tasks/" + encodeURIComponent(b.folderTask)); return; }
+        if (slotAction === "plan-draft" && b.planDraft && /^[a-z0-9-]{1,32}$/.test(b.planDraft.project) && /^[a-f0-9]{16}$/.test(b.planDraft.id)) { goalLeave(); reloadDone("/tasks/new?goal=1&project=" + b.planDraft.project + "&draft=" + b.planDraft.id); return; }
         if (slotAction === "task-draft" && typeof b.taskDraft === "string" && /^[a-f0-9]{16}$/.test(b.taskDraft)) { newTaskLeaveDraft(); reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&")); return; }
         var refused = false;
         if (b.results && b.results.length) for (var i = 0; i < b.results.length; i++) if (b.results[i] && b.results[i].ok === false) refused = true;
@@ -2198,7 +2200,7 @@ ${FIT_JS}
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); allViewNumbers(); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wntc-steps") { newTaskEnded(); newTaskReadings(); }
-      if (el.id === "p-wntc-drafts") newTaskDrafted(true);
+      if (el.id === "p-wntc-drafts") { newTaskDrafted(true); goalDrafted(true); }
       tickMarks(el);
     });
     if (keep) keepFocus(el, keep);
@@ -3262,7 +3264,8 @@ ${FIT_JS}
       if (!on) continue;
       // What pi drafts from is the words in New task's box as it is asked, which stand in another form (issue #1358).
       var t = el.getAttribute("data-type");
-      var v = t === "nt-words" && newTaskWords ? newTaskWords.value : el.value;
+      // And the goal and its day, for a draft of its tasks (issue #1707).
+      var v = t === "nt-words" && newTaskWords ? newTaskWords.value : (t === "goal-words" || t === "goal-by") && goalForm ? goalNamed(goalForm, t === "goal-by" ? "by" : "goal").value : el.value;
       // Issue #1470: a note that stands already is sent empty where a person emptied it; left out, it would stay.
       if (v === "" && el.getAttribute("data-sends-empty") === null) continue;
       // Issue #1456: a turn limit is a number, or the word for none.
@@ -4287,21 +4290,27 @@ ${FIT_JS}
     else to.set(go, go === "automation" ? String(Number(list.value) + 1) : list.value);
     location.assign("/tasks/new?" + to.toString());
   });
-  // Issue #1310: a goal's form (the WorkGoal card). Its eight rows are drawn, those past the ones shown hidden and left out of what
-  // is sent; Add a task shows the next, Take out empties one and moves the rest up, Up and Down swap two, and what each needs is
-  // carried along by its number. The lane each goes to, the counts and the lines that name them follow. Another project draws
-  // the form for it, and the words go along in this tab's own storage, never in an address.
+  // Issue #1707: a goal's form (the WorkGoalTasksCalm card). Its eight rows are drawn, those past the ones shown hidden and left out of
+  // what is sent; Add a task shows the next, Take out empties one and moves the rest up, Up and Down swap two, and what each needs is
+  // carried along by its number. What the form says of its tasks is goalSaid's, which the server draws it with too. The words go along
+  // in this tab's own storage, never in an address: to another project, and to a draft that is asked for. pi's own never go along.
+  var goalSaid = ${goalSaid.toString()};
   var goalForm = typeof document.querySelector === "function" ? document.querySelector("form[data-goal]") : null;
+  var goalFacts = goalForm ? JSON.parse(goalForm.getAttribute("data-goal-facts")) : null;
+  var goalDraftId = goalForm ? goalForm.getAttribute("data-goal-draft") : null;
+  // The tasks the person had written themselves when this draft came in their place, until they put them back.
+  var goalMine = null;
   var GOAL_KEY = "pd-goal";
+  var GOAL_PICKS = ["aim", "helps"];
   function goalForget() { try { sessionStorage.removeItem(GOAL_KEY); } catch (e) { /* nothing was kept */ } }
   function goalRows() { return goalForm ? Array.prototype.slice.call(goalForm.querySelectorAll("li[data-goal-task]")) : []; }
   function goalShown() { return goalRows().filter(function (li) { return !li.hidden; }); }
-  function goalNamed(li, name) { return li.querySelector('[name="' + name + '"]'); }
+  function goalNamed(of, name) { return of.querySelector('[name="' + name + '"]'); }
   function goalRead(n) {
     var li = goalRows()[n - 1];
     var needs = [];
     for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box && box.checked) needs.push(k); }
-    return { title: goalNamed(li, "title" + n).value, repo: goalNamed(li, "repository" + n).value, text: goalNamed(li, "text" + n).value, needs: needs };
+    return { title: goalNamed(li, "title" + n).value, repo: goalNamed(li, "repository" + n).value, text: goalNamed(li, "text" + n).value, needs: needs, days: Number(li.getAttribute("data-days")) || null };
   }
   function goalWrite(n, v) {
     var li = goalRows()[n - 1];
@@ -4310,100 +4319,191 @@ ${FIT_JS}
     if (v.repo && Array.prototype.some.call(repo.querySelectorAll("option"), function (o) { return o.value === v.repo; })) repo.value = v.repo;
     goalNamed(li, "text" + n).value = v.text;
     for (var k = 1; k < n; k++) { var box = goalNamed(li, "needs" + n + "-" + k); if (box) box.checked = v.needs.indexOf(k) >= 0; }
+    if (v.days) li.setAttribute("data-days", String(v.days)); else li.removeAttribute("data-days");
   }
   function goalShow(li, on) {
     li.hidden = !on;
     var controls = li.querySelectorAll("textarea, select, input");
     for (var i = 0; i < controls.length; i++) controls[i].disabled = !on;
   }
-  function goalNumbers(ns) { return ns.length < 2 ? ns.join("") : ns.slice(0, -1).join(", ") + " and " + ns[ns.length - 1]; }
-  function goalTasks(ns) { return (ns.length === 1 ? "task " : "tasks ") + goalNumbers(ns); }
+  function goalAll() { return goalShown().map(function (_, i) { return goalRead(i + 1); }); }
+  function goalBlank() { return { title: "", repo: "", text: "", needs: [], days: null }; }
+  // The rows as \`tasks\` has them, one at least.
+  function goalFill(tasks) {
+    var rows = goalRows();
+    rows.forEach(function (li, i) { goalShow(li, i < Math.max(1, tasks.length)); goalWrite(i + 1, tasks[i] || goalBlank()); });
+  }
+  function goalKeptTask(t, i) {
+    var v = t && typeof t === "object" ? t : {};
+    return { title: String(v.title || ""), repo: String(v.repo || ""), text: String(v.text || ""), needs: Array.isArray(v.needs) ? v.needs.filter(function (k) { return k >= 1 && k <= i; }) : [], days: Number(v.days) > 0 ? Number(v.days) : null };
+  }
+  function goalKeptTasks(list) { return Array.isArray(list) ? list.slice(0, goalRows().length).map(goalKeptTask) : null; }
+  function goalWrote(tasks) { return Array.isArray(tasks) && tasks.some(function (t) { return t.title.trim() !== "" || t.text.trim() !== ""; }); }
+  function goalTag(name, of, words) { var el = document.createElement(name); if (words !== undefined) el.textContent = words; of.appendChild(el); return el; }
   function goalSay() {
     if (!goalForm) return;
-    var rows = goalRows();
-    var shown = goalShown().length;
-    var place = goalForm.querySelector("[data-goal-place]");
-    var room = place ? Math.max(0, Number(place.getAttribute("data-now-limit")) - Number(place.getAttribute("data-now-count"))) : 0;
-    var now = [], next = [];
-    for (var n = 1; n <= shown; n++) (n <= room ? now : next).push(n);
+    var rows = goalRows(), tasks = goalAll();
+    var said = goalSaid(goalFacts, tasks.map(function (t, i) { var repo = goalNamed(rows[i], "repository" + (i + 1)); return { title: t.title, repo: repo.options[repo.selectedIndex].textContent, needs: t.needs, days: t.days }; }), goalNamed(goalForm, "by").value);
+    var say = function (of, sel, words) { var el = of.querySelector(sel); if (el && el.textContent !== words) el.textContent = words; };
     rows.forEach(function (li, i) {
-      var tag = li.querySelector("[data-goal-lane]");
-      if (tag) tag.textContent = i < room ? "Now" : "Next";
-      var up = li.querySelector('[data-goal-op="up"]'), down = li.querySelector('[data-goal-op="down"]'), out = li.querySelector('[data-goal-op="out"]');
-      if (up) up.hidden = i === 0;
-      if (down) down.hidden = i >= shown - 1;
-      if (out) out.hidden = shown < 2;
+      if (i < tasks.length) {
+        say(li, "[data-goal-title]", tasks[i].title.trim() || ${JSON.stringify(GOAL_UNTITLED)});
+        say(li, "[data-goal-small]", said.rows[i].small);
+        say(li, "[data-goal-lane]", said.rows[i].lane);
+      }
+      var off = { up: i === 0, down: i >= tasks.length - 1, out: tasks.length < 2 };
+      for (var op in off) { var b = li.querySelector('[data-goal-op="' + op + '"]'); if (b) b.disabled = off[op]; }
     });
-    var each = goalForm.querySelectorAll("[data-goal-count]");
-    for (var c = 0; c < each.length; c++) each[c].textContent = String(shown);
-    var say = function (sel, words) { var el = goalForm.querySelector(sel); if (el) el.textContent = words; };
-    say("[data-goal-now]", now.length === 0 ? "none" : goalTasks(now));
-    say("[data-goal-next]", next.length === 0 ? "none" : goalTasks(next) + ", in this order, after what is there");
-    say("[data-goal-later]", next.length === 0 ? "" : ", and for " + goalNumbers(next) + " when the plan moves them into Now later");
-    // Step 2 names them by lane. Where Now is full its words never change, so only a Now with room has these parts.
-    say("[data-goal-into-now]", (now.length === 1 ? "Task " : "Tasks ") + goalNumbers(now) + (now.length === 1 ? " goes" : " go"));
-    say("[data-goal-into-next-n]", goalNumbers(next));
-    var intoNext = goalForm.querySelector("[data-goal-into-next]");
-    if (intoNext) intoNext.hidden = next.length === 0;
-    say("[data-goal-moving]", next.length === 0 ? "the next of the plan goes into Now by itself" : next.length === 1 ? next[0] + " goes into Now by itself" : next.slice(0, -1).join(", ") + " and then " + next[next.length - 1] + " go into Now by themselves");
+    say(goalForm, "[data-goal-count]", said.count);
+    say(goalForm, '[data-goal-op="all"]', said.texts);
+    say(goalForm, "[data-goal-create]", said.create);
     var add = goalForm.querySelector('[data-goal-op="add"]');
-    if (add) add.hidden = shown >= rows.length;
+    if (add) add.hidden = tasks.length >= rows.length;
+    // The steps are as many as they were drawn: only their words follow the tasks.
+    var steps = goalForm.querySelectorAll("[data-goal-steps] li > span");
+    said.steps.forEach(function (step, i) {
+      if (!steps[i]) return;
+      say(steps[i], "b", step.title);
+      say(steps[i], "small", step.small || "");
+    });
+    var ord = goalForm.querySelector("[data-goal-order]");
+    if (ord) {
+      ord.hidden = said.order === null;
+      var flag = goalForm.querySelector("template[data-goal-flag]");
+      ord.textContent = "";
+      (said.order ? said.order.columns : []).forEach(function (column) {
+        var li = goalTag("li", ord);
+        column.forEach(function (t) { var span = goalTag("span", li); goalTag("b", span, String(t.n)); span.appendChild(document.createTextNode(t.title)); });
+      });
+      if (said.order && said.order.end) {
+        var last = goalTag("li", ord);
+        last.className = said.order.end.late ? "ord-e ord-e--late" : "ord-e";
+        var cell = goalTag("span", last);
+        if (flag && flag.content) cell.appendChild(flag.content.cloneNode(true));
+        goalTag("b", cell, said.order.end.day);
+        cell.appendChild(document.createTextNode(said.order.end.say));
+      }
+    }
+    // Tasks of a goal there is make no new one, so there is none to help another.
+    var aim = goalNamed(goalForm, "aim");
+    var helps = goalForm.querySelector('[data-nt-when="new-goal"]');
+    if (aim && helps) helps.hidden = aim.value !== "";
+    for (var line of goalForm.querySelectorAll("details[data-set-of]")) {
+      var list = line.querySelector("select");
+      if (list) say(line, "[data-set-now]", list.options[list.selectedIndex].textContent);
+    }
   }
-  function goalKeep() {
+  function goalKeep(tasks) {
     if (!goalForm) return;
-    var shown = goalShown().length, tasks = [];
-    for (var n = 1; n <= shown; n++) tasks.push(goalRead(n));
-    var by = goalForm.querySelector('[name="by"]');
-    try { sessionStorage.setItem(GOAL_KEY, JSON.stringify({ goal: goalForm.querySelector('[name="goal"]').value, by: by ? by.value : "", tasks: tasks })); } catch (e) { /* the words stay in this page */ }
+    var kept = { goal: goalNamed(goalForm, "goal").value, by: goalNamed(goalForm, "by").value, tasks: tasks || goalAll() };
+    for (var name of GOAL_PICKS) { var el = goalNamed(goalForm, name); if (el) kept[name] = el.value; }
+    if (goalDraftId !== null && !tasks) { kept.of = goalDraftId; kept.mine = goalMine; }
+    try { sessionStorage.setItem(GOAL_KEY, JSON.stringify(kept)); } catch (e) { /* the words stay in this page */ }
+  }
+  // Away from pi's tasks: the goal goes along, and of the tasks only those the person wrote before they came.
+  function goalLeave() { goalKeep(goalDraftId === null ? null : goalMine || []); }
+  // pi is done: as with a task (newTaskDrafted), by itself only where nothing was written meanwhile and no preview is open.
+  function goalDrafted(arrived) {
+    var ready = goalForm && typeof document.querySelector === "function" ? document.querySelector("template[data-goal-ready]") : null;
+    if (!ready || !ready.content || goalDraftId !== null) return;
+    var words = goalNamed(goalForm, "goal");
+    var own = goalWrote(goalAll()) || words.value.trim() !== words.defaultValue.trim() || goalNamed(goalForm, "by").value !== goalNamed(goalForm, "by").defaultValue;
+    if (arrived && !own && ready.content.querySelector("[data-goal-use='here']") && (!slot || slot.hidden)) { location.reload(); return; }
+    outside(function () { ready.parentNode.appendChild(ready.content.cloneNode(true)); });
   }
   if (goalForm) {
     var ops = goalForm.querySelectorAll("[data-goal-op]");
     for (var o = 0; o < ops.length; o++) ops[o].hidden = false;
     try {
       var kept = JSON.parse(sessionStorage.getItem(GOAL_KEY) || "null");
-      if (kept && Array.isArray(kept.tasks)) {
-        goalForm.querySelector('[name="goal"]').value = String(kept.goal || "");
-        var byBox = goalForm.querySelector('[name="by"]');
-        if (byBox) byBox.value = String(kept.by || "");
-        var rows0 = goalRows();
-        kept.tasks.slice(0, rows0.length).forEach(function (t, i) { goalShow(rows0[i], true); goalWrite(i + 1, { title: String(t.title || ""), repo: String(t.repo || ""), text: String(t.text || ""), needs: Array.isArray(t.needs) ? t.needs.filter(function (k) { return k >= 1 && k <= i; }) : [] }); });
+      if (kept && typeof kept === "object") {
+        var tasks = goalKeptTasks(kept.tasks);
+        var edited = goalDraftId !== null && kept.of === goalDraftId;
+        // pi's tasks in place of the person's own: theirs are put by, and the goal is the one the draft was made for.
+        if (goalDraftId !== null && !edited) goalMine = goalWrote(tasks) && !kept.of ? tasks : null;
+        else {
+          if (edited) goalMine = goalKeptTasks(kept.mine);
+          else if (kept.of) tasks = goalKeptTasks(kept.mine);
+          goalNamed(goalForm, "goal").value = String(kept.goal || "");
+          goalNamed(goalForm, "by").value = String(kept.by || "");
+          if (tasks && tasks.length > 0) goalFill(tasks);
+        }
+        for (var pickName of GOAL_PICKS) {
+          var pick = goalNamed(goalForm, pickName);
+          // A goal that is over since does not have it: then what was drawn stays.
+          if (pick && typeof kept[pickName] === "string" && Array.prototype.some.call(pick.querySelectorAll("option"), function (opt) { return opt.value === kept[pickName]; })) pick.value = kept[pickName];
+        }
       }
     } catch (e) { /* nothing was kept */ }
+    var mineRow = goalForm.querySelector("[data-goal-mine]");
+    if (mineRow && goalWrote(goalMine)) mineRow.hidden = false;
     goalSay();
+    if (goalDraftId !== null) goalKeep();
+    goalDrafted(false);
+    var goalWords = goalNamed(goalForm, "goal");
+    if (goalWords.value === "" && !landed) try { goalWords.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
     goalForm.addEventListener("click", function (ev) {
       var op = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("[data-goal-op]") : null;
       if (!op) return;
       ev.preventDefault();
-      var rows = goalRows(), shown = goalShown().length;
+      var rows = goalRows(), all = goalAll(), shown = all.length;
       var li = op.closest("li[data-goal-task]");
       var n = li ? Number(li.getAttribute("data-goal-task")) : 0;
       var kind = op.getAttribute("data-goal-op");
-      var all = [];
-      for (var i = 1; i <= shown; i++) all.push(goalRead(i));
-      if (kind === "add" && shown < rows.length) { goalShow(rows[shown], true); goalWrite(shown + 1, { title: "", repo: "", text: "", needs: [] }); var t = goalNamed(rows[shown], "title" + (shown + 1)); if (t) t.focus(); }
+      var fold = function (row, open) { var d = row.querySelector("details.gtk-d"); if (d) d.open = open; return d; };
+      var write = function (k) { fold(rows[k - 1], true); goalNamed(rows[k - 1], "title" + k).focus(); };
+      if (kind === "add" && shown < rows.length) { goalShow(rows[shown], true); goalWrite(shown + 1, goalBlank()); write(shown + 1); }
+      // Write them yourself: to the first task with no title yet, or to the first one there is.
+      if (kind === "hand") write(Math.max(1, all.findIndex(function (t) { return t.title.trim() === ""; }) + 1));
+      if (kind === "all") for (var each of rows.slice(0, shown)) fold(each, true);
+      if (kind === "done") { var closed = fold(li, false); if (closed) closed.querySelector("summary").focus(); }
+      if (kind === "back" && goalMine) { goalFill(goalMine); goalMine = null; op.closest("[data-goal-mine]").hidden = true; }
       if ((kind === "up" && n > 1) || (kind === "down" && n < shown)) {
         var a = kind === "up" ? n - 1 : n, b = a + 1;
         var swap = function (k) { return k === a ? b : k === b ? a : k; };
-        var moved = all.map(function (v) { return { title: v.title, repo: v.repo, text: v.text, needs: v.needs.map(swap) }; });
+        var moved = all.map(function (v) { v.needs = v.needs.map(swap); return v; });
         var x = moved[a - 1]; moved[a - 1] = moved[b - 1]; moved[b - 1] = x;
-        moved.forEach(function (v, i) { v.needs = v.needs.filter(function (k) { return k < i + 1; }); goalWrite(i + 1, v); });
+        moved.forEach(function (v, i) { v.needs = v.needs.filter(function (k) { return k < i + 1; }); });
+        var folds = [a, b].map(function (k) { return rows[k - 1].querySelector("details.gtk-d").open; });
+        goalFill(moved);
+        fold(rows[a - 1], folds[1]);
+        fold(rows[b - 1], folds[0]);
+        // The focus goes along with the task, so pressing again moves the same one again.
+        var to = rows[(kind === "up" ? n - 1 : n + 1) - 1].querySelector('[data-goal-op="' + kind + '"]');
+        goalSay();
+        if (to) (to.disabled ? to.parentNode.querySelector('[data-goal-op="' + (kind === "up" ? "down" : "up") + '"]') : to).focus();
       }
       if (kind === "out" && shown > 1) {
-        var left = all.filter(function (_, i) { return i !== n - 1; }).map(function (v) { return { title: v.title, repo: v.repo, text: v.text, needs: v.needs.filter(function (k) { return k !== n; }).map(function (k) { return k > n ? k - 1 : k; }) }; });
-        left.forEach(function (v, i) { goalWrite(i + 1, v); });
-        goalWrite(shown, { title: "", repo: "", text: "", needs: [] });
-        goalShow(rows[shown - 1], false);
+        var opened = rows.slice(0, shown).map(function (row) { return row.querySelector("details.gtk-d").open; });
+        opened.splice(n - 1, 1);
+        goalFill(all.filter(function (_, i) { return i !== n - 1; }).map(function (v) { v.needs = v.needs.filter(function (k) { return k !== n; }).map(function (k) { return k > n ? k - 1 : k; }); return v; }));
+        opened.forEach(function (on, i) { fold(rows[i], on); });
+        rows[Math.min(n, shown - 1) - 1].querySelector("summary").focus();
       }
       goalSay();
       goalKeep();
     });
-    goalForm.addEventListener("input", goalKeep);
+    goalForm.addEventListener("input", function (ev) {
+      // A title is one line, however it was pasted.
+      var title = ev && ev.target && /^title[1-8]$/.test(ev.target.name || "") ? ev.target : null;
+      if (title && /[\\r\\n]/.test(title.value)) title.value = title.value.replace(/\\s*[\\r\\n]+\\s*/g, " ");
+      goalSay();
+      goalKeep();
+    });
+    goalForm.addEventListener("keydown", function (ev) {
+      // Its field wraps, so Enter in a title does what it does in any field of one line.
+      if (!ev || ev.key !== "Enter" || ev.isComposing || !ev.target || !/^title[1-8]$/.test(ev.target.name || "")) return;
+      ev.preventDefault();
+      if (typeof goalForm.requestSubmit === "function") goalForm.requestSubmit(goalForm.querySelector("[data-enter]") || undefined);
+    });
   }
   document.addEventListener("change", function (ev) {
     var list = ev && ev.target && typeof ev.target.getAttribute === "function" ? ev.target : null;
     if (!list || list.getAttribute("data-goal-go") !== "project" || list.value === "") return;
-    goalKeep();
-    location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value));
+    goalLeave();
+    // A draft at work stays named whatever is picked, with its Stop: it is paid for.
+    var at = goalDraftId === null ? new URLSearchParams(location.search).get("draft") : null;
+    location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value) + (at === null ? "" : "&draft=" + encodeURIComponent(at)));
   });
   // Home's composer: its sentence and its project, taken to New task. A new sentence is a new task, whatever was left there.
   document.addEventListener("submit", function (ev) {

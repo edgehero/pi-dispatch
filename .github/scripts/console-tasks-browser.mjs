@@ -614,14 +614,14 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 
 		// What the form says follows its box, and each text box shows that it has the focus.
 		const drawn = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent.replace(/\\s+/g, ' ').trim()).join(' ')`;
-		const steps = () => evaluate(drawn("#p-wn-next .wf-flow, .wf-dlg__f .muted"));
+		const steps = () => evaluate(drawn("#p-wntc-steps .wf-flow, .wf-dlg__f .muted"));
 		assert.match(await steps(), /Your Create task starts frontend-fix \(Trigger 2\).*holds up to \$2\.00/);
 		const pressed = (selector) => evaluate(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 		await click(await pressed("form[data-new-task] [name=start]"));
 		const off = await steps();
 		assert.ok(/Nothing starts/.test(off) && !/Your Create task|holds up to/.test(off), `with the box off nothing is said to start, and no cost: ${off}`);
-		server.push("p-wn-next", (await evaluate("document.getElementById('p-wn-next').innerHTML")).replace("A machine is free", "A machine is now free").replace('data-nt-when="start" hidden=""', 'data-nt-when="start"').replace('data-nt-when="open"', 'data-nt-when="open" hidden=""'));
-		await until("document.getElementById('p-wn-next').textContent.includes('is now free')", "the steps' update");
+		server.push("p-wntc-steps", (await evaluate("document.getElementById('p-wntc-steps').innerHTML")).replace("A machine is free", "A machine is now free").replace('data-nt-when="start" hidden=""', 'data-nt-when="start"').replace('data-nt-when="open"', 'data-nt-when="open" hidden=""'));
+		await until("document.getElementById('p-wntc-steps').textContent.includes('is now free')", "the steps' update");
 		assert.equal(await steps(), off, "and the next update of the steps does not say so again");
 		await click(await pressed("form[data-new-task] [name=start]"));
 		const ring = (selector) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); const s = getComputedStyle(e); return [document.activeElement === e, s.outlineStyle, s.outlineWidth]; })()`);
@@ -676,7 +676,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		const WORDS = "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click.";
 		const left2 = (what) => browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", what, 20_000);
 		const settled = async () => { for (let i = 0; i < 100 && server.live() === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50)); };
-		const draftPanel = /<section id="p-wn-pi" data-panel>([^]*?)<\/section>/.exec(golden("task-draft-done"))[1];
+		const draftPanel = /<section id="p-wntc-drafts" data-panel>([^]*?)<\/section>/.exec(golden("task-draft-done"))[1];
 		const fieldOf = (name) => evaluate(`document.querySelector('form[data-new-task] [name="${name}"]').value`);
 		server.serving.preview = PREVIEWS.draft;
 		for (const [width, height] of SIZES) {
@@ -684,7 +684,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await open("/tasks/new?project=web");
 			await evaluate("sessionStorage.clear()");
 			await open("/tasks/new?project=web");
-			assert.equal(await evaluate("document.getElementById('p-wn-pi').getClientRects().length"), 0, "a panel with nothing to say takes no room");
+			assert.equal(await evaluate("document.getElementById('p-wntc-drafts').getClientRects().length"), 0, "a panel with nothing to say takes no room");
 			await typed("body", `${WORDS} At ${width}.`);
 			await click(await pressed('button[form="wn-ask"]'));
 			await previewed("the draft's preview");
@@ -703,20 +703,20 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await followed;
 		await settled();
 		assert.equal(await evaluate("location.pathname + location.search"), DRAFT_PAGE);
-		assert.match(await evaluate("document.getElementById('p-wn-pi').textContent"), /pi is drafting/);
+		assert.match(await evaluate("document.getElementById('p-wntc-drafts').textContent"), /pi is drafting/);
 		// Something was written meanwhile: the page says the draft is there and takes nothing away. The tab has other words than the
 		// draft was asked for with, from the last size above, which is the same thing said.
 		await typed("title", "My own title");
 		server.serving.draft = "task-draft-done";
-		server.push("p-wn-pi", draftPanel);
-		await until("document.getElementById('p-wn-pi').textContent.includes('is ready')", "the draft to be said ready");
+		server.push("p-wntc-drafts", draftPanel);
+		await until("document.getElementById('p-wntc-drafts').textContent.includes('is ready')", "the draft to be said ready");
 		assert.equal(await fieldOf("title"), "My own title", "and what was written stands");
 		const opened = left2("the draft, opened by hand");
-		await click(await pressed("#p-wn-pi a.btn"));
+		await click(await pressed("#p-wntc-drafts a.btn"));
 		await opened;
 		await settled();
 		assert.match(await fieldOf("title"), /^Export button: show it is busy/);
-		assert.equal(await evaluate("document.getElementById('p-wn-pi').getClientRects().length"), 0, "what it said is done with");
+		assert.equal(await evaluate("document.getElementById('p-wntc-drafts').getClientRects().length"), 0, "what it said is done with");
 		await click(await pressed("[data-nt-put-back]"));
 		assert.deepEqual([await fieldOf("title"), await evaluate("document.querySelector('[data-nt-mine]').getClientRects().length")], ["My own title", 0], "put back, and the offer gone");
 		// Nothing written: the draft opens by itself, once.
@@ -725,12 +725,12 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await open(DRAFT_PAGE);
 		const arrived = left2("the draft, by itself");
 		server.serving.draft = "task-draft-done";
-		server.push("p-wn-pi", draftPanel);
+		server.push("p-wntc-drafts", draftPanel);
 		await arrived;
 		await settled();
 		assert.match(await fieldOf("title"), /^Export button: show it is busy/);
 		const loads = server.requests.filter((r) => r.path === "/tasks/new").length;
-		server.push("p-wn-pi", draftPanel);
+		server.push("p-wntc-drafts", draftPanel);
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		assert.equal(server.requests.filter((r) => r.path === "/tasks/new").length, loads, "a page that shows it loads nothing again");
 		assert.equal(await evaluate("document.activeElement.getAttribute('name')"), "title", "and a person goes on from its title");
@@ -745,8 +745,8 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			if (name === "start") await evaluate(`(${value})(document.querySelector('form[data-new-task] [name="start"]'))`);
 			else await typed(name, value);
 			server.serving.draft = "task-draft-done";
-			server.push("p-wn-pi", draftPanel);
-			await until("document.getElementById('p-wn-pi').textContent.includes('is ready')", `the draft to wait for ${name}`);
+			server.push("p-wntc-drafts", draftPanel);
+			await until("document.getElementById('p-wntc-drafts').textContent.includes('is ready')", `the draft to wait for ${name}`);
 			assert.equal(await isSet(name), true, `${name} stands while the draft waits`);
 			const used = left2(`the draft with ${name}`);
 			await click(await pressed("[data-nt-use]"));
@@ -759,8 +759,8 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			server.serving.draft = "task-draft-running";
 			await evaluate("sessionStorage.clear()");
 			await open(`${DRAFT_PAGE}${picked}`);
-			server.push("p-wn-pi", draftPanel);
-			await until("document.getElementById('p-wn-pi').textContent.includes('is ready')", `the draft to wait for ${picked}`);
+			server.push("p-wntc-drafts", draftPanel);
+			await until("document.getElementById('p-wntc-drafts').textContent.includes('is ready')", `the draft to wait for ${picked}`);
 		}
 		// On a phone a finished draft is in the first screen, its title whole; and a field is as high as its words.
 		server.serving.draft = "task-draft-done";
@@ -818,7 +818,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await open(DRAFT_PAGE);
 		const came = left2("a folder's draft, by itself");
 		server.serving.draft = "task-draft-folder-done";
-		server.push("p-wn-pi", /<section id="p-wn-pi" data-panel>([^]*?)<\/section>/.exec(golden("task-draft-folder-done"))[1]);
+		server.push("p-wntc-drafts", /<section id="p-wntc-drafts" data-panel>([^]*?)<\/section>/.exec(golden("task-draft-folder-done"))[1]);
 		await came;
 		await settled();
 		assert.deepEqual([await fieldOf("title"), await fieldOf("flow")], ["Shrink the images on the home page", "fix"]);

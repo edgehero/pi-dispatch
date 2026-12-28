@@ -245,6 +245,7 @@ import { SEARCH_PATH, allCards, searchWords, taskMatcher } from "./search.mjs";
 import { itemParts } from "./panels/tasks.mjs";
 import { boardGoals, calmBoard, calmTools, needOfOpen, taskBeside, taskViews } from "./panels/tasks-calm.mjs";
 import { homeLine, newTaskNext, newTaskPage, newTaskTabs } from "./panels/new-task.mjs";
+import { planDraftPanel } from "./panels/plan-draft.mjs";
 import { taskDraftPanel } from "./panels/task-draft.mjs";
 import { draftOnFolder } from "../task-draft-view.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsPanel, needsReads, needsRest } from "./panels/needs.mjs";
@@ -524,7 +525,7 @@ const PAGE_PANELS = Object.freeze({
   task: [["p-wt-head", taskHeadEnd], ["p-wkc-states", taskStates], ["p-wkc-ask", taskAsk], ["p-wkc-done", taskWhen], ["p-wkc-way", taskWay], ["p-wkc-set", taskSet], ["p-wkc-rest", taskRest]],
   // Issue #1358: where pi's draft stands and what happens are its live panels; the form and the board behind it are drawn once
   // (panels/new-task.mjs, panels/task-draft.mjs).
-  "task-new": [["p-wntc-drafts", taskDraftPanel], ["p-wntc-steps", newTaskNext]],
+  "task-new": [["p-wntc-drafts", (view) => (view.query?.goal === true ? planDraftPanel(view) : taskDraftPanel(view))], ["p-wntc-steps", newTaskNext]],
   // Issue #1706: Tasks > Needs you, at the address the Parked inbox had: the same list, with what the councils have beside it.
   parked: [["p-wtc-you", needsPanel], ["p-wtc-all", needsRest]],
   // Issue #1357, the WorkTaskCalm card's answer rule and standing answers, which a drafted answer leads to.
@@ -4274,7 +4275,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
    * its issues' titles, an operator's alone. A read that did not answer is said, never taken for an empty roadmap.
    */
   const goalRead = async () => {
-    const base = await Promise.resolve().then(() => deps.goal?.(query ?? {}) ?? null).catch(() => null);
+    // Issue #1707: pi's draft of its tasks, by its id: the form is filled with it once it is done, on the draft's own project.
+    const drafted = typeof query?.draft === "string" ? await askedOr(() => Promise.resolve().then(() => deps.fleet.planDrafts.read(query.draft)).catch(() => ({ unreadable: "error" })), { unreadable: "timeout" }) : null;
+    const base = await Promise.resolve().then(() => deps.goal?.({ ...query, project: query?.project ?? drafted?.draft?.project }) ?? null).catch(() => null);
     if (base === null) {
       data.goal = { unread: true };
       return;
@@ -4282,7 +4285,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const at = typeof deps.now === "function" ? deps.now() : Date.now();
     const project = base.project;
     if (project === null || project === undefined) {
-      data.goal = { ...base, project: null, at };
+      data.goal = { ...base, project: null, at, ...(drafted !== null && { drafted }) };
       return;
     }
     const read = await askedOr(() => Promise.resolve().then(() => deps.fleet?.roadmap?.read?.(project.id) ?? { unreadable: "none" }).catch(() => ({ unreadable: "error" })), { unreadable: "timeout" });
@@ -4298,10 +4301,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const item = m === null ? null : workItemOf(m[1], m[2], { type: "issue", number: Number(m[3]) });
       return [ref, item === null ? { none: true } : (await askedOr(() => Promise.resolve().then(() => deps.work.ofItem(item)).catch(() => ({ unread: true })), { unread: true })) ?? { none: true }];
     })));
-    // The Assistant's button is drawn where a fleet chat is declared; its own dock says whether it answers now.
-    const chat = await askedOr(() => Promise.resolve().then(() => deps.fleetChat?.state?.() ?? null).catch(() => null), null);
     data.goal = {
-      ...base, at, chat: chat !== null && !["none", "unknown"].includes(chat?.state),
+      ...base, at, ...(drafted !== null && { drafted }),
       now: nowOf(project, unread ? null : read),
       drive: !unread && driveStartsOf(project, read.drive),
       lanes: goalLanesMap(unread ? null : read),

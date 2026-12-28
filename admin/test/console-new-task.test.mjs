@@ -62,7 +62,7 @@ test("the form names every thing it would make, and nothing on it is a place or 
 });
 
 test("what became of it is said only as far as a worker said it", async () => {
-  const of = async (over) => /id="p-wn-next" data-panel>([^]*?)<\/section>/.exec(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, ...over } }))[1];
+  const of = async (over) => /id="p-wntc-steps" data-panel>([^]*?)<\/section>/.exec(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, ...over } }))[1];
   const old = (ms) => new Date(Date.parse(ASK.at) - ms).toISOString();
   assert.match(await of({ state: "pending" }), /or nothing is made/);
   // The read ends an ask that is over, by Valkey's clock: the page draws what it was read as, whatever this machine's own says.
@@ -80,7 +80,7 @@ test("the stream draws the same panel as the page: its load names no role, and a
   for (const opts of [{ query: "project=web" }, { query: "ask=0123456789abcdef", asked }]) {
     const panel = async (who) => {
       const { query, data } = await newTaskData({ ...opts, ...(who && { who }) });
-      return { data, html: (await pagePanels("task-new", { query, session: { name: "ops", role: "operator" }, data, readOnly: false })).find((p) => p.id === "p-wn-next").html };
+      return { data, html: (await pagePanels("task-new", { query, session: { name: "ops", role: "operator" }, data, readOnly: false })).find((p) => p.id === "p-wntc-steps").html };
     };
     const page = await panel(null);
     assert.ok(page.html.length > 200);
@@ -287,7 +287,7 @@ test("who merges is what the automation allows, until an option of the task's ow
   assert.match(shadow, /Its pull request lands in <b>In review<\/b>\. Merging stays yours\.</, "a grant that only watches merges nothing");
   assert.ok(!/data-nt-when="own"/.test(shadow));
   // And the result says it of the ask as it was confirmed.
-  const result = async (over) => /id="p-wn-next" data-panel>([^]*?)<\/section>/.exec(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state: "started", ref: "github:acme/web#530", ...over } }))[1];
+  const result = async (over) => /id="p-wntc-steps" data-panel>([^]*?)<\/section>/.exec(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state: "started", ref: "github:acme/web#530", ...over } }))[1];
   const gate = { ...ASK.automation, merge: "gate" };
   assert.match(await result({ automation: gate }), /pi-dispatch may merge it, once/);
   assert.match(await result({ automation: gate, options: { maxTurns: 40 } }), /Merging stays yours: this task has an option of its own/);
@@ -344,7 +344,7 @@ test("an automation has one name on the form, the steps and the result: its skil
 });
 
 test("each end has one thing to do, and one that started nothing shows no steps to a run", async () => {
-  const of = async (over) => /id="p-wn-next" data-panel>([^]*?)<\/section>/.exec(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, ...over } }))[1];
+  const of = async (over) => /id="p-wntc-steps" data-panel>([^]*?)<\/section>/.exec(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, ...over } }))[1];
   for (const over of [{ state: "refused", why: "forge-refused" }, { state: "refused", why: "automation-changed" }, { state: "expired" }]) {
     const page = await of(over);
     assert.match(page, /class="btn btn--sm btn--primary"[^>]*>[^]*?Edit it and try again/, JSON.stringify(over));

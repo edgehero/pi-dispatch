@@ -3067,11 +3067,17 @@ a.pn__n:hover { text-decoration: underline; }
 .gtk-t small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .gtk-p { color: var(--ink-muted); font-size: 13.5px; }
 .gtk-b { display: flex; gap: 4px; justify-content: flex-end; }
-.gtk-b > * { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
-.gtk-b > :hover { background: var(--surface-3); }
+.gtk > li { position: relative; }
+.gtk-b { align-self: start; padding: 4px 36px 0 0; }
+.gtk-b > *, .gtk-d > summary { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.gtk-b > :hover, .gtk-d > summary:hover { background: var(--surface-3); }
 .gtk-b :disabled { color: var(--ink-faint); cursor: default; }
 .gtk-up { transform: rotate(180deg); }
+.gtk-d > summary { position: absolute; right: 0; top: 16px; list-style: none; }
+.gtk-d > summary::-webkit-details-marker { display: none; }
+.gtk-d[open] > summary { background: var(--surface-3); }
 .gtk-e { display: grid; gap: 14px; padding: 4px 0 18px 42px; }
+.gtk-e .nt-r { margin: 6px 0 0; }
 .nt-along { display: grid; gap: 10px; margin-top: 14px; }
 .nt .wf-card > .stt { margin: 0 0 14px; }
 .calm > [data-panel]:not(:has(> :not(template))) { display: none; }  /* a live panel with nothing to say takes no room */

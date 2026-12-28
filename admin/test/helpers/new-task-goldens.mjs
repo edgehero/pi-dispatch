@@ -75,13 +75,13 @@ export async function newTaskData({ goals = null, query = "", triggers = NEW_TAS
   const s = await tasksSnapshot({ over: { ...DAY, ...(projects === null ? {} : { projects: { projects } }), ...snapshot } });
   const fs = { readFileSync: () => { if (triggers === null) throw Object.assign(new Error("x"), { code: "EACCES" }); return JSON.stringify({ version: triggersFileVersionFor({ triggers }), triggers }); } };
   const deps = {
-    fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, taskDrafts: { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) } }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
+    fleet: { ...tasksFleet(s), newTask: { read: async () => (asked === "unread" ? { unreadable: "ETIMEDOUT" } : { ask: asked }) }, ...Object.fromEntries(["taskDrafts", "planDrafts"].map((of) => [of, { read: async () => (drafted === "unread" ? { unreadable: "ETIMEDOUT" } : { draft: drafted }) }])) }, now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" }, env,
     // Issue #1310: a work record of an item, by its item (`work`), as the plan page reads whether each of its issues started.
     work: { ofItem: async (item) => (work[item] === "unread" ? { unread: true } : work[item] ? { record: work[item] } : { none: true, item }) },
     roadmap: { placeOf: async () => ({ lane: null }) },
     newTask: async (q) => ({ drafter, ...await withFolderLook(taskPlaces({ projects, triggers: readTaskTriggers({ path: PATH, fs }), query: q, reserveOf }), { projects, look: async () => look }) }),
     // Issue #1310: a goal's form and its plan, over the same files, a roadmap's read and the titles of its issues.
-    goal: async (q) => goalPlaces({ projects, entries: readTaskTriggers({ path: PATH, fs }).entries ?? null, env, query: q }),
+    goal: async (q) => { const places = goalPlaces({ projects, entries: readTaskTriggers({ path: PATH, fs }).entries ?? null, env, query: q }); return places?.members?.length > 0 ? { ...places, drafter } : places; },
     fleetChat: chatState === null ? null : { state: async () => chatState },
   };
   deps.fleet.roadmap = { ...deps.fleet.roadmap, read: async () => roadmap };
