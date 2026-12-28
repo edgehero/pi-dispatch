@@ -259,7 +259,8 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 			for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await test()) return;
 			assert.fail(`within ${ms / 1000} s: ${what}`);
 		};
-		const confirmState = () => evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); return b ? (b.disabled ? 'disabled' : 'armed') : 'none'; })()");
+		// The bar that says Previewing has a greyed button too, and stands there before the console has been asked.
+		const confirmState = () => evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); return b && !b.closest('.confirm--busy') ? (b.disabled ? 'disabled' : 'armed') : 'none'; })()");
 		await until(async () => (await confirmState()) !== "none", 5000, "the preview's bar is drawn");
 		assert.equal(await confirmState(), "disabled", "not ready when the bar arrives");
 		assert.match(String(await evaluate("document.querySelector('[data-artifact-dropped]').textContent")), /^2 messages from this page dropped, never acted on/, "the two are counted");
