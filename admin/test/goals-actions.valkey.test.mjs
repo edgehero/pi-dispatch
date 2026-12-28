@@ -720,8 +720,52 @@ test("what a look began and never said how it went stands with its Undo where it
   const who = { at: clock, by: "pi", role: "pi" };
   const held = heldChange(read, changesOver(read, changes, who), who);
   const at = await looked({ did: { changes, back: backOf(read, held.change), why: "stopped" } });
-  assert.deepEqual((await at.service.page()).did, [], "the write never arrived");
+  const never = await at.service.page();
+  assert.deepEqual([never.did, never.draft.cut], [[], true], "the write never arrived");
   assert.equal(await makeGoalStore({ redis, now: () => clock, audit: { append() {} } }).write(held.got.write), true);
   at.goals.forget();
-  assert.deepEqual((await at.service.page()).did.map((d) => [d.of, d.changes.length]), [["did", 1]]);
+  const now = await at.service.page();
+  assert.deepEqual([now.did.map((d) => [d.of, d.changes.length]), now.draft.cut], [[["did", 1]], false]);
+});
+
+test("a confirm that never reached the write leaves the proposal open; one that nobody answered says so, and the page shows no row that is not so", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", projects: ["api"] });
+  const at = await looked({ proposed: [{ k: "task", ref: REF(1), goal: launch, why: null }] });
+  const out = await piAct("goals-keep").preview({ draft: at.id, keep: ["0"] }, at.ctx);
+  const were = projects;
+  projects = null;
+  let said;
+  try { said = await confirmed(at, out); } finally { projects = were; }
+  assert.deepEqual([said.partial, /nothing was changed/.test(said.invalid)], [undefined, true], JSON.stringify(said));
+  at.goals.forget();
+  assert.equal((await at.service.page()).open.id, at.id, "it is there again");
+
+  const lost = { ...at.ctx, a: { ...at.ctx.a, goals: { ...at.goals, apply: async () => ({ unreadable: "error", unanswered: true }) } } };
+  const unsure = await piAct("goals-keep").apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: at.id }, lost);
+  assert.deepEqual([unsure.partial, /may or may not/.test(unsure.invalid)], [true, true]);
+  at.goals.forget();
+  const page = await at.service.page();
+  assert.deepEqual([page.open, page.did], [null, []], "nobody kept a change that is not in the goals");
+});
+
+test("only the write itself can leave a doubt", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", projects: ["api"] });
+  const read = await goals.over((r) => r, { fresh: true });
+  const body = { rev: read.rev ?? 0, set: new Map([[REF(1), { goal: launch, at: clock, by: "sam", role: "person" }]]), rows: [{ outcome: "goal-task" }] };
+  const flagOf = (store) => store.write(body).then(() => "written", (error) => error.unanswered);
+  assert.equal(await flagOf(makeGoalStore({ redis, now: () => clock, audit: { append() { throw new Error("full"); } } })), undefined);
+  assert.equal(await flagOf(makeGoalStore({ redis: { eval: async () => { throw new Error("gone"); } }, now: () => clock, audit: { append() {} } })), true);
+});
+
+test("a proposal that no one Undo could take back is refused before it is confirmed", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", projects: ["api"] });
+  const exports_ = await make(goals, { name: "Exports", projects: ["api"] });
+  const store = makeGoalStore({ redis, now: () => clock, audit: { append() {} } });
+  await store.write({ rev: (await store.read()).rev, done: new Map(Array.from({ length: 1001 }, (_, i) => [`github:acme/api#${1000 + i}`, { goal: exports_, project: "api", at: clock - 1000, micros: 5 }])) });
+  const at = await looked({ proposed: [{ k: "join", goal: exports_, on: launch, why: null }, { k: "day", goal: launch, day: day(20), why: null }] });
+  assert.match((await piAct("goals-keep").preview({ draft: at.id, keep: ["0", "1"] }, at.ctx)).refusal, /more tasks than one Undo can take back/);
+  assert.equal((await piAct("goals-keep").preview({ draft: at.id, keep: ["1"] }, at.ctx)).refusal, undefined);
 });

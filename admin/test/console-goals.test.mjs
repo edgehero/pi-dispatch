@@ -294,7 +294,7 @@ test("what pi did stands a day with one Undo, a look that is under way draws the
   const did = panel(await GOALS_DRAW["goals-pi-did.operator"](), TIPS);
   assert.match(said(did), /pi gave 1 task a goal/);
   assert.match(did, new RegExp(`data-action="goals-undo"[\\s\\S]*name="draft" value="${LOOK}"[\\s\\S]*name="of" value="did"`));
-  const doneAt = (hours) => lookOf({ proposed: [], did: [{ k: "task", ref: gh("api", 163), goal: ID.exports, why: null }], back: { goals: [], tasks: [], left: [] }, at: new Date(PAGES_NOW - hours * 3_600_000).toISOString(), endedAt: new Date(PAGES_NOW - hours * 3_600_000).toISOString() });
+  const doneAt = (hours) => lookOf({ proposed: [], did: [{ k: "task", ref: gh("api", 163), goal: ID.exports, why: null }], back: { goals: [], set: [[gh("api", 163), null, ID.exports]] }, at: new Date(PAGES_NOW - hours * 3_600_000).toISOString(), endedAt: new Date(PAGES_NOW - hours * 3_600_000).toISOString() });
   assert.notEqual(drawn(await page("goals", "", pi([doneAt(23)])), TIPS), "");
   assert.equal(drawn(await page("goals", "", pi([doneAt(25)])), TIPS), "");
   assert.equal(drawn(await page("goals", "", pi([{ ...doneAt(1), undone: new Date(PAGES_NOW).toISOString() }])), TIPS), "");
@@ -305,6 +305,11 @@ test("what pi did stands a day with one Undo, a look that is under way draws the
   assert.match(await end({ why: "budget", costMicros: 0 }), /No room for a look now A limit of the deployment is reached\. Nothing was spent\./);
   assert.match(await end({ why: "no-draft", costMicros: null }), /Its whole cap, \$0\.40, counts as spent\./);
   assert.match(await end({ state: "lost" }), /nothing asks again by itself/);
+  // One that ended while it saved: what of it is so stands as what pi did, and where nothing is, that is said.
+  const cut = (goal) => page("goals", "", pi([lookOf({ why: "stopped", costMicros: 12_000, proposed: [], did: [{ k: "task", ref: gh("api", 163), goal, why: null }], back: { goals: [], set: [[gh("api", 163), null, goal]] } })]));
+  assert.match(said(panel(await cut(ID.fast), TIPS)), /The look did not finish It ended while it was saving, and nothing of that is in the goals\. It cost \$0\.01\./);
+  assert.match(said(panel(await cut(ID.exports), TIPS)), /pi gave 1 task a goal/);
+  assert.doesNotMatch(said(panel(await cut(ID.exports), TIPS)), /did not finish/);
   // One that found nothing to change says so to who asked, and to nobody where pi looked by itself: the panel is then gone.
   const empty = { proposed: [], did: [] };
   assert.match(said(panel(await page("goals", "", pi([lookOf({ ...empty, auto: false, by: "sam" })])), TIPS)), /Nothing to organise/);

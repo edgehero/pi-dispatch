@@ -125,6 +125,11 @@ test("pi does not say twice that a task needs no goal, nor at all where two goal
 	const two = readOf({ goals: [goal(1, { label: "a" }), goal(2, { label: "b" })], tasks: { 1: { labels: ["a", "b"] } } });
 	assert.equal(changesOver(two, none, PI).taken.length, 0);
 	assert.equal(changesOver(two, [{ ...none[0], goal: id(2) }], PI).taken.length, 1, "one of the two can be named");
+	// Its label is that of a goal that is over: pi says once that it needs none.
+	const over = readOf({ goals: [goal(1, { label: "a", ended: OPS }), goal(2)], tasks: { 1: { labels: ["a"] } } });
+	const said = changesOver(over, none, PI);
+	assert.equal(said.taken.length, 1);
+	assert.equal(changesOver({ ...over, set: said.set }, none, PI).taken.length, 0);
 });
 
 test("an Undo leaves what a person said since of whether the goal is reached", () => {

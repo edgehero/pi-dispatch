@@ -92,6 +92,8 @@ const FORMS = Object.freeze({
 	task: (c, at) => `TASK | ${at.task(c.ref)} | ${c.goal === null ? "none" : at.goal(c.goal)}`, help: (c, at) => `LINK | ${at.goal(c.goal)} | ${at.goal(c.on)}`, new: (c, at) => `NEW | ${at.goal(c.goal)} | ${c.name}`,
 	join: (c, at) => `JOIN | ${at.goal(c.goal)} | ${at.goal(c.on)}`, name: (c, at) => `NAME | ${at.goal(c.goal)} | ${c.name}`, day: (c, at) => `DAY | ${at.goal(c.goal)} | ${c.day}`,
 });
+/** The tasks of `titles` a look can read: one whose title shows nothing is in no look, so it is no reason for one either. */
+export const readableTasks = (titles) => new Set([...titles].filter(([, title]) => lineOf(title, GOALS_LIMITS.titleChars, (text) => text) !== null).map(([ref]) => ref));
 /** Changes as the lines the model writes them in, without the ones that name what it is not given. */
 function linesOf(changes, keys, redact) {
 	const made = new Map(changes.filter((c) => c.k === "new").map((c, i) => [c.goal, `n${i + 1}`]));
@@ -191,8 +193,12 @@ function storedBack(v) {
 	const goals = v.goals.map(([id, before, after]) => [id, before === null ? null : goalRecordOf(before), goalRecordOf(after)]);
 	return goals.some(([id, before, after], i) => after?.id !== id || (before === null) !== (v.goals[i][1] === null) || (before !== null && before.id !== id)) ? null : { goals, set: v.set.map((p) => [...p]) };
 }
+/** Whether an Undo can be kept: one of more than a thousand tasks can not, so what needs it is not done as one. */
+export const undoKept = (back) => storedBack(back) !== null;
 /** What pi does alone, kept on a look that runs before the goals are written, `{ did, back }`, or null: a worker that stops in between leaves an Undo. */
 const storedDoing = (v) => { const [did, back] = isObject(v) ? [changesIn(v.did), storedBack(v.back)] : [null, null]; return did === null || did.length === 0 || back === null ? null : { did, back }; };
+/** Whether a look did not come to its end: it is asked again another day, and its empty proposal takes no other's place. */
+export const wentWrong = (d) => d.state !== "drafted" || d.why !== undefined;
 /** How a look ends whose worker had begun to change the goals and never said how it went: what it did, with its Undo, and no proposal. */
 export const cutOff = ({ did, back }) => ({ state: "drafted", why: "stopped", proposed: [], did, back, about: { goals: [], tasks: [] } });
 const storedAbout = (v) => (isObject(v) && pairs(v.goals, ([id, d]) => isGoalId(id) && DIGEST_RE.test(d)) && pairs(v.tasks, ([ref, at]) => isRef(ref) && (at === "gone" || at === "said" || at === "none" || isGoalId(at))) ? { goals: v.goals, tasks: v.tasks } : null);
@@ -255,7 +261,7 @@ export function goalsDraftStands(d, at) {
 }
 
 /** Of `drafts`, the newest first: the one that has a proposal nobody answered, or null. A later look that ended with an answer takes an older one's place. */
-export const openProposal = (drafts) => { const newest = drafts.find((d) => d.state === "drafted"); return newest !== undefined && newest.answer === undefined && newest.proposed.length > 0 ? newest : null; };
+export const openProposal = (drafts) => { const newest = drafts.find((d) => !wentWrong(d)); return newest !== undefined && newest.answer === undefined && newest.proposed.length > 0 ? newest : null; };
 
 /** The looks over one Valkey client (draft-store.mjs, whose steps these are). */
 export function makeGoalsDrafts({ redis, now, newId, key = GOALS_DRAFTS_KEY }) {

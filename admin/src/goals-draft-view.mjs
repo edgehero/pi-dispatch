@@ -55,8 +55,8 @@ export { undoOver };
 /** What pi did alone, and what a person kept, in the last day and not taken back: `[{ id, of, at, by, auto, changes }]`. */
 function standing(drafts, now) {
   return drafts.filter((d) => d.state === "drafted").flatMap((d) => [
-    ...(d.did.length > 0 && d.undone === undefined ? [{ id: d.id, of: "did", at: Date.parse(d.endedAt ?? d.at), by: "pi", changes: d.did }] : []),
-    ...(d.answer?.kept !== undefined && d.answer.undone === undefined ? [{ id: d.id, of: "kept", at: Date.parse(d.answer.at), by: d.answer.by, changes: d.answer.kept.map((i) => d.proposed[i]) }] : []),
+    ...(d.did.length > 0 && d.undone === undefined ? [{ id: d.id, of: "did", at: Date.parse(d.endedAt ?? d.at), by: "pi", changes: d.did, back: d.back }] : []),
+    ...(d.answer?.kept !== undefined && d.answer.undone === undefined ? [{ id: d.id, of: "kept", at: Date.parse(d.answer.at), by: d.answer.by, changes: d.answer.kept.map((i) => d.proposed[i]), back: d.answer.back }] : []),
   ]).filter((row) => now - row.at < GOALS_DID_MS).sort((a, b) => b.at - a.at);
 }
 
@@ -68,25 +68,27 @@ export function makeGoalsDraftService({ redis, goals, logsDir = null, fs, now = 
     ...makeTaskDraftService({ redis, drafts, draftsOver }),
     /**
      * What Goals shows of pi, for an operator: `{ switches, ask, draft, open, did }` or `{ unreadable }`. `ask` how many goals go on and how many tasks have none, `draft` the newest look, `open` the proposal nobody
-     * answered with `fits`, whether it is still about the goals as they are, and what all of it does to them (`got`), `did` what stands of the last day.
+     * answered with `fits`, whether it is still about the goals as they are, and what all of it does to them (`got`), `did` what stands of the last day, and `draft.cut` whether the newest ended in the middle and nothing
+     * of what it began is so.
      */
     page: () => guarded(async () => {
       const [all, switches] = await Promise.all([drafts.all(), pi.switches()]);
       const open = openProposal(all);
+      const rows = standing(all, now());
       const over = await goals.over((read) => {
         const ask = goalsAsk(read);
-        // One whose worker stopped in the middle says what it began: where nothing of that is so, it did nothing.
-        const never = all.filter((d) => d.state === "drafted" && d.why !== undefined && d.back !== undefined).filter((d) => { const out = undoOver(read, d.back, { at: read.at, by: "pi", role: "pi" }); return out.goals.length + out.gone.length + out.set.size === 0; }).map((d) => d.id);
-        if (open === null) return { ask, never, open: null };
+        // A row stands where there is something of it to take back: not where its write never arrived, nor where all of it was changed since.
+        const did = rows.filter((row) => { const out = undoOver(read, row.back, { at: read.at, by: "pi", role: "pi" }); return out.goals.length + out.gone.length + out.set.size > 0; }).map(({ back, ...row }) => row);
+        if (open === null) return { ask, did, open: null };
         const who = { at: read.at, by: "pi", role: "pi" };
         const out = proposalOver(open, open.proposed.map((_, i) => i), read, who);
         const got = out.not === undefined ? heldChange(read, out, who).got ?? null : null;
-        return { ask, never, open: { id: open.id, at: Date.parse(open.endedAt ?? open.at), auto: open.auto, words: open.words ?? null, changes: open.proposed, fits: got !== null, got: got === null ? null : { before: got.before, after: got.after, goals: got.goals } } };
+        return { ask, did, open: { id: open.id, at: Date.parse(open.endedAt ?? open.at), auto: open.auto, words: open.words ?? null, changes: open.proposed, fits: got !== null, got: got === null ? null : { before: got.before, after: got.after, goals: got.goals } } };
       });
       if (over.unreadable) return over;
       const [newest = null] = all;
-      const draft = newest === null ? null : (({ id, at, auto, state, provider, model, capMicros, host = null, costMicros = null, why = null, reason = null, proposed = [], did = [], answer = null }) => ({ id, at: Date.parse(at), auto, state, provider, model, capMicros, host, costMicros, why, reason, proposed: proposed.length, did: did.length, answered: answer !== null }))(newest);
-      return { switches, ask: { goals: over.ask.count, free: over.ask.free.length }, draft, open: over.open, did: standing(all, now()).filter((row) => !over.never.includes(row.id)) };
+      const draft = newest === null ? null : (({ id, at, auto, state, provider, model, capMicros, host = null, costMicros = null, why = null, reason = null, proposed = [], did = [], answer = null }) => ({ id, at: Date.parse(at), auto, state, provider, model, capMicros, host, costMicros, why, reason, proposed: proposed.length, did: did.length, answered: answer !== null, cut: state === "drafted" && why !== null && rows.some((r) => r.id === id && r.of === "did") && !over.did.some((r) => r.id === id && r.of === "did") }))(newest);
+      return { switches, ask: { goals: over.ask.count, free: over.ask.free.length }, draft, open: over.open, did: over.did };
     }),
     /** What a press asks about, over a read of now: `{ count, free, on, inHand, open }`, `open` the id of the proposal its words would be about. */
     ask: () => guarded(async () => {

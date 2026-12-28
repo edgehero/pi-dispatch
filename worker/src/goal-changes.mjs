@@ -103,7 +103,7 @@ export function changesOver(read, changes, who) {
 			const goal = joined.get(c.goal) ?? c.goal;
 			if (task === undefined || given.has(lower(c.ref)) || (goal !== null && !live(goal))) return false;
 			// That a task needs none says nothing of one that two goals fit: one of the two has to be named.
-			if (goal === null ? task.at.goal !== null || task.at.two !== undefined || (task.at.by !== undefined && task.at.over === undefined) : task.at.goal === goal) return false;
+			if (goal === null ? task.at.goal !== null || task.at.two !== undefined || read.set.get(lower(c.ref))?.goal === null || (task.at.by !== undefined && task.at.over === undefined) : task.at.goal === goal) return false;
 			given.add(lower(c.ref));
 			set.set(lower(c.ref), { goal, ...who });
 			return true;

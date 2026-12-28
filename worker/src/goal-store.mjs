@@ -103,7 +103,8 @@ export function makeGoalStore({ redis, audit = null, now = Date.now }) {
 				events: lines.map((e) => [e.goal, JSON.stringify(e), GOAL_NEWS.includes(e.k) && e.under === undefined ? 1 : 0]),
 				slack: day === null ? [] : [...kept].filter(([id]) => !gone.includes(id)).map(([id, k]) => [id, day, JSON.stringify(k.slack)]), gone,
 			};
-			const won = Number(await redis.eval(WRITE, 7, goalKeys.rev, goalKeys.all, goalKeys.items, goalKeys.now, goalKeys.done, goalKeys.events, goalKeys.sorted, String(rev), JSON.stringify(body))) === 1;
+			// Only from here on may a change have been written that nobody hears of: the error of anything before it says that nothing was.
+			const won = Number(await redis.eval(WRITE, 7, goalKeys.rev, goalKeys.all, goalKeys.items, goalKeys.now, goalKeys.done, goalKeys.events, goalKeys.sorted, String(rev), JSON.stringify(body)).catch((error) => { throw Object.assign(error, { unanswered: true }); })) === 1;
 			if (!won) for (const row of rows) { try { audit.append({ at, ...row, outcome: "apply-failed", reason: "stale" }); } catch { /* the first row stands, and nothing was written */ } }
 			return won;
 		},

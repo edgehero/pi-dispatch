@@ -13,8 +13,8 @@
  *
  * A PERSON'S ALONE. The Assistant may put the first one on a card, for a person to confirm; what pi proposed is answered on Goals.
  */
-import { GOALS_DRAFTS_DAY, GOALS_DRAFT_WAIT_MS, GOALS_LIMITS, GOALS_LOOKS_DAY, GOALS_NO_MS, GOAL_SWITCHES, goalsDraftJobId, goalsWordsProblem, isGoalsDraftId, stillAbout } from "@edgehero/pi-dispatch/goals-draft";
-import { changeRows } from "@edgehero/pi-dispatch/goal-changes";
+import { GOALS_DRAFTS_DAY, GOALS_DRAFT_WAIT_MS, GOALS_LIMITS, GOALS_LOOKS_DAY, GOALS_NO_MS, GOAL_SWITCHES, goalsDraftJobId, goalsWordsProblem, isGoalsDraftId, stillAbout, undoKept } from "@edgehero/pi-dispatch/goals-draft";
+import { backOf, changeRows } from "@edgehero/pi-dispatch/goal-changes";
 import { publishRedactor, secretValuesIn } from "@edgehero/pi-dispatch/doctor-results";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { redactAsRead } from "@edgehero/pi-dispatch/task-draft";
@@ -22,7 +22,7 @@ import { backOfPlan, goalsDraftWeighed, keptOf, proposalOver, undoOver } from ".
 import { writeUnanswered } from "../job-actions.mjs";
 import { escapeInterpreted } from "../panel.mjs";
 import { draftShort, draftShortSaid, goalsTermsOf } from "../task-draft-view.mjs";
-import { STALE, UNSURE, effectWords, nameOf, preview, whoOf } from "./goals-actions.mjs";
+import { STALE, UNSURE, effectWords, nameOf, preview, unwritten, whoOf } from "./goals-actions.mjs";
 import { changeText } from "./goals-pi-words.mjs";
 import { modelKnown } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
@@ -130,7 +130,7 @@ const stop = {
 /** A previewed change of the goals written, its audit rows one a change, held to `still` over the read it is written at, then `then()`, what is kept of the answer; `unkept` what is said where that failed. */
 async function written(entry, ctx, rows, then, { still, unkept }) {
   const got = await ctx.a.goals.apply(entry.payload.change, whoOf(ctx), rows, { still });
-  if (got.unreadable) return { invalid: got.unreadable === "no-logs-dir" ? "This console has no logs directory, so the change could not be written down and nothing was changed" : UNSURE, partial: got.unreadable !== "no-logs-dir" };
+  if (got.unreadable) return unwritten(got);
   if (got.outcome === "stale") return { invalid: STALE };
   if (got.outcome === "busy") return { invalid: "The goals were being changed at the same moment, so nothing was saved: try again" };
   const noted = await then();
@@ -159,6 +159,7 @@ const keep = {
     if (kept.length === 0) return { refusal: "What you ticked needs a goal that you left out. Tick that one too. Nothing was changed", status: 409 };
     return preview(ctx, (read, who) => {
       const out = proposalOver(draft, kept, read, who);
+      if (out.not === undefined && !undoKept(backOf(read, out))) return { refusal: "This changes more tasks than one Undo can take back. Leave out the goal that would become part of another. Nothing was changed.", status: 409 };
       if (out.not === "old") return { refusal: `${OUT_OF_DATE}.`, status: 409 };
       return out.not === "clash" ? { refusal: "These changes can not all be made without the ones you left out. Tick those too, or leave more out. Nothing was changed.", status: 409 } : out;
     }, (plan) => {

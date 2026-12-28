@@ -10,7 +10,7 @@ import { publishRedactor } from "../src/doctor-results.mjs";
 import { standing, makeGoalReader } from "../src/goal-read.mjs";
 import { makeGoalStore } from "../src/goal-store.mjs";
 import { goalRecordOf, isEnded } from "../src/goals.mjs";
-import { GOALS_LOOKS_DAY, askOn, goalsAsk, goalsDraftJobId, goalsPiKeys, makeGoalsDrafts, makeGoalsPi, stillAbout } from "../src/goals-draft.mjs";
+import { GOALS_LOOKS_DAY, askOn, goalsAsk, goalsDraftJobId, goalsPiKeys, makeGoalsDrafts, makeGoalsPi, openProposal, stillAbout } from "../src/goals-draft.mjs";
 import { makeGoalsLookClock } from "../src/goals-draft-clock.mjs";
 import { makeGoalsDraftRuntime } from "../src/goals-draft-runtime.mjs";
 import { makeProcessor } from "../src/index.mjs";
@@ -206,7 +206,7 @@ test("what somebody did while pi looked counts: a task that got a goal keeps it,
 	w.agent = answers([["task", "t1", "g2"]]);
 	w.between = async () => { const { rev } = await w.store.read(); await w.store.write({ rev }); };
 	const lost = await w.look();
-	assert.deepEqual([lost.state, lost.why, lost.costMicros], ["failed", "no-draft", 12_000]);
+	assert.deepEqual([lost.state, lost.why, lost.costMicros], ["failed", "stopped", 12_000]);
 });
 
 test("a proposal nobody answered comes along with the next look; what a person left out does not, nor with words of their own", { skip }, async (t) => {
@@ -355,9 +355,13 @@ test("what pi did has its Undo, also where the look could not be ended or its wo
 	// Whether the write arrived is not known: the look says what it began, and its page looks whether it is so.
 	const lost = await world(t);
 	lost.agent = answers([["task", "t1", "g2"]]);
-	lost.between = async () => { throw new Error("ECONNRESET"); };
+	lost.between = async () => { throw Object.assign(new Error("ECONNRESET"), { unanswered: true }); };
 	const got = await lost.look();
 	assert.deepEqual([got.state, got.why, got.did.length, await lost.goalOf(1)], ["drafted", "stopped", 1, null]);
+	// It did not come to its end: pi asks no more that day, and the proposal from before it is still the open one.
+	lost.between = null;
+	lost.at += HOUR + 1;
+	assert.equal(await lost.clock.look(), null);
 	// Stopped by a person before anything was written: nothing is.
 	const over = await world(t);
 	over.agent = answers([["task", "t1", "g2"]]);
@@ -378,4 +382,44 @@ test("of a proposal nobody answered only what is still about the goals as they a
 	const next = await w.look();
 	assert.deepEqual([next.did.map((c) => c.k), next.proposed.map((c) => c.k)], [["name"], ["new", "task"]], "neither the day nor the link of the goal a person changed");
 	assert.equal((await w.read()).goals.get(id(1)).day, "2027-03-01");
+});
+
+test("a title that shows nothing is in no look, so it buys none", { skip }, async (t) => {
+	const w = await world(t, { tasks: [1, 2] });
+	w.titles = { 1: "Cursor pagination", 2: "\u3164" };
+	w.agent = answers([]);
+	await w.run(await w.clock.look());
+	for (let hour = 0; hour < 30; hour++) { w.at += HOUR + 1; assert.equal(await w.clock.look(), null, String(hour)); }
+	assert.deepEqual((await w.pi.last()).free, [ref(1)]);
+});
+
+test("goals that can not be written are one failed look a day, and the proposal from before it stays", { skip }, async (t) => {
+	const w = await world(t);
+	w.agent = answers([["day", "g1", "2027-01-15"]]);
+	const first = await w.look();
+	w.at += HOUR + 1;
+	w.agent = answers([["task", "t1", "g2"]]);
+	w.between = async () => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); };
+	const failed = await w.look({ on: "b".repeat(64) });
+	assert.deepEqual([failed.state, failed.why, failed.did, failed.doing, failed.costMicros], ["failed", "stopped", undefined, undefined, 12_000], "nothing was sent, so nothing was done");
+	w.at += HOUR + 1;
+	assert.equal(await w.clock.look(), null);
+	assert.equal(openProposal(await w.drafts.all()).id, first.id);
+	// The same where nobody knows whether it arrived.
+	w.between = async () => { throw Object.assign(new Error("gone"), { unanswered: true }); };
+	const cut = await w.look({ on: "c".repeat(64) });
+	assert.deepEqual([cut.state, cut.why, openProposal(await w.drafts.all()).id], ["drafted", "stopped", first.id]);
+	w.between = null;
+	w.agent = answers([]);
+	assert.deepEqual((await w.look({ on: "d".repeat(64) })).proposed.map((c) => c.k), ["day"], "and it goes along with the next one");
+});
+
+test("a join whose Undo could not be kept is asked, and one that fits is done", { skip }, async (t) => {
+	for (const [n, did] of [[900, ["join"]], [1001, []]]) {
+		const w = await world(t, { switches: { shape: "1" } });
+		await w.store.write({ rev: (await w.store.read()).rev, done: new Map(Array.from({ length: n }, (_, i) => [ref(1000 + i), { goal: id(1), project: "api", at: w.at - HOUR, micros: 5 }])) });
+		w.agent = answers([["join", "g1", "g2"]]);
+		const got = await w.look();
+		assert.deepEqual([got.did.map((c) => c.k), got.proposed.length], [did, 1 - did.length], String(n));
+	}
 });

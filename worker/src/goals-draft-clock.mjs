@@ -6,7 +6,7 @@
  * asked again before the next day (UTC): what stopped it, a budget, a model or an old image, stands until somebody does something about it.
  */
 import { randomUUID } from "node:crypto";
-import { DRAFT_OPEN, GOALS_LOOKS_DAY, askOn, goalsAsk } from "./goals-draft.mjs";
+import { DRAFT_OPEN, GOALS_LOOKS_DAY, askOn, goalsAsk, readableTasks, wentWrong } from "./goals-draft.mjs";
 import { goalsRefs } from "./goals-draft-runtime.mjs";
 
 export const GOALS_CLOCK_MS = 60_000;
@@ -17,7 +17,7 @@ const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
 /**
  * Whether a look is due at `at`: `{ due: true }`, or `{ due: false, why }`. `ask` `goalsAsk`'s, `last` what the newest look saw or null, `drafts` the looks there are, the newest first, `titled` the tasks without a goal whose title is
- * there to be read.
+ * there to be read (`readableTasks`).
  */
 export function goalsLookDue({ ask, last, drafts, titled, at }) {
 	const no = (why) => ({ due: false, why });
@@ -26,7 +26,7 @@ export function goalsLookDue({ ask, last, drafts, titled, at }) {
 	const fresh = ask.free.filter((ref) => titled.has(ref) && !(last?.free ?? []).includes(ref));
 	if (last !== null && last.goals === ask.goals && fresh.length === 0) return no("nothing-new");
 	const newest = drafts[0];
-	if (newest !== undefined && newest.state !== "drafted" && dayOf(Date.parse(newest.at)) === dayOf(at)) return no("failed-today");
+	if (newest !== undefined && wentWrong(newest) && dayOf(Date.parse(newest.at)) === dayOf(at)) return no("failed-today");
 	if (last !== null && at - last.at < GOALS_LOOK_GAP_MS) return no("just-looked");
 	if (last !== null && fresh.length === 0 && dayOf(last.at) === dayOf(at)) return no("today");
 	return { due: true };
@@ -39,14 +39,14 @@ export function makeGoalsLookClock({ drafts, pi, read, titlesOf, terms, enqueue,
 		const goals = await read();
 		const [ask, last, all] = [goalsAsk(goals), await pi.last(), await drafts.all()];
 		const at = now();
-		const titled = new Set((await titlesOf(goalsRefs(goals))).keys());
+		const titled = readableTasks(await titlesOf(goalsRefs(goals)));
 		if (!goalsLookDue({ ask, last, drafts: all, titled, at }).due) return null;
 		const fields = { auto: true, by: "pi", on: askOn(ask), ...terms(), capMicros };
 		// The same goals and the same tasks were asked about in the last week: one that ended without an answer may be asked again, and so may one that had no room for all of the tasks. Else it has its answer.
 		const same = await drafts.sameAs(fields);
 		const was = same === null ? null : await drafts.read(same);
 		const left = ask.free.some((ref) => titled.has(ref) && !(last?.free ?? []).includes(ref));
-		if (was?.state === "drafted" && !(left && last !== null)) { await pi.saw({ goals: ask.goals, free: ask.free.filter((ref) => titled.has(ref)) }); return null; }
+		if (was !== null && !wentWrong(was) && !(left && last !== null)) { await pi.saw({ goals: ask.goals, free: ask.free.filter((ref) => titled.has(ref)) }); return null; }
 		if (!(await pi.takeLook())) return null;
 		const got = await drafts.add(fields, { again: same });
 		if (got.outcome !== "added") { log("goals_look_not_asked", { why: got.outcome }); return null; }

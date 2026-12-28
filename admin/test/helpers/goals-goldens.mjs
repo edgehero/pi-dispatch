@@ -107,7 +107,7 @@ export const GOALS_DRAW = Object.freeze({
   // Issue #1674, pi's part of the page.
   "goals-pi.operator": draw("goals", { told: { pi: { looks: [lookOf()] } } }), "goals-pi.viewer": draw("goals", { told: { pi: { looks: [lookOf()] } }, role: "viewer" }),
   "goals-pi-proposed.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf()] } } }), "goals-pi-words.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf({ auto: false, by: "sam", words: "Put the refunds together." })] } } }),
-  "goals-pi-did.operator": draw("goals", { told: { pi: { looks: [lookOf({ proposed: [], did: [{ k: "task", ref: gh("api", 163), goal: ID.exports, why: "It is about the same limit." }], back: { goals: [], tasks: [], left: [] } })] } } }),
+  "goals-pi-did.operator": draw("goals", { told: { pi: { looks: [lookOf({ proposed: [], did: [{ k: "task", ref: gh("api", 163), goal: ID.exports, why: "It is about the same limit." }], back: { goals: [], set: [[gh("api", 163), null, ID.exports]] } })] } } }),
   "goals-pi-old.operator": draw("goals", { query: "form=proposed", told: { pi: { looks: [lookOf({ about: "of before" })] } } }),
   "goals-pi-may.operator": draw("goals", { query: "form=pi", told: { pi: {} } }), "goals-pi-off.operator": draw("goals", { query: "form=pi", told: { pi: { on: { look: false, task: false } } } }),
   "goals-pi-looks.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "running", startedAt: new Date(ago(0)).toISOString(), at: new Date(ago(0)).toISOString() })] } } }),

@@ -83,6 +83,7 @@ function lookTile(view, facts) {
   if (d.state === "pending") return tile(W.waiting, `It waits for a machine, which takes it within ${GOALS_DRAFT_WAIT_MS / 60_000} minutes, or nothing is spent. ${W.refresh}`, { acts: stop, waits: true });
   if (d.state === "running") return tile(W.waiting, html`Run ${runLink(d)}, up to ${moneyHtml(d.capMicros)}. It takes about a minute, and ${GOALS_DRAFT_RUN_MS / 60_000} at most. ${W.refresh}`, { acts: stop, waits: true });
   if (view.now - d.at > GOALS_DID_MS) return null;
+  if (d.cut === true) return tile("The look did not finish", html`It ended while it was saving, and nothing of that is in the goals. ${costSaid(d)} Run ${runLink(d)}.`, { mark: "fix", acts: again });
   if (d.state === "drafted") return d.proposed + d.did === 0 && !d.auto ? tile(W.nothing, html`pi looked and would change nothing. Run ${runLink(d)}. ${costSaid(d)}`) : null;
   if (d.state === "stopped") return tile("It was stopped", "It had not begun, so nothing was spent.", { acts: again });
   if (d.state === "expired") return tile("No machine took it", "Nothing was spent. Look at Fleet, then ask again.", { mark: "fix", acts: again });
