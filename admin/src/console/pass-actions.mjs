@@ -10,6 +10,7 @@ import { holdIdOf } from "./needs-you.mjs";
 export const PASS_ACTION = "request-pass";
 export const PASS_WORDS = Object.freeze({
   unread: "Who has this request could not be read, so nothing was changed. Try again in a moment.",
+  unreadList: "What waits for a person could not be read, so nothing was changed. Try again in a moment.",
   over: "This request waits for nobody any more, so there is nothing to pass on.",
   changed: "Someone passed this request on since the preview. Look at who has it, then try again.",
 });
@@ -26,6 +27,8 @@ export function makePassActions({ snapshotOf }) {
       const [got, fleet] = await Promise.all([ctx.a.passed.read(), snapshotOf(ctx)]);
       if (got.unread) return { ...refuse(PASS_WORDS.unread, 503), state: "valkey" };
       if (fleet.refusal) return fleet;
+      // Unread is not answered: the ones that wait could not be looked at.
+      if (fleet.snapshot.parkedUnreachable) return { ...refuse(PASS_WORDS.unreadList, 503), state: "valkey" };
       const row = (Array.isArray(fleet.snapshot.parked) ? fleet.snapshot.parked : []).find((p) => holdIdOf(p) === id);
       if (row === undefined) return refuse(PASS_WORDS.over, 404);
       if (to !== "" && !got.people.includes(to)) return refuse(`${to} can't sign in here as an operator, so they could not answer it. Nothing was changed.`, 400);
@@ -49,7 +52,7 @@ export function makePassActions({ snapshotOf }) {
       const { id, to, was } = entry.payload;
       // It may have been answered since the preview: a name would then stay beside nothing. Where that can't be read, the write goes on.
       const fleet = await snapshotOf(ctx);
-      if (Array.isArray(fleet.snapshot?.parked) && !fleet.snapshot.parked.some((p) => holdIdOf(p) === id)) return { invalid: PASS_WORDS.over };
+      if (Array.isArray(fleet.snapshot?.parked) && !fleet.snapshot.parkedUnreachable && !fleet.snapshot.parked.some((p) => holdIdOf(p) === id)) return { invalid: PASS_WORDS.over };
       const answer = await ctx.a.passed.pass(id, { to, by: byOf(ctx), was });
       return answer === "ok" ? { ok: true } : { invalid: PASS_WORDS.changed };
     },

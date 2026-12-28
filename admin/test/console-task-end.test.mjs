@@ -16,6 +16,7 @@ import { END_DRAW, END_ITEM, END_VERDICT, endTask } from "./helpers/end-goldens.
 import { FINISH } from "./helpers/finish-goldens.mjs";
 import { HEAD, ITEM, memoryAsks, stopped } from "./helpers/follow-up-asks-fixture.mjs";
 import { FOLLOW_ENTRY } from "./helpers/follow-up-goldens.mjs";
+import { followedTask } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { panelOf } from "./helpers/panel-of.mjs";
 
@@ -184,4 +185,12 @@ test("the record's rounds and how it ended reach a page and an agent's copy as c
   assert.ok(!JSON.stringify([shown.rounds, shown.followUps]).includes(HEAD), "no commit and no signature");
   assert.deepEqual(agentWorkRecord({ ...shown, rounds: [{ cause: "<b>", n: "x", runId: "../", end: "later" }], followUps: { ...shown.followUps, end: { choice: "later" } } }).rounds, [{ cause: null, n: null, at: null, runId: null, micros: null }]);
   assert.equal(END_ITEM.startsWith("github:"), true);
+});
+
+test("Stop this task closes it too, wherever its end is a person's, for an operator who may act", async () => {
+  const acts = (page) => [...panel(page, "p-wt-head").matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(acts(await followedTask(704)), ["task-end"], "its rounds ended");
+  assert.match(panel(await followedTask(704), "p-wt-head"), /name="choice" value="close"/);
+  assert.deepEqual(acts(await followedTask(704, {}, { role: "viewer" })), []);
+  assert.deepEqual(acts(await followedTask(706)), [], "someone else pushed to it: that is not its end");
 });

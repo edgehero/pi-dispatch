@@ -43,7 +43,6 @@ import { hrefTo, needsItemsOf, needsOf, projectSlot, projectsByJob } from "./ove
 import { chainParts } from "./task-chain.mjs";
 import { SET_WORDS, setParts, setSay, setSpent } from "../set-part.mjs";
 import { setOfItem } from "../../work-set-view.mjs";
-import { mayEndTask } from "@edgehero/pi-dispatch/follow-up";
 import { answeringJobOf, answersOf, approvalEndsHtml, draftStateOf, requestParts, withdrawQuestionHtml } from "./request.mjs";
 import { workBody } from "./run.mjs";
 import { FIX_MARK, NO_MARK, READY_MARK, TASK_WORDS, actsOf, activeRow, closedWhileWorking, doingWords, endedHtml, stepLead, factsOf, followActs, followUpOf, hoodOf, itemParts, laneTime, needOf, openedByOf, progressOf, ptagOf, sayOf, settledHere, stepsPart, storyOf, taskStepOf, titleOf, triggerWords, waitActs, waitLine } from "./tasks.mjs";
@@ -63,7 +62,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   passSays: "Every operator reads the name beside the request, and any of them can still answer it. Nobody gets a message.",
   road: "On the roadmap",
   stop: "Stop this task",
-  unline: "Take it out of line",
+  unline: TASK_WORDS.unline,
   settled: "What is settled",
   settledDoes: "Later runs and reviews of this task work by these answers. pi can't ask one of them again, unless it says what changed since.",
   settledUnread: "What is settled on this task could not be read. Its runs read it for themselves.",
@@ -190,8 +189,9 @@ function stopParts(view) {
   const withdraws = requests.filter((p) => answeringJobOf(p, view) === null).map((p) => withdrawQuestionHtml(p, view)).filter((x) => x !== null);
   if (card?.lane === "line" && requests.some((p) => view.data?.requestAnswers?.[p.jobId]?.plan)) return null;
   const cancels = card === null || !["work", "line"].includes(card.lane) ? [] : actsOf(card, boardView(view), { cancel: card.lane === "work" ? TASK_PAGE_WORDS.cancel : TASK_PAGE_WORDS.unline }).slice(-1).filter(() => card.lane === "work" ? activeRow(view, card.jobs[0]) !== null : true);
+  const ends = card?.followUp ?? record?.followUps ?? null;
   // Its end, where a person may give it one: the same act as How should this task end? has, here in its known place.
-  const closes = record !== null && localShort(item) === null && mayEndTask(record, "close").ok ? [ui.actForm({ action: "task-end", hidden: [["item", item], ["choice", "close"]], label: END_WORDS.close, kind: ["sm", "danger"], icon: "cancel" })] : [];
+  const closes = localShort(item) === null && (card?.pr ?? record?.pr ?? null)?.state === "open" && (followUpAsksEnd(ends) || followUpEndLeft(ends)) ? [ui.actForm({ action: "task-end", hidden: [["item", item], ["choice", "close"]], label: END_WORDS.close, kind: ["sm", "danger"], icon: "cancel" })] : [];
   if (withdraws.length === 0 && cancels.length === 0 && closes.length === 0) return null;
   const say = card?.lane === "work" ? "pi is at work on it." : card?.lane === "line" ? "It is in line, and nothing runs." : "It waits for you, and nothing runs.";
   return { say: html`<b>${say}</b> What should happen to it?`, body: html`${withdraws}${cancels}${closes}` };

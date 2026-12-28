@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "2286b18dd5436a976fd15f233a8e0be4e1fbdf6a72c15ee5620020c27539d4b4";
+export const PULSE_CSS_SHA256 = "8e9e58685cd332a78972e4f88c429305bbc9834a99d17a2515fa45862ef0171e";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2777,6 +2777,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq-2 .textarea { width: 100%; margin-top: 8px; }
 .rq-2 .tk__acts { margin-top: 12px; }
 .rq .cl li:first-child { border-top: 0; }
+.rq .ways { grid-template-columns: minmax(0, 1fr); }  /* beside the question there is room for one */
+.rq .ways > li + li { border-top: 1px solid var(--line); }
 .rq .chip { margin-left: 8px; }
 .ops { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .op { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; line-height: 21px; }
@@ -2791,6 +2793,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq-2 .ny__opt small { font-size: 13px; line-height: 18px; }
 .rq-2 .ny__opt input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; }
 .rq-2 .ny__opt:has(input:checked) { box-shadow: inset 0 0 0 2px var(--parked); background: var(--parked-tint); }
+.rq-2 .ny__opt:has(input:checked) em { background: var(--surface); }
 .rq-2 .ny--full .ny__acts { margin-top: 0; }
 .rq-2 .ny__f + .ny__acts { margin: 14px 0 10px; }
 .rq-2 .ny__q { margin-bottom: 10px; }

@@ -103,6 +103,7 @@ export const TASK_WORDS = Object.freeze({
   asItIs: "to merge as it is",
   message: "Message pi",
   cancel: "Cancel",
+  unline: "Take it out of line",
   doing: "What pi is doing",
   story: "Story",
   hood: "Under the hood",
@@ -1093,7 +1094,7 @@ export function stepsPart(step, project) {
  * Message pi where the run takes a message now, and Cancel, each the run page's own action; a waiting task's are its card's
  * Start now and the queue's Cancel. `cancel` is the Cancel button's word where a page says more than the panel has room for.
  */
-export function actsOf(card, view, { cancel = TASK_WORDS.cancel } = {}) {
+export function actsOf(card, view, { cancel = card?.lane === "line" ? TASK_WORDS.unline : TASK_WORDS.cancel } = {}) {
   const working = card?.lane === "work" ? card.jobs[0] : null;
   const acts = [];
   if (canAct(view) && working !== null && RUN_ID_RE.test(working)) {

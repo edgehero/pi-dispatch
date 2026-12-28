@@ -69,9 +69,18 @@ function undoLine(back, undo, undoable) {
 export function changesIn(summary) {
   const out = [];
   for (const line of summary.slice(1)) {
+    // A row's fields on one line (`trigger row 1 (label) flow: triage to review, memory: - to 6g`), each that changes.
+    const fields = /^trigger row \d+ \([\w -]+\) (.+)$/.exec(line);
+    if (fields !== null) {
+      for (const f of fields[1].split(/, (?=[\w.]+: )/)) {
+        const [, name, from, to] = /^([\w.]+): (.{1,80}?) to (.{1,80})$/.exec(f) ?? [];
+        if (name !== undefined && from !== to) out.push({ label: name.replace(/^\w/, (c) => c.toUpperCase()), value: `${from === "-" ? "not set" : from} to ${to === "-" ? "not set" : to}` });
+      }
+      continue;
+    }
     const m = /^((?:[A-Z][\w -]{0,28}|run\.\w+)): ([^\n]{1,160}?)\.?$/.exec(line);
     // The first of a name is what changes; a second one explains what that means (`Turns: no limit. A run goes on until ...`).
-    if (m === null || /^(?:This |No longer$|Now$|Undo$|Agent|Person)/.test(m[1]) || out.some((c) => c.label === m[1])) continue;
+    if (m === null || /^(?:This |No longer$|Now$|Undo$|Agent|Person|Only |Stamps )/.test(m[1]) || out.some((c) => c.label === m[1])) continue;
     out.push({ label: m[1], value: m[2].replace(/\. .*$/s, "") });
   }
   return out;
@@ -94,7 +103,7 @@ function widerSmall(summary) {
   return `${cut(shortRef(all[0]), ASK_LIMITS.small - more.length)}${more}`;
 }
 /** That the file it writes is one an older machine cannot read, as the planners say it, or null. */
-const olderLine = (said) => (/(?:earlier release does not read that|from before this release refuses it whole)/.test(said) ? ["attention", "Upgrade every machine first", "an older one can't read this file"] : null);
+const olderLine = (said) => (/(?:earlier release does not read that|from before this release refuses it whole)/.test(said) || (/^Stamps the file version \d/m.test(said) && !/ reads? what this (?:change|automation) needs/.test(said)) ? ["attention", "Upgrade every machine first", "an older one can't read this file"] : null);
 /** The jobs in line it refuses, or null where it refuses none, or the entry says so itself. */
 function refusedLine(said, own) {
   const n = Number(/refuses (\d+) (?:of this trigger's )?jobs? in line/.exec(said)?.[1] ?? 0);

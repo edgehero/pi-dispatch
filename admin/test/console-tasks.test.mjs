@@ -9,7 +9,7 @@ import { stateOf } from "../src/console/live.mjs";
 import * as pages from "../src/console/pages.mjs";
 import { NEED_WHY } from "../src/console/needs-you.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { taskRest } from "../src/console/panels/task.mjs";
+import { blocksNamed, taskRest } from "../src/console/panels/task.mjs";
 import { TASK_WORDS, closedWhileWorking, taskStepOf } from "../src/console/panels/tasks.mjs";
 import { TASK_LANE_ALL, TASK_LANE_SHOWN, boardOf, boardRequestIds, cardOf, cardsToRead } from "../src/console/task-board.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
@@ -841,6 +841,17 @@ test("a page asked for one goal says that the goals were not read, and never tha
   for (const page of ["tasks", "parked"]) for (const role of ["operator", "viewer"]) {
     const drawn = await drawTasks({ page, role, goals, query: `goal=${goal}` });
     assert.match(drawn, /The goals could not be read, so what stands for this one is not known\./, `${page}, ${role}`);
-    assert.doesNotMatch(drawn, /Nothing here (?:needs you|waits for a person)|No task in flight matches/, `${page}, ${role}`);
+    assert.doesNotMatch(drawn, /Nothing here (?:needs you|waits for a person)|No task in flight matches|Nothing that could be read/, `${page}, ${role}`);
+    assert.match(drawn, /<p class="tln__h tone-attention">(?:(?!<\/p>)[^])*<span>What waits for this goal is not known\./, `no green mark, ${page}, ${role}`);
+    assert.match(panel(drawn, "p-wtc-you").replace(/<[^>]+>/g, " "), /not known/, "and no number");
   }
+});
+
+test("a task that one waits for is named by its title for an operator alone", async () => {
+  const snapshot = await tasksSnapshot();
+  const { data } = await tasksData({ snapshot, fleet: tasksFleet(snapshot) });
+  const item = { blockRows: [{ ref: "web#520", text: "waits for it" }] };
+  const titled = (role) => blocksNamed(item, { data, role, page: "tasks", query: {}, now: TASKS_NOW }, "github:acme/web#1");
+  assert.equal(typeof titled("operator").blockRows[0].title, "string");
+  assert.equal(titled("viewer"), item);
 });

@@ -410,7 +410,8 @@ const actsIn = (markup) => [...markup.matchAll(ACTS)].map((m) => m[1]);
 
 test("a task's page says where its follow-ups stand, once, with a person's acts where one stopped; a viewer and a read-only console read the same and get none", async () => {
   const stoppedPage = await TASK_DRAW["task-follow-stopped.operator"]();
-  assert.deepEqual(actsIn(stoppedPage), ["task-end"], "once on the page, in what the task needs");
+  assert.deepEqual(actsIn(stoppedPage), ["task-end", "task-end"], "in what the task needs, and its close under Stop this task");
+  assert.deepEqual(actsIn(askOf(stoppedPage)), ["task-end"]);
   assert.match(textOf(askOf(stoppedPage)), /All 3 rounds used How should this task end\? Stopped: PR #804 is still red after 3 rounds\. 2 of 9 checks failed on PR #804\./);
   assert.doesNotMatch(askOf(stoppedPage), /data-at-once/, "neither a paid round nor a close is ever applied at once");
   assert.equal(textOf(statesOf(stoppedPage)).includes("Its rounds ended"), false, "no second time over the card");

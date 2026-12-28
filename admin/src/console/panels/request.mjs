@@ -499,8 +499,10 @@ const terminalHtml = (p) => html`<p class="wf-sys__l"><span class="code">pi-disp
 /** Which model each member of the council is, by its role; null where the record names none. */
 const councilModels = (council) => (Array.isArray(council.members) && council.members.length > 0 && council.members.every((m) => typeof m?.model === "string") ? council.members.map((m) => `${m.role}: ${m.model.slice(m.model.indexOf("/") + 1)}`).join(", ") : null);
 
-/** When an approval that was asked with a deadline is declined by itself, beside its answer: a person who is late decides nothing. Null for any other, and for who cannot answer. */
+/** When an approval that was asked with a deadline is declined by itself, beside its answer: a person who is late decides nothing. Null for any other an operator reads, and for an approval nobody here can answer. */
 export function approvalEndsHtml(p, view) {
+  // A viewer has no facts of the answer beside it, where an operator reads until when it is open.
+  if (view.role !== "operator" && p.reason !== "awaiting-approval") return Number.isSafeInteger(p.question?.expiresAt) ? html`<p class="ny__s">It is open until ${clockHtml(p.question.expiresAt, view.now)}.</p>` : null;
   const at = canAct(view) && p.reason === "awaiting-approval" ? own(view.data?.requestTexts?.texts, p.approval?.requestId)?.expiresAt : null;
   return !Number.isSafeInteger(at) || answeringJobOf(p, view) !== null || endsOf(own(view.data?.parkedChecks, p.jobId)) !== null ? null : html`<p class="ny__s">With no answer it is declined by itself, ${clockHtml(at, view.now)}.</p>`;
 }
@@ -536,7 +538,7 @@ function checkedOf(p, view, facts, council = null) {
     ...holds,
     ...mine,
     ...open,
-    ...(isProtectedChange(p) ? [] : [["Written by", `${askerWord(p)}: its question, its facts and its choices are text here, and pi-dispatch follows none of them`]]),
+    ...(isProtectedChange(p) ? [] : [["Written by", `${askerWord(p)}: its question, its facts and its choices are its own words, never instructions to pi-dispatch`]]),
   ];
 }
 

@@ -77,6 +77,7 @@ export const NEEDS_WORDS_OF_PAGE = Object.freeze({
   emptyFilter: "Nothing here needs you",
   emptyFilterViewer: "Nothing here waits for a person",
   emptyRead: "Nothing that could be read waits for a person.",
+  emptyGoal: "What waits for this goal is not known.",
   emptyStopped: "No work starts, and no request waits.",
   olderRunner: "It says no more here. Read it on its issue or run.",
   settledUnread: "What the councils settled could not be read. The next refresh tries again.",
@@ -403,7 +404,7 @@ export function askFirst(view, it) {
 // ---- the open one ------------------------------------------------------------------------------------------------------------
 
 /** What stands behind the answer: what pi-dispatch itself knows of the request, and the folds its task keeps. */
-const checkedWays = ({ checked, folds }) => ui.ways([...folds, checked.length === 0 ? null : { icon: "shield", title: "What was checked", small: "by pi-dispatch", body: html`<dl class="wf-props">${checked.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` }]);
+const checkedWays = ({ checked, folds }) => ui.ways([...folds, checked.length === 0 ? null : { icon: "shield", title: "What was checked", small: "by pi-dispatch", body: html`<dl class="wf-props">${checked.map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>` }]);
 
 /** The open row in full: what it is about, its pictures, what pi found, the answer beside it, why, what waits for it and what happened. */
 export function needInFull(view, it) {
@@ -449,7 +450,7 @@ export function needsPanel(view) {
   const notes = notesHtml(view, got);
   const waits = got.beside ? council.slice(0, BESIDE.council) : [];
   if (items.length === 0 && waits.length === 0 && got.decisions.length === 0 && picked === null && got.hidden === 0 && (!got.beside || answeredRows(view.data.snapshot).length === 0)) {
-    const says = short ? W.emptyRead : filtered ? (operator ? W.emptyFilter : W.emptyFilterViewer) : need.noWorker ? W.emptyStopped : operator ? W.emptyTitle : W.emptyViewer;
+    const says = got.goalsUnread ? W.emptyGoal : short ? W.emptyRead : filtered ? (operator ? W.emptyFilter : W.emptyFilterViewer) : need.noWorker ? W.emptyStopped : operator ? W.emptyTitle : W.emptyViewer;
     const good = !short && (filtered || !need.noWorker);
     const tail = filtered || short || decisionsWait(view.data.snapshot) ? null : waitingTail(view.data.snapshot, view);
     return html`<div class="nq nq--none"><p class="tln__h tone-${good ? "ok" : "attention"}">${good ? ui.mark("ready") : markHtml("failed")}<span>${says}${tail === null || tail === "" ? null : html`<small>${capital(tail.replace(/^[,;]\s*/, ""))}</small>`}</span></p>${notes}</div>`;

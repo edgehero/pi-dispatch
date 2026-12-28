@@ -120,3 +120,60 @@ test("the four acts whose planners need a machine of their own, over answers as 
   assert.ok(lines("valkey-listen", { target: "mini1", danger: true, payload: { op: "setup-env-unset", before: "10.0.0.2" }, summary: ["Close Valkey to other machines"] }).includes("Only this machine can reach it"));
   assert.deepEqual([...held].sort(), HELD_ELSEWHERE["console-preview-ask.test.mjs"]);
 });
+
+test("what changes is said, and a sentence that explains is not a change", () => {
+  const said = (name, summary, more = {}) => askOf(name, { out: { summary, ...more }, label: "Confirm", undoable: true }).lines.map((l) => [l.words, l.small]);
+  const run = askOf("trigger-edit", { out: { summary: ["Edit trigger row 2", "Turns: the deployment's 30 to no limit.", "Only a person lifts a limit: an agent's proposal waits for a person.", "Stamps the file version 21: a host from before 5.0.0 ignores that.", "mini1 reads what this change needs."] } });
+  assert.deepEqual([run.change, run.lines.map((l) => l.icon)], [["Turns: the deployment's 30", "no limit"], ["clock", "fleet", "rerun"]], "alone, with neither sentence beside it");
+  const council = ["Change billing's council", "A day's cap goes from $3.00 to $2.00: this narrows it", "It may decide roadmap requests too: this widens its mandate", "Its shadow record starts again: 9 requests counted so far", "For requests asked from now on", "Kept in projects.json"];
+  assert.deepEqual(said("council-settings", council).slice(0, 2), [["It may decide roadmap requests too", "A day's cap goes from $3.00 to $2.00"], ["Its record in shadow starts again", ""]]);
+  assert.equal(said("council-settings", [...council, "A council's time goes from 5 to 4 minutes: this narrows it"])[0][1], "and 2 more changes");
+  assert.deepEqual(said("health-set", ["Change watch source billing-health", "triage is measured no more. An issue open for it stays open for a person to close: nothing measures it well again"])[0], ["triage is measured no more", "an issue that is open for it stays"]);
+  const entry = (name) => JSON.stringify({ id: "billing", name, members: ["github:acme/billing"] });
+  assert.deepEqual(said("project-edit", ["Edit project billing", `project billing: ${entry("billing")}`, `to ${entry("Billing and invoices")}`], { plan: { after: { id: "billing", name: "Billing and invoices" } } })[0], ["Its name was billing", ""]);
+  assert.deepEqual(said("model-role-edit", ["Set model role default/editor"], { payload: { body: { model: "openai/gpt-5" } } })[0], ["Its first model is openai/gpt-5", ""]);
+});
+
+test("a line never says what its planner denies", () => {
+  const lines = (name, summary, more = {}) => { const got = askOf(name, { out: { summary, ...more }, label: "Confirm", undoable: false }); return [got.title, ...got.lines.map((l) => [l.words, l.small].filter(Boolean).join(", "))]; };
+  const says = (name, summary, more) => lines(name, summary, more).join(" | ");
+  const nothing = "Nothing is posted on web#415: its pull request keeps no copy of an answer given here, and the audit log has it.";
+  const kept = "Kept for the whole project api: later runs and reviews of its other tasks get this answer.";
+  assert.match(says("parked-answer", ["Answer web#415", nothing]), /Nothing is written on the task, the audit log has your answer/);
+  assert.doesNotMatch(says("parked-answer", ["Answer web#415", nothing]), /also goes on the task/);
+  assert.match(says("parked-answer", ["Answer web#415", "Posts your answer on web#415 as a reply."]), /Your answer also goes on the task, with your name/);
+  assert.match(says("parked-answer", ["Answer web#415", kept]), /it is kept for the whole project/);
+  assert.match(says("question-answer", ["Answer web#415", kept, "This replaces project api's answer: x"]), /it replaces the project's earlier answer/);
+  assert.doesNotMatch(says("answer-withdraw", ["Take back sam's choice on web#415", "No open question of it is on record: it closed since, so it may not ask again."]), /answer it again/);
+  assert.match(says("answer-withdraw", ["Take back sam's choice on web#415"]), /The request waits for you again.*answer it again in Needs you/);
+  const off = (line) => says("trigger-off", ["Switch off trigger row 1", ...(line ? [line] : [])]);
+  assert.match(off("The receiver on mini2 (5.7.1) does not read a file at version 21, so it keeps the triggers of before until upgraded and restarted"), /An older machine goes on starting it/);
+  assert.match(off("Which release each machine runs could not be read: one of an earlier release does not read the switch"), /Nothing starts it any more, but for a machine of an earlier release/);
+  assert.match(off(null), /Nothing starts it any more \|/);
+  assert.match(says("follow-up-resume", ["Follow web#538 again", "Nothing starts from this as things stood at the last look: its 3 rounds are used"]), /Nothing starts from it as it is now, its 3 rounds are used/);
+  const source = says("secret-profile-add", ["Declare a secret resolver", "This replaces the current resolver, prod: /r"], { plan: { name: "prod" } });
+  assert.match(source, /^Replace the secret source prod\?.*What uses it reads from the new one/);
+  assert.doesNotMatch(source, /No automation uses it yet/);
+  assert.match(says("login-choose", ["Run web on gpt-x", "No machine that runs now says it has gpt-x: until one does, these jobs wait"], { plan: { login: "gpt-x" } }), /No machine that runs now has that login/);
+  assert.match(says("mcp-server-add", ["Change acme on mini1", "acme-write goes: this names no tool that writes. A job that uses that name is refused before it starts"]), /A job that uses a name that goes is refused/);
+  const env = (line) => says("host-env-set", ["Set PI_X on mini1", line], { payload: { key: "PI_X", restart: "now" } });
+  assert.match(env("The worker on mini1 restarts now and interrupts the 1 job it runs: gh-7 (2m)."), /Its worker restarts now, and cuts off what it runs/);
+  assert.match(says("host-secret-replace", ["Replace GITLAB_TOKEN on mini2", "The receiver on mini2 restarts at once; a webhook is answered 503."], { payload: { restart: "now" } }), /The receiver there restarts at once/);
+  assert.match(says("package-canary", ["Try x 2", "A job like it is already queued or running."], { payload: { canary: { name: "x", version: "2" } } }), /One like it runs.*someone else's code, with the job's keys, that job alone uses it/);
+});
+
+test("the jobs it refuses, what it widens and a file an older machine misreads are said, and a row's fields as they change", () => {
+  const got = (summary) => askOf("trigger-edit", { out: { summary: ["Edit trigger row 1", ...summary] }, label: "Confirm", undoable: true });
+  const words = (summary) => got(summary).lines.map((l) => [l.words, l.small]);
+  const refused = (n) => `With this change, a host reading this file refuses ${n} of this trigger's jobs in line, before it spends: gh-1 as trigger-skew.`;
+  assert.deepEqual(words([refused(1)]).filter(([w]) => /refused/.test(w)), [["1 job in line is refused by it", "before it spends anything"]]);
+  assert.equal(words([refused(3)]).some(([w]) => w === "3 jobs in line are refused by it"), true);
+  assert.equal(words([]).some(([w]) => /refused/.test(w)), false);
+  assert.deepEqual(words(["This widens what a run may do: turns go from 30 to no limit. Idle still ends one."]).find(([w]) => /more than now/.test(w)), ["It lets its jobs do more than now", "turns go from 30 to no limit"]);
+  const stamp = "Stamps the file version 21: a host from before 5.0.0 ignores that and runs this trigger's jobs wider.";
+  assert.equal(words([stamp]).some(([w]) => w === "Upgrade every machine first"), true);
+  assert.equal(words([stamp, "mini1 and mini2 each read what this change needs."]).some(([w]) => w === "Upgrade every machine first"), false, "where each one reads it there is nothing to upgrade");
+  assert.deepEqual(got(["trigger row 1 (label) flow: triage to review"]).change, ["Flow: triage", "review"]);
+  assert.deepEqual(got(["trigger row 1 (label) flow: triage to triage, memory: - to 6g"]).change, ["Memory: not set", "6g"], "only what changes");
+  assert.deepEqual(words(["trigger row 1 (label) flow: triage to review, memory: - to 6g"])[0], ["Flow: triage to review", "Memory: not set to 6g"]);
+});

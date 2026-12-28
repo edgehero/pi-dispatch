@@ -77,6 +77,9 @@ test("a person passes a question or an approval on, the preview says what it doe
   const over = ctxOf(redis);
   over.a.fleet = { snapshot: async () => ({ parked: [] }) };
   assert.deepEqual(await action.apply(again, over), { invalid: PASS_WORDS.over }, "and it was answered since");
+  over.a.fleet = { snapshot: async () => ({ parked: [], parkedUnreachable: "timeout" }) };
+  assert.deepEqual(await action.apply(again, over), { invalid: PASS_WORDS.changed }, "a list that could not be read says nothing of that: the pass itself is judged");
+  assert.deepEqual([(await action.preview({ id: "q-1", to: "sam" }, over)).refusal, (await action.preview({ id: "q-1", to: "sam" }, over)).status], [PASS_WORDS.unreadList, 503]);
 });
 
 test("it goes only to someone who can answer it, and only while it waits", async () => {
