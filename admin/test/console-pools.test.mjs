@@ -171,7 +171,7 @@ test("a review's price changed on Edit keeps the pool it draws from", async () =
   const ask = async (document, value) => { const at_ = world(document); return JSON.stringify(await createFileFormActions({ paths: at_.paths }).preview("trigger-run-set", { index: at, pageDigest: triggerEntryDigest(at_.read().triggers[at]), key: "review", value }, { name: "ops", ...person })); };
   const open = await ask(bare, { flow: "review", pool: "strong" });
   assert.match(open, /the pool strong holds models of more than one provider: .* its reviews are refused \(auth-route-unbounded\)\. Give it a number/);
-  assert.match(open, /up to the deployment's cap each/);
+  assert.match(open, /up to what the deployment allows each/);
   assert.doesNotMatch(await ask(bare, { flow: "review", maxCostUsd: "0.75", pool: "strong" }), /auth-route-unbounded/);
   assert.doesNotMatch(await ask(file, { flow: "review", pool: "strong" }), /auth-route-unbounded/, "the automation's own limit counts for it");
   assert.match(cardText(page), /the skill review, on a model from Reviewers, \$0\.50 at most/);

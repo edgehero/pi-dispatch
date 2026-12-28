@@ -344,3 +344,9 @@ test("an Undo of a repair is refused for what it is: it would put back a pool th
   const done = await confirm(f, { op: "use", ...at(f, 4), part: "work", name: "light" });
   await refused(f, done.inverseBody, /broken.* drew from a pool that was not there\. Putting that back would have it start nothing, so nothing was changed\./);
 });
+
+test("an Undo that would take a pool away from an automation that draws from it now names the two", async () => {
+  const f = fixture(), done = await confirm(f, { op: "new", scope: "default", name: "heavy", candidates: ["openai/b"] });
+  await confirm(f, { op: "use", ...at(f, 3), part: "work", name: "heavy" });
+  await refused(f, done.inverseBody, /one.* draws from heavy now, which this would take away\. Choose another pool for it first\./);
+});

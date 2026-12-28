@@ -358,6 +358,9 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     const was = new Map(usesBefore.map((use) => [key(use), use]));
     // What asked for a pool that is not there before this may go on doing so. The same automation asking for another one, or in one project more, may not.
     const unknown = usesAfter.map((use) => { const old = was.get(key(use)); return { ...use, more: use.missing.filter((project) => old?.name !== use.name || !old.missing.includes(project)) }; }).filter((use) => use.more.length > 0);
+    // An automation that this Undo leaves alone draws from the pool it would take away.
+    const users = body.op === "restore" ? unknown.filter((use) => same(raw.triggers[use.index], next.triggers[use.index])) : [];
+    if (users.length > 0) return refuse(`${list(users.map((use) => use.said))} ${users.length === 1 ? "draws" : "draw"} from ${list([...new Set(users.map((use) => use.name))])} now, which this would take away. Choose another pool for ${users.length === 1 ? "it" : "them"} first.`, 409);
     if (unknown.length > 0 && body.op === "restore") return refuse(`${list(unknown.map((use) => use.said))} drew from a pool that was not there. Putting that back would have ${unknown.length === 1 ? "it" : "them"} start nothing, so nothing was changed.`, 409);
     if (unknown.length > 0) {
       const part = unknown.filter((use) => use.versions.length > 0);

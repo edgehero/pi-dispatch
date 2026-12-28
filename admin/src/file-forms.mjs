@@ -123,13 +123,14 @@ function mergeGrantWidens(was, is) {
 }
 
 /** Whose cap a review with none of its own runs under. */
-const capBeside = (run) => (run === undefined || run?.maxCostUsd !== undefined ? "this automation's own cap" : "the deployment's cap");
+const capBeside = (run) => (run === undefined || run?.maxCostUsd !== undefined ? "this automation's own cap" : "what the deployment allows");
 /** Issue #1683: what a review without a limit meets on a pool that may mix who pays. This form reads no login, so it says where, and not that it does. */
 function reviewUnlimited(run, review, modelPools) {
   const name = review.pool ?? namedPoolOf(run?.modelSelection), own = run?.modelSelection;
   const pools = typeof name === "string" ? Object.values(plain(modelPools) ? modelPools : {}).flatMap((named) => (plain(named) && Object.hasOwn(named, name) ? [named[name]] : [])) : modelSelectionProblem(own) === null ? [own] : [];
-  if (hasOwnLimit(reviewCapOf(review, run ?? {})) || !pools.some((pool) => Array.isArray(pool?.candidates) && poolMixes(pool, null))) return null;
-  return `It has no limit, and ${typeof name === "string" ? `the pool ${name}` : "the pool of the work"} holds models of more than one provider: where a subscription pays for one of them and an API key for another, its reviews are refused (auth-route-unbounded). Give it a number`;
+  const mixed = pools.filter((pool) => Array.isArray(pool?.candidates) && poolMixes(pool, null));
+  if (hasOwnLimit(reviewCapOf(review, run ?? {})) || mixed.length === 0) return null;
+  return `It has no limit of its own, and ${mixed.length < pools.length ? "a version of " : ""}${typeof name === "string" ? `the pool ${name}` : "the pool of the work"} holds models of more than one provider: where a subscription pays for one of them and an API key for another, its reviews are refused (auth-route-unbounded). Give it a number`;
 }
 const WIDENS = Object.freeze({
   // Issues #1605 and #1606: whose plan pays. Only an entry put back whole brings one here: each has a preview of its own.
@@ -180,7 +181,7 @@ const WIDENS = Object.freeze({
   // Issue #1626: a schedule without its condition, or with another, runs on days it was left out.
   onlyWhenOff: (b, a) => (plain(b) && !same(a, b) ? `Spend: it no longer ends free on a day the health target ${b.target} is met${plain(a) ? `, and does on a day ${a.target} is` : ", so it runs at every hour of its schedule"}.` : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
-  review: (b, a, run) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? capBeside(run) : `$${a.maxCostUsd}`} each, on ${typeof a.pool === "string" ? `a model from the pool ${a.pool}` : "its model"}, with nobody asking.` : null),
+  review: (b, a, run) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? capBeside(run) : `$${a.maxCostUsd}`} each, on ${typeof a.pool === "string" ? `a model from the pool ${a.pool}` : run?.modelSelection !== undefined ? "a model from the pool of its work" : "its model"}, with nobody asking.` : null),
 });
 
 /** What a change needs that widens nothing, by its key: a job of an image without the tool is refused before it starts (issue #1328). */
