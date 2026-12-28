@@ -39,6 +39,10 @@
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { basename } from "node:path";
+import { modelSelectionProblem, namedPoolOf } from "@edgehero/pi-dispatch/model-ref";
+import { reviewCapOf } from "@edgehero/pi-dispatch/review-stage";
+import { poolMixes } from "./model-pool-plans.mjs";
+import { hasOwnLimit } from "./models-view.mjs";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
@@ -118,6 +122,15 @@ function mergeGrantWidens(was, is) {
   return lines.length === 0 ? null : lines.join(" ");
 }
 
+/** Whose cap a review with none of its own runs under. */
+const capBeside = (run) => (run === undefined || run?.maxCostUsd !== undefined ? "this automation's own cap" : "the deployment's cap");
+/** Issue #1683: what a review without a limit meets on a pool that may mix who pays. This form reads no login, so it says where, and not that it does. */
+function reviewUnlimited(run, review, modelPools) {
+  const name = review.pool ?? namedPoolOf(run?.modelSelection), own = run?.modelSelection;
+  const pools = typeof name === "string" ? Object.values(plain(modelPools) ? modelPools : {}).flatMap((named) => (plain(named) && Object.hasOwn(named, name) ? [named[name]] : [])) : modelSelectionProblem(own) === null ? [own] : [];
+  if (hasOwnLimit(reviewCapOf(review, run ?? {})) || !pools.some((pool) => Array.isArray(pool?.candidates) && poolMixes(pool, null))) return null;
+  return `It has no limit, and ${typeof name === "string" ? `the pool ${name}` : "the pool of the work"} holds models of more than one provider: where a subscription pays for one of them and an API key for another, its reviews are refused (auth-route-unbounded). Give it a number`;
+}
 const WIDENS = Object.freeze({
   // Issues #1605 and #1606: whose plan pays. Only an entry put back whole brings one here: each has a preview of its own.
   logins: (b, a) => `Who pays: its jobs run on ${a === undefined ? "their project's login, or their machine's default" : Object.entries(a).map(([provider, id]) => `${id} for ${provider}`).join(", ")}.`,
@@ -167,7 +180,7 @@ const WIDENS = Object.freeze({
   // Issue #1626: a schedule without its condition, or with another, runs on days it was left out.
   onlyWhenOff: (b, a) => (plain(b) && !same(a, b) ? `Spend: it no longer ends free on a day the health target ${b.target} is met${plain(a) ? `, and does on a day ${a.target} is` : ", so it runs at every hour of its schedule"}.` : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
-  review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on ${typeof a.pool === "string" ? `a model from the pool ${a.pool}` : "its model"}, with nobody asking.` : null),
+  review: (b, a, run) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? capBeside(run) : `$${a.maxCostUsd}`} each, on ${typeof a.pool === "string" ? `a model from the pool ${a.pool}` : "its model"}, with nobody asking.` : null),
 });
 
 /** What a change needs that widens nothing, by its key: a job of an image without the tool is refused before it starts (issue #1328). */
@@ -204,17 +217,17 @@ function councilWords(entry, index, before, after) {
  * The words of an automation's own review (`run.review`, issue #1310): a second agent's read of each head once its checks passed,
  * which a person adds, changes or takes off. Null for a value that is not one, which the general words say and the loader refuses.
  */
-function reviewWords(entry, index, before, after) {
+function reviewWords(entry, index, before, after, modelPools) {
   if (after !== undefined && !plain(after)) return null;
   const name = automationName(entry, index);
-  const cap = (r) => (r.maxCostUsd === undefined ? "up to this automation's own cap" : `up to $${r.maxCostUsd}`);
+  const cap = (r) => (r.maxCostUsd === undefined ? `up to ${capBeside(entry.run)}` : `up to $${r.maxCostUsd}`);
   const said = (r) => `a second agent reviews each head once its checks passed, with the skill ${r.flow}${typeof r.pool === "string" ? ` on a model from the pool ${r.pool}` : ""}, ${cap(r)} each`;
   if (after === undefined) {
     return { title: `Take the review off ${name}`, lines: ["No second agent reviews its changes any more: what its pull requests need is the checks and a person", "A review already asked for a head still runs and is kept"], undoWords: `Put the review back on ${name}`, done: `${name}: no review` };
   }
   return {
     title: plain(before) ? `Change the review of ${name}` : `Add a review to ${name}`,
-    lines: [`${said(after).charAt(0).toUpperCase()}${said(after).slice(1)}`, "It reads the change with no token; what it finds is on the run page and the task, for operators, and what is beside the task's Done means becomes an issue of its own", "A rejection with findings goes back to the job as a follow-up where follow-ups are on, counting toward the same tries"],
+    lines: [`${said(after).charAt(0).toUpperCase()}${said(after).slice(1)}`, "It reads the change with no token; what it finds is on the run page and the task, for operators, and what is beside the task's Done means becomes an issue of its own", "A rejection with findings goes back to the job as a follow-up where follow-ups are on, counting toward the same tries", reviewUnlimited(entry.run, after, modelPools)].filter((line) => line !== null),
     undoWords: plain(before) ? `Put the review of ${name} back as it was` : `Take the review off ${name} again`,
     done: `${name}: ${said(after)}`,
   };
@@ -567,14 +580,14 @@ const PLANNERS = {
       list[index] = { ...list[index], run: runWith(list[index]?.run, key, after, order) };
       return withTriggers(d, list);
     };
-    const widening = WIDENS[key]?.(before, after) ?? null;
+    const widening = WIDENS[key]?.(before, after, run) ?? null;
     // Issue #1309: follow-ups are on wherever a trigger can have them, so a key that makes it one that can (a session kept, one
     // run an event) starts paid runs nobody asks for one by one, and says so.
     const [had, has] = [followUpsOfEntry(entry), followUpsOfEntry({ ...entry, run: runWith(run, key, after) })];
     const follows = followUpsStart(has) && !followUpsStart(had);
     const starts = follows ? `Starts: follow-ups are on. A pull request its jobs open that goes red or stops merging goes back to its job by itself, at most ${followUpTriesText(has.maxTries)}, each a paid run. They are turned off under Follow-ups.` : null;
     // An Undo writes the old value back where it was: a key this change removes comes back in its place (`keyOrder`).
-    const words = key === "council" ? councilWords(entry, index, before, after) : key === "review" ? reviewWords(entry, index, before, after) : null;
+    const words = key === "council" ? councilWords(entry, index, before, after) : key === "review" ? reviewWords(entry, index, before, after, doc.modelPools) : null;
     const back = SECRET_KEYS.includes(key) ? null : (afterEntry) => ({ index, pageDigest: triggerEntryDigest(afterEntry), key, ...(before === undefined ? {} : { value: before }), ...(key === "locks" && before !== undefined ? { giveBack: locksGivenBack(before) } : {}), ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) });
     return {
       row,

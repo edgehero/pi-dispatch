@@ -11,6 +11,7 @@ import { createFileFormActions } from "../src/file-forms.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
 import { modelsForAgent } from "../src/models-view.mjs";
+import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
@@ -164,6 +165,15 @@ test("a review's price changed on Edit keeps the pool it draws from", async () =
   const out = await createFileFormActions({ paths: world(file).paths }).preview("trigger-run-set", w.fetch.calls.at(-1).body, { name: "ops", ...person });
   assert.match(JSON.stringify(out), /on a model from the pool reviewers/, JSON.stringify(out));
   assert.doesNotMatch(JSON.stringify(out), /on its model/);
+  // Without a number, on a pool that may mix who pays, the preview says what its reviews meet.
+  const bare = structuredClone(file), at = w.fetch.calls.at(-1).body.index;
+  bare.triggers[at].run = { ...bare.triggers[at].run, maxCostUsd: undefined, review: { flow: "review", maxCostUsd: "0.50", pool: "strong" } };
+  const ask = async (document, value) => { const at_ = world(document); return JSON.stringify(await createFileFormActions({ paths: at_.paths }).preview("trigger-run-set", { index: at, pageDigest: triggerEntryDigest(at_.read().triggers[at]), key: "review", value }, { name: "ops", ...person })); };
+  const open = await ask(bare, { flow: "review", pool: "strong" });
+  assert.match(open, /the pool strong holds models of more than one provider: .* its reviews are refused \(auth-route-unbounded\)\. Give it a number/);
+  assert.match(open, /up to the deployment's cap each/);
+  assert.doesNotMatch(await ask(bare, { flow: "review", maxCostUsd: "0.75", pool: "strong" }), /auth-route-unbounded/);
+  assert.doesNotMatch(await ask(file, { flow: "review", pool: "strong" }), /auth-route-unbounded/, "the automation's own limit counts for it");
   assert.match(cardText(page), /the skill review, on a model from Reviewers, \$0\.50 at most/);
 });
 
@@ -256,7 +266,7 @@ test("what an agent reads of an automation, a job in line and a run keeps the po
  */
 const READERS = {
   resolved: ["applies-view", "console/panels/automation", "console/panels/automation-edit", "console/panels/automation-fields", "console/panels/automation-page", "console/panels/automation-pool", "console/panels/pool", "console/panels/pools", "dashboard", "insights-assembly", "login-reach", "model-comparison", "model-role-plans", "models-view", "render", "run-fork", "trigger-environment-plans", "trigger-gets-view", "trigger-list", "trigger-machines-view"],
-  named: ["agent-read", "console/actions", "console/new-task-actions", "console/pool-named", "model-pool-plans", "pool-names", "provider-inventory", "read-model"],
+  named: ["agent-read", "console/actions", "console/new-task-actions", "console/pool-named", "file-forms", "model-pool-plans", "pool-names", "provider-inventory", "read-model"],
   carries: ["console/script", "job-actions", "new-task-view", "trigger-edit-core", "trigger-fire", "write-plans"],
 };
 test("every console file that reads a pool is known to have the models in the name's place, or to tell the name itself", () => {
@@ -279,6 +289,10 @@ test("an agent reads a very small share as one that is drawn, and a stopped mode
   const text = async (view) => cardText(String(await drawPools("model-pool", { role: "agent", query: { name: "strong" }, view })));
   assert.doesNotMatch(await text(poolsView({ pools, signedOut: false })), /OpenRouter 0%|Left out/);
   assert.match(await text(poolsView({ pools })), /Left out/);
+  // A stopped model whose share rounds to nothing is told as stopped on Needs a look too.
+  const tiny = poolsView({ pools: { default: { strong: { candidates: [SONNET, SOL, GEMINI], weights: { [SOL]: 100, [GEMINI]: 100 } } } } });
+  tiny.sharedPools[0].candidates[0].share = 0;
+  assert.match(said(await drawPools("models", { role: "agent", view: tiny }), "p-wpls-look"), /claude-sonnet-5-5: it cannot run now; an operator reads why Strong leaves it out\./);
 });
 
 test("runs of reviews that are counted together are the same number on both cards", async () => {

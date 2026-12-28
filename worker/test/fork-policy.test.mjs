@@ -53,5 +53,5 @@ test("issue #1683: a fork of a run that drew from a shared pool is not held to t
 
 test("issue #1619: the worker hands both checks of a pool its own allowed list", () => {
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	for (const check of ["makeCheckForkPolicy", "makeCheckModelSelectionPolicy"]) assert.ok(start.includes(`${check}({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels })`), check);
+	for (const check of ["makeCheckForkPolicy", "makeCheckModelSelectionPolicy"]) assert.ok(start.includes(`${check}({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels`), check);
 });

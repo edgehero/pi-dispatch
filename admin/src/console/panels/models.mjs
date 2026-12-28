@@ -78,7 +78,7 @@ const STATE_STOPS = Object.freeze({ "cooling-down": "Cooling down", "window-full
 const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "little-room": "Its key's budget has little room left", answered: "Answered one call", "run-secrets": "Not checked: its key comes from run.secrets", "old-result": "Its last check is old" });
 const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent", "key-refused": "Its key is refused by its provider", "call-failed": "Its last check's call failed" });
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
-export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && c.share !== 0 ? "It cannot run now; an operator reads why" : null);
+export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && (c.leftOut ?? c.share !== 0) ? "It cannot run now; an operator reads why" : null);
 /**
  * What a candidate runs on: its key's or its plan's name, and where its provider has more than one login the ones this automation's jobs
  * start on, then those a list goes on with. `all` is `loginsOf`'s.

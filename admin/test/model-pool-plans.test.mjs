@@ -329,3 +329,18 @@ test("a weight of 1 that is written out draws the same as one that is not: the p
   const f = fixture(), raw = f.read(); raw.modelPools.ops.pair = { candidates: [...LIGHT.candidates].reverse(), weights: { "openai/b": 1 } }; f.write(raw);
   await confirm(f, { op: "share", scope: "default", name: "pair", ...at(f, 2) });
 });
+
+test("a review that leaves its pool: the preview says what it runs on after it", async () => {
+  for (const [run, words] of [[{ provider: "openai", model: "c" }, "openai/c"], [{ modelSelection: named("strong") }, "a model from strong"], [{ modelSelection: { strategy: "random", ...LIGHT }, models: LIGHT.candidates }, "a model from the pool of its work"]]) {
+    const f = fixture({ document: { ...doc(), triggers: [entry("one", { ...run, maxCostUsd: "2.00", review: { flow: "review", pool: "light" } })] } });
+    const out = await confirm(f, { op: "use", ...at(f, 0), part: "review", name: null }), said = out.summary.join(" ");
+    assert.ok(said.includes(` runs on ${words} from its next run.`) && said.includes("The review of "), said);
+    assert.doesNotMatch(said, /No automation draws from other models/);
+  }
+});
+
+test("an Undo of a repair is refused for what it is: it would put back a pool that was not there", async () => {
+  const f = fixture(), raw = f.read(); raw.triggers.push(entry("broken", { modelSelection: named("nobody") })); f.write(raw);
+  const done = await confirm(f, { op: "use", ...at(f, 4), part: "work", name: "light" });
+  await refused(f, done.inverseBody, /broken.* drew from a pool that was not there\. Putting that back would have it start nothing, so nothing was changed\./);
+});

@@ -358,6 +358,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     const was = new Map(usesBefore.map((use) => [key(use), use]));
     // What asked for a pool that is not there before this may go on doing so. The same automation asking for another one, or in one project more, may not.
     const unknown = usesAfter.map((use) => { const old = was.get(key(use)); return { ...use, more: use.missing.filter((project) => old?.name !== use.name || !old.missing.includes(project)) }; }).filter((use) => use.more.length > 0);
+    if (unknown.length > 0 && body.op === "restore") return refuse(`${list(unknown.map((use) => use.said))} drew from a pool that was not there. Putting that back would have ${unknown.length === 1 ? "it" : "them"} start nothing, so nothing was changed.`, 409);
     if (unknown.length > 0) {
       const part = unknown.filter((use) => use.versions.length > 0);
       return refuse(`${few(unknown.map((use) => use.said))} would ask for a pool that is not there${part.length === 0 ? "" : ` in ${list([...new Set(part.flatMap((use) => use.more.map((project) => project ?? "work of no project")))])}`}, and start nothing${part.length === 0 ? "" : " there"}. Choose another pool for ${unknown.length === 1 ? "it" : "them"} first.`, 409);
@@ -403,10 +404,14 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     // An Undo can take an automation back to the one model it had, which is no draw.
     const single = rows.filter((index) => raw.triggers[index].run.modelSelection !== undefined && next.triggers[index].run.modelSelection === undefined);
     const modelOf = (run) => (run.model === undefined ? "the deployment's model" : run.provider === undefined ? run.model : `${run.provider}/${run.model}`);
+    // A review that leaves its pool runs on what the work runs on.
+    const follows = rows.filter((index) => reviewOf(raw.triggers[index])?.pool !== undefined && plain(reviewOf(next.triggers[index])) && reviewOf(next.triggers[index]).pool === undefined);
+    const workOf = (run) => (namedPoolOf(run.modelSelection) !== null ? `a model from ${namedPoolOf(run.modelSelection)}` : run.modelSelection !== undefined ? "a model from the pool of its work" : modelOf(run));
     const summary = [
       headline(body),
       ...single.map((index) => `${rowName(index)} runs on ${modelOf(next.triggers[index].run)} from its next run, and draws from no pool.`),
-      running.length === 0 && single.length > 0 ? null : running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${list(running.map((use) => use.said))}.`,
+      ...follows.map((index) => `The review of ${rowName(index)} runs on ${workOf(next.triggers[index].run)} from its next run.`),
+      running.length === 0 && single.length + follows.length > 0 ? null : running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${list(running.map((use) => use.said))}.`,
       ...(own.length > 0 ? [`${few(own.map(rowName))} ${own.length === 1 ? "has a pool of its own" : "have pools of their own"} from now on, and later changes of the shared one do not reach ${own.length === 1 ? "it" : "them"}.`] : []),
       ...Object.entries(body.limits ?? {}).map(([one, value]) => {
         const [index, part] = one.split(":"), plan = part === "plan" ? " on a plan" : "";
@@ -432,7 +437,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
   const titleOf = (body) => (body.op === "restore" ? "the pools" : body.op === "own" ? `the pool of row ${body.index + 1}` : body.name === null ? "the pool of its work" : poolTitle(body.scope ?? "default", body.name));
   const headline = (body) => ({
     new: `Makes the pool ${titleOf(body)}.`, change: `Changes the pool ${titleOf(body)}.`, delete: `Deletes the pool ${titleOf(body)}${body.to === undefined ? "" : `, and moves what draws from it to ${body.to}`}.`,
-    share: `Shares its pool as ${titleOf(body)}. It draws from it by that name from now on, and others can pick it.`, use: body.name === null ? "Its review draws from the pool of the work again." : `Has it draw from ${body.name}.`, own: "Gives it a pool of its own.", restore: "Puts the pools and what draws from them back as they were.",
+    share: `Shares its pool as ${titleOf(body)}. It draws from it by that name from now on, and others can pick it.`, use: body.name === null ? "Its review runs on what the work runs on again." : `Has it draw from ${body.name}.`, own: "Gives it a pool of its own.", restore: "Puts the pools and what draws from them back as they were.",
   })[body.op];
 
   async function apply(entry, ctx) {
