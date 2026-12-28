@@ -9,7 +9,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { stripAnsi } from "../src/style.mjs";
 import { hostBudgetsOf, readSizeSuggestions } from "../src/read-model.mjs";
 import { projectSizing } from "../src/insights-assembly.mjs";
-import { projectSizing as projectSizingCard } from "../src/console/panels/project-size.mjs";
+import { sizeInFull } from "../src/console/panels/project-size.mjs";
 import { CPU_REASONS, MEMORY_CAP_MISSING, MEMORY_HELD, MEMORY_REASONS, SIZE_FACTS, coresText, hostCap, suggestSize } from "@edgehero/pi-dispatch/size-suggest";
 import { formatCpus, formatMemory } from "@edgehero/pi-dispatch/job-size";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
@@ -316,7 +316,7 @@ test("issue #865: an OOM read off disk names the CPU count its tools counted at 
   assert.ok(indexMod.sizingNote(paths, "project:shop", NOW).endsWith(`(oom-killed: 1 run ended oom-killed (the largest size killed 4g); budget not checked here), CPUs not enough runs at 2 CPUs (1). Size per-CPU worker pools from PI_JOB_SIZE_CPUS: the killed run's tools counted at least 17 CPUs at a size of 2 CPUs.`));
   // the console's project card: its last note, after the verdicts, the facts and a refusal; the exact call's block sits
   // below the notes, as it does for every suggestion
-  const card = (sizing, role = "viewer") => String(projectSizingCard({ role, readOnly: false, data: { projectView: { state: "ready", id: "shop", now: NOW, size: { memMiB: 4096, cpuCenti: 200 }, sizing } } }));
+  const card = (sizing, role = "viewer") => String(sizeInFull({ role, readOnly: false, data: {} }, { state: "ready", id: "shop", now: NOW, size: { memMiB: 4096, cpuCenti: 200 }, sizing }));
   const markup = card(res.projects.shop, "operator");
   const said = `${pointer[0].toUpperCase()}${pointer.slice(1)}`.replace("run's", "run&#39;s");
   assert.ok(markup.includes(said), markup);

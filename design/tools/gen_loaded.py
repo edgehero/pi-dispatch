@@ -1,7 +1,7 @@
 """What a run loaded: the stylesheet of its lines, which the console pastes (admin/src/console/loaded-css.mjs).
 
 The cards this file wrote are gone: a run's own list, RunLoaded and LoadedStates, is WorkRun's What it loaded (#1360), and a
-project's, ProjectLoads, is WorkProjectSettings' What its runs load (#1363), drawn with the bundle's own rules. What is left is
+project's, ProjectLoads, is WorkProjectSettingsCalm's What its runs load (#1709), drawn with the bundle's own rules. What is left is
 what a run's page still draws its lines with. Run on its own it writes nothing."""
 
 # The console never reads this folder at runtime, so the rules stand alone: no class of a card's sample page is named here.

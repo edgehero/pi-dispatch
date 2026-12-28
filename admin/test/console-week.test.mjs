@@ -87,7 +87,7 @@ test("#1572 what to change is an operator's and has at most two lines, each with
   const markup = panel(doc, "p-wo-week");
   assert.equal(markup.match(/<ul class="wkr-do">[\s\S]*?<\/ul>/)[0].match(/<li>/g).length, 2);
   assert.match(said(doc, "p-wo-week"), /Look at Fix api issues 2 of the pipeline's 3 own tasks came from it\. Open Fix api issues Decide the price of exports D1 holds 1 task\. Decide/);
-  assert.match(markup, /href="[^"]*#p-wps-kinds"/);
+  assert.match(markup, /href="\/projects\/api\/settings\/kinds"/);
   const viewer = await WEEK_DRAW["outcomes-week.viewer"]();
   assert.match(said(viewer, "p-wo-week"), /Product tasks finished 3/);
   assert.doesNotMatch(said(viewer, "p-wo-week"), /What to change|Fix api issues|Decide/);

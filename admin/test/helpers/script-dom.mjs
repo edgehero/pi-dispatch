@@ -43,6 +43,7 @@ export class Event {
     this.target = null;
     this.currentTarget = null;
     this.stopped = false;
+    this.stoppedHere = false;
   }
 
   preventDefault() {
@@ -51,6 +52,10 @@ export class Event {
 
   stopPropagation() {
     this.stopped = true;
+  }
+
+  stopImmediatePropagation() {
+    this.stopped = this.stoppedHere = true;
   }
 }
 
@@ -62,6 +67,7 @@ class Node {
     this.parentNode = null;
     this.childNodes = [];
     this.listeners = new Map();
+    this.capturing = new Set();
   }
 
   get parentElement() {
@@ -197,8 +203,9 @@ class Node {
     if (text !== "") this.appendChild(this.ownerDocument.createTextNode(text));
   }
 
-  addEventListener(type, fn) {
+  addEventListener(type, fn, options) {
     if (typeof fn !== "function") return;
+    if (options === true || options?.capture === true) this.capturing.add(fn);
     if (!this.listeners.has(type)) this.listeners.set(type, []);
     this.listeners.get(type).push(fn);
   }
@@ -216,10 +223,15 @@ class Node {
       path.push(n);
       if (!ev.bubbles) break;
     }
-    for (const n of path) {
-      ev.currentTarget = n;
-      for (const fn of [...(n.listeners.get(ev.type) ?? [])]) fn.call(n, ev);
-      if (ev.stopped) break;
+    // Those that capture first, from the document down, whether the event bubbles or not; then the rest, from this node up.
+    const above = [];
+    for (let n = this; n; n = n.parentNode) above.unshift(n);
+    for (const [nodes, captures] of [[above, true], [path, false]]) {
+      for (const n of nodes) {
+        ev.currentTarget = n;
+        for (const fn of [...(n.listeners.get(ev.type) ?? [])]) if (n.capturing.has(fn) === captures && !ev.stoppedHere) fn.call(n, ev);
+        if (ev.stopped) return !ev.defaultPrevented;
+      }
     }
     return !ev.defaultPrevented;
   }
@@ -452,7 +464,10 @@ class Element extends Node {
   get elements() {
     const own = this.querySelectorAll("input, textarea, select, button").filter((el) => !el.hasAttribute("form"));
     const id = this.getAttribute("id");
-    return id === null ? own : [...own, ...this.ownerDocument.querySelectorAll(`[form="${id}"]`)];
+    const all = id === null ? own : [...own, ...this.ownerDocument.querySelectorAll(`[form="${id}"]`)];
+    // As in a browser, a control is there by its name too: the one, or every one of a name several share.
+    for (const name of new Set(all.map((el) => el.getAttribute("name")).filter((name) => name && !(name in all)))) { const of = all.filter((el) => el.getAttribute("name") === name); all[name] = of.length === 1 ? of[0] : of; }
+    return all;
   }
 
   /** A control's form: the one it names, else the one it stands in. */

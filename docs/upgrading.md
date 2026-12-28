@@ -907,7 +907,7 @@ automation's page and a run's page.
 
 **On after the upgrade**, on Runs > Outcomes ([a week](outcomes.md#what-a-week-came-to), [what it learned](outcomes.md#what-it-learned)).
 
-- **Say what your tasks are for**, in each project's Settings, under What tasks were for. Until then every task is "not sorted". The rules
+- **Say what your tasks are for**, in each project's Settings, under Kinds of work. Until then every task is "not sorted". The rules
   put `projects.json` at version 7, which an earlier release refuses. So upgrade every machine first.
 - **Give each worker the plans' file.** The worker that counts a week reads `PI_SUBSCRIPTIONS_FILE`, or `subscriptions.json` in its folder. Without it, use of
   a plan counts as paid.

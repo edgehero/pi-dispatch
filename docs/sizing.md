@@ -198,7 +198,7 @@ Change nothing yet. Every run already records what it was given and what it used
 Where to see them:
 
 - **The run record** itself, `<PI_LOGS_DIR>/<jobId>.json`.
-- **The project's page** in the console (a project's Settings, [One project](console.md#one-project)): **Job size** draws the memory peaks
+- **The project's page** in the console (a project's Settings, [Money and size](console.md#a-projects-job-size)): **One job gets** draws the memory peaks
   of its runs over the last 30 days against the size each was given.
 - **The panel's PROJECTS view** (`j` in `/dispatch`): each project's size and the p95 of its runs' memory peaks and
   cores used (the p95 is the value 95 of every 100 runs stay at or below, so one odd run does not move it).

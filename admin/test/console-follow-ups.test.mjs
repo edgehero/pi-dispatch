@@ -425,6 +425,27 @@ test("issue #1315: a change that ends a project's keeping Back to shadow for a p
   assert.equal((await w.confirm("project-merge-shadow", await actionNamed("project-merge-shadow").preview({ project: "web", on: true }, w.ctx))).ok, true);
 });
 
+test("issue #1709: a project's switch that only takes something from pi applies at once when it is turned off, and never when it is turned on; the model relay's never does", async () => {
+  const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web"] }] });
+  for (const name of ["project-merge-shadow", "project-custom-views"]) {
+    const off = await actionNamed(name).preview({ project: "web", on: false }, w.ctx);
+    assert.equal(off.extra.atOnce, true, `${name}: off`);
+    assert.equal((await w.confirm(name, off)).ok, true);
+    const on = await actionNamed(name).preview({ project: "web", on: true }, w.ctx);
+    assert.equal(on.extra.atOnce, false, `${name}: on lets pi do more, so it waits for a person`);
+    // A press that changes nothing has no plan, so there is nothing to confirm at once either.
+    const again = await actionNamed(name).preview({ project: "web", on: false }, w.ctx);
+    assert.equal(typeof again.unchanged, "string", name);
+    assert.notEqual(again.extra?.atOnce, true, name);
+  }
+  // Off puts the model key in the project's jobs: the wider side, so neither way is confirmed by the page.
+  for (const on of [false, true]) {
+    const relay = await actionNamed("project-model-relay").preview({ project: "web", on }, w.ctx);
+    assert.notEqual(relay.extra?.atOnce, true, `the relay ${on ? "on" : "off"}`);
+    if (relay.unchanged === undefined) assert.equal((await w.confirm("project-model-relay", relay)).ok, true);
+  }
+});
+
 test("the projects funnel refuses any writer that would end an opt-out and does not say so", () => {
   const w = world(FOLLOW_ENTRY, { projects: [{ id: "web", members: ["github:acme/web", "github:acme/api"], followUps: false }] });
   const before = fs.readFileSync(w.paths.projectsFile, "utf8");

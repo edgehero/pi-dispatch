@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "8ff1676303b452759d71911408a095b7abc4731adaf1ff93f328bf442b11d78d";
+export const PULSE_CSS_SHA256 = "d9143698c2e31d907535c28ac1c892c55f9b8067a3faa06031bc0218ceb29ab2";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3037,4 +3037,53 @@ a.pn__n:hover { text-decoration: underline; }
 .pv-d > summary { display: inline-block; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; list-style: none; }
 .pv-d > summary::-webkit-details-marker { display: none; }
 .pv-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* ============ a project's Settings: its sections, a council's ladder, its marks and its votes (WorkProjectSettingsCalm, WorkProjectCouncilCalm, WorkCouncilCalm) ============ */
+.setl--2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 36px; }
+.calm .setl .setr { padding: 11px 0; }
+.setl--2 .setr:nth-child(2) { border-top: 0; }
+.snp { display: grid; grid-template-columns: 178px minmax(0, 1fr); gap: 18px; align-items: start; }
+.snp__r { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+.sn { display: grid; gap: 2px; padding: 10px; border-radius: 22px; background: var(--surface); }
+.sn a { display: flex; align-items: center; gap: 6px; padding: 9px 12px; border-radius: 12px; color: var(--ink-muted); font-size: 14px; line-height: 20px; font-weight: 600; text-decoration: none; }
+.sn a[aria-current] { background: var(--surface-2); color: var(--ink); }
+.sn .sn__b { color: var(--ink); }
+.lad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lad li { display: grid; }
+.ld { position: relative; display: grid; gap: 4px; align-content: start; padding: 14px 16px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; line-height: 21px; }
+.ld b { display: flex; align-items: center; gap: 6px; }
+.ld small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.ld > input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.ld--on, .ld:has(input:checked) { box-shadow: inset 0 0 0 2px var(--ink); background: var(--surface-2); }
+.ld--off { background: var(--surface-2); box-shadow: none; }
+.ld--off b { color: var(--ink-muted); }
+.ld:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ten { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.ten i { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9px; }
+.ten--o { background: var(--ok); color: var(--on-ok); }
+.ten--x { background: var(--failed-tint); color: var(--failed-ink); }
+.ten--n { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.cv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.cv li { min-width: 0; padding: 18px 20px; border-radius: 18px; background: var(--surface-2); overflow-wrap: anywhere; }
+.cv .cv--on { background: var(--parked-tint); }
+.cv h3 { margin: 0 0 8px; font-size: 16px; line-height: 22px; }
+.cv small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.cv h3 small { display: block; font-weight: 450; }
+.cv p { margin: 0 0 10px; font-size: 14.5px; line-height: 21px; }
+.cv .cv-r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.cv-r span { color: var(--ink-muted); }
+.cl a > small, .cl summary > small { max-width: 52%; min-width: 0; overflow-wrap: anywhere; }  /* a long value wraps, and never leaves the line's name one letter wide */
+.ask1__w > span { min-width: 0; overflow-wrap: anywhere; }
+.ask1__w > span .code { white-space: normal; }
+@media (max-width: 988px) {
+  .setl--2 .setr:nth-child(2) { border-top: 1px solid var(--line); }
+  .setl--2, .snp, .lad { grid-template-columns: minmax(0, 1fr); }
+  .snp, .snp__r { gap: 12px; }
+  .sn { padding: 0; background: none; }
+  .sn .sn__s { display: none; }
+  .sn .sn__b { padding: 4px 0; }
+  .lad { gap: 8px; }
+  .ld { padding: 11px 14px; }
+  .ten { gap: 5px; }
+  .ten i { width: 26px; height: 26px; }
+}
 `;

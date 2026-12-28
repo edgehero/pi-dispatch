@@ -164,9 +164,9 @@ test("an agent's page draws no Loaded card: its copy has no field, by rule, and 
   // A project's card likewise, which would read as could not be read.
   const { consoleProjectFixture } = await import("./helpers/console-project-fixture.mjs");
   const view = { ...consoleProjectFixture(Date.parse(record.endedAt)), loads: projectLoadsOf(billingRecords()), bundle: null };
-  const project = String((await renderPage("project", { query: { id: "billing" }, session: { name: "agent", role: "agent" }, data: { projectView: agentReadProjection(view) }, readOnly: false, theme: null })).html);
+  const project = String((await renderPage("project-runs", { query: { id: "billing" }, session: { name: "agent", role: "agent" }, data: { projectView: agentReadProjection(view) }, readOnly: false, theme: null })).html);
   assert.ok(empty(project, "p-wps-loads"), "no project card");
-  assert.ok(!project.includes("could not be read"));
+  assert.ok(!project.includes("What its runs load"));
 });
 
 test("the viewer reads the same lines as an operator, with no button, in every state that has one", async () => {
@@ -485,7 +485,7 @@ test("the page CSS is the exact published generator source, served on the pages 
   assert.equal(LOADED_CSS, css);
   assert.equal(LOADED_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
   assert.ok(PAGE_CSS.run.endsWith(LOADED_CSS));
-  assert.equal(PAGE_CSS.project, undefined, "a project's Settings draws with the design system's own rules (issue #1363)");
+  assert.ok(!(PAGE_CSS.project ?? "").includes(LOADED_CSS) && !(PAGE_CSS["project-runs"] ?? "").includes(LOADED_CSS), "a project's own pages draw with the design system's own rules (issue #1363)");
   assert.doesNotMatch(LOADED_CSS, /\.c2-/, "nothing of the sample pages' stylesheet: the console ships none of it");
 });
 

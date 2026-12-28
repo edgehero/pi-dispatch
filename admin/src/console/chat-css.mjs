@@ -22,27 +22,19 @@
  * 1,440 px (served `windowWas(1183)`, 1,439), where the page keeps 716 px beside it, 16 fewer.
  */
 export const DOCK_NARROW_MAX = 1183;
-/** The widest window, in the same old frame's terms, at which a project's cards are one column beside the open dock: 1,800 px as served. */
+/** The widest window, in the same old frame's terms, at which the cards of a section of a project's Settings are one column beside the open dock: 1,800 px as served. */
 export const PROJECT_DOCK_MAX = 1544;
 /**
  * Issue #1495: the widest window, in the same old frame's terms, at which a two-column page (`.cols`, its side column
  * `--side-w`, 470 px) stands in one column beside the open dock: 1,699 px as served. Beside the dock the page keeps the window less 724 px (716 at 1,440), so the main column kept the window less
  * 1,210 px: 230 px at 1,440, where a resident's page drew its questions about 25 characters to a line. From 1,700 px it
- * keeps 490, the width a resident page's old tables were measured for (issue #1167). A layout that sets columns of its own
- * (`OWN_COLUMNS`) is left as it is, and the project's stacks beside the dock already (#1242). A residual this leaves:
+ * keeps 490, the width a resident page's old tables were measured for (issue #1167). A section
+ * of a project's Settings stacks beside the dock by its own rule (#1242). A residual this leaves:
  * without the dock a plain `.cols` stands in two columns from 989 px as served, its main column under 490 px up to
  * 1,279 px (262 at 1,024), since bundle.css's own breakpoint is the old frame's; that is the design folder's to move. Rejected: a side column that
  * shrinks, which would squeeze the cards drawn for 470 px instead.
  */
 export const COLS_DOCK_MAX = 1443;
-/**
- * The two-column layouts that set columns of their own at the dock's widths, so the rule leaves them be: each has its own
- * `grid-template-columns` (the stylesheet test ties each to one). Setup's and config's layout classes set none there (config's
- * stacks at 1,356 px and below only), so those pages stack as a plain `.cols` does. Named, never a pattern on the class, so a
- * class that merely contains a word is not left squeezed by accident.
- */
-export const OWN_COLUMNS = Object.freeze(["project-layout"]);
-const notOwn = OWN_COLUMNS.map((c) => `:not(.${c})`).join("");
 
 export const CHAT_DOCK_CSS = `
 .fc-dockbar__scrim { display: none; }
@@ -72,10 +64,10 @@ export const CHAT_DOCK_CSS = `
   .wf--aside.page--chat-open { grid-template-columns: 248px minmax(0, 1fr); }
   .wf--aside.page--chat-open > .wf-panel { grid-column: 2; border-left: 0; border-top: 1px solid var(--line); }
 }
-/* Issue #1242: a project's cards stand in one column while the dock holds the page's right, up to where two have room beside it: its council's form needs the width. */
-@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${PROJECT_DOCK_MAX}px) { [data-page="project"] .page--chat-open .project-layout { grid-template-columns: minmax(0, 1fr); } }
+/* Issue #1242: the cards of a section of a project's Settings stand in one column beside its list of sections while the dock holds the page's right, up to where two have room: a council's members need the width. */
+@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${PROJECT_DOCK_MAX}px) { .page--chat-open .snp__r .wf-cols { grid-template-columns: minmax(0, 1fr); } }
 /* Issue #1495: a two-column page stands in one column while the dock holds the page's right, up to where its main column keeps 490 px. */
-@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${COLS_DOCK_MAX}px) { .page--chat-open .cols${notOwn} { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: ${DOCK_NARROW_MAX + 1}px) and (max-width: ${COLS_DOCK_MAX}px) { .page--chat-open .cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: ${DOCK_NARROW_MAX}px) {
   .page--chat-open { padding-right: 0; }
   .page--chat-open:not(.page--chat-shown) > .fc-dockbar { top: auto; left: auto; right: 12px; bottom: 12px; width: auto; overflow: visible; }

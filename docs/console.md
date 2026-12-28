@@ -1008,15 +1008,22 @@ opens the page it pointed at.
 | `/projects/lists` | The [central lists](roadmaps.md#central-lists), as the WorkLists card draws them (#1363), under the head Projects: the list the address names (`?id=`, else the first) as its board, its name, its projects and its Now limit, then Now, Next, Later and Not planned side by side, each item by its project and its short reference, a mark where a run of it waits on a person, its other marks under it (blocked on the forge, pinned, its open pull request, a pull request, not open), and folded under the lanes Not on the list (an operator's) and About this list (its id, Now limit and goals, an operator's to read, and Delete the list); under the board every list in a table (its name and id, its projects, how full its Now is, and a note where a project left it or where its projects' jobs and always-on automations may not move its items) with Add a list; beside them What changed, from the list's own log, and Who may move its items, with Change. An operator adds, changes and deletes lists, and moves and pins their items behind each item's round Move button or by dragging, on a console that takes changes; a viewer sees the same lanes and marks and no control. |
 | `/projects/<id>` | One project's Overview, as the WorkProject card draws it (#1363): its goal, its board in short or the view it opens with, what starts work here, what it delivered, its views, and beside them what waits for a person, its health, what it knows, its council, its recent runs, its spend and its settings in short ([A project's Overview](#a-projects-overview)). `?view=` and `?proposal=` here open its Views page. It also answers at `/projects/<id>/overview`, the link for a project whose id is one the console keeps for its own pages (`timeline` and `lists`, Projects' Timeline and Lists): the console makes no new project of such an id, the worker still loads one a file names, and doctor warns about it (#1285). |
 | `/projects/<id>/progress` | What works in one project, week by week, as the WorkProgress card draws it (#1668): where it stands, each part's state over 10 weeks or a year (`?range=year`), one week in full (`?week=<Monday>`), the parts with their forms (`?open=`), the picture of a week and when a part moves ([Progress](progress.md)). A viewer and an agent get the counts alone. |
-| `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it. |
+| `/projects/<id>/runs` | Every run of one project, newest first: the runs table filtered to it, then its runs and triggers of a day, and [what its runs load](#what-a-projects-runs-load). |
 | `/projects/<id>/roadmap` | One project's roadmap, as the WorkRoadmapCalm card draws it (#1254, #1674): a row for each [goal](goals.md) with its day and slack, the one that ends first on top, its items in Now (of its limit), Next and Later, and a last row for what has no goal; the move pi suggests with what it does to each goal; what changed today and which goal needs it; and a line for each other part: how the roadmap is kept, its last update, what stands beside the lanes (Not planned, the Add box, what no lane holds, a new item), what waits for you, a goal's decisions, a plan, every change with its Undo, and the timeline. An operator drags or moves an item to another lane, or to another goal's row, or uses its menu; a move that changes a goal says so before the Confirm, any other applies at once with an Undo. `?view=timeline` is its Timeline tab: what waits on what, drawn by the server (Now, Next, Later and Done for 14 days; `?range=2w` for two weeks, else the whole roadmap, at most 16 weeks with the rest in its table), where an operator drags a row within its lane. `?rows=all` draws every goal and item. Update now (a paid run, a person's) stands at the head where a trigger keeps it. The project's default (`roadmap-view`) says which of the two tabs opens; `?view=` names one. Viewers see references, lanes, statuses, days and slack; titles, a goal's name and the flow's reasons are an operator's. See [roadmaps.md](roadmaps.md). |
 | `/projects/<id>/roadmap/<item>` | One item of a project's roadmap, as the WorkRoadmapItem card draws it (#1363), its reference one segment of the address (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`): where it stands (its lane and place, its badge and marks, for an operator its title and the flow's reason, who put it in its lane and when, its pin, what holds it, when it starts, and a request on it that waits with what the project's council made of it), with Pin here or Unpin and its Move menu, each previewed and confirmed with its Undo; its parent, its parent's parts and its own, as its forge gives them; what it waits on and what waits on it, the forge's links across repositories and projects and the flow's order; what an item of the project may cost and take, measured from the items it closed as done in 90 days (#1318), and what was spent on this one so far; its history from the roadmap's log; and the open items no lane holds, with Add to a lane, Add by reference, Make a new item and what was asked of the host that keeps the roadmap. Each item on the Roadmap tab's lanes and in its timeline's table links here. Viewers see references, lanes, statuses and facts; titles and the flow's reasons are an operator's. See [roadmaps.md](roadmaps.md#one-items-page). |
 | `/projects/<id>/roadmap/update` | The newest update of one project's roadmap, as the WorkRoadmapRun card draws it (#1363), which the Roadmap tab's Last update opens: each change with the flow's reason (an operator's) and its result (applied, waits for you, refused past the moves an update may make or because the item is pinned), and an advise update's Apply the proposal and Keep as is; what the flow read (the roadmap it named, the open items and their lanes from the forge's read, the forge's links, what it may change alone and what happened since the update before it, and, folded, the keys of `/job/roadmap.json`); the checks worker code made in the judge's order, a refused update failing the check its reason names, with what a plan may hold and what an update can record folded under them; and every state a roadmap can be in, a state it is in now marked with its act (Add a goal, Review and apply, Update now, Open the update). Update now, a paid run with its preview, stands at the head beside Open the roadmap. pi-dispatch keeps no update's snapshot or plan after its job, so the page draws the newest update from the roadmap's store and its run record; an older one is its run's page. See [roadmaps.md](roadmaps.md#an-updates-own-page). |
 | `/projects/<id>/skills` | Every skill pi can run in one project: the steps each declares, what it calls, what starts it and where it lives, the files that need a fix, and one skill's file beside the list ([A project's Skills](#a-projects-skills)). |
 | `/projects/<id>/knowledge` | What pi knows in one project, as the WorkKnowledge card draws it (#1317): what to look at again, with Agree again and Edit; the notes runs proposed, with Adopt, Edit then adopt and Dismiss; the standing answers, each with where it came from, its files as they are now and when it is asked about again; the answers a person kept for the whole project, with Adopt it; and the form that adds one. `?open=` is one form open ([A project's Knowledge](#a-projects-knowledge)). |
 | `/projects/<id>/views` | One project's views, as the WorkViews card draws it (#1328), one drawn a page: the view the project opens with, the one `?view=` names or the proposal `?proposal=` names, its shape with Change, Open the project with it and Delete, the form New view and Change share (`?form=<source>.<shape>`), the proposals that wait, every view of the project and what its repository gives it ([A project's Views](#a-projects-views)). |
-| `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council: the request it judged, each vote and why, the count, what it knew, its job, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
-| `/projects/<id>/settings` | One project's Settings: its council, health targets, job size, what its runs load, its members, network, limits, secrets and share of a budget split ([One project](#one-project)). |
+| `/projects/<id>/council` | A project's latest councils, each with what it came to and what a person then chose; with `?run=` one council, as the WorkCouncilCalm card draws it (#1709): what came of it, what each member said, why it came to you, what they knew, and Decide now while it waits or votes ([A project's council](#a-projects-council)). |
+| `/projects/<id>/settings` | One project's Settings, as the WorkProjectSettingsCalm card draws it (#1709): what needs a look, what pi may do here, what it may spend, what pi does not ask again, and a line for each other part of it with how it stands ([One project](#one-project)). |
+| `/projects/<id>/settings/council` | How far the project's [council](council.md) may go, how often it chose as you did, its members, what it may decide, your notes for them and its limits, with one preview for every change. `?give=1` opens the form of a first council ([Change it in the console](council.md#change-it-in-the-console)). |
+| `/projects/<id>/settings/answers` | Every answer a person kept for the whole project, each with Let pi ask again ([What is settled](#what-is-settled-for-a-project)). A viewer reads how many. |
+| `/projects/<id>/settings/health` | The project's [health targets](watch.md#health-targets), each with its limit and what it is now, and Change targets. |
+| `/projects/<id>/settings/money` | What its jobs may cost and what one job gets: its limits, its share of a budget split, the chart of its [job size](#a-projects-job-size), and Choose a login. |
+| `/projects/<id>/settings/kinds` | The rules that say what its tasks were for: product, upkeep or the pipeline itself ([The week](outcomes.md#what-a-week-came-to)). |
+| `/projects/<id>/settings/secrets` | The names of what a job gets from its secret bundle, the hosts it may reach, and what it was refused in 7 days. |
+| `/projects/<id>/settings/repositories` | Its repositories and folders, the name people read, and Delete ([below](#a-projects-members-its-share-and-delete)). |
 | `/settings/updates` | Which pi, which extensions and which starters jobs run, what is newer, Look now, a canary and Adopt ([Updates](#updates)). |
 | `/settings/backup` | Each machine's backups with their age and size, its last backup or restore, Back up now, Restore, and the folder they go to ([Backup and restore](backup.md)). |
 | `/settings/access` | Who may sign in and the commands that change it, an invitation for a viewer, what agent tokens may do, this browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
@@ -3863,8 +3870,8 @@ project's Now past its limit, shows its preview first ([roadmaps](roadmaps.md#th
 an issue on the forge, so it previews and confirms as every action does.
 
 So do the presses that only stop [follow-ups](follow-ups.md) (#1309): **Put in shadow** and **Turn off** on an automation's
-page, a project's switch turned off in its Settings, and **Stop following** on a task. They apply at once with an Undo, because
-all they do is stop new paid runs; the server says which change is one, never the page, and a paid one never is. What they leave
+page, and **Stop following** on a task, and every switch under **What pi may do here** turned off in a project's Settings but the model relay's (#1709). They apply at once with an Undo, because
+all they do is take something away from pi; the server says which change is one, never the page, and a paid one never is. What they leave
 going, a follow-up that runs now, is in the banner. After one, as after every change you confirm, the page is read again with the
 banner that says what was done and its Undo in view. If something else on the page is changed and not applied yet, reading it again would drop that, so the
 press shows its preview, says so and waits for a Confirm. Turning follow-ups on, or raising a limit of theirs, always shows its
@@ -3899,7 +3906,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | Needs you, a goal's page, a project's Roadmap | Decide | `decision-answer`: keeps what you decided of something the project's goal waits for ([above](#needs-you)). Free, and it starts nothing. Every later run of the project and the next roadmap update get it. Refused where the roadmap asks it otherwise since the page was drawn, or somebody decided it. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A project's Roadmap | Undo, Take the answer back | `decision-undo`: the decision is open again, or the answer before it stands again. Free, and it starts nothing. A run that works keeps what it was told. A person's action, which no tool reaches. |
-| A project's Settings, Settled for the whole project | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
+| A project's Settings, Answers | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A project's views | Save view, Delete, Open the project with it, Adopt, Replace, Dismiss | `project-view-set` and its neighbours, for a [project's own views](project-views.md). Free, each after a Confirm whose preview draws the view, and Delete, Save and Adopt have an Undo, but not over a view this release cannot read. Such a view can only be deleted or replaced, and such a proposal only dismissed. A person's actions, but for two: an agent may propose a view (`project-view-propose`) and choose which of the ones that stand the project opens with (`project-view-default`). The pages that hold these buttons come next. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
@@ -3917,8 +3924,8 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Starters, a starter's page | Apply, Undo | Applies one to four starters in one Confirm, or takes one back out ([starters](starters.md)). The preview says what each adds and when it can first spend, with a diff of each file it writes (the triggers and desks, the project, its cap) and every one of the starter's files in full. Undo removes only what is still as the starter added it, cancels the tasks in line for the automations it removes (its preview names them), and its own Undo applies a built-in starter again. The Assistant may propose a built-in starter as a card; a folder or a repository is a person's alone. |
 | A starter's page | Upgrade, Roll back | Moves an applied starter to this release's copy, or to a commit you type for an outside one, with the answers you gave it ([starters](starters.md#upgrading-one)): what is as it was written is replaced, what you changed is kept and named, each thing it may do more of is a line. Its Undo is Roll back, one step from `starters/<name>/.previous`, whose own Undo is the upgrade again. The Assistant may propose upgrading a built-in starter; a roll back is a person's alone. |
 | Setup | Switch on the Assistant | Adds the Assistant's entry (`fleet-chat-declare`) with the model you chose and a $2 day hold; a person's alone. Its Undo deletes the entry. |
-| A project's Settings | Preview changes, Undo | Its [council](council.md#change-it-in-the-console): the mode, the members and their models, the caps, the decision model, what it may decide and your decision notes, in one form with one preview (`council-settings`). Turning the council off applies at once, with an Undo, and so does what only narrows, unless it also starts its record again or ends a vote; that and anything else waits for your Confirm. A person's action, which no tool reaches. |
-| A project's Settings | Let the council decide, Back to shadow | Whether its [council](council.md#let-it-decide) settles requests by itself. **Let the council decide** (`council-decide-on`) is greyed until its record meets the bar, every worker runs this release and each run it could let go on has a dollar cap; its preview says what it means, and everything is judged again at your Confirm. **Back to shadow** (`council-decide-off`) applies at once. A person's action, which no tool, no chat and no kept page reaches. |
+| A project's Settings, Council | Preview changes, Undo | Its [council](council.md#change-it-in-the-console): the mode, the members and their models, the caps, the decision model, what it may decide and your decision notes, in one form with one preview (`council-settings`). Turning the council off applies at once, with an Undo, and so does what only narrows, unless it also starts its record again or ends a vote; that and anything else waits for your Confirm. A person's action, which no tool reaches. |
+| A project's Settings, Council | Let the council decide, Back to shadow | Whether its [council](council.md#let-it-decide) settles requests by itself. **Let the council decide** (`council-decide-on`) is there once its record meets the bar, every worker runs this release and each run it could let go on has a dollar cap; until then the page says what has to change first. Its preview says what it means, and everything is judged again at your Confirm. **Back to shadow** (`council-decide-off`) applies at once. A person's action, which no tool, no chat and no kept page reaches. |
 | The Assistant | Review and confirm, Undo, on a council's card | What a project's council may decide, or your decision notes as the chat drafted them (`council-mandate`, `council-notes`), confirmed in your session; and the Undo (`council-undo`) of a narrowing the chat made at once (`council-narrow`) ([Assistant](fleet-chat.md#what-it-changes)). |
 | A trigger's page | Preview the change | What its jobs get ([below](#what-a-triggers-jobs-get)): its flow, its provider and model, its job cap, its subscription allowance, its allowed models and fallbacks, its random pool, its servers, its tools, whether it loads the staged packages, each extension it leaves out and each extension's tool it removes. A person's action, which no tool reaches. |
 | A trigger's page | Switch off, Switch on | One automation off or on ([triggers](triggers.md#a-name-and-switching-one-off); `trigger-off`, `trigger-on`). Off applies at once with an Undo, since it only stops new starts: what it began goes on. On shows a preview, with what each run may hold, and waits for your Confirm. An agent may switch one off alone and never on. Refused, and the machine named, where one of your machines runs a release that would hold every job for it, or a receiver or poller that takes its events in does not read the switch and would go on starting it. |
@@ -3931,8 +3938,8 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Goals | Organise with pi, Ask pi, Make it again, Stop it | A paid job in which pi [looks at the goals](goals.md#let-pi-organise-them) (`goals-organise`), its cap in the preview, and its stop (`goals-organise-stop`). The Assistant proposes one as a card. |
 | Goals | Confirm the ticked changes, Not now, Undo | What you keep of pi's proposal, in one write (`goals-keep`), with a preview that says what it does to each goal's slack. **Not now** leaves all of it out for 30 days (`goals-leave`). **Undo** takes back what pi did alone or what you kept, as one (`goals-undo`). A person's action, which no tool reaches. |
 | Goals | A switch under What pi may do | What pi may do to the goals without asking (`goals-may`). Off applies at once, on needs a Confirm. A person's action, which no tool reaches. |
-| A project's Settings | Preview the change, Remove this target | A [health target](watch.md#health-targets), its source and the rule that keeps its issue (`health-set`), as forms: the file's lines first, then your Confirm. A person's action, which no tool reaches. |
-| A project's Settings | Add a rule, Take out, Undo | One rule of [what its tasks were for](outcomes.md#what-a-week-came-to) (`project-task-kinds`, audited as `project-edit`), with a preview. A person's action, which no tool reaches. |
+| A project's Settings, Health targets | Preview the change, Remove this target | A [health target](watch.md#health-targets), its source and the rule that keeps its issue (`health-set`), as forms: the file's lines first, then your Confirm. A person's action, which no tool reaches. |
+| A project's Settings, Kinds of work | Add a rule, Take out, Undo | One rule of [what its tasks were for](outcomes.md#what-a-week-came-to) (`project-task-kinds`, audited as `project-edit`), with a preview. A person's action, which no tool reaches. |
 | Outcomes, What it learned | Preview the change | One folder more that a person merges, for one automation's [merge grant](merge-grant.md#low-normal-and-person) (`merge-grant-person`): the file's lines first, then your Confirm. The console never takes one off. A person's action, which no tool reaches. |
 | Outcomes, What it learned | Not now, Undo | Hides one pattern for 30 days (`learned-later`). It applies at once. A person's action, which no tool reaches. |
 | A project's Progress | Add a part, Change, Remove, Undo | One [part of the project](progress.md#name-the-parts) in `projects.json` (`part-save`, `part-remove`, audited as `project-edit`), with a preview. A person's action, which no tool reaches. |
@@ -6204,71 +6211,82 @@ A link to a panel of the older Overview or Projects list by its anchor lands on 
 
 ## One project
 
-A project's **Settings** tab is `/projects/<id>/settings`. Its title is the project's name with its members under it, and
-**Open in Runs** beside it opens Runs on that project. An id the projects file does not hold has its own not-found page. Where the
-file cannot be read, the page says so and shows no project.
+A project's **Settings** tab is `/projects/<id>/settings`. Its title is Settings, with the project and its members under it. An id
+the projects file does not hold has its own not-found page. Where the file cannot be read, the page says so and shows no project.
 
-This page is the **Settings** tab of a project (issue #1363). What the project spent and its newest runs are on its Overview; its goal
-and how its roadmap is kept are on its Roadmap. Every form opens under its own button, and every preview under the panel that asked.
-Each panel reads its own source: one that cannot be read says so in its panel, the others stay, and nothing is shown as zero, as
-met or as the same on every host for want of a read.
+The page answers one question: what may pi do here, and what may it spend? (Issue #1709.) What a person changes most stands on it. The rest is a
+line with how it stands, and opens a page of its own. What the project spent and its newest runs are on its Overview, its goal and how
+its roadmap is kept are on its Roadmap, and what its runs load is on its tab Runs. Each part reads its own source: one that cannot be
+read says **not known**, the others stay, and nothing is shown as zero, as met or as the same on every host for want of a read.
 
-The main column:
+- **Needs a look**, only when something does: a size its runs suggest or runs killed for memory, a health target that could not be measured,
+  runs that load something else on one machine, and a council that is on and can't start. Each has its reason and one button. Where one of
+  those could not be read, a line says which.
+- **What pi may do here** holds what is on for every project unless this one says otherwise, a switch each: its
+  [follow-ups](follow-ups.md) (issue #1309), its [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314), its **custom views** (issue #1329: whether a [page somebody drew](project-views.md#a-page-of-your-own) may show as a view
+  here, with this project's numbers), **merging back to shadow** (issue #1315: whether the Assistant and other agents may put a merge grant of
+  this project back in shadow) and the **model relay** (issue #1311: whether its jobs hold a token of their own or the model key
+  itself). A switch that is turned off applies at once and has an Undo; one that is turned on opens a preview first, which for follow-ups
+  says which automations send them and what each may cost. The model relay is the other way round and always previewed: off puts the key in the
+  project's jobs. The switches are kept in projects.json (`followUps: false`, and the words of `optOut`), and a fleet whose hosts keep their own copies
+  needs them on each. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only
+  a person can do it. A viewer reads their state.
+- **What it may spend**: what was paid this week of its share, then a day, jobs at once, jobs a day and what one job gets. **Change** opens Money
+  and size.
+- **What pi does not ask again**: the newest answers kept for the whole project, and the way to all of them.
+- **The other settings**: Council, Health targets, Kinds of work, Secrets and network, Quiet hours and Repositories, each with how it stands.
 
-- **Council** ([councils](council.md#change-it-in-the-console)): every setting, what it may decide, your decision notes, the shadow record
-  and Let the council decide.
-- **Health targets** ([watch.md](watch.md#health-targets)): each target with its repository or its script's name, its limit and what
+Its sections each have an address under `/projects/<id>/settings/`, with the list of all of them beside the one that is open; on a phone
+that is one link back. A form opens under its own button, and every preview under what asked for it. Where nothing can be changed, the
+section says why once, at its top.
+
+- **Council** (`/council`, [councils](council.md#change-it-in-the-console)): how far it may go, its record, its members, what it may decide, your
+  notes and its limits.
+- **Answers** (`/answers`), [below](#what-is-settled-for-a-project).
+- **Health targets** (`/health`, [watch.md](watch.md#health-targets)): each target with its repository or its script's name, its limit and what
   it is now. One that is off says since when and which issue is open for it, and stands first with those that are not known; the rest of
   a long list is folded. A target that could not be measured reads **Not known**, with the reason and the number it last had, and is
   never counted as met. **Change targets** (**Add a target** where there are none) opens one form a target, one to add a target to a
   source and one for a new source. Each is previewed (`health-set`), as its removal is: taking away the last target that opens an issue an
   automation can repair (`healthRepair`) names that automation as left with nothing to repair, and so does changing or deleting that rule
   on its own page. A viewer reads the table.
-- **What tasks were for**: the rules that say which label or automation means product, upkeep or the pipeline itself. **Add a rule**
-  and **Take out** change one at a time, each with a preview and an Undo. [The week](outcomes.md#what-a-week-came-to) counts by them, from its next one on.
-- **Job size**, [below](#a-projects-job-size).
-- **What its runs load**, [below](#what-a-projects-runs-load).
-- **Runs and triggers here**: the last 24 hours' runs by outcome, the jobs in line, the worst run by name, and the triggers that
-  started them. **All its runs** opens Runs on this project. With the history read in part each count is "at least".
-
-The side column:
-
-- **Defaults this project opts out of** holds what is on for every project unless this one says otherwise: today its
-  [follow-ups](follow-ups.md) (issue #1309) and its [drafted fixes](zero-touch.md#let-pi-draft-the-fix) (issue #1314). Turning either off applies at
-  once, with an Undo. Turning it back on previews first; for follow-ups that says which triggers send them on the project's forges, and what each may
-  cost. They are kept in projects.json (`followUps: false`, `optOut: ["fix-drafts"]`), and a fleet whose hosts keep their own copies needs them on each. **Merging back to shadow** works the same way (issue #1315, `optOut: ["merge-shadow"]`): it says whether the Assistant
-  and other agents may put a merge grant of this project back in shadow. Taking a repository out of such a project, or deleting the project, ends that for it: the preview says so, and only a person can do it. **Custom views** too (issue #1329, `optOut: ["custom-views"]`): it says whether a [page somebody drew](project-views.md#a-page-of-your-own)
-  may show as a view here, with this project's numbers. **The model relay** (issue #1311,
-  `optOut: ["model-relay"]`) says whether the project's jobs hold a token of their own or the model key itself; turning it off puts the
-  key in its jobs, so both ways need a Confirm. A viewer reads their state.
-- **Settled for the whole project**, [below](#what-is-settled-for-a-project).
-- **Network**: the hosts this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
-  refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
-  "none on record" is not "none". A viewer reads how many hosts, never which. An operator changes the lists on Fleet, Network, which this panel opens at the project's own list.
-- **Members**: each repository or folder with its runs this week and its last run. **Edit** opens the members and the name people read.
-- **Share of the budget**: weight, floor, share, the split in force with who applied it and until when, and what it refused this week.
-- **Limits**, **Secrets** (names only) and **Delete**, which names everything that refuses it before any press.
-- **Choose a login**: the [login](subscription-auth.md#which-work-uses-which-login) its work runs on for each subscription provider, or
+- **Money and size** (`/money`): a day, jobs at once and jobs a day at most; its share of a [budget split](allocation.md) with its weight and
+  what it never gets less than, and behind it who applied the split, until when, and what it refused this week; and its
+  [job size](#a-projects-job-size). Under it **Choose a login**: the [login](subscription-auth.md#which-work-uses-which-login) its work runs on for each subscription provider, or
   Same as everyone, with the default beside it, the machine the login is kept on and what is left of its included credit. An automation
   with a login of its own keeps it, and is named. The preview names the automations that change, the jobs in line, the machine they go to
   and who pays; Undo puts the last choice back. A viewer reads the choice by the login's id, and an agent token none. There only with a
   second login of a provider, or a choice. Who may use a credit is set on Connections and on an automation.
+- **Kinds of work** (`/kinds`): the rules that say which label or automation means product, upkeep or the pipeline itself. **Add a rule**
+  and **Take out** change one at a time, each with a preview and an Undo. [The week](outcomes.md#what-a-week-came-to) counts by them, from its next one on.
+- **Secrets and network** (`/secrets`): the names a job gets and from which bundle, never a value, and which automations go without; the hosts
+  this project allows and blocks beyond everyone's list (`egress` in projects.json), and what its jobs were
+  refused in the last 7 days, with the hosts. A machine that records no refusals, or whose row did not answer, is named or said, so
+  "none on record" is not "none". A viewer reads how many hosts, never which. An operator changes the lists on Fleet, Network, which **Change
+  the network** opens at the project's own list.
+- **Repositories** (`/repositories`): each repository or folder with its runs this week and its last run, the name people read, and **Delete**, which names
+  everything that refuses it before any press.
 
-A link to a panel of the page before this one (`#p-proj-members`, `#p-proj-sizing` and the rest) lands on the panel that took its
-part. An agent's token reads counts, ids and closed words of the page, never the name of a host a job was refused.
+A link to a panel of Settings from before (`#p-wps-council`, `#p-wps-size`, `#p-proj-members` and the rest) opens the section that took its
+part. An agent's token reads counts, ids and closed words of these pages, never the name of a host a job was refused.
+
+### A project's runs of a day
+
+**Runs and triggers here**, on the project's tab Runs under the table: the last 24 hours' runs by outcome, the jobs in line, the worst run by
+name, and the triggers that started them. **All its runs** opens Runs on this project. With the history read in part each count is "at least".
 
 ### What is settled for a project
 
-**Settled for the whole project**, under what the project opts out of, lists the answers a person kept for
+**What pi does not ask again**, on the project's Settings with its newest ones and whole at `/projects/<id>/settings/answers`, lists the answers a person kept for
 [all its tasks](questions.md#an-answer-for-the-whole-project) (issue #1568), the newest first: what was asked, when and on which task it was
 answered, and the answer. **Let pi ask again** takes one off, with one free preview; the task it was given on keeps it. What a person decided of [what the goal waits for](roadmaps.md#what-a-goal-waits-for) is listed too. A viewer reads how many
-there are, and none of their words. Where they could not be read the card says so.
+there are, and none of their words. Where they could not be read the page says so.
 
 ### What a project's runs load
 
-**What its runs load** reads the records of the project's runs in the last 7 days (and, for an
+**What its runs load**, on the project's tab Runs, reads the records of the project's runs in the last 7 days (and, for an
 operator, a **Used** line: the skills those runs read, the most used first, from the newest 200 runs' tool logs, or
-"not known" where no run's job image says); Members
+"not known" where no run's job image says); Repositories
 counts this week, so the two can differ. It says the runs differ by host, and how, when two hosts it can read differ, however few
 runs it read, and it then says how few. It says they load the same only when every host that ran something has a record that says
 so and the history could be read whole; otherwise it says how many runs it read and why it will not say more. A trigger that
@@ -6286,10 +6304,10 @@ older release, or one refused before its container, is counted as not read ([Wha
 
 ### A project's job size
 
-**Job size** says the size a job is given, where each half comes from, and the size suggested. The chart plots peak memory over the
+**One job gets**, on Money and size, says the size a job is given, and **Why this size** where each half comes from and the size suggested. The chart plots peak memory over the
 last 30 days, at most 50 measured runs, against the size each ran with (solid) and the suggestion (dashed); a red dot is a run killed
 for memory. The verdicts for memory and for CPUs explain the sample and the host's CPU ceiling. It is measured inside the jobs, so it
-advises. **Preview this size** adds or changes the project's row of scoped limits through the usual Confirm, and **The same change as
+advises. **Preview** with the size it suggests, on Settings under Needs a look too, adds or changes the project's row of scoped limits through the usual Confirm, and **The same change as
 a call** has the exact tool call to copy, in the worker's own units; both are an operator's, on a console that takes changes. No
 suggestion means no button, and **Suggested** says why: runs killed for memory ask for more than they have or than this host offers, or
 there are not enough runs yet. It is the size it has only where memory and CPUs both fit. With the host registry read in part the size is judged against the hosts that answered, and
@@ -6304,14 +6322,14 @@ run its one time: it starts no job now, so Given leaves it out, and only its job
 ### A project's members, its share and Delete
 
 Existing records keep the project recorded at pickup, also after its members change. A local folder appears by its last folder.
-Editing members uses the usual preview, with the lines of the projects file it changes under **Every detail**: a member that joins counts from the
+**Edit members and name**, on Repositories, uses the usual preview, with the lines of the projects file it changes under **Every detail**: a member that joins counts from the
 next pickup, one that leaves can widen what it may spend, and written records keep their id. The name is previewed by itself; the id
 never changes. While a secret bundle names the project the planner's refusal stands in place of the members' form, and the name can
 still be changed. Triggers that are invalid or unreadable make the bundle's state unknown, never absent, and what the page says
 of them never repeats the file's text or a secret's reference. Delete names the scoped limit, the bundle or the envelope floor that refuses it,
 with a disabled button; otherwise its button is red. No allocation envelope means no share.
 
-A viewer reads the chart and the facts, with no form, no call to copy, no Preview this size and no Delete.
+A viewer reads the chart and the facts, with no form, no call to copy, no preview of a size and no Delete.
 With Valkey not answering, the page still reads the project from the projects file and its runs from this host's
 files: its counts are "at least", and no form is drawn.
 `dispatch_projects` includes safe spend/share, size suggestions/calls and edit/delete refusal facts; project
@@ -6423,27 +6441,28 @@ A project with a [council](council.md) has its latest ones at `/projects/<id>/co
 council came to, what a person then chose and what it cost. Choose one to read it whole. Its address
 (`/projects/<id>/council?run=<the council's id>`) stays the same for as long as its record is kept, 35 days.
 
-- **What it does now**, or what stopped it, with the one thing to do about it: it waits or votes, a member flagged the request,
+- **What came of it** leads (issue #1709): the question, how many chose what, why it came to you, and **Answer**. While it waits or votes, or where something stopped
+  it, that stands there with the one thing to do about it: a member flagged the request,
   there was too little to go on, a cap had no room, it failed, its worker never ended it, or a person was first. Of a council that decides:
   it settled the request, with the run that went on; how a person said no to it, and whether that run is known to have stopped; or it would have settled it and something moved first.
-- **The request it judged**: what pi asked, quoted as it was judged, its choices with their keys and what each does, its
+  **What was asked** opens the request as it was judged: quoted, its choices with their keys and what each does, its
   priority, how much it holds, and what the decision model took it for, or why it has no class.
-- **Votes**: each member's choice in each round, how sure it was and whether it had enough to go on, and what its votes cost. Why
-  it chose that is folded under the table, and so is what each member said the request is before anybody voted: what it asks to allow, the language,
+- **What each one said**: a card for each member with its model, its first choice and its last, its reason, how sure it was and what it cost. **In full** opens the votes as a
+  table, whether each had enough to go on, and what each member said the request is before anybody voted: what it asks to allow, the language,
   and how many things it leans on were found.
-- **The count**: the seven conditions, each with the fact behind it, and where that leaves the request. Worker code counts.
+- **Why it came to you**: a line for each reason. **Every check** opens the seven conditions, each with the fact behind it. Worker code counts.
 - **Of [a set of questions](council.md#a-set-of-questions)** the votes stand in one table, a column for each question, with the reasons under each. The count says of each condition how every question stands, and
   the page names the question that made the set yours. A viewer reads "Question 2" and never what it is called.
-- **What it knew**: the project's files it was handed, the issue, how many earlier choices its members read, what was chosen
-  before on requests like this one, and your decision notes, which **Change the notes** opens in the project's
-  [Settings](council.md#change-it-in-the-console). The issue's text is gone once a council ended.
-- **The job**: its run, its machine, how long it took, its cost and its caps.
+- **What they knew**, an operator's: the issue, how many choices you made before, and your decision notes, which **Change the notes** opens in the project's
+  [Settings](council.md#change-it-in-the-console). **All of it** adds the project's files it was handed and what was chosen before on requests like this one. The issue's text is gone once a council ended.
+- **The rest of it**: its cost and its time, the councils before this one, and this council's settings. **In full** opens the job (its run, its machine, its caps)
+  and what a council can record.
 
 **Decide now** takes the request over while its council waits or votes. It has a preview and a Confirm, costs nothing and is in
 the audit log under your name. One that votes is stopped, and the votes it had stay beside the request as advice; one that has
 not started never does. If the council finished before your Confirm, nothing is stopped and its votes stand: one of the two is
 first, and the page says which. Then answer the request on its task, as any other. You never have to press it: an answer given
-while a council votes wins the same way, so while it has the request **Answer** is there and is not the page's solid button.
+while a council votes wins the same way, so while it has the request **Answer** is there and is not the page's main button.
 
 One of the [roadmap's requests](council.md#the-roadmaps-requests) is named by its issue, or as the roadmap's goals, and its button leads
 to the project's Roadmap tab, where a person decides it. There each request a council looked at says what it came to, with the

@@ -390,13 +390,13 @@ test("a project's Settings: a login for each provider, with what everyone has be
 
 test("a project's Settings: no card where there is nothing to choose, and a choice nobody can read about is shown without a form", async () => {
   const one = (s) => { s.connections = s.connections.filter((row) => row.id !== "claude-own"); delete s.hosts.mini2; };
-  assert.equal(settingsPart(await projectSettingsPage({ logins: one })), "", "one login of each provider");
+  assert.equal(settingsPart(await projectSettingsPage({ page: "project-money", logins: one })), "", "one login of each provider");
   assert.equal(settingsPart(await projectSettingsPage({})), "", "none at all");
-  assert.match(plain(settingsPart(await projectSettingsPage({ logins: one, chosen: { anthropic: "claude-team" } }))), /Preview the login of Claude/, "a choice in the file can be taken away");
+  assert.match(plain(settingsPart(await projectSettingsPage({ page: "project-money", logins: one, chosen: { anthropic: "claude-team" } }))), /Preview the login of Claude/, "a choice in the file can be taken away");
   const unread = await project("login-unread.operator");
   assert.match(plain(unread), /claude-own.*The logins could not be read just now/);
   assert.doesNotMatch(unread, /<form/);
-  for (const files of [{ triggers: { invalid: true } }, { triggers: { unreadable: "EACCES" }, residents: { unreadable: "EACCES" } }]) assert.match(plain(settingsPart(await projectSettingsPage({ logins: true, snapshotMore: files }))), /automations.*could not be read, so which of them chose a login of their own is not known/);
+  for (const files of [{ triggers: { invalid: true } }, { triggers: { unreadable: "EACCES" }, residents: { unreadable: "EACCES" } }]) assert.match(plain(settingsPart(await projectSettingsPage({ page: "project-money", logins: true, snapshotMore: files }))), /automations.*could not be read, so which of them chose a login of their own is not known/);
 });
 
 test("a project's Settings: a viewer and a read-only console read the choice and change nothing, a viewer by its id, and an agent token reads none", async () => {

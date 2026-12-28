@@ -9,7 +9,6 @@ import { SECRETS_CSS } from "./secrets-css.mjs";
 import { CONNECTIONS_CSS } from "./connections-css.mjs";
 import { UPDATES_CSS } from "./updates-css.mjs";
 import { DEVICES_CSS } from "./devices-css.mjs";
-import { PROJECT_CSS } from "./project-css.mjs";
 import { CONFIG_CSS } from "./config-css.mjs";
 import { SHELL_CSS, pageCss } from "./page-css.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
@@ -22,6 +21,6 @@ import { shellMedia } from "./shell-geometry.mjs";
  * it was measured beside no sidebar (issue #1356, `shell-geometry.mjs` `shellMedia`). The tokens, bundle.css, the
  * shell's own rules and the dock's phone rules (last, after the dock's own) keep theirs: they are the window's.
  */
-export const PAGE_STYLESHEETS = Object.freeze([FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, PROVIDER_KEYS_CSS]);
+export const PAGE_STYLESHEETS = Object.freeze([FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROVIDER_KEYS_CSS]);
 
 export const CONSOLE_CSS = [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n");
