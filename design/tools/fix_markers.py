@@ -110,7 +110,7 @@ STATUS = {
     "WorkGoals": (PLANNED, "#1723: when a goal is completed, and when proven. The rest is built (#1674)."),
     "WorkGoalPage": (PLANNED, "#1723: the strip on top, and Plan its tasks. The rest is built (#1674)."),
     "WorkGoalDone": (PLANNED, "#1723. A goal whose work is done: when it was completed, whether it holds, and when it is proven, with its subgoals."),
-    "WorkRoadmapCalm": (PLANNED, "#1723: the goals above their subgoals, and the day each is completed and proven. The rest of the page is built (#1674)."),
+    "WorkRoadmapCalm": (PLANNED, "#1723: goals above their subgoals, both days of each, and which goal a task is for. The rest is built (#1674)."),
     "WorkHomeCalm": (PLANNED, "#1675. Home with one question: what needs me, and are we getting there? It replaces WorkHome once it is built."),
     "WorkTasksCalm": (PLANNED, "#1675. What needs you, with the first request in full, and the board under it. It replaces WorkBoard and WorkRequests once it is built."),
     "WorkTaskCalm": (PLANNED, "#1675. What it asks you, in full, and everything that happened until now. It replaces WorkTask once it is built."),

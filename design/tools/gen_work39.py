@@ -51,27 +51,40 @@ TL = [("api", [("Export limit", 0, 1, 12, "you", "needs you", 1), ("Rate limit d
       ("docs", [("Move the changelog", 5, 1, 11, "you", "needs you", 0), ("Document export filters", 14, 0, 17.5, "plan", "", 0)], 1)]
 
 
+# the goal of each task on the Timeline. What is not here has none (#1723)
+FOR = {"Export limit": "exports", "Rate limit docs page": "exports", "Clear error for expired keys": "exports", "Export filters": "exports", "Usage metering": "invoices", "Exports page for the launch": "launch", "Document export filters": "answers"}
+
+
+def goal_says(t):
+    """What stands behind a task's bar with the mouse on it: its goal and the goal's day."""
+    g = FOR.get(t)
+    return f"{NAME[g]}, {ENDS[g][1]}" if g else "no goal"
+
+
 def timeline_calm():
     pc = lambda d: (d - T0) / (T1 - T0) * 100
-    def bar(a, now, b, k, w, goal):
+    def bar(a, now, b, k, w, goal, says):
         g = " tl9-b--g" if goal else ""
         done = f'<rect class="tl9-b tl9-b--{k}{g}" x="{pc(a):.2f}%" y="5" width="{pc(NOW9) - pc(a):.2f}%" height="16" rx="5"/>' if now else ""
         rest_ = f'<rect class="tl9-b tl9-b--to tl9-b--{k}t{g}" x="{pc(NOW9 if now else a):.2f}%" y="5" width="{pc(b) - pc(NOW9 if now else a):.2f}%" height="16" rx="5"/>'
         late = pc(b) > 60  # no room behind it on a phone, so its words stand before it
-        return done + rest_ + (f'<text class="tl9-t{" tl9-t--you" if k == "you" else ""}" x="{pc(a if late else b):.2f}%" dx="{-9 if late else 9}" y="17"{" text-anchor=end" if late else ""}>{w}</text>' if w else "")
+        text = lambda c, t: f'<text class="tl9-t{c}" x="{pc(a if late else b):.2f}%" dx="{-9 if late else 9}" y="17"{" text-anchor=end" if late else ""}>{t}</text>'
+        return done + rest_ + (text(" tl9-w" + (" tl9-t--you" if k == "you" else ""), w) if w else "") + text(" tl9-f", says)
     grid = "".join(f'<line x1="{i * 12.5}%" x2="{i * 12.5}%" y1="0" y2="100%"/>' for i in range(8)) + f'<line class="tl9-now" x1="{pc(NOW9):.2f}%" x2="{pc(NOW9):.2f}%" y1="0" y2="100%"/>'
-    row = lambda t, a, now, b, k, w, g: f'<li><a href="#"><span>{t}</span><svg height="26" width="100%" role="img" aria-label="{t}: {w or "planned"}">{bar(a, now, b, k, w, g)}</svg></a></li>'
-    goal = lambda n, d, w: f'<li class="tl9-goal"><a href="#"><span>{n}</span><svg height="26" width="100%" role="img" aria-label="{n}: {w}"><svg x="{pc(d):.2f}%" overflow="visible"><path d="M0 5l8 8-8 8-8-8z"/></svg><text class="tl9-t" x="{pc(d):.2f}%" dx="14" y="17">{w}</text></svg></a></li>'
-    ended_ = lambda n, d, w: f'<li class="tl9-goal"><a href="#"><span>{n}</span><svg height="26" width="100%" role="img" aria-label="{n}: {w}"><svg x="{pc(d):.2f}%" overflow="visible"><circle class="tl9-ok" cy="13" r="8"/><path class="tl9-okp" d="M-3.6 13.2l2.4 2.5 4.8-5.2"/></svg><text class="tl9-t" x="{pc(d):.2f}%" dx="14" y="17">{w}</text></svg></a></li>'
-    groups = "".join(f'<section class="tl9-p"><h3>{ptag(p)}<a class="cl-more" href="#">{more} more</a></h3><ul>{"".join(row(*r) for r in rows)}</ul></section>' for p, rows, more in TL)
-    chart = (f'<div class="tl9"><p class="tl9-x"><span></span><span>{"".join(f"<i>{w}</i>" for w in WEEKS9)}</span></p><div class="tl9-in"><svg class="tl9-grid" aria-hidden="true">{grid}</svg><section class="tl9-p"><h3>Goals</h3><ul>{goal("Exports are stable", 39, "8 Jan")}{goal("Billing launch", 46, "15 Jan")}{ended_("The API is safe to build on", 7, "completed, proven from 14 Dec")}</ul></section>{groups}</div></div>'
-             '<p class="sl-k"><span><i class="tl9-k tl9-k--you"></i>needs you</span><span><i class="tl9-k tl9-k--work"></i>at work</span><span><i class="tl9-k tl9-k--hold"></i>waits for another</span><span><i class="tl9-k tl9-k--plan"></i>planned</span><span><i class="tl9-k tl9-k--g"></i>on the way to a goal</span></p>')
-    ch = wcard("Every project", chart, id_="p-wtlc-chart", end=seg_(["2 weeks", "To the last goal"], 1, "How far"))
+    def chart(on=""):
+        row = lambda t, a, now, b, k, w, g: f'<li class="{stays(FOR.get(t), True)}{" is-on" if on == t else ""}"><a class="{of_goal(FOR.get(t))}" href="#"><span>{t}</span><svg height="26" width="100%" role="img" aria-label="{t}: {w or "planned"}, for {goal_says(t)}">{bar(a, now, b, k, w, g, goal_says(t))}</svg></a></li>'
+        goal = lambda n, d, w, g: f'<li class="tl9-goal {stays(g)}"><a class="{of_goal(g)}" href="#"><span>{n}</span><svg height="26" width="100%" role="img" aria-label="{n}: {w}"><svg x="{pc(d):.2f}%" overflow="visible"><path d="M0 5l8 8-8 8-8-8z"/></svg><text class="tl9-t" x="{pc(d):.2f}%" dx="14" y="17">{w}</text></svg></a></li>'
+        ended_ = lambda n, d, w, g: f'<li class="tl9-goal {stays(g)}"><a class="{of_goal(g)}" href="#"><span>{n}</span><svg height="26" width="100%" role="img" aria-label="{n}: {w}"><svg x="{pc(d):.2f}%" overflow="visible"><circle class="tl9-ok" cy="13" r="8"/><path class="tl9-okp" d="M-3.6 13.2l2.4 2.5 4.8-5.2"/></svg><text class="tl9-t" x="{pc(d):.2f}%" dx="14" y="17">{w}</text></svg></a></li>'
+        groups = "".join(f'<section class="tl9-p"><h3>{ptag(p)}<a class="cl-more" href="#">{more} more</a></h3><ul>{"".join(row(*r) for r in rows)}</ul></section>' for p, rows, more in TL)
+        return (f'<div class="tl9 gof{f" gof--{NO.get(FOR.get(on), 0)}" if on else ""}"><p class="tl9-x"><span></span><span>{"".join(f"<i>{w}</i>" for w in WEEKS9)}</span></p><div class="tl9-in"><svg class="tl9-grid" aria-hidden="true">{grid}</svg><section class="tl9-p"><h3>Goals</h3><ul>{goal("Exports are stable", 39, "8 Jan", "exports")}{goal("Billing launch", 46, "15 Jan", "launch")}{ended_("The API is safe to build on", 7, "completed, proven from 14 Dec", "safe")}</ul></section>{groups}</div></div>'
+                '<p class="sl-k"><span><i class="tl9-k tl9-k--you"></i>needs you</span><span><i class="tl9-k tl9-k--work"></i>at work</span><span><i class="tl9-k tl9-k--hold"></i>waits for another</span><span><i class="tl9-k tl9-k--plan"></i>planned</span><span><i class="tl9-k tl9-k--g"></i>on the way to a goal</span></p>')
+    over = wcard("With the mouse on a task, its goal stands beside its bar", chart("Usage metering"), id_="p-wtlc-over", sub="the goals it counts toward stay, the rest steps back")
+    ch = wcard("Every project", chart(), id_="p-wtlc-chart", end=seg_(["2 weeks", "To the last goal"], 1, "How far"))
     held = wcard("Your answer moves these", '<ul class="cl cl--say" data-ask>' + "".join(f'<li><a href="#">{mark(ASKS[k][0])}<span>{ASKS[k][3]}<small>{w}</small></span>{ptag(ASKS[k][1])}</a></li>' for k, w in [("export", "holds up 2 tasks and Billing launch"), ("raise", "holds up New checkout tests"), ("site", "holds up nothing else")]) + "</ul>", id_="p-wtlc-you")
     slack = wcard("Will the goals make it?", lines([(sm("flag"), "Exports are stable", "2 days to spare", ""), (sm("flag"), "Billing launch", "7 days to spare", ""), (gmark("done"), "The API is safe to build on", "completed 7 Dec", "")]) + note("Each day that Export limit waits takes one from the first two."), id_="p-wtlc-goals")
     rest = ways("p-wtlc-rest", [("chain", "Every link between tasks", "from the issues, and from the roadmaps"), ("layers", "The list Launch, in time", "2 tasks"), ("done", "Done in 14 days", "2"), ("folder", "One project alone", "api, web, billing, docs, ops")])
     return calm("Projects", "Timeline", "", ch + f'<div class="nt nt--even"><div class="nt-l">{held}</div><div class="nt-l">{slack}</div></div>' + rest, crumbs=("Projects",), tabs=views(["Projects", "Timeline", "Lists"], "Timeline", "Projects views"),
-                below=below("WorkTimeline", "p-wtl-", [("chart", "links", "Every link between tasks, opened"), ("path", "path"), ("parked", "with"), ("blocked", "blocked")], "p-wtlc-"))
+                below=over + below("WorkTimeline", "p-wtl-", [("chart", "links", "Every link between tasks, opened"), ("path", "path"), ("parked", "with"), ("blocked", "blocked")], "p-wtlc-"))
 
 
 # ---------------------------------------------------------------- Projects > Lists
@@ -166,6 +179,7 @@ def capacity_calm():
 
 OK_CSS = """
 .tl9-ok { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1.6; } .tl9-goal .tl9-okp { fill: none; stroke: var(--ok-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tl9-f { display: none; } .tl9 li:is(:has(> a:hover), :has(> a:focus-visible), .is-on) .tl9-f { display: inline; fill: var(--ink); font-weight: 650; } .tl9 li:is(:has(> a:hover), :has(> a:focus-visible), .is-on) .tl9-w { display: none; }
 """   # WorkTimelineCalm alone
 CSS39 = """
 .anw-t.anw-t { width: 100%; font-size: 17px; line-height: 25px; } #p-wanc-save { position: sticky; top: 18px; } #p-wanc-does .sp { margin-top: 4px; }
@@ -208,7 +222,7 @@ GUIDES39 = lambda: {
        panels_of('WorkSkillsCalm'), 'What WorkSkills has today (#1355).',
        'It was a table of 5 columns with a file beside it, and it did not say what a skill does.' + '\n\n' + BOUND, PCD('WorkSkills')),
     'WorkTimelineCalm': rd('Projects > Timeline, calm: when is what done, and what does it wait for?',
-       "- **Every project** has its tasks by title, never by number: at most four, those that need you or stand on the way to a goal first, and how many more. A bar is solid until now and dashed after it.\n- **What a bar waits for** stands behind it in words. The arrows are behind Every link between tasks: with ten tasks they crossed each other.\n- **Your answer moves these**: each question with what it holds up.\n- **Will the goals make it?** Each goal with the days it has to spare, and what takes from them.\n- **On a phone** the title stands above its bar." + END9,
+       "- **Every project** has its tasks by title, never by number: at most four, those that need you or stand on the way to a goal first, and how many more. A bar is solid until now and dashed after it.\n- **What a bar waits for** stands behind it in words. The arrows are behind Every link between tasks: with ten tasks they crossed each other.\n- **Which goal it is for** stands behind the bar in the place of those words, with the mouse or the keyboard on the task (#1723). Its goals stay on top, the rest steps back. On a goal its tasks stay. Without a mouse the goal is on the task's own page.\n- **Your answer moves these**: each question with what it holds up.\n- **Will the goals make it?** Each goal with the days it has to spare, and what takes from them.\n- **On a phone** the title stands above its bar." + END9,
        panels_of('WorkTimelineCalm'), 'What WorkTimeline has today (#1363).',
        'It had 21 bars with numbers, 12 signs in its key, and arrows across the words.' + '\n\n' + BOUND, PCD('WorkTimeline')),
     'WorkListsCalm': rd('Projects > Lists, calm: what comes first over several projects?',
@@ -235,7 +249,7 @@ GUIDES39 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS39:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL39 + (OK_CSS if name == "WorkTimelineCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL39 + (OK_CSS + HOVER_CSS if name == "WorkTimelineCalm" else ""))
     for name, text in GUIDES39().items():
         readme(name, text)
     print("work first, eight pages that were counted and never drawn, calm, written")
