@@ -3,6 +3,7 @@ One automation, calm: does it do its job, which models do it, its steps, its lat
 **Planned (#1675).** Not built. It takes the place of WorkAutomation once it is, on the same address, and that card goes.
 
 **How a person uses it.**
+- **Its first days, and a change (#1724)**: a new automation opens with Start it on an issue, Check an event and the most a first run may cost, and then says what that run came to. After a change of its models, limits or instructions the runs before stand beside the runs since, with Put it back. Under 10 runs it draws no conclusion.
 - **Its sentence** stands under its name: what starts it and what pi then does. The switch and Edit stand beside it.
 - **Needs you**: the first request of its tasks, to answer here with what it is about and why pi suggests an answer.
 - **Last 30 days**: merged, first time right, the cost of each, and a bar for each week.

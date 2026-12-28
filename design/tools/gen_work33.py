@@ -21,7 +21,7 @@ def runs_(rows):
 
 
 RUNS_TABS = ["Runs", "Outcomes", "Zero touch", "Kept pages", "Sandboxes"]
-OKM, DOT = gmark("reached"), gmark("work")
+OKM, DOT = gmark("ok"), gmark("work")
 R24 = [("ok", 24, "completed"), ("you", 2, "ask you"), ("bad", 2, "failed"), ("no", 3, "refused, free")]
 
 

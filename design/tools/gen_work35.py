@@ -31,7 +31,7 @@ RANGE = lambda: f'<div class="flt">{seg_(["24 hours", "7 days", "Month to date",
 
 # ---------------------------------------------------------------- Spend
 def spend_calm():
-    days = wcard("Paid", '<p class="sp-n"><span><b>$15.04</b> today</span><span><b>$66.64</b> in 7 days</span><span><b>24</b> merged</span></p>' + day_bars(), id_="p-wspc-days", end='<a class="link" href="#">In numbers</a>')
+    days = wcard("Paid", '<p class="sp-n"><span><b>$15.04</b> today</span><span><b>$66.64</b> in 7 days</span><span><b>24</b> merged</span></p><p class="rn-p sp-up"><b>$12.10 more</b> than the 7 days before. <a class="link" href="#">Fix billing issues</a> made $9.40 of it.</p>' + day_bars(), id_="p-wspc-days", end='<a class="link" href="#">In numbers</a>')
     lim = wcard("Limits", meterrow("Today", "everything", 15.04 / 25, "$15.04", "$25.00", hold=None) + meterrow("This week", "since Monday", 42.04 / 120, "$42.04", "$120.00", hold=None) + meterrow("This month", "everything", 205.10 / 500, "$205.10", "$500.00", hold=None) + meterrow("api, a week", "its own", 18.20 / 40, "$18.20", "$40.00", hold=None), id_="p-wspc-limits", end='<a class="link" href="#">Change them</a>')
     plans = wcard("On plans", '<p class="rn-p"><b>148</b> of 214 runs, $188.40 at list price. Nothing of it is paid.</p>' + meterrow("Claude Max", "5 hours", .38, "38%", "100%", hold=None) + meterrow("Claude Max", "week", .61, "61%", "100%", hold=None) + meterrow("Google", "month", .44, "44%", "100%", hold=None) + meterrow("Included credit", "came with Claude Max", .381, "$38.10", "$100", hold=None), id_="p-wspc-plans", end='<a class="link" href="#">Models</a>')
     most = wcard("Where it went", bars([(ptag("web"), 24.10 / 24.10, "$24", "31 merged, $1.12 each", ""), (ptag("billing"), 21.40 / 24.10, "$21", "9 merged, $2.05 each", ""), (ptag("api"), 18.20 / 24.10, "$18", "23 merged, $1.40 each", ""), (ptag("docs"), 2.19 / 24.10, "$2", "6 merged, $0.48 each", ""), (ptag("ops"), .75 / 24.10, "$1", "", "")], " bz--p", "Paid in 7 days, by project"), id_="p-wspc-where", sub="7 days, merged in 30", end='<a class="link" href="#">Breakdown</a>')
@@ -150,6 +150,9 @@ def retire_calm():
                 below=below(H, "p-whr-", [("bound", "all", "Everything that is bound to it"), ("steps", "steps", "Retire it, with its choices"), ("rename", "renamef", "Rename it"), ("gone", "now"), ("states", "states")], "p-whrc-"))
 
 
+UP_CSS = """
+.sp-n + .sp-up { margin: -6px 0 16px; } .tb li:not(.tb-h) a { position: relative; padding-right: 24px; } .tb-h.tb-h { padding-right: 24px; } .tb li:not(.tb-h) a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+"""   # Spend and Breakdown alone
 CSS35 = """
 .sp-n { display: flex; flex-wrap: wrap; gap: 4px 34px; margin: 0 0 18px; color: var(--ink-muted); font-size: 14.5px; line-height: 30px; } .sp-n b { color: var(--ink); font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 .db { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; } .db a { display: grid; justify-items: center; color: var(--ink); text-decoration: none; font-size: 13.5px; line-height: 19px; } .db svg { display: block; margin-bottom: 8px; border-bottom: 1px solid var(--line-strong); } .db span { color: var(--ink-muted); } .db small { color: var(--ink-muted); font-size: 12px; line-height: 16px; } .db-b { fill: color-mix(in srgb, var(--running) 45%, var(--surface)); } .db-b--now { fill: var(--running); } .db-c { stroke: var(--ink-muted); stroke-width: 1.5; stroke-dasharray: 4 4; } .db-k { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; color: var(--ink-muted); font-size: 12.5px; } .db-k i { width: 22px; border-top: 1.5px dashed var(--ink-muted); }
@@ -175,7 +178,7 @@ CARDS35 = [("WorkSpendCalm", 5600, 1440, "Spend, calm: what was paid each day, t
            ("WorkHostRetireCalm", 3600, 1440, "Rename or retire a machine, calm: what holds it, and what happens", "Rename or retire a machine, calm", retire_calm)]
 GUIDES35 = lambda: {
     'WorkSpendCalm': rd('System > Spend, calm: what does pi cost, and is it inside my limits?',
-       '- **Paid** leads: today, the last 7 days and what merged for it. A bar for each day against the limit of a day, and under it how many merged. A run on a plan is in no bar.\n- **Limits**: a bar for each, today, this week, this month and the ones of a project. Change them opens the form.\n- **On plans**: the runs, what they would have cost at list price, and each plan in its own unit. It is never added to what was paid (#1457).\n- **Where it went**: a bar for each project, with what merged for it and the price of each.\n- **What if** says in one sentence what the same runs would have cost on another model.\n- **The rest of it**: job sizes, how the numbers add up, the addresses for your own dashboards (#1312), and the counters after a restore.\n- **Its other states** stand under the page on this card, never on it.',
+       '- **More or less than before (#1724)** is one sentence under the numbers, with the automation that made most of the difference. Paid dollars only.\n- **Paid** leads: today, the last 7 days and what merged for it. A bar for each day against the limit of a day, and under it how many merged. A run on a plan is in no bar.\n- **Limits**: a bar for each, today, this week, this month and the ones of a project. Change them opens the form.\n- **On plans**: the runs, what they would have cost at list price, and each plan in its own unit. It is never added to what was paid (#1457).\n- **Where it went**: a bar for each project, with what merged for it and the price of each.\n- **What if** says in one sentence what the same runs would have cost on another model.\n- **The rest of it**: job sizes, how the numbers add up, the addresses for your own dashboards (#1312), and the counters after a restore.\n- **Its other states** stand under the page on this card, never on it.',
        panels_of('WorkSpendCalm'), 'What WorkSpend and WorkSpendDetail have today.',
        'The page had its numbers twice: four in tiles, and again in ten panels below the first screen.' + '\n\n' + BOUND, PCD('WorkSpend')),
     'WorkSpendBreakdownCalm': rd('System > Spend > Breakdown, calm: what did the money go to?',
@@ -210,7 +213,7 @@ GUIDES35 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS35:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35 + (UP_CSS if name in ("WorkSpendCalm", "WorkSpendBreakdownCalm") else ""))
     for name, text in GUIDES35().items():
         readme(name, text)
     print("work first, the last pages, calm, written")

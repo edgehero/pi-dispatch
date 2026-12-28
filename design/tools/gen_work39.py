@@ -62,12 +62,13 @@ def timeline_calm():
     grid = "".join(f'<line x1="{i * 12.5}%" x2="{i * 12.5}%" y1="0" y2="100%"/>' for i in range(8)) + f'<line class="tl9-now" x1="{pc(NOW9):.2f}%" x2="{pc(NOW9):.2f}%" y1="0" y2="100%"/>'
     row = lambda t, a, now, b, k, w, g: f'<li><a href="#"><span>{t}</span><svg height="26" width="100%" role="img" aria-label="{t}: {w or "planned"}">{bar(a, now, b, k, w, g)}</svg></a></li>'
     goal = lambda n, d, w: f'<li class="tl9-goal"><a href="#"><span>{n}</span><svg height="26" width="100%" role="img" aria-label="{n}: {w}"><svg x="{pc(d):.2f}%" overflow="visible"><path d="M0 5l8 8-8 8-8-8z"/></svg><text class="tl9-t" x="{pc(d):.2f}%" dx="14" y="17">{w}</text></svg></a></li>'
+    ended_ = lambda n, d, w: f'<li class="tl9-goal"><a href="#"><span>{n}</span><svg height="26" width="100%" role="img" aria-label="{n}: {w}"><svg x="{pc(d):.2f}%" overflow="visible"><circle class="tl9-ok" cy="13" r="8"/><path class="tl9-okp" d="M-3.6 13.2l2.4 2.5 4.8-5.2"/></svg><text class="tl9-t" x="{pc(d):.2f}%" dx="14" y="17">{w}</text></svg></a></li>'
     groups = "".join(f'<section class="tl9-p"><h3>{ptag(p)}<a class="cl-more" href="#">{more} more</a></h3><ul>{"".join(row(*r) for r in rows)}</ul></section>' for p, rows, more in TL)
-    chart = (f'<div class="tl9"><p class="tl9-x"><span></span><span>{"".join(f"<i>{w}</i>" for w in WEEKS9)}</span></p><div class="tl9-in"><svg class="tl9-grid" aria-hidden="true">{grid}</svg><section class="tl9-p"><h3>Goals</h3><ul>{goal("Exports are stable", 39, "8 Jan")}{goal("Billing launch", 46, "15 Jan")}</ul></section>{groups}</div></div>'
+    chart = (f'<div class="tl9"><p class="tl9-x"><span></span><span>{"".join(f"<i>{w}</i>" for w in WEEKS9)}</span></p><div class="tl9-in"><svg class="tl9-grid" aria-hidden="true">{grid}</svg><section class="tl9-p"><h3>Goals</h3><ul>{goal("Exports are stable", 39, "8 Jan")}{goal("Billing launch", 46, "15 Jan")}{ended_("The API is safe to build on", 7, "completed, proven from 14 Dec")}</ul></section>{groups}</div></div>'
              '<p class="sl-k"><span><i class="tl9-k tl9-k--you"></i>needs you</span><span><i class="tl9-k tl9-k--work"></i>at work</span><span><i class="tl9-k tl9-k--hold"></i>waits for another</span><span><i class="tl9-k tl9-k--plan"></i>planned</span><span><i class="tl9-k tl9-k--g"></i>on the way to a goal</span></p>')
     ch = wcard("Every project", chart, id_="p-wtlc-chart", end=seg_(["2 weeks", "To the last goal"], 1, "How far"))
     held = wcard("Your answer moves these", '<ul class="cl cl--say" data-ask>' + "".join(f'<li><a href="#">{mark(ASKS[k][0])}<span>{ASKS[k][3]}<small>{w}</small></span>{ptag(ASKS[k][1])}</a></li>' for k, w in [("export", "holds up 2 tasks and Billing launch"), ("raise", "holds up New checkout tests"), ("site", "holds up nothing else")]) + "</ul>", id_="p-wtlc-you")
-    slack = wcard("Will the goals make it?", lines([(sm("flag"), "Exports are stable", "2 days to spare", ""), (sm("flag"), "Billing launch", "7 days to spare", "")]) + note("Each day that Export limit waits takes one from both."), id_="p-wtlc-goals")
+    slack = wcard("Will the goals make it?", lines([(sm("flag"), "Exports are stable", "2 days to spare", ""), (sm("flag"), "Billing launch", "7 days to spare", ""), (gmark("done"), "The API is safe to build on", "completed 7 Dec", "")]) + note("Each day that Export limit waits takes one from the first two."), id_="p-wtlc-goals")
     rest = ways("p-wtlc-rest", [("chain", "Every link between tasks", "from the issues, and from the roadmaps"), ("layers", "The list Launch, in time", "2 tasks"), ("done", "Done in 14 days", "2"), ("folder", "One project alone", "api, web, billing, docs, ops")])
     return calm("Projects", "Timeline", "", ch + f'<div class="nt nt--even"><div class="nt-l">{held}</div><div class="nt-l">{slack}</div></div>' + rest, crumbs=("Projects",), tabs=views(["Projects", "Timeline", "Lists"], "Timeline", "Projects views"),
                 below=below("WorkTimeline", "p-wtl-", [("chart", "links", "Every link between tasks, opened"), ("path", "path"), ("parked", "with"), ("blocked", "blocked")], "p-wtlc-"))
@@ -91,7 +92,7 @@ def lists_calm():
 def item_calm():
     boxes = lambda n, on=-1: "".join(f'<i class="{"rli-on" if i == on else ""}"></i>' for i in range(n))
     lane = lambda n, w, k, on=-1: f'<li{" class=rli-me" if on >= 0 else ""}><b>{n}</b><span>{boxes(k, on)}</span><small>{w}</small></li>'
-    where = wcard("Where it stands", '<ol class="rli">' + lane("Now", "5 of 5, full", 5) + lane("Next", "second of 6", 6, 1) + lane("Later", "2", 2) + "</ol>" + '<p class="kn-w"><b>Why there:</b> a run failed on a 429, and the launch needs exports.</p>' + acts(btn("Move", "", "steer"), btn("Pin here", "", "flag")), id_="p-wric-where")
+    where = wcard("Where it stands", '<ol class="rli">' + lane("Now", "5 of 5, full", 5) + lane("Next", "second of 6", 6, 1) + lane("Later", "2", 2) + "</ol>" + '<p class="kn-w"><b>Why there:</b> a run failed on a 429, and the launch needs exports.</p>' + acts(btn("Move", "", "steer"), btn("Pin here", "", "flag"), btn("Start it", "", "play")), id_="p-wric-where")
     n = lambda t, w, me=False: f'<li{" class=chn-me" if me else ""}><a href="#"><b>{t}</b><small>{w}</small></a></li>'
     chain_ = wcard("What it waits for, and what waits for it", '<ol class="chn">' + n("Cursor pagination", "not started") + n("Retry exports on HTTP 429", "this one", True) + n("Exports page for the launch", "in billing") + "</ol>", id_="p-wric-chain", end='<a class="link" href="#">Timeline</a>')
     cost = wcard("What it may take", '<p class="sp-n"><span><b>2 days</b> of work</span><span><b>$0.60 to $1.50</b></span></p>' + note("As 11 tasks like it, closed in 90 days. It starts by itself when Now has room."), id_="p-wric-cost")
@@ -163,6 +164,9 @@ def capacity_calm():
                 below=part("WorkSpendCapacity", "p-wsv-capacity", "p-wcpc-sum", "In numbers opens this") + below("WorkSpendCapacity", "p-cap-", [("hosts", "hosts"), ("coverage", "count", "What it counts, opened"), ("key", "key", "How to read the chart, opened"), ("states", "states")], "p-wcpc-"))
 
 
+OK_CSS = """
+.tl9-ok { fill: var(--ok-tint); stroke: var(--ok); stroke-width: 1.6; } .tl9-goal .tl9-okp { fill: none; stroke: var(--ok-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+"""   # WorkTimelineCalm alone
 CSS39 = """
 .anw-t.anw-t { width: 100%; font-size: 17px; line-height: 25px; } #p-wanc-save { position: sticky; top: 18px; } #p-wanc-does .sp { margin-top: 4px; }
 .skls, .ll ul, .rli, .chn, .mvs, .vwl, .cp, .tl9 ul { margin: 0; padding: 0; list-style: none; } .skl { display: grid; grid-template-columns: minmax(0, 1fr) 84px 156px; gap: 18px; align-items: center; margin: 0 -14px; padding: 12px 14px; border-radius: 14px; color: var(--ink); font-size: 14px; line-height: 19px; text-decoration: none; } .skl:hover { background: var(--surface-2); } .skl--on.skl--on { background: var(--running-tint); } .skl b { font-size: 15px; line-height: 21px; } .skl span > small { display: block; } .skl small { color: var(--ink-muted); font-size: 13px; line-height: 18px; } .skl-b { color: var(--ink-muted); text-align: right; } .skt { display: flex; gap: 4px; } .skt i { width: 9px; height: 9px; border-radius: 50%; background: var(--running); }
@@ -212,7 +216,7 @@ GUIDES39 = lambda: {
        panels_of('WorkListsCalm'), "What WorkLists has today (#1363). New are the titles: today a list holds references alone, so the console has to read each title from its task.",
        'It named tasks by number, so a person had to know what api#131 is.' + '\n\n' + BOUND, PCD('WorkLists')),
     'WorkRoadmapItemCalm': rd('One item of a roadmap, calm: when does its turn come, and why is it there?',
-       "- **Where it stands** is drawn: a block for each item of a lane, and this one dark. Why it stands there is one line, with Move and Pin under it.\n- **What it waits for, and what waits for it** is a chain of three.\n- **What it may take**: from tasks like it, never a guess of a model.\n- **A part of**: its parent with how many parts are done.\n- **What happened**: each move with who made it.\n- **The rest of it**: what is not on the roadmap yet, and the update that moved it." + END9,
+       "- **Start it (#1724)** stands beside Move and Pin here. Its preview names the automation and the most it may cost, and says when Now is full.\n- **Where it stands** is drawn: a block for each item of a lane, and this one dark. Why it stands there is one line, with Move and Pin under it.\n- **What it waits for, and what waits for it** is a chain of three.\n- **What it may take**: from tasks like it, never a guess of a model.\n- **A part of**: its parent with how many parts are done.\n- **What happened**: each move with who made it.\n- **The rest of it**: what is not on the roadmap yet, and the update that moved it." + END9,
        panels_of('WorkRoadmapItemCalm'), 'What WorkRoadmapItem has today (#1363).',
        'It had six panels of the same weight, and the lane was one of four facts.' + '\n\n' + BOUND, PCD('WorkRoadmapItem')),
     'WorkRoadmapRunCalm': rd('An update of a roadmap, calm: what did it change, and what does it ask?',
@@ -231,7 +235,7 @@ GUIDES39 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS39:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL39)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL39 + (OK_CSS if name == "WorkTimelineCalm" else ""))
     for name, text in GUIDES39().items():
         readme(name, text)
     print("work first, eight pages that were counted and never drawn, calm, written")

@@ -1,15 +1,27 @@
 """Goals that help goals: the sample and its drawing. One set of goals for the five cards that show them (gen_work24.py), so they agree.
-A goal can help several others; a task belongs to one goal, and its goal is what helps several."""
+A goal can help several others; a task belongs to one goal, and its goal is what helps several.
+
+A goal ends in two steps (#1723): completed, once its tasks are done and its parts work, and proven, once that held for 7 days with a test
+that passed. A subgoal has both as well, and a goal has each once all of its subgoals do. The marks: one check, then two."""
 from pulse import ic
+from progress import CHECKS, gicon
 from gen_work import ptag
 
-GST = {"reached": ("done", "ok", "Reached"), "work": ("running", "running", "Being worked on"), "you": ("comment", "parked", "Waits for you"), "late": ("attention", "attention", "Late"), "no": ("clock", "idle", "Not started"), "line": ("hourglass", "idle", "In line")}
+GST = {"ok": ("done", "ok", "Done"), "proven": ("proven", "ok", "Proven"), "done": ("done", "ok", "Completed, not proven yet"), "work": ("running", "running", "Being worked on"), "you": ("comment", "parked", "Waits for you"), "late": ("attention", "attention", "Late"), "no": ("clock", "idle", "Not started"), "line": ("hourglass", "idle", "In line")}
+SOLID = {"proven": "reached", "ok": "reached"}   # the class of the full green mark kept its name, so 40 cards did not change for it
 TOP = [("launch", "Billing launch", "15 Jan", "On time, 7 days of slack"), ("self", "Customers help themselves", "1 Mar", "On time, 14 days of slack")]
 #       id, name, project, the goals it helps, state, its day or since when; in the order that keeps the lines of the map apart
-SUBS = [("checkout", "Checkout works", "web", ("launch",), "reached", "since 7 Dec"), ("invoices", "Invoices are right", "billing", ("launch",), "work", "by 12 Jan"),
-        ("exports", "Exports are stable", "api", ("launch", "self"), "you", "by 8 Jan"), ("signin", "Customers can sign in", "web", ("launch", "self"), "reached", "since 19 Oct"),
+SUBS = [("checkout", "Checkout works", "web", ("launch",), "proven", "proven since 7 Dec"), ("invoices", "Invoices are right", "billing", ("launch",), "work", "by 12 Jan"),
+        ("exports", "Exports are stable", "api", ("launch", "self"), "you", "by 8 Jan"), ("signin", "Customers can sign in", "web", ("launch", "self"), "proven", "proven since 19 Oct"),
         ("schedule", "Customers can schedule an export", "api", ("self",), "no", "by 15 Jan"),
         ("answers", "Customers find the answer", "docs", ("self",), "no", "by 15 Feb")]
+
+# A third goal, whose work is done: the goals the map draws leave it out. id, name, project, the goal, state, what it says, its tasks
+DONE = [("limits", "Rate limits hold", "api", ("safe",), "done", "2 of 7 days", 3), ("webhooks", "Webhooks arrive", "api", ("safe",), "proven", "since 2 Nov", 5)]
+SAFE = ("safe", "The API is safe to build on")
+# when each is completed and proven: the day it was, or the day it is to be, and how many of the 7 days went by
+ENDS = {"launch": ("", "by 15 Jan", "from 22 Jan", 0), "self": ("", "by 1 Mar", "from 8 Mar", 0), "exports": ("", "by 8 Jan", "from 15 Jan", 0), "schedule": ("", "by 15 Jan", "from 22 Jan", 0),
+        "safe": ("done", "7 Dec", "from 14 Dec", 2), "limits": ("done", "7 Dec", "from 14 Dec", 2), "webhooks": ("proven", "26 Oct", "2 Nov", 7), "checkout": ("proven", "30 Nov", "7 Dec", 7), "signin": ("proven", "12 Oct", "19 Oct", 7)}
 
 IN_NOW = {"invoices": "1 in Now", "exports": "3 in Now", "schedule": "2 in Now", "answers": "nothing in Now"}   # what the roadmaps hold for each
 # api's roadmap by goal: the lanes the Roadmap cards draw, each item in the row of its goal. (state, title)
@@ -21,26 +33,33 @@ NAME = {k: n for k, n, *_ in TOP} | {s[0]: s[1] for s in SUBS}
 
 # What a goal is for, in one sentence of the person who made it.
 WHAT = {"launch": "Customers pay for their exports, and every invoice is right.", "self": "Customers make, plan and find an export without asking us.",
-        "exports": "Every export finishes or says why, also when many ask at once."}
+        "exports": "Every export finishes or says why, also when many ask at once.", "safe": "Another team can build on the API without asking us first."}
 
 
 def subs_of(goal):
     return [s for s in SUBS if goal in s[3]]
 
 
-def reached(goal):
-    m = subs_of(goal)
-    return sum(1 for s in m if s[4] == "reached"), len(m)
+def ended(goal):
+    """How many of its subgoals are proven, how many are completed (a proven one is), and how many there are."""
+    m = [s[4] for s in (*SUBS, *DONE) if goal in s[3]]
+    return m.count("proven"), m.count("proven") + m.count("done"), len(m)
+
+
+def counted(goal):
+    """The same in words. Completed is only said where it is another number."""
+    p, d, n = ended(goal)
+    return f"{p} of {n} proven" if p == d else f"{d} of {n} completed, {p} proven"
 
 
 def gmark(state):
     glyph, tone, word = GST[state]
-    return f'<i class="gl-m gl-m--{state} tone-{tone}" role="img" aria-label="{word}" title="{word}">{ic(glyph, "ic ic--sm")}</i>'
+    return f'<i class="gl-m gl-m--{SOLID.get(state, state)} tone-{tone}" role="img" aria-label="{word}" title="{word}">{gicon(glyph)}</i>'
 
 
 def gmarks(goal):
-    """One mark for each subgoal: what waits for you first, then what is worked on, what has not started, what is reached."""
-    order = sorted(subs_of(goal), key=lambda s: ("late", "you", "work", "no", "reached").index(s[4]))
+    """One mark for each subgoal: what waits for you first, then what is worked on, what has not started, what is completed, what is proven."""
+    order = sorted((s for s in (*SUBS, *DONE) if goal in s[3]), key=lambda s: ("late", "you", "work", "no", "done", "proven").index(s[4]))
     return f'<span class="gl-ms">{"".join(gmark(s[4]) for s in order)}</span>'
 
 
@@ -53,8 +72,7 @@ def projects_of(goal):
 def goal_row(g):
     """A goal as one line, with the projects that work toward it: Home and the goals another goal helps."""
     gid, name, day, slack = g
-    n, of = reached(gid)
-    return f'<li><a class="gl-row" href="#"><span class="gl-row__n"><b>{name}</b><small>{day}</small></span>{gmarks(gid)}<span class="gl-row__s"><span class="gl-ps">{projects_of(gid)}</span>{slack}</span></a></li>'
+    return f'<li><a class="gl-row" href="#"><span class="gl-row__n"><b>{name}</b><small>{day}</small></span>{gmarks(gid)}<span class="gl-row__s"><span class="gl-ps">{projects_of(gid)}</span>{slack}<span>{counted(gid)}</span></span></a></li>'
 
 
 def goal_map():
@@ -68,9 +86,9 @@ def goal_map():
         mine = [i for i, s in enumerate(SUBS) if gid in s[3]]
         for k, i in enumerate(mine):
             y0, y1 = i * pitch + size / 2, r * (gh + 10) + gh / 2 + (k - (len(mine) - 1) / 2) * 16
-            lines.append(f'<path class="gm-l gm-l--{SUBS[i][4]}" d="M0 {y0:.0f} C 50 {y0:.0f}, 50 {y1:.0f}, 100 {y1:.0f}"/>')
+            lines.append(f'<path class="gm-l gm-l--{SOLID.get(SUBS[i][4], SUBS[i][4])}" d="M0 {y0:.0f} C 50 {y0:.0f}, 50 {y1:.0f}, 100 {y1:.0f}"/>')
     left = "".join(f'<li><a class="gm-n" href="#">{gmark(st)}<span><b>{name}</b><small>{day}{f", {IN_NOW[k]}" if k in IN_NOW else ""}</small></span>{ptag(p)}</a></li>' for k, name, p, _, st, day in SUBS)
-    right = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span class="gm-g__w">{WHAT[gid]}</span><span>{day}</span><span class="gm-g__s">{slack}</span><span>{reached(gid)[0]} of {reached(gid)[1]} reached</span></a></li>' for gid, name, day, slack in TOP)
+    right = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span class="gm-g__w">{WHAT[gid]}</span><span>{day}</span><span class="gm-g__s">{slack}</span><span>{counted(gid)}</span></a></li>' for gid, name, day, slack in TOP)
     says = " ".join(f'{name} helps {" and ".join(t[1] for t in TOP if t[0] in helps)}.' for _, name, _, helps, _, _ in SUBS)
     lists = "".join(f'<li><a class="gm-g" href="#"><b>{name}</b><span class="gm-g__w">{WHAT[gid]}</span><span>{day}</span><span class="gm-g__s">{slack}</span></a><ul>' + "".join(
         f'<li><a class="gm-n" href="#">{gmark(st)}<span><b>{sn}</b><small>{sd}{"".join(f", also helps {t[1]}" for t in TOP if t[0] in helps and t[0] != gid)}</small></span></a></li>'
@@ -80,20 +98,53 @@ def goal_map():
 
 
 
+def proof(n):
+    """The 7 days a completed goal has to hold, those that went by filled."""
+    return f'<span class="pf" role="img" aria-label="{n} of 7 days without a fault">{'<i class="on"></i>' * n}{"<i></i>" * (7 - n)}</span>'
+
+
+def goal_ends(goal):
+    """The two steps a goal ends in, each with its day: the day it was, or the day it is to be."""
+    st, done, proven, n = ENDS[goal]
+    one = lambda on, glyph, word, day, x="": f'<li class="ge-1{" ge-1--on" if on else ""}"><i class="ge-m{" ge-m--2" if glyph == "proven" else ""}" aria-hidden="true">{gicon(glyph)}</i><span><b>{word}</b> {day}{x}</span></li>'
+    return ('<ul class="ge">' + one(st in ("done", "proven"), "done", "Completed", done) +
+            one(st == "proven", "proven", "Proven", proven, f'<small>{proof(n)}{n} of 7 days</small>' if st == "done" else "") + "</ul>")
+
+
+# api's roadmap, the goals above their subgoals: the goal, what stands beside its marks, and its rows here
+HERE = [("launch", '<a href="#">3 in web and billing</a>', ("exports",)), ("self", '<a href="#">Exports are stable</a> above, <a href="#">2 in web and docs</a>', ("schedule",)), ("safe", "", ("limits", "webhooks"))]
+
+
 def road():
-    """The roadmap by goal: a row for each goal that ends first, its items in Now, Next and Later, and last what has no goal."""
+    """The roadmap by goal: each goal above its subgoals, the one that ends first on top. A subgoal has a row with its items in Now, Next
+    and Later. Every row ends with the days it is completed and proven. A goal stays here until all of it is proven."""
     item = lambda s, t: f'<li><a href="#">{gmark(s)}<span>{t}</span></a></li>'
-    out = ['<div class="rg-r rg-r--h" aria-hidden="true"><span></span><span><b>Now</b> 5 of 5</span><span><b>Next</b></span><span><b>Later</b></span></div>']
-    for gid, slack, *lanes in ROAD:
-        if gid:
-            s = next(x for x in SUBS if x[0] == gid)
-            helps = "".join(f'<a href="#">{NAME[h]}</a>' for h in s[3])
-            g = f'<div class="rg-g"><a href="#"><b>{s[1]}</b></a><small>{s[5]}, {slack}</small><small class="rg-h">Helps {helps}</small></div>'
-        else:
-            g = '<div class="rg-g"><b>No goal</b></div>'
-        cells = "".join(f'<div class="rg-c rg-c--{k.lower()}{"" if x else " rg-c--0"}"><span class="rg-l">{k}</span><ul>{"".join(item(*i) for i in x)}</ul></div>' for k, x in zip(("Now", "Next", "Later"), lanes))
-        out.append(f'<div class="rg-r">{g}{cells}</div>')
-    return f'<div class="rg">{"".join(out)}</div>'
+    lanes = {k: (slack, ls) for k, slack, *ls in ROAD}
+    say = {**{t[0]: t[1] for t in TOP}, SAFE[0]: SAFE[1]}
+    slack = {t[0]: t[3].replace("On time, ", "") for t in TOP} | {"safe": "3 days early"}
+    marks = {"launch": "you", "self": "you", "safe": "done"}
+    cells = lambda ls: "".join(f'<div class="rg-c rg-c--{k.lower()}{"" if x else " rg-c--0"}"><span class="rg-l">{k}</span><ul>{"".join(item(*i) for i in x)}</ul></div>' for k, x in zip(("Now", "Next", "Later"), ls))
+    out = ['<div class="rg-r rg-r--h" aria-hidden="true"><span></span><span><b>Now</b> 5 of 5</span><span><b>Next</b></span><span><b>Later</b></span><span><b>When</b></span></div>']
+    for gid, more, mine in HERE:
+        rows = []
+        for k in mine:
+            s = next(x for x in (*SUBS, *DONE) if x[0] == k)
+            sl, ls = lanes.get(k, ("", None))
+            mid = cells(ls) if ls else f'<div class="rg-c rg-c--all"><a href="#">{s[6]} tasks done</a></div>'
+            rows.append(f'<div class="rg-r"><div class="rg-g"><a href="#">{gmark(s[4])}<b>{s[1]}</b></a>{f"<small>{sl}</small>" if sl else ""}</div>{mid}{goal_ends(k)}</div>')
+        out.append(f'<section class="rg-t" aria-label="{say[gid]}"><div class="rg-h1"><div class="rg-n"><a href="#">{gmark(marks[gid])}<b>{say[gid]}</b></a><small>{slack[gid]}</small></div>'
+                   f'<div class="rg-m">{gmarks(gid)}<span>{counted(gid)}</span>{f"<span>{more}</span>" if more else ""}</div>{goal_ends(gid)}</div>{"".join(rows)}</section>')
+    out.append(f'<section class="rg-t" aria-label="No goal"><div class="rg-r"><div class="rg-g"><b>No goal</b></div>{cells(lanes[None][1])}<span></span></div></section>')
+    return f'<div class="rg">{"".join(out)}</div><a class="cl-more" href="#">2 proven goals</a>'
+
+
+def track(started, goal, left, after="7 days without a fault"):
+    """A goal from its start to its proof, as three steps with their days. The strip on top of its page."""
+    st, done, proven, n = ENDS[goal]
+    step = lambda on, glyph, word, day, say, now=False: (f'<li class="gk-s{" gk-s--on" if on else ""}{" gk-s--now" if now else ""}"><i class="ge-m{" ge-m--2" if glyph == "proven" else ""}" aria-hidden="true">{gicon(glyph)}</i>'
+                                                         f'<span><b>{word}</b> {day}<small>{say}</small></span></li>')
+    return ('<section class="wf-card gk" id="p-goal-track" data-panel aria-label="From its start to its proof"><ol>' + step(True, "flag", "Started", started, "") + step(st in ("done", "proven"), "done", "Completed", done, left, not st) +
+            step(st == "proven", "proven", "Proven", proven, f"{proof(n)}{n} of 7 days" if st == "done" else after, st == "done") + "</ol></section>")
 
 
 def effects(rows):
@@ -142,4 +193,19 @@ GOALS_CSS = """
   .gm-list { display: grid; gap: 20px; } .gm-list > li { display: grid; gap: 10px; } .gm-list ul { display: grid; gap: 8px; }
   .gm-list .gm-g { height: auto; } .gm-list .gm-n { height: auto; min-height: 56px; padding: 9px 14px; }
 }
+"""
+
+# only for the cards that draw the two steps: the three goal pages, the Roadmap, Home and a project
+ENDS_CSS = """
+.pf { display: inline-flex; gap: 2px; margin-right: 7px; vertical-align: 1px; } .pf i { width: 9px; height: 7px; border-radius: 2px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong); } .pf i.on { background: var(--ok); box-shadow: none; }
+.ge { display: grid; gap: 7px; align-content: start; margin: 0; padding: 10px 0; list-style: none; } .ge-1 { display: flex; align-items: flex-start; gap: 8px; color: var(--ink-muted); font-size: 13px; line-height: 18px; } .ge-1 b { color: var(--ink); font-weight: 600; } .ge-1 small { display: block; font-size: 12px; line-height: 17px; }
+.ge-m { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 6px; color: var(--ink-faint); box-shadow: inset 0 0 0 1px var(--line-strong); } .ge-m .ic { width: 12px; height: 12px; } .ge-1--on .ge-m { box-shadow: none; background: var(--ok-tint); color: var(--ok-ink); } .ge-1--on .ge-m--2 { background: var(--ok); color: var(--on-ok, var(--surface)); }
+.gk.gk.gk { padding: 18px 24px; } .gk ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; } .gk-s { position: relative; display: grid; align-content: start; gap: 7px; color: var(--ink-muted); font-size: 14px; line-height: 20px; } .gk-s b { color: var(--ink); font-weight: 700; } .gk-s small { display: block; font-size: 12.5px; line-height: 18px; }
+.gk-s:not(:last-child)::after { content: ""; position: absolute; left: 34px; right: 8px; top: 12px; height: 3px; border-radius: 2px; background: var(--line); } .gk-s--on:not(:last-child)::after { background: var(--ok); } .gk-s--on:has(+ .gk-s--now)::after { background: var(--running); }
+.gk-s .ge-m { width: 26px; height: 26px; border-radius: 9px; } .gk-s .ge-m .ic { width: 15px; height: 15px; } .gk-s--on .ge-m { box-shadow: none; background: var(--ok-tint); color: var(--ok-ink); } .gk-s--on .ge-m--2 { background: var(--ok); color: var(--on-ok, var(--surface)); } .gk-s:first-child .ge-m { background: var(--surface-2); color: var(--ink); } .gk-s--now .ge-m { box-shadow: inset 0 0 0 2px var(--running); color: var(--running-ink); }
+.rg-t { display: grid; gap: 10px; } .rg-t + .rg-t { padding-top: 14px; border-top: 1px solid var(--line); }
+.rg .rg-r, .rg-h1 { display: grid; grid-template-columns: 196px repeat(3, minmax(0, 1fr)) 178px; gap: 10px; } .rg-m { grid-column: 2 / 5; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 4px 14px; padding-left: 12px; color: var(--ink-muted); font-size: 13px; line-height: 18px; } .rg-m a { color: var(--ink-muted); }
+.rg-n { display: grid; gap: 2px; align-content: center; } .rg-n > a, .rg .rg-g > a { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); text-decoration: none; } .rg-n b { font-size: 16px; line-height: 21px; font-weight: 750; } .rg-n .gl-m, .rg-g .gl-m { width: 21px; height: 21px; border-radius: 7px; } .rg-n small, .rg .rg-g small { padding-left: 30px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.rg .rg-g { padding: 10px 0; } .rg-h1 ~ .rg-r .rg-g { padding-left: 16px; } .rg-g b { font-weight: 600; font-size: 14.5px; } .rg-c--all { grid-column: span 3; background: none; } .rg .rg-c--all a { display: inline; color: var(--ink-muted); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) { .gk.gk.gk { padding: 11px 18px; } .gk ol { grid-template-columns: minmax(0, 1fr); gap: 8px; } .gk-s { grid-template-columns: 26px minmax(0, 1fr); gap: 12px; } .gk-s:last-child:not(.gk-s--now) small { display: none; } .gk-s:not(:last-child)::after { left: 12px; right: auto; top: 30px; bottom: -10px; width: 3px; height: auto; } .rg .rg-r, .rg-h1 { grid-template-columns: minmax(0, 1fr); gap: 8px; } .rg-m { grid-column: 1; padding-left: 0; } .rg-c--all { grid-column: 1; padding: 0 0 0 30px; } .rg .rg-r--h { display: none; } .ge { grid-template-columns: max-content max-content; justify-content: space-between; gap: 6px 10px; padding: 0; } .ge-1 { gap: 6px; font-size: 12.5px; } .ge .pf { margin-right: 5px; } .ge .pf i { width: 7px; } .rg .rg-g { padding: 6px 0 0; } .rg-h1 ~ .rg-r .rg-g { padding-left: 0; } .rg-h1 ~ .rg-r { margin-left: 14px; } }
 """
