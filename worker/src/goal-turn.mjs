@@ -106,7 +106,7 @@ export function turnSays({ write }, read) {
 function saidOf(before, after, who) {
 	const line = (k, more = {}) => ({ at: who.at, goal: after.id, k, by: who.by, role: who.role, ...more });
 	if (before === undefined) return [line("made")];
-	if (isEnded(after) !== isEnded(before)) return [isEnded(after) ? line("ended") : line("made")];
+	if (isEnded(after) !== isEnded(before)) return [line(isEnded(after) ? "ended" : "again")];
 	const out = [];
 	if (after.day !== before.day) out.push(line("day", { from: before.day ?? null, to: after.day ?? null }));
 	for (const on of after.helps) if (!before.helps.includes(on)) out.push(line("helps", { on }));

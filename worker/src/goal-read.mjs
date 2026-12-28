@@ -95,6 +95,8 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 			return { id: p.id, roadmap: plain(roadmap) ? roadmap : null, facts: plain(held) && Array.isArray(held.items) ? held : null };
 		});
 		const goals = goalsOf({ stored: kept.goals, projects: list, plans });
+		// One a newer release wrote is that release's: it never comes back as the file or its plan had it, or the next change would write over it.
+		for (const id of kept.unread) goals.delete(id);
 		const partStates = new Map(parts.map(({ project, part }, i) => {
 			const raw = partStateOf(states[i]);
 			if (raw === null || raw.unread) return [partKey(project.id, part.id), null];

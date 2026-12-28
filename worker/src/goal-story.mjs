@@ -2,7 +2,7 @@
  * What happened to a goal (issue #1674, `REQ-GOALS`, `INT-GOALS` "events"): the lines of its story, and what is kept of a goal between two looks so that the next
  * one can tell what changed. Pure. Every line comes from the record: a person's change, or a difference between two looks. No model writes one.
  *
- *   made, ended            somebody made or ended the goal
+ *   made, ended, again     somebody made the goal, ended it, or went on with an ended one
  *   reached, back          it is reached, or it is not any more
  *   part                   a part of it is proven (`to` `proven`) or broke (`broke`)
  *   late, intime           its last forecast ends after its day now, or no longer does
@@ -20,9 +20,9 @@
 import { goalsAbove, isGoalId } from "./goals.mjs";
 import { GOAL_SLACKS, GOAL_STATES, partKey } from "./goal-state.mjs";
 
-export const GOAL_EVENTS = Object.freeze(["made", "ended", "reached", "back", "part", "late", "intime", "day", "waits", "waited", "slack", "done", "helps", "unhelps", "words"]);
+export const GOAL_EVENTS = Object.freeze(["made", "ended", "again", "reached", "back", "part", "late", "intime", "day", "waits", "waited", "slack", "done", "helps", "unhelps", "words"]);
 /** The ones the page Goals lists for all of them: the issue's own five. The others stand on the goal's page. */
-export const GOAL_NEWS = Object.freeze(["made", "ended", "reached", "back", "part", "late", "intime", "day", "waits", "waited"]);
+export const GOAL_NEWS = Object.freeze(["made", "ended", "again", "reached", "back", "part", "late", "intime", "day", "waits", "waited"]);
 export const GOAL_EVENTS_KEPT = 200;
 export const GOAL_NEWS_KEPT = 1000;
 export const GOAL_SPANS_MAX = 120;
@@ -141,7 +141,7 @@ export function goalChanges({ goal, was, row, at, parts = new Map(), done = [], 
 }
 
 /** The kinds of a line that can carry what it did to other goals, the ones a person or a task did before the ones that follow from them. */
-const CARRIES = Object.freeze(["day", "ended", "helps", "unhelps", "words", "reached", "back", "late", "intime", "slack", "made", "part"]);
+const CARRIES = Object.freeze(["day", "ended", "again", "helps", "unhelps", "words", "reached", "back", "late", "intime", "slack", "made", "part"]);
 const FOLLOWS = Object.freeze(["back", "late", "intime", "slack", "reached"]);
 /**
  * `events` with what each did to the goals above it. `was` and `now` Maps of a goal to `{ slack, reached, of }`: its slack's mark, and how many of its subgoals are reached.

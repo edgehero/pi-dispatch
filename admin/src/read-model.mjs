@@ -50,6 +50,7 @@ import { finishDigest, finishWith } from "@edgehero/pi-dispatch/finish-line";
 import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { WORK_FORGE_ITEM_RE, WORK_ITEM_RE, makeWorkStore } from "@edgehero/pi-dispatch/work-record";
 import { makeRoadmapService } from "./roadmap-view.mjs";
+import { makeGoalsService } from "./goals-service.mjs";
 import { makeProjectViewsService } from "./project-views.mjs";
 import { makeHealthReads, ownProbes } from "./health-view.mjs";
 import { makeNewTaskService } from "./new-task-view.mjs";
@@ -1924,7 +1925,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // Issue #1572: and the rules that say what its tasks were for (`taskKinds`).
   // Issue #1668: and its parts, whose loss would end their weeks (`progress`).
   // Issue #1363: and its goal, as the writer in front of this one hands it on: one that says none takes it away, which is refused by
-  // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs, project-goal-plan.mjs).
+  // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs).
   const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.progress ? { progress: p.progress } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
@@ -7356,6 +7357,11 @@ export function createFleetReader(
 
   const roadmapService = makeRoadmapService({ redis, logsDir: paths.logsDir, fs, now: nowFn });
   const councilReads = makeCouncilReads({ redis, now: nowFn });
+  // Issue #1674: the goals, over the same client and audit file, with the queues a job is looked for in.
+  const goalsService = makeGoalsService({
+    redis, logsDir: paths.logsDir, fs, now: nowFn, queues: async () => (await jobQueues(false)).queues,
+    projects: () => { const got = readProjects({ projectsPath: paths.projectsFile ?? null, fs }); return got.projects ?? (got.unset || got.missing ? [] : null); },
+  });
   /** Issue #1567: one read of a sandbox that waits, `{ pause }` or `{ unread: true }`: the store itself answers null for both. */
   const pauseRead = async (read) => {
     let unread = false;
@@ -7582,6 +7588,8 @@ export function createFleetReader(
     },
     // Issue #1254: a project's roadmap, its proposal and its pins, and a person's changes to them (roadmap-view.mjs).
     roadmap: roadmapService,
+    // Issue #1674: every goal with its subgoals, its story, and a person's changes to them (goals-service.mjs).
+    goals: goalsService,
     // Issue #1328: a project's own views and a person's changes to them (project-views.mjs).
     projectViews: makeProjectViewsService({ redis, logsDir: paths.logsDir, fs, now: nowFn, projects: () => { const read = readProjects({ projectsPath: paths.projectsFile ?? null, fs }); return read.projects ?? (read.unset || read.missing ? [] : null); } }),
     // Issue #1316: the health targets, their states, issues and repair record (health-view.mjs). Never throws.

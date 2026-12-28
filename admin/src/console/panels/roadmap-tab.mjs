@@ -15,7 +15,7 @@
  * the lanes says so.
  *
  * THE GOAL (`p-wrm-goal`): its name and day (projects.json's `goal`), its slack and its path over every project that shares it
- * (`goal-part.mjs`), and the form that sets it (`project-goal-actions.mjs`); under it the words the flow steers by, the
+ * (`goal-part.mjs`), and the way to the goal's own page; under it the words the flow steers by, the
  * roadmap's `goals`, which are another thing.
  *
  * WHAT THE CARD DRAWS AND THIS DOES NOT: other projects' items that wait on this one. A forecast is the flow's own: none is
@@ -28,8 +28,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES } from "@edgehero/pi-dispatch/roadmap-asks";
 import { ROADMAP_ALONE_NOW, ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
-import { datedGoals, goalDays, goalLines, goalOnGantt, GOAL_DATE_WORDS } from "../goal-part.mjs";
-import { projectGoalForm } from "../project-goal-actions.mjs";
+import { goalDays, goalLines, goalLinkTo, goalOnGantt, goalsOfProject, GOAL_DATE_WORDS, newGoalHref } from "../goal-part.mjs";
 import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
 import { councilFlagged, councilStands } from "../../council-view.mjs";
 import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
@@ -38,7 +37,7 @@ import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { decisionsOpenOf, goalDecisionsOf } from "./goal-decisions.mjs";
 import { NOT_YET, forPersons, itsCouncilLink, withItsCouncil } from "./project-list-parts.mjs";
 import { roadmapUpdateText } from "./run.mjs";
-import { clockHtml, dayText, exactTimeHtml, moneyHtml, residentQuestionHref, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
+import { clockHtml, dayText, exactTimeHtml, moneyHtml, plural, residentQuestionHref, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
 import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { COUNCIL_LANE_WORDS } from "../task-board.mjs";
 import { DONE_WORDS, DRIVE_LINKS_UNREAD, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
@@ -52,7 +51,6 @@ export const ROADMAP_TAB_WORDS = Object.freeze({
   goalNone: "No goals are written for the flow: it keeps the roadmap from the items alone.",
   goalsHead: "What the flow steers by",
   goalsChange: "Change these words",
-  editGoals: "Edit goals",
   lanesTitle: "Now, Next, Later",
   marks: "the issue's title in bold; the flow's reason; pi-dispatch's facts",
   fromPlanNote: "from a plan: a person confirmed it in New task, and the plan moves its next one into Now when one of it closes.",
@@ -154,15 +152,14 @@ function statesHtml(view, m) {
 }
 
 /**
- * This project's goal with its path worked out over every project that shares it, `{ goal, waits, council, short }`, or null where it has
- * none: `waits` the items of them all that wait for a person now (`forPersons`), `council` the ones with their council (`withItsCouncil`), `short` a reference as the project that holds it draws it.
+ * The goal of this project that stands first (`goalsOfProject`) with its path over every project that works toward it, `{ goal, more, waits, council, short }`, or null where it has
+ * none: `more` how many others it has, `waits` the items of them all that wait for a person now (`forPersons`), `council` the ones with their council (`withItsCouncil`), `short` a reference as the project that holds it draws it.
  */
 export function goalOf(view) {
   const m = roadmapModel(view);
-  if (!m.project?.goal) return null;
   const rows = Array.isArray(view?.data?.goalRoadmaps?.rows) ? view.data.goalRoadmaps.rows : [];
   const reads = new Map([...rows.map((r) => [r.project, r.read]), [m.id, m.read]]);
-  const goal = datedGoals({ projects: m.projects, reads, now: m.now }).find((g) => g.projects.includes(m.id)) ?? null;
+  const [goal = null, ...others] = m.project === null ? [] : goalsOfProject(view?.data?.goals ?? null, m.id);
   if (goal === null) return null;
   // Each project's own model, whole whatever repository the page is filtered to: whom its items wait for, and their short names.
   const models = goal.projects.filter((id) => reads.has(id)).map((id) => roadmapModel({ query: { id }, role: view?.role, readOnly: true, now: view?.now, data: { snapshot: view?.data?.snapshot ?? null, roadmap: reads.get(id), now: view?.data?.now, residentItems: view?.data?.residentItems ?? null } }));
@@ -170,11 +167,11 @@ export function goalOf(view) {
   const waits = refsWhere(forPersons);
   const council = refsWhere(withItsCouncil);
   const short = (ref) => [m, ...models].map((of) => of.short(ref)).find((s) => s !== ref) ?? ref;
-  return { goal, waits, council, short };
+  return { goal, more: others.length, waits, council, short };
 }
 
 /**
- * `p-wrm-goal`: the project's goal, its day, its slack and its path, the form that sets it, how far the roadmap is and the words
+ * `p-wrm-goal`: the project's goal, its day, its slack and its path, the way to the goal's own page, how far the roadmap is and the words
  * the flow steers by (an operator's to read); above them every state the roadmap is in. Where the project or its file cannot be
  * read, that alone.
  */
@@ -189,17 +186,16 @@ export function roadmapGoal(view) {
   const own = goalOf(view);
   // Its heading as the card's, "Goal: the billing launch, 15 Jan"; its name is a person's words, which a viewer's page leaves out.
   const title = own === null ? W.goalTitle : `${W.goalTitle}${m.operator && own.goal.name !== null ? `: ${own.goal.name}` : ""}, ${goalDays(own.goal, m.now)}`;
-  const shared = own === null || own.goal.projects.length < 2 ? null : note(`Shared with ${own.goal.projects.filter((id) => id !== m.id).join(", ")}: one goal, by its name.`);
-  const lines = own === null ? note(m.act ? `${GOAL_DATE_WORDS.none} ${GOAL_DATE_WORDS.noneAct}` : GOAL_DATE_WORDS.none) : html`${goalLines(own.goal, { now: m.now, short: own.short, waits: own.waits, council: own.council, operator: m.operator, parts: ROADMAP_PARTS })}${shared}`;
-  const form = m.act ? fold(own === null ? GOAL_DATE_WORDS.set : GOAL_DATE_WORDS.change, "its name and its day", projectGoalForm({ id: m.id, goal: m.project.goal ?? null, prefix: "wrm" }), { attrs: html` id="${GOAL_FORM_ID}"` }) : null;
+  const shared = own === null || own.goal.projects.length < 2 ? null : note(`Work in ${own.goal.projects.filter((id) => id !== m.id).join(", ")} is for it too.`);
+  const lines = own === null ? note(view?.data?.goals?.unreadable ? GOAL_DATE_WORDS.unread : m.act ? `${GOAL_DATE_WORDS.none} ${GOAL_DATE_WORDS.noneAct}` : GOAL_DATE_WORDS.none) : html`${goalLines(own.goal, { now: m.now, short: own.short, waits: own.waits, council: own.council, operator: m.operator, parts: ROADMAP_PARTS })}${shared}${own.more > 0 ? note(html`It has ${plural(own.more, "more goal")}. <a class="link" href="${hrefOf("goals", { project: m.id })}">All its goals</a>`) : null}`;
   // How far it is: what closed in the last 14 days against that and what is open on Now, Next and Later, under the filter.
   const open = ["now", "next", "later"].reduce((a, lane) => a + m.lanes[lane].filter((i) => !i.closed).length, 0);
   const done = m.done.length + m.closed.length;
   const of = done + open;
   const prog = m.roadmap === null || of === 0 ? null : html`<div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="${`${done} of ${of} on the roadmap closed`}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${done === 0 ? null : html`<rect class="pbar__fill" width="${ui.svgNum((done / of) * 100, 0, 100)}%" height="8" rx="4.0"/>`}</svg><small>${done} of ${of} closed</small></div>${note(`The roadmap: ${done} closed in the last ${ROADMAP_DONE_DAYS} days, ${open} open on Now, Next and Later${m.repo === null ? "" : ` of ${m.short(m.repo)}`}.`)}`;
-  // Beside the goal's heading it opens the goal's own form; the words the flow steers by have their link under them.
-  const edit = m.act ? html`<a class="link" href="${`#${GOAL_FORM_ID}`}">${W.editGoals}</a>` : null;
-  return card({ title, end: edit, body: html`${states}${prog}${lines}${form}${m.settings === null || m.unreadable ? null : words}` });
+  // Beside the heading: the goal's own page, where it is changed; the words the flow steers by have their link under them.
+  const edit = own !== null ? goalLinkTo(own.goal, GOAL_DATE_WORDS.change) : m.act ? html`<a class="link" href="${newGoalHref(m.id)}">${GOAL_DATE_WORDS.set}</a>` : null;
+  return card({ title, end: edit, body: html`${states}${prog}${lines}${m.settings === null || m.unreadable ? null : words}` });
 }
 
 // ---- Now, Next, Later ---------------------------------------------------------------------------------------------------------
@@ -799,8 +795,6 @@ const DRIVE_START_WORDS = Object.freeze({
   refused: "not started",
 });
 
-/** The goal's form on the goal panel, which Edit goals beside its heading opens. */
-export const GOAL_FORM_ID = "wrm-goal-form";
 /** The fold of the words the flow steers by, which the link under them on the goal panel opens, and the box in it. */
 export const GOALS_FIELD_ID = "wrm-goals";
 const GOALS_BOX_ID = "wrm-goals-box";

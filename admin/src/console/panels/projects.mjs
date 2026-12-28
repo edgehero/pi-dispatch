@@ -18,7 +18,7 @@ import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
 import { shortRef } from "../../words.mjs";
 import { setsOnBoard } from "../../work-set-view.mjs";
 import { setName, setSay } from "../set-part.mjs";
-import { datedGoals, goalDays, slackWords } from "../goal-part.mjs";
+import { datedGoals, GOAL_DATE_WORDS, goalDays, goalLinkTo, goalsOfProject, newGoalHref, slackWords } from "../goal-part.mjs";
 import { usd2 } from "../../panel.mjs";
 import { creditOf } from "./spend-parts.mjs";
 import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
@@ -118,10 +118,10 @@ export const NEW_PROJECT_ID = "p-wps-new";
 const listOf = (s) => (Array.isArray(s?.projects?.projects) ? s.projects.projects.filter((p) => typeof p?.id === "string") : []);
 /** Why the projects themselves cannot be listed, or null: no snapshot, or a projects file that is not there to read or does not load. */
 const listTrouble = (view) => { const s = view?.data?.snapshot ?? null; return s === null ? snapshotMissingText(view) : fileTrouble(s.projects, "projects file", s); };
-/** Every goal with a day and what it stands on: the timeline's model, else the goals alone, whose slack is then not known. */
+/** Every goal with a day and what it stands on: the timeline's model, else the goals alone. */
 function goalsOf(view) {
   const t = timelineModel(view);
-  return t !== null ? { t, goals: t.goals } : { t: null, goals: datedGoals({ projects: listOf(view?.data?.snapshot), reads: new Map(), now: view?.data?.now ?? 0 }) };
+  return t !== null ? { t, goals: t.goals } : { t: null, goals: datedGoals(view?.data?.goals ?? null) };
 }
 
 /** New project, at the page's head. */
@@ -170,13 +170,14 @@ function lanesHtml(view, id, c) {
 }
 
 /** Its goal: name, day and slack, and how many decisions it waits for. */
-function goalHtml(view, p, goals) {
+function goalHtml(view, p) {
   const waits = decisionsOpenOf(view, p.id);
   const asks = decisionsUnreadOf(view, p.id) ? ` · ${W.decisionsUnread}` : waits === 0 ? null : html` · waits for ${plural(waits, "decision")}`;
-  const g = goals.find((x) => x.projects.includes(p.id)) ?? null;
-  if (g === null) return html`<p class="pc__goal pc__goal--none">${W.noGoal}${changesOffered(view) ? html` <a class="link" href="${`${hrefOf("project-home", { id: p.id })}#p-wp-goal`}">${W.setGoal}</a>` : null}${asks}</p>`;
+  if (view.data.goals?.unreadable) return html`<p class="pc__goal pc__goal--none">${GOAL_DATE_WORDS.unread}${asks}</p>`;
+  const [g = null, ...more] = goalsOfProject(view.data.goals ?? null, p.id);
+  if (g === null) return html`<p class="pc__goal pc__goal--none">${W.noGoal}${changesOffered(view) ? html` <a class="link" href="${newGoalHref(p.id)}">${W.setGoal}</a>` : null}${asks}</p>`;
   const slack = slackWords(g);
-  return html`<p class="pc__goal">${ui.icon("flag", { size: "sm" })}<span><b>${operatorOf(view) && g.name !== null ? g.name : "Its goal"}, ${goalDays(g, view.data.now)}</b> · ${slack}${asks}</span></p>`;
+  return html`<p class="pc__goal">${ui.icon("flag", { size: "sm" })}<span><b>${goalLinkTo(g, operatorOf(view) && g.name !== null ? g.name : "Its goal")}, ${goalDays(g, view.data.now)}</b> · ${slack}${more.length > 0 ? `, and ${plural(more.length, "more goal")}` : ""}${asks}</span></p>`;
 }
 
 /** What it merged and what each cost: a report's numbers, or in words why there are none. */
@@ -224,7 +225,7 @@ function projectCard(view, p, { marks, c, goals, t }) {
   const named = typeof p.name === "string" && p.name !== "" && p.name !== p.id ? html`<b>${p.name}</b> ` : null;
   return html`<article class="pc">
 <div class="pc__top">${slotOf(view, Object.hasOwn(marks, p.id) ? marks[p.id] : null)}${projectTag(p.id, s, hrefOf("project-home", { id: p.id }))}<span class="pc__r">${named}${membersShort(p.members)}</span></div>
-${goalHtml(view, p, goals)}
+${goalHtml(view, p)}
 ${lanesHtml(view, p.id, c)}
 ${projectPartsLine(view, p.id, { act: changesOffered(view) })}
 ${deliveredHtml(view, p.id)}

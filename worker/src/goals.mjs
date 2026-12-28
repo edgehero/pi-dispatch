@@ -163,6 +163,8 @@ export function goalsOf({ stored = [], projects = [], plans = [] }) {
 	}
 	return out;
 }
+/** The goal the roadmap of project `id` is kept for: of the ones that name it or a part of it and are not over, the one with the first day. */
+export const goalOfProject = (goals, id) => [...goals.values()].filter((g) => g.day !== undefined && !isEnded(g) && g.reached === undefined && (g.projects.includes(id) || g.parts.some((p) => p.project === id))).sort((a, b) => a.day.localeCompare(b.day))[0] ?? null;
 /** A goal as it is stored: without what only a read adds. A goal from the file or a plan gets its first record so, `made` by whoever first changed it where nobody is known. */
 export function storedGoalOf(goal, { at, by, role }) {
 	const { from, fileDay, days, ...kept } = goal;

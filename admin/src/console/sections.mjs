@@ -1,5 +1,5 @@
 /**
- * The console's eight sections (issue #1257, decided 6 Dec; built in #1259): the bar, in its order, and each section's
+ * The console's nine sections (issue #1257, decided 6 Dec; built in #1259): the bar, in its order, and each section's
  * tabs. Each section answers one question, and every page is in exactly one (`PAGES[name].section`), so "where is it?"
  * has one answer: what pi works on, and what of it waits for a person, is in Tasks (the board and Needs you), what starts
  * work on its own is in Automation, what a project works toward is in Projects.
@@ -19,6 +19,8 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: "tasks", label: "Tasks", icon: "issue", page: "tasks", tabs: Object.freeze([["tasks", "Board", null, "layers"], ["parked", "Needs you"]]) }),
   Object.freeze({ id: "system", label: "System", icon: "fleet", page: "system", tabs: Object.freeze([]) }),
   Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["outcomes", "Outcomes"], ["zero-touch", "Zero touch"], ["kept-pages", "Kept pages"], ["sandboxes", "Sandboxes", "operator"]]) }),
+  // Issue #1674: every goal of every project, in one place.
+  Object.freeze({ id: "goals", label: "Goals", icon: "flag", page: "goals", tabs: Object.freeze([]) }),
   Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "Cards"], ["projects-timeline", "Timeline", null, "clock"], ["projects-lists", "Lists"]]) }),
   Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["automation-map", "Map"], ["trigger-check", "Check an event"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Always on"], ["starters", "Starters"]]) }),
   Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Machines"], ["jobs", "Jobs"], ["locks", "Locks"], ["network", "Network"], ["venues", "Venues"]]) }),
@@ -28,13 +30,13 @@ export const SECTIONS = Object.freeze([
 
 /**
  * The sidebar (issue #1356, the WorkShell card): the sections in the one layout's words and order. Work first (Home,
- * Tasks, Projects, Automations), then System with its health line (Runs, Fleet, Spend, Settings). Each entry is
+ * Goals, Tasks, Projects, Automations), then System with its health line (Runs, Fleet, Spend, Settings). Each entry is
  * `[sectionId, label, icon]`; its link is the section's `page` above, so a section moves in one place. Tasks opens the
  * board (#1357), and Automations is the Automation section, renamed on the first layer.
  * New task stands above them (issue #1358, `shell.mjs`): it is an act, not a place, so it is no section of its own.
  */
 export const SIDEBAR = Object.freeze({
-  work: Object.freeze([["home", "Home", "home"], ["tasks", "Tasks", "issue"], ["projects", "Projects", "folder"], ["automation", "Automations", "bolt"]]),
+  work: Object.freeze([["home", "Home", "home"], ["goals", "Goals", "flag"], ["tasks", "Tasks", "issue"], ["projects", "Projects", "folder"], ["automation", "Automations", "bolt"]]),
   system: Object.freeze([["runs", "Runs", "runs"], ["fleet", "Fleet", "fleet"], ["spend", "Spend", "spend"], ["settings", "Settings", "config"]]),
 });
 

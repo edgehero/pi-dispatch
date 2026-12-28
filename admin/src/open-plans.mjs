@@ -10,6 +10,7 @@
  */
 import { planCounts, planMoving } from "@edgehero/pi-dispatch/goal-plan";
 import { forecastEnd } from "@edgehero/pi-dispatch/goal-path";
+import { planGoalId } from "@edgehero/pi-dispatch/goals";
 import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 
 const DAY_MS = 86_400_000;
@@ -27,7 +28,7 @@ function slackOf(left, by, roadmap, today) {
 }
 
 /**
- * One plan as Home names it, or null for one that no longer moves: `{ project, goal, by, done, tasks, refs, first, slack }`. `refs` the
+ * One plan as Home names it, or null for one that no longer moves: `{ id, project, goal, by, done, tasks, refs, first, slack }`. `refs` the
  * issues it made, `first` its first task that is not done (`{ n, state, ref }`, `ref` null where its issue is not made, or null where
  * every one is done) and `slack` null for a plan without a date.
  */
@@ -37,11 +38,25 @@ export function openPlanOf(plan, roadmap, at) {
   const left = plan.tasks.filter((t) => !(t.state === "made" && t.closedAt));
   const first = left[0] ?? null;
   return {
-    project: plan.project, goal: plan.goal, by: plan.by, done, tasks,
+    id: planGoalId(plan.id), project: plan.project, goal: plan.goal, by: plan.by, done, tasks,
     refs: plan.tasks.filter((t) => t.state === "made").map((t) => t.ref),
     first: first === null ? null : { n: first.n, state: first.state, ref: first.state === "made" ? first.ref : null },
     slack: plan.by === null ? null : slackOf(left, plan.by, roadmap, Math.floor(at / DAY_MS)),
   };
+}
+
+/**
+ * Issue #1674: a plan is a goal, and the goal is what counts: its name, its day and its slack, as its own page says them, and a plan whose goal is ended or reached is named
+ * no more. `goals` what the page read of them; a plan whose goal is not in it yet stays as the plan says it.
+ */
+export function plansAsGoals(plans, goals) {
+  const by = new Map((Array.isArray(goals?.goals) ? goals.goals : []).map((g) => [g.id, g]));
+  return plans.flatMap((plan) => {
+    const g = by.get(plan.id);
+    if (g === undefined) return [plan];
+    if (g.ended !== undefined || g.state === "reached") return [];
+    return [{ ...plan, goal: g.name ?? plan.goal, by: g.day, slack: g.day === null ? null : { state: g.slack.word, days: g.slack.days === null ? null : Math.abs(g.slack.days) } }];
+  });
 }
 
 /** The nearest date first, then by project; the plans without a date after them. */
