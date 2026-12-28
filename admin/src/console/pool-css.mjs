@@ -140,7 +140,7 @@ export const POOL_CSS = `
 .pk-u { text-align: right; }
 dd > span > .mx1 { display: grid; grid-template-columns: minmax(0, 150px); gap: 4px; margin: 4px 0 2px; }
 dd > span > .mx1 small { white-space: normal; }
-.pk-lim + .tk__acts, .pk-lim ~ .tk__acts, #p-wae-steps .setl + .tk__acts { margin-top: 14px; }
+.pk-lim + .tk__acts, #p-wae-pool .wf-opts + .tk__acts, .pk-lim ~ .tk__acts, #p-wae-steps .setl + .tk__acts { margin-top: 14px; }
 .cl--pool.cl--pool a { flex-wrap: wrap; gap: 6px 12px; }
 .cl--pool a > .mx1 { flex: 0 0 100%; padding-left: 28px; grid-template-columns: 120px minmax(0, 1fr); font-size: 13px; }
 @media (max-width: 760px) {

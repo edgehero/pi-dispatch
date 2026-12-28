@@ -266,6 +266,10 @@ test("the digest an advice opens its form with is in no page of somebody who can
   for (const name of ["pools-populated.viewer", "pools-agent.viewer", "pools-readonly.operator"]) assert.doesNotMatch(String(await POOLS_DRAW[name]()), /advice=/, name);
 });
 
+test("with no pool at all, nothing is said of what every pool can draw", async () => {
+  assert.equal(said(await POOLS_DRAW["pools-none.operator"](), "p-wpls-look"), "Needs a look Nothing now.");
+});
+
 test("no page a job wrote may ask for a change of a pool", () => {
   assert.ok(PAGE_UNASKABLE.includes("model-pool-edit") && !PAGE_ASKABLE_ACTIONS.includes("model-pool-edit"));
 });
