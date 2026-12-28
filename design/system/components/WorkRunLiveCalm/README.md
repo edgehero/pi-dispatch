@@ -9,7 +9,7 @@ A run at work, calm: what does pi do now, and when is it done?
 - **The rest of it**: its task, its automation, what the agent could read, what it loaded, recovery, and following it from your own pi.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wrlc-now`, `p-wrlc-live`, `p-wrlc-made`, `p-wrlc-use`, `p-wrlc-rest`, `p-wrlc-answer`, `p-wrlc-confirm`, `p-wrlc-wait`, `p-wrlc-journey`, `p-wrlc-refused`, `p-wrlc-recovery`, `p-wrlc-space`, `p-wrlc-merge`, `p-wrlc-facts`, `p-wrlc-viewer`, `p-wrlc-states`.
+**Panels.** `p-wrlc-now`, `p-wrlc-live`, `p-wrlc-made`, `p-wrlc-use`, `p-wrlc-rest`, `p-wrlc-answer`, `p-wrlc-confirm`, `p-wrlc-wait`, `p-wrlc-journey`, `p-wrlc-refused`, `p-wrlc-recovery`, `p-wrlc-space`, `p-wrlc-merge`, `p-wrlc-facts`, `p-wrlc-viewer`, `p-wrlc-chat`, `p-wrlc-inbox`, `p-wrlc-question`, `p-wrlc-states`.
 
 **The server provides.** What WorkRunLive has today. New is the time, from the last 20 runs like it, and the changed lines, from the edits in its live transcript.
 

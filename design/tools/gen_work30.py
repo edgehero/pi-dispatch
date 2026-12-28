@@ -78,7 +78,7 @@ def edit_calm():
     # and the lock and the pool, whose lines the two panels above draw themselves
     pick = '<div class="ew-top">' + chips_([f"All {len(FIELDS)}", f"Set here {len(own) + 2}", f"From web and the deployment {len(FIELDS) - len(own) - 2}"]) + '<input class="wf-box wf-box--sm" type="search" aria-label="Find a setting" placeholder="Find a setting"></div>'
     return calm("Automations", "Fix frontend issues", f'{ptag("web")} When an issue is labelled pi:frontend, pi fixes it in a pull request.', pick + when + cols2_(does, spend) + cols2_(asks, gets) + cols2_(model, where), crumbs=("Automations",), end=onoff("Fix frontend issues"),
-                tabs=views(["Overview", "Tasks", "Edit", "Merging", "History"], "Edit", "Automation views"), below=bar + cols2_(room, credit) + cols2_(time_, lock) + kinds + states)
+                tabs=views(["Overview", "Tasks", "Edit", "Merging", "History"], "Edit", "Automation views"), below=bar + cols2_(room, credit) + cols2_(time_, lock) + kinds + part("WorkChain", "p-wtc-secret", "p-waec-secret", "Repairs, when it holds a secret") + states)
 
 
 def size_line():

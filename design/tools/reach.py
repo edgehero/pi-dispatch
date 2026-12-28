@@ -11,6 +11,8 @@ control of an old page (a link, a button, a fold, a field), one of these has to 
 - SHOWN: it was behind a press, and now stands open on the page;
 - PANEL: the part it stands in is on the new card as it was, behind something that is on the page.
 
+It asks of every page of the console that it is drawn calm at all, or that NO_CALM_PAGE says why not.
+
 It also asks of every new page that a part drawn as opened (its heading ends in "opened" or "opens this") has its way on the page.
 
 What is only sample data (a task's title, a run's id, a file) is DATA. A row that names nothing on either page fails too, so the lists
@@ -44,7 +46,7 @@ LOOSE = {"open", "edit", "change", "remove", "undo", "all", "decide", "list", "p
 
 def problems(open_card):
     """open_card(name) gives a Playwright page with that card on it. Returns what cannot be reached, one line each."""
-    from reach_map import REACH
+    from reach_map import NO_CALM_PAGE, REACH
     out = []
     for old, row in REACH.items():
         if not (COMPONENTS / old).is_dir():
@@ -94,6 +96,11 @@ def problems(open_card):
                 out.append(f"{old}: no way to {n!r} on {', '.join(row['to'])}")
         for kind in (named, behind, state, shown):
             out += [f"{old}: reach_map.py names {n!r}, which the old page does not have" for n in kind if n not in had]
+    # a page that was never drawn: neither calm, nor taken over by one, nor on the list that says why not
+    calm_ = {x.name for x in COMPONENTS.iterdir() if x.is_dir() and "data-calm" in (x / "preview.html").read_text()}
+    work = {x.name for x in COMPONENTS.iterdir() if x.is_dir() and x.name.startswith("Work")}
+    out += [f"{n}: no calm page, no row in reach_map.py, and no reason in NO_CALM_PAGE" for n in sorted(work - calm_ - set(REACH) - set(NO_CALM_PAGE))]
+    out += [f"{n}: NO_CALM_PAGE names it, and it is not there any more or has a page now" for n in sorted(NO_CALM_PAGE) if n not in work - calm_ - set(REACH)]
     for d in sorted(x.name for x in COMPONENTS.iterdir() if x.is_dir() and "data-calm" in (x / "preview.html").read_text()):
         g = open_card(d)
         on = {norm(n) for names in g.evaluate(JS, "[data-calm], .wf-nav, .wf-new") for n in names} | {norm(t) for t in g.evaluate("() => [...document.querySelectorAll('[data-calm] h2')].map((e) => e.innerText)")}

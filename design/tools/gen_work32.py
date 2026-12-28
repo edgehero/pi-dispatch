@@ -7,26 +7,6 @@ from gen_work31 import *
 from gen_work29 import CSS29, slot_tiles
 
 
-def part(card, id_, new, title="", drop=()):
-    """A part of an older card, under the name its line has here. What a line opens is what stands there today."""
-    s = (COMPONENTS / card / "preview.html").read_text()
-    open_ = re.search(r'<(\w+)[^>]*\sid="' + re.escape(id_) + r'"[^>]*\sdata-panel[^>]*>', s)
-    assert open_, (card, id_)
-    i, depth = open_.start(), 0
-    for m in re.finditer(rf"<(/?){open_[1]}\b[^>]*>", s[i:]):  # a part may hold others of its own kind
-        depth += -1 if m[1] else 1
-        if not depth:
-            s = s[i:i + m.end()]
-            break
-    if "wf-card" not in open_[0]:  # it has no card of its own there, and gets one here
-        s = wcard(title or "As it is there", s.replace(open_[0], open_[0].replace(f' id="{id_}"', "").replace(" data-panel", ""), 1), id_=id_)
-    for d in drop:
-        assert d in s, (card, id_, d[:60])
-        s = s.replace(d, "")
-    s = s.replace(f'id="{id_}"', f'id="{new}"')
-    return re.sub(r"<h2>.*?</h2>", f"<h2>{title}</h2>", s, count=1) if title else s
-
-
 def panels_of(name):
     """Every part the card draws, in its order: what its page holds, and then its states."""
     return re.findall(r'id="([\w-]+)"[^>]*data-panel', (COMPONENTS / name / "preview.html").read_text())

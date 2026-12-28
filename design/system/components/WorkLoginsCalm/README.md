@@ -10,7 +10,7 @@ Settings > Connections > Subscriptions, calm: which login has room, and which wo
 - **The rest of it**: one pool with two logins, paid extra usage, the reserve, where a login is named and how each provider signs in.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wlgc-each`, `p-wlgc-who`, `p-wlgc-full`, `p-wlgc-rest`, `p-wlgc-all`, `p-wlgc-set`, `p-wlgc-next`, `p-wlgc-wait`, `p-wlgc-pool`, `p-wlgc-rules`, `p-wlgc-shows`, `p-wlgc-add`, `p-wlgc-states`.
+**Panels.** `p-wlgc-each`, `p-wlgc-who`, `p-wlgc-full`, `p-wlgc-rest`, `p-wlgc-all`, `p-wlgc-set`, `p-wlgc-next`, `p-wlgc-wait`, `p-wlgc-pool`, `p-wlgc-rules`, `p-wlgc-shows`, `p-wlgc-add`, `p-wlgc-states`, `p-wlgc-credit`, `p-wlgc-creditset`, `p-wlgc-creditstates`.
 
 **The server provides.** What WorkLogins has today.
 

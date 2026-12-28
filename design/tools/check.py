@@ -29,19 +29,19 @@ CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) r
   const n = (e) => e.innerText.trim().split(/\\s+/).filter(Boolean).length, asks = [...c.querySelectorAll("[data-ask]")].reduce((a, e) => a + n(e), 0);
   return [n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom - [...c.querySelectorAll("[data-full]")].reduce((a, e) => a + e.getBoundingClientRect().height, 0))]; })()"""
 
-# A request in full keeps the rules of every request (#1675, the owner on 28 Dec): its mark, its project, the title of the one record, and
+# A request in full keeps the rules of every request (#1675, the owner on 28 Dec): its mark, its project or its machine, the title of the one record, and
 # on a To do nothing is picked at first. A title that is left out stands in the h1, on the task itself.
 ASK_JS = """() => [...document.querySelectorAll('[data-calm] .rq, .offpage .rq')].map((r) => { const h = r.querySelector('.rq-h'), q = r.querySelector('.rq-q'); return {
-  mark: !!h.querySelector('.mk'), todo: !!h.querySelector('.mk--todo'), project: !!h.querySelector('.wf-ptag'), title: (q || document.querySelector('h1')).innerText.trim(), picked: !!r.querySelector('.op--on') }; })"""
+  mark: !!h.querySelector('.mk'), todo: !!h.querySelector('.mk--todo') || !!r.querySelector('.rq-2 .btn[disabled]'), project: !!h.querySelector('.wf-ptag, .rq-at'), title: (q || document.querySelector('h1')).innerText.trim(), picked: !!r.querySelector('.op--on') }; })"""
 
 
 def asks(pg, titles):
     out = []
     for r in pg.evaluate(ASK_JS):
         if not r["mark"]: out.append("a request without its mark")
-        if not r["project"]: out.append("a request without its project")
+        if not r["project"]: out.append("a request without its project or its machine")
         if r["title"] not in titles: out.append(f"a request with words of its own: {r['title'][:40]!r}")
-        if r["todo"] and r["picked"]: out.append("a To do with a choice picked")
+        if r["todo"] and r["picked"]: out.append("a choice picked where pi suggests nothing")
     return out
 
 

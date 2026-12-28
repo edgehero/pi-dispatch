@@ -63,7 +63,7 @@ def live_calm():
         state_tile("fix", "Nothing for 5 minutes", "It says since when, and what it was doing.", ""),
         state_tile(None, "Live transcripts are off", "The steps and the counts. The words come when it ends.", btn("Turn them on", ""))), id_="p-wrlc-states")
     return calm("Runs", "Date format for exports", f'{ptag("web")} pi is at work, 14 minutes', now + f'<div class="nt"><div class="nt-l">{live}</div><div class="nt-l">{made}{use}</div></div>' + rest, crumbs=("System", "Runs"), end=btn("Cancel", "", "cancel", sm=False),
-                below="".join(part(L, i, "p-wrlc-" + n) for i, n in [("p-wrl-answer", "answer"), ("p-wrl-confirm", "confirm"), ("p-wrl-state", "wait"), ("p-wrl-journey", "journey"), ("p-wrl-refused", "refused"), ("p-recovery", "recovery"), ("p-workspace", "space"), ("p-run-merge", "merge"), ("p-wrl-facts", "facts"), ("p-wrl-viewer", "viewer")]) + states)
+                below="".join(part(L, i, "p-wrlc-" + n) for i, n in [("p-wrl-answer", "answer"), ("p-wrl-confirm", "confirm"), ("p-wrl-state", "wait"), ("p-wrl-journey", "journey"), ("p-wrl-refused", "refused"), ("p-recovery", "recovery"), ("p-workspace", "space"), ("p-run-merge", "merge"), ("p-wrl-facts", "facts"), ("p-wrl-viewer", "viewer")]) + part("WorkRunActions", "p-wra-chat", "p-wrlc-chat", "A message to pi, with when it is read") + part("WorkRunActions", "p-wra-inbox", "p-wrlc-inbox", "What pi was told, and what it read") + part("WorkRunActions", "p-wra-question", "p-wrlc-question", "Its questions, and Withdraw") + states)
 
 
 # ---------------------------------------------------------------- an automation's History
