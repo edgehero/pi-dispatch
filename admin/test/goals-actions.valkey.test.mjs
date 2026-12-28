@@ -275,7 +275,8 @@ async function moved(name, body) {
   assert.deepEqual(await moveAct(name).apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: out.target }, moveCtx()), { ok: true });
   return { ...out, undo: RULES[name].inverse(out) };
 }
-const roadmapNow = async () => JSON.parse(await redis.get(roadmapKeys("api").roadmap)).roadmap;
+/** The roadmap as it is, without what its moves keep for their Undo. */
+const roadmapNow = async () => { const { shifts: _, ...roadmap } = JSON.parse(await redis.get(roadmapKeys("api").roadmap)).roadmap; return roadmap; };
 const laneOf = async (ref) => Object.entries((await roadmapNow()).lanes).find(([, l]) => l.includes(ref))?.[0] ?? null;
 
 test("a move says what each goal feels of it, and the page says the same once it is made; its Undo gives everything back", { skip }, async () => {
@@ -428,6 +429,23 @@ test("a pull request that closes an open issue is that issue's work: it is given
   assert.equal((await act("goal-task").preview({ ref: REF(5), goal: "none" }, ctxOf(goals))).refusal, words);
   await roadmap({ now: [REF(1)], next: [REF(5)] }, [open(1), open(5, { kind: "pr", closes: [REF(2)] })]);
   assert.equal((await act("goal-task").preview({ ref: REF(5), goal: id }, ctxOf(goals))).refusal, undefined, "the issue is closed, so it is work of its own");
+});
+
+test("the first items of a roadmap that was never kept are felt by the goals too, and a goal is given there without a lane", { skip }, async () => {
+  const goals = serviceOf();
+  const late = await make(goals, { name: "Past its day", day: day(-3), projects: ["api"] });
+  const given = await make(goals, { name: "Has a task", day: day(17) });
+  await both(goals, "goal-task", { ref: REF(1), goal: given });
+  await redis.del(roadmapKeys("api").roadmap);
+  const its = await moveAct("goal-place").preview({ project: "api", ref: REF(2), goal: given }, moveCtx());
+  assert.equal(its.refusal, undefined);
+  assert.equal(its.payload.move, null);
+  const later = await moveAct("roadmap-move").preview({ project: "api", ref: REF(1), lane: "later" }, moveCtx());
+  assert.equal(later.extra.goals, true);
+  assert.ok(later.summary.some((l) => l.startsWith("Has a task: ")), later.summary.join(" | "));
+  await both(goals, "goal-task", { ref: REF(2), goal: late });
+  const now = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "now" }, moveCtx());
+  assert.equal(now.extra.goals, true, now.summary.join(" | "));
 });
 
 test("on a roadmap that is switched off a move goes by its links still, and is felt by no goal", { skip }, async () => {

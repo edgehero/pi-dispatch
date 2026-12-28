@@ -122,7 +122,28 @@ test("an Undo is of its own move: one that changed no forecast never takes what 
 	const later = moved(there, items, 2, "later");
 	const undone = back(later, 2, "later", "now");
 	assert.equal(roadmapId(undone), roadmapId(there));
-	assert.equal(roadmapId(back(undone, 2, "now", "next")), roadmapId(current), "and the older one still has its own");
+	const both = back(undone, 2, "now", "next");
+	assert.equal(roadmapId(both), roadmapId(current), "and the older one still has its own");
+	// An Undo has its own: the move as it was, and not an older one's or a new one.
+	assert.equal(roadmapId(back(both, 2, "next", "now")), roadmapId(there));
+	const next = moved(there, items, 2, "next");
+	assert.notEqual(next.forecast[ref(2)].start, current.forecast[ref(2)].start);
+	const again = back(back(next, 2, "next", "now"), 2, "now", "next");
+	assert.equal(roadmapId(again), roadmapId(next));
+	const said = { ...there, forecast: { ...there.forecast, [ref(2)]: { start: "2027-02-01", days: 1 } } };
+	assert.deepEqual(back(back(said, 2, "now", "next"), 2, "next", "now").forecast[ref(2)], { start: "2027-02-01", days: 1 }, "nor does it take back what the flow said since");
+	// One that found nothing to put back is kept as one, beside an older one alike.
+	const lone = back(moved(there, items, 1, "later"), 2, "now", "later");
+	assert.equal(back(lone, 2, "later", "now").forecast[ref(2)].start, "2026-12-28");
+	const older = { moves: [{ ref: ref(2), from: "now", to: "next" }], forecast: { [ref(2)]: { was: { start: "2027-03-01", days: 3 }, now: { start: "2027-01-10", days: 3 } } } };
+	const stood = { ...roadmapOf({ now: [ref(2)] }, { 2: ["2027-01-10", 3] }), shifts: Array.from({ length: SHIFTS_KEPT }, () => older) };
+	const put = back(stood, 2, "now", "next");
+	assert.equal(put.shifts.length, SHIFTS_KEPT);
+	assert.equal(back(put, 2, "next", "now").forecast[ref(2)].start, "2027-01-10");
+	let at = there;
+	for (let n = 0; n < SHIFTS_KEPT + 4; n += 1) at = back(at, 2, n % 2 === 0 ? "now" : "next", n % 2 === 0 ? "next" : "now");
+	assert.equal(roadmapId(at), roadmapId(there));
+	assert.ok(at.shifts.length <= SHIFTS_KEPT);
 	// A new place within Now and back again.
 	assert.equal(back(moved(there, items, 2, "now"), 2, "now", "now").forecast[ref(2)].start, "2026-12-28");
 	assert.deepEqual(moved(there, items, 2, "now").shifts, there.shifts, "a move within a lane keeps nothing");

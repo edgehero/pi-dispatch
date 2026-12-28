@@ -40,7 +40,7 @@ const place = {
     });
     if (task.refusal) return task;
     if (task.unchanged && planned === null) return task;
-    const goals = await moveOnGoals(ctx, { project, planned: planned ?? { roadmap: read.current?.roadmap, changes: [{ ref, from: on, to: on }] }, read, set: words, back: back === true && planned !== null, operator: true });
+    const goals = await moveOnGoals(ctx, { project, planned: planned ?? { roadmap: null, changes: [{ ref, from: on, to: on }] }, read, set: words, back: back === true && planned !== null, operator: true });
     if (goals.lines[0] === MOVE_WORDS.unread) return { refusal: "The goals could not be read, so nothing was changed. Try again in a moment.", status: 503, state: "valkey" };
     const [head, ...then] = task.unchanged ? [`Move ${ref} from ${laneName(on)} to ${laneName(asked.lane)}`] : task.summary;
     const move = planned === null ? null : planned.changes[0];

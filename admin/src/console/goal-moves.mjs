@@ -56,7 +56,7 @@ export const effectsHtml = (effects) => html`<ul class="ef">${effects.map((e) =>
 
 /**
  * A planned move with what it does to the goals: `{ roadmap, effects, felt, lines, bar }`: the roadmap to write, its forecasts after the move, whether a goal's words change with it
- * or nobody could read that, then the goals' lines as text and as the bar draws them. `planned` `roadmap-person.mjs`' plan over `read`, `set` what goes with it of the tasks' goals, `back` whether it is an Undo, `forecasts` false where the roadmap brings
+ * or nobody could read that, then the goals' lines as text and as the bar draws them. `planned` `roadmap-person.mjs`' plan over `read`, its roadmap null where nothing moves, `set` what goes with it of the tasks' goals, `back` whether it is an Undo, `forecasts` false where the roadmap brings
  * its own. A console that has no goals service,
  * or whose goals did not read, still moves: the forecasts are then the project's own.
  */
@@ -66,7 +66,7 @@ export async function moveOnGoals(ctx, { project, planned, read, set = null, bac
   const shifts = forecasts ? moves : [];
   const got = typeof ctx.a.goals?.moved === "function" ? await ctx.a.goals.moved({ project, planned: planned.roadmap, moves: shifts, back, set, facts: read.facts ?? null }) : null;
   if (got === null || got.unreadable) {
-    const roadmap = shiftForecasts({ planned: planned.roadmap, project, reads: [{ id: project, roadmap: read.current?.roadmap ?? null, facts: read.facts }], moves: shifts, back, today: dayOf(ctx.now()) });
+    const roadmap = planned.roadmap === null ? null : shiftForecasts({ planned: planned.roadmap, project, reads: [{ id: project, roadmap: read.current?.roadmap ?? null, facts: read.facts }], moves: shifts, back, today: dayOf(ctx.now()) });
     const lines = got === null ? [] : [MOVE_WORDS.unread];
     return { roadmap, effects: [], felt: got !== null, lines, bar: lines };
   }

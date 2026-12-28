@@ -159,7 +159,7 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
       };
     }),
     /**
-     * What a move does to the goals (`roadmap-shift.mjs`): `{ roadmap, before, after, goals }`, or `{ unreadable }`. `planned` the roadmap of `project` with the move in it, `moves`
+     * What a move does to the goals (`roadmap-shift.mjs`): `{ roadmap, before, after, goals }`, or `{ unreadable }`. `planned` the roadmap of `project` with the move in it, null where nothing moves on it, `moves`
      * `[{ ref, from, to }]`, `back` whether it is an Undo, `set` a Map of tasks to the word that goes with it, `current` and `facts` the project's roadmap and items as the
      * caller read them. `kept` takes the pages' own read, for a page that shows what a move would do; a preview reads anew.
      */
@@ -197,13 +197,15 @@ export function movedOver(read, { project, planned, moves, back = false, set = n
   // The caller may have read the roadmap after this read was kept: what a move does is then judged on the roadmap it was planned over.
   const own = read.reads.find((r) => r.id === project);
   const stands = own?.roadmap ?? null;
+  const settings = read.projects.find((p) => p.id === project)?.roadmap;
+  const off = !settings || settings.mode === "off";
   const base = current === null || stands === null || JSON.stringify(stands) === JSON.stringify(current) ? read : { ...read, reads: readsWith(read.reads, { project, roadmap: current }) };
   // A roadmap that is switched off counts for no goal, and its links are still what a forecast goes by.
   const reads = own?.facts || facts === null ? base.reads : base.reads.map((r) => (r.id === project ? { ...r, facts } : r));
-  const roadmap = shiftForecasts({ planned, project, reads, moves, back, today: base.today });
+  const roadmap = planned === null ? null : shiftForecasts({ planned, project, reads, moves, back, today: base.today });
   const words = new Map(base.set);
   for (const [ref, word] of set ?? []) if (word === null) words.delete(ref); else words.set(ref, word);
-  return { roadmap, goals: base.goals, before: standsNow(base), after: stands === null ? standing(base, { set: words }) : standing({ ...base, reads: readsWith(base.reads, { project, roadmap }) }, { set: words }) };
+  return { roadmap, goals: base.goals, before: standsNow(base), after: off || roadmap === null ? standing(base, { set: words }) : standing({ ...base, reads: readsWith(base.reads, { project, roadmap }) }, { set: words }) };
 }
 
 /** A line of a story for who reads it: who did it and what a request asks are an operator's to read. */

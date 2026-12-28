@@ -111,7 +111,9 @@ export function mirrorReported(text, { current = null, pins = {} } = {}) {
 
 /** A roadmap's id: the first 16 hex digits of sha256 over its canonical JSON. */
 export function roadmapId(roadmap) {
-	return createHash("sha256").update(canonicalJson(roadmap)).digest("hex").slice(0, 16);
+	// What a move keeps for its Undo (`shifts`, roadmap-shift.mjs) says nothing of what the roadmap is: one that was moved and put back is the one that was.
+	const { shifts: _, ...said } = roadmap;
+	return createHash("sha256").update(canonicalJson(said)).digest("hex").slice(0, 16);
 }
 
 /** An empty roadmap for `project`. */
