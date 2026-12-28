@@ -86,7 +86,8 @@ export function poolUsed(view) {
 export function poolModels(view) {
   const m = modelsOf(view), pool = poolOf(view);
   if (isNew(view) || !readyOf(view) || pool === null) return html``;
-  const groups = list(m.comparison?.groups).filter((g) => ofPool(g, pool) && g.together !== true);
+  // Reviews of one skill are counted together, so each automation's group holds the same runs: they count once.
+  const all = list(m.comparison?.groups).filter((g) => ofPool(g, pool)), groups = all.filter((g, i) => g.together !== true || all.findIndex((one) => one.together === true && one.flow === g.flow) === i);
   const runs = (ref) => (!m.comparison || m.comparison.unreadRuns === true ? null : groups.reduce((n, g) => n + (g.rows.find((r) => r.ref === ref)?.runs ?? 0), 0));
   const full = `${hrefOf("models-all")}#p-wm2-pools`;
   const lines = partsOf(m, pool).map((p, i) => {

@@ -46,7 +46,7 @@ export function runsOnPools({ runs = [], modelPools = {}, projects = [], resolve
 		}
 		if (without.length === 0) return;
 		const where = met.size === 0 ? "" : ` outside project ${[...met].join(", ")}`;
-		checks.push({ ok: false, warn: met.size > 0, sourceIndex: run.sourceIndex ?? null, project: null, reason: MODEL_POOL_UNKNOWN, label: `${label}: no shared pool is named ${name}${where}, so its jobs there are refused as ${MODEL_POOL_UNKNOWN} before anything is spent`, fix: `add ${name} to modelPools in the triggers file, or name a pool that is there` });
+		checks.push({ ok: false, warn: met.size > 0, sourceIndex: run.sourceIndex ?? null, project: null, reason: MODEL_POOL_UNKNOWN, label: `${label}: no shared pool is named ${name}${where}, so its jobs there are refused as ${MODEL_POOL_UNKNOWN} before anything is spent`, fix: `add ${name} to modelPools in the triggers file, or name a pool that is there`, pool: { name, part: run.part ?? "work", without } });
 	};
 	for (const { review, ...run } of runs) {
 		if (namedPoolOf(run.modelSelection) === null) out.push(run);

@@ -130,7 +130,7 @@ function knownProblem(refs, checkKnown, models) {
 
 /**
  * `before` (issue #1683) is the file as it stands, for a change that leaves the roles alone: an automation that is as broken there holds it
- * back no more. `candidates` are models no automation names yet, which are asked all the same.
+ * back no more. Which pools are not there is the caller's own question, by the part and the pool's name. `candidates` are models no automation names yet, which are asked all the same.
  */
 export function checkModelPolicy({ loaded, raw, projects, deployment, envList, models, fs, checkKnown, before = null, candidates = [] }) {
   const roles = loaded.modelRoles;
@@ -158,7 +158,7 @@ export function checkModelPolicy({ loaded, raw, projects, deployment, envList, m
       }
     }
   }
-  const collected = collect(raw, loaded), check = collected.checks.find(one => !oldChecks.has(checkKey(one)));
+  const collected = collect(raw, loaded), check = collected.checks.find(one => !(before !== null && one.reason === "model-pool-unknown") && !oldChecks.has(checkKey(one)));
   if (check !== undefined) {
     const row = Number.isSafeInteger(check.sourceIndex) ? automationName(raw.triggers[check.sourceIndex], check.sourceIndex, (_t, i) => `Trigger row ${i + 1}`) : "A configured trigger";
     const descriptions = { "model-role-unknown": "names a role that would no longer be declared", "model-role-provider-conflict": "has a provider that clashes with its role", "model-roles-invalid": "has conflicting role and trigger fallbacks or an expanded list above 16 models", "model-pool-unknown": "asks for a shared pool that is not there" };

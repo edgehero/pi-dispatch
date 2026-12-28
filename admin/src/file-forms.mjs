@@ -167,7 +167,7 @@ const WIDENS = Object.freeze({
   // Issue #1626: a schedule without its condition, or with another, runs on days it was left out.
   onlyWhenOff: (b, a) => (plain(b) && !same(a, b) ? `Spend: it no longer ends free on a day the health target ${b.target} is met${plain(a) ? `, and does on a day ${a.target} is` : ", so it runs at every hour of its schedule"}.` : null),
   // Issue #1310: a review bought on every head once its checks passed, with nobody asking, or one that may now cost more.
-  review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on its model, with nobody asking.` : null),
+  review: (b, a) => (plain(a) && (!plain(b) || grew(b.maxCostUsd ?? null, a.maxCostUsd ?? null) || (b.maxCostUsd !== undefined && a.maxCostUsd === undefined)) ? `Spend: a second agent reviews each head of its pull requests once the checks passed, with the skill ${a.flow}, up to ${a.maxCostUsd === undefined ? "this automation's own cap" : `$${a.maxCostUsd}`} each, on ${typeof a.pool === "string" ? `a model from the pool ${a.pool}` : "its model"}, with nobody asking.` : null),
 });
 
 /** What a change needs that widens nothing, by its key: a job of an image without the tool is refused before it starts (issue #1328). */
@@ -208,7 +208,7 @@ function reviewWords(entry, index, before, after) {
   if (after !== undefined && !plain(after)) return null;
   const name = automationName(entry, index);
   const cap = (r) => (r.maxCostUsd === undefined ? "up to this automation's own cap" : `up to $${r.maxCostUsd}`);
-  const said = (r) => `a second agent reviews each head once its checks passed, with the skill ${r.flow}, ${cap(r)} each`;
+  const said = (r) => `a second agent reviews each head once its checks passed, with the skill ${r.flow}${typeof r.pool === "string" ? ` on a model from the pool ${r.pool}` : ""}, ${cap(r)} each`;
   if (after === undefined) {
     return { title: `Take the review off ${name}`, lines: ["No second agent reviews its changes any more: what its pull requests need is the checks and a person", "A review already asked for a head still runs and is kept"], undoWords: `Put the review back on ${name}`, done: `${name}: no review` };
   }

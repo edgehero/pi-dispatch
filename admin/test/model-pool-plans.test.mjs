@@ -298,3 +298,34 @@ test("a preview names every automation it reaches, and tells two with one name a
   const g = fixture({ document: many }), asked = await preview(g, change({ limits: { "7:work": "1.00", "8:work": "2.00" } }));
   assert.match(asked.afterText, /Twin \(row 8\)[^]*Twin \(row 9\)/);
 });
+
+test("a pool that was missing already hides no other one: another name, another part and another project are each asked for", async () => {
+  const f = fixture(), raw = f.read(); raw.modelPools.ops.runbooks = { candidates: ["openai/c"] };
+  raw.triggers.push(entry("broken", { modelSelection: named("nobody"), review: { flow: "review", maxCostUsd: "0.30" } }), entry("half", { modelSelection: named("light"), review: { flow: "review", pool: "nobody", maxCostUsd: "0.30" } })); f.write(raw);
+  const held = f.text();
+  await refused(f, { op: "use", ...at(f, 4), part: "work", name: "runbooks" }, /would ask for a pool that is not there in .*shop.*, and start nothing there/);
+  await refused(f, { op: "use", ...at(f, 5), part: "work", name: "runbooks" }, /would ask for a pool that is not there/);
+  assert.equal(f.text(), held);
+  // Its review gets a pool that is there while the pool of its work is gone, and a version for one project helps that project.
+  await confirm(f, { op: "use", ...at(f, 4), part: "review", name: "light" });
+  await confirm(f, { op: "new", scope: "ops", name: "nobody", candidates: ["openai/c"] });
+});
+
+test("an Undo back to one model says which, and lands on no twin of the automation", async () => {
+  const f = fixture(), done = await confirm(f, { op: "use", ...at(f, 3), part: "work", name: "light" });
+  const back = (await preview(f, done.inverseBody)).summary.join(" ");
+  assert.match(back, /one.* runs on openai\/c from its next run, and draws from no pool\./);
+  assert.doesNotMatch(back, /No automation draws from other models/);
+  for (const over of [{ name: "Fix two" }, { run: { maxTurns: 9 } }]) {
+    const twin = f.read(); twin.triggers[3] = { ...twin.triggers[3], ...over, run: { ...twin.triggers[3].run, ...over.run } };
+    const g = fixture({ document: twin });
+    await refused(g, done.inverseBody, /changed after the edit being undone/);
+  }
+  const off = f.read(); off.triggers[3].off = true; f.write(off);
+  await confirm(f, done.inverseBody);
+});
+
+test("a weight of 1 that is written out draws the same as one that is not: the pool can be shared under that name", async () => {
+  const f = fixture(), raw = f.read(); raw.modelPools.ops.pair = { candidates: [...LIGHT.candidates].reverse(), weights: { "openai/b": 1 } }; f.write(raw);
+  await confirm(f, { op: "share", scope: "default", name: "pair", ...at(f, 2) });
+});

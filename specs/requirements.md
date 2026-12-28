@@ -4472,7 +4472,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - a pool that starts to mix a plan with an API key asks for each missing dollar limit, and pool and limits are one write. So does a copy
     of an automation's own, a version made or taken away and a pool that is shared; an Undo or an edit that leaves none says what that stops;
   - on its own form an automation's limits are its own to change or to take away, each said in the preview. A limit nobody touched is not sent;
-  - Undo takes back the fields a pool's change writes and no other, on the automation it was made on. An automation that was broken before a
+  - Undo takes back the fields a pool's change writes and no other, on the automation it was made on, unless that automation changed since. An automation that was broken before a
     change holds the change back no more, and a pool is not shared under a name that a project has with other models;
   - a pool in use is not deleted: its automations move to another pool in the same write, or each gets a copy of its own;
   - only a person's operator session at the console previews or confirms it; the tools, a chat's agent, an automation and a page a job wrote

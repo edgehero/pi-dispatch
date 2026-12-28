@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { createModelPoolActions } from "../src/model-pool-plans.mjs";
+import { createFileFormActions } from "../src/file-forms.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
 import { modelsForAgent } from "../src/models-view.mjs";
@@ -28,7 +29,7 @@ function world(document = FILE()) {
   nodeFs.writeFileSync(paths.triggersPath, JSON.stringify(document));
   nodeFs.writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: PROJECTS }));
   const service = createModelPoolActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, now: () => NOW, checkModelsKnown: () => ({ ok: true }), planProviders: async () => new Set(["anthropic", "openai", "google-ai-ultra"]) });
-  return { read: () => JSON.parse(nodeFs.readFileSync(paths.triggersPath, "utf8")), service };
+  return { read: () => JSON.parse(nodeFs.readFileSync(paths.triggersPath, "utf8")), service, paths };
 }
 /** `page` in a browser: its forms of `id`, a box typed in, and the body the script sends. */
 function browser(page, id) {
@@ -155,11 +156,14 @@ test("a limit is sent where it was changed: one left alone is not, one emptied i
 });
 
 test("a review's price changed on Edit keeps the pool it draws from", async () => {
-  const { page } = await edit({ provider: undefined, model: undefined, models: undefined, modelSelection: NAMED, maxCostUsd: "2.00", mergeGrant: undefined, review: { flow: "review", maxCostUsd: "0.50", pool: "reviewers" } });
+  const { page, file } = await edit({ provider: undefined, model: undefined, models: undefined, modelSelection: NAMED, maxCostUsd: "2.00", mergeGrant: undefined, review: { flow: "review", maxCostUsd: "0.50", pool: "reviewers" } });
   const w = runConsoleScript(CONSOLE_SCRIPT, page), form = w.document.querySelector('form[data-structured="review"]');
   const cap = form.querySelector('[name="maxCostUsd"]'); cap.value = "0.75"; cap.dispatchEvent(new Event("input", { bubbles: true }));
   w.submit(form);
   assert.deepEqual(w.fetch.calls.at(-1).body.value, { flow: "review", maxCostUsd: "0.75", pool: "reviewers" });
+  const out = await createFileFormActions({ paths: world(file).paths }).preview("trigger-run-set", w.fetch.calls.at(-1).body, { name: "ops", ...person });
+  assert.match(JSON.stringify(out), /on a model from the pool reviewers/, JSON.stringify(out));
+  assert.doesNotMatch(JSON.stringify(out), /on its model/);
   assert.match(cardText(page), /the skill review, on a model from Reviewers, \$0\.50 at most/);
 });
 
@@ -268,6 +272,20 @@ test("the digest an advice opens its form with is in no page of somebody who can
 
 test("with no pool at all, nothing is said of what every pool can draw", async () => {
   assert.equal(said(await POOLS_DRAW["pools-none.operator"](), "p-wpls-look"), "Needs a look Nothing now.");
+});
+
+test("an agent reads a very small share as one that is drawn, and a stopped model as left out", async () => {
+  const pools = structuredClone(POOLS_FILE); pools.default.strong.weights = { [SONNET]: 100, [SOL]: 100, [GEMINI]: 100 };
+  const text = async (view) => cardText(String(await drawPools("model-pool", { role: "agent", query: { name: "strong" }, view })));
+  assert.doesNotMatch(await text(poolsView({ pools, signedOut: false })), /OpenRouter 0%|Left out/);
+  assert.match(await text(poolsView({ pools })), /Left out/);
+});
+
+test("runs of reviews that are counted together are the same number on both cards", async () => {
+  const view = poolsView(), group = view.comparison.groups.find((g) => g.shared?.name === "strong" && g.index === 0);
+  const reviews = [0, 1].map((index) => ({ ...group, index, part: "review", together: true, flow: "review", group: `x${index}`, rows: group.rows.map((r) => ({ ...r, runs: r.ref === SOL ? 3 : 0 })) }));
+  view.comparison.groups = [...view.comparison.groups.filter((g) => g.shared?.name !== "strong"), ...reviews];
+  assert.match(said(await drawPools("model-pool", { query: { name: "strong" }, view }), "p-wpl-models"), /gpt-6\.2-sol ChatGPT 3 runs/);
 });
 
 test("no page a job wrote may ask for a change of a pool", () => {

@@ -26,7 +26,7 @@ const planKind = (ref, on) => (isPlanName(String(ref).split("/")[0], on) ? "plan
 /** A share that rounds to 0 is still one a draw can pick: under 1%, and never none. */
 const least = (share) => (share === 0 ? 0.4 : share);
 /** Whether a model can't be drawn now: what the view says stops it, and never that its share is small. */
-const leftOut = (c) => c.shareNow === 0 && ((c.stoppedBy === undefined && c.stoppedCode === undefined) || (c.stoppedBy ?? null) !== null || (c.stoppedCode ?? null) !== null);
+const leftOut = (c) => c.shareNow === 0 && (typeof c.leftOut === "boolean" ? c.leftOut : (c.stoppedBy === undefined && c.stoppedCode === undefined) || (c.stoppedBy ?? null) !== null || (c.stoppedCode ?? null) !== null);
 /** The models of a pool as the drawing takes them. `rows` are the Models view's candidates; `known` false where who draws now was not read. */
 export function mixParts({ candidates, weights = null }, { known = true } = {}) {
   const rows = list(candidates), refs = rows.map((c) => c.ref), name = shortOf(refs);

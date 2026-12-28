@@ -17,7 +17,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi
 import { checkModelsKnown as catalogCheck } from "@edgehero/pi-dispatch/model-catalog";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { isModelPoolName, modelPoolVersions, poolsNamedBy, resolveModelPool, samePoolDraw } from "@edgehero/pi-dispatch/model-pools";
-import { modelSelectionProblem, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { modelSelectionProblem, modelSelectionWeight, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
 import { identityForModelSelection, readModelSelection, unstartedChoice } from "@edgehero/pi-dispatch/model-selection-state";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
@@ -204,8 +204,14 @@ function proposed(raw, body, { uses, rowName }) {
   return { next };
 }
 
-/** Which automation a row is: what starts it and what it runs, so an Undo never lands on the one that took its row. */
-const whatOf = (entry) => sha([entry?.on ?? null, ...["kind", "flow", "task", "repository", "folder"].map((key) => entry?.run?.[key] ?? null)]);
+/** Which automation a row is: everything of it but the switch and what a pool's change writes, so an Undo never lands on the one that took its row. */
+const whatOf = (entry) => {
+  const { off: _off, run, ...rest } = entry ?? {}, kept = Object.fromEntries(Object.entries(plain(run) ? run : {}).filter(([key]) => !RUN_KEYS.includes(key)));
+  const review = (value) => (plain(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => !REVIEW_KEYS.includes(key))) : value);
+  if (kept.review !== undefined) kept.review = review(kept.review);
+  if (plain(kept.mergeGrant)) kept.mergeGrant = { ...kept.mergeGrant, review: review(kept.mergeGrant.review) ?? null };
+  return sha([rest, kept]);
+};
 /** What an Undo needs: the block, and of each row that moved which automation it is and the fields a pool's change writes. */
 const pickKeys = (source, keys) => (plain(source) ? Object.fromEntries(keys.map((key) => [key, source[key] === undefined ? null : structuredClone(source[key])])) : null);
 function sliceOf(raw, rows) {
@@ -243,7 +249,7 @@ export function sharedPoolUses({ triggers = [], modelPools = {}, modelRoles = {}
     const cap = part === "review" ? reviewCapOf(reviewOfEntry(entry), entry.run) : entry.run.maxCostUsd;
     return {
       index, part, name, off: entry.off === true, cap: cap ?? null, versions: modelPoolVersions(modelPools, name, [null, ...projects.map((project) => project.id)]).filter((version) => reached.has(version.scope)),
-      missing: facts.checks.some((check) => check.reason === "model-pool-unknown" && check.sourceIndex === index), said: part === "review" ? `the review of ${rowName(index)}` : rowName(index),
+      missing: facts.checks.find((check) => check.sourceIndex === index && check.pool?.part === part && check.pool.name === name)?.pool.without ?? [], said: part === "review" ? `the review of ${rowName(index)}` : rowName(index),
     };
   }));
 }
@@ -347,18 +353,24 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     } catch (error) {
       return refuse(`The triggers file would not load with this change${error?.piDispatchConfig === true ? `: ${String(error.message).replace(`: ${paths.triggersPath}`, "")}` : ""}.`, 409);
     }
+    const usesAfter = usesOf(next, nextLoaded.modelPools);
+    const key = (use) => `${use.index}:${use.part}`;
+    const was = new Map(usesBefore.map((use) => [key(use), use]));
+    // What asked for a pool that is not there before this may go on doing so. The same automation asking for another one, or in one project more, may not.
+    const unknown = usesAfter.map((use) => { const old = was.get(key(use)); return { ...use, more: use.missing.filter((project) => old?.name !== use.name || !old.missing.includes(project)) }; }).filter((use) => use.more.length > 0);
+    if (unknown.length > 0) {
+      const part = unknown.filter((use) => use.versions.length > 0);
+      return refuse(`${few(unknown.map((use) => use.said))} would ask for a pool that is not there${part.length === 0 ? "" : ` in ${list([...new Set(part.flatMap((use) => use.more.map((project) => project ?? "work of no project")))])}`}, and start nothing${part.length === 0 ? "" : " there"}. Choose another pool for ${unknown.length === 1 ? "it" : "them"} first.`, 409);
+    }
     // Another automation that was broken before stays as it is: it holds back no change of a pool, its own repair least of all.
     const checked = checkModelPolicy({ loaded: nextLoaded, raw: next, projects, deployment, envList, models, fs: readFs, checkKnown: checkModelsKnown, before: { loaded, raw }, candidates: body.candidates ?? [] });
     if (typeof checked === "string") return refuse(checked, 409);
 
     // Which automations draw from other models than before, in any project they run in.
-    const usesAfter = usesOf(next, nextLoaded.modelPools);
-    const key = (use) => `${use.index}:${use.part}`;
     const drawn = (use) => JSON.stringify((use?.versions ?? []).map((version) => [version.scope, version.pool.candidates, version.pool.weights ?? null]));
-    const was = new Map(usesBefore.map((use) => [key(use), use]));
     const rows = raw.triggers.flatMap((entry, index) => (same(entry, next.triggers[index]) ? [] : [index]));
     // An automation that has a pool of its own after this is no use of a shared one, and it may draw from other models all the same.
-    const bodies = (versions) => JSON.stringify([...new Set(versions.map(({ pool }) => JSON.stringify([pool.candidates, pool.weights ?? null])))].sort());
+    const bodies = (versions) => JSON.stringify([...new Set(versions.map(({ pool }) => JSON.stringify([...pool.candidates].sort().map((ref) => [ref, modelSelectionWeight(pool, ref)]))))].sort());
     const ownOf = (document, index) => { const run = document.triggers[index]?.run; return modelSelectionProblem(run?.modelSelection) === null ? { index, part: "work", name: null, off: document.triggers[index].off === true, cap: run.maxCostUsd ?? null, versions: [{ scope: null, pool: run.modelSelection }], said: rowName(index) } : null; };
     const ownAfter = rows.map((index) => ownOf(next, index)).filter(Boolean);
     const moved = [...usesAfter.filter((use) => drawn(use) !== drawn(was.get(key(use)))), ...ownAfter.filter((use) => bodies(use.versions) !== bodies(was.get(key(use))?.versions ?? ownOf(raw, use.index)?.versions ?? []))];
@@ -367,8 +379,6 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
       const mine = ownOf(raw, body.index).versions, other = (usesAfter.find((use) => use.index === body.index && use.part === "work")?.versions ?? []).filter((version) => bodies([version]) !== bodies(mine));
       if (other.length > 0) return refuse(`${list(other.map((version) => version.scope))} has a pool ${body.name} of its own with other models, so ${rowName(body.index)} would draw from those there. Choose another name.`, 409);
     }
-    const unknown = usesAfter.filter((use) => use.missing && !was.get(key(use))?.missing);
-    if (unknown.length > 0) return refuse(`${few(unknown.map((use) => use.said))} would ask for a pool that is not there, and start nothing. Choose another pool for ${unknown.length === 1 ? "it" : "them"} first.`, 409);
     let bound = null;
     try { bound = await planProviders(); } catch { /* Not known: every provider that can be on a plan counts as one. */ }
     const plans = bound instanceof Set ? bound : null;
@@ -390,9 +400,13 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
     const queued = jobs ? await line({ beforeText, afterText: nextText, before: loaded, after: nextLoaded, projects, envList, plans }) : { uses: 0, rows: [], incomplete: false };
     const running = moved.filter((use) => !use.off);
     const own = rows.filter((index) => namedPoolOf(raw.triggers[index].run.modelSelection) !== null && modelSelectionProblem(next.triggers[index].run.modelSelection) === null);
+    // An Undo can take an automation back to the one model it had, which is no draw.
+    const single = rows.filter((index) => raw.triggers[index].run.modelSelection !== undefined && next.triggers[index].run.modelSelection === undefined);
+    const modelOf = (run) => (run.model === undefined ? "the deployment's model" : run.provider === undefined ? run.model : `${run.provider}/${run.model}`);
     const summary = [
       headline(body),
-      running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${list(running.map((use) => use.said))}.`,
+      ...single.map((index) => `${rowName(index)} runs on ${modelOf(next.triggers[index].run)} from its next run, and draws from no pool.`),
+      running.length === 0 && single.length > 0 ? null : running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${list(running.map((use) => use.said))}.`,
       ...(own.length > 0 ? [`${few(own.map(rowName))} ${own.length === 1 ? "has a pool of its own" : "have pools of their own"} from now on, and later changes of the shared one do not reach ${own.length === 1 ? "it" : "them"}.`] : []),
       ...Object.entries(body.limits ?? {}).map(([one, value]) => {
         const [index, part] = one.split(":"), plan = part === "plan" ? " on a plan" : "";
@@ -406,7 +420,7 @@ export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Dat
       "What runs now keeps its model.",
       "A machine with its own copy of this file keeps what it has until that copy changes.",
       ...((next.version ?? 1) < 27 && JSON.parse(nextText).version >= 27 ? ["The file gets version 27: a worker or receiver from before 5.10.0 starts none of its jobs until it is upgraded."] : []),
-    ];
+    ].filter((words) => words !== null);
     const effect = sha({ uses: usesAfter.map((use) => [key(use), use.name, use.cap, drawn(use)]), before: usesBefore.map((use) => [key(use), use.name, use.cap, drawn(use)]) });
     const inverseBody = { op: "restore", before: sliceOf(raw, rows), after: sliceOf(next, rows) };
     return {
