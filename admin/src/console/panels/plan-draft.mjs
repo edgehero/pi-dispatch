@@ -6,7 +6,7 @@
  * is done: a half list would be a plan nobody made.
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
-import { PLAN_DRAFT_RUN_MS, PLAN_DRAFT_WAIT_MS, planDraftMembers } from "@edgehero/pi-dispatch/plan-draft";
+import { PLAN_DRAFT_WAIT_MS, planDraftMembers } from "@edgehero/pi-dispatch/plan-draft";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { draftMarks } from "@edgehero/pi-dispatch/task-draft";
 import { FORGE_WORDS } from "../../new-task-view.mjs";
@@ -114,7 +114,7 @@ export function planDraftPanel(view) {
   };
   return {
     pending: () => at("hourglass", "Waiting for a machine", `One takes it within ${wait} minutes, or nothing is spent. You can go on writing.`, stop),
-    running: () => at("edit", `pi is drafting its tasks${elsewhere}`, `About a minute, and ${PLAN_DRAFT_RUN_MS / 60_000} at most. They come together. You can go on writing.`, stop),
+    running: () => at("edit", `pi is drafting its tasks${elsewhere}`, html`Up to ${usd(d.capMicros)}, about a minute. They come together. You can go on writing.`, stop),
     drafted: () => html`<template data-goal-ready>${at("done", `pi drafted ${plural(d.tasks.length, "task")}${elsewhere}`, "They open in place of what you wrote here, which stays at hand.", html`<a class="btn btn--sm" href="${hrefTo(view, "task-new", { goal: "1", project: d.project, draft: d.id }) ?? `/tasks/new?goal=1&project=${d.project}&draft=${d.id}`}" data-goal-use="${here ? "here" : "elsewhere"}">Use them</a>`)}</template>`,
     failed: () => fix(failedSaid(d)),
     stopped: () => alone(tile("You stopped the draft", `It had not begun, so nothing was spent. ${W.kept}`, { acts: again })),

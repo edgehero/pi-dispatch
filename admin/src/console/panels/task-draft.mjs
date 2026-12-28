@@ -198,7 +198,7 @@ export function taskDraftPanel(view) {
   const machine = d.folder === undefined ? "a machine" : "the machine that has the folder";
   return {
     pending: () => at("hourglass", `Waiting for ${machine}`, `${d.folder === undefined ? "One" : "It"} takes it within ${wait} minutes, or nothing is spent. You can write it yourself meanwhile.`, stop),
-    running: () => at("edit", `pi is drafting${elsewhere}`, "About half a minute. You can write it yourself meanwhile.", stop),
+    running: () => at("edit", `pi is drafting${elsewhere}`, html`Up to ${usd(d.capMicros)}, about half a minute. You can write it yourself meanwhile.`, stop),
     drafted: () => html`<template data-nt-ready>${at("done", `pi's draft${elsewhere} is ready`, "It opens in place of what you wrote here, which stays at hand.", html`<a class="btn btn--sm" href="${hrefTo(view, "task-new", { draft: d.id }) ?? `/tasks/new?draft=${d.id}`}" data-nt-use="${elsewhere === "" ? "here" : "elsewhere"}">Use pi's draft</a>`)}</template>`,
     failed: () => fix(...failedSaid(d)),
     stopped: () => alone(tile("You stopped the draft", `It had not begun, so nothing was spent. ${TASK_DRAFT_WORDS.kept}`, { acts: again })),

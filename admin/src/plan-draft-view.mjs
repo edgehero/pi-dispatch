@@ -6,6 +6,7 @@
 import { publishRedactor, secretValuesIn } from "@edgehero/pi-dispatch/doctor-results";
 import { goalWordsOf } from "@edgehero/pi-dispatch/goal-plan";
 import { isPlanDraftId, makePlanDrafts, planDraftAsk, planDraftMembers } from "@edgehero/pi-dispatch/plan-draft";
+import { holdsTokenShape } from "@edgehero/pi-dispatch/redact-secrets";
 import { redactAsRead } from "@edgehero/pi-dispatch/task-draft";
 import { planDraftRequestBytes } from "@edgehero/pi-dispatch/task-draft-cost";
 import { makeTaskDraftService } from "./task-draft-view.mjs";
@@ -25,9 +26,9 @@ export function planPlanDraft({ project, goal, by, again, terms, env = {} }) {
   if (terms.capMicros === 0) return { refusal: "drafts by pi are turned off here (PI_TASK_DRAFT_COST_USD is 0): write the tasks yourself, which is free. Nothing was asked" };
   if (terms.capMicros === null) return { refusal: "what a draft may spend (PI_TASK_DRAFT_COST_USD) does not read, so none is asked for. Nothing was asked" };
   if (planDraftMembers(project).length === 0) return { refusal: `${project.id} has no repository on a forge, and a goal's tasks are issues there. Nothing was asked` };
+  // Before they leave this machine for a provider, as a task's words are held (`planTaskDraft`).
+  if (typeof goal === "string" && (holdsTokenShape(goal) || redactAsRead(goal, publishRedactor(secretValuesIn(env))) !== goal)) return { refusal: "the goal holds what looks like a key or a token, and it would go to a model: take it out, or write the tasks yourself. Nothing was asked" };
   const said = goalWordsOf({ goal, by: by === undefined || by === "" ? null : by });
   if (said.refusal) return { refusal: `${said.refusal}. Nothing was asked` };
-  // Before they leave this machine for a provider, as a task's words are held (`planTaskDraft`).
-  if (redactAsRead(said.goal, publishRedactor(secretValuesIn(env))) !== said.goal) return { refusal: "the goal holds what looks like a key or a token, and it would go to a model: take it out, or write the tasks yourself. Nothing was asked" };
   return { fields: { ...planDraftAsk(project, said), provider: terms.provider, model: terms.model, capMicros: terms.capMicros }, again: again ?? null };
 }

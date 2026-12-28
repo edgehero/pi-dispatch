@@ -50,7 +50,7 @@ test("the way to it is an operator's on a console that takes changes, and no one
 
 test("the form names every thing it would make, and nothing on it is a place or an automation that is not there", async () => {
   const page = await drawNewTask({ query: "project=billing&automation=4", triggers: NEW_TASK_MANY });
-  const form = /<form class="wf-dlg__form"[^]*?<\/form>/.exec(page)[0];
+  const form = /<form [^>]*data-new-task[^]*?<\/form>/.exec(page)[0];
   assert.match(form, /name="project" value="billing"/);
   assert.match(form, /name="repository" value="github:acme\/billing"/);
   assert.match(form, /name="automation" value="3" data-type="int"/);
@@ -191,7 +191,7 @@ test("Create task and Only open the issue each send only what their own button s
   assert.equal(sessionStorage.getItem("pd-lands-at"), null);
 });
 
-test("N opens it from any page, never while a person types or confirms; Escape closes it and keeps the words; Cancel gives them up", async () => {
+test("N opens it from any page, never while a person types or confirms; Escape closes a preview and leaves the page; Cancel gives the words up", async () => {
   const states = await renderPanelStates();
   const board = states["tasks-in-review.operator"] ?? Object.entries(states).find(([k]) => k.startsWith("tasks") && k.endsWith(".operator"))[1];
   const world = open(board, "/tasks");
@@ -213,14 +213,14 @@ test("N opens it from any page, never while a person types or confirms; Escape c
   const tab = fakeStorage();
   const dlg = open(form, undefined, { sessionStorage: tab });
   typed(dlg, "title", "Kept");
-  // An open preview is what Escape closes first; the dialog, with the words kept, is the next one's.
+  // An open preview is what Escape closes. New task is a page (issue #1707), so a second one goes nowhere and loses nothing.
   const slot = dlg.document.querySelector("#confirm-slot");
   dlg.submit(dlg.document.querySelector("form[data-new-task]"));
   assert.equal(slot.hidden, false);
   key(dlg, "Escape");
   assert.deepEqual([slot.hidden, dlg.location.assigned], [true, []]);
   key(dlg, "Escape");
-  assert.deepEqual([dlg.location.assigned, JSON.parse(tab.getItem("pd-new-task")).fields.title], [["/tasks"], "Kept"]);
+  assert.deepEqual([dlg.location.assigned, JSON.parse(tab.getItem("pd-new-task")).fields.title], [[], "Kept"]);
   dlg.document.querySelector("[data-new-task-drop]").dispatchEvent(new Event("click", { bubbles: true }));
   assert.equal(tab.getItem("pd-new-task"), null);
 });
@@ -245,19 +245,19 @@ test("Home's composer takes the sentence and its project to New task, and its ch
 
 /** The form's readings (`data-nt-when`) that a person sees, by the name of the choice each is for. */
 const seen = (world) => [...new Set(world.document.querySelectorAll("form[data-new-task] [data-nt-when]").filter((el) => el.hidden !== true).map((el) => el.getAttribute("data-nt-when")))].sort();
-const stepsSeen = (world) => world.document.querySelectorAll(".wf-flow").filter((el) => el.hidden !== true).map((el) => el.textContent).join(" ");
+const stepsSeen = (world) => world.document.querySelectorAll("#p-wntc-steps ol.nt-s").filter((el) => el.hidden !== true).map((el) => el.textContent).join(" ");
 
 test("Let pi start right away taken off changes the steps and the cost at once, and stays so when the stream draws the steps anew", async () => {
   const form = await drawNewTask({ query: "project=web" });
   const world = open(form);
   assert.deepEqual(seen(world), ["start"]);
-  assert.match(stepsSeen(world), /Your Create task starts/);
+  assert.match(stepsSeen(world), /with the label pi:frontend[^]*frontend-fix \(Trigger 2\) starts/);
   const box = world.document.querySelector('[name="start"]');
   box.checked = false;
   box.dispatchEvent(new Event("input", { bubbles: true }));
   assert.deepEqual(seen(world), ["open"], "no cost line either: it is one of what start says");
   assert.match(stepsSeen(world), /with no label[^]*Nothing starts/);
-  assert.ok(!/Your Create task starts/.test(stepsSeen(world)));
+  assert.ok(!/frontend-fix/.test(stepsSeen(world)));
   // A draft drawn back with the box off says the same from the start.
   const tab = fakeStorage();
   tab.setItem("pd-new-task", JSON.stringify({ person: "ops.operator", fields: { title: "x", start: false } }));
@@ -268,31 +268,31 @@ test("Let pi start right away taken off changes the steps and the cost at once, 
 
 test("who merges is what the automation allows, until an option of the task's own takes it away", async () => {
   const of = (automation) => drawNewTask({ query: `project=web&automation=${automation}`, triggers: NEW_TASK_MERGES });
-  const GATE = "pi-dispatch may merge it, once the forge's checks and this automation's merge grant allow it.";
-  const SELF = "pi may merge it itself, through the forge's checks.";
+  const GATE = "pi-dispatch may merge itonce the checks and its merge grant allow it";
+  const SELF = "pi may merge itthrough the forge's checks";
   for (const [automation, words, other] of [[1, GATE, SELF], [2, SELF, GATE]]) {
     const world = open(await of(automation));
-    const text = () => world.document.querySelectorAll(".wf-flow span").filter((el) => el.hidden !== true && el.hasAttribute("data-nt-when")).map((el) => el.textContent).join(" ");
+    const text = () => world.document.querySelectorAll("#p-wntc-steps [data-nt-when=plain], #p-wntc-steps [data-nt-when=own]").filter((el) => el.hidden !== true).map((el) => el.querySelectorAll("li").at(-1).textContent).join(" ");
     assert.equal(text(), words, "what it allows, and not that merging stays yours");
     assert.ok(!text().includes(other));
     typed(world, "maxTurns", "40");
-    assert.equal(text(), "Merging stays yours: this task has an option of its own.");
+    assert.equal(text(), "You merge itit has a value of its own");
     // The automation's own value is no option, and an empty one is none.
     typed(world, "maxTurns", "");
     typed(world, "flow", automation === 1 ? "gate-fix" : "self-fix");
     assert.equal(text(), words);
   }
-  assert.match(await of(1), /<noscript> With an option of its own, merging stays yours\.<\/noscript>/);
+  assert.match(await of(1), /With a value of its own a task gets no follow-ups, and its merge is yours\./, "said beside each option, with no script too");
   const shadow = await of(3);
-  assert.match(shadow, /Its pull request lands in <b>In review<\/b>\. Merging stays yours\.</, "a grant that only watches merges nothing");
+  assert.match(shadow, /<b>You merge it<\/b><\/span><\/li><\/ol>/, "a grant that only watches merges nothing");
   assert.ok(!/data-nt-when="own"/.test(shadow));
   // And the result says it of the ask as it was confirmed.
   const result = async (over) => /id="p-wntc-steps" data-panel>([^]*?)<\/section>/.exec(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state: "started", ref: "github:acme/web#530", ...over } }))[1];
   const gate = { ...ASK.automation, merge: "gate" };
-  assert.match(await result({ automation: gate }), /pi-dispatch may merge it, once/);
-  assert.match(await result({ automation: gate, options: { maxTurns: 40 } }), /Merging stays yours: this task has an option of its own/);
-  assert.match(await result({ automation: gate, options: { maxTurns: 40 }, theirs: true }), /pi-dispatch may merge it, once/, "a run someone's own label started has no option of this task");
-  assert.match(await result({}), /Merging stays yours\.</);
+  assert.match(await result({ automation: gate }), /pi-dispatch may merge it<\/b><small>once/);
+  assert.match(await result({ automation: gate, options: { maxTurns: 40 } }), /You merge it<\/b><small>it has a value of its own/);
+  assert.match(await result({ automation: gate, options: { maxTurns: 40 }, theirs: true }), /pi-dispatch may merge it<\/b><small>once/, "a run someone's own label started has no option of this task");
+  assert.match(await result({}), /<b>You merge it<\/b><\/span>/);
 });
 
 test("Enter in a field is Create task: the form's first submit button is one no one sees, read as the one the card fills", async () => {
@@ -305,7 +305,8 @@ test("Enter in a field is Create task: the form's first submit button is one no 
   const world = open(form, undefined, { fetch });
   typed(world, "title", "Show it is busy");
   const el = world.document.querySelector("form[data-new-task]");
-  const first = el.querySelectorAll("button[type=submit]")[0];
+  // The draft's own button above it is another form's (`form="wn-ask"`), so a browser never names it for Enter here.
+  const first = el.querySelectorAll("button[type=submit]").filter((b) => !b.hasAttribute("form"))[0];
   assert.equal(first.hidden, true, "a browser names the form's first submit button for Enter");
   world.submit(el, first);
   await settle();
@@ -336,11 +337,11 @@ test("a number that is none is named as the form names it", async () => {
 
 test("an automation has one name on the form, the steps and the result: its skill and its row", async () => {
   const form = await drawNewTask({ query: "project=web" });
-  assert.match(form, /href="\/automation\/triggers\/2">frontend-fix \(Trigger 2\)<\/a>, label/);
-  assert.match(form, /Your Create task starts <b>frontend-fix \(Trigger 2\)<\/b> on it/);
+  assert.match(form, /<span>Done by<\/span><b data-set-now>frontend-fix \(Trigger 2\)<\/b>[^]*?Label <code[^>]*>pi:frontend<\/code>\. <a class="link" href="\/automation\/triggers\/2">/);
+  assert.match(form, /<b>frontend-fix \(Trigger 2\) starts<\/b>/);
   const many = await drawNewTask({ query: "project=billing&automation=4", triggers: NEW_TASK_MANY });
   assert.deepEqual([.../<select[^>]*data-new-task-go="automation"[^]*?<\/select>/.exec(many)[0].matchAll(/<option[^>]*>([^<]*)/g)].map((m) => m[1]), ["frontend-fix (Trigger 2), label pi:frontend", "fix (Trigger 4), labels pi:fix, team and small"]);
-  for (const state of ["made", "started"]) assert.match(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state, ref: "github:acme/web#530" } }), /Its run is (?:put )?in line: frontend-fix \(Trigger 2\)\./);
+  for (const state of ["made", "started"]) assert.match(await drawNewTask({ query: "ask=0123456789abcdef", asked: { ...ASK, state, ref: "github:acme/web#530" } }), /<b>frontend-fix \(Trigger 2\) (?:starts|is in line)<\/b>/);
 });
 
 test("each end has one thing to do, and one that started nothing shows no steps to a run", async () => {
@@ -360,8 +361,8 @@ test("each end has one thing to do, and one that started nothing shows no steps 
 
 test("no state says that a part of #1358 is still to come, and one with no automation on a label says so", async () => {
   for (const [name, draw] of Object.entries(NEW_TASK_DRAW)) if (name.endsWith(".operator")) assert.ok(!/part of #1358/.test(await draw()), name);
-  assert.match(await drawNewTask({ query: "project=docs", triggers: [] }), /No automation of docs starts on a label\./);
-  assert.match(await drawNewTask({ query: "project=web", triggers: NEW_TASK_MANY.filter((t) => t.run.command === "review") }), /No automation of web that starts on a label can be started from here\./);
+  assert.match(await drawNewTask({ query: "project=docs", triggers: [] }), /No automation takes it[^]*None of docs starts on a label\./);
+  assert.match(await drawNewTask({ query: "project=web", triggers: NEW_TASK_MANY.filter((t) => t.run.command === "review") }), /None of web that starts on a label can be started from here\./);
 });
 
 test("a title is held to what its forge takes, and Azure DevOps names the permission a new label needs", async () => {

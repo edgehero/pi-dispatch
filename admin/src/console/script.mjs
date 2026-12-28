@@ -1930,7 +1930,9 @@ ${FIT_JS}
   function submitterOf(form, ev) {
     // A button may stand outside its form and name it (its form attribute): the Draft button, among the words it sends.
     var b = ev && ev.submitter && typeof form.contains === "function" && (form.contains(ev.submitter) || ev.submitter.form === form) ? ev.submitter : form.querySelector("button[type=submit]");
-    return b && b.hidden === true ? form.querySelector("button[type=submit].btn--primary") || b : b;
+    if (!b || b.hidden !== true) return b;
+    // A button that names another form stands among this one's (the draft's, issue #1707): it is not what Enter here does.
+    return Array.prototype.filter.call(form.querySelectorAll("button[type=submit].btn--primary"), function (one) { return !one.hasAttribute("form"); })[0] || b;
   }
   function submitText(form, ev) {
     var b = submitterOf(form, ev);
@@ -4572,6 +4574,11 @@ ${FIT_JS}
   document.addEventListener("keydown", function (e) {
     if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     var at = document.activeElement;
+    // On New task Escape closes an open preview, as its Cancel does, and as that not while its Confirm is on its way. A menu or a list that is open takes its own.
+    if (e.key === "Escape") {
+      if ((newTaskForm || goalForm) && slot && !slot.hidden && !slotConfirming && !document.querySelector("details.wf-menu[open]") && !(at && String(at.tagName).toLowerCase() === "select")) closeSlot();
+      return;
+    }
     if (e.key !== "n" && e.key !== "N") return;
     // N opens New task from any page, and never while a person types, or has a preview to confirm in front of them.
     var link = document.querySelector("[data-new-task-key]");

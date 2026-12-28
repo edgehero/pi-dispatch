@@ -116,6 +116,7 @@ const SAYS_NOTHING = {
   "fault-actions.mjs": 1, // the confirm's own read of the fault, before its one write
   "file-form-actions.mjs": 1, // the preview's read of the split
   "parts-draft-actions.mjs": 1, // an add that never left, its record taken back
+  "plan-draft-actions.mjs": 1, // the same of a draft of a goal's tasks (issue #1707)
   "goals-draft-actions.mjs": 1, // the same of a look at the goals (issue #1674)
   "fix-draft-actions.mjs": 1, // the stop's own read of the draft (issue #1314), before its one write; a write left unanswered says "may or may not be stopped"
 };
