@@ -59,6 +59,21 @@ test("a write stands whole or not at all, and only while nobody wrote since", { 
 	assert.deepEqual([await redis.keys("goals:*")], [[goalKeys.rev, goalKeys.events].sort()].map((k) => k), "nothing of a goal that was never made stays but its line");
 });
 
+test("a read that a write came in between is made again, and one that never gets a quiet moment says so", { skip }, async () => {
+	await storeOf().write({ rev: "0", goals: [goal(1)] });
+	let reads = 0;
+	const between = (n) => makeGoalStore({ now, redis: { pipeline() {
+		const all = redis.pipeline();
+		const exec = all.exec.bind(all);
+		all.exec = async () => { reads += 1; const got = await exec(); if (reads <= n) got[5][1] = "another"; return got; };
+		return all;
+	} } });
+	assert.deepEqual([(await between(2).read()).goals.length, reads], [1, 3]);
+	reads = 0;
+	await assert.rejects(between(99).read(), { code: "goals-busy" });
+	assert.equal(reads, 6);
+});
+
 test("without its audit row nothing is written, and a goal of a newer release is left as it is", { skip }, async () => {
 	const failing = makeGoalStore({ redis, audit: { append() { throw Object.assign(new Error("full"), { code: "ENOSPC" }); } }, now });
 	await assert.rejects(failing.write({ rev: "0", goals: [goal(1)], rows: [{ goal: id(1) }] }), { code: "ENOSPC" });

@@ -8642,11 +8642,11 @@ test("issue #1674: no viewer, agent, page a job wrote or read-only console chang
     assert.equal((await readOnly.act(name, body)).status, 403, name);
     assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, `${name}: nor a page a job wrote`);
   }
-  // A project's other fields, its roadmap and its follow-ups are written without a touch to the goal the file has.
-  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }]]) {
+  // Every writer of the file leaves the goal it has as it is.
+  for (const [name, body] of [["project-edit", { id: "web", name: "Web" }], ["roadmap-settings", { project: "web", nowLimit: 3 }], ["project-follow-ups", { project: "web", on: false }], ["project-merge-shadow", { project: "web", on: false }], ["project-custom-views", { project: "web", on: false }], ["project-task-kinds", { project: "web", kind: "product", label: "customer" }], ["project-add", { id: "ops", members: ["github:acme/ops"] }], ["project-delete", { id: "ops" }]]) {
     const got = await c.both(name, body);
     assert.equal(got.confirm.status, 200, `${name}: ${got.confirm.text}`);
-    assert.deepEqual(JSON.parse(read(paths.projectsFile)).projects[0].goal, GOAL, name);
+    assert.deepEqual(JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web").goal, GOAL, name);
   }
   assert.ok(!ACTIONS.some((a) => a.name === "project-goal"), "the file's goal has no action of its own any more");
 });

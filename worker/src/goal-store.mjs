@@ -23,6 +23,8 @@ import { isProjectId } from "./project-id.mjs";
 import { WORK_ITEM_RE } from "./work-record.mjs";
 
 export const GOAL_LOOK_MS = 10 * 60_000;
+/** How often a read that met a write is made again. */
+const READ_TRIES = 5;
 /** How long a finished task is remembered with its goal. */
 export const GOAL_DONE_KEPT_MS = 400 * 86_400_000;
 export const goalKeys = Object.freeze({
@@ -69,9 +71,15 @@ export function makeGoalStore({ redis, audit = null, now = Date.now }) {
 		 * read here, which a newer release wrote.
 		 */
 		async read() {
-			const got = await redis.multi().get(goalKeys.rev).hgetall(goalKeys.all).hgetall(goalKeys.items).hgetall(goalKeys.now).hgetall(goalKeys.done).exec();
-			const failed = got.find(([error]) => error);
-			if (failed) throw failed[0];
+			// The revision before and after: a write in between is read again. No transaction, since the console sends reads alone while nobody confirms anything.
+			let got = null;
+			for (let tries = 0; got === null; tries++) {
+				const all = await redis.pipeline().get(goalKeys.rev).hgetall(goalKeys.all).hgetall(goalKeys.items).hgetall(goalKeys.now).hgetall(goalKeys.done).get(goalKeys.rev).exec();
+				const failed = all.find(([error]) => error);
+				if (failed) throw failed[0];
+				if (all[0][1] === all[5][1]) got = all;
+				else if (tries === READ_TRIES) throw Object.assign(new Error("the goals were being changed"), { code: "goals-busy" });
+			}
 			const [rev, all, items, kept, done] = got.map(([, value]) => value);
 			const goals = rowsOf(all, (raw, id) => { const g = goalRecordOf(raw); return g?.id === id ? g : null; });
 			return { rev: rev ?? "0", goals: [...goals.values()], unread: Object.keys(all ?? {}).filter((id) => !goals.has(id)), set: rowsOf(items, setOf), kept: rowsOf(kept, (raw) => keptGoalOf(raw)), done: rowsOf(done, doneOf) };

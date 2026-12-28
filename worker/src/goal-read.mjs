@@ -74,7 +74,7 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 	/** Every project's plans in one round trip. */
 	async function plansOf(list) {
 		if (list.length === 0) return [];
-		const all = redis.multi();
+		const all = redis.pipeline();
 		for (const p of list) all.hgetall(plansKey(p.id));
 		const got = await all.exec();
 		return got.flatMap(([error, hash]) => { if (error) throw error; return Object.values(hash ?? {}).map(planOf).filter((p) => p !== null); });
