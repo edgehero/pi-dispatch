@@ -752,7 +752,7 @@ def credentials_page():
                       [mark("fix"), host("mini2"), "does not answer, so jobs wait", "counts; 12 of 50 jobs in a row agreed with pi&#39;s own count", "0"],
                       [mark(None), host("mini4"), "not published: its worker is of an earlier release", "", ""]]), id_="p-wcr-relay")
     forge = wcard("Forge tokens", wt([("Attempt", False), ("For", False), ("Whose", False), ("Ends", False)], [
-        [code("gh-8d14"), "acme/web#517", "", "with the job, which runs"],
+        [code("gh-8d14"), "acme/web#520", "", "with the job, which runs"],
         [code("gh-4c2e"), "acme/web#516", "the GitHub App&#39;s, for this repository", "revoked with the job, 14m ago"],
         [code("gl-21a0"), "acme/infra#7", "the machine&#39;s access token", "goes on: pi-dispatch cannot end it"],
         [code("gh-90aa"), "acme/billing#88", "the GitHub App&#39;s, for this repository", "could not be revoked: ended within the hour"]]) +

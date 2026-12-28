@@ -1,0 +1,21 @@
+Settings > Connections > Subscriptions, calm: which login has room, and which work is on it?
+
+**Planned (#1675).** Not built. It takes the place of WorkLogins once it is, on the same address, and that card goes.
+
+**How a person uses it.**
+- **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it, and who uses it. The line on a bar is the reserve: from there only work you marked for it starts.
+- **Each in full** opens a login with everything on it: Edit, paid extra usage, another machine, Read usage, Sign out and Remove, as today.
+- **Which work uses which** is drawn from the widest to the narrowest. The lowest line that fits wins. Choose a login opens the form of a project or an automation.
+- **When one is full**: what waits and what goes on, and the switch Go on with the next login. It is off until a person turns it on.
+- **The rest of it**: one pool with two logins, paid extra usage, the reserve, where a login is named and how each provider signs in.
+- **Its other states** stand under the page on this card, never on it.
+
+**Panels.** `p-wlgc-each`, `p-wlgc-who`, `p-wlgc-full`, `p-wlgc-rest`, `p-wlgc-all`, `p-wlgc-set`, `p-wlgc-next`, `p-wlgc-wait`, `p-wlgc-pool`, `p-wlgc-rules`, `p-wlgc-shows`, `p-wlgc-add`, `p-wlgc-states`.
+
+**The server provides.** What WorkLogins has today.
+
+**Why it works this way.** Four logins had six buttons and a fold each, and eight more parts stood under them.
+
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
