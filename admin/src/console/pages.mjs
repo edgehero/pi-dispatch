@@ -1825,14 +1825,14 @@ export const PAGE_READS = Object.freeze({
   artifact: ["artifactEntry", "parkedCount", "pins"],
   // Issue #1357: the board: the lanes with their cards, then for the cards drawn alone each title, running job's limit and
   // progress, and open request's words, and for the task open beside it its record, its run and its place on the roadmap.
-  tasks: ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts"],
+  tasks: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts"],
   // Its own page: the same, for that task alone, and what its request needs beside it (`taskRequestsRead`).
-  task: ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "taskRequests"],
+  task: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "taskRequests"],
   // Issue #1358: the board behind the dialog, and what the dialog offers (`newTaskRead`).
-  "task-new": ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "newTask"],
+  "task-new": ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "newTask"],
   // Issue #1357: every item Home lists and the lanes' own, then for the rows of one page alone each request's words and
   // whether it can be answered here, and what each waiting roadmap asks.
-  parked: ["snapshot", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting", "councilsSettled"],
+  parked: ["snapshot", "goals", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "approvalChoices", "approvalEnds", "requestTexts", "roadmapWaiting", "councilsSettled"],
   fault: ["snapshot", "waiting", "workTitles", "faultChanges"],
   "answer-rules": ["snapshot", "parkedCount"],
   insights: ["insights", "parkedCount"],
@@ -1910,7 +1910,7 @@ export const PAGE_READS = Object.freeze({
   automation: ["snapshot", "waiting", "starters", "driveStates"],
   // Issue #1359: an automation's Overview reads the lanes' cards for what needs you (#1462), with the words and checks of the rows
   // it draws; its Tasks tab what the board reads for the cards it draws; its History what today's trigger page read.
-  trigger: ["snapshot", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "requestTexts"],
+  trigger: ["snapshot", "goals", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "requestTexts"],
   "trigger-tasks": ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "parkedChecks", "questionChoices", "requestTexts"],
   "trigger-edit": ["snapshot", "waiting", "hostLoads", "network"],
   "trigger-merging": ["snapshot"],
@@ -3990,6 +3990,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   };
   const snapshotReads = async () => {
     await Promise.all([snapshotRead(), goalsRead()]);
+    // Issue #1674: what waits for a person is ordered by the goals it holds up, wherever it is listed.
+    if (data.snapshot && data.goals?.held) data.snapshot = { ...data.snapshot, goalsHeld: data.goals.held };
     await weekRead();
     if (["fleet", "upgrade"].includes(name) && deps.fleetChanges && who?.role !== "agent" && who?.chat !== true) data.changes = await askedOr(() => deps.fleetChanges.changes(data.snapshot?.hostBudgets ?? [], { live: who?.live === true }), { unread: true });
     // Issue #1580: what changed just before the fault, off this console's own audit log: an operator's, and never a live tick's own read

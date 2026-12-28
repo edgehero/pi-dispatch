@@ -6,6 +6,7 @@
  *   detail()         one goal's tasks as they stand, what is done for it and what it cost
  *   news(), story()  what happened to all of them, or to one, with one's days of slack
  *   plan(build, who) a preview: what a change does to each goal, over a fresh read. It writes nothing.
+ *   moved(move)      what a move on a roadmap does to every goal: the forecasts it leads to, and how each goal stands before and after. It writes nothing.
  *   apply(change, who)  the same change over a read of now. Where a goal it touches was changed since the preview, nothing is written.
  *
  * Words are left out where they are not an operator's (`operator: false`): a goal's name, its sentence, its label, who made it and what a request asks.
@@ -23,6 +24,7 @@ import { partsOf } from "@edgehero/pi-dispatch/project-parts";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { jobItemRefOf, makeWorkReader } from "@edgehero/pi-dispatch/roadmap-drive";
 import { makeRoadmapAudit } from "@edgehero/pi-dispatch/roadmap-store";
+import { readsWith, shiftForecasts } from "@edgehero/pi-dispatch/roadmap-shift";
 
 /** How long a page's read is kept: as the counts beside it on every page (`ROADMAP_NOW_KEEP_MS`). */
 export const GOALS_KEEP_MS = 10_000;
@@ -150,6 +152,20 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
           was: touched.map((id) => [id, recordOf(base.goals.get(id))]), said: [...change.set.keys()].map((ref) => [ref, saidOf(base.set.get(ref))]),
         },
       };
+    }),
+    /**
+     * What a move does to the goals (`roadmap-shift.mjs`): `{ roadmap, before, after, goals }`, or `{ unreadable }`. `planned` the roadmap of `project` with the move in it, `moves`
+     * `[{ ref, from, to }]`, `back` whether it is an Undo, `set` a Map of tasks to the word that goes with it. `kept` takes the pages' own read, for a page that shows what
+     * a move would do; a preview reads anew.
+     */
+    moved: ({ project, planned, moves, back = false, set = null, kept: shared = false }) => guarded(async () => {
+      const got = shared ? await recent() : { read: await read() };
+      if (got.unreadable) return got;
+      const base = got.read;
+      const roadmap = shiftForecasts({ planned, project, reads: base.reads, moves, back, today: base.today });
+      const words = new Map(base.set);
+      for (const [ref, word] of set ?? []) if (word === null) words.delete(ref); else words.set(ref, word);
+      return { roadmap, goals: base.goals, before: standing(base), after: standing({ ...base, reads: readsWith(base.reads, { project, roadmap }) }, { set: words }) };
     }),
     /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`. `row` what the audit file says of it. */
     apply: (payload, who, row) => guarded(async () => {

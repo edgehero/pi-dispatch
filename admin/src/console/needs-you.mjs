@@ -237,14 +237,32 @@ export const requestPriority = (p, now) => todoPriority(p?.question, p?.request?
 /** A request's priority rank: Blocking, then High, then the rest (#1238's words). */
 const PRIO_RANK = Object.freeze({ blocking: 0, high: 1 });
 
+/** The request a parked row is, as the goals name what holds them up (issue #1674), and a task nobody asked about. */
+export const holdIdOf = (p) => (p?.reason === "awaiting-approval" ? p.approval?.requestId : p?.question?.id) ?? null;
+export const taskHoldId = (item) => `task:${String(item).toLowerCase()}`;
 /**
- * The order Needs you lists items in: Blocking, then High, then the oldest (by `at`), an item whose start is not known
- * last. Stable, so items of one rank and age keep the order they were built in.
+ * How the goals weigh what holds them up (issue #1674): a comparison of two lists of ids (`holdIdOf`, `taskHoldId`) by `held`, the goals' own map (`goalsShown`). What holds up
+ * the most goals comes first, then what holds up one with the least slack; one whose slack is not known after the ones where it is. 0 where the goals say nothing of either.
  */
-export function needsYouOrder(items) {
+export function goalsWeigh(held) {
+  if (held === null || typeof held !== "object") return () => 0;
+  const of = (ids) => {
+    const rows = ids.filter((id) => typeof id === "string" && Object.hasOwn(held, id)).map((id) => held[id]);
+    const slacks = rows.map((r) => r.slack).filter((n) => n !== null);
+    return { goals: new Set(rows.flatMap((r) => r.goals)).size, slack: slacks.length === 0 ? Number.MAX_SAFE_INTEGER : Math.min(...slacks) };
+  };
+  return (a, b) => { const [x, y] = [of(a), of(b)]; return y.goals - x.goals || x.slack - y.slack; };
+}
+
+/**
+ * The order Needs you lists items in: what holds up the most goals, then the least slack among them (`held`, issue #1674), then Blocking, then High, then the oldest (by `at`), an
+ * item whose start is not known last. Stable, so items of one rank and age keep the order they were built in. `hold` the ids an item has in `held`.
+ */
+export function needsYouOrder(items, held = null) {
   const rank = (item) => PRIO_RANK[item?.prio] ?? 2;
   const at = (item) => (Number.isFinite(item?.at) ? item.at : Infinity);
-  return items.map((item, i) => ({ item, i })).sort((a, b) => rank(a.item) - rank(b.item) || at(a.item) - at(b.item) || a.i - b.i).map(({ item }) => item);
+  const weigh = goalsWeigh(held);
+  return items.map((item, i) => ({ item, i })).sort((a, b) => weigh(a.item?.hold ?? [], b.item?.hold ?? []) || rank(a.item) - rank(b.item) || at(a.item) - at(b.item) || a.i - b.i).map(({ item }) => item);
 }
 
 /**
@@ -258,7 +276,7 @@ export function needsYouRequestIds(snapshot, now = null, of = null) {
   if (snapshot?.parkedUnreachable) return { questions: [], approvals: [] };
   const rows = (Array.isArray(snapshot?.parked) ? snapshot.parked : []).filter((p) => p && p.answered !== true && typeof p.answering !== "string" && !councilHas(p.council, now) && todoHeld(p.question, now) === null && (of === null || needGroupOf({ kind: requestKindOf(p), request: p }) === of));
   // Issue #1461: a question by when it opened, as its row is drawn (`waitingSinceOf`), so the rows read are the rows shown.
-  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: requestPriority(p, now), at: waitingSinceOf(p) })));
+  const ordered = needsYouOrder(rows.map((p) => ({ p, prio: requestPriority(p, now), at: waitingSinceOf(p), hold: [holdIdOf(p)] })), snapshot?.goalsHeld);
   const questions = ordered.filter(({ p }) => p.reason !== "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.question?.id ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.question.id);
   const approvals = ordered.filter(({ p }) => p.reason === "awaiting-approval" && /^[a-f0-9]{64}$/.test(p.approval?.requestId ?? "")).slice(0, NEEDS_YOU_HOME_MAX).map(({ p }) => p.approval.requestId);
   return { questions: [...new Set(questions)], approvals: [...new Set(approvals)] };

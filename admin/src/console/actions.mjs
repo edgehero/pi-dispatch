@@ -129,6 +129,7 @@ import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from ".
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
 import { GOAL_SET_ACTIONS, GOAL_SET_ACTION_NAMES, GOAL_SET_WRITE_RULES } from "./goals-actions.mjs";
+import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "./goal-place.mjs";
 import { PARTS_DRAFT_ACTIONS, PARTS_DRAFT_ACTION_NAMES, partsDraftWriteRules } from "./parts-draft-actions.mjs";
 import { PART_ACTION_NAMES, PART_WRITE_RULES, partActions } from "./project-part-actions.mjs";
 import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
@@ -1686,6 +1687,7 @@ const configActions = [
   }),
   // Issue #1674: the goals, which goals help which and which task is for one, a person's (goals-actions.mjs).
   ...GOAL_SET_ACTIONS,
+  ...GOAL_PLACE_ACTIONS,
   // Issue #1668: the parts of a project, what a person marks as working and which label says repair (project-part-actions.mjs).
   ...partActions({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1254: a project's roadmap settings, in projects.json beside its members (planRoadmapSettings). Issue #1363: a change
@@ -4435,6 +4437,7 @@ const WRITE_RULES = {
   [PROJECT_FOLLOW_UPS_ACTION]: PROJECT_FOLLOW_UPS_WRITE_RULE,
   [PROJECT_FIX_DRAFTS_ACTION]: PROJECT_FIX_DRAFTS_WRITE_RULE,
   ...GOAL_SET_WRITE_RULES,
+  ...GOAL_PLACE_WRITE_RULES,
   ...PART_WRITE_RULES,
   ...partsDraftWriteRules(paidLabel),
   // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.

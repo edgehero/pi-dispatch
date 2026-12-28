@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { applyRoadmapPlan, roadmapId } from "../src/roadmap-plan.mjs";
+import { moveOf } from "../src/roadmap-person.mjs";
+import { SHIFTS_KEPT, readsWith, shiftForecasts } from "../src/roadmap-shift.mjs";
+
+const DAY = 86_400_000;
+const today = Date.UTC(2026, 11, 28) / DAY;
+const ref = (n) => `github:acme/api#${n}`;
+const item = (n, more = {}) => ({ ref: ref(n), member: "github:acme/api", kind: "issue", blockedBy: [], blocks: [], ...more });
+const facts = (items) => ({ items, done: [], repos: [{ member: "github:acme/api", state: "read" }] });
+const roadmapOf = (lanes, forecast = {}) => ({
+	version: 1, project: "api", lanes: { now: [], next: [], later: [], notPlanned: [], ...lanes }, why: {}, dependsOn: {},
+	forecast: Object.fromEntries(Object.entries(forecast).map(([n, [start, days]]) => [ref(n), { start, days }])),
+});
+/** One move of `n` to `to`, with what it does to the forecasts. */
+function moved(current, items, n, to, more = {}) {
+	const from = ["now", "next", "later"].find((lane) => current.lanes[lane].includes(ref(n))) ?? null;
+	return shiftForecasts({ planned: moveOf(current, ref(n), to), project: "api", reads: [{ id: "api", roadmap: current, facts: facts(items) }], moves: [{ ref: ref(n), from, to }], today, ...more });
+}
+
+test("a task moved into Now starts today, and one that waits for another starts once that one ends (#1674)", () => {
+	const items = [item(1), item(2), item(3, { blockedBy: [ref(1)] })];
+	const current = roadmapOf({ now: [ref(1)], next: [ref(2), ref(3)] }, { 1: ["2026-12-27", 4], 2: ["2027-01-10", 3], 3: ["2027-01-20", 2] });
+	assert.deepEqual(moved(current, items, 2, "now").forecast[ref(2)], { start: "2026-12-28", days: 3 });
+	assert.deepEqual(moved(current, items, 3, "now").forecast[ref(3)], { start: "2026-12-31", days: 2 });
+	assert.deepEqual(moved(current, items, 2, "now").forecast[ref(1)], { start: "2026-12-27", days: 4 }, "the others stay as they are");
+});
+
+test("one that has begun keeps the day it began, and one whose forecast went by begins today (#1674)", () => {
+	const items = [item(1), item(2)];
+	const current = roadmapOf({ next: [ref(1), ref(2)] }, { 1: ["2026-12-26", 5], 2: ["2026-12-10", 2] });
+	assert.deepEqual(moved(current, items, 1, "now").forecast, current.forecast);
+	assert.deepEqual(moved(current, items, 2, "now").forecast[ref(2)], { start: "2026-12-28", days: 2 });
+});
+
+test("a task moved to Next starts after the last forecast in Now, and Later changes no forecast (#1674)", () => {
+	const items = [item(1), item(2), item(3)];
+	const current = roadmapOf({ now: [ref(1), ref(2)], later: [ref(3)] }, { 1: ["2026-12-28", 2], 2: ["2026-12-28", 6], 3: ["2027-03-01", 1] });
+	assert.deepEqual(moved(current, items, 3, "next").forecast[ref(3)], { start: "2027-01-03", days: 1 });
+	assert.deepEqual(moved(current, items, 1, "next").forecast[ref(1)], { start: "2027-01-03", days: 2 }, "after what stays in Now, not after itself");
+	const later = moved(current, items, 1, "later");
+	assert.deepEqual(later.forecast, current.forecast);
+	assert.equal(later.shifts, undefined);
+});
+
+test("a task without a forecast gets none (#1674)", () => {
+	const current = roadmapOf({ next: [ref(1)] });
+	assert.deepEqual(moved(current, [item(1)], 1, "now").forecast, {});
+});
+
+test("what waits for a moved task starts no sooner than it ends, all the way down, and is never moved forward (#1674)", () => {
+	const items = [item(1), item(2, { blockedBy: [ref(1)] }), item(3, { blockedBy: [ref(2)] }), item(4)];
+	const current = roadmapOf({ now: [ref(1), ref(4)], next: [ref(2), ref(3)] }, { 1: ["2026-12-28", 3], 2: ["2026-12-31", 2], 3: ["2027-01-02", 1], 4: ["2026-12-28", 10] });
+	const out = moved(current, items, 1, "next").forecast;
+	assert.deepEqual([out[ref(1)].start, out[ref(2)].start, out[ref(3)].start], ["2027-01-07", "2027-01-10", "2027-01-12"]);
+	const back = roadmapOf({ next: [ref(1), ref(2)] }, { 1: ["2027-01-20", 3], 2: ["2027-01-23", 2] });
+	assert.equal(moved(back, items, 1, "now").forecast[ref(2)].start, "2027-01-23");
+});
+
+test("what already began before its blocker ends is not this move's doing (#1674)", () => {
+	const items = [item(1), item(2, { blockedBy: [ref(1)] }), item(3)];
+	const current = roadmapOf({ now: [ref(1), ref(3)], next: [ref(2)] }, { 1: ["2026-12-28", 5], 2: ["2026-12-29", 2], 3: ["2026-12-28", 9] });
+	assert.equal(moved(current, items, 1, "next").forecast[ref(2)].start, "2026-12-29");
+});
+
+test("tasks that wait for each other in a ring end the walk (#1674)", () => {
+	const items = [item(1, { blockedBy: [ref(2)] }), item(2, { blockedBy: [ref(1)] })];
+	const current = roadmapOf({ later: [ref(1), ref(2)] }, { 1: ["2027-01-01", 2], 2: ["2027-01-03", 2] });
+	const planned = moveOf(moveOf(current, ref(1), "now"), ref(2), "now");
+	const out = shiftForecasts({ planned, project: "api", reads: [{ id: "api", roadmap: current, facts: facts(items) }], moves: [1, 2].map((n) => ({ ref: ref(n), from: "later", to: "now" })), today });
+	assert.ok(Object.values(out.forecast).every((f) => /^202[67]-/.test(f.start)));
+});
+
+test("an Undo gives back the very roadmap that was, and what the flow said since stays (#1674)", () => {
+	const items = [item(1), item(2, { blockedBy: [ref(1)] })];
+	const current = roadmapOf({ now: [ref(1)], next: [ref(2)] }, { 1: ["2026-12-28", 2], 2: ["2027-01-10", 3] });
+	const there = moved(current, items, 2, "now");
+	assert.equal(there.shifts.length, 1);
+	const undone = shiftForecasts({ planned: moveOf(there, ref(2), "next"), project: "api", reads: [{ id: "api", roadmap: there, facts: facts(items) }], moves: [{ ref: ref(2), from: "now", to: "next" }], back: true, today });
+	assert.equal(roadmapId(undone), roadmapId(current));
+	const said = { ...there, forecast: { ...there.forecast, [ref(2)]: { start: "2027-02-01", days: 1 } } };
+	const kept = shiftForecasts({ planned: moveOf(said, ref(2), "next"), project: "api", reads: [], moves: [{ ref: ref(2), from: "now", to: "next" }], back: true, today });
+	assert.deepEqual(kept.forecast[ref(2)], { start: "2027-02-01", days: 1 });
+	const unknown = shiftForecasts({ planned: moveOf(current, ref(1), "next"), project: "api", reads: [], moves: [{ ref: ref(1), from: "now", to: "next" }], back: true, today });
+	assert.deepEqual(unknown.forecast, current.forecast, "an Undo of a move nobody kept changes no forecast");
+});
+
+test("the roadmap keeps the newest moves alone, and an update of the flow writes none of them (#1674)", () => {
+	const items = [item(1)];
+	let at = roadmapOf({ next: [ref(1)] }, { 1: ["2027-01-10", 3] });
+	for (let n = 0; n < SHIFTS_KEPT + 4; n += 1) {
+		at = moved(at, items, 1, n % 2 === 0 ? "now" : "next");
+		at = { ...at, forecast: { [ref(1)]: { start: "2027-01-10", days: 3 } } };
+	}
+	assert.equal(at.shifts.length, SHIFTS_KEPT);
+	const out = applyRoadmapPlan({ plan: { roadmap: at, goalsProposal: null }, current: at, items, pins: {}, settings: { mode: "keep", alone: [], movesPerUpdate: 3 } });
+	assert.equal(out.roadmap.shifts, undefined);
+});
+
+test("readsWith puts one project's roadmap in place and no other's (#1674)", () => {
+	const reads = [{ id: "api", roadmap: 1, facts: 2 }, { id: "web", roadmap: 3, facts: 4 }];
+	assert.deepEqual(readsWith(reads, { project: "api", roadmap: 9 }), [{ id: "api", roadmap: 9, facts: 2 }, { id: "web", roadmap: 3, facts: 4 }]);
+});

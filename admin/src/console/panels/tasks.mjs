@@ -31,7 +31,7 @@ import { hrefOf } from "../addresses.mjs";
 import * as ui from "../kit.mjs";
 import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutomation } from "../review-part.mjs";
 import { END_WORDS } from "../task-end-part.mjs";
-import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, wholeWithin } from "../needs-you.mjs";
+import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, onItsTask, recordAnswered, taskHoldId, wholeWithin } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { comesFirst } from "../pause-part.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
@@ -644,7 +644,7 @@ export function raisedNeedItem(card, view) {
   const item = kind === "folder-ended" ? folderNeed(card, view, hrefTo(view, "task", { item: card.item }), false) : setup ? setupNeed(card, view, false) : pullRequestNeed(card, view, false);
   const open = openHref(view, card.item);
   return {
-    ...item, raised: true, forge: itemParts(card.item)?.kind ?? null, target: card.item.slice(card.item.indexOf(":") + 1), runId: item.runId ?? null, project: card.project, at: at(card.since), ref: shortRef(card.item), refTitle: wholeRef(card.item), refHref: open, rowHref: open, act: item.acts, title: titleOf(view, card.item),
+    ...item, raised: true, hold: [taskHoldId(card.item)], forge: itemParts(card.item)?.kind ?? null, target: card.item.slice(card.item.indexOf(":") + 1), runId: item.runId ?? null, project: card.project, at: at(card.since), ref: shortRef(card.item), refTitle: wholeRef(card.item), refHref: open, rowHref: open, act: item.acts, title: titleOf(view, card.item),
     say: setup ? html`${card.last.outcome === "failed" ? "Could not start" : "Refused"}: ${item.says}` : item.lead, saysMore: setup ? null : item.detail ?? null,
   };
 }

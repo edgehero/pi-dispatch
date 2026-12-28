@@ -28,6 +28,7 @@ import { ROADMAP_ITEMS_MAX, memberRepo } from "@edgehero/pi-dispatch/roadmap-ite
 import { ITEM_MAKE_AZURE_UNTESTED, ROADMAP_ASKS_MAX, itemsNamed, makeFieldsOf } from "@edgehero/pi-dispatch/roadmap-asks";
 import { html } from "./html.mjs";
 import { textHtml } from "./confirm-view.mjs";
+import { moveOnGoals } from "./goal-moves.mjs";
 
 const NEEDS = Object.freeze(["roadmap"]);
 const PROJECT_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -62,7 +63,7 @@ export function afterProposalApplied(proposal) {
   return { basis: proposal.basis ?? null, roadmap: null, requests: [{ kind: "goals", text: proposal.goalsProposal }], changes: [], at: proposal.at ?? null, jobId: proposal.jobId ?? null };
 }
 
-function projectOf(body) {
+export function projectOf(body) {
   const p = body?.project;
   if (typeof p !== "string" || !PROJECT_RE.test(p)) throw new Refused("project must name a project by its id");
   return p;
@@ -158,7 +159,7 @@ export function byOf(ctx) {
 }
 
 /** The settings projects.json holds for `project`'s roadmap, or null for a project with none. */
-function settingsOf(ctx, project) {
+export function settingsOf(ctx, project) {
   try {
     const got = ctx.a.rm?.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
     return (Array.isArray(got?.projects) ? got.projects : []).find((p) => p.id === project)?.roadmap ?? null;
@@ -227,7 +228,7 @@ function repositoryOf(value) {
 const IDENTITY_WORDS = Object.freeze({ github: "its GitHub identity (with the GitHub App, a token minted with Issues write for that repository alone; with a PAT or the gh CLI, that token as it is)", gitlab: "the jobs' GitLab token", forgejo: "the jobs' Forgejo token", azure: "the jobs' Azure DevOps token" });
 
 /** A preview's read: `{ read }` or the refusal it answers. */
-async function readFor(ctx, project) {
+export async function readFor(ctx, project) {
   const read = await ctx.a.roadmap.read(project);
   if (read.unreadable) return { refusal: ROADMAP_UNREAD, status: 503, state: "valkey" };
   if (read.current?.corrupt) return { refusal: `${project}'s stored roadmap does not decode; nothing was changed: look at it with pi-dispatch doctor` };
@@ -242,6 +243,9 @@ const writeOutcome = (out, what) => {
   return { invalid: `${what} was not applied (${String(out?.outcome ?? "unknown")})` };
 };
 
+/** A preview's summary with the goals' lines (`moveOnGoals`) under its first one, as text, and as the bar draws them. */
+export const linesWith = (goals, [head, ...lines]) => ({ summary: [head, ...goals.lines, ...lines], barLines: [...goals.bar, ...lines] });
+
 export const guard = (fn) => async (body, ctx) => {
   try {
     return await fn(body, ctx);
@@ -255,7 +259,7 @@ export const guard = (fn) => async (body, ctx) => {
  * A person's move, previewed (`roadmap-move`'s payload, and `roadmap-add`'s of an item the last read holds), written:
  * one compare and set, every pin with its item. `extra` joins the log row (`ask: "add"` for an add).
  */
-async function applyMove(p, ctx, extra = {}) {
+export async function applyMove(p, ctx, extra = {}) {
   const changes = Array.isArray(p.changes) ? p.changes : [];
   const first = changes[0];
   const several = changes.length > 1;
@@ -312,10 +316,11 @@ export const ROADMAP_ACTIONS = [
       const head = one
         ? (one.to === null ? `Take ${one.ref} off the lanes of ${project}'s roadmap (it is in ${laneName(one.from)})` : one.from === one.to ? `Move ${one.ref} within ${laneName(one.to)} on ${project}'s roadmap` : `${back ? "Put" : "Move"} ${one.ref} ${back ? "back " : ""}from ${laneName(one.from)} to ${laneName(one.to)} on ${project}'s roadmap`)
         : back ? `Put ${changes.length} items back where they were on ${project}'s roadmap` : `Move ${changes.length} items ${asked.lane === null ? "off the lanes" : `to ${laneName(asked.lane)}`} on ${project}'s roadmap`;
+      const goals = await moveOnGoals(ctx, { project, planned, read, back, operator: roleOf(ctx) === "person" });
       return {
         target: `roadmap:${project}`,
-        payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, back, change: planned.change, changes, pinMoves: planned.pinMoves },
-        summary: [
+        payload: { project, roadmap: goals.roadmap, expectedId: planned.expectedId, back, change: planned.change, changes, pinMoves: planned.pinMoves },
+        ...linesWith(goals, [
           head,
           ...(one && placed && one.to !== null ? [`It then stands ${at(one)}`] : []),
           // Issue #1363: ordering an item in Now says what comes first, not that drive may start it, and the preview says so where it matters.
@@ -326,10 +331,10 @@ export const ROADMAP_ACTIONS = [
           ...(planned.overNow !== null ? [`Now then holds ${planned.overNow} items, over the project's limit of ${settings.nowLimit}: the flow asks to move one out`] : []),
           "The next update starts from this roadmap; a pinned item stays where a person put it",
           "Audited as roadmap-move, and in the roadmap's own log",
-        ],
+        ]),
         // Issue #1294: whether the move fills Now past its limit, for the board's drop, which applies a move at once
-        // unless this says so, and then shows this preview first.
-        extra: { overNow: planned.overNow !== null },
+        // unless this says so, and then shows this preview first. Issue #1674: and whether a goal changes with it.
+        extra: { overNow: planned.overNow !== null, goals: goals.effects.length > 0 },
       };
     }),
     async apply(entry, ctx) {
@@ -369,18 +374,19 @@ export const ROADMAP_ACTIONS = [
         if (planned.refusal) return { refusal: planned.refusal };
         if (planned.unchanged) return { unchanged: planned.unchanged };
         const one = planned.changes[0];
+        const goals = await moveOnGoals(ctx, { project, planned, read, operator: roleOf(ctx) === "person" });
         return {
           target: `roadmap:${project}`,
-          payload: { project, mode: "now", roadmap: planned.roadmap, expectedId: planned.expectedId, back: false, change: planned.change, changes: planned.changes, pinMoves: planned.pinMoves },
-          summary: [
+          payload: { project, mode: "now", roadmap: goals.roadmap, expectedId: planned.expectedId, back: false, change: planned.change, changes: planned.changes, pinMoves: planned.pinMoves },
+          ...linesWith(goals, [
             one.from === null ? `Add ${ref} to ${laneName(one.to)} on ${project}'s roadmap` : `Move ${ref} from ${laneName(one.from)} to ${laneName(one.to)} on ${project}'s roadmap: it is on it already`,
             `It then stands ${placeWords(one.to, one.toAt, laneLength(planned.roadmap, one.to))}`,
             ...planned.pinMoves.map((m) => (m.to === null ? "Its pin comes off with it" : `Its pin goes with it: pinned to ${laneName(m.to)}`)),
             ...(planned.overNow !== null ? [`Now then holds ${planned.overNow} items, over the project's limit of ${nowLimit}: the flow asks to move one out`] : []),
             "The next update starts from this roadmap; a pinned item stays where a person put it",
             "Audited as roadmap-add, and in the roadmap's own log",
-          ],
-          extra: { overNow: planned.overNow !== null },
+          ]),
+          extra: { overNow: planned.overNow !== null, goals: goals.effects.length > 0 },
         };
       }
       const kept = keptRefusal(ctx, project, settings, `read ${ref} and add it`);
@@ -536,26 +542,29 @@ export const ROADMAP_ACTIONS = [
         if (planned.refusal) return { refusal: planned.refusal };
         const moved = planned.changes.filter((c) => c.outcome === "applied");
         const pinned = planned.changes.filter((c) => c.outcome === "pinned");
+        // The proposal's forecasts are the flow's own, so none is moved along: only what the goals make of it is said.
+        const goals = await moveOnGoals(ctx, { project, planned: { ...planned, changes: moved.filter((c) => c.ref !== null) }, read, forecasts: false, operator: roleOf(ctx) === "person" });
         return {
           target: `roadmap:${project}`,
           payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, request: null, at: read.proposal.at ?? null, counts: { applied: moved.length, pinned: pinned.length } },
-          summary: [
+          ...linesWith(goals, [
             `Apply the proposal to ${project}'s roadmap: ${moved.length} change${moved.length === 1 ? "" : "s"}`,
             ...moved.slice(0, 12).map((c) => (c.ref === null ? `Reorder ${laneName(c.from)}` : `${c.ref}: ${laneName(c.from)} to ${laneName(c.to)}`)),
             ...(moved.length > 12 ? [`and ${moved.length - 12} more`] : []),
             ...(pinned.length > 0 ? [`${pinned.length} pinned item${pinned.length === 1 ? " stays" : "s stay"} where a person put ${pinned.length === 1 ? "it" : "them"}`] : []),
             "The proposal is then settled; the goals it proposes, if any, stay for you to save or keep as they are",
             "Audited as roadmap-apply, and in the roadmap's own log",
-          ],
+          ]),
         };
       }
       const planned = planRequestApply({ project, current: read.current, proposal: read.proposal, index, facts: read.facts, pins: read.pins });
       if (planned.refusal) return { refusal: planned.refusal };
       if (planned.goals !== undefined) return { refusal: "a goals request is saved with the goals form (Use these goals), since the goals are projects.json's; nothing was changed" };
+      const goals = await moveOnGoals(ctx, { project, planned: { ...planned, changes: [planned.change] }, read, operator: roleOf(ctx) === "person" });
       return {
         target: `roadmap:${project}`,
-        payload: { project, roadmap: planned.roadmap, expectedId: planned.expectedId, request: index, at: read.proposal.at ?? null, key: requestKeyOf(read.proposal.requests[index]), change: planned.change },
-        summary: [`Apply request ${index + 1} to ${project}'s roadmap: ${planned.change.ref} from ${laneName(planned.change.from)} to ${laneName(planned.change.to)}`, "The request is then settled", "Audited as roadmap-apply, and in the roadmap's own log"],
+        payload: { project, roadmap: goals.roadmap, expectedId: planned.expectedId, request: index, at: read.proposal.at ?? null, key: requestKeyOf(read.proposal.requests[index]), change: planned.change },
+        ...linesWith(goals, [`Apply request ${index + 1} to ${project}'s roadmap: ${planned.change.ref} from ${laneName(planned.change.from)} to ${laneName(planned.change.to)}`, "The request is then settled", "Audited as roadmap-apply, and in the roadmap's own log"]),
       };
     }),
     async apply(entry, ctx) {

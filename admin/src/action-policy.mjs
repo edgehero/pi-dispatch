@@ -231,6 +231,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "goal-reached": rule("person", "A goal's subgoals and parts show that it is reached, or a person says so; no tool can."),
   "goal-end": rule("person", "Ending a goal is a person's to say, on the goal."),
   "goal-task": rule("person", "Which goal a task is for is a person's to say."),
+  "goal-place": rule("person", "Which goal a task is for is a person's to say, also where it moves with it."),
   "goal-unmake": rule("person", "A goal that was just made is a person's to take out again."),
   // Issue #1668: what a project is measured by, and that a part of it works: nothing that does the work says either.
   "part-save": rule("person", "A project's parts are a person's to name, on its Progress."),

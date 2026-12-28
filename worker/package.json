@@ -261,6 +261,7 @@
     "./week-record": "./src/week-record.mjs",
     "./week-store": "./src/week-store.mjs",
     "./goal-path": "./src/goal-path.mjs",
+    "./roadmap-shift": "./src/roadmap-shift.mjs",
     "./goals": "./src/goals.mjs",
     "./goal-state": "./src/goal-state.mjs",
     "./goal-story": "./src/goal-story.mjs",

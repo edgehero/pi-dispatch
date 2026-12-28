@@ -9,6 +9,7 @@
  *
  * It takes a project, so a project's Overview draws its own board from the same parts (#1309, `shortBoardOf`).
  */
+import { goalsWeigh, holdIdOf, taskHoldId } from "./needs-you.mjs";
 import { FOLLOW_UP_STOPS, TASK_ENDED, TASK_END_STOPS } from "@edgehero/pi-dispatch/follow-up";
 import { WORK_LANES, refusedBySetup } from "@edgehero/pi-dispatch/work-lanes";
 import { todoPriority } from "@edgehero/pi-dispatch/question-todo";
@@ -56,7 +57,7 @@ export const withCouncilText = (own, held) => (held === 0 ? null : own === 0 ? `
  * stand last in it.
  *
  * Every lane is oldest first, as the lanes read gives it ("the longest waiting first"), but two: Needs you keeps the order
- * every Needs you list has (Blocking, then High, then the oldest), and Done, where nothing waits, has what ended last
+ * every Needs you list has (`needsYouOrder`), and Done, where nothing waits, has what ended last
  * first. Done is folded: it draws none until it is opened, or until a search (`q`, issue #1449) looks for what may be in it.
  *
  * Issue #1319: with `sets` (`setsOnBoard`), a change across repositories is one card in its own lane (`lanes[lane].sets`), drawn once however many of
@@ -75,6 +76,10 @@ export function boardOf(snapshot, query = {}) {
   const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[todoPriority(p.question, p.request?.priority, query?.now)] ?? 2]));
   const rankOf = (card) => Math.min(2, ...(card.asks ?? []).map((id) => prio.get(id) ?? 2));
   const held = waitsForCouncil(snapshot, query?.now);
+  // Issue #1674: what holds up the most goals stands first, as in every Needs you list.
+  const weigh = goalsWeigh(snapshot.goalsHeld);
+  const asked = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, holdIdOf(p)]));
+  const holds = (card) => [taskHoldId(card.item), ...(card.asks ?? []).map((id) => asked.get(id))];
   const lanes = {};
   let total = 0;
   let of = 0;
@@ -83,7 +88,7 @@ export function boardOf(snapshot, query = {}) {
   for (const lane of WORK_LANES) {
     const all = Array.isArray(block.cards[lane]) ? block.cards[lane] : [];
     const kept = all.filter(keeps);
-    if (lane === "you") kept.sort((a, b) => held(a) - held(b) || rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
+    if (lane === "you") kept.sort((a, b) => held(a) - held(b) || weigh(holds(a), holds(b)) || rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
     if (lane === "done") kept.reverse();
     const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" && typeof query?.q !== "string" ? 0 : TASK_LANE_SHOWN;
     // Issue #1358: `own`, how many have no forge, drawn or not, for what the lane says of itself.
