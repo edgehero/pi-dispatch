@@ -37,7 +37,7 @@ def settings_calm():
                   id_="p-wpsc-spend", end='<a class="link" href="#">Change</a>')
     answers = wcard("What pi does not ask again", says([(sm("done"), q, a, "") for q, a, _ in KEPT]), id_="p-wpsc-kept", end='<a class="link" href="#">All 3</a>')
     rest = wcard("The other settings", says([(sm("layers"), "Council", "looks at a request before you do", "in shadow"), (sm("beat"), "Health targets", "what has to stay true of api", "1 off, 1 not known"), (sm("tag"), "Kinds of work", "what counts as product or upkeep", "3 rules"),
-                                             (sm("key"), "Secrets and network", "what a job gets and may reach", "2 keys, 2 hosts"), (sm("folder"), "Repositories", "members, name and Delete", "2")]), id_="p-wpsc-rest")
+                                             (sm("key"), "Secrets and network", "what a job gets and may reach", "2 keys, 2 hosts"), (sm("clock"), "Quiet hours", "when its automations wait", "weekend nights"), (sm("folder"), "Repositories", "members, name and Delete", "2")]), id_="p-wpsc-rest")
     # what each section shows once it is open
     cell = lambda a, b: f'<span class="wt__t">{a}<small>{b}</small></span>'
     kept = wcard("What pi does not ask again, opened", '<ul class="cl cl--act cl--say">' + "".join(f'<li><a href="#">{sm("done")}<span>{q}<small><b>{a}</b>, {w}</small></span></a>{btn("Let pi ask again")}</li>' for q, a, w in KEPT) + "</ul>", id_="p-wpsc-kept-open")

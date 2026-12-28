@@ -9,8 +9,8 @@ One automation, calm: does it do its job, which models do it, its steps, its lat
 - **Its models**: the pool it draws from and who else uses it; its mix in full (WorkPoolMix), the share you set and who draws now, with what a run may cost on a plan and on OpenRouter; then a line for each model with why it is left out, its runs of 7 days, what it merged for this automation, and what each cost. Under 10 pull requests that is a dot for each, filled when it merged, and no percentage. What is wrong with the pool is one line under them. It is the same panel for a pool of its own, and one line for one model.
 - **Change the weights** shows today and after while you type, and asks for whom: only here, which makes a copy, or for all that use it. **Use another pool** has the pools with their mix, a pool of its own, one model, and another pool for its review.
 - **Its steps**: from the fix to the merge, on one line. A step that is not set is an outline and opens its field.
-- **Latest tasks**: five, with where each is, the model that did it, and whether a plan paid.
-- **Its limits**: a run, the repairs of a task, the turns, and how near it is to merging by itself.
+- **Latest tasks**: four, on a phone three, with where each is, the model that did it, and whether a plan paid.
+- **When it may run, and its limits**: its week, with the hours it is quiet, its runs and now; beside it what a run and the repairs of a task may cost, the turns, and how long pi waits for your answer with its sandbox paused. **Pause until** stops it until a time you pick (#1693). **All settings** opens the tab Edit, which has a line for each (WorkAutomationEditCalm).
 - **Its other states** stand under the page on this card, never on it.
 
 **Panels.** `p-wa1c-you`, `p-wa1c-did`, `p-wa1c-models`, `p-wa1c-weights`, `p-wa1c-another`, `p-wa1c-steps`, `p-wa1c-tasks`, `p-wa1c-limits`, `p-wa1c-more`, `p-wa1c-states`.
