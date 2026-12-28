@@ -119,7 +119,7 @@ Each look's cap is held before it starts and counts in your [budgets](costs.md).
 - after new tasks that have no goal, at least an hour after the look before;
 - when you press **Organise with pi** on Goals, or ask the [Assistant](fleet-chat.md).
 
-It does not look by itself while there is no goal at all, where nothing changed, or for the rest of the day (UTC) after a look that failed.
+It does not look by itself while there is no goal at all, where nothing changed, or for the rest of the day (UTC) after a look that failed, also one you asked for.
 
 ### What pi may do
 
@@ -135,7 +135,8 @@ It does not look by itself while there is no goal at all, where nothing changed,
 | Say that a goal is reached | never | |
 | End a goal | never. Two goals that pi joins become one, and the one that is empty then is ended | |
 
-A task that you gave a goal keeps it: pi may only propose another. Nothing pi does here starts a run or moves a task on the roadmap. What pi did alone stands on Goals for a
+A task that you gave a goal keeps it: pi may only propose another, whatever the switches say. The same goes for joining a goal with such a task into another one, and for any
+change that would make a goal reached. Nothing pi does here starts a run or moves a task on the roadmap. What pi did alone stands on Goals for a
 day, with one **Undo** for all of it. Every change is in the audit log with who made it, pi or a person.
 
 ### A proposal
@@ -145,8 +146,9 @@ Under them stands what the proposal does to the slack of each goal. The preview 
 Not what you meant? Say what you want in your own words, and pi makes another, which costs a look.
 
 - **It fits or it is out of date.** When a goal or a task in it changed since, nothing of it can be saved, and pi can make it again.
+- **An Undo leaves alone** what somebody changed since, and a goal you said is reached stays reached.
 - **What you leave out stays out.** pi does not propose it again for 30 days. The same goes for what you took back, and for all of it after **Not now**.
-- **A new proposal takes the old one's place.** It keeps what you did not answer yet, unless you asked for it in your own words.
+- **A new proposal takes the old one's place.** It keeps what you did not answer yet and what still fits, unless you asked for it in your own words.
 - A look and its proposal are kept for a week.
 
 ### Its limits

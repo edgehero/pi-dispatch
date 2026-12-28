@@ -75,16 +75,18 @@ export function makeGoalsDraftService({ redis, goals, logsDir = null, fs, now = 
       const open = openProposal(all);
       const over = await goals.over((read) => {
         const ask = goalsAsk(read);
-        if (open === null) return { ask, open: null };
+        // One whose worker stopped in the middle says what it began: where nothing of that is so, it did nothing.
+        const never = all.filter((d) => d.state === "drafted" && d.why !== undefined && d.back !== undefined).filter((d) => { const out = undoOver(read, d.back, { at: read.at, by: "pi", role: "pi" }); return out.goals.length + out.gone.length + out.set.size === 0; }).map((d) => d.id);
+        if (open === null) return { ask, never, open: null };
         const who = { at: read.at, by: "pi", role: "pi" };
         const out = proposalOver(open, open.proposed.map((_, i) => i), read, who);
         const got = out.not === undefined ? heldChange(read, out, who).got ?? null : null;
-        return { ask, open: { id: open.id, at: Date.parse(open.endedAt ?? open.at), auto: open.auto, words: open.words ?? null, changes: open.proposed, fits: got !== null, got: got === null ? null : { before: got.before, after: got.after, goals: got.goals } } };
+        return { ask, never, open: { id: open.id, at: Date.parse(open.endedAt ?? open.at), auto: open.auto, words: open.words ?? null, changes: open.proposed, fits: got !== null, got: got === null ? null : { before: got.before, after: got.after, goals: got.goals } } };
       });
       if (over.unreadable) return over;
       const [newest = null] = all;
       const draft = newest === null ? null : (({ id, at, auto, state, provider, model, capMicros, host = null, costMicros = null, why = null, reason = null, proposed = [], did = [], answer = null }) => ({ id, at: Date.parse(at), auto, state, provider, model, capMicros, host, costMicros, why, reason, proposed: proposed.length, did: did.length, answered: answer !== null }))(newest);
-      return { switches, ask: { goals: over.ask.count, free: over.ask.free.length }, draft, open: over.open, did: standing(all, now()) };
+      return { switches, ask: { goals: over.ask.count, free: over.ask.free.length }, draft, open: over.open, did: standing(all, now()).filter((row) => !over.never.includes(row.id)) };
     }),
     /** What a press asks about, over a read of now: `{ count, free, on, inHand, open }`, `open` the id of the proposal its words would be about. */
     ask: () => guarded(async () => {
@@ -108,14 +110,30 @@ export function makeGoalsDraftService({ redis, goals, logsDir = null, fs, now = 
       if (back === undefined) return { not: "gone" };
       return undone !== undefined ? { not: "undone" } : { draft, back, changes: of === "did" ? draft.did : draft.answer.kept.map((i) => draft.proposed[i]) };
     }),
-    /** What a person answered, written on the look, and what they did not want remembered: `kept` places with what their Undo needs (`back`), or none for Not now. `{ noted }`, false where somebody answered first. */
-    answered: (id, { by, kept = null, back = null }) => guarded(async () => {
+    /** Not now, written on the look, and what it proposed remembered as not wanted: `{ noted }`, false where somebody answered first. */
+    left: (id, { by }) => guarded(async () => {
       const at = new Date(now()).toISOString();
-      const written = await drafts.note(id, (d) => (d.state !== "drafted" || d.answer !== undefined ? undefined : { ...d, answer: kept === null ? { at, by, no: true } : { at, by, kept, back } }));
+      const written = await drafts.note(id, (d) => (d.state !== "drafted" || d.answer !== undefined ? undefined : { ...d, answer: { at, by, no: true } }));
       if (written === null) return { noted: false };
-      await refuse(written.proposed.filter((_, i) => kept === null || !kept.includes(i)), written.proposed);
+      await refuse(written.proposed, written.proposed);
       return { noted: true };
     }),
+    /**
+     * A person's kept part taken as THE answer, before a goal is written: `{ draft, at }`, `{ not }` as `proposal` has it, or `{ unreadable }`. Of two who confirm at once, or one who said Not now meanwhile, one alone has it.
+     */
+    async claim(id, { by, kept, back }) {
+      const got = await this.proposal(id);
+      if (got.draft === undefined) return got;
+      return guarded(async () => {
+        const at = new Date(now()).toISOString();
+        const written = await drafts.note(id, (d) => (d.state !== "drafted" || d.answer !== undefined ? undefined : { ...d, answer: { at, by, kept, back } }));
+        return written === null ? { not: "answered" } : { draft: written, at };
+      });
+    },
+    /** That answer taken back, where no goal was written after all: the proposal is open again. */
+    unclaim: (id, { at, by }) => guarded(async () => ({ noted: (await drafts.note(id, ({ answer, ...d }) => (answer?.at === at && answer.by === by && answer.undone === undefined ? d : undefined))) !== null })),
+    /** What a person left out of a proposal they answered, remembered. */
+    leftOut: (draft) => guarded(async () => { await refuse(draft.proposed.filter((_, i) => !draft.answer.kept.includes(i)), draft.proposed); return { noted: true }; }),
     undone: (id, of) => guarded(async () => {
       const at = new Date(now()).toISOString();
       const written = await drafts.note(id, (d) => (of === "did" ? (d.back === undefined || d.undone !== undefined ? undefined : { ...d, undone: at }) : d.answer?.back === undefined || d.answer.undone !== undefined ? undefined : { ...d, answer: { ...d.answer, undone: at } }));

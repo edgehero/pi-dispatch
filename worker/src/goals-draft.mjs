@@ -170,6 +170,12 @@ export function aboutNow(changes, read) {
 	const at = new Map([...standing(read).tasks].map(([ref, t]) => [lower(ref), t.goal ?? (t.by === "set" && t.idle !== true ? "said" : "none")]));
 	return { goals: goals.map((id) => [id, digest(wordsOfGoal(read.goals.get(id)))]), tasks: tasks.map((ref) => [lower(ref), at.get(lower(ref)) ?? "gone"]) };
 }
+/** What of a proposal is still about the goals as they are: the changes that name no goal and no task that is another by now, and nothing that hangs on one that does. */
+export function stillStanding(draft, read) {
+	const now = aboutNow(draft.proposed, read);
+	const other = new Set(["goals", "tasks"].flatMap((kind) => { const was = new Map(draft.about[kind]); return now[kind].filter(([key, at]) => was.get(key) !== at).map(([key]) => key); }));
+	return whole(draft.proposed.filter((c) => ![c.goal, c.on, c.k === "task" ? lower(c.ref) : null].some((key) => other.has(key))), draft.proposed);
+}
 /** Whether a proposal is still about the goals as they are. */
 export const stillAbout = (draft, read) => JSON.stringify(aboutNow(draft.proposed, read)) === JSON.stringify(draft.about);
 
@@ -185,6 +191,10 @@ function storedBack(v) {
 	const goals = v.goals.map(([id, before, after]) => [id, before === null ? null : goalRecordOf(before), goalRecordOf(after)]);
 	return goals.some(([id, before, after], i) => after?.id !== id || (before === null) !== (v.goals[i][1] === null) || (before !== null && before.id !== id)) ? null : { goals, set: v.set.map((p) => [...p]) };
 }
+/** What pi does alone, kept on a look that runs before the goals are written, `{ did, back }`, or null: a worker that stops in between leaves an Undo. */
+const storedDoing = (v) => { const [did, back] = isObject(v) ? [changesIn(v.did), storedBack(v.back)] : [null, null]; return did === null || did.length === 0 || back === null ? null : { did, back }; };
+/** How a look ends whose worker had begun to change the goals and never said how it went: what it did, with its Undo, and no proposal. */
+export const cutOff = ({ did, back }) => ({ state: "drafted", why: "stopped", proposed: [], did, back, about: { goals: [], tasks: [] } });
 const storedAbout = (v) => (isObject(v) && pairs(v.goals, ([id, d]) => isGoalId(id) && DIGEST_RE.test(d)) && pairs(v.tasks, ([ref, at]) => isRef(ref) && (at === "gone" || at === "said" || at === "none" || isGoalId(at))) ? { goals: v.goals, tasks: v.tasks } : null);
 /** What a person said of a proposal: `{ at, by, no: true }`, or `{ at, by, kept, back }`, `kept` which of its changes, `undone` once it was taken back. */
 function storedAnswer(v, size) {
@@ -213,6 +223,11 @@ export function storedGoalsDraft(text) {
 	if (modelIdProblem(a.model) || providerIdProblem(a.provider)) return null;
 	if (!count(a.capMicros) || a.capMicros === 0 || a.capMicros > TASK_DRAFT_CAP_MAX_MICROS || (a.state === "running" && !timeOf(a.startedAt))) return null;
 	let draft = {};
+	if (a.state === "running" && a.doing !== undefined) {
+		const doing = storedDoing(a.doing);
+		if (doing === null) return null;
+		draft = { doing };
+	}
 	if (a.state === "drafted") {
 		const [proposed, did, about] = [changesIn(a.proposed), changesIn(a.did), storedAbout(a.about)];
 		const back = a.back === undefined ? null : storedBack(a.back);
@@ -235,7 +250,7 @@ export function storedGoalsDraft(text) {
 export function goalsDraftStands(d, at) {
 	if (at - Date.parse(d.at) > GOALS_DRAFT_KEEP_MS) return null;
 	if (d.state === "pending" && at - Date.parse(d.at) > GOALS_DRAFT_WAIT_MS) return { ...d, state: "expired", endedAt: iso(at) };
-	if (d.state === "running" && at - Date.parse(d.startedAt) > GOALS_DRAFT_RUN_MS) return { ...d, state: "lost", endedAt: iso(at) };
+	if (d.state === "running" && at - Date.parse(d.startedAt) > GOALS_DRAFT_RUN_MS) { const { doing, ...rest } = d; return { ...rest, ...(doing === undefined ? { state: "lost" } : cutOff(doing)), endedAt: iso(at) }; }
 	return d;
 }
 
@@ -244,10 +259,16 @@ export const openProposal = (drafts) => { const newest = drafts.find((d) => d.st
 
 /** The looks over one Valkey client (draft-store.mjs, whose steps these are). */
 export function makeGoalsDrafts({ redis, now, newId, key = GOALS_DRAFTS_KEY }) {
-	return makeDraftStore({
+	const store = makeDraftStore({
 		redis, ...(now && { now }), ...(newId && { newId }), key, isId: isTaskDraftId, recordOf: storedGoalsDraft, digestOf: goalsDraftDigest, standsAt: goalsDraftStands,
 		limits: { keepMs: GOALS_DRAFT_KEEP_MS, max: GOALS_DRAFTS_MAX, sameMs: GOALS_DRAFT_KEEP_MS, day: GOALS_DRAFTS_DAY, inHand: GOALS_DRAFTS_IN_HAND },
 	});
+	return {
+		...store,
+		/** `doing` (`{ did, back }`) on a look that runs, or null to take it off: false for one that is over by now, which changes nothing. */
+		doing: async (id, doing) => (await store.running(id, ({ doing: was, ...d }) => ({ ...d, ...(doing !== null && { doing }) }))) !== null,
+		end: (id, next) => store.end(id, { ...next, doing: undefined }),
+	};
 }
 
 // ---- what a person said pi may do, and what pi saw -------------------------------------------------------------------------------

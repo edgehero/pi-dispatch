@@ -3,10 +3,10 @@
  * goals-draft.mjs, what a list does to each goal's state and slack is goal-turn.mjs' `heldChange`.
  *
  * SIX KINDS AND NO OTHER: a task gets a goal or needs none (`task`), a goal helps another (`help`), a goal is made (`new`), becomes part of another (`join`), or gets another name or day
- * (`name`, `day`). That a goal is reached and that one is over are a person's to say, so there is no change that says so.
+ * (`name`, `day`). That a goal is reached and that one is over are a person's to say, so there is no change that says so. A goal that becomes part of another ends with it, for nothing is left of it.
  *
- * WHAT PI MAY DO ALONE is a person's to say, a switch for each row of the page (`GOAL_SWITCHES`): a change whose switch is off is proposed. Two things are asked whatever the switches say: another goal for
- * a task that a person gave one, and what hangs on a change that is asked itself.
+ * WHAT PI MAY DO ALONE is a person's to say, a switch for each row of the page (`GOAL_SWITCHES`): a change whose switch is off is proposed. Three things are asked whatever the switches say: another goal for
+ * a task that a person gave one, also where the whole goal becomes part of another; what makes a goal reached (goals-draft-runtime.mjs `settle`); and what hangs on a change that is asked itself.
  */
 import { randomBytes } from "node:crypto";
 import { standing } from "./goal-read.mjs";
@@ -102,7 +102,8 @@ export function changesOver(read, changes, who) {
 			const task = taskAt.get(lower(c.ref));
 			const goal = joined.get(c.goal) ?? c.goal;
 			if (task === undefined || given.has(lower(c.ref)) || (goal !== null && !live(goal))) return false;
-			if (goal === null ? task.at.goal !== null || (task.at.by !== undefined && task.at.over === undefined) : task.at.goal === goal) return false;
+			// That a task needs none says nothing of one that two goals fit: one of the two has to be named.
+			if (goal === null ? task.at.goal !== null || task.at.two !== undefined || (task.at.by !== undefined && task.at.over === undefined) : task.at.goal === goal) return false;
 			given.add(lower(c.ref));
 			set.set(lower(c.ref), { goal, ...who });
 			return true;
@@ -125,12 +126,14 @@ export function whole(changes, all = changes) {
 	return changes.filter((c) => [c.goal, c.on].every((id) => typeof id !== "string" || !made.has(id) || has.has(id)));
 }
 
+/** Whether what is said of a task was said by a person. */
+const byPerson = (entry) => entry !== undefined && !["pi", "plan"].includes(entry.role);
 /** Which switch lets pi make a change alone, or null for one that is always asked. */
 export function switchOf(c, read) {
+	if (c.k === "join" && [...read.set.values()].some((v) => v.goal === c.goal && byPerson(v))) return null;
 	if (c.k !== "task") return { help: "link", new: "shape", join: "shape", name: "words", day: "words" }[c.k];
 	const at = [...standing(read).tasks].find(([ref]) => lower(ref) === lower(c.ref))?.[1];
-	const said = read.set.get(lower(c.ref));
-	if (said !== undefined && !["pi", "plan"].includes(said.role)) return null;
+	if (byPerson(read.set.get(lower(c.ref)))) return null;
 	return at?.goal === null || at === undefined ? "task" : "shape";
 }
 /** `changes` as pi may make them: `{ alone, asks }`. */
@@ -168,10 +171,12 @@ export function undoOver(read, back, who) {
 		if (before !== after) set.set(ref, before === null ? null : { goal: before === "none" ? null : before, ...who });
 	}
 	const same = (id, after) => wordsOfGoal(read.goals.get(id)) === wordsOfGoal(after);
+	/** A goal as it was, with what a person has said since of whether it is reached: that is no word of pi's to take back. */
+	const asWas = ({ reached, ...before }, now) => ({ ...before, ...(now.reached !== undefined && { reached: now.reached }) });
 	for (const [id, before, after] of back.goals) {
 		if (!read.goals.has(id) || !same(id, after)) kept += 1;
 		else if (before === null) gone.push(id);
-		else if (wordsOfGoal(before) !== wordsOfGoal(after)) goals.push(before);
+		else if (wordsOfGoal(before) !== wordsOfGoal(after)) goals.push(asWas(before, read.goals.get(id)));
 	}
 	// One that something was given to since stays, and so does what hangs on it.
 	for (let again = true; again;) {

@@ -274,10 +274,18 @@ test("pi asks for a look once, by one worker, where there is something new, at m
 	w.agent = answers([], 2);
 	await w.run(a);
 	assert.deepEqual((await w.pi.last()).free, [ref(1), ref(2)]);
-	await w.pi.saw({ goals: goalsAsk(await w.read()).goals, free: [1, 2, 3, 4].map(ref) });
+	assert.equal(await w.clock.look(), null, "not within the hour");
+	w.at += HOUR + 1;
+	w.agent = answers([], 2);
+	const rest = await w.clock.look();
+	assert.notEqual(rest, null, "the same goals and tasks, asked about again for the two that did not fit");
+	await w.run(rest);
+	assert.deepEqual(w.ran.input.tasks.slice(0, 2).map((t) => t.title.split(" ")[0]), ["Refund", "Pay"], "those two first");
+	assert.deepEqual((await w.pi.last()).free, [1, 2, 3, 4].map(ref), "and what was seen before stays seen");
+	w.at += HOUR + 1;
 	w.agent = answers([]);
 	assert.equal(await w.clock.look(), null, "and it saw all there is");
-	let looks = 1;
+	let looks = 2;
 	for (let n = 5; n < 12; n += 1) {
 		w.at += HOUR + 1;
 		await w.open(Array.from({ length: n }, (_, i) => i + 1));
@@ -296,4 +304,78 @@ test("pi asks for a look once, by one worker, where there is something new, at m
 	assert.notEqual(await w.clock.look(), null);
 	const none = await world(t, { goals: [] });
 	assert.equal(await none.clock.look(), null, "where there is no goal pi does not begin");
+});
+
+test("a goal that takes a person's task along, and a set that would make a goal reached, are asked whatever the switches say", { skip }, async (t) => {
+	const all = Object.fromEntries(Object.keys(OFF).map((k) => [k, "1"]));
+	const w = await world(t, { switches: all });
+	await w.store.write({ rev: (await w.store.read()).rev, set: new Map([[ref(1), { goal: id(1), at: 5, ...SAM }]]) });
+	w.agent = answers([["join", "g1", "g2"]]);
+	const was = await w.said();
+	const person = await w.look();
+	assert.deepEqual([person.did, person.proposed.map((c) => c.k), await w.said()], [[], ["join"], was]);
+
+	const r = await world(t, { switches: all, goals: [goal(1), goal(2, { helps: [id(1)] }), goal(3, { helps: [id(1)], reached: { at: 5, ...SAM } })] });
+	const before = await r.said();
+	r.agent = async (prepared) => {
+		const key = (n) => r.ran.input.goals.find((g) => g.name === `Goal ${n}`).key;
+		await answers([["join", key(2), key(1)], ["day", key(1), "2027-02-01"]])(prepared);
+	};
+	const reached = await r.look();
+	assert.deepEqual([reached.did.map((c) => c.k), reached.proposed.map((c) => c.k)], [["day"], ["join"]], "the rest of it goes on");
+	assert.notEqual(await r.said(), before);
+	assert.ok(!(await r.store.events()).some((e) => e.k === "reached"));
+});
+
+test("what pi did is what was done: a change that needs one that is asked is asked with it", { skip }, async (t) => {
+	const w = await world(t, { goals: [goal(1), goal(2), goal(3)], switches: { words: "1" } });
+	w.agent = async (prepared) => {
+		const key = (n) => w.ran.input.goals.find((g) => g.name === `Goal ${n}`).key;
+		await answers([["join", key(1), key(2)], ["name", key(3), "Goal 1"]])(prepared);
+	};
+	const was = await w.said();
+	const got = await w.look();
+	assert.deepEqual([got.did, got.back, got.proposed.map((c) => c.k), await w.said()], [[], undefined, ["join", "name"], was]);
+	assert.deepEqual(w.audit().filter((r) => r.outcome === "goals-pi-did"), []);
+});
+
+test("what pi did has its Undo, also where the look could not be ended or its worker stopped in the middle", { skip }, async (t) => {
+	const w = await world(t);
+	w.agent = answers([["task", "t1", "g2"]]);
+	const end = w.drafts.end;
+	w.drafts.end = async (draft, next) => { if (next.state === "drafted") throw new Error("ECONNRESET"); return end(draft, next); };
+	const { draft } = await w.press();
+	await w.run(draft.id).catch(() => {});
+	assert.equal(await w.goalOf(1), id(2));
+	assert.equal((await w.drafts.read(draft.id)).state, "running");
+	w.at += HOUR;
+	const later = await w.drafts.read(draft.id);
+	assert.deepEqual([later.state, later.why, later.did.map((c) => c.ref), later.back.set, later.proposed, later.doing], ["drafted", "stopped", [ref(1)], [[ref(1), null, id(2)]], [], undefined]);
+
+	// Whether the write arrived is not known: the look says what it began, and its page looks whether it is so.
+	const lost = await world(t);
+	lost.agent = answers([["task", "t1", "g2"]]);
+	lost.between = async () => { throw new Error("ECONNRESET"); };
+	const got = await lost.look();
+	assert.deepEqual([got.state, got.why, got.did.length, await lost.goalOf(1)], ["drafted", "stopped", 1, null]);
+	// Stopped by a person before anything was written: nothing is.
+	const over = await world(t);
+	over.agent = answers([["task", "t1", "g2"]]);
+	over.meanwhile = async () => { await over.drafts.end((await over.drafts.all())[0].id, { state: "stopped" }); };
+	await over.look();
+	assert.equal(await over.goalOf(1), null);
+});
+
+test("of a proposal nobody answered only what is still about the goals as they are goes along with the next look", { skip }, async (t) => {
+	const w = await world(t);
+	w.agent = answers([["day", "g1", "2027-01-15"], ["name", "g2", "Pi name"], ["new", "n1", "Refunds"], ["help", "n1", "g1"], ["task", "t1", "n1"]]);
+	assert.equal((await w.look()).proposed.length, 5);
+	const { rev, goals } = await w.store.read();
+	await w.store.write({ rev, goals: goals.filter((g) => g.id === id(1)).map((g) => ({ ...g, day: "2027-03-01" })) });
+	await redis.hset(goalsPiKeys.switches, "words", "1");
+	w.at += HOUR;
+	w.agent = answers([]);
+	const next = await w.look();
+	assert.deepEqual([next.did.map((c) => c.k), next.proposed.map((c) => c.k)], [["name"], ["new", "task"]], "neither the day nor the link of the goal a person changed");
+	assert.equal((await w.read()).goals.get(id(1)).day, "2027-03-01");
 });

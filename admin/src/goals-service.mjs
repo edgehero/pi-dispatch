@@ -163,13 +163,14 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
     /** `fn(read)` over the pages' own read, or `{ unreadable }`; `fresh` over a read of now. */
     over: (fn, { fresh = false } = {}) => guarded(async () => { const got = fresh ? { read: await read() } : await recent(); return got.unreadable ? got : fn(got.read); }),
     forget() { epoch += 1; kept = null; },
-    /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`. `row` what the audit file says of it, one row or several. */
-    apply: (payload, who, row) => guarded(async () => {
+    /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`. `row` what the audit file says of it, one row or several; `still(read)` what else has to be so, over the very read it is written at. */
+    apply: (payload, who, row, { still = () => true } = {}) => guarded(async () => {
       epoch += 1;
       kept = null;
       try {
         for (let tries = 0; tries < TRIES; tries++) {
           const base = await read();
+          if (!still(base)) return { outcome: "stale" };
           if (payload.was.some(([id, was]) => recordOf(base.goals.get(id)) !== was) || payload.said.some(([ref, was]) => saidOf(base.set.get(ref)) !== was)) return { outcome: "stale" };
           const set = new Map(payload.set.map(([ref, goal]) => [ref, goal === null ? null : { goal: goal === "none" ? null : goal, at: who.at, by: who.by, role: who.role }]));
           if ([...set.values()].some((v) => v?.goal && (!base.goals.has(v.goal) || isEnded(base.goals.get(v.goal))))) return { outcome: "stale" };

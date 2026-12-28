@@ -119,3 +119,19 @@ test("what pi changed stands in the story as pi's, and the next look finds nothi
 	assert.ok(events.length > 0 && events.every((e) => e.by === "pi" && e.role === "pi"), JSON.stringify(events));
 	assert.deepEqual(turnOf({ ...next, at: NOW + 60_000 }).write.events, []);
 });
+
+test("pi does not say twice that a task needs no goal, nor at all where two goals fit it", () => {
+	const none = [{ k: "task", ref: ref(1), goal: null, why: null }];
+	const two = readOf({ goals: [goal(1, { label: "a" }), goal(2, { label: "b" })], tasks: { 1: { labels: ["a", "b"] } } });
+	assert.equal(changesOver(two, none, PI).taken.length, 0);
+	assert.equal(changesOver(two, [{ ...none[0], goal: id(2) }], PI).taken.length, 1, "one of the two can be named");
+});
+
+test("an Undo leaves what a person said since of whether the goal is reached", () => {
+	const read = readOf({ goals: [goal(1), goal(2, { reached: OPS })], tasks: { 1: {} } });
+	const made = changesOver(read, [{ k: "name", goal: id(1), name: "Better", why: null }], PI);
+	const back = backOf(read, made);
+	const now = { ...read, goals: new Map([...read.goals, [id(1), { ...read.goals.get(id(1)), name: "Better", reached: OPS }]]) };
+	const undo = undoOver(now, back, OPS);
+	assert.deepEqual([undo.kept, undo.goals.map((g) => [g.name, g.reached])], [0, [["Goal 1", OPS]]]);
+});

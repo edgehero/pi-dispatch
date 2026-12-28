@@ -13,7 +13,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { backOf, byDoor, changeRows, changesOver } from "./goal-changes.mjs";
 import { heldChange } from "./goal-turn.mjs";
-import { aboutNow, changesFrom, GOALS_DRAFT_MINUTES, goalsAsk, goalsInput, openProposal, standingChanges } from "./goals-draft.mjs";
+import { GOALS_DRAFT_MINUTES, aboutNow, changesFrom, cutOff, goalsAsk, goalsInput, openProposal, standingChanges, stillStanding } from "./goals-draft.mjs";
 import { formatMicros } from "./money.mjs";
 import { draftCostOf, draftNeverRan, draftWhyOf } from "./task-draft-runtime.mjs";
 import { TASK_DRAFT_KIND, isGoalsDraft, isTaskDraftId } from "./task-draft-ref.mjs";
@@ -86,24 +86,36 @@ export function makeGoalsDraftRuntime({ drafts, pi, read, store, titlesOf, capMi
 		return id !== null && (await drafts.begin(id, host)) !== null;
 	}
 
+	/**
+	 * What of `changes` pi does alone, `{ did, held }`: what its switches let it, as far as that stands without the changes that are asked. A set that would make a goal reached goes without its goals made, split and
+	 * joined, and is asked whole where that is not enough: that a goal is reached is never pi's doing.
+	 */
+	const aloneOver = (goals, changes, switches, who) => {
+		for (const may of [switches, { ...switches, shape: false }]) {
+			const did = standingChanges(byDoor(changes, goals, may).alone, { read: goals, who });
+			if (did.length === 0) return { did, held: null };
+			const held = heldChange(goals, changesOver(goals, did, who), who);
+			if (held.problem === undefined && ![...held.got.after.goals].some(([goal, row]) => row.state === "reached" && held.got.before.goals.get(goal)?.state !== "reached")) return { did, held };
+		}
+		return { did: [], held: null };
+	};
 	/** What the answer makes of the goals now: what pi may do alone is written, the rest is kept as a proposal. Null for an answer that does not read. */
 	async function settle(said, { id, keys, words }) {
 		const who = { at: now(), by: "pi", role: "pi" };
 		for (let tries = 0; tries < TRIES; tries++) {
 			const [goals, switches, no, all] = [await read(), await pi.switches(), await pi.no(), await drafts.all()];
 			// What an older look proposed and nobody answered goes along, unless a person asked for another proposal in words.
-			const more = words === null ? openProposal(all.filter((d) => d.id !== id))?.proposed ?? [] : [];
+			const old = words === null ? openProposal(all.filter((d) => d.id !== id)) : null;
+			const more = old === null ? [] : stillStanding(old, goals);
 			const got = changesFrom(said, { read: goals, keys, no, more, who, redact });
 			if (got === null) return null;
-			const { alone, asks } = byDoor(got.changes, goals, switches);
-			let back = null;
-			if (alone.length > 0) {
-				const held = heldChange(goals, changesOver(goals, alone, who), who);
-				if (held.problem !== undefined) return { did: [], proposed: got.changes, back, shown: got.shown };
-				if (!(await store.write({ ...held.got.write, rows: changeRows(alone, { outcome: "goals-pi-did", draft: id, writer: { kind: "pi", by: "pi" } }) }))) continue;
-				back = backOf(goals, held.change);
-			}
-			return { did: alone, proposed: asks, back, shown: got.shown };
+			const { did, held } = aloneOver(goals, got.changes, switches, who);
+			const out = { did, proposed: got.changes.filter((c) => !did.includes(c)), back: null, shown: got.shown };
+			if (did.length === 0) { await drafts.doing(id, null); return out; }
+			out.back = backOf(goals, held.change);
+			// On the look before it is so: a worker that stops after the write leaves what it did, with its Undo.
+			if (!(await drafts.doing(id, { did, back: out.back }))) return null;
+			if (await store.write({ ...held.got.write, rows: changeRows(did, { outcome: "goals-pi-did", draft: id, writer: { kind: "pi", by: "pi" } }) })) return out;
 		}
 		throw Object.assign(new Error("the goals were being changed"), { code: "goals-busy" });
 	}
@@ -125,7 +137,15 @@ export function makeGoalsDraftRuntime({ drafts, pi, read, store, titlesOf, capMi
 		} catch {}
 		let out = null;
 		try { out = said === null ? null : await settle(said, { id, keys, words }); }
-		catch (error) { log("goals_draft_unsettled", { draft: id, code: typeof error?.code === "string" ? error.code : "error" }); }
+		catch (error) {
+			log("goals_draft_unsettled", { draft: id, code: typeof error?.code === "string" ? error.code : "error" });
+			// Whether the goals were written is not known: the look stands with what it began, and Goals shows it where it is so.
+			const doing = error?.code === "goals-busy" ? undefined : (await drafts.read(id))?.doing;
+			if (doing !== undefined) {
+				await end(id, { ...cutOff(doing), ...cost });
+				return { drafted: true };
+			}
+		}
 		if (out === null) {
 			await end(id, { state: "failed", why: "no-draft", ...cost });
 			return { drafted: false };
@@ -134,7 +154,8 @@ export function makeGoalsDraftRuntime({ drafts, pi, read, store, titlesOf, capMi
 		const proposed = standingChanges(out.proposed, { read: after, who: { at: now(), by: "pi", role: "pi" } });
 		await end(id, { state: "drafted", proposed, did: out.did, about: aboutNow(proposed, after), ...(out.back !== null && { back: out.back }), ...cost });
 		const ask = goalsAsk(after);
-		const shown = new Set(free.slice(0, out.shown));
+		// One that had room for none is not asked again for the same. What an earlier look saw stays seen, whether or not it fitted now.
+		const shown = new Set([...(out.shown === 0 ? free : free.slice(0, out.shown)), ...((await pi.last())?.free ?? [])]);
 		await pi.saw({ goals: ask.goals, free: ask.free.filter((ref) => shown.has(ref)) });
 		return { drafted: true };
 	}

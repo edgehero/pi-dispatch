@@ -3,7 +3,8 @@
  * (`pageCss`), so the names the cards share with the roadmap's timeline (`.gt-`) are this page's alone here.
  */
 /** What a change does to each goal's slack, a line a goal: under pi's proposal and under a move on the Roadmap. */
-const EFFECT_CSS = `.ef { display: grid; gap: 9px; align-content: start; margin: 0; padding: 0; list-style: none; }
+const EFFECT_CSS = `.ask1 { display: grid; gap: 6px; } .ask1 p { margin: 0; } .ask1__s { font-size: 16.5px; line-height: 23px; font-weight: 700; overflow-wrap: anywhere; } .ask1__w { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.ef { display: grid; gap: 9px; align-content: start; margin: 0; padding: 0; list-style: none; }
 .ef li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 0 8px; align-items: center; font-size: 14px; line-height: 20px; } .ef li > span:first-child { overflow-wrap: anywhere; } .ef .ic { color: var(--ink-faint); } .ef li > span:nth-child(2), .ef small { color: var(--ink-muted); } .ef b { color: var(--tone-ink); } .ef small { grid-column: 1 / -1; font-size: 12.5px; line-height: 17px; }
 .ef-l { display: inline-flex; flex-wrap: wrap; gap: 0 8px; align-items: center; vertical-align: top; } .ef-l > b { overflow-wrap: anywhere; } .ef-l > b:last-child { color: var(--tone-ink); }
 @media (max-width: 760px) { .ef li { grid-template-columns: auto auto minmax(0, 1fr); } .ef li > span:first-child { grid-column: 1 / -1; } }`;
@@ -99,7 +100,6 @@ export const ROADMAP_CSS = `
 .rg-two > .wf-stack > section, .rg-two > .wf-stack > section > .wf-card { height: 100%; box-sizing: border-box; align-content: start; }
 .rg-two:has(> .wf-stack > section:empty) { grid-template-columns: minmax(0, 1fr); } .rg-two > .wf-stack:has(> section:empty) { display: none; }
 .rg-part { display: contents; } .rg-part > section:not(:target):not(:has(:target)) { display: none; } .rg-part > section { scroll-margin-top: 12px; }
-.ask1 { display: grid; gap: 6px; } .ask1 p { margin: 0; } .ask1__s { font-size: 16.5px; line-height: 23px; font-weight: 700; overflow-wrap: anywhere; } .ask1__w { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; margin: 0; padding: 0; list-style: none; } .ways li { border-top: 1px solid var(--line); } .ways li:nth-child(-n + 3) { border-top: 0; }
 .ways a { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; } .ways span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .ways b { font-weight: 600; } .ways small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; } .ways .ic { flex: none; margin-top: 1px; color: var(--ink-muted); }
 .ways a::after { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 3px 0 0; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }

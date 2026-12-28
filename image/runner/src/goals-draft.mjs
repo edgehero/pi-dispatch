@@ -111,8 +111,9 @@ export function readGoalsAnswer(text, input, shown = input.tasks.length) {
 		const m = /^[ \t>#*_\d.)-]*(TASK|LINK|NEW|JOIN|NAME|DAY)[ \t*_]*\|(.*)$/.exec(raw);
 		if (!m) return [];
 		const cells = m[2].split("|").map(bare);
-		// A name with a bar in it is read as one: only the reason stands after it.
-		return cells.length < 3 ? [null] : [{ k: KINDS[m[1]], of: cells[0], to: cells.slice(1, -1).join(" | "), why: cells.at(-1) }];
+		// A bar stands in a name, or where the line has none, in the reason.
+		const at = ["NEW", "NAME"].includes(m[1]) ? cells.length - 1 : 2;
+		return cells.length < 3 ? [null] : [{ k: KINDS[m[1]], of: cells[0], to: cells.slice(1, at).join(" | "), why: cells.slice(at).join(" | ") }];
 	});
 	if (rows.length === 0) return /^[ \t`*_.-]*NOTHING\b/m.test(inner) ? { draft: { version: 1, shown, changes: [] } } : { problem: "it did not have the form you were asked for" };
 	if (rows.includes(null)) return { problem: "a line did not have its three parts after the first word, each with | before it" };

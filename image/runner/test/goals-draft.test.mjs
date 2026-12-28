@@ -64,6 +64,7 @@ test("an answer has six kinds of change: a goal reached or ended, a key that was
 	assert.deepEqual(read(ANSWER).draft.changes, CHANGES);
 	assert.deepEqual(read("1. **TASK** | `t1` | None | \"It is upkeep.\"").draft.changes, [{ k: "task", of: "t1", to: null, why: "It is upkeep." }]);
 	assert.deepEqual(read("NAME | g2 | Exports | imports | They are one.").draft.changes, [{ k: "name", of: "g2", to: "Exports | imports", why: "They are one." }]);
+	assert.deepEqual(read("TASK | t1 | g1 | It is about pages | cursors.").draft.changes, [{ k: "task", of: "t1", to: "g1", why: "It is about pages | cursors." }], "in any other line a bar is the reason's");
 	assert.deepEqual(read("JOIN | g2 | g1 |").draft.changes, [{ k: "join", of: "g2", to: "g1", why: null }]);
 	assert.equal([...read(`TASK | t1 | g1 | ${"é".repeat(500)}`).draft.changes[0].why].length, GOALS_LIMITS.reasonChars);
 	assert.deepEqual(read("NOTHING").draft, { version: 1, shown: 3, changes: [] });

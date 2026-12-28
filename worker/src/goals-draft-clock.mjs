@@ -16,7 +16,7 @@ export const GOALS_LOOK_GAP_MS = 60 * 60_000;
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
 /**
- * Whether a look is due at `at`: `{ due: true }`, or `{ due: false, why }`. `ask` `goalsAsk`'s, `last` what the newest look saw or null, `drafts` the looks there are, `titled` the tasks without a goal whose title is
+ * Whether a look is due at `at`: `{ due: true }`, or `{ due: false, why }`. `ask` `goalsAsk`'s, `last` what the newest look saw or null, `drafts` the looks there are, the newest first, `titled` the tasks without a goal whose title is
  * there to be read.
  */
 export function goalsLookDue({ ask, last, drafts, titled, at }) {
@@ -25,7 +25,8 @@ export function goalsLookDue({ ask, last, drafts, titled, at }) {
 	if (ask.count === 0) return no("no-goal");
 	const fresh = ask.free.filter((ref) => titled.has(ref) && !(last?.free ?? []).includes(ref));
 	if (last !== null && last.goals === ask.goals && fresh.length === 0) return no("nothing-new");
-	if (drafts.some((d) => d.auto && d.state !== "drafted" && dayOf(Date.parse(d.at)) === dayOf(at))) return no("failed-today");
+	const newest = drafts[0];
+	if (newest !== undefined && newest.state !== "drafted" && dayOf(Date.parse(newest.at)) === dayOf(at)) return no("failed-today");
 	if (last !== null && at - last.at < GOALS_LOOK_GAP_MS) return no("just-looked");
 	if (last !== null && fresh.length === 0 && dayOf(last.at) === dayOf(at)) return no("today");
 	return { due: true };
@@ -41,10 +42,11 @@ export function makeGoalsLookClock({ drafts, pi, read, titlesOf, terms, enqueue,
 		const titled = new Set((await titlesOf(goalsRefs(goals))).keys());
 		if (!goalsLookDue({ ask, last, drafts: all, titled, at }).due) return null;
 		const fields = { auto: true, by: "pi", on: askOn(ask), ...terms(), capMicros };
-		// The same goals and the same tasks were asked about in the last week: one that ended without an answer may be asked again, one that has its answer has it.
+		// The same goals and the same tasks were asked about in the last week: one that ended without an answer may be asked again, and so may one that had no room for all of the tasks. Else it has its answer.
 		const same = await drafts.sameAs(fields);
 		const was = same === null ? null : await drafts.read(same);
-		if (was?.state === "drafted") { await pi.saw({ goals: ask.goals, free: ask.free.filter((ref) => titled.has(ref)) }); return null; }
+		const left = ask.free.some((ref) => titled.has(ref) && !(last?.free ?? []).includes(ref));
+		if (was?.state === "drafted" && !(left && last !== null)) { await pi.saw({ goals: ask.goals, free: ask.free.filter((ref) => titled.has(ref)) }); return null; }
 		if (!(await pi.takeLook())) return null;
 		const got = await drafts.add(fields, { again: same });
 		if (got.outcome !== "added") { log("goals_look_not_asked", { why: got.outcome }); return null; }

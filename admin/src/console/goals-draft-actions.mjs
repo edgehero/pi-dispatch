@@ -13,7 +13,7 @@
  *
  * A PERSON'S ALONE. The Assistant may put the first one on a card, for a person to confirm; what pi proposed is answered on Goals.
  */
-import { GOALS_DRAFTS_DAY, GOALS_DRAFT_WAIT_MS, GOALS_LIMITS, GOALS_LOOKS_DAY, GOALS_NO_MS, GOAL_SWITCHES, goalsDraftJobId, goalsWordsProblem, isGoalsDraftId } from "@edgehero/pi-dispatch/goals-draft";
+import { GOALS_DRAFTS_DAY, GOALS_DRAFT_WAIT_MS, GOALS_LIMITS, GOALS_LOOKS_DAY, GOALS_NO_MS, GOAL_SWITCHES, goalsDraftJobId, goalsWordsProblem, isGoalsDraftId, stillAbout } from "@edgehero/pi-dispatch/goals-draft";
 import { changeRows } from "@edgehero/pi-dispatch/goal-changes";
 import { publishRedactor, secretValuesIn } from "@edgehero/pi-dispatch/doctor-results";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
@@ -127,15 +127,15 @@ const stop = {
   },
 };
 
-/** A previewed change of the goals written, its audit rows one a change, then `then()`, what is kept of the answer. */
-async function written(entry, ctx, rows, then) {
-  const got = await ctx.a.goals.apply(entry.payload.change, whoOf(ctx), rows);
+/** A previewed change of the goals written, its audit rows one a change, held to `still` over the read it is written at, then `then()`, what is kept of the answer; `unkept` what is said where that failed. */
+async function written(entry, ctx, rows, then, { still, unkept }) {
+  const got = await ctx.a.goals.apply(entry.payload.change, whoOf(ctx), rows, { still });
   if (got.unreadable) return { invalid: got.unreadable === "no-logs-dir" ? "This console has no logs directory, so the change could not be written down and nothing was changed" : UNSURE, partial: got.unreadable !== "no-logs-dir" };
   if (got.outcome === "stale") return { invalid: STALE };
   if (got.outcome === "busy") return { invalid: "The goals were being changed at the same moment, so nothing was saved: try again" };
   const noted = await then();
   // The goals are changed by now: what is not known is only whether the page can take it back as one.
-  return noted.unreadable || noted.noted === false ? { invalid: "The goals were changed, and this could not be written on pi's proposal, so it has no one Undo: change a goal on its own page to take it back", partial: true } : { ok: true };
+  return noted.unreadable || noted.noted === false ? { invalid: unkept, partial: true } : { ok: true };
 }
 /** The places of a body, `keep`: the ticked boxes, or one value alone. */
 const placesOf = (value) => {
@@ -175,9 +175,21 @@ const keep = {
       };
     });
   },
-  apply: (entry, ctx) => {
+  async apply(entry, ctx) {
     const { kept, back, changes } = entry.payload;
-    return written(entry, ctx, changeRows(changes, { outcome: "goals-kept", draft: entry.target }), () => ctx.a.goalsDrafts.answered(entry.target, { by: byOf(ctx), kept, back }));
+    const by = byOf(ctx);
+    // The answer first, so one confirm alone has it; then the goals, held to the whole of what the proposal is about.
+    const claim = await ctx.a.goalsDrafts.claim(entry.target, { by, kept, back });
+    if (claim.unreadable) return { invalid: UNSURE, partial: true };
+    if (claim.not) return { invalid: NOT[claim.not] };
+    let old = false;
+    const out = await written(entry, ctx, changeRows(changes, { outcome: "goals-kept", draft: entry.target }), () => ctx.a.goalsDrafts.leftOut(claim.draft), {
+      still: (read) => { old = !stillAbout(claim.draft, read); return !old; },
+      unkept: "The goals were changed. What you left out could not be written down, so pi may propose it again",
+    });
+    // Nothing was written: the proposal is there again, to look at anew.
+    if (out.ok !== true && out.partial !== true) await ctx.a.goalsDrafts.unclaim(entry.target, { at: claim.at, by });
+    return old ? { invalid: OUT_OF_DATE } : out;
   },
 };
 
@@ -191,7 +203,7 @@ const leave = {
     return { target: got.draft.id, payload: { n }, summary: [`Leave out all ${plural(n, "change")} pi proposes`, `No goal changes, and pi does not propose ${n === 1 ? "it" : "them"} again for ${MONTH} days`], extra: { atOnce: true } };
   },
   async apply(entry, ctx) {
-    const got = await ctx.a.goalsDrafts.answered(entry.target, { by: byOf(ctx) });
+    const got = await ctx.a.goalsDrafts.left(entry.target, { by: byOf(ctx) });
     if (got.unreadable) return { invalid: UNSURE, partial: true };
     return got.noted ? { ok: true } : { invalid: NOT.answered };
   },
@@ -212,7 +224,7 @@ const undo = {
       kept = out.kept;
       return out.goals.length + out.gone.length + out.set.size === 0 ? { unchanged: "Somebody changed all of this since, so nothing is left to take back; nothing was changed" } : { goals: out.goals, gone: out.gone, set: out.set };
     }, (plan) => {
-      const words = { goals: new Map([...plan.goals, ...plan.read.goals]), before: plan.read.goals, today: plan.read.today };
+      const words = { goals: new Map([...plan.goals, ...plan.read.goals]), before: new Map([...plan.read.goals, ...back.goals.flatMap(([goal, was]) => (was === null ? [] : [[goal, was]]))]), today: plan.read.today };
       return {
         target: draft.id, of, n: changes.length, changes,
         summary: [
@@ -223,7 +235,9 @@ const undo = {
       };
     });
   },
-  apply: (entry, ctx) => written(entry, ctx, changeRows(entry.payload.changes, { outcome: "goals-undone", draft: entry.target }), () => ctx.a.goalsDrafts.undone(entry.target, entry.payload.of)),
+  apply: (entry, ctx) => written(entry, ctx, changeRows(entry.payload.changes, { outcome: "goals-undone", draft: entry.target }), () => ctx.a.goalsDrafts.undone(entry.target, entry.payload.of), {
+    still: () => true, unkept: "It was taken back, and this could not be written on pi's look, so its Undo still stands here and finds nothing to take back",
+  }),
 };
 
 const may = {
