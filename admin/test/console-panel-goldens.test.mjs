@@ -30,13 +30,13 @@ import { LOGIN_WAITS_DRAW } from "./helpers/login-waits-goldens.mjs";
 import { ARTIFACT_PANEL_STATES } from "./helpers/artifact-goldens.mjs";
 import { CHAT_PANEL_STATES } from "./helpers/chat-goldens.mjs";
 import { MARKS_PANEL_STATES } from "./helpers/marks-goldens.mjs";
-import { ROADMAP_PANEL_STATES } from "./helpers/roadmap-goldens.mjs";
+import { ROADMAP_PANEL_STATES, keptContext } from "./helpers/roadmap-goldens.mjs";
 import { ROADMAP_UPDATE_PANEL_STATES } from "./helpers/roadmap-update-goldens.mjs";
 import { TIMELINE_PANEL_STATES } from "./helpers/timeline-goldens.mjs";
 import { SKILLS_PANEL_STATES } from "./helpers/skills-goldens.mjs";
 import { COUNCIL_PANEL_STATES } from "./helpers/council-goldens.mjs";
 import { COUNCIL_REQUEST_STATES } from "./helpers/council-requests.mjs";
-import { LISTS_PANEL_STATES } from "./helpers/list-goldens.mjs";
+import { LISTS_PANEL_STATES, listsContext } from "./helpers/list-goldens.mjs";
 import { COUNCIL_SETTINGS_PANEL_STATES } from "./helpers/council-settings-goldens.mjs";
 import { TASKS_PANEL_STATES } from "./helpers/task-goldens.mjs";
 import { PROJECT_VIEW_PANEL_STATES } from "./helpers/project-view-goldens.mjs";
@@ -86,6 +86,7 @@ import { DISPATCHER_PANEL_STATES } from "./helpers/dispatcher-goldens.mjs";
 import { CREDENTIAL_PAGE_GOLDENS } from "./helpers/credentials-goldens.mjs";
 import { SETTINGS_DRAW } from "./helpers/settings-goldens.mjs";
 import { ELSEWHERE_CONFIRM_STATES, FILE_FORM_CONFIRM_STATES, LONG_NAMES, MODEL_ROLE_CONFIRM_STATES, PANELS, PANEL_STATES, RUN_PANEL_STATES, TRIGGER_GETS_CONFIRM_STATES, renderPanelStates } from "./helpers/panel-goldens.mjs";
+import { renderPage } from "../src/console/pages.mjs";
 import { CRON_ID_MAX } from "@edgehero/pi-dispatch/triggers";
 
 /**
@@ -406,4 +407,11 @@ test("the sign-in states: exactly one notice each, the reason's or the refusal's
   assert.deepEqual([shownNotices(far), states(far).filter(([, opens]) => opens).map(([s]) => s)], [["unreachable"], ["wait"]]);
   assert.ok(pages["login-code-used.anonymous"].includes("<code><span>./pi-dispatch</span> <span>console</span></code>"), "a used link names the command for a new one");
   assert.ok(!pages["login-code-used.anonymous"].includes("&lt;you&gt;"), "with nothing for the person to fill in");
+});
+
+test("the contexts the drag check draws its boards from draw the stored pages, byte for byte", async () => {
+  // `.github/scripts/console-roadmap-drag-browser.mjs` holds this too, but a browser runs it only on the long checks: here a page that gets another read (#1674's goals) shows at once.
+  const pages = await rendered;
+  assert.equal(String((await renderPage("project-roadmap", keptContext())).html), pages["roadmap-kept.operator"]);
+  assert.equal(String((await renderPage("projects-lists", listsContext())).html), pages["lists-board.operator"]);
 });

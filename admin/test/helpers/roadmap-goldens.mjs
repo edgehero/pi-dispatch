@@ -275,6 +275,8 @@ export const ROADMAP_KEPT_LANES = ROADMAP.lanes;
  */
 export function keptContext(lanes = ROADMAP.lanes, view = null) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(view === null ? "id=web" : `id=web&view=${view}`));
-  // Issue #1363: and the operator's titles of the items, as `draw` hands them, so the page is the golden's byte for byte.
-  return { query: parsed.query, session: { name: "ops", role: "operator" }, data: { snapshot: snapshot("keep", {}), roadmap: kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { ...ROADMAP, lanes } } }), now: NOW, roadmapTitles: { titles: ROADMAP_TITLES } }, readOnly: false, theme: null, maxStreams: 4 };
+  // Issue #1363: and the operator's titles of the items, as `draw` hands them, and the goals (#1674), so the page is the golden's byte for byte.
+  const at = snapshot("keep", {});
+  const roadmap = kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap: { ...ROADMAP, lanes } } });
+  return { query: parsed.query, session: { name: "ops", role: "operator" }, data: { snapshot: at, roadmap, now: NOW, goals: goalsOver(at, roadmap, null, "operator"), roadmapTitles: { titles: ROADMAP_TITLES } }, readOnly: false, theme: null, maxStreams: 4 };
 }
