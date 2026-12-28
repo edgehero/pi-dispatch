@@ -44,11 +44,14 @@ export function lanesOf(held) {
 	return out;
 }
 
+/** The open issue that pull request `item` closes, whose work it is, or null. */
+export const issueOfPull = (item, open) => (item?.kind === "pr" ? listOf(item.closes).find((on) => open.has(on)) ?? null : null);
+
 /** The open tasks of the projects, `[{ ref, project, labels }]`: every open item but a pull request that closes an open issue, which is that issue's work. */
 export function openTasks(index) {
 	const out = [];
 	for (const [ref, item] of index.open) {
-		if (item.kind === "pr" && listOf(item.closes).some((on) => index.open.has(on))) continue;
+		if (issueOfPull(item, index.open) !== null) continue;
 		out.push({ ref, project: index.projectOf(ref), labels: Array.isArray(item.labels) ? item.labels : null });
 	}
 	return out;

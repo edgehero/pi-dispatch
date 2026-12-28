@@ -88,6 +88,35 @@ test("a move the preview says fills Now past its limit opens the slot's preview;
   assert.equal(w2.document.getElementById(CONFIRM_SLOT_ID).hidden, true);
 }));
 
+test("a move that changes a goal opens the slot's preview first; an Undo of it, of one item or of several, is made at once (#1674)", () => trapGlobalFetch(async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await pageOf([R(2), R(3)]), { url: "/projects/web/roadmap" });
+  const slot = w.document.getElementById(CONFIRM_SLOT_ID);
+  const down = () => { const b = menuButton(w.document, R(2), "Down") ?? menuButton(w.document, R(2), "Up"); w.submit(b.closest("form"), b); };
+  const last = (url) => w.fetch.calls.filter((c) => c.url.endsWith(url)).at(-1);
+  const answer = async (inverse) => {
+    down();
+    await last("/roadmap-move/preview").answer(200, { ticket: "t-6", overNow: false, goals: false, summary: ["Move"] });
+    await last("/roadmap-move/confirm").answer(200, { ok: true, change: { summary: "Moved", inverse } });
+    await last("/api/roadmap/board?id=web").answer(200, await boardOf([R(2), R(3)]));
+    w.document.querySelector("[data-board-undo]").dispatchEvent(new (await import("./helpers/script-dom.mjs")).Event("click", { bubbles: true }));
+    assert.deepEqual(last("/roadmap-move/preview").body, inverse.body);
+    const before = w.fetch.calls.filter((c) => c.url.endsWith("/confirm")).length;
+    await last("/roadmap-move/preview").answer(200, { ticket: "t-7", overNow: false, goals: true, summary: ["Put back"], html: "<p>Exports are stable</p>" });
+    assert.equal(w.fetch.calls.filter((c) => c.url.endsWith("/confirm")).length, before + 1, JSON.stringify(inverse.body));
+    await last("/roadmap-move/confirm").answer(200, { ok: true, change: { summary: "Put back", inverse: null } });
+    await last("/api/roadmap/board?id=web").answer(200, await boardOf([R(2), R(3)]));
+    assert.equal(slot.hidden, true);
+  };
+  await answer({ action: "roadmap-move", body: { project: "web", ref: R(2), lane: "next", position: 1, back: true } });
+  await answer({ action: "roadmap-move", body: { project: "web", places: [{ ref: R(2), lane: "next", position: 1 }, { ref: R(3), lane: "next", position: 2 }] } });
+  down();
+  const confirms = w.fetch.calls.filter((c) => c.url.endsWith("/confirm")).length;
+  await last("/roadmap-move/preview").answer(200, { ticket: "t-8", overNow: false, goals: true, summary: ["Move"], html: "<div class=\"confirm\"><p class=\"confirm__h\">Exports are stable</p><button type=\"button\" data-confirm>Move</button></div>" });
+  await last("/api/roadmap/board?id=web").answer(200, await boardOf([R(2), R(3)]));
+  assert.equal(slot.hidden, false);
+  assert.equal(w.fetch.calls.filter((c) => c.url.endsWith("/confirm")).length, confirms, "nothing confirmed by itself");
+}));
+
 test("a viewer's board and a read-only console's load no board script and draw no Move menu", async () => {
   for (const [role, readOnly] of [["viewer", false], ["operator", true]]) {
     const html = await pageOf([R(2), R(3)], role, readOnly);

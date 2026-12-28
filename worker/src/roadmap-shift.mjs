@@ -9,8 +9,9 @@
  * An item takes as many days as its forecast said, and one without a forecast gets none. What waits for a moved item starts no sooner than that one ends, all the way down; it is
  * never moved forward, for nobody said that it could begin sooner.
  *
- * THE UNDO puts back the forecasts that were there. The roadmap keeps them itself (`shifts`, the newest `SHIFTS_KEPT` moves), so no request carries a forecast. An update of the
- * flow writes a roadmap without them.
+ * THE UNDO puts back the forecasts that were there. The roadmap keeps them itself (`shifts`, the newest `SHIFTS_KEPT` moves between lanes), so no request carries a forecast. An
+ * entry says which lanes its items went between, and is undone by the move the other way alone: an Undo of a move that changed no forecast never takes an older one's. An update of
+ * the flow writes a roadmap without them.
  *
  * Pure: no store, no clock.
  */
@@ -24,7 +25,8 @@ const DAY_MS = 86_400_000;
 const listOf = (v) => (Array.isArray(v) ? v : []);
 const dayString = (day) => new Date(day * DAY_MS).toISOString().slice(0, 10);
 const same = (a, b) => a?.start === b?.start && a?.days === b?.days;
-const setKey = (refs) => [...refs].sort().join("\n");
+/** The items of a move with their lanes, as one word; `back` for the move that undoes it. */
+const moveKey = (moves, back = false) => moves.map((m) => [m.ref, m[back ? "to" : "from"] ?? "", m[back ? "from" : "to"] ?? ""].join(" ")).sort().join("\n");
 
 /** `roadmap` with `forecast` and `shifts` in place of its own; no `shifts` at all where none is left, so an Undo gives back the very roadmap that was. */
 function withForecast(roadmap, forecast, shifts) {
@@ -41,7 +43,7 @@ export function shiftForecasts({ planned, project, reads, moves, back = false, t
 	const kept = listOf(planned.shifts);
 	const refs = moves.map((m) => m.ref);
 	if (back) {
-		const at = kept.findIndex((s) => setKey(listOf(s.refs)) === setKey(refs));
+		const at = kept.findIndex((s) => moveKey(listOf(s.moves)) === moveKey(moves, true));
 		if (at === -1) return planned;
 		// One the flow, or a later move, forecast again since keeps that.
 		for (const [ref, { was, now }] of Object.entries(kept[at].forecast ?? {})) if (same(forecast[ref], now)) forecast[ref] = was;
@@ -93,8 +95,9 @@ export function shiftForecasts({ planned, project, reads, moves, back = false, t
 		line = next;
 	}
 	const changed = Object.keys(forecast).filter((ref) => !same(was[ref], forecast[ref]));
-	if (changed.length === 0) return planned;
-	return withForecast(planned, forecast, [{ refs, forecast: Object.fromEntries(changed.map((ref) => [ref, { was: was[ref], now: forecast[ref] }])) }, ...kept].slice(0, SHIFTS_KEPT));
+	// A move that changed none is kept beside the ones that did, so the newest of two alike is the one an Undo finds.
+	if (changed.length === 0 && (kept.length === 0 || moves.every((m) => m.from === m.to))) return planned;
+	return withForecast(planned, forecast, [{ moves: moves.map(({ ref, from, to }) => ({ ref, from, to })), forecast: Object.fromEntries(changed.map((ref) => [ref, { was: was[ref], now: forecast[ref] }])) }, ...kept].slice(0, SHIFTS_KEPT));
 }
 
 /** The reads with `roadmap` in place of the one `project` has. */

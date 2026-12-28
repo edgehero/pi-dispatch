@@ -112,6 +112,29 @@ test("an Undo gives back the very roadmap that was, and what the flow said since
 	assert.deepEqual(unknown.forecast, current.forecast, "an Undo of a move nobody kept changes no forecast");
 });
 
+test("an Undo is of its own move: one that changed no forecast never takes what an older one kept (#1674)", () => {
+	const items = [item(1), item(2)];
+	const back = (at, n, from, to) => shiftForecasts({ planned: moveOf(at, ref(n), to), project: "api", reads: [], moves: [{ ref: ref(n), from, to }], back: true, today });
+	const current = roadmapOf({ now: [ref(1)], next: [ref(2)] }, { 1: ["2026-12-28", 2], 2: ["2027-01-10", 3] });
+	const there = moved(current, items, 2, "now");
+	assert.equal(there.forecast[ref(2)].start, "2026-12-28");
+	// To Later, which moves no forecast, and back into Now: it still starts as it did there.
+	const later = moved(there, items, 2, "later");
+	const undone = back(later, 2, "later", "now");
+	assert.equal(roadmapId(undone), roadmapId(there));
+	assert.equal(roadmapId(back(undone, 2, "now", "next")), roadmapId(current), "and the older one still has its own");
+	// A new place within Now and back again.
+	assert.equal(back(moved(there, items, 2, "now"), 2, "now", "now").forecast[ref(2)].start, "2026-12-28");
+	assert.deepEqual(moved(there, items, 2, "now").shifts, there.shifts, "a move within a lane keeps nothing");
+	// The same move twice, the second without an effect: its Undo is the second's.
+	const first = moved(roadmapOf({ next: [ref(2)] }, { 2: ["2027-01-10", 3] }), items, 2, "now");
+	const twice = moved(moved(first, items, 2, "next"), items, 2, "now");
+	assert.deepEqual(twice.forecast, first.forecast);
+	assert.equal(back(twice, 2, "now", "next").forecast[ref(2)].start, "2026-12-28");
+	// A roadmap that no move changed a forecast of keeps none of them.
+	assert.equal(moved(roadmapOf({ next: [ref(2)] }), items, 2, "now").shifts, undefined);
+});
+
 test("the roadmap keeps the newest moves alone, and an update of the flow writes none of them (#1674)", () => {
 	const items = [item(1)];
 	let at = roadmapOf({ next: [ref(1)] }, { 1: ["2027-01-10", 3] });

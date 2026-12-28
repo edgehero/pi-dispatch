@@ -156,20 +156,25 @@ function repositoryOf(ref) {
  * read of it sees). A repository is whole only by its own row: read, and not cut short. More than `DRIVE_BLOCKERS_MAX` of them is
  * a wait for a person (`many`).
  */
-export function blockersOf(ref, { facts, needs = new Map() }) {
-	const items = Array.isArray(facts?.items) ? facts.items : [];
-	const open = new Set(items.map((i) => i?.ref));
+export const blockersOf = (ref, { facts, needs = new Map() }) => blockersIn(facts)(ref, needs);
+
+/** `blockersOf` over one read for many items, `(ref, needs)`: the read is gone through once and not again for each. */
+export function blockersIn(facts) {
+	const open = new Map();
+	for (const i of Array.isArray(facts?.items) ? facts.items : []) if (!open.has(i?.ref)) open.set(i?.ref, i);
 	const done = new Set((Array.isArray(facts?.done) ? facts.done : []).map((d) => d?.ref));
 	const whole = new Set((Array.isArray(facts?.repos) ? facts.repos : []).filter((r) => r?.state === "read" && r.cut !== true).map((r) => r.member));
-	const fact = items.find((i) => i?.ref === ref);
-	const on = [...new Set([...(Array.isArray(fact?.blockedBy) ? fact.blockedBy : []), ...(needs.get(ref) ?? [])])].filter((b) => typeof b === "string" && b !== ref);
-	const out = { open: [], closed: [], unknown: [], many: on.length > DRIVE_BLOCKERS_MAX };
-	for (const b of on) {
-		if (unknownNeed(b) || open.has(b)) out.open.push(b);
-		else if (done.has(b) || whole.has(repositoryOf(b))) out.closed.push(b);
-		else out.unknown.push(b);
-	}
-	return out;
+	return (ref, needs = new Map()) => {
+		const fact = open.get(ref);
+		const on = [...new Set([...(Array.isArray(fact?.blockedBy) ? fact.blockedBy : []), ...(needs.get(ref) ?? [])])].filter((b) => typeof b === "string" && b !== ref);
+		const out = { open: [], closed: [], unknown: [], many: on.length > DRIVE_BLOCKERS_MAX };
+		for (const b of on) {
+			if (unknownNeed(b) || open.has(b)) out.open.push(b);
+			else if (done.has(b) || whole.has(repositoryOf(b))) out.closed.push(b);
+			else out.unknown.push(b);
+		}
+		return out;
+	};
 }
 
 /** What blocks `ref` that the read does not know to be closed: the open ones and those it could not judge. */

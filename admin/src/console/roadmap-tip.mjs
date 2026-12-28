@@ -24,7 +24,7 @@ export async function roadmapTip({ project, read, councils = null, flagged = 0, 
     const planned = planRequestApply({ project, current: read.current, proposal: read.proposal, index, facts: read.facts, pins: read.pins });
     if (planned.refusal || planned.goals !== undefined) continue;
     weighed += 1;
-    const got = await moved({ project, planned: planned.roadmap, moves: [planned.change], kept: true });
+    const got = await moved({ project, planned: planned.roadmap, moves: [planned.change], current: read.current.roadmap, kept: true });
     if (got.unreadable) return null;
     const effects = moveEffects(got, { refs: [request.ref], operator: true, short: shortRef });
     const gain = effects.reduce((a, e) => a + (e.tone === "ok" ? 1 : e.tone === "failed" ? -1 : 0), 0);

@@ -1907,7 +1907,7 @@ export const PAGE_READS = Object.freeze({
   // Issue #1668: the snapshot for the project, its parts and the machines that answer; its weeks are read by `loadProjectProgress`.
   "project-progress": ["snapshot"],
   // Issue #1328: the lanes' cards, and what the open view is drawn from, which `loadProjectViewsPage` reads.
-  "project-views": ["snapshot", "waiting", "workCards", "residentItems"],
+  "project-views": ["snapshot", "goals", "waiting", "workCards", "residentItems"],
   // Issue #1240: the snapshot for the project, its council's settings and whether a request still waits, and the councils.
   council: ["snapshot", "councils"],
   // Issue #1359: the list reads what the Triggers list read, the starters for its templates and the drive switches of the
@@ -1916,7 +1916,7 @@ export const PAGE_READS = Object.freeze({
   // Issue #1359: an automation's Overview reads the lanes' cards for what needs you (#1462), with the words and checks of the rows
   // it draws; its Tasks tab what the board reads for the cards it draws; its History what today's trigger page read.
   trigger: ["snapshot", "goals", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "requestTexts"],
-  "trigger-tasks": ["snapshot", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "parkedChecks", "questionChoices", "requestTexts"],
+  "trigger-tasks": ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "parkedChecks", "questionChoices", "requestTexts"],
   "trigger-edit": ["snapshot", "waiting", "hostLoads", "network"],
   "trigger-merging": ["snapshot"],
   "trigger-history": ["snapshot", "waiting", "hostLoads"],

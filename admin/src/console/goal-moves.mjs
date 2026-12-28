@@ -15,6 +15,7 @@ import * as ui from "./kit.mjs";
 
 export const MOVE_WORDS = Object.freeze({
   none: "No goal changes",
+  same: "No goal gets more or less slack",
   unread: "What it does to the goals could not be read",
 });
 
@@ -54,8 +55,8 @@ export const effectHtml = (e) => html`<span class="ef-l"><b>${e.name}</b><span>$
 export const effectsHtml = (effects) => html`<ul class="ef">${effects.map((e) => html`<li><span>${e.name}</span><span>${e.was}</span>${ui.icon("chev-r", { size: "sm" })}<b class="${`tone-${e.tone}`}"><span class="sr">then </span>${e.now}</b>${e.why === "" ? null : html`<small>${e.why}</small>`}</li>`)}</ul>`;
 
 /**
- * A planned move with what it does to the goals: `{ roadmap, effects, lines, bar }`: the roadmap to write, its forecasts after the move, then the goals' lines as text and as the
- * bar draws them. `planned` `roadmap-person.mjs`' plan over `read`, `set` what goes with it of the tasks' goals, `back` whether it is an Undo, `forecasts` false where the roadmap brings
+ * A planned move with what it does to the goals: `{ roadmap, effects, felt, lines, bar }`: the roadmap to write, its forecasts after the move, whether a goal's words change with it
+ * or nobody could read that, then the goals' lines as text and as the bar draws them. `planned` `roadmap-person.mjs`' plan over `read`, `set` what goes with it of the tasks' goals, `back` whether it is an Undo, `forecasts` false where the roadmap brings
  * its own. A console that has no goals service,
  * or whose goals did not read, still moves: the forecasts are then the project's own.
  */
@@ -63,13 +64,13 @@ export async function moveOnGoals(ctx, { project, planned, read, set = null, bac
   const moves = planned.changes;
   const refs = moves.map((m) => m.ref);
   const shifts = forecasts ? moves : [];
-  const got = typeof ctx.a.goals?.moved === "function" ? await ctx.a.goals.moved({ project, planned: planned.roadmap, moves: shifts, back, set }) : null;
+  const got = typeof ctx.a.goals?.moved === "function" ? await ctx.a.goals.moved({ project, planned: planned.roadmap, moves: shifts, back, set, facts: read.facts ?? null }) : null;
   if (got === null || got.unreadable) {
     const roadmap = shiftForecasts({ planned: planned.roadmap, project, reads: [{ id: project, roadmap: read.current?.roadmap ?? null, facts: read.facts }], moves: shifts, back, today: dayOf(ctx.now()) });
     const lines = got === null ? [] : [MOVE_WORDS.unread];
-    return { roadmap, effects: [], lines, bar: lines };
+    return { roadmap, effects: [], felt: got !== null, lines, bar: lines };
   }
   const effects = moveEffects(got, { refs, operator });
-  const lines = effects.length > 0 ? effects.map(effectText) : [...got.goals.values()].some((g) => !isEnded(g)) ? [MOVE_WORDS.none] : [];
-  return { roadmap: got.roadmap, effects, lines, bar: effects.length > 0 ? effects.map(effectHtml) : lines };
+  const lines = effects.length > 0 ? effects.map(effectText) : [...got.goals.values()].some((g) => !isEnded(g)) ? [set === null ? MOVE_WORDS.none : MOVE_WORDS.same] : [];
+  return { roadmap: got.roadmap, effects, felt: effects.some((e) => e.was !== e.now), lines, bar: effects.length > 0 ? effects.map(effectHtml) : lines };
 }

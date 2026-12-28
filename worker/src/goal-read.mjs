@@ -113,9 +113,10 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 		const work = new Map(items.map((item, i) => [item, parsed(works[i])]).filter(([, f]) => plain(f)));
 		const paths = new Map(items.map((item, i) => [item, parsed(changed[i])]).filter(([, p]) => plain(p) && Array.isArray(p.paths)));
 		const asks = new Set(waits.map((h) => lower(h.item)));
+		const openNow = new Set([...index.open.keys()].map(lower));
 		const raised = [...work].flatMap(([item, f]) => {
 			const pull = pullOf(item, f);
-			const [mine, theirs] = [(set) => set.has(item) || (pull !== null && set.has(lower(pull))), index.open.has(item) || [...index.open.keys()].some((ref) => lower(ref) === item)];
+			const [mine, theirs] = [(set) => set.has(item) || (pull !== null && set.has(lower(pull))), openNow.has(item)];
 			if (!theirs || mine(asks) || mine(working)) return [];
 			const lane = laneOf(f, {}, at);
 			return lane?.lane === "you" ? [{ id: `task:${item}`, kind: "task", item, at: lane.since ?? at }] : [];

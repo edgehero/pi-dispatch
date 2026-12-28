@@ -4494,7 +4494,7 @@ function withRules(a) {
       },
     } : {}),
   };
-  return Object.freeze({ ...wrapped, apply(entry, ctx) {
+  return Object.freeze({ ...wrapped, async apply(entry, ctx) {
     const interventionOrigin = ctx.interventionOrigin === "agent" || ctx.session?.role === "agent" ? "agent" : "human";
     const rm = { ...ctx.a.rm };
     // Issue #1136: a job the two cancels remove before it ran ends in the job lifecycle feed of the surface that removed it
@@ -4506,7 +4506,8 @@ function withRules(a) {
     if (typeof rm.enqueueTriggerFire === "function") rm.enqueueTriggerFire = (plan, opts) => ctx.a.rm.enqueueTriggerFire(plan, { ...opts, interventionOrigin });
     if (typeof rm.enqueueDispatchRun === "function") rm.enqueueDispatchRun = (args) => ctx.a.rm.enqueueDispatchRun({ ...args, interventionOrigin });
     const fleet = ctx.a.fleet && { ...ctx.a.fleet, ...(typeof ctx.a.fleet.cancelActive === "function" ? { cancelActive: (args) => ctx.a.fleet.cancelActive({ ...args, interventionOrigin }) } : {}) };
-    return wrapped.apply(entry, { ...ctx, interventionOrigin, a: { ...ctx.a, rm, ...(fleet ? { fleet } : {}) } });
+    // Issue #1674: the page drawn after it says what the goals are then, whichever act it was.
+    try { return await wrapped.apply(entry, { ...ctx, interventionOrigin, a: { ...ctx.a, rm, ...(fleet ? { fleet } : {}) } }); } finally { ctx.a.goals?.forget?.(); }
   } });
 }
 

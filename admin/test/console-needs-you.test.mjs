@@ -5,7 +5,7 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { REQUEST_IMAGE_HELD } from "@edgehero/pi-dispatch/artifacts-record";
 import { heldHostsText, heldUnnamedOf, heldImagesText, NEED_IMAGE_HELD, NEED_KINDS, NEED_UNSUGGESTED, NEED_VIEWER_TEXT, NEEDS_YOU_HOME_MAX, needItemHtml, needsYouImageRuns, needsYouOrder, taskHoldId, needsYouRequestIds, requestDetailsOf } from "../src/console/needs-you.mjs";
-import { loadPageData, renderPage } from "../src/console/pages.mjs";
+import { PAGE_READS, loadPageData, renderPage } from "../src/console/pages.mjs";
 import { html } from "../src/console/html.mjs";
 
 /**
@@ -422,4 +422,11 @@ test("what holds up the most goals stands first, then the least slack, then toda
     { jobId: "r1", reason: "awaiting-input", question: { id: "a" } }, { jobId: "r2", reason: "awaiting-approval", approval: { requestId: "b" } }, { jobId: "r3", question: { id: "z" }, request: { priority: "blocking" } },
   ], work: { cards: { you: [{ item: "github:acme/web#3", asks: ["r3"], since: 1 }, { item: "github:acme/web#1", asks: ["r1"], since: 2 }, { item: "github:acme/web#4", since: 9 }, { item: "github:acme/web#2", asks: ["r2"], since: 3 }] } } };
   assert.deepEqual(boardOf(snapshot).lanes.you.cards.map((c) => c.item.slice(-2)), ["#2", "#4", "#1", "#3"]);
+});
+
+test("every page that lists what waits for a person reads the goals its order goes by (#1674)", () => {
+  // One item's own page draws that item's card alone, so nothing there has an order.
+  const lists = Object.entries(PAGE_READS).filter(([page, reads]) => reads.includes("workCards") && page !== "project-roadmap-item");
+  assert.ok(lists.length > 10);
+  assert.deepEqual(lists.filter(([, reads]) => !reads.includes("goals")).map(([page]) => page), []);
 });

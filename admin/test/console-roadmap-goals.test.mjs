@@ -70,6 +70,14 @@ test("where no task here has a goal yet, one goal has all of Now and Next in its
   assert.ok(said(two).includes(ROADMAP_GOALS_WORDS.countsAll));
   assert.doesNotMatch(said(two), /Nothing of it is in Now/, "all of it counts, so nothing says it is idle");
   assert.doesNotMatch(panel(two, "p-wrc-changed"), /no goal needs it/, "nor that no goal needs what moved");
+  // A goal whose subgoals are another project's has no row here, and counts all of it still.
+  const parent = extra(1, "All of it", 30), under = extra(2, "One part of it", 20, { helps: [parent.id], projects: ["web"] });
+  const above = await draw({ goals: [parent, under], set: {}, kept: {}, done: {} });
+  assert.deepEqual(rowsOf(above), []);
+  assert.ok(said(above).includes("No task here has a goal of its own yet, so all of Now and Next counts for All of it."));
+  assert.doesNotMatch(panel(above, "p-wrc-changed"), /no goal needs it/);
+  const both = await draw({ goals: [parent, under, extra(3, "Web's own", 25, { projects: ["web"] })], set: { [R(170)]: { goal: under.id, by: "sam", role: "person", at: ago(20) } }, kept: {}, done: {} });
+  assert.match(panel(both, "p-wrc-changed"), /no goal needs it/, "once one task here has a goal, the rest is for none");
   // Without a goal: the lanes alone, no heading for a row, and the way to the first one, an operator's.
   const none = await draw({ goals: [], set: {} });
   assert.match(panel(none, "p-wrc-road"), /<div class="rg-r rg-r--all"><div class="rg-c rm-lane/);
@@ -84,6 +92,8 @@ test("many goals and many items: the first of each, and the rest behind a link t
   assert.match(panel(first, "p-wrc-road"), /href="\/projects\/api\/roadmap\?rows=all#p-wrc-road">3 more goals</);
   assert.equal(of(first, "Exports are stable").lanes.next.length, CELL_DRAWN);
   assert.match(panel(first, "p-wrc-road"), />and 1 more</);
+  // A project whose Roadmap opens on the timeline: the link keeps the lanes that this address asked for.
+  assert.match(panel(await draw({ placed: FULL, set: FULL_SET, goals, read: { view: "timeline" } }, { query: "id=api&view=lanes" }), "p-wrc-road"), /href="\/projects\/api\/roadmap\?(?:view=lanes&amp;rows=all|rows=all&amp;view=lanes)#p-wrc-road"/);
   const all = await draw({ placed: FULL, set: FULL_SET, goals }, { query: "id=api&rows=all" });
   assert.equal(rowsOf(all).length, ROWS_DRAWN + 3 + 1);
   assert.equal(of(all, "Exports are stable").lanes.next.length, 7);
@@ -109,6 +119,19 @@ test("an operator who may change it gives an item a goal of the page from its Mo
   // Each lane of each row is a list that says which goal a drop there gives.
   assert.deepEqual([...road.matchAll(/<ul class="rm-items" data-lane="(\w+)" data-goal="([^"]+)">/g)].map((m) => [m[2], m[1]]), [ID.exports, "none"].flatMap((g) => ["now", "next", "later"].map((lane) => [g, lane])));
   for (const more of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(panel(await draw({}, more), "p-wrc-road"), /data-goal|data-lane|data-ref|data-roadmap-board|<form/, JSON.stringify(more));
+});
+
+test("a pull request that closes an open issue stands in that issue's row, and its menu gives it no goal", async () => {
+  const sample = sampleOf();
+  const facts = sample.roadmaps.api.facts;
+  const pull = { ...facts.items[0], ref: R(200), kind: "pr", closes: [R(131)], blockedBy: [], blocks: [] };
+  const current = structuredClone(sample.roadmaps.api.current);
+  current.roadmap.lanes.next.push(R(200));
+  const html = (await drawGoals("project-roadmap", { query: "id=api", sample: { ...sample, roadmaps: { ...sample.roadmaps, api: { ...sample.roadmaps.api, current, facts: { ...facts, items: [...facts.items, pull] } } } } })).html;
+  assert.ok(of(html, "Exports are stable").lanes.next.includes(200));
+  const menu = (n) => { const at = html.indexOf(`data-ref="${R(n)}"`); return html.slice(at, html.indexOf("data-ref=", at + 10)); };
+  assert.match(menu(163), /goal-place/);
+  assert.doesNotMatch(menu(200), /goal-place/);
 });
 
 test("a viewer reads the rows by day and slack and the items by reference: no goal's name, no title and nothing the flow wrote", async () => {
@@ -186,6 +209,10 @@ test("pi suggests nothing where no waiting move helps a goal, where a council fl
   const deps = await goalDepsOf(sampleOf(asks(many)));
   await tipOf(asks(many), { moved: async (m) => { asked += 1; return deps.goals.moved(m); } });
   assert.equal(asked, 1 + TIPS_WEIGHED);
+  // The goals may have been read before the roadmap this page draws: each is weighed on that one.
+  const over = [];
+  await tipOf({}, { moved: async (m) => { over.push(m.current); return deps.goals.moved(m); } });
+  assert.ok(over.length > 0 && over.every((roadmap) => roadmap.lanes.now.length === PLACED.now.length));
 });
 
 test("the suggestion is worked out for an operator's page alone, never for a viewer, an agent or the fleet chat", async () => {

@@ -7,6 +7,7 @@
  *   news(), story()  what happened to all of them, or to one, with one's days of slack
  *   plan(build, who) a preview: what a change does to each goal, over a fresh read. It writes nothing.
  *   moved(move)      what a move on a roadmap does to every goal: the forecasts it leads to, and how each goal stands before and after. It writes nothing.
+ *   forget()         the pages read anew: after any act of this console, for a roadmap, a setting or a request that changed changes a goal with it
  *   apply(change, who)  the same change over a read of now. Where a goal it touches was changed since the preview, nothing is written.
  *
  * Words are left out where they are not an operator's (`operator: false`): a goal's name, its sentence, its label, who made it and what a request asks.
@@ -36,9 +37,13 @@ const codeOf = (error) => (typeof error?.code === "string" && error.code !== "" 
 const recordOf = (goal) => { if (goal === undefined) return null; const { from, fileDay, days, ...rest } = goal; return JSON.stringify(rest); };
 const saidOf = (entry) => (entry === undefined || entry === null || entry.role === "plan" ? null : entry.goal ?? "none");
 
+/** `standing(read)` of a read as it is, worked out once: a page asks for it several times. */
+const stood = new WeakMap();
+const standsNow = (read) => stood.get(read) ?? stood.set(read, standing(read)).get(read);
+
 /** Every goal of `read` (`makeGoalReader`) as the pages draw it, what comes first first. */
 export function goalsShown(read, { operator = false } = {}) {
-  const now = standing(read);
+  const now = standsNow(read);
   const parts = new Map(read.projects.flatMap((project) => partsOf(project).map((part) => [partKey(project.id, part.id), part.name])));
   const goals = goalOrder(read.goals, now.goals).map((id) => {
     const [goal, row] = [read.goals.get(id), now.goals.get(id)];
@@ -62,7 +67,7 @@ export function goalsShown(read, { operator = false } = {}) {
  * after its last), `later` its tasks in Later, `done` what is finished for it and its subgoals, and `micros` what it cost, every task once.
  */
 export function goalDetail(read, id) {
-  const now = standing(read);
+  const now = standsNow(read);
   const row = now.goals.get(id);
   const family = [id, ...goalsUnder(subgoalMap(read.goals), id).map((g) => g.id)];
   const starts = new Map(read.reads.flatMap((p) => Object.entries(p.roadmap?.forecast ?? {}).map(([ref, f]) => [ref, dayNumberOf(f?.start)])));
@@ -155,14 +160,15 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
     }),
     /**
      * What a move does to the goals (`roadmap-shift.mjs`): `{ roadmap, before, after, goals }`, or `{ unreadable }`. `planned` the roadmap of `project` with the move in it, `moves`
-     * `[{ ref, from, to }]`, `back` whether it is an Undo, `set` a Map of tasks to the word that goes with it. `kept` takes the pages' own read, for a page that shows what
-     * a move would do; a preview reads anew.
+     * `[{ ref, from, to }]`, `back` whether it is an Undo, `set` a Map of tasks to the word that goes with it, `current` and `facts` the project's roadmap and items as the
+     * caller read them. `kept` takes the pages' own read, for a page that shows what a move would do; a preview reads anew.
      */
-    moved: ({ project, planned, moves, back = false, set = null, kept: shared = false }) => guarded(async () => {
+    moved: ({ kept: shared = false, ...move }) => guarded(async () => {
       const got = shared ? await recent() : { read: await read() };
       if (got.unreadable) return got;
-      return movedOver(got.read, { project, planned, moves, back, set });
+      return movedOver(got.read, move);
     }),
+    forget() { epoch += 1; kept = null; },
     /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`. `row` what the audit file says of it. */
     apply: (payload, who, row) => guarded(async () => {
       epoch += 1;
@@ -187,11 +193,17 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
 }
 
 /** `moved` over a read: see there. */
-export function movedOver(base, { project, planned, moves, back = false, set = null }) {
-  const roadmap = shiftForecasts({ planned, project, reads: base.reads, moves, back, today: base.today });
+export function movedOver(read, { project, planned, moves, back = false, set = null, current = null, facts = null }) {
+  // The caller may have read the roadmap after this read was kept: what a move does is then judged on the roadmap it was planned over.
+  const own = read.reads.find((r) => r.id === project);
+  const stands = own?.roadmap ?? null;
+  const base = current === null || stands === null || JSON.stringify(stands) === JSON.stringify(current) ? read : { ...read, reads: readsWith(read.reads, { project, roadmap: current }) };
+  // A roadmap that is switched off counts for no goal, and its links are still what a forecast goes by.
+  const reads = own?.facts || facts === null ? base.reads : base.reads.map((r) => (r.id === project ? { ...r, facts } : r));
+  const roadmap = shiftForecasts({ planned, project, reads, moves, back, today: base.today });
   const words = new Map(base.set);
   for (const [ref, word] of set ?? []) if (word === null) words.delete(ref); else words.set(ref, word);
-  return { roadmap, goals: base.goals, before: standing(base), after: standing({ ...base, reads: readsWith(base.reads, { project, roadmap }) }, { set: words }) };
+  return { roadmap, goals: base.goals, before: standsNow(base), after: stands === null ? standing(base, { set: words }) : standing({ ...base, reads: readsWith(base.reads, { project, roadmap }) }, { set: words }) };
 }
 
 /** A line of a story for who reads it: who did it and what a request asks are an operator's to read. */

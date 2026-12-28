@@ -1,6 +1,7 @@
 /**
  * A task dropped on another goal's row of a roadmap (issue #1674, `REQ-GOALS`): `goal-place` gives it that goal and, where it landed in another lane, moves it there, as one change
- * with one preview and one Undo. A drop in the lane it stood in changes its goal alone.
+ * with one preview and one Undo. A drop in the lane it stood in changes its goal alone, as a body without a lane does. The Undo is of what was changed: a goal alone goes back without
+ * the lane, and a lane alone as `roadmap-move`'s does.
  *
  * The two are written one after the other, each held to what the preview was made on: first its goal, then its lane. Where the second is refused the answer says that the first
  * was made. A person's alone, as `goal-task` is; an agent moves an item with `roadmap-move`, which gives it no goal.
@@ -21,13 +22,14 @@ const place = {
     const project = projectOf({ project: p0 });
     const wrong = taskAsked({ ref, goal });
     if (wrong) return wrong;
-    const asked = moveAsked({ ref, lane, position, above, below, back });
+    const stays = lane === undefined && position === undefined && above === undefined && below === undefined;
+    const asked = stays ? null : moveAsked({ ref, lane, position, above, below, back });
     const got = await readFor(ctx, project);
     if (!got.read) return got;
     const { read } = got;
     const nowLimit = settingsOf(ctx, project)?.nowLimit ?? null;
     const on = ["now", "next", "later", "notPlanned"].find((l) => (read.current?.roadmap?.lanes?.[l] ?? []).some((e) => (l === "notPlanned" ? e.ref : e) === ref)) ?? null;
-    const planned = on === asked.lane ? null : planPersonMove({ project, current: read.current, facts: read.facts, pins: read.pins, refs: [ref], lane: asked.lane, position: asked.position, above: asked.above, below: asked.below, nowLimit });
+    const planned = stays || on === asked.lane ? null : planPersonMove({ project, current: read.current, facts: read.facts, pins: read.pins, refs: [ref], lane: asked.lane, position: asked.position, above: asked.above, below: asked.below, nowLimit });
     if (planned?.refusal) return { refusal: planned.refusal };
     const change = taskChange(ref, goal);
     // The goal may be the one it has by now, where somebody gave it that one since the page was drawn: then only its lane changes.
@@ -74,7 +76,11 @@ export const GOAL_PLACE_ACTIONS = Object.freeze([place]);
 export const GOAL_PLACE_WRITE_RULES = Object.freeze({
   "goal-place": {
     fields: ["project", "ref", "goal", "lane", "position", "above", "below", "back"], danger: false, undo: () => "Put the task back where it was, and for what it was",
-    inverse: ({ payload: { project, ref, was } }) => ({ action: "goal-place", body: { project, ref, goal: was.goal, lane: was.lane, ...(was.position !== null && { position: was.position }), back: true } }),
+    inverse: ({ payload: { project, ref, was, task, move } }) => {
+      const lane = { lane: was.lane, ...(was.position !== null && { position: was.position }) };
+      if (task === null) return { action: "roadmap-move", body: { project, ref, ...lane, back: true } };
+      return { action: "goal-place", body: { project, ref, goal: was.goal, ...(move !== null && lane), back: true } };
+    },
     confirmLabel: ({ payload }) => (payload.move === null ? "Change its goal" : payload.task === null ? "Move" : "Move it and change its goal"),
     done: ({ payload }) => `${payload.ref} is for ${payload.name === null ? (payload.goal === "none" ? "no goal" : "what it was") : escapeInterpreted(payload.name)}${payload.move === null ? "" : `, and in ${laneName(payload.move.changes[0].to)}`}`,
   },

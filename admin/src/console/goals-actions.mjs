@@ -18,6 +18,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { GOAL_LEVELS_MAX, GOAL_SUBGOALS_MAX, goalFieldsOf, isEnded, isGoalId, laterThan, storedGoalOf } from "@edgehero/pi-dispatch/goals";
+import { issueOfPull } from "@edgehero/pi-dispatch/goal-state";
 import { ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { escapeInterpreted } from "../panel.mjs";
 import { dayWords, goalSlackWords } from "./goal-part.mjs";
@@ -270,6 +271,10 @@ export function taskChange(ref, id) {
     const at = isGoalId(id) ? goalOf(read, id) : null;
     if (at?.refusal) return at;
     if (!read.reads.some((p) => (p.facts?.items ?? []).some((i) => i.ref.toLowerCase() === key)) && !read.done.has(key)) return refuse(`${ref} is no open task of a project with a roadmap, as far as its last read knows. Nothing was changed.`, 404);
+    // A pull request that closes an open issue is that issue's work (`openTasks`): a goal of its own would say nothing.
+    const items = read.reads.flatMap((p) => p.facts?.items ?? []);
+    const issue = id === "" ? null : issueOfPull(items.find((i) => i.ref.toLowerCase() === key), new Set(items.map((i) => i.ref)));
+    if (issue !== null) return refuse(`${ref} closes ${issue}, so it is for what ${issue} is for. Give ${issue} the goal. Nothing was changed`);
     const said = read.set.get(key);
     out.was = said === undefined || said.role === "plan" ? "" : said.goal ?? "none";
     if (out.was === id) return { unchanged: `${ref} is ${id === "" ? "with no word of a person" : "said to be so"} already; nothing was changed` };

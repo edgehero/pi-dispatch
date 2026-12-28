@@ -333,8 +333,8 @@ export const ROADMAP_ACTIONS = [
           "Audited as roadmap-move, and in the roadmap's own log",
         ]),
         // Issue #1294: whether the move fills Now past its limit, for the board's drop, which applies a move at once
-        // unless this says so, and then shows this preview first. Issue #1674: and whether a goal changes with it.
-        extra: { overNow: planned.overNow !== null, goals: goals.effects.length > 0 },
+        // unless this says so, and then shows this preview first. Issue #1674: and whether a goal changes with it, or nobody could read that.
+        extra: { overNow: planned.overNow !== null, goals: goals.felt },
       };
     }),
     async apply(entry, ctx) {
@@ -386,7 +386,7 @@ export const ROADMAP_ACTIONS = [
             "The next update starts from this roadmap; a pinned item stays where a person put it",
             "Audited as roadmap-add, and in the roadmap's own log",
           ]),
-          extra: { overNow: planned.overNow !== null, goals: goals.effects.length > 0 },
+          extra: { overNow: planned.overNow !== null, goals: goals.felt },
         };
       }
       const kept = keptRefusal(ctx, project, settings, `read ${ref} and add it`);

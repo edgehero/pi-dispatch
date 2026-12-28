@@ -32,7 +32,8 @@ export const ROADMAP_GOALS_WORDS = Object.freeze({
   still: "Nothing moved today.", idle: "Nothing of it is in Now.",
   noGoals: "Nothing here says yet what it is for. A goal shows what is on time and what a move does to it.",
   counts: "No task here has a goal of its own yet, so all of Now and Next counts for this one.",
-  countsAll: "No task here has a goal of its own yet, so each of these goals counts all of Now and Next.",
+  countsAll: "No task here has a goal of its own yet, so each goal of this project counts all of Now and Next.",
+  countsFor: (name) => `No task here has a goal of its own yet, so all of Now and Next counts for ${name}.`,
   unread: "The goals could not be read just now, so the items stand without them.",
   timeline: "The timeline has a tab of its own.",
   kept: Object.freeze({ off: "nothing is kept by itself", advise: "each update is a proposal", keep: "pi orders Next and Later", drive: "pi orders it, and says what it would start" }),
@@ -58,14 +59,18 @@ export function roadRows(view) {
   const live = (goals ?? []).filter((g) => !over(g));
   const byId = new Map((goals ?? []).map((g) => [g.id, g]));
   const taskOf = new Map(Object.entries(read?.tasks ?? {}).map(([ref, at]) => [ref.toLowerCase(), at]));
-  const goalIdOf = (ref) => taskOf.get(ref.toLowerCase())?.goal ?? null;
+  // A pull request that closes an open issue is that issue's work: it stands in the issue's row, and has no goal of its own to change.
+  const pulls = new Map((m.facts?.items ?? []).filter((i) => i.kind === "pr" && !taskOf.has(i.ref.toLowerCase())).map((i) => [i.ref, (i.closes ?? []).find((on) => taskOf.has(on.toLowerCase()))]).filter(([, on]) => on !== undefined));
+  const goalIdOf = (ref) => taskOf.get((pulls.get(ref) ?? ref).toLowerCase())?.goal ?? null;
   const all = LANES.flatMap((lane) => m.lanes[lane].map((item) => ({ item, lane, goal: goalIdOf(item.ref) })));
   const names = (g) => g.named.includes(m.id);
   // A goal with subgoals is a row only for what is its own here: its subgoals have theirs.
   const rowed = live.filter((g) => all.some((t) => t.goal === g.id) || ((names(g) || g.parts.some((p) => p.project === m.id)) && !g.subgoals.some((id) => byId.has(id) && !over(byId.get(id)))));
   const byDay = (a, b) => (a.day ?? "9999").localeCompare(b.day ?? "9999");
   rowed.sort(byDay);
-  const counts = goals === null || (read.sorted ?? []).includes(m.id) ? [] : rowed.filter(names);
+  // Every goal that counts all of Now and Next, and which of those have a row: one whose subgoals are elsewhere has none.
+  const counting = goals === null || (read.sorted ?? []).includes(m.id) ? [] : live.filter(names);
+  const counts = counting.filter((g) => rowed.includes(g));
   const only = counts.length === 1 ? counts[0].id : null;
   const cells = (of) => Object.fromEntries(LANES.map((lane) => [lane, all.filter((t) => t.lane === lane && of(t)).map((t) => t.item)]));
   const inRow = (t) => (t.goal !== null && rowed.some((g) => g.id === t.goal) ? t.goal : only !== null && t.goal === null && t.lane !== "later" ? only : null);
@@ -82,18 +87,18 @@ export function roadRows(view) {
   const none = cells((t) => inRow(t) === null);
   // What was for a goal that is over says so: it stands in the last row until somebody gives it another.
   const was = new Map(all.map((t) => [t.item.ref, byId.get(t.goal ?? taskOf.get(t.item.ref.toLowerCase())?.over)]).filter(([, g]) => g !== undefined && over(g)));
-  return { rows, none, was, more: hidden.size, kept: all.filter((t) => hidden.has(inRow(t))).length, unread: read !== null && goals === null, goals: live, noneNote: counts.length > 1 ? W.countsAll : null, counts, every };
+  return { rows, none, was, more: hidden.size, kept: all.filter((t) => hidden.has(inRow(t))).length, unread: read !== null && goals === null, goals: live, noneNote: only !== null || counting.length === 0 ? null : counting.length === 1 ? W.countsFor(goalName(m, counting[0])) : W.countsAll, counting, pulls, every };
 }
 
-const at = (m, more, hash = "") => `${hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), ...more })}${hash}`;
+const at = (m, more, hash = "") => `${hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), ...(m.query.view ? { view: m.query.view } : {}), ...more })}${hash}`;
 
 /** One lane of one row. `goal` the row's as a drop names it. */
-function cellHtml(m, lane, items, { goal, goals, was, every, work }) {
+function cellHtml(m, lane, items, { goal, goals, was, pulls, every, work }) {
   const list = every ? items : items.slice(0, CELL_DRAWN);
   const more = items.length - list.length;
   const drop = m.act ? html` data-lane="${lane}"${goal === null ? null : html` data-goal="${goal}"`}` : null;
   const from = (item) => { const g = was.get(item.ref); return g === undefined ? null : `was for ${m.operator && g.name !== null ? g.name : "a goal"}, which ${g.ended !== undefined ? "ended" : "is reached"}`; };
-  return html`<div class="${`rg-c rm-lane${items.length === 0 ? " rg-c--0" : ""}`}"${drop}><span class="rg-l">${ROADMAP_LANE_LABELS[lane]}</span><ul class="rm-items"${drop}>${list.map((item, n) => itemHtml(m, item, lane, n, work, { list, more: from(item), goal, goals }))}</ul>${more > 0 ? html`<a class="link rg-m" href="${at(m, { rows: "all" }, "#p-wrc-road")}">and ${String(more)} more</a>` : null}</div>`;
+  return html`<div class="${`rg-c rm-lane${items.length === 0 ? " rg-c--0" : ""}`}"${drop}><span class="rg-l">${ROADMAP_LANE_LABELS[lane]}</span><ul class="rm-items"${drop}>${list.map((item, n) => itemHtml(m, item, lane, n, work, { list, more: from(item), goal, goals: pulls.has(item.ref) ? [] : goals }))}</ul>${more > 0 ? html`<a class="link rg-m" href="${at(m, { rows: "all" }, "#p-wrc-road")}">and ${String(more)} more</a>` : null}</div>`;
 }
 
 /** `p-wrc-road`: the roadmap's states where one has something to say, the filter, then Now, Next and Later with a row for each goal. */
@@ -110,13 +115,13 @@ export function roadmapRoad(view) {
   const alone = got.rows.length === 0;
   // What an item's menu offers: the rows of the page, which are the goals of this project. Where the goals did not read, none.
   const picks = m.act && !got.unread && !alone ? [...got.rows.map(({ g }) => ({ value: g.id, label: goalName(m, g) })), { value: "none", label: W.none }] : [];
-  const cells = (items, goal) => LANES.map((lane) => cellHtml(m, lane, items[lane], { goal, goals: picks, was: got.was, every: got.every, work }));
+  const cells = (items, goal) => LANES.map((lane) => cellHtml(m, lane, items[lane], { goal, goals: picks, was: got.was, pulls: got.pulls, every: got.every, work }));
   const helps = (g) => { const to = g.helps.map((id) => got.goals.find((x) => x.id === id)).filter((x) => x !== undefined); return to.length === 0 ? null : html`<small class="rg-h">Helps ${to.map((x) => html`<a href="${goalHref(x)}">${goalName(m, x)}</a>`)}</small>`; };
   const { today } = view.data.goals ?? {};
   const rows = got.rows.map(({ g, items, note: words, foreign }) => html`<div class="rg-r"><div class="rg-g"><a href="${goalHref(g)}"><b>${goalName(m, g)}</b></a>${foreign === null ? null : html`<span class="wf-ptag">${foreign}</span>`}<small>${dayLine(g, today, { by: "by" })}</small>${helps(g)}${words === null ? null : html`<small>${words}</small>`}</div>${cells(items, g.id)}</div>`);
   const last = html`<div class="${`rg-r${alone ? " rg-r--all" : ""}`}">${alone ? null : html`<div class="rg-g"><b>${W.none}</b>${got.noneNote === null ? null : html`<small>${got.noneNote}</small>`}</div>`}${cells(got.none, alone ? null : "none")}</div>`;
   const head = html`<div class="${`rg-r rg-r--h${alone ? " rg-r--all" : ""}`}">${alone ? null : html`<span></span>`}<span><b>Now</b> ${limit === null ? String(m.lanes.now.length) : `${m.lanes.now.length} of ${limit}`}</span><span><b>Next</b></span><span><b>Later</b></span></div>`;
-  const line = got.unread ? note(W.unread) : got.goals.some((g) => g.projects.includes(m.id)) || !Array.isArray(view.data.goals?.goals) ? null : html`<p class="rg-say">${W.noGoals} ${m.act ? link(newGoalHref(m.id), "New goal") : null}</p>`;
+  const line = got.unread ? note(W.unread) : alone && got.noneNote !== null ? note(got.noneNote) : got.goals.some((g) => g.projects.includes(m.id)) || !Array.isArray(view.data.goals?.goals) ? null : html`<p class="rg-say">${W.noGoals} ${m.act ? link(newGoalHref(m.id), "New goal") : null}</p>`;
   const more = got.more > 0 ? html`<p class="rg-say">${link(at(m, { rows: "all" }, "#p-wrc-road"), `${plural(got.more, "more goal")}${got.kept > 0 ? `, with ${plural(got.kept, "item")}` : ""}`)}</p>` : null;
   return html`<div class="wf-card"><h2 class="sr">${W.road}</h2>${states}${repoFilter(m)}${line}<div class="rg rm-lanes"${m.act ? html` data-roadmap-board="${m.id}"` : null}>${head}${rows}${last}</div>${more}</div>`;
 }
@@ -148,9 +153,9 @@ export function roadmapChangedToday(view) {
   const why = (l) => {
     if (l.ref === null || got.unread || goals.size === 0) return null;
     // What the update said it was for; without that, what the item is for now.
-    const g = goals.get(l.change?.goal ?? tasks.get(l.ref.toLowerCase())?.goal ?? null);
+    const g = goals.get(l.change?.goal ?? tasks.get((got.pulls.get(l.ref) ?? l.ref).toLowerCase())?.goal ?? null);
     // Where no task has a goal yet, those that count all of Now and Next need it as one: the rows say so.
-    if (g === undefined && got.counts.length > 0) return null;
+    if (g === undefined && got.counting.length > 0) return null;
     return g === undefined || over(g) ? "no goal needs it" : `${goalName(m, g)} needs it`;
   };
   const row = (l) => {

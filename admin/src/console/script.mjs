@@ -3859,7 +3859,7 @@ ${FIT_JS}
       if (b.unchanged === true) return redraw(Array.isArray(b.summary) && typeof b.summary[0] === "string" ? b.summary[0] : "Nothing was moved.", null);
       if (typeof b.ticket !== "string") return redraw("The console answered with no preview; nothing was moved.", null);
       // Issue #1674: a move that changes a goal says so before it is made. An Undo is made at once: it puts back what the reader just saw.
-      if (b.overNow === true || (b.goals === true && body.back !== true)) return boardRefresh(body.project, function () { end(); boardPreview(body, b, action); }, list);
+      if (b.overNow === true || (b.goals === true && body.back !== true && !Array.isArray(body.places))) return boardRefresh(body.project, function () { end(); boardPreview(body, b, action); }, list);
       return post("/api/act/" + action + "/confirm", { ticket: b.ticket }, true).then(function (c) {
         var cb = c.body || {};
         if (c.status === 401) return away(c);
