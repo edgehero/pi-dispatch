@@ -1016,7 +1016,9 @@ opens the page it pointed at.
 | `/settings/updates` | Which pi, which extensions and which starters jobs run, what is newer, Look now, a canary and Adopt ([Updates](#updates)). |
 | `/settings/backup` | Each machine's backups with their age and size, its last backup or restore, Back up now, Restore, and the folder they go to ([Backup and restore](backup.md)). |
 | `/settings/access` | Who may sign in and the commands that change it, an invitation for a viewer, what agent tokens may do, this browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
-| `/spend/models` | [Models](#models): every pool, what each model delivered on the same work and pi's advice, who does what, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. Not live; Reload reads again. |
+| `/spend/models` | [Models](#models): what needs a look, what pi suggests, every shared pool with who draws now and which automations use it, who does what, and what is used of each plan and key. Not live; Reload reads again. |
+| `/spend/models/pool` | [One shared pool](#one-shared-pool): its mix, what each of its models merged for each automation, and every change of it, each through a preview and a Confirm. `?name=` says which, with `scope=` for a project's own version; `?new=1` makes one. Anyone reads it, an operator changes it. |
+| `/spend/models/all` | [Every model and its numbers](#every-model-and-its-numbers): every pool with each candidate's share and state, what each model delivered on the same work, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. |
 | `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
 | `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), newest first, with Export. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
@@ -5424,7 +5426,8 @@ its own line and an Undo ([triggers](triggers.md#editing-and-firing-from-the-con
 A trigger's thinking level (`run.thinkingLevel`) shows there only where the file sets one; raising it is said as more
 spend, and a re-run's preview names it ([thinking level](triggers.md#thinking-level)).
 A spent one-shot has **Arm again** on its History tab (`trigger-arm`). A random pool's weights are typed beside each
-candidate on its Edit tab and on Change models. Elsewhere, a person changes the role map (`model-role-edit`) and the model checks (`model-checks-save`) on Change models, a resident's entry
+candidate on its Edit tab and on Change models. Elsewhere, a person changes the role map (`model-role-edit`), a shared pool on its own page and on an automation's Edit tab
+(`model-pool-edit`), and the model checks (`model-checks-save`) on Change models, a resident's entry
 one field at a time on its page and its pages with one button (`resident-edit`), a watch source and the rule on it on New
 automation's watch form and a watch rule's own Edit tab (`watch-set`), a learning automation on New automation's learning form
 (`dispatcher-set`), a rule's or a source's Delete on Watch (`watch-rule-set`, `watch-source-set`), the answer rules on their own page (`answer-rule-set`, never a tool), a project's limits on
@@ -5716,6 +5719,7 @@ overlay; what the worker's own service environment sets cannot be seen from here
 | `could not be read or used for` | The overlay's `models.json` could not be read or used, so this host cannot run the model it names, and another model may be refused the same way. A pickup says `model-unknown`, with this as its why. | Fix that file. |
 | `declares fallback models the allowed list does not name`, `is not on the models they may call here` | On this host a job with no fallbacks would be refused as `model-not-allowed`. | Add it to the list, or remove the list or choose another model. |
 | `is outside this host's allowed models` | This random candidate cannot run on the observing host. | Choose an allowed candidate, or review `PI_ALLOWED_MODELS` on the worker. |
+| `beside models an API key pays for` | The automation draws from a pool, its own or a shared one, that mixes who pays, and it has no limit of its own, so its jobs are refused as `auth-route-unbounded`. | Give it a number, or No limit. A review takes a number. See [what a shared pool may cost](model-pools.md#what-it-may-cost). |
 | `every fallback must be on the allowed list` | On this host every job would be refused as `model-failover-no-candidate`. | Add it to `run.models`, or to `PI_ALLOWED_MODELS` when the trigger has no list. |
 | `On this host a job cannot use`, `and has no model left` | On a trigger with fallbacks, what the file and this host's settings hold against a model the job would otherwise try, with why. A job does not use that model, whatever else it has. With every one of its models held against, it is refused as `model-failover-no-candidate`. Which model a job then starts on is not said: a key, an egress entry, a cooldown or a busy endpoint can decide that, and no preview reads those. | Correct the model it names, or leave it if another host can use it. |
 | `this trigger's model could not be resolved` | Its model or role resolves to nothing for the jobs of one project, and those would be refused before they spend. | Correct its model or its role. |
@@ -6659,17 +6663,70 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 
 | Panel | What it says |
 |---|---|
+| Needs a look | What stops a model or a pool: a login that needs signing in again, an automation whose pool is gone, a role that resolves to nothing, a file that could not be read. |
+| pi suggests | The change the numbers speak for, with a button that opens it filled in. Nothing changes unless you confirm it. |
+| Pools | Every [shared pool](model-pools.md), one line each: who draws now, how much of that is on plans and on API keys, which model is left out, and the automations that draw from it. Above 8 pools each is one short row. |
+| Who does what | Every role with its model, and the automations that run on one model without a pool. |
+| Used of each plan and key | What each plan's windows and the OpenRouter key have used, and when each starts again. |
+| The rest of it | The ways to the pools of one automation, every model, the comparison in full, a canary, the paid check, what cools down and the models that retire. |
+
+In every bar, **blue is a plan and black is an API key**. A dashed segment is a model that is left out now, such as one whose
+login is signed out: the others share its part until it is back. The order of the models never changes.
+
+What could not be read is said as not known. It is never drawn as nothing or as zero.
+
+### One shared pool
+
+Click a pool. Its page shows:
+
+- **Its mix**: the share you gave each model above, and who draws now under it.
+- **What it merges for each automation**: of the pull requests each model worked on, how many were merged. Under 10 the page
+  gives only the count. An automation's own limits stand under its name: a pool has none.
+- **Its models**, each with its state and its runs, and **pi suggests** where the numbers speak for a change.
+
+From there you can:
+
+- **Change it**: its weights, or its models with two empty rows for new ones. The bar moves as you type.
+- **Use it in another** automation, or in the review of one.
+- **Make a copy** under a new name, or **a version for one project**, which that project's work draws from in its place.
+- Give one automation **its own copy**, which later changes do not reach.
+- **Delete** it, once nothing draws from it. Else the page offers to move its automations to another pool, or to give each its own copy.
+
+Every change is one preview and one Confirm:
+
+- It names the automations it touches, the jobs in line that draw from the pool as it will be, and the retries it refuses because
+  their model leaves the pool.
+- An automation that needs a dollar limit for the change (its pool would hold a plan and an API key) is asked for one there. The
+  limit is saved in the same write.
+- If the file changed since the preview, Confirm writes nothing and asks you to look again.
+- The change has an Undo, and a row in the audit log.
+
+Tools, the chat and an always-on automation read the pools and can't change one.
+
+### A pool on an automation
+
+On an automation's **Edit** tab, **Its model** is one of four: one model, a [role](model-roles.md), a shared pool, or a pool of its
+own. With a shared pool you pick it from the list and set what a run may cost under it. **Several pools in one automation** gives its
+review a pool of its own. **Share it** gives a pool the automation already has a name, so that others can draw from it too.
+
+The pool is named on the automation's page, on a job in line, on a run and in the terminal panel. A run says which model it drew, and
+the share that model had then.
+
+### Every model and its numbers
+
+**Every model** on the Models page opens `/spend/models/all`:
+
+| Panel | What it says |
+|---|---|
 | Needs a look | A role that resolves to nothing, a price that is missing, a pool candidate that cannot run, a file that could not be read. |
-| Pools | One table per automation that draws its model from a pool: each candidate, its share of the draws, how often it was drawn in 7 days and whether it can run now. |
+| Pools | One table for each automation that draws its model from a pool, its own or a shared one: each candidate, its share of the draws, how often it was drawn in 7 days and whether it can run now. |
 | Compared by what they delivered | What each model of one pool, or of one role with one skill, delivered in 30 or 90 days ([below](#what-each-model-delivered)). |
-| pi's advice | The change the numbers speak for, and the bar an advice must pass. Nothing changes unless a person makes the change. |
+| pi's advice | The change the numbers speak for on a role or an automation's own pool, and the bar an advice must pass. Nothing changes unless a person makes the change. |
 | Who does what | Every role with its model, its fallbacks in order and the automations on it. |
 | Cooling down | Each model a provider refused and until when, with **Clear cooldown**, and each job that waits for a model: every model it tried, what holds each and when the first is free. |
 | Each on its own login | Where automations with the same pool run on [different logins](subscription-auth.md#which-work-uses-which-login): which model can run on which login, which is left out and until when, and which goes on with its plan's included credit. |
 | Plans and the key | What each login's plan has used, what is left of the credit it includes, and the OpenRouter key's budget. Never added up: one is a window, the other is dollars. |
 | Models in use | Every model a role, a pool or an automation names: its provider, its price, its dollar windows and its state. |
-
-What could not be read is said as not known. It is never drawn as nothing or as zero.
 
 ### What each model delivered
 
@@ -6697,6 +6754,10 @@ says so and advises nothing. Advice changes nothing:
 - **For a pool**, **Open its weights** opens the pool with one step filled in: the weaker model's weight halved, or the better one's
   doubled where the weaker weighs 1 already. The same weights are
   there as JSON to copy into the triggers file.
+- **For a shared pool**, the button opens the pool's page with the change filled in. A model that does worse for every automation
+  with enough results is drawn less, for all of them. One that does worse for some of them is left out of a copy for one automation, and
+  the others keep the pool as it is.
+- **For two automations with the same pool of their own**, the button opens the form that shares it.
 
 A model has the same numbers in the tool `dispatch_models`, and no way to adopt one.
 
@@ -6706,7 +6767,8 @@ A model has the same numbers in the tool `dispatch_models`, and no way to adopt 
 
 - **A role**: its model, its fallbacks in order, and where it holds. The preview shows the difference, the jobs in line it would refuse,
   and says so where the ChatGPT sign-in does not offer the model. A run that is refused for that names the model on its page.
-- **Pools**: each candidate's weight, 1 to 100. Empty weighs 1. Which models are in a pool is on the automation's Edit tab.
+- **Pools**: each candidate's weight in a pool of one automation, 1 to 100. Empty weighs 1. Which models are in it is on the
+  automation's Edit tab. A shared pool is changed on [its own page](#one-shared-pool).
 - **Proposals and canaries**: what doctor proposes, each canary's result with **Run more**, and **Try a model first**, a canary with no
   earlier one needed. Its preview says the most it can cost ([canaries](canary.md#run-canary-from-models)).
 - **Model lifecycle checks**: which provider doctor asks about models that retire, through which proxy, how many days ahead it warns,

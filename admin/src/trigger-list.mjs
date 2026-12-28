@@ -1,4 +1,5 @@
 import { copyModelSelection, modelSelectionProblem } from "@edgehero/pi-dispatch/model-ref";
+import { modelPoolShown } from "./pool-names.mjs";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 /**
  * Read-only Triggers list facts. Calendar projection uses BullMQ's pinned parser in a VERIFIED owning-host zone;
@@ -47,6 +48,8 @@ function ruleOf(t) {
   out.secrets = Number.isSafeInteger(t.secrets) && t.secrets >= 0 ? t.secrets : 0;
   for (const key of ["any", "all", "none", "action", "reviewState", "reviewAuthors", "closeActors", "models", "fallbackModels", "auxiliaryModels", "mcp", "privateEndpoints", "locks", "requires", "excludeTools", "excludeExtensions", "excludeExtensionTools", "gates"]) if (Array.isArray(t[key])) out[key] = copyStrings(t[key]);
   if (t.modelSelection !== undefined && modelSelectionProblem(t.modelSelection) === null) out.modelSelection = copyModelSelection(t.modelSelection);
+  // Issue #1683: the shared pool it draws from, by name; the models above are that pool's.
+  if (t.modelPool !== undefined) out.modelPool = modelPoolShown(t.modelPool);
   if (t.disarmed && typeof t.disarmed === "object") out.disarmed = Object.fromEntries(["at", "jobId"].filter((k) => typeof t.disarmed[k] === "string").map((k) => [k, t.disarmed[k]]));
   if (Array.isArray(t.waitFor)) out.waitFor = t.waitFor.slice(0, 64).flatMap((w) => typeof w?.profile === "string" ? [{ profile: w.profile }] : typeof w?.after === "string" ? [{ after: w.after }] : []);
   return out;

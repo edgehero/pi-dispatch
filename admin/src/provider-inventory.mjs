@@ -6,7 +6,8 @@ import { deploymentServiceEnv } from "@edgehero/pi-dispatch/service-env";
 import { DEFAULT_MODEL, providerFrom, settingsFilePath, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
 import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
 import { CRON_ID_MAX, entriesAsWritten, parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
-import { failoverListUsable, splitModelEntry, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
+import { modelPoolVersions } from "@edgehero/pi-dispatch/model-pools";
+import { failoverListUsable, namedPoolOf, splitModelEntry, providerIdProblem } from "@edgehero/pi-dispatch/model-ref";
 import { resolveModelRoles } from "@edgehero/pi-dispatch/model-roles";
 import { resolveConfiguredModelRuns } from "@edgehero/pi-dispatch/model-observation";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
@@ -143,9 +144,10 @@ function metadataBytes(path, fs, uid, max = 1_048_576) {
  * rule's model and decision model (`via: "decision"`), and the zeroTouch block's grouping model (`via: "grouping"`) and
  * the deployment default its grouping job runs on as its main model. The worker's job builders pass a job no other name.
  */
-export function declaredKeyTriggers(triggers, { defaultProvider = null, defaultModel = null, envList = null, modelRoles = {}, projects = [], resolveFolder, managed = () => false, answerRules = [], zeroTouch = null } = {}) {
+export function declaredKeyTriggers(triggers, { defaultProvider = null, defaultModel = null, envList = null, modelRoles = {}, modelPools = {}, projects = [], resolveFolder, managed = () => false, answerRules = [], zeroTouch = null } = {}) {
   const roles = modelRoles !== null && typeof modelRoles === "object" ? modelRoles : {};
   const withRoles = Object.keys(roles).length > 0;
+  const withPools = Object.keys(modelPools ?? {}).length > 0;
   const list = Array.isArray(triggers) ? triggers : [];
   const notes = new Set();
   const runs = [];
@@ -165,15 +167,17 @@ export function declaredKeyTriggers(triggers, { defaultProvider = null, defaultM
   });
   const deployment = { provider: defaultProvider, model: defaultModel };
   let resolved;
-  if (projects !== null || !withRoles) {
+  if (projects !== null || (!withRoles && !withPools)) {
     // Doctor's call, without Models' `conservativeLocal`: a folder this host cannot resolve keeps its spelling and lands
     // in the project that names it, as doctor and the worker's rule place it. Judging it in every project with a folder
     // member, as Models does, named such a trigger under a provider its jobs never run on.
-    resolved = resolveConfiguredModelRuns({ runs, deployment, envList, modelRoles: roles, projects: projects ?? [], ...(resolveFolder ? { resolveFolder } : {}) }).runs;
+    resolved = resolveConfiguredModelRuns({ runs, deployment, envList, modelRoles: roles, modelPools, projects: projects ?? [], ...(resolveFolder ? { resolveFolder } : {}) }).runs;
   } else {
     notes.add("projects-unread");
     const scopes = [null, ...Object.keys(roles).filter(scope => scope !== "default")];
     resolved = runs.flatMap(run => {
+      // Issue #1683: a shared pool stands in for its name in every version it has, as a role does in every scope.
+      if (namedPoolOf(run.modelSelection) !== null) return modelPoolVersions(modelPools, run.modelSelection.pool, [null, ...Object.keys(modelPools).filter((id) => id !== "default")]).map(({ pool }) => ({ ...run, modelSelection: { strategy: "random", ...pool }, models: pool.candidates }));
       if (run.modelSelection) return [run];
       const models = run.models ?? envList;
       const job = { ...run, provider: run.provider ?? deployment.provider, model: run.model ?? deployment.model, ...(models ? { models } : {}) };
@@ -363,6 +367,7 @@ export function readProviderInventory({ deploymentDir, env = {}, fs = nodeFs, pl
       for (const entry of row.run.modelSelection?.candidates ?? []) model(entry, "trigger");
       for (const entry of row.run.fallbackModels ?? []) model(entry, "fallback");
     }
+    for (const scope of Object.values(doc.modelPools ?? {})) for (const pool of Object.values(scope)) for (const entry of pool.candidates) model(entry, "trigger");
     for (const scope of Object.values(doc.modelRoles)) for (const role of Object.values(scope)) {
       model(typeof role === "string" ? role : role.model, "role");
       if (typeof role !== "string") for (const entry of role.fallbackModels ?? []) model(entry, "fallback");
@@ -387,7 +392,7 @@ export function readProviderInventory({ deploymentDir, env = {}, fs = nodeFs, pl
   }
   // After the bindings, for doctor's fallback fence; an unread policy fences nothing, and every row reads unknown then.
   try {
-    if (declaredInput) declared = declaredKeyTriggers(declaredInput.triggers, { defaultProvider, defaultModel, envList, modelRoles: declaredInput.modelRoles, projects: Object.keys(declaredInput.modelRoles).length > 0 ? ownKeyProjects(ownKeyEnv, { root, fs, uid, reads }) : [], managed: provider => Object.hasOwn(bindings, provider), answerRules: declaredInput.answerRules ?? [], zeroTouch: declaredInput.zeroTouch ?? null });
+    if (declaredInput) declared = declaredKeyTriggers(declaredInput.triggers, { defaultProvider, defaultModel, envList, modelRoles: declaredInput.modelRoles, modelPools: declaredInput.modelPools ?? {}, projects: Object.keys(declaredInput.modelRoles).length > 0 || Object.keys(declaredInput.modelPools ?? {}).length > 0 ? ownKeyProjects(ownKeyEnv, { root, fs, uid, reads }) : [], managed: provider => Object.hasOwn(bindings, provider), answerRules: declaredInput.answerRules ?? [], zeroTouch: declaredInput.zeroTouch ?? null });
   } catch { referencesFailed("unreadable"); }
   for (const [provider, candidates] of Object.entries(PROVIDER_KEY_NAMES)) if (candidates.some(key => present(file, key) || definedCredential(env, key))) use(provider, "configured");
   const grouped = new Map();

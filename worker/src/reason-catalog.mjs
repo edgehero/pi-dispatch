@@ -192,6 +192,7 @@ const ROWS = [
 	["watch-board-invalid", "The proposed watch board failed its inert block schema or trace provenance checks. The previous board remains.", "Inspect the proposal and produce a schema-valid board with trace references."],
 	["watch-board-oversize", "The proposed watch board exceeded 16 KiB. The previous board remains.", "Reduce the proposal before producing another board."],
 
+	["model-pool-unknown", "Refused: no shared model pool has the name this automation draws from, in its project or in the common row. Nothing was spent.", "Add the pool to triggers.json modelPools, or choose a pool that is there on the automation, then run it again."],
 	["model-role-unknown", "Refused: the requested model role is not declared in the reviewed role map. Nothing was spent.", "Add or correct the role in triggers.json modelRoles, then run the trigger again."],
 	["model-role-provider-conflict", "Refused: the trigger's provider conflicts with its mapped role provider. Nothing was spent.", "Remove run.provider or make it agree with modelRoles."],
 	["model-role-unheld", "Refused: this host holds none of the requested model role's candidates (no key, sign-in or local server for any of them, or none the catalog prices). Nothing was spent.", "Add a key or a sign-in for one of the role's candidates on this host, or list a model it holds among the role's candidates in triggers.json modelRoles, then run the trigger again."],

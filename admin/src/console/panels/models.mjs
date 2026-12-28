@@ -11,6 +11,7 @@ import { ADVICE_BAR, COMPARE_AT_LEAST, COMPARISON_DAYS } from "../../model-compa
 import { modelChoiceSentence, providerFailureWords, subscriptionResetSentence } from "../../model-words.mjs";
 import { unsaidWords } from "../../login-reach.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, isPlanName, joinNames, providerPlanOrKey } from "../../pool-cost-words.mjs";
+import { poolTitleOf } from "../../pool-names.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
@@ -77,7 +78,7 @@ const STATE_STOPS = Object.freeze({ "cooling-down": "Cooling down", "window-full
 const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "little-room": "Its key's budget has little room left", answered: "Answered one call", "run-secrets": "Not checked: its key comes from run.secrets", "old-result": "Its last check is old" });
 const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent", "key-refused": "Its key is refused by its provider", "call-failed": "Its last check's call failed" });
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
-export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && c.share !== 0 ? "It cannot run now; an operator reads why" : null);
+export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && (c.leftOut ?? c.share !== 0) ? "It cannot run now; an operator reads why" : null);
 /**
  * What a candidate runs on: its key's or its plan's name, and where its provider has more than one login the ones this automation's jobs
  * start on, then those a list goes on with. `all` is `loginsOf`'s.
@@ -124,7 +125,7 @@ export function modelsPools(view) {
   if (pools.length === 0) return card("Pools", html`${say("No automation draws its model from a pool.")}${note("A pool is made on an automation's Edit tab: Model, Drawn from a pool.")}`);
   const drawn = (pool, ref) => {
     const c = m.comparison;
-    const n = c && c.unreadRuns !== true ? c.groups?.find((g) => g.kind === "pool" && g.index === pool.index)?.draws7?.[ref] : undefined;
+    const n = c && c.unreadRuns !== true ? c.groups?.find((g) => g.kind === "pool" && g.index === pool.index && (pool.shared ? g.part === pool.part && g.shared?.name === pool.shared.name && g.shared.scope === pool.shared.scope : !g.shared))?.draws7?.[ref] : undefined;
     return Number.isSafeInteger(n) ? `${c.historyShort ? "≥" : ""}${n}` : NOT_KNOWN;
   };
   const logins = loginsOf(view);
@@ -137,7 +138,7 @@ export function modelsPools(view) {
       stopOf(c) !== null ? "left out" : m.cooldownsUnread === true || !Number.isSafeInteger(c.shareNow) ? NOT_KNOWN : modelShareText(c.shareNow),
       canRun(c, m), Number.isSafeInteger(c.drawsToday) ? small(drawn(pool, c.ref), `${c.drawsToday} today`) : drawn(pool, c.ref),
     ]);
-    const title = html`<div class="wmd-g"><h3 class="wf-h4">${triggerLink(view, pool)}</h3><p class="wf-sys__l">${poolLine(m, pool)}</p>${editOffered(view) ? ui.btn({ label: "Change its weights", href: `${editHref({ pool: String(pool.index) })}#p-wme-pools`, kind: "sm", icon: "edit" }) : null}</div>`;
+    const title = html`<div class="wmd-g"><h3 class="wf-h4">${triggerLink(view, pool)}${pool.shared ? html`${pool.part === "review" ? ", its review" : null} draws from <a class="link" href="${hrefOf("model-pool", { name: pool.shared.name, scope: pool.shared.scope })}">${poolTitleOf(pool.shared.name)}${pool.shared.scope === "default" ? null : ` of ${pool.shared.scope}`}</a>` : null}</h3><p class="wf-sys__l">${poolLine(m, pool)}</p>${editOffered(view) && !pool.shared ? ui.btn({ label: "Change its weights", href: `${editHref({ pool: String(pool.index) })}#p-wme-pools`, kind: "sm", icon: "edit" }) : null}</div>`;
     return html`${title}${tableOf(`The pool of ${poolName(view, pool.index)}`, ["Model", "On", { words: "Share", num: true }, { words: "Share now", num: true }, "Now", { words: "Draws, 7 days", num: true }], rows, { cls: "wt--refs" })}`;
   });
   const last = list(m.recentRandom);
@@ -220,7 +221,7 @@ export function modelsCompared(view) {
   if (!readyOf(view)) return html``;
   const c = modelsOf(view).comparison ?? null;
   const days = comparisonDays(view);
-  const end = ui.seg(COMPARISON_DAYS.map((n) => ({ label: `${n} days`, href: hrefOf("models", { days: String(n) }), on: n === days })), { label: "Range" });
+  const end = ui.seg(COMPARISON_DAYS.map((n) => ({ label: `${n} days`, href: hrefOf("models-all", { days: String(n) }), on: n === days })), { label: "Range" });
   const draw = (body) => card("Compared by what they delivered", body, { end });
   if (c === null || c.unreadRuns === true) return draw(say("The runs could not be read, so nothing is compared. Reload to try again."));
   const groups = list(c.groups).filter((g) => g.rows.some((r) => r.runs > 0));
@@ -255,7 +256,10 @@ function adviceItem(view, c, a) {
 export function modelsAdvice(view) {
   if (!readyOf(view)) return html``;
   const c = modelsOf(view).comparison ?? null;
-  const items = c === null ? [] : list(c.advice).map((a) => adviceItem(view, c, a)).filter(Boolean);
+  // What it advises of a shared pool (issue #1683) stands on Models, where that pool is changed for everything that draws from it.
+  const shared = c === null ? 0 : list(c.advice).filter((a) => a.shared).length;
+  const items = c === null ? [] : list(c.advice).filter((a) => !a.shared).map((a) => adviceItem(view, c, a)).filter(Boolean);
+  if (shared > 0) items.push(html`<p class="wf-sys__l">${plural(shared, "suggestion")} on shared pools: <a class="link" href="${hrefOf("models")}#p-wpls-tips">Models</a>.</p>`);
   const none = c === null || c.unreadRuns === true || c.state !== "ready" ? "What the models delivered is not known here, so pi advises nothing."
     : c.costsUncertain === true ? "What some merged ones cost is not known for certain, since not every run on them was followed or priced, so pi advises nothing on those models."
     : `No model beats another by the bar in these ${c.days} days.`;
@@ -316,7 +320,7 @@ export function modelsCooldowns(view) {
   const floor = m.waitingMarks !== null && typeof m.waitingMarks === "object" ? waitingFloor({ rows: [], ...m.waitingMarks }) : null;
   const waiting = m.waitingUnread === true ? note(MODELS_WORDS.waitingUnread)
     : waits.length === 0 ? floor === null ? note("No job waits on a model.") : html`${note(MODELS_WORDS.waitingFloor)}${note(floor.text)}`
-      : html`<ul class="wf-next">${waits.slice(0, LISTED).map((r) => html`<li>${waitIcon(view, r)}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${r.bare === true ? bareWait(r) : waitHtml(view, r, { here: "models" })}</small></span></li>`)}</ul>${waits.length > LISTED ? note(`${waits.length - LISTED} more on Jobs.`) : null}${floor === null ? null : note(`At least ${waits.length}. ${floor.text}`)}`;
+      : html`<ul class="wf-next">${waits.slice(0, LISTED).map((r) => html`<li>${waitIcon(view, r)}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${r.bare === true ? bareWait(r) : waitHtml(view, r, { here: "models-all" })}</small></span></li>`)}</ul>${waits.length > LISTED ? note(`${waits.length - LISTED} more on Jobs.`) : null}${floor === null ? null : note(`At least ${waits.length}. ${floor.text}`)}`;
   const fell = list(m.recentFallbacks);
   return card("Cooling down", html`${m.cooldownsUnread === true ? say(MODELS_WORDS.cooldownsUnread) : cools.length === 0 ? say("No model cools down.") : html`<ul class="wl2s" data-slot-above>${rows}</ul>`}<h3 class="wf-h4">What waits on a model</h3>${waiting}${note("A job that names more than one model says each it tried.")}${fell.length === 0 ? null : fold("Runs that took another model", html`<ul class="wf-next">${fell.map((r) => html`<li>${ui.icon("runs", { size: "sm" })}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${modelChoiceSentence(r)}</small></span></li>`)}</ul>`, { sub: `${fell.length} of 30 days` })}`, { end: html`<a class="link" href="${hrefOf("jobs")}">Jobs</a>` });
 }

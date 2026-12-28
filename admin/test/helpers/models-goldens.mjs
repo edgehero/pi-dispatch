@@ -104,7 +104,7 @@ export async function drawModels(name, { change = () => {}, role = "operator", r
   const all = { now: NOW, models: agent ? modelsForAgent(m) : m, snapshot: agent ? null : modelsSnapshot(), ...(name === "models-edit" ? { modelChecks: checks === null ? null : modelChecksFacts(checks, { fields: role === "operator" }) } : {}), ...data, ...(agent ? { snapshot: null } : {}) };
   return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
-const draw = (over) => drawModels("models", over);
+const draw = (over) => drawModels("models-all", over);
 const edit = (over) => drawModels("models-edit", over);
 const auth = (change) => (m) => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, change); };
 const LISTS = ["roles", "models", "cooldowns", "proposals", "canaries", "waiting", "recentFallbacks", "randomPools", "recentRandom", "keyReads"];

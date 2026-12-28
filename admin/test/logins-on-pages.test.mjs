@@ -20,7 +20,7 @@ const NAMES = ["Claude, work", "Claude, own", "Claude Max", "Claude Ultra", "Cha
 const spend = ({ role = "operator", change = () => {}, ...more } = {}) => { const { status, text } = loginsFixture(NOW, change); return drawSpend("insights", { role, plans: status, loginText: text, ...more }); };
 const models = async ({ role = "operator", change = () => {} } = {}) => {
   const { status, text } = loginsFixture(NOW, change), auth = subscriptionAuthView(status, { now: NOW });
-  return String(await drawModels("models", { role, change: (m) => { m.subscriptionAuth = auth; m.keyReads = []; }, data: { ...(role === "agent" ? {} : { snapshot: { ...modelsSnapshot(), subscriptionAuth: status } }), ...(role === "operator" ? { loginText: text } : {}) } }));
+  return String(await drawModels("models-all", { role, change: (m) => { m.subscriptionAuth = auth; m.keyReads = []; }, data: { ...(role === "agent" ? {} : { snapshot: { ...modelsSnapshot(), subscriptionAuth: status } }), ...(role === "operator" ? { loginText: text } : {}) } }));
 };
 
 test("Spend and Models draw each login of a provider with its own limits, by its name for an operator and by its id for the others", async () => {

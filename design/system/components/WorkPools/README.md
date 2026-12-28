@@ -1,6 +1,6 @@
 Spend > Models once a pool has a name: every pool a line, with who draws from it now and which automations use it.
 
-**Planned (#1683).** Not built. Today a pool belongs to one automation: its models and weights are written in that automation, and a second one that wants the same mix has a copy. It takes the place of WorkModelsCalm once pools have a name.
+**Built (#1683).** An automation still can keep a pool of its own; a shared one is chosen by its name. It took the place of WorkModelsCalm. What the old page had in full is one click away, on WorkModels.
 
 **How a person uses it.**
 - **Pools** lists all of them, the most used first: its name, for which projects, who draws now, how much of that runs on plans and on OpenRouter, what is left out, and who uses it. A line opens the pool (WorkPool). Past 8 pools a line is one row, and the projects stand above the list.

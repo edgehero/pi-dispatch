@@ -47,7 +47,7 @@ import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HO
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
-import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
+import { jobNeeds, loginWishes, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { jobLockFields, asWritten, entriesAsWritten, isOff, parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -585,7 +585,7 @@ function forgeQueueName(kind, data, hosts) {
   const needs = jobNeeds(data);
   if (needs.length === 0) return QUEUE;
   try {
-    const name = routeForgeJob({ hosts, needs, mcp: data?.mcp, jobId: forgeDeliveryJobId(kind, data?.trigger?.deliveryId, data?.replica) });
+    const name = routeForgeJob({ hosts, needs, mcp: data?.mcp, wishes: loginWishes(data), jobId: forgeDeliveryJobId(kind, data?.trigger?.deliveryId, data?.replica) });
     return name ? hostQueueName(name) : QUEUE;
   } catch {
     return QUEUE; // an unroutable id or a bad row: the shared queue, route.mjs's fail-open answer
@@ -2436,7 +2436,7 @@ export async function planRerun({
   env = {},
   modelEndpoints = null,
   builtinModel = () => null,
-  notional = null,
+  notional = null, pools = null,
   redisFn = makeRedisClient,
   queueFn = makeQueue,
   parseConnectionFn = parseConnection,
@@ -2483,7 +2483,7 @@ export async function planRerun({
     if (judged.refusal) return { refusal: judged.refusal };
     const { kind, job, match, ...rest } = judged;
     const queue = kind === "forge" ? forgeQueueName(judged.forge, job, fleet.hosts) : localQueueName(env);
-    const reserve = estimateReserve(job, { overlay, env, modelEndpoints, builtinModel, notional });
+    const reserve = estimateReserve(job, { overlay, env, modelEndpoints, builtinModel, notional, pools });
     return { plan: { kind, jobId, ...(touchSource ? { touchSource } : {}), queue, job, ...rest, reserve }, already: await look(fleet.queueOf(queue), match), ...(live === null ? { goesOnUnread: true } : {}) };
   })();
   try {
@@ -2738,7 +2738,7 @@ export async function planParkedAnswer({
   env = {},
   modelEndpoints = null,
   builtinModel = () => null,
-  notional = null,
+  notional = null, pools = null,
   redisFn = makeRedisClient,
   queueFn = makeQueue,
   parseConnectionFn = parseConnection,
@@ -2907,7 +2907,7 @@ export async function planParkedAnswer({
       },
     };
     const drawn = rule.run.modelSelection !== undefined && typeof record.provider === "string" && typeof record.model === "string" ? { provider: record.provider, model: record.model } : null;
-    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: await continuedReserve(redis, jobId, approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, drawn, timeoutMs }) } };
+    return { ask, settles: settlesOf(question, { words: bounded.text, choice: picked, at: now() }), plan: { kind: "parked-answer", jobId, forge: kind, target: record.target ?? targetOf(data), said: answerSaid({ what: approval ? "approval" : "answer", data: job }, approvalKept), deliveryId, queue: approvalQueue ?? forgeQueueName(kind, job, fleet.hosts), job, runFields: runFieldsSummary(job), ...(approval ? { approval: { requestId: record.approval.requestId, action: record.approval.action, decision: approvalDecision, cap: rule.run.gateBudgetRaiseUsd ?? null, ...(approvalChoice ? { choice: { key: approvalChoice.key, label: approvalChoice.label } } : {}) } } : {}), reserve: await continuedReserve(redis, jobId, approval && record.approval.action === "budget-raise" && approvalDecision === "approved" ? { ...job, maxCostUsd: rule.run.gateBudgetRaiseUsd } : job, { overlay, env, modelEndpoints, builtinModel, notional, pools, drawn, timeoutMs }) } };
   })();
   try {
     return await within(work, planTimeoutMs, () => ({ refusal: `could not read the parked run or its job (no answer within ${planTimeoutMs / 1000} seconds); nothing was queued`, unread: true }));
@@ -3028,7 +3028,7 @@ async function folderPlan(record, { redis, who, folder, now, timeoutMs, random, 
  * Issue #1474: a task on a folder has no forge and no automation, so its answer queues nothing: it is judged here as any other and written on its
  * record at Confirm (folder-question.mjs), with where pi goes on, which came with it (`folder`). `again` sends one that came back as it was.
  */
-export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, answers = null, again = false, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
+export async function planQuestionAnswer({ url, id, generation, text = "", decision = null, choice = null, answers = null, again = false, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, random = randomBytes, now = () => Date.now(), timeoutMs = 2500, planTimeoutMs = PAID_PLAN_TIMEOUT_MS } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the answer needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   if (typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(generation) || generation < 1) return { refusal: "a question is named by its record's id and the generation the page showed" };
@@ -3051,7 +3051,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
     if (record.state !== "open") return { refusal: `this question is no longer open (${record.state}); nothing was queued` };
     if (!askStands(record, generation)) return { refusal: "this question was asked again since the page was drawn; reload it and answer the question as it stands now" };
     const local = record.kind === "local";
-    const inFolder = async (answer, body, more = {}, from = folder) => folderPlan(record, { redis, who, folder: from, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer, body, more });
+    const inFolder = async (answer, body, more = {}, from = folder) => folderPlan(record, { redis, who, folder: from, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional, pools }, answer, body, more });
     if (again === true) {
       const back = questionReturnedOf(record);
       if (back === null) return { refusal: "no answer to this question came back, so there is none to send again; nothing was sent" };
@@ -3091,7 +3091,7 @@ export async function planQuestionAnswer({ url, id, generation, text = "", decis
       console: { by: who },
       trigger: { event: "issue_comment", action: "created", deliveryId, sender: { id: null }, comment: { body: bounded.text } },
     };
-    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, timeoutMs }) } };
+    return { ask: askOf(record), settles: settlesOf(record, { words: bounded.text, choice: chosen, at: now() }), plan: { kind: "question-answer", id: record.id, generation: record.generation, said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, ...(chosen ? { choice: chosen } : {}), ...(record.asker?.main !== undefined ? { aboutMain: record.asker.main } : {}), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(pause?.live === true && pause.generation === record.generation ? { waits: true } : {}), ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs }) } };
   })();
   try {
     // Issue #1474: a folder's machine is asked how the folder stands, by bounds of its own: one that is away is said in the preview, and refuses no answer.
@@ -3336,7 +3336,7 @@ const sessionEndRefusal = (record) => `pi goes on in the conversation it saved, 
  * `plan.leftOut` names what pi asked to have back and the report does not hold, by what pi calls it where it named it, for the
  * preview to say: the person may not have it, so it is never refused for that.
  */
-export async function planTodoReport({ url, id, generation, outcome, reference, date, note, photo, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planTodoReport({ url, id, generation, outcome, reference, date, note, photo, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the report needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   const unseen = todoUnseen({ reference, note });
@@ -3357,7 +3357,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     if (record.kind === "local") {
       const leftOut = leftOutOf(record, report);
       // Awaited here: it reads on this connection, which the end of this block closes.
-      return await folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional }, answer: { report }, body: reportShown(report), more: { todo: true, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }) } });
+      return await folderPlan(record, { redis, who, folder, now, timeoutMs, random, inputs: { overlay, env, modelEndpoints, builtinModel, notional, pools }, answer: { report }, body: reportShown(report), more: { todo: true, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }) } });
     }
     const inLine = await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
@@ -3381,7 +3381,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const steps = record.todo?.steps?.length ?? 0;
     // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
     const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
-    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, timeoutMs }) } };
+    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {

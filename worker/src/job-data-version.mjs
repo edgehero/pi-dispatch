@@ -19,7 +19,7 @@ import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 29;
+export const JOB_DATA_VERSION = 30;
 
 /** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
 export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
@@ -104,10 +104,11 @@ export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ fixDraft: 28, proposeView
  *
  * `modelSelection` (issue #996), at 13 when it holds `weights`: an older worker reads the pool's unknown field as a
  * malformed pool and refuses the job, where a stamp makes it wait for a worker that draws with the weights. A pool
- * without weights keeps the field table's 7, so no queued job's stamp moves.
+ * without weights keeps the field table's 7, so no queued job's stamp moves. At 30 when it names a shared pool (issue #1683), for the
+ * same reason: an older worker knows no pool by its name.
  */
 export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
-	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 13 : 1,
+	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "pool") ? 30 : selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 13 : 1,
 	// Issue #834: a merge gate step, at 17. An older worker reads the unknown kind as a forge it has no credentials for
 	// and records a refused run of a job that was never a run; stamped, it waits for a worker that runs the gate.
 	// Issue #1358: and a draft of a task, at 24.

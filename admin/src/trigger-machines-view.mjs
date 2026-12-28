@@ -19,6 +19,7 @@ import { BACKENDS } from "@edgehero/pi-dispatch/backends";
 import { FORGE_MCP_SERVER_NAME } from "@edgehero/pi-dispatch/mcp-config";
 import { EXCLUDABLE_TOOL_NAMES } from "@edgehero/pi-dispatch/triggers";
 import { hostLoadsRow, hostPiFor, triggerLastRun } from "./loaded-words.mjs";
+import { poolTitleOf } from "./pool-names.mjs";
 import { TRIGGER_GETS_WORDS, cannotSay, deploymentCapOf, flowAnswer, flowRowFor, lacksFlow, listsWhole, overlayLoaded, overlayServersOf, packagesLoaded } from "./trigger-gets-view.mjs";
 import { listed } from "./words.mjs";
 
@@ -86,7 +87,7 @@ function modelRefs(trigger, defaults) {
 /** The file's Model cell: the pool's kind (Fixed, Ordered, Random of 1 to 16), then its cap and its subscription allowance. */
 function fileModel(trigger, defaults) {
   const pool = trigger.modelSelection?.strategy === "random" ? trigger.modelSelection.candidates ?? [] : null;
-  const kind = pool !== null ? { badge: `Random of ${pool.length}` } : Array.isArray(trigger.fallbackModels) && trigger.fallbackModels.length > 0 ? { badge: `Ordered, ${trigger.fallbackModels.length + 1}` } : { badge: "Fixed" };
+  const kind = pool !== null ? { badge: trigger.modelPool?.name ? `${poolTitleOf(trigger.modelPool.name)}, ${pool.length} models` : `Random of ${pool.length}` } : Array.isArray(trigger.fallbackModels) && trigger.fallbackModels.length > 0 ? { badge: `Ordered, ${trigger.fallbackModels.length + 1}` } : { badge: "Fixed" };
   const says = pool !== null
     ? [trigger.modelSelection.weights !== undefined ? "one choice a run, by weight" : "one choice a run, each as likely"]
     : kind.badge === "Fixed"

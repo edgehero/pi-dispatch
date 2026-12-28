@@ -18,7 +18,7 @@ import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { makeQueue, hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { parseConnection, makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { forgeDeliveryJobId } from "@edgehero/pi-dispatch/job-id";
-import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
+import { jobNeeds, loginWishes, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 
 /**
  * How long a registry read is reused.
@@ -92,7 +92,7 @@ export function makeForgeRouter({
 
 			let name = null;
 			try {
-				name = routeForgeJob({ hosts: await hosts(), needs, mcp: job?.mcp, jobId: forgeDeliveryJobId(kind, job?.trigger?.deliveryId, job?.replica) });
+				name = routeForgeJob({ hosts: await hosts(), needs, mcp: job?.mcp, wishes: loginWishes(job), jobId: forgeDeliveryJobId(kind, job?.trigger?.deliveryId, job?.replica) });
 			} catch {
 				return shared; // an unroutable id, a bad row: the shared queue is always a correct answer
 			}

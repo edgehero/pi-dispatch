@@ -104,7 +104,8 @@ export function loginToken(provider, id) {
 /**
  * The logins a job needs of its machine (issue #1605): what its automation named when it was queued (`loginsAsked`), for the
  * providers the job may call. A job that names no model yet runs on its host's default one, of a provider nobody here knows, so
- * all of them count. What it says never chooses a login: it only places the job, and the pickup reads the files (login-source.mjs).
+ * all of them count. None is a need of one that draws from a shared pool (issue #1683), whose models only the start of a job knows: two
+ * logins on two machines would leave no machine for it. They are its wishes instead (`loginWishes`). What it says never chooses a login: it only places the job, and the pickup reads the files (login-source.mjs).
  */
 function loginNeeds(job) {
 	const asked = job?.loginsAsked;
@@ -112,6 +113,17 @@ function loginNeeds(job) {
 	const refs = [job.fallbackModels, job.auxiliaryModels, job.modelSelection?.candidates].flatMap((list) => (Array.isArray(list) ? list : [])).map((ref) => String(ref).split("/")[0]);
 	const named = typeof job.provider === "string" && job.provider !== "" ? [job.provider, ...refs] : job.modelSelection !== undefined ? refs : null;
 	return Object.entries(asked).filter(([provider]) => named === null || named.includes(provider)).map(([provider, id]) => loginToken(provider, id)).filter((t) => t !== null);
+}
+
+/**
+ * The logins a job of a shared pool may draw a model for (issue #1683), as tokens. No need, a preference: where such a job goes to one
+ * machine for another reason, a machine that keeps none of them could only leave it in line, for nothing moves it from there.
+ */
+export function loginWishes(job) {
+	const pool = job?.modelSelection?.pool;
+	const asked = job?.loginsAsked;
+	if (typeof pool !== "string" || asked === null || typeof asked !== "object" || Array.isArray(asked)) return [];
+	return Object.entries(asked).map(([provider, id]) => loginToken(provider, id)).filter((t) => t !== null);
 }
 
 /**
@@ -325,9 +337,11 @@ export function hostsForNeeds({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
  * it names an MCP server (`mcp`) another machine is signed in to, that queue could only refuse it. Where one of them holds the
  * sign-in it goes there. It is a preference and no need: with nothing else to route by, the shared queue hands such a job on, as
  * before. A row says nothing of a subscription's owner or a project's secret bundle, so those are the operator's (docs/multi-host.md).
+ *
+ * THEN THE ONES THAT KEEP MOST OF ITS LOGINS (`wishes`, issue #1683), for a job of a shared pool, by the same reason and as no need either.
  */
-export function routeForgeJob({ hosts, needs, jobId, mcp, now = () => Date.now(), freshMs = ROUTE_FRESH_MS } = {}) {
-	const routable = hostsPlacedOn({ hosts, needs, mcp, freshMs });
+export function routeForgeJob({ hosts, needs, jobId, mcp, wishes, now = () => Date.now(), freshMs = ROUTE_FRESH_MS } = {}) {
+	const routable = hostsPlacedOn({ hosts, needs, mcp, wishes, freshMs });
 	return routable.length === 0 ? null : routable[hashIndex(String(jobId ?? ""), routable.length)];
 }
 
@@ -342,7 +356,7 @@ export function capableHosts({ hosts, needs, freshMs = ROUTE_FRESH_MS }) {
  * The hosts a job with `needs` may be placed on, sorted, or an empty list where the rule above abstains and it goes on the
  * shared queue. Which of them takes one job comes with that job's id; the console says all of them, before there is one.
  */
-export function hostsPlacedOn({ hosts, needs, mcp, freshMs = ROUTE_FRESH_MS } = {}) {
+export function hostsPlacedOn({ hosts, needs, mcp, wishes = [], freshMs = ROUTE_FRESH_MS } = {}) {
 	if (!Array.isArray(needs) || needs.length === 0) return []; // (1)
 	if (!Array.isArray(hosts) || hosts.length === 0) return []; // (4) unreadable registry, or nobody home
 
@@ -355,7 +369,10 @@ export function hostsPlacedOn({ hosts, needs, mcp, freshMs = ROUTE_FRESH_MS } = 
 	// only, so routing to it would be routing into a queue nothing drains. With none of them left, (4).
 	const routable = capable.filter((h) => h?.routes === true || h?.routes === "true").map((h) => h?.name).filter((n) => typeof n === "string" && n !== "");
 	const owner = signInOwner(hosts, mcp);
-	return routable.includes(owner) ? [owner] : routable.sort();
+	if (routable.includes(owner)) return [owner];
+	const kept = new Map(capable.map(({ name, caps }) => { const has = parseCaps(caps); return [name, wishes.filter((login) => has.has(login)).length]; }));
+	const most = Math.max(...routable.map((name) => kept.get(name)));
+	return routable.filter((name) => kept.get(name) === most).sort();
 }
 
 /** The one machine that keeps the sign-ins to the servers of `mcp`, as the live rows say it, or null for none or for more than one. */

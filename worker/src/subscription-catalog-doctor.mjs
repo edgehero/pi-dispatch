@@ -32,10 +32,10 @@ const list = (value) => (Array.isArray(value) ? value : []);
  * `connections`: the connection service's status rows (`{ id, provider, adapter, active }`, `active` the one bound to its
  * provider); `runs`: doctor's model runs (`{ label, provider, model, models, modelSelection }`, as the triggers file says
  * them); `deployment`: `{ provider, model }`; `envList`: `PI_ALLOWED_MODELS` read (null for none); `modelRoles`: the
- * triggers file's `modelRoles` (scope to role to entry); `residents`: its residents block (name to entry, `models` a list
+ * triggers file's `modelRoles` (scope to role to entry), `modelPools` its shared pools (scope to name to pool); `residents`: its residents block (name to entry, `models` a list
  * of refs or `{ ref }`).
  */
-export function subscriptionCatalogChecks({ connections = [], runs = [], deployment = null, envList = null, modelRoles = {}, residents = {} } = {}) {
+export function subscriptionCatalogChecks({ connections = [], runs = [], deployment = null, envList = null, modelRoles = {}, modelPools = {}, residents = {} } = {}) {
 	const bound = new Map();
 	for (const row of Array.isArray(connections) ? connections : []) {
 		if (row?.active === true && typeof row.provider === "string" && adapterHasCatalog(row.adapter)) bound.set(row.provider, row);
@@ -67,6 +67,10 @@ export function subscriptionCatalogChecks({ connections = [], runs = [], deploym
 		const provider = typeof run?.provider === "string" ? run.provider : defaultProvider;
 		if (typeof run?.model === "string" && provider !== null) judge(refOf(`${provider}/${run.model}`), label, "refused");
 		for (const raw of list(run?.models)) judge(refOf(raw), label, "refused");
+	}
+	// Issue #1683: a shared pool is judged once, where it is written, and not again for each automation that names it.
+	for (const [scope, pools] of Object.entries(modelPools ?? {})) {
+		for (const [name, pool] of Object.entries(pools ?? {})) for (const raw of list(pool?.candidates)) judge(refOf(raw), `model pool ${name}${scope === "default" ? "" : ` (project ${scope})`}`, "pool");
 	}
 	for (const [scope, roles] of Object.entries(modelRoles ?? {})) {
 		for (const [role, entry] of Object.entries(roles ?? {})) {

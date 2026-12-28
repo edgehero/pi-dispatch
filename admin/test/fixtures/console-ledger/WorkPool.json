@@ -1,0 +1,28 @@
+{
+  "card": "WorkPool",
+  "pr": 1683,
+  "words": "41c0c2ecd38c3ad00a16bcad78a91667c710aa5e50dd18dfc31b648bbae1936c",
+  "elements": [
+    {"el":"p-wpl-mix","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolMix","golden":["panels/pool-page.operator","panels/pool-page.viewer","panels/pool-agent.viewer"],"shows":["Its mix","43%","Left out"]},
+    {"el":"p-wpl-used","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolUsed","golden":["panels/pool-page.operator","panels/pool-page.viewer"],"shows":["What it merges for each automation","Fix api issues","58/72"]},
+    {"el":"p-wpl-models","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolModels","golden":["panels/pool-page.operator"],"shows":["Its models","sign in again","99 runs"]},
+    {"el":"p-wpl-tips","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolTipsPanel","golden":["panels/pool-page.operator"],"shows":["pi suggests","Open the copy"]},
+    {"el":"p-wpl-rest","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolRest","golden":["panels/pool-page.operator"],"shows":["Make a copy","A version for one project","Who changed it","Delete"]},
+    {"el":"p-wpl-change","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolChange","golden":["panels/pool-change-weights.operator","panels/pool-change-models.operator"],"shows":["Today","After","43% now, 43% after","Preview the change"]},
+    {"el":"p-wpl-copy","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolCopy","golden":["panels/pool-copy.operator"],"shows":["A Strong of its own for Fix api issues","Later changes of Strong do not reach it"],"reason":"the card offers the copy inside Change it; it is a form of its own, which pi's suggestion opens filled in"},
+    {"el":"p-wpl-use","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolUse","golden":["panels/pool-use.operator"],"shows":["Use it in another","draws from Light"],"reason":"the card's button Use it in another, drawn as the list it opens"},
+    {"el":"p-wpl-project","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolVersions","golden":["panels/pool-versions.operator"],"shows":["A version for one project","Preview the version"]},
+    {"el":"p-wpl-delete","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolDelete","golden":["panels/pool-delete.operator"],"shows":["Strong can't be deleted yet.","Move them and delete it","Give each its own copy"]},
+    {"el":"p-wpl-new","kind":"panel","status":"new","source":"admin/src/console/panels/pool.mjs#poolNew","golden":["panels/pool-new.operator","panels/pool-new.viewer"],"shows":"New pool","reason":"WorkPools draws the form of a new pool; it is on this page, at its own address"},
+    {"el":"p-wpl-reach","kind":"panel","status":"illustrative","reason":"the preview of a change, which the confirm bar shows: who draws by it from then on, the jobs in line and the retries that cannot go on (admin/test/model-pool-plans.test.mjs)"},
+    {"el":"p-wpl-paid","kind":"panel","status":"illustrative","reason":"the limits the first paid model needs: they are asked in the form itself, each with a box and No limit, and the write waits for them (admin/test/model-pool-plans.test.mjs)"},
+    {"el":"p-wpl-more","kind":"panel","status":"illustrative","reason":"what stands behind the lines of The rest of it, drawn open on the card; each opens its form or its page"},
+    {"el":"p-wpl-states","kind":"panel","status":"illustrative","reason":"the page's other states, each drawn where it is: nothing draws from it (pool-unused), no such pool (pool-gone), not read (pool-unreadable), a viewer (pool-page) and an agent (pool-agent)"},
+    {"el":"Under 10 pull requests a model has its count and no bar.","kind":"readme","status":"new","panel":"p-wpl-used","source":"admin/src/console/panels/pool.mjs#poolUsed","golden":["panels/pool-page.operator"],"shows":["8/9","3/4"]},
+    {"el":"What a run of each automation may cost stands beside it, since a pool has no limit.","kind":"readme","status":"new","panel":"p-wpl-used","source":"admin/src/console/panels/pool.mjs#poolUsed","golden":["panels/pool-page.operator"],"shows":["$20.00 on a plan, $2.00 on a key"]},
+    {"el":"Nothing draws from it: it says so, and Delete is free.","kind":"state","status":"new","panel":"p-wpl-used","source":"admin/src/console/panels/pool.mjs#poolUsed","golden":["panels/pool-unused.operator"],"shows":"No automation draws from it yet."},
+    {"el":"No pool has that name.","kind":"state","status":"new","panel":"p-wpl-mix","source":"admin/src/console/panels/pool.mjs#poolMix","golden":["panels/pool-gone.operator"],"shows":"There is no pool Nobody in the file."},
+    {"el":"Every change, its reach, its limits and its Undo are one planner's.","kind":"provides","status":"new","source":"admin/src/model-pool-plans.mjs#createModelPoolActions","golden":["panels/pool-change-weights.operator"],"shows":"Preview the change"},
+    {"el":"The December story: Strong, Light and Reviewers over api, web and billing.","kind":"sample","status":"illustrative","reason":"the cards' shared sample data; the console draws its own deployment"}
+  ]
+}

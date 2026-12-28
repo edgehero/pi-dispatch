@@ -181,6 +181,7 @@
 	"model-pool-check-refused",
 	"model-pool-check-stale",
 	"model-pool-check-unavailable",
+	"model-pool-unknown",
 	"model-role-provider-conflict",
 	"model-role-unheld",
 	"model-role-unknown",

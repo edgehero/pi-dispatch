@@ -155,6 +155,8 @@ import { residentsSwitchLines } from "../residents-view.mjs";
 import { agentReadProjection } from "../agent-read.mjs";
 import { blindToSwitch, takesIn } from "@edgehero/pi-dispatch/receiver-status";
 import { notionalBoundProviders } from "../subscription-auth-view.mjs";
+import { modelsOfPools, poolReader, poolTitleOf } from "../pool-names.mjs";
+import { poolsNamedBy } from "@edgehero/pi-dispatch/model-pools";
 import { drawnPaidLabel, drawnReserveText, poolPaidLabel, poolReserveText } from "../pool-cost-words.mjs";
 import { creditHeld, reserveText } from "./reserve-words.mjs";
 import { leftText, plannedJob } from "../dollars-left.mjs";
@@ -179,6 +181,7 @@ import { HOST_MCP_ACTIONS, HOST_MCP_ACTION_NAMES, HOST_MCP_WRITE_RULES } from ".
 // Issue #1265: the GitHub App made from the browser, a person's, over the setup child on this console's own host.
 import { GITHUB_APP_ACTIONS, GITHUB_APP_ACTION_NAMES, GITHUB_APP_WRITE_RULES } from "./github-app-actions.mjs";
 import { PROJECT_BUNDLE_ACTIONS, PROJECT_BUNDLE_ACTION_NAMES, PROJECT_BUNDLE_WRITE_RULES } from "./project-bundle.mjs";
+import { MODEL_POOL_EDIT_FIELDS } from "../model-pool-plans.mjs";
 import { MODEL_ROLE_EDIT_FIELDS } from "../model-role-plans.mjs";
 import { RESIDENT_ENTRY_ACTIONS, RESIDENT_ENTRY_FIELDS } from "../resident-plans.mjs";
 import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS } from "../starter-apply.mjs";
@@ -519,7 +522,8 @@ function reserveInputs(ctx) {
   } catch {
     modelEndpoints = null;
   }
-  return { overlay: overlayOf(ctx), env: ctx.a.env ?? {}, modelEndpoints, ...(typeof ctx.a.builtinModel === "function" ? { builtinModel: ctx.a.builtinModel } : {}) };
+  // Issue #1683: and the shared pools with the projects, for a job that names one.
+  return { overlay: overlayOf(ctx), env: ctx.a.env ?? {}, modelEndpoints, pools: poolReader({ triggersPath: ctx.a.paths?.triggersPath, projectsFile: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) }), ...(typeof ctx.a.builtinModel === "function" ? { builtinModel: ctx.a.builtinModel } : {}) };
 }
 
 /** Complete bounded observations before starting a worker; counts are observations, never reservations (#774). */
@@ -1158,10 +1162,15 @@ function catalogNotesOf(refs, ctx, candidates = [], scopeWide = [], resident = n
   const held = typeof ctx.a?.catalogHeld === "function" ? ctx.a.catalogHeld() : heldForNotes({ deploymentDir: ctx.config?.dir ?? null, env: ctx.a?.env ?? {}, fs: ctx.fs });
   return catalogNotes(refs, { held, candidates, scopeWide, resident });
 }
+/** The models of the shared pools a run names (issue #1683), none where the triggers file does not read: the plan it stands in says that. */
+function sharedPoolModels(run, ctx) {
+  if (poolsNamedBy(run).length === 0) return [];
+  try { return modelsOfPools(run, reserveInputs(ctx).pools().modelPools); } catch { return []; }
+}
 /** A trigger's run: its main model or its pool's, allowed list and fallbacks, as `provider/model` refs. */
 function runCatalogNotes(run, ctx) {
   const main = typeof run?.provider === "string" && typeof run?.model === "string" && !run.model.startsWith("role:") ? [`${run.provider}/${run.model}`] : [];
-  return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : []), ...(Array.isArray(run?.modelSelection?.candidates) ? run.modelSelection.candidates : [])], ctx);
+  return catalogNotesOf([...main, ...(Array.isArray(run?.models) ? run.models : []), ...(Array.isArray(run?.fallbackModels) ? run.fallbackModels : []), ...(Array.isArray(run?.modelSelection?.candidates) ? run.modelSelection.candidates : []), ...sharedPoolModels(run, ctx)], ctx);
 }
 /** A trigger edit's plan with its notes: the provider and model it sets, when it sets both. */
 /**
@@ -2035,7 +2044,7 @@ export function runFieldsLines(f, lead, under = null) {
     ...(f.flow !== null && f.flow !== undefined ? [`flow ${fieldText(f.flow)}`] : []),
     `model ${f.model !== null && f.model !== undefined ? fieldText(f.model) : "the deployment's default"}`,
     ...(f.models !== null && f.models !== undefined ? [`allowed models ${fieldText(f.models)}`] : []),
-    ...(f.modelSelection?.strategy === "random" ? [`random pool ${fieldText(f.modelSelection.candidates)}`] : []),
+    ...(typeof f.modelSelection?.pool === "string" ? [`shared pool ${poolTitleOf(f.modelSelection.pool)}`] : f.modelSelection?.strategy === "random" ? [`random pool ${fieldText(f.modelSelection.candidates)}`] : []),
     ...(Array.isArray(f.fallbackModels) && f.fallbackModels.length > 0 ? [`fallbacks ${fieldText(f.fallbackModels)}`] : []),
     // Issue #1456: "none" lifts the trigger's own cap alone, so the run still has the deployment's where one is set.
     cap,
@@ -4208,6 +4217,14 @@ const WRITE_RULES = {
     confirmLabel: out => out.plan.remove ? "Remove role mapping" : "Save role mapping",
     done: out => `${out.payload.body.remove ? "Removed" : "Changed"} model role ${out.payload.body.scope}/${out.payload.body.role}; no run was started`,
   },
+  // Issue #1683: every change of a shared pool, and of what draws from one. Its Undo puts back the pools and the automations it moved.
+  "model-pool-edit": {
+    fields: MODEL_POOL_EDIT_FIELDS, danger: false,
+    undo: () => "Put the pools and what draws from them back as they were; refused if one of them changed since",
+    inverse: out => ({ action: "model-pool-edit", body: out.plan.inverseBody }),
+    confirmLabel: out => POOL_CONFIRMS[out.plan.op](out.plan),
+    done: out => `${POOL_DONE[out.plan.op](out.plan)}; no run was started`,
+  },
   // Issue #834: a merge grant's mode, a person's on the trigger's page (merge-grant-mode.mjs). Turning shadow off is the
   // destructive one: from then on the worker merges, and a merge cannot be taken back.
   "merge-grant-on": {
@@ -4649,6 +4666,10 @@ const starterActions = STARTER_ACTIONS.map((name) => ({
   },
 }));
 
+/** Issue #1683: what each change of a pool is called on its button, and once it is made. */
+const POOL_CONFIRMS = Object.freeze({ new: (p) => `Make ${p.title}`, change: (p) => `Change ${p.title}`, delete: (p) => `Delete ${p.title}`, share: (p) => `Share it as ${p.title}`, use: () => "Save the choice", own: () => "Give it its own pool", restore: () => "Put them back" });
+const POOL_DONE = Object.freeze({ new: (p) => `Made the pool ${p.title}`, change: (p) => `Changed the pool ${p.title}`, delete: (p) => `Deleted the pool ${p.title}`, share: (p) => `Shared as ${p.title}`, use: () => "Changed what it draws from", own: () => "It has a pool of its own", restore: () => "The pools are back as they were" });
+
 /** The map is reviewed policy. Its only write surface is a person's confirmed console action. */
 const modelRoleActions = [{
   name: "model-role-edit", kind: "model-role-edit", paid: false, bulk: false, needs: ["modelRoles"],
@@ -4668,6 +4689,21 @@ const modelRoleActions = [{
   apply(entry, ctx) {
     return ctx.a.modelRoles.apply(entry, { surface: "console", role: ctx.session?.role });
   },
+}];
+
+/** Issue #1683: the shared pools, written by a person's confirmed action alone. A model's own warnings stand under the change's words. */
+const modelPoolActions = [{
+  name: "model-pool-edit", kind: "model-pool-edit", paid: false, bulk: false, needs: ["modelPools"],
+  async preview(body, ctx) {
+    if (ctx.session?.role !== "operator") return { refusal: "Only a person in the operator console can change a model pool.", status: 403 };
+    const params = Object.fromEntries(MODEL_POOL_EDIT_FIELDS.map(key => [key, body[key]]).filter(([, value]) => value !== undefined));
+    const out = await ctx.a.modelPools.preview(params, { surface: "console", role: ctx.session.role });
+    if (!out.plan) return out;
+    const drawn = Array.isArray(params.candidates) ? params.candidates.filter((ref) => typeof ref === "string") : [];
+    const notes = drawn.length > 0 ? catalogNotesOf([], ctx, drawn, []) : [];
+    return { ...out, ...(notes.length > 0 ? { summary: [...out.summary, ...notes] } : {}), diff: foldedDiffHtml(out.beforeText, out.afterText, { file: "triggers.json (modelPools)" }) };
+  },
+  apply(entry, ctx) { return ctx.a.modelPools.apply(entry, { surface: "console", role: ctx.session?.role }); },
 }];
 
 /**
@@ -4702,7 +4738,7 @@ const triggerEnvironmentActions = [{
     if (!out.plan) return out;
     // Issue #1359 (the WorkAutomationEdit card): a model the change names that this host's ChatGPT sign-in does not offer is said,
     // a line and never a refusal, since bindings are per host (#1252): its main model, its lists and its pool's candidates.
-    const refs = [...(typeof params.provider === "string" && typeof params.model === "string" ? [`${params.provider}/${params.model}`] : []), ...(Array.isArray(params.models) ? params.models : []), ...(Array.isArray(params.fallbackModels) ? params.fallbackModels : []), ...(Array.isArray(params.modelSelection?.candidates) ? params.modelSelection.candidates : [])];
+    const refs = [...(typeof params.provider === "string" && typeof params.model === "string" ? [`${params.provider}/${params.model}`] : []), ...(Array.isArray(params.models) ? params.models : []), ...(Array.isArray(params.fallbackModels) ? params.fallbackModels : []), ...(Array.isArray(params.modelSelection?.candidates) ? params.modelSelection.candidates : []), ...sharedPoolModels(params, ctx)];
     const notes = catalogNotesOf(refs, ctx);
     return withFollowUpCost({ ...out, ...(notes.length === 0 ? {} : { summary: [...out.summary, ...notes] }), diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }) }, ctx);
   },
@@ -5110,7 +5146,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -5152,8 +5188,9 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1581: nor a paid test of main, nor the merges that wait for it let go on.
 // Issue #1329: nor that a page may be given a project's numbers.
 // Issue #1668: nor what a project's parts are, nor that one of them works.
+// Issue #1683: nor a change of a shared pool, which moves the models of every automation that draws from it.
 // A dispatcher's switch, its marks and its proposals (issue #1268) are a person's judgment of what a model asked for, so no page a job wrote may ask for one.
-export const PAGE_UNASKABLE = Object.freeze(["dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["model-pool-edit", "dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

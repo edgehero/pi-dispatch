@@ -57,6 +57,15 @@ test("a pool is asked once for each model it can draw first, its weights kept", 
 	assert.deepEqual(cooling[0].left.map((l) => [l.ref, l.reason]), [[KEY, "cooldown"]]);
 });
 
+test("issue #1683: a shared pool is asked as it stands in the job's project, and a name nobody has refuses", async () => {
+	const named = job({ modelSelection: { strategy: "random", pool: "strong" } });
+	const modelPools = { default: { strong: { candidates: [KEY, OTHER] } }, ops: { strong: { candidates: [OTHER] } } };
+	const worlds = await readModelWorlds(named, facts({ modelPools }), { hosts: [HOST], projects: [null, "ops"] });
+	assert.deepEqual(worlds.map((w) => [w.at.project, w.ref]), [[null, KEY], [null, OTHER], ["ops", OTHER]]);
+	const [gone] = await readModelWorlds(named, facts({ modelPools: {} }), { hosts: [HOST] });
+	assert.deepEqual([gone.state, gone.reason], ["refuses", "model-pool-unknown"]);
+});
+
 test("a model server that may be full is asked both ways, and a wait for its slot is the run's to ask", async () => {
 	const endpoints = [{ id: "gpu", host: "10.0.0.2", port: 8000, slots: 1 }];
 	const overlay = () => ({ providers: { gpu: { baseUrl: "http://10.0.0.2:8000/v1", api: "openai-completions", apiKey: "$PI_KEYLESS", models: [{ id: "local-coder", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32_000, maxTokens: 4096 }] } } });

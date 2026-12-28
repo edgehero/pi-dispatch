@@ -7,6 +7,7 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "@edgehero/pi-dispatch/config";
 import { canonicalJson } from "@edgehero/pi-dispatch/priorities";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { estimateReserve } from "@edgehero/pi-dispatch/reserve-estimate";
+import { poolOfJob } from "./pool-names.mjs";
 import { ALREADY_MATCH, planRerun, enqueueRerun, queuedAlreadyOn, waitsForConditions } from "./job-actions.mjs";
 
 const JOB_RE = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -59,7 +60,7 @@ export async function readForkPoints({ jobId, env = {}, now = Date.now, store = 
  * Issue #1619: a fork runs on one model, so of an automation that draws one from a pool it has the model the run drew (`drawn`, null
  * where its record does not say), and a pick is one of the pool that the allowed list still holds. `pool` is true of it.
  */
-export async function judgeFork({ kind, forge, job, neverStarted, drawn = null }, { triggersPath, fs, overlay, env, policyDigestFn } = {}) {
+export async function judgeFork({ kind, forge, job, neverStarted, drawn = null }, { triggersPath, fs, overlay, env, policyDigestFn, pools = null } = {}) {
   if (neverStarted === true) return { refusal: "fork-never-started" };
   if (kind !== "forge" || job?.target?.type !== "issue") return { refusal: "fork-target-unsupported" };
   if (job.replica !== undefined || job.replicas !== undefined) return { refusal: "fork-replicas-unsupported" };
@@ -68,6 +69,13 @@ export async function judgeFork({ kind, forge, job, neverStarted, drawn = null }
   const policy = await checkPolicy({ triggersPath, job: { ...job, kind: forge }, fs });
   if (!policy.ok) return { refusal: policy.refused ?? "fork-policy-unavailable" };
   const allowed = job.models ?? (env?.PI_ALLOWED_MODELS ? env.PI_ALLOWED_MODELS.split(",") : null);
+  // Issue #1683: a shared pool allows its own models, so a pick is one of them whatever the deployment's list says.
+  const shared = poolOfJob(job, pools);
+  if (shared !== null) {
+    if (shared.unread) return { refusal: "fork-policy-unavailable" };
+    if (shared.missing) return { refusal: "model-pool-unknown" };
+    return { digest: policy.digest, pool: true, provider: drawn?.provider ?? null, model: drawn?.model ?? null, models: [...shared.candidates] };
+  }
   if (job.modelSelection !== undefined) {
     const models = job.modelSelection.candidates.filter((ref) => { const { provider, model } = splitModelEntry(ref); return modelOnList(allowed, provider, model); });
     return models.length === 0 ? { refusal: "fork-pool-not-allowed" } : { digest: policy.digest, pool: true, provider: drawn?.provider ?? null, model: drawn?.model ?? null, models };

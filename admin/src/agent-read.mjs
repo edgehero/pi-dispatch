@@ -3,6 +3,9 @@ import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
 import { ROADMAP_PLACERS } from "@edgehero/pi-dispatch/roadmap-store";
 import { recordedModelSelection } from "@edgehero/pi-dispatch/model-selection-record";
+import { namedPoolOf } from "@edgehero/pi-dispatch/model-ref";
+import { isModelPoolName } from "@edgehero/pi-dispatch/model-pools";
+import { modelPoolShown } from "./pool-names.mjs";
 import { countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
 import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
 import { activityKinds } from "@edgehero/pi-dispatch/job-limit-rules";
@@ -431,6 +434,10 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (ERROR_MAPS.has(key) && value !== null && typeof value === "object" && !Array.isArray(value)) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));
   }
+  // Issue #1683: a shared pool by its name, with the version its jobs meet; an entry or a job in line holds the name alone.
+  if (key === "modelPool") return modelPoolShown(value) ?? undefined;
+  if (key === "poolName") return isModelPoolName(value) ? value : undefined;
+  if (key === "modelSelection" && isModelPoolName(namedPoolOf(value))) return { strategy: "random", pool: namedPoolOf(value) };
   if (key === "modelSelection") return recordedModelSelection(value);
   // Issue #1634: what keeps a run without a step going, or kept one: words of a closed list, which by the rules below came out as none.
   if (key === "noStep") return Number.isSafeInteger(value?.since) ? { since: value.since, by: activityKinds(value.by) } : undefined;
@@ -469,7 +476,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "finishLine" || key === "questionPauses" || key === "pausedAsks" || key === "pausedSandboxes") return undefined;
   // Issue #1310: an automation's own review (a trigger row's `review`), a skill's name and an amount, rebuilt; the same name on a
   // work record is the forge's review word, a string the rules below keep or drop.
-  if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
+  if (key === "review" && value !== null && typeof value === "object" && !Array.isArray(value) && "flow" in value) return typeof value.flow === "string" && /^[a-z0-9_-]{1,64}$/.test(value.flow) ? { flow: value.flow, ...(isModelPoolName(value.pool) && { pool: value.pool }), ...(typeof value.maxCostUsd === "string" && /^[0-9]{1,6}(\.[0-9]{1,6})?$/.test(value.maxCostUsd) && { maxCostUsd: value.maxCostUsd }) } : undefined;
   // Issue #1363: a project's goal: its day, never its name, which is a person's words. (A goal's plan on New task, which goes by this
   // key too, holds no such pair.)
   if (key === "goal" && value !== null && typeof value === "object" && !Array.isArray(value) && "name" in value && "date" in value) return dayNumberOf(value.date) === null ? undefined : { date: value.date };

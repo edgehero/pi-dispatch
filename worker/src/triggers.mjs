@@ -64,6 +64,7 @@ import { FORGE_MCP_KINDS, FORGE_MCP_SERVER_NAME, MCP_SERVER_NAME_RE } from "./mc
 import { isModelRolesField, validateModelRoles } from "./model-roles.mjs";
 import { isPackageName } from "./package-names.mjs";
 import { validateModelRef } from "./model-ref.mjs";
+import { isModelPoolsNearMiss, validateModelPools } from "./model-pools.mjs";
 import { parseUsdMicros } from "./money.mjs";
 import { isNoLimit, noLimitRefusal } from "./no-limit.mjs";
 import { validateApprovalConfig } from "./approval-policy.mjs";
@@ -443,7 +444,7 @@ function isNonEmptyString(value) {
  */
 // Version 23 leaves room for deployments already using a different version 22.
 // An earlier reader must never silently discard the selector and enqueue an unlocked job.
-export const TRIGGERS_FILE_VERSION = 26;
+export const TRIGGERS_FILE_VERSION = 27;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -551,6 +552,9 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
 	run: (run) => run !== null && typeof run === "object" && Object.hasOwn(run, "followUp") && run.resume !== true ? 25 : run !== null && typeof run === "object" && CRON_FORGE_KINDS.includes(run.kind) && Object.hasOwn(run, "repository") && Object.hasOwn(run, "task") ? 17 : isFreshAskRun(run) ? 13 : 1,
 });
 
+/** Whether a random selection or a review names a shared pool (issue #1683). */
+const namesPool = (value) => value !== null && typeof value === "object" && Object.hasOwn(value, "pool");
+
 /**
  * Each EXISTING `run` key whose range a later release widens (a new `run.waitFor` condition kind, or a new `run.kind`,
  * say), as above.
@@ -570,14 +574,19 @@ export const TRIGGER_VALUE_VERSIONS = Object.freeze({
  *
  * `mergeGrant` (issue #1315), at 25 when it holds `classes`, `together` (issue #1319) or a mode for each class: an older loader refuses either as broken, and with it
  * the whole file. Stamped, its worker waits and its receiver keeps the file it had. A grant with neither keeps its version.
+ *
+ * `modelSelection`, `review` and `mergeGrant` (issue #1683), at 27 when one names a shared pool: an older loader refuses the field, and
+ * the whole file with it. Stamped, its worker holds every job and its receiver keeps the file it had. `modelPools` alone needs no
+ * version: an older loader ignores the block, and no automation draws from it yet.
  */
 export const TRIGGER_RUN_VALUE_VERSIONS = Object.freeze({
-	modelSelection: (selection) => selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
+	modelSelection: (selection) => namesPool(selection) ? 27 : selection !== null && typeof selection === "object" && Object.hasOwn(selection, "weights") ? 12 : 1,
+	review: (review) => namesPool(review) ? 27 : 1,
 	maxTurns: (turns) => isNoLimit(turns) ? 21 : 1,
 	maxCostUsd: (usd) => isNoLimit(usd) ? 21 : 1,
 	followUp: (followUp) => followUp !== null && typeof followUp === "object" && followUp.maxTries > 3 ? 24 : 1,
 	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 24 : 1,
-	mergeGrant: (grant) => grant !== null && typeof grant === "object" && (Object.hasOwn(grant, "classes") || Object.hasOwn(grant, "together") || (grant.mode !== null && typeof grant.mode === "object")) ? 25 : 1,
+	mergeGrant: (grant) => namesPool(grant?.review) ? 27 : grant !== null && typeof grant === "object" && (Object.hasOwn(grant, "classes") || Object.hasOwn(grant, "together") || (grant.mode !== null && typeof grant.mode === "object")) ? 25 : 1,
 	// Issue #1567: a lock written as an object, `{ "name": ..., "whilePaused": ... }`, at 24. An older loader takes names alone and
 	// refuses the whole file as broken; stamped, its worker waits and its receiver keeps the file it had. A list of names keeps its version.
 	locks: (locks) => Array.isArray(locks) && locks.some((lock) => lock !== null && typeof lock === "object") ? 24 : 1,
@@ -770,6 +779,9 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	for (const rule of answerRules) validateDeclaredKeys(rule, `answer rule ${JSON.stringify(rule.id)}`, path);
 	const secretBundles = validateSecretBundles(parsed.secretBundles, path);
 	const modelRoles = validateModelRoles(parsed.modelRoles);
+	let modelPools;
+	try { modelPools = validateModelPools(parsed.modelPools); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
+	for (const key of Object.keys(parsed)) if (isModelPoolsNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "modelPools"? A block the loader ignores leaves every automation that names one of its pools without a model, so a near miss is refused rather than dropped: ${path}`);
 	let mergeFloor;
 	try { mergeFloor = validateMergeFloor(parsed.mergeFloor); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
 	for (const key of Object.keys(parsed)) if (key !== "modelRoles" && isModelRolesField(key)) throw configError("triggers file: use modelRoles");
@@ -818,7 +830,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		const shortRun = valueUnderDeclared(entry.run, runValueTable, parsed.version);
 		if (shortRun) throw configError(`${triggerAt(index)}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
 	});
-	return { triggers, secretBundles, modelRoles, ...(mergeFloor !== undefined ? { mergeFloor } : {}), ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
+	return { triggers, secretBundles, modelRoles, modelPools, ...(mergeFloor !== undefined ? { mergeFloor } : {}), ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
 }
 
 /**

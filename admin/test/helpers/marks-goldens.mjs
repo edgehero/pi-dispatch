@@ -52,7 +52,7 @@ export const MARKS_DRAW = Object.freeze({
   "project-waiting-short.operator": () => draw("project", "id=web", "queuesShort"),
   // Issue #1359: an automation's jobs in line are on its History tab.
   "trigger-waiting-short.operator": () => draw("trigger-history", "index=1", "queuesShort"),
-  "models-waiting-short.viewer": () => draw("models", "", "queuesShortForge", "viewer"),
+  "models-waiting-short.viewer": () => draw("models-all", "", "queuesShortForge", "viewer"),
   // #1036: a list that was not read, and a paused flag that was not: the job that waits under its own reason.
   "overview-waiting-unread.operator": () => draw("overview", "", "waitingUnread"),
   "fleet-waiting-unread.viewer": () => draw("fleet", "", "waitingUnread", "viewer"),

@@ -13,7 +13,7 @@
  * runs once that machine does, and until then the page that shows the start says what it waits for.
  */
 import { forgeDeliveryJobId } from "./job-id.mjs";
-import { capableHosts, jobNeeds, liveHostsSayVenues, routeForgeJob } from "./capabilities.mjs";
+import { capableHosts, jobNeeds, liveHostsSayVenues, loginWishes, routeForgeJob } from "./capabilities.mjs";
 import { isSchedulerJobId } from "./bullmq-internals.mjs";
 import { forgeSpec } from "./forges.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
@@ -26,7 +26,7 @@ export const placeJob = ({ readHosts, now = Date.now }) => async (jobId, fields)
 	const needs = jobNeeds(fields);
 	if (needs.length === 0) return QUEUE;
 	const hosts = await Promise.resolve().then(readHosts).catch(() => []);
-	const name = routeForgeJob({ hosts, needs, jobId, mcp: fields.mcp, now });
+	const name = routeForgeJob({ hosts, needs, jobId, mcp: fields.mcp, wishes: loginWishes(fields), now });
 	return name === null ? QUEUE : hostQueueName(name);
 };
 

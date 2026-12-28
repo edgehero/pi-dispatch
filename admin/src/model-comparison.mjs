@@ -4,7 +4,8 @@
  *
  * ONLY THE SAME WORK IS COMPARED. A group is one automation's random pool, where chance gave each model its runs (`randomized`), or
  * one role with one skill in one scope of the role map, where it did not. A pool's runs count while they drew from the models it has now: one that drew from
- * another set is counted beside the table (`otherPool`) and is in no row.
+ * another set is counted beside the table (`otherPool`) and is in no row. A pool that many automations share (issue #1683) is a group for each of
+ * them, since each does other work, and has no total. Its review, which opens no pull request, has its runs alone.
  *
  * A PULL REQUEST COUNTS FOR THE MODEL THAT PUSHED TO IT FIRST, with every run on it, in its cost too. REJECTED: counting it for each
  * model that worked on it, as `computeOutcomes` splits by model, since a repair by the stronger model would then raise the weaker
@@ -34,7 +35,7 @@ export const COMPARISON_DAYS = Object.freeze([30, 90]);
 export const COMPARE_AT_LEAST = 10;
 /** The bar an advice passes (accepted by the owner on 9 Dec), drawn on the page from these. */
 export const ADVICE_BAR = Object.freeze({ decided: 20, sharePointsLower: 5, cheaperPercent: 15, sharePointsHigher: 10 });
-export const COMPARISON_LIMITS = Object.freeze({ groups: 64, models: 16, weightMax: 100 });
+export const COMPARISON_LIMITS = Object.freeze({ groups: 128, models: 16, weightMax: 100 });
 const RANDOM_WHYS = Object.freeze(["random", "random-subscription-limit"]);
 
 const refOf = (record) => { const ref = `${record?.provider}/${record?.model}`; return splitModelEntry(ref) ? ref : null; };
@@ -136,6 +137,33 @@ function steppedWeights(selection, from, to) {
   return now[to] * 2 <= COMPARISON_LIMITS.weightMax ? { ...now, [to]: now[to] * 2 } : null;
 }
 
+/** Whether a group can judge `ref`: that model and another one each have enough pull requests there. */
+const judges = (g, ref) => { const enough = (row) => row.pulls !== null && row.pulls.decided >= ADVICE_BAR.decided; return g.rows.some((row) => row.ref === ref && enough(row)) && g.rows.some((row) => row.ref !== ref && enough(row)); };
+
+/**
+ * What the numbers advise of the shared pools (issue #1683), at most one a pool: the model beaten most clearly somewhere. Where it is beaten for
+ * every automation that can judge it, and those are more than one or the pool has no other, the pool itself moves one step (`change`).
+ * Else the automation where it is beaten gets a copy without it (`own`), and the others keep the pool as it is.
+ */
+function sharedAdvice(groups) {
+  const by = new Map();
+  for (const g of groups.filter((one) => one.part === "work")) { const key = `${g.shared.scope}:${g.shared.name}`; by.set(key, [...(by.get(key) ?? []), g]); }
+  return [...by.values()].flatMap((of) => {
+    const beaten = of.flatMap((g) => g.rows.map((from) => ({ g, from, won: bestOver(from, g.rows) }))).filter((x) => x.won !== null)
+      .sort((a, b) => spentPerMerged(b.from.pulls) - spentPerMerged(a.from.pulls) || a.from.pulls.mergeShare - b.from.pulls.mergeShare)[0];
+    if (beaten === undefined) return [];
+    const { g, from, won } = beaten, ref = from.ref, able = of.filter((one) => judges(one, ref));
+    const said = { shared: g.shared, group: g.group, index: g.index, flow: g.flow, randomized: true, by: won.by, to: won.row, from, able: able.length, uses: of.length };
+    const everywhere = able.every((one) => bestOver(one.rows.find((row) => row.ref === ref), one.rows) !== null) && (able.length > 1 || of.length === 1);
+    if (everywhere) {
+      const weights = steppedWeights(g.selection, ref, won.row.ref);
+      return weights === null ? [] : [{ kind: "shared-change", ...said, weights }];
+    }
+    const others = g.rows.filter((row) => row.ref !== ref && row.pulls !== null);
+    return g.selection.candidates.length < 2 ? [] : [{ kind: "shared-own", ...said, without: ref, others: { models: others.length, merged: others.reduce((n, row) => n + row.pulls.merged, 0), decided: others.reduce((n, row) => n + row.pulls.decided, 0) } }];
+  });
+}
+
 /**
  * `{ state, days, sinceMs, followedFromMs, historyShort, unreadRuns, groups, advice }`. `state` is the outcome report's (`ready`, `off`,
  * `not-started`, `unavailable`); `followedHere` false where this console's own machine follows none of its runs; `unreadRuns` true where no run could be read at all. `entries` are the triggers file's rows as
@@ -169,12 +197,23 @@ export function compareModels({ report = null, records = null, unread = false, w
   };
   const recent = worked.filter((r) => endOf(r) >= sinceMs);
 
+  // Reviews are followed by no outcome, so they are beside the runs above, and their record names no automation: their pool and their skill tell them.
+  const reviews = [...byId.values()].filter((r) => r.purpose === "merge-review" && refOf(r) !== null && Number.isInteger(r.exitCode) && endOf(r) <= now && endOf(r) >= sinceMs);
+  const drawnOf = (pool) => (pool.part === "review" ? reviews.filter((r) => r.modelSelection?.pool === pool.shared.name && r.flow === pool.flow) : recent.filter((r) => join[r.jobId]?.index === pool.index)).filter((r) => RANDOM_WHYS.includes(r.modelWhy));
+  // Where an automation meets more than one version of a pool, a run counts for the one its project draws from (issue #1683).
+  // A review's record names no project, so its versions are counted together, and the page says so.
+  const scopesOf = (pool) => (pool.shared === undefined ? [] : pools.filter((one) => one.index === pool.index && one.part === pool.part && one.shared?.name === pool.shared.name).map((one) => one.shared.scope));
+  const itsVersion = (r, pool) => {
+    const scopes = scopesOf(pool);
+    return scopes.length < 2 || pool.part === "review" || (scopes.includes(r.project) ? r.project : "default") === pool.shared.scope;
+  };
   const poolGroups = pools.filter((pool) => modelSelectionProblem(pool.selection) === null).slice(0, COMPARISON_LIMITS.groups).map((pool) => {
-    const drawn = recent.filter((r) => RANDOM_WHYS.includes(r.modelWhy) && join[r.jobId]?.index === pool.index);
+    const drawn = drawnOf(pool).filter((r) => itsVersion(r, pool));
+    const told = pool.part !== "review" || scopesOf(pool).length < 2 && pools.filter((one) => one.part === "review" && one.shared.name === pool.shared.name && one.flow === pool.flow).every((one) => one.index === pool.index);
     const own = drawn.filter((r) => sameSet(r.modelSelection?.candidates ?? [], pool.selection.candidates) && pool.selection.candidates.includes(refOf(r)));
     const week = own.filter((r) => endOf(r) >= now - 7 * DAY);
     return {
-      kind: "pool", group: `pool:${pool.index}`, index: pool.index, flow: pool.flow ?? null, randomized: true, otherPool: drawn.length - own.length,
+      kind: "pool", group: pool.shared === undefined ? `pool:${pool.index}` : `pool:${pool.index}:${pool.part}:${pool.shared.scope}:${pool.shared.name}`, ...(pool.shared === undefined ? {} : { shared: { name: pool.shared.name, scope: pool.shared.scope }, part: pool.part, ...(told ? {} : { together: true }) }), index: pool.index, flow: pool.flow ?? null, randomized: true, otherPool: drawn.length - own.length,
       draws7: Object.fromEntries(pool.selection.candidates.map((ref) => [ref, week.filter((r) => refOf(r) === ref).length])),
       rows: rowsOf(own, pool.selection.candidates), selection: pool.selection,
     };
@@ -195,7 +234,7 @@ export function compareModels({ report = null, records = null, unread = false, w
   const advice = [];
   const advise = (item) => advice.push({ ...item, digest: adviceDigest(item, days) });
   if (ready) {
-    for (const g of poolGroups) {
+    for (const g of poolGroups.filter((one) => one.shared === undefined)) {
       // One step a pool: the model beaten most clearly, by the one that beats it.
       const beaten = g.rows.map((from) => ({ from, won: bestOver(from, g.rows) })).filter((x) => x.won !== null)
         .sort((a, b) => spentPerMerged(b.from.pulls) - spentPerMerged(a.from.pulls) || a.from.pulls.mergeShare - b.from.pulls.mergeShare)[0];
@@ -205,6 +244,7 @@ export function compareModels({ report = null, records = null, unread = false, w
       const shareOf = (selection) => modelSelectionShares(selection).find((x) => x.ref === moved).share;
       advise({ kind: "pool", group: g.group, index: g.index, flow: g.flow, randomized: true, by: beaten.won.by, to: beaten.won.row, from: beaten.from, weights, moved, weight: weights[moved], shareWas: shareOf(g.selection), shareNew: shareOf({ ...g.selection, weights }) });
     }
+    for (const item of sharedAdvice(poolGroups.filter((one) => one.shared !== undefined))) advise(item);
     for (const g of roleGroups) {
       const ref = roles.find((r) => r.role === g.role && r.scope === g.scope)?.model ?? null;
       const from = g.rows.find((row) => row.ref === ref);
@@ -242,11 +282,11 @@ export function comparisonForAgent(comparison) {
     ref: model(r.ref), runs: count(r.runs), completed: count(r.completed), paidPerRunMicros: count(r.paidPerRunMicros), paidRuns: count(r.paidRuns), ...(r.creditRuns > 0 ? { creditRuns: count(r.creditRuns) } : {}), medianTurns: count(r.medianTurns), medianMs: count(r.medianMs),
     pulls: r.pulls === null ? null : Object.fromEntries([...["opened", "merged", "closed", "decided", "notKnown", "firstPass", "firstPassOf", "sentBack", "stood", "stoodOf", "reverted", "checksFailed", "paidPerMergedMicros", "listPerMergedMicros", "costUnknown", "costInDoubt", "touched", "touchedOf"].map((key) => [key, count(r.pulls[key])]), ...(r.pulls.creditPerMergedMicros > 0 ? [["creditPerMergedMicros", count(r.pulls.creditPerMergedMicros)]] : []), ["enough", r.pulls.enough === true]]),
   });
-  const about = (g) => ({ kind: g.kind === "pool" ? "pool" : "role", index: count(g.index), role: MODEL_ROLE_RE.test(g.role ?? "") ? g.role : null, scope: g.kind === "role" && (g.scope === "default" || isProjectId(g.scope)) ? g.scope : null, flow: SKILL_NAME_RE.test(g.flow ?? "") ? g.flow : null, randomized: g.randomized === true });
+  const about = (g) => ({ kind: ["pool", "shared-change", "shared-own"].includes(g.kind) ? g.kind : "role", ...(g.shared ? { pool: MODEL_ROLE_RE.test(g.shared.name) ? g.shared.name : null, part: g.part === "review" ? "review" : "work", ...(g.together === true ? { together: true } : {}) } : {}), index: count(g.index), role: MODEL_ROLE_RE.test(g.role ?? "") ? g.role : null, scope: g.kind === "role" && (g.scope === "default" || isProjectId(g.scope)) ? g.scope : g.shared && (g.shared.scope === "default" || isProjectId(g.shared.scope)) ? g.shared.scope : null, flow: SKILL_NAME_RE.test(g.flow ?? "") ? g.flow : null, randomized: g.randomized === true });
   return {
     state: ["ready", "off", "not-started"].includes(comparison.state) ? comparison.state : "unavailable", days: count(comparison.days), partial: comparison.historyShort === true || comparison.followedFromMs !== null, unreadRuns: comparison.unreadRuns === true, costsUncertain: comparison.costsUncertain === true,
     comparedFrom: COMPARE_AT_LEAST, bar: { ...ADVICE_BAR },
     groups: comparison.groups.map((g) => ({ ...about(g), rows: g.rows.map(row) })),
-    advice: comparison.advice.map((a) => ({ ...about(a), by: a.by === "better" ? "better" : "cheaper", from: model(a.from.ref), to: model(a.to.ref), ...(a.kind === "pool" ? { weights: Object.fromEntries(Object.entries(a.weights).filter(([ref]) => model(ref)).map(([ref, w]) => [ref, count(w)])), moved: model(a.moved) } : {}) })),
+    advice: comparison.advice.map((a) => ({ ...about(a), by: a.by === "better" ? "better" : "cheaper", from: model(a.from.ref), to: model(a.to.ref), ...(a.kind === "shared-own" ? { without: model(a.without) } : {}), ...(a.kind === "pool" || a.kind === "shared-change" ? { weights: Object.fromEntries(Object.entries(a.weights).filter(([ref]) => model(ref)).map(([ref, w]) => [ref, count(w)])), ...(a.kind === "pool" ? { moved: model(a.moved) } : {}) } : {}) })),
   };
 }

@@ -260,6 +260,8 @@ A grant may ask a second agent to read the change before the gate decides:
   the old one. A review that never ran (refused, stopped, its grant changed), never settled, or was stopped before it completed is
   its run's alone, and the next run on that head asks again, once however many runs ask. The job image and the backend are not
   part of it ([a known limit](triggers.md#a-review-after-the-checks)).
+- **On models of its own.** `"pool": "reviewers"` in `review` has the review draw from a [shared model pool](model-pools.md) in place of
+  the automation's models. Without it the review uses the models of the work.
 - **One review, under a grant or not.** An automation with no grant can have the same review of its own, `run.review`
   ([triggers](triggers.md#a-review-after-the-checks)). Under a grant, the grant's `review` is that review, once per head, and
   `run.review` beside a grant is refused: name it in the grant.

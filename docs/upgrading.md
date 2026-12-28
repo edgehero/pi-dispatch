@@ -2312,6 +2312,21 @@ Release numbers come from the git tags.
 | Job data, triggers file, settings, job image | Nothing. |
 | The roadmap snapshot | `goal` is the first goal with a day that names the project or a part of it, in the same two fields, and null where there is none. |
 
+
+### 5.10.0
+
+#### Shared model pools (#1683)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| Triggers file | NEW block `modelPools`, which needs no version. NEW version 27, only where `run.modelSelection`, `run.review` or `run.mergeGrant.review` names a pool. An earlier release refuses such a file whole, so a receiver keeps the file it had and a worker does not start on it. Every other file stays byte for byte what it was. |
+| Job data | A job that names a pool is version 30, which an earlier worker holds (`newer-release`) without spending. No other job moves. |
+| `dispatch:model-selection:v1:*` in Valkey | Two new fields on the draw of a job that names a pool: `pool` and `weights`. Its version stays 1, since only a worker that reads such a job reads its draw. |
+| Run records | `modelSelection` of such a run gains `pool`, and `weights` where the pool has them. An earlier release shows the models without the name. |
+| Reviews | A review without a pool keeps its identity, so no head is reviewed a second time. A review whose automation draws from a pool was refused as `model-selection-state-unavailable` before this release (#1687), and runs from now on, also one that is already in line. |
+| Job image, `projects.json`, settings | Nothing. |
+| Rolling back | Give every automation and review that names a pool one model or a pool of its own first, and let the jobs in line that name one finish or remove them. The console then writes the file at the version it needs. By hand, set `version` back too. An earlier release reads past a `modelPools` block that nothing names. |
+
 ### 5.9.0
 
 #### Questions of a task on a folder, and photos (#1474, #1475)

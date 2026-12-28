@@ -93,7 +93,7 @@ class Refusal extends Error {}
 
 /** Load the real collaborators. Dynamic so `--help` and the tests never need them; static strings so esbuild inlines them. */
 export async function loadModules() {
-  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
+  const [agentStarts, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, modelPoolPlans, subscriptionAuthView, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions] = await Promise.all([
     import("../agent-starts.mjs"),
     import("../updates-view.mjs"),
     import("@edgehero/pi-dispatch/updates"),
@@ -129,6 +129,8 @@ export async function loadModules() {
     import("../host-loads-view.mjs"),
     import("../models-view.mjs"),
     import("../model-role-plans.mjs"),
+    import("../model-pool-plans.mjs"),
+    import("../subscription-auth-view.mjs"),
     import("../resident-plans.mjs"),
     import("../starter-apply.mjs"),
     import("../trigger-environment-plans.mjs"),
@@ -173,7 +175,7 @@ export async function loadModules() {
   const portfolioManager = await import("../portfolio-manager.mjs");
   const modelChecksFile = await import("../model-checks-file.mjs");
   const machineManage = await import("@edgehero/pi-dispatch/machine-manage");
-  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions };
+  return { machineManage, agentStarts, machineRead, fleetChangesRead, counterRestore, modelChecksFile, portfolioManager, fleetUpgrade, goneMachines, projectViewPages, viewPageFile, chatProposedView, projectOverviewReads, triggersCli, eventCheck, appliesView, deviceTrust, hostRequestsClient, privateInputs, hostSecrets, hostAuth, sealPins, githubApps, githubAppActions, updatesView, updates, tokens, audit, sessions, loginCodes, confirm, readModel, connection, server, live, pages, insights, pricing, serviceEnv, forges, writePlans, jobData, workerConfig, modelEndpoints, modelCatalog, whatif, sandboxVerdict, triggerList, triggerCheck, scheduleZones, secretsView, connectionsView, projectView, zeroTouchData, sandboxData, hostLoadsView, modelsView, modelRolePlans, modelPoolPlans, subscriptionAuthView, residentPlans, starterPlans, triggerEnvironmentPlans, mergeGrantModePlans, mergeFloorPlans, mergePersonPlans, weekView, fileFormPlans, setupActions, setupHostClient, consoleActions };
 }
 
 /**
@@ -1012,7 +1014,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // caller with none (undefined) has the view read its own (issue #962). `within` is a page load's deadline (issue
     // #988), which this view and the ones below pass to their own bounded reads; a caller with none (a tool, an
     // action) leaves each read the bound it has.
-    const modelsView = m.modelsView ? (snapshot, { within, files = null, comparisonDays = null } = {}) => m.modelsView.readModelsView({ paths: side.paths, env: outcomesEnv(), deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within, comparisonDays }) : null;
+    const modelsView = m.modelsView ? (snapshot, { within, files = null, comparisonDays = null, history = true } = {}) => m.modelsView.readModelsView({ history, paths: side.paths, env: outcomesEnv(), deploymentDir: config.dir, now: now(), snapshot, files, fleet, fs, redis, within, comparisonDays }) : null;
     const modelRoles = m.modelRolePlans?.createModelRoleActions({
       paths: side.paths, env: side.env, fs, now,
       checkModelsKnown: m.modelCatalog?.checkModelsKnown,
@@ -1021,6 +1023,18 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       comparisonAdvice: async ({ days, digest }) => (await modelsView?.(undefined, { comparisonDays: days }))?.comparison?.advice?.find((advice) => advice.digest === digest) ?? null,
       // Issue #1145: the jobs in line the edit refuses, off the reader's waiting jobs, as the trigger edit preview reads its own.
       readRoleSkew: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
+    });
+    // Issue #1683: the shared pools. Its preview asks the worker's own functions of each job in line, and of one that drew a model already its
+    // stored choice. Which providers a plan pays for comes from the machines' own word, and is not known where none gave it.
+    const modelPools = m.modelPoolPlans?.createModelPoolActions({
+      paths: side.paths, env: side.env, fs, now,
+      checkModelsKnown: m.modelCatalog?.checkModelsKnown,
+      readLine: async (judge) => fleet.modelRoleSkew(await fleet.waiting(), judge),
+      redis: () => redis ?? null,
+      planProviders: async () => {
+        const status = await m.readModel.readSubscriptionStatusOf({ url: side.paths.valkeyUrl, now });
+        return status?.state === "ready" ? m.subscriptionAuthView.notionalBoundProviders(status, { now: now() }) : null;
+      },
     });
     let actionDeps;
     const setupPlatform = ["linux", "darwin"].includes(io.platform ?? process.platform);
@@ -1441,6 +1455,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #849: "sign everyone out" stops every link not opened yet, host-minted and invitations alike.
       loginCodes: { clear: () => m.loginCodes.clearLoginCodes({ dir: codesDir, fs }) },
     modelRoles,
+    modelPools,
     // Issue #1193: a resident's entry and the fleet chat's switch, a person's Confirm, the chat's card at most.
     residentEntries: m.residentPlans?.createResidentEntryActions({ paths: side.paths, fs, now, readHosts: () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), workerName: side.env?.PI_WORKER_NAME ?? null }) ?? null,
     // Issue #1193: starters, applied and undone by a person's Confirm; the fleet chat's card at most.

@@ -42,8 +42,9 @@ import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnviro
 import { materializePiDir } from "./materialize.mjs";
 import { SAME_CHANGE_GIT_MIN, gitOlderThan, parseGitVersion } from "./git-version.mjs";
 import { grantEntryOf, stageEntryOf } from "./merge-gate.mjs";
+import { modelSelectionGenerationOf } from "./model-selection-generation.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_PERSON_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewFindingsOf, reviewJudgedOf, reviewIdentityOf, reviewMissOf, reviewPersonNoteOf, reviewRan, reviewTestedOf, stageReviewKey } from "./review-stage.mjs";
+import { REVIEW_FINDINGS_CAPABILITY, REVIEW_FINISH_CAPABILITY, REVIEW_PERSON_CAPABILITY, REVIEW_TESTS_CAPABILITY, reviewFindingsOf, reviewJudgedOf, reviewIdentityOf, reviewMissOf, reviewModelsOf, reviewOfEntry, reviewPersonNoteOf, reviewRan, reviewTestedOf, stageReviewKey } from "./review-stage.mjs";
 import { settledForRun } from "./settled.mjs";
 import { QUEUE } from "./queue.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
@@ -64,7 +65,12 @@ const SAME_CHANGE_TRIES = 2;
 /** What a review judged by, as one word: what people settled and the lines it was handed. Two reviews with other lists are two. */
 export const reviewedBy = ({ settled, lines }) => createHash("sha256").update(JSON.stringify([settled, lines])).digest("hex");
 
-const carriedOf = (run) => Object.fromEntries(REVIEW_CARRIED.filter((key) => run?.[key] !== undefined).map((key) => [key, run[key]]));
+/** What of an automation's run its review carries, its models those the review runs on (`reviewModelsOf`): a pool of its own takes their place. */
+const carriedOf = (run) => {
+	const { provider: _provider, model: _model, models: _models, fallbackModels: _list, modelSelection: _pool, ...rest } = run ?? {};
+	const from = { ...rest, ...reviewModelsOf(reviewOfEntry({ run }), run) };
+	return Object.fromEntries(REVIEW_CARRIED.filter((key) => from[key] !== undefined).map((key) => [key, from[key]]));
+};
 
 /**
  * How a review is asked for (issue #1321): `ask(reference, run)` puts its job on the queue its trigger's venue and labels lead to, and
@@ -98,6 +104,12 @@ export function makeReviewStart({ store, placement, onShared, enqueue, pauseMark
 
 /** Whether queue data is a merge review, its reference or the local job it resolved to (a deferral may persist either). */
 export const isMergeReview = (data) => data?.kind === MERGE_REVIEW_KIND || (data?.kind === "local" && data?.purpose === MERGE_REVIEW_KIND && data?.mergeReview !== undefined);
+
+/**
+ * The repository a review judges, as job data (`projectOf`'s reading): the review itself runs in no folder, so its own data names no
+ * project, and a project's version of a shared pool (issue #1683) is the reviewed repository's.
+ */
+export const reviewedRepository = (data) => ({ kind: data?.mergeReview?.subject?.kind ?? "github", repo: data?.mergeReview?.subject?.repo });
 
 /** A queue-safe id for one review of one head of a run. */
 export function mergeReviewJobId(runId, head) {
@@ -194,7 +206,7 @@ const NO_TESTS_KEPT = Object.freeze({ reviewed: async ({ yours, may = true }) =>
  */
 export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep, mint, git = defaultHostGit, askpass = createAskpassHelper, env = process.env, remoteUrlFor = (repo) => `https://github.com/${repo}.git`, materialize = materializePiDir, stopped = () => false, ownOptions = async () => false, onReview = () => {}, onJudged = async () => {}, onYours = async () => false, personTests = NO_TESTS_KEPT, settledOn = async () => [], finishOn = async () => ({ lines: [], digest: null, found: [] }), reviewedBefore = async () => [], redact = (text) => text, now = () => Date.now(), log = () => {} }) {
 	/** The reference resolved against the file now: the local job, or the result that ends it (recorded as missing). */
-	async function resolve(data) {
+	async function resolve(data, jobId) {
 		const ref = reviewReferenceOf(data);
 		if (ref === null) return { result: policy("merge-review-invalid") };
 		// Already settled (its deadline passed while it waited for a slot, or a resolved job picked up again): nothing to buy.
@@ -242,6 +254,7 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 			return { result: policy("merge-review-grant-changed") };
 		}
 		const { run } = found.entry;
+		const { provider, model, modelSelection } = reviewModelsOf(review, run);
 		// Issue #1456: the trigger's "none" is never its review's. Left out here, the review takes the deployment's turns, or 30
 		// where those are lifted too (effective-job.mjs), and its dollars are the number the loader asks of it (merge-grant.mjs).
 		const maxTurns = isNoLimit(run.maxTurns) ? undefined : run.maxTurns;
@@ -249,10 +262,11 @@ export function makeMergeReview({ triggersPath, fs = nodeFs, store, enqueueStep,
 		return {
 			data: {
 				kind: "local", purpose: MERGE_REVIEW_KIND, flow: review.flow,
-				provider: run.provider, model: run.model, maxTurns,
+				provider, model, maxTurns,
 				// The trigger's image, venue, model routing and time limits. Never its secrets, MCP servers, endpoints or
 				// injected skills: the review reads an untrusted change, on the worker's own provider credential.
 				...carriedOf(run),
+				...(modelSelection !== undefined ? { modelSelectionGeneration: modelSelectionGenerationOf(jobId) } : {}),
 				...(cap !== undefined ? { maxCostUsd: cap } : {}),
 				packages: false, github: false,
 				mergeReview: { subject: ref.subject, head: ref.head, base: ref.base, pullRequest: ref.pullRequest },

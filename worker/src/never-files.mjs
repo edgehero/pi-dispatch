@@ -31,11 +31,11 @@ const orNull = (read) => {
 };
 
 /**
- * `neverTakesEffect` over `triggers` (the loader's), with the files `env` names. `env` holds `NEVER_ENV_KEYS` as the
+ * `neverTakesEffect` over `triggers` and `modelPools` (the loader's), with the files `env` names. `env` holds `NEVER_ENV_KEYS` as the
  * deployment resolves them, or null when they could not be told: then only what the triggers file itself proves is said.
  * `home` is where the settings overlay lives when no key names it; unknown, the settings are unread.
  */
-export function neverOfFiles(triggers, { env, home = undefined, cwd = process.cwd(), fs = { readFileSync, existsSync: fsExistsSync }, now }) {
+export function neverOfFiles(triggers, { env, modelPools = {}, home = undefined, cwd = process.cwd(), fs = { readFileSync, existsSync: fsExistsSync }, now }) {
 	const nextRunOf = (pattern) => defaultRepeatStrategy(now, { pattern });
 	const config = env === null ? null : orNull(() => loadConfig({ ...env }, { fileExists: fs.existsSync }));
 	if (config === null) return neverTakesEffect({ triggers, windows: null, limits: null, projects: null, settings: null, nextRunOf, now });
@@ -52,6 +52,7 @@ export function neverOfFiles(triggers, { env, home = undefined, cwd = process.cw
 		projects: orNull(() => loadProjects(config, fs)),
 		settings: settings === null || settings.invalid ? null : settings,
 		allowedModels: config.allowedModels,
+		modelPools,
 		planProviders: new Set(SUBSCRIPTION_ROUTE_PROVIDERS),
 		modelEndpoints: endpoints,
 		modelEndpointsUnread: endpoints === null,

@@ -169,32 +169,32 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   assert.ok(trigger.words.includes(SKEW_UNKNOWN_TEXT) && !trigger.words.includes("At least 0 jobs"), trigger.words.match(/[^.]*would be refused[^.]*\./)?.[0]);
   assert.equal(trigger.words.split(WAITING_QUEUES_SHORT_TEXT).length - 1, 1, "the floor is said once");
   for (const role of ["operator", "viewer", "agent"]) {
-    const models = await page("models", "", QUEUES_SHORT(), role);
+    const models = await page("models-all", "", QUEUES_SHORT(), role);
     assert.ok(models.words.includes(`No job was found that waits on a model, and one may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), `/spend/models for ${role}`);
     assert.doesNotMatch(models.words, /No job waits on a model/, role);
   }
   // Each of them says "none" only over a read that was whole.
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
   assert.match((await page("trigger-history", "index=1", whole)).words, /In line 0 Nothing of it waits in line\./);
-  assert.match((await page("models", "", { redis: healthy(ROUTED), records: [RUN] }, "viewer")).words, /No job waits on a model\./);
+  assert.match((await page("models-all", "", { redis: healthy(ROUTED), records: [RUN] }, "viewer")).words, /No job waits on a model\./);
   assert.match((await page("project", "id=web", whole)).words, /In line 0 (?!Not every queue)/);
 });
 
 test("the Models tool gives waiting as null where the waiting jobs were not read, and says a floor with its cause (#1037)", async () => {
   // Not read at all: null, never an empty list, which says no job waits on a model.
-  const down = await page("models", "", { redis: { ...healthy(ROUTED), pipeline: () => unanswered }, records: [RUN] }, "agent");
+  const down = await page("models-all", "", { redis: { ...healthy(ROUTED), pipeline: () => unanswered }, records: [RUN] }, "agent");
   assert.equal(Boolean(down.data.snapshot?.waiting?.unreachable), true, "the waiting read did not answer (vacuous otherwise)");
   assert.deepEqual([down.data.models.waiting, down.data.models.waitingUnread, down.data.models.waitingIncomplete, Object.hasOwn(down.data.models, "waitingMarks")], [null, true, false, false], "an agent's page data is the tool's projection");
   assert.match(down.words, /The waiting jobs could not be read, so which of them wait on a model is not known\./);
   const unread = modelsForAgent({ waitingUnread: true, waiting: [], waitingMarks: { truncated: true } });
   assert.deepEqual([unread.waiting, unread.waitingUnread, unread.waitingIncomplete, Object.hasOwn(unread, "waitingMarks")], [null, true, false, false]);
   // Read, and a floor: the list with its marks, a queue's name and a one-word code only.
-  const short = await page("models", "", QUEUES_SHORT(), "agent");
+  const short = await page("models-all", "", QUEUES_SHORT(), "agent");
   assert.deepEqual([short.data.models.waiting, short.data.models.waitingUnread, short.data.models.waitingIncomplete, short.data.models.waitingMarks], [[], false, true, { truncated: false, queuesCut: 0, queuesShort: true, listsUnread: [] }]);
   const list = modelsForAgent({ waitingUnread: false, waiting: [], waitingMarks: waitingMarksOf({ rows: [], truncated: true, listsUnread: [{ queue: "pi-jobs", error: "WRONGTYPE" }, { queue: "pi-jobs@b", error: "an address 10.0.0.9" }, { queue: "not a name", error: null }] }) });
   assert.deepEqual([list.waitingIncomplete, list.waitingMarks.listsUnread], [true, [{ queue: "pi-jobs", error: "WRONGTYPE" }, { queue: "pi-jobs@b", error: null }]]);
   // Whole: an empty list is one that was read.
-  const whole = await page("models", "", { redis: healthy(ROUTED), records: [RUN] }, "agent");
+  const whole = await page("models-all", "", { redis: healthy(ROUTED), records: [RUN] }, "agent");
   assert.deepEqual([whole.data.models.waiting, whole.data.models.waitingUnread, whole.data.models.waitingIncomplete], [[], false, false]);
 });
 

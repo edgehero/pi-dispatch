@@ -82,6 +82,7 @@ import { makeTouchStore } from "@edgehero/pi-dispatch/touch-state";
 import { makeTouchOutbox } from "@edgehero/pi-dispatch/touch-outbox";
 import { zeroTouchView } from "../src/zero-touch-view.mjs";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
+import { createModelPoolActions, MODEL_POOL_EDIT_FIELDS } from "../src/model-pool-plans.mjs";
 import { createModelRoleActions, MODEL_ROLE_EDIT_FIELDS } from "../src/model-role-plans.mjs";
 import { RESIDENT_ENTRY_FIELDS, createResidentEntryActions, defaultEgressOf, residentEntryDigestOf, residentProposalRefusal, residentWidenings } from "../src/resident-plans.mjs";
 import { STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER_UNDO_FIELDS, STARTER_UPGRADE_FIELDS, createStarterActions } from "../src/starter-apply.mjs";
@@ -98,7 +99,7 @@ import { MAIN_FORM_FIELDS } from "../src/main-check-form.mjs";
 import { DISPATCHER_FORM_FIELDS, WATCH_FORM_FIELDS, watchFormValues } from "../src/watch-learn-forms.mjs";
 import { HEALTH_FORM_FIELDS } from "../src/health-forms.mjs";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
-import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
+import { modelPoolDigest, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/council-settings";
 import { COUNCIL_KINDS, councilDrawn } from "../src/council-words.mjs";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
@@ -467,7 +468,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "standing-answer-add": "standing-answer-add", "answer-draft-drop": "answer-draft-drop",
     // Issue #1317: what a person does with a project's knowledge.
     "knowledge-adopt": "knowledge-adopt", "knowledge-dismiss": "knowledge-dismiss", "knowledge-reconfirm": "knowledge-reconfirm",
-    "model-role-edit": "model-role-edit",
+    "model-role-edit": "model-role-edit", "model-pool-edit": "model-pool-edit",
     "resident-add": "resident-add", "resident-edit": "resident-edit", "resident-delete": "resident-delete", "fleet-chat-declare": "fleet-chat-declare",
     "starter-apply": "starter-apply", "starter-undo": "starter-undo", "starter-upgrade": "starter-upgrade", "starter-rollback": "starter-rollback",
     "trigger-environment-edit": "trigger-edit",
@@ -587,7 +588,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   const pause = ["scope", "from", "to", "tz", "days", "dateFrom", "dateTo"];
   const FIELDS = {
     "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId", "kept", "about"], "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"], "knowledge-dismiss": ["project", "id"], "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
-    "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS],
+    "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS], "model-pool-edit": [...MODEL_POOL_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
@@ -689,8 +690,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1572: what a label means for a project's tasks. Epic #1327: a folder more for a person, and Not now.
   // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
   // Issue #1640: paid extra usage, set and off. Issue #1642: a login of another machine, named and taken out.
+  // Issue #1683: the shared pools, one action.
   // Issue #1674: a goal's seven, where a project's goal had one.
-  assert.equal(ACTIONS.length, 307 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 308 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -789,6 +791,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["starter-upgrade", { summary: ["Record what Light dev help wrote"], plan: { name: "dev-light", label: "Light dev help", to: "5.7.9", inverseBody: null } }, twice("Nothing changes but the ledger, which now says what was written; there is nothing to roll back to."), null, "Record Light dev help", "Recorded Light dev help; the worker loads its triggers on its next tick"],
     ["starter-rollback", { plan: { name: "dev-light", label: "Light dev help", to: "5.7.9" } }, twice("Upgrade it again"), { action: "starter-upgrade", body: { name: "dev-light" } }, "Roll back Light dev help", "Rolled back Light dev help to 5.7.9; nothing older is kept"],
     ["fleet-chat-declare", { plan: { name: "fleet-chat", inverseBody: { name: "fleet-chat" } } }, twice("Switch the Assistant off again (delete its entry)"), { action: "resident-delete", body: { name: "fleet-chat" } }, "Switch on the Assistant", "Switched on the Assistant; its worker starts it on its next tick"],
+    ["model-pool-edit", { plan: { op: "change", title: "Strong", inverseBody: { op: "restore", before: "b", after: "a" } } }, twice("Put the pools and what draws from them back as they were; refused if one of them changed since"), { action: "model-pool-edit", body: { op: "restore", before: "b", after: "a" } }, "Change Strong", "Changed the pool Strong; no run was started"],
     ["model-role-edit", { plan: { scope: "default", role: "editor", inverseBody: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, payload: { body: { scope: "default", role: "editor" } } }, twice("Restore the previous mapping for default/editor; another role edit is refused if this mapping has changed"), { action: "model-role-edit", body: { scope: "default", role: "editor", entry: "openai/old", expectedEntry: "openai/new" } }, "Save role mapping", "Changed model role default/editor; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Put trigger row 3 back as it was", inverse: { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } } } }, twice("Put trigger row 3 back as it was"), { action: "trigger-environment-edit", body: { index: 2, pageDigest: "a".repeat(64), mcp: null } }, "Confirm: change trigger row 3", "Changed trigger row 3 in this machine's triggers file; no run was started"],
     ["trigger-environment-edit", { plan: { row: "trigger row 3", undo: "Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write", inverse: null } }, twice("Edit trigger row 3 back by hand: the file held run.model as null, which this page cannot write"), null, "Confirm: change trigger row 3", "Changed trigger row 3 in this machine's triggers file; no run was started"],
@@ -8210,6 +8213,46 @@ test("a role edit says a model this host's ChatGPT sign-in does not offer, and a
   const said = listed.json().summary.join("\n");
   assert.match(said, /openai\/gpt-5\.4-mini is not offered .*: there, a role passes it over for its next candidate/);
   assert.doesNotMatch(said, /gpt-6-luna is not offered|refused \(auth-model-not-offered\)/);
+});
+
+test("a shared pool's edit goes through the ticket, the audit row, a file changed meanwhile and the exact Undo, for a person alone (#1683)", async () => {
+  const { paths } = deployment();
+  const pool = { candidates: ["anthropic/claude-sonnet-5-5", "openai/gpt-5.5"] }, limit = { maxCostUsd: "2.00" };
+  const original = { version: 27, modelPools: { default: { strong: pool } }, triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "triage", modelSelection: { strategy: "random", pool: "strong" }, ...limit } }] };
+  writeFileSync(paths.triggersPath, `${JSON.stringify(original, null, 2)}\n`);
+  let previews = 0;
+  const real = createModelPoolActions({ paths, env: {}, now: () => T0, checkModelsKnown: () => ({ ok: true }) });
+  const modelPools = { preview: (...args) => { previews++; return real.preview(...args); }, apply: (...args) => real.apply(...args) };
+  const c = await start({ paths, a: { modelPools } });
+  const params = { op: "change", scope: "default", name: "strong", candidates: pool.candidates, weights: { "openai/gpt-5.5": 3 }, expected: modelPoolDigest(pool) };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) {
+    assert.equal((await c.act("model-pool-edit", params, await c.cookieFor(token))).status, 403);
+    assert.equal(previews, 0, "authority is refused before a private planner read");
+  }
+  const p = await c.act("model-pool-edit", params);
+  assert.equal(p.status, 200, p.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), original, "a preview writes nothing");
+  assert.match(p.json().html, /Person only/);
+  c.audit.failNext = 1;
+  assert.equal((await c.confirm("model-pool-edit", p.json().ticket)).status, 500, "a write the audit log could not take is not made");
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), original);
+  const changed = await c.both("model-pool-edit", params);
+  assert.equal(changed.confirm.status, 200, changed.confirm.text);
+  assert.deepEqual([lastWrite(c).kind, lastWrite(c).outcome], ["model-pool-edit", "ok"]);
+  assert.equal((await c.confirm("model-pool-edit", changed.preview.ticket)).status, 409, "a ticket is spent once");
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)).modelPools.default.strong, { ...pool, weights: { "openai/gpt-5.5": 3 } });
+  const { inverse } = changed.confirm.json().change;
+  const restored = await c.both(inverse.action, inverse.body);
+  assert.equal(restored.confirm.status, 200, restored.confirm.text);
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), original);
+  const stale = await c.act("model-pool-edit", params);
+  const moved = { ...original, modelPools: { default: { strong: { ...pool, weights: { "openai/gpt-5.5": 9 } } } } };
+  writeFileSync(paths.triggersPath, JSON.stringify(moved));
+  assert.equal((await c.confirm("model-pool-edit", stale.json().ticket)).status, 409, "someone else changed the pool meanwhile");
+  assert.deepEqual(JSON.parse(read(paths.triggersPath)), moved);
+  const readOnly = await start({ paths, readOnly: true, a: { modelPools } }), before = previews;
+  assert.equal((await readOnly.act("model-pool-edit", params)).status, 403);
+  assert.equal(previews, before);
 });
 
 test("a role edit uses the actual ticket/audit/CAS pipeline, exact Undo and person-only HTTP authority", async () => {

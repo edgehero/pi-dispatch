@@ -26,7 +26,8 @@ function forkEntry({ triggersPath, job, fs = nodeFs }) {
 /**
  * `allowedModels` is this worker's own list (`PI_ALLOWED_MODELS`), or null for none. A fork of a pool run carries a list of its own, the
  * models a draw's job may use (issue #1619, `drawnModels`), which stands in for that list where the trigger has none. So the list is held here,
- * as the pool's own check holds it (model-selection-policy.mjs): it may be narrower than the one the console previewed with.
+ * as the pool's own check holds it (model-selection-policy.mjs): it may be narrower than the one the console previewed with. A shared
+ * pool allows its own models (issue #1683), so nothing is held there: the fork runs on the model its run drew, whatever the pool holds now.
  */
 export function makeCheckForkPolicy({ triggersPath, allowedModels = null, fs = nodeFs } = {}) {
 	return (job) => {
@@ -34,7 +35,7 @@ export function makeCheckForkPolicy({ triggersPath, allowedModels = null, fs = n
 		if (!read.ok) return read;
 		if (typeof job.forkPolicy !== "string" || job.forkPolicy !== read.digest) return { refused: "fork-trigger-changed" };
 		const { modelSelection, models } = read.entry.run;
-		if (modelSelection === undefined || models !== undefined || !Array.isArray(allowedModels)) return { ok: true };
+		if (modelSelection === undefined || modelSelection.pool !== undefined || models !== undefined || !Array.isArray(allowedModels)) return { ok: true };
 		return [`${job.provider}/${job.model}`, ...(job.models ?? [])].every((ref) => allowedModels.includes(ref)) ? { ok: true } : { refused: "model-not-allowed" };
 	};
 }

@@ -23,6 +23,7 @@ import { MODEL_COOLDOWN_MAX_MS, loginCooldownsKey, modelCooldownKey } from "./mo
 import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { modelsAsked, nextPublished } from "./login-next.mjs";
+import { resolveModelPool } from "./model-pools.mjs";
 import { loginOf, loginsAtPickup, withLogins } from "./job-logins.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
 import { checkFailoverCandidate, selectFailoverJob } from "./model-failover.mjs";
@@ -47,9 +48,9 @@ export const PICKUP_FACTS = Object.freeze(["settings", "plans", "usage", "keys",
 class NotRead extends Error {}
 const READ_ID = "a read of the pickup";
 
-/** Every model the step may look up a cooldown for: a pool's, a list's, and the candidates of the roles in scope. */
-export function pickupCooldownRefs(data, { settings = null, modelRoles = {}, projects = [null] } = {}) {
-	const refs = [...(data.modelSelection?.candidates ?? [])];
+/** Every model the step may look up a cooldown for: a pool's, in each version its jobs can meet, a list's, and the candidates of the roles in scope. */
+export function pickupCooldownRefs(data, { settings = null, modelRoles = {}, modelPools = {}, projects = [null] } = {}) {
+	const refs = projects.flatMap((project) => resolveModelPool(data, modelPools, project).data?.modelSelection?.candidates ?? []);
 	if (data.fallbackModels !== undefined) refs.push(`${data.provider ?? settings?.provider}/${data.model ?? settings?.model}`, ...data.fallbackModels);
 	for (const project of projects) {
 		const entries = Object.values(roleEntriesFor(modelRoles, project));
@@ -89,7 +90,7 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  * The step in ONE world: `at` is `{ host, project, first, slots }`, the machine that takes the job, its project, the pool
  * candidate drawn first (null without a pool) and whether a model server's slot is free. `data` is a new job's data as its
  * trigger makes it. `facts` are the deployment's:
- *   - `now`, `settings` (effective), `allowedModels`, `modelRoles`, `limits` (null when unread), `quotaReserve`
+ *   - `now`, `settings` (effective), `allowedModels`, `modelRoles`, `modelPools` (issue #1683), `limits` (null when unread), `quotaReserve`
  *     (`run.quotaReserve`), `planCredit` (`run.planCredit`, issue #1606);
  *   - `endpoints`, and `overlay()`, the overlay models.json (a throw is its own answer, as at a pickup);
  *   - `status`, the published subscriptions; `cooldowns`, ref to its end or null, null when unread, for an API key, and
@@ -105,7 +106,10 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  * null where the host does not say) and `reserve`: `{ billed, amountMicros, rows }`, the model windows it would hold in. One of its `plans`
  * says `credit: true` where that login's credit would pay, and then it holds in none.
  */
-export async function readModelStep(data, facts, at) {
+export async function readModelStep(queued, facts, at) {
+	// Issue #1683: the shared pool the job names, as it stands and in this world's project, where the pickup asks for it (index.mjs).
+	const pooled = resolveModelPool(queued, facts.modelPools ?? {}, at.project);
+	const data = pooled.data ?? queued;
 	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false, planCredit = false } = facts;
 	const creditMarked = async () => planCredit;
 	const limits = facts.limits ?? [];
@@ -158,6 +162,7 @@ export async function readModelStep(data, facts, at) {
 		const needLimits = () => (facts.limits === null ? unread("windows") : undefined);
 		const precheck = pickupModelPrecheck(data);
 		if (precheck.refused) return answer({ state: "refuses", reason: precheck.refused });
+		if (pooled.refused) return answer({ state: "refuses", reason: pooled.refused });
 		if (scopeHasCandidates(modelRoles, at.project)) needLimits();
 		const roles = await pickupModelRoles(data, {
 			settings, allowedModels, readRoles: () => modelRoles, project: at.project, log,
@@ -260,7 +265,7 @@ export async function readModelWorlds(data, facts, { hosts, projects = [null] })
 	const worlds = [];
 	for (const project of projects) {
 		for (const host of situationsOf(hosts, facts.status, (await facts.jobLogins?.(data, { project })) ?? null)) {
-			for (const first of data.modelSelection?.candidates ?? [null]) {
+			for (const first of resolveModelPool(data, facts.modelPools ?? {}, project).data?.modelSelection?.candidates ?? [null]) {
 				const free = await readModelStep(data, facts, { project, host, first, slots: true });
 				worlds.push(free);
 				if (free.servers.length === 0) continue;

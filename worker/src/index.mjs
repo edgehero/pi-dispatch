@@ -1,4 +1,6 @@
 import { modelPickedLater, pickupModelPrecheck, pickupModelRoles } from "./model-roles.mjs";
+import { resolveModelPool } from "./model-pools.mjs";
+import { namedPoolOf } from "./model-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
@@ -75,7 +77,7 @@ import { DEFERRED_START_MAX_DEFAULT_MS, isDeferredStartWake } from "./deferred-s
 import { answerDeferredStartWake, deferredStartGate, pendingDatedHolds, promoteHeldDated, queuedBeforeDatedEnd, undatedLabelJob } from "./deferred-gate.mjs";
 import { semanticItemOf } from "./forges.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
-import { isMergeReview } from "./merge-review.mjs";
+import { isMergeReview, reviewedRepository } from "./merge-review.mjs";
 import { isCouncil } from "./council-runtime.mjs";
 import { isDraftJob, isFixDraft } from "./fix-draft-ref.mjs";
 import { draftRepository } from "./task-draft-ref.mjs";
@@ -478,7 +480,7 @@ function confirmedAtOf(job) {
 	return Number.isSafeInteger(job.timestamp) ? job.timestamp : null;
 }
 
-export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
+export function makeProcessor({ cancelJob, stopContainer, containerName = (job) => jobContainerName(job.id), redis, getSettings, readModelRoles = () => ({}), readModelPools = () => ({}), hostBudget = null, abortGraceMs = ABORT_GRACE_MS, applyConcurrency = () => {}, pauseUntil = () => null, pauseHold = null, pauseWindowsNewer = () => false, triggersNewer = () => false, scopedLimits = () => [], projects = () => [], jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), hostBound = null, checkLease = null, scopeLease = null, findLocks = () => ({ locks: [] }), findTriggerSize = () => ({}), lockStore = null, lockKeeper = null, lockWaitMaxMs = () => LOCK_WAIT_MAX_DEFAULT_MS, endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels = () => null, endpointSetFor = mainModelEndpoints, deps, recordRun = () => {}, settledRecord = null, previousRecord = null, timeoutMs = JOB_TIMEOUT_MS, jobLimits = () => ({}), claimRefreshMs = CLAIM_REFRESH_MS, minuteMs = 60_000, cancelPollMs = 2_000, cancelStopBoundMs = CANCEL_STOP_BOUND_MS, shuttingDown = () => false, hostName = "", multiHost = false, now = () => Date.now(), leaveSlot = null, leftSlotWaits = () => {}, wakesHeld = () => false, waitState = makeWaitState({ redis, now }), afterMaxMs = () => WAIT_AFTER_MAX_DEFAULT_MS, deferredStartMaxMs = () => DEFERRED_START_MAX_DEFAULT_MS, checkSlots = makeInFlight(), checkSlotCount = () => 1, checkTimeoutMs = () => 10_000, concurrencyNow = () => 3, intervalMs = () => WAIT_INTERVAL_FLOOR_MS * 2, maxWaitMs = () => 24 * 3600 * 1000, maxChecks = () => 96, maxFaults = () => 5, random = Math.random, cpus = availableParallelism, runningJobs = makeRunningJobs(), valkeyTag = null, waitEpisodes = makeWaitEpisodes(), release = PACKAGE_VERSION }) {
 	// The lost-lock gate's rejection lines, said ONCE per job id, stall count and attempt. The gate runs before every
 	// deferral (pause window, wait, scope or endpoint busy), and BullMQ never resets a job's stall count, so a stalled
 	// scheduled job whose record is refused meets the gate again on every deferred pickup: a 30-minute scope-busy hold
@@ -928,6 +930,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// Issue #1240: a council runs on no folder, and its project is the asking run's: the project's caps, its share and its
 		// slots hold a council as they hold that run, and the record is the project's. Read off the runtime's own resolve.
 		const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(judged, pickupProjects);
+		// Issue #1683: the job's data with the shared pool it names as that pool stands now (`resolveModelPool`), read anew at each ask and never
+		// kept with the job. A review runs in no folder: a project's version of its pool is the reviewed repository's.
+		const poolNow = () => resolveModelPool(job.data, namedPoolOf(job.data?.modelSelection) === null ? {} : readModelPools(), isMergeReview(job.data) ? projectOf(reviewedRepository(job.data), pickupProjects) : project);
 		// BullMQ marks this pickup active before entering here. The canary takes its exclusive
 		// lease before proving all active lists empty, so either side of that race sees the other.
 		if (await deps?.canaryBusy?.()) await deferTo(job, token, nowMs + SCOPE_BUSY_RECHECK_MS, "canary", { project });
@@ -1028,7 +1033,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1338: the record says the job's size and what it does not fit, so a page can say "needs 8 GiB of memory;
 				// this host's job budget is 4 GiB" and point at the size, the share or another host.
 				// Issue #1605: and the login a person chose for it, where no other machine keeps that one, so none can take the job.
-				const connection = (await deps?.onlyLoginHere?.(job, effectiveJobOf(job.data, await Promise.resolve().then(getSettings).catch(() => null) ?? {}, deps?.allowedModels ?? null), { project })) ?? null;
+				const askedNow = await Promise.resolve().then(poolNow).then((pooled) => pooled.data ?? job.data, () => job.data);
+				const connection = (await deps?.onlyLoginHere?.(job, effectiveJobOf(askedNow, await Promise.resolve().then(getSettings).catch(() => null) ?? {}, deps?.allowedModels ?? null), { project })) ?? null;
 				await deferTo(job, token, nowMs + NEVER_FITS_RECHECK_MS, "size-never-fits", { project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, ...(misfitOf(size, budgetNow, share) ?? {}), ...(connection === null ? {} : { connection }) });
 			}
 		}
@@ -1960,11 +1966,16 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						throw error;
 					}
 				}
+				// Issue #1683: the shared pool the job names, as it stands now, in the name's place. Every step below reads `asked`, an ordinary
+				// pool, and the queued job keeps the name: a later pickup asks again.
+				const pooled = poolNow();
+				if (pooled.refused) { const error = new Error("no shared pool has the name the job was queued with"); error.modelSelectionReason = pooled.refused; throw error; }
+				const asked = pooled.data;
 				// Issue #1605: which login the job uses for each provider (job-logins.mjs), from this worker's own files and never from
 				// the job's data. A provider the source says nothing of, or all of them where none is wired, takes the host's default
 				// as it is now. Resolved here once, so every step of this attempt has the one answer when a default moves meanwhile.
 				loginSource = (await deps?.loginSource?.(job, { project, priorRecord: recordReadable(priorAttemptRecord) ? priorAttemptRecord : null })) ?? null;
-				if (loginSource?.pinned && !loginSource.moved) loginsRan = recordedLoginsOf(job.data, loginSource);
+				if (loginSource?.pinned && !loginSource.moved) loginsRan = recordedLoginsOf(asked, loginSource);
 				if (loginSource?.newer) throw new NewerReleaseHold("the run's logins");
 				// Before anything is asked of the credit, which might make it wait first. A recovery goes on from a checkpoint.
 				if (loginSource?.ran === true && !job.data?.recoveryOf) throw Object.assign(new Error("an attempt ran on a plan's credit"), { ranOnCredit: true });
@@ -1972,7 +1983,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				if (loginSource?.wait) throw Object.assign(new Error("the job's logins cannot be read yet"), { loginWait: { wait: loginSource.wait } });
 				// Issue #1605: where a person's list allows it, a job whose own login is at its limit goes on with the next (login-next.mjs).
 				if (loginSource !== null && deps?.nextLogins) {
-					const base = effectiveJobOf(job.data, settings, deps?.allowedModels ?? null);
+					const base = effectiveJobOf(asked, settings, deps?.allowedModels ?? null);
 					({ source: loginSource, frees: loginFrees } = await deps.nextLogins(job, loginSource, { base, asked: modelsAsked(base, { modelRoles: readModelRoles(), project }), ownQueue: String(job.queueName ?? "").startsWith(hostQueueName("")) }));
 				}
 				const logins = loginSource === null ? loginsAtPickup(null, await deps?.subscriptionRuntime?.defaults?.()) : loginSource.logins;
@@ -1984,7 +1995,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1193: a role of candidates takes the first one this host holds (role-holds.mjs), asked only when the
 				// scope lists one. An overlay this build cannot use refuses as the failover walk does.
 				const roleHolds = makeRoleHolds({
-					job: withLogins(payers === null ? job.data : { ...job.data, maxCostMicros: effectiveJobOf(job.data, settings, deps?.allowedModels ?? null).maxCostMicros }, logins, { planOnly, payers }),
+					job: withLogins(payers === null ? asked : { ...asked, maxCostMicros: effectiveJobOf(asked, settings, deps?.allowedModels ?? null).maxCostMicros }, logins, { planOnly, payers }),
 					models: () => {
 						try { return overlayModels(); }
 						catch (error) {
@@ -1998,7 +2009,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					lookup: deps?.builtinModel,
 				});
 				const roleLimited = makeRoleLimited({ redis, limits, now, logins, endpoints: modelEndpoints?.() ?? [], overlay: overlayModels, builtinModel: deps?.builtinModel });
-				const roleStep = await pickupModelRoles(job.data, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, limited: roleLimited, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
+				const roleStep = await pickupModelRoles(asked, { settings, allowedModels: deps?.allowedModels ?? null, readRoles: readModelRoles, project, holds: roleHolds, limited: roleLimited, log: (event, fields) => deps?.log?.(event, { jobId: job.id, ...fields }) });
 				if (roleStep.refused) { const error = new Error("the model role step refused the job"); error.modelSelectionReason = roleStep.refused; throw error; }
 				if (roleStep.moved?.length) deps?.log?.("model_roles_moved", { jobId: job.id, moved: roleStep.moved });
 				let effective = withLogins(roleStep.job, logins, { planOnly, payers });
@@ -4214,7 +4225,7 @@ export function makeLiveProcessors() {
 	};
 }
 
-export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
+export function createWorker({ connection, name, stopContainer, containerName, hostQueue = null, checkLease = null, scopeLease = null, findLocks, findTriggerSize, lockStore = null, lockWaitMaxMs, lockKeeperTickMs = LOCK_KEEPER_TICK_MS, checkTimeoutMs, concurrency, getSettings, readModelRoles, readModelPools, redis, deps, recordRun, settledRecord = null, previousRecord = null, limiter, pauseUntil, pauseHold = null, pauseWindowsNewer, triggersNewer, scopedLimits, projects, jobSizeEnv = {}, allocation = null, inFlight = makeInFlight(), waitState, afterMaxMs, deferredStartMaxMs, jobLimits, checkSlots = makeInFlight(), checkSlotCount, concurrencyNow, intervalMs, maxWaitMs, maxChecks, maxFaults, hostSlots = makeInFlight(), endpointSlots = makeInFlight(), endpointLease = null, modelEndpoints = null, privateEndpoints = null, overlayModels, extraClosers = [], hostBudget: hostBudgetOptions = null, runningJobs = makeRunningJobs(), waitEpisodes = makeWaitEpisodes(), liveProcessors = makeLiveProcessors() }) {
 	// One Worker per queue name (issue #57). A host-affine job -- one whose folder, secret resolver or wait
 	// check lives on THIS machine -- is enqueued to `pi-jobs@<name>` rather than filtered for at pickup,
 	// because BullMQ has no selective pop and the put-it-back alternative does not work: promotion out of
@@ -4302,6 +4313,7 @@ export function createWorker({ connection, name, stopContainer, containerName, h
 			redis,
 			getSettings,
 			readModelRoles,
+			readModelPools,
 			// Issue #596, phase 2: the ONE host budget. `multiHost` is whether this worker declared a fleet (a host queue):
 			// without one it declares no fleet and no other host is there to wait for, so a size that never fits here is refused rather than
 			// deferred for a host that does not exist (gate round 2 of phase 2).

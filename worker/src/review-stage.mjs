@@ -3,7 +3,7 @@
  * `run.review`): the merge grant's second agent, asked by an automation that holds no grant. Pure and fs-free: the loader
  * imports it, so the receiver and the console judge the field by the same rule.
  *
- *   "run": { "kind": "github", "flow": "fix", "review": { "flow": "review", "maxCostUsd": "0.30" } }
+ *   "run": { "kind": "github", "flow": "fix", "review": { "flow": "review", "maxCostUsd": "0.30", "pool": "reviewers" } }
  *
  * ONE REVIEW A HEAD, AFTER ITS CHECKS. It runs the grant's review container on all four forges (merge-review.mjs): the pull
  * request's head read only beside its base, the `flow` skill from the default branch, no token, the automation's model. The
@@ -88,7 +88,7 @@ export function validateReview(run, onType) {
 	return review;
 }
 
-/** The review an automation's runs get, `{ flow, maxCostUsd? }`: its merge grant's, else its own `run.review`; undefined for none. */
+/** The review an automation's runs get, `{ flow, maxCostUsd?, pool? }`: its merge grant's, else its own `run.review`; undefined for none. */
 export const reviewOfEntry = (entry) => entry?.run?.mergeGrant?.review ?? entry?.run?.review;
 
 /**
@@ -97,15 +97,25 @@ export const reviewOfEntry = (entry) => entry?.run?.mergeGrant?.review ?? entry?
  */
 export const reviewCapOf = (review, run) => review?.maxCostUsd ?? (isNoLimit(run?.maxCostUsd) ? undefined : run?.maxCostUsd);
 
+/** The model fields of an automation's run that its review runs on too. */
+export const REVIEW_MODEL_FIELDS = Object.freeze(["provider", "model", "models", "fallbackModels", "modelSelection"]);
+
+/**
+ * What a review runs on (issue #1683): the shared pool it names (`review.pool`), in the place of every model field of the automation,
+ * else the automation's own. A review that names the pool its automation draws from is the review of one that names none.
+ */
+export const reviewModelsOf = (review, run) =>
+	typeof review?.pool === "string" ? { modelSelection: { strategy: "random", pool: review.pool } } : Object.fromEntries(REVIEW_MODEL_FIELDS.filter((key) => run?.[key] !== undefined).map((key) => [key, run[key]]));
+
 /**
  * What makes two reviews one review (the review round): its skill, the model it runs on as the automation's run carries it
- * (`REVIEW_CARRIED`'s model fields) and its turns. Two automations on one branch whose reviews differ in any are two reviews: one's
+ * or the pool of its own (`reviewModelsOf`) and its turns. Two automations on one branch whose reviews differ in any are two reviews: one's
  * approval is never the other's. The job image and the backend a host runs it on are not in it: two hosts with one triggers
  * file run one review (a known limit, docs/triggers.md).
  */
 export function reviewIdentityOf(review, run) {
-	const of = (key) => (run?.[key] === undefined ? null : run[key]);
-	return { flow: review?.flow ?? null, provider: of("provider"), model: of("model"), models: of("models"), fallbackModels: of("fallbackModels"), modelSelection: of("modelSelection"), thinkingLevel: of("thinkingLevel"), maxTurns: of("maxTurns") };
+	const models = reviewModelsOf(review, run);
+	return { flow: review?.flow ?? null, ...Object.fromEntries(REVIEW_MODEL_FIELDS.map((key) => [key, models[key] ?? null])), thinkingLevel: run?.thinkingLevel ?? null, maxTurns: run?.maxTurns ?? null };
 }
 
 /**

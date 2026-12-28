@@ -16,11 +16,12 @@ import * as nodeFs from "node:fs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { boundModelOf, checkCallBoundMicros } from "@edgehero/pi-dispatch/model-catalog";
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
-import { planPoolCheck, POOL_CHECK_CAP_MAX_MICROS, poolRowDigest } from "@edgehero/pi-dispatch/model-pool-checks";
-import { modelSelectionProblem, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { planPoolCheck, POOL_CHECK_CAP_MAX_MICROS, poolCandidatesOf, poolRowDigest } from "@edgehero/pi-dispatch/model-pool-checks";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { everythingPauseRefusal } from "@edgehero/pi-dispatch/pause-windows";
 import { poolChecksOf } from "../models-view.mjs";
+import { poolsIn } from "../pool-names.mjs";
 import { readPauseWindows } from "../read-model.mjs";
 
 /** The states a current free read gives (`poolCheckLine`): a candidate in one needs no paid call. */
@@ -31,13 +32,16 @@ const usd = (micros) => `$${formatMicros(micros)}`;
 function rowOf(body, ctx) {
   const index = body?.index;
   if (!Number.isSafeInteger(index) || index < 0 || index > 9999) return { refusal: "index must be a row of the triggers file; nothing was queued" };
-  let row;
-  try { row = JSON.parse((ctx.fs ?? nodeFs).readFileSync(ctx.a.paths.triggersPath, "utf8"))?.triggers?.[index]; }
+  let doc;
+  try { doc = JSON.parse((ctx.fs ?? nodeFs).readFileSync(ctx.a.paths.triggersPath, "utf8")); }
   catch { return { refusal: "The triggers file could not be read here. Nothing was queued.", status: 503 }; }
-  if (!row?.run || modelSelectionProblem(row.run.modelSelection) !== null) return { refusal: `Row ${index + 1} has no random model pool. Nothing was queued.`, status: 404 };
+  // Issue #1683: a shared pool's models, in each version the file holds, and its review's, as the worker's own check counts them.
+  const row = doc?.triggers?.[index], asked = row?.run ? poolCandidatesOf(row.run, poolsIn(doc)) : { work: [], review: [] };
+  const candidates = [...new Set([...asked.work, ...asked.review])];
+  if (candidates.length === 0) return { refusal: `Row ${index + 1} has no random model pool. Nothing was queued.`, status: 404 };
   const worker = typeof row.run.worker === "string" && WORKER_NAME_RE.test(row.run.worker) ? row.run.worker : null;
   const called = automationName(row, index, () => `row ${index + 1}`);
-  return { index, row, called, where: worker ? `on ${worker}, the one host ${called}'s jobs run on` : `on whichever host picks it up, as a job of ${called} would be` };
+  return { index, row, candidates, called, where: worker ? `on ${worker}, the one host ${called}'s jobs run on` : `on whichever host picks it up, as a job of ${called} would be` };
 }
 
 function capOf(body) {
@@ -73,11 +77,11 @@ export const POOL_CHECK_ACTIONS = [
       if (paused) return paused;
       let snapshot = null;
       try { snapshot = typeof ctx.a.fleet?.snapshot === "function" ? await ctx.a.fleet.snapshot() : null; } catch { snapshot = null; }
-      const lines = poolChecksOf({ entry: r.row, snapshot, forwardEnv: String(ctx.a.env?.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter(Boolean) });
+      const lines = poolChecksOf({ entry: r.row, candidates: r.candidates, snapshot, forwardEnv: String(ctx.a.env?.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter(Boolean) });
       let overlay = null;
       try { overlay = readOverlayModels(ctx.a.paths.globalPiDir ?? null); } catch { overlay = null; }
       const builtinModel = typeof ctx.a.builtinModel === "function" ? ctx.a.builtinModel : () => null;
-      const plan = planPoolCheck(r.row.run.modelSelection.candidates, {
+      const plan = planPoolCheck(r.candidates, {
         capMicros: cap.blank ? null : cap.micros,
         // A current free read already says whether it can run: no call is needed for it.
         settled: (ref) => (FREE_READ_STATES.includes(lines.get(ref)?.state) ? `its free key read already says: ${lines.get(ref).text}` : null),

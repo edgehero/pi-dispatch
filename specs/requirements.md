@@ -4463,8 +4463,32 @@ writes retain their existing interactive confirmation. This adds no unattended p
   terminal alternatives, themes, responsive layouts, no-script reads and exceptional-state acceptance are
   required before it is called built. Existing shipped screens and their test matrices remain unchanged here.
 
-- **Models, drawn from WorkModels and WorkModelsEdit (AMENDED 2026-12-24, #1361)**, both viewer-readable and not live. Where the bullet under
-  this one says otherwise, this one holds. `/spend/models` reads only: what needs a look, Pools, Compared by what they delivered, pi's advice, Who does what,
+- **Models, one pool, and a pool on an automation (2026-12-28, #1683)**, drawn from the WorkPools, WorkPool, WorkPoolPick and WorkPoolMix
+  cards. `/spend/models` shall be a calm page: what needs a look, pi's advice, every pool as a line with who draws now and which automations
+  use it, who does what, and what the plans and the key have left. A pool more is a line more, never a panel more. What the page held until
+  now is **Models in full**, `/spend/models/all`, one click away, whole and unchanged in what it says (the next bullet).
+  `/spend/models/pool?name=` is the page of one shared pool: its mix as set and as it draws now, what each of its models merged for each
+  automation, its versions, and every change of it. All three are viewer-readable and not live. An automation's Edit tab says where its
+  model comes from: one model, a role, a shared pool, or a pool of its own, with its limits under it and a pool for its review. The pool's
+  name stands on the automation, a job in line and a run, in the browser and in the terminal panel. Acceptance:
+  - a change of a shared pool is one ticket (`model-pool-edit`): the preview names every automation and review it reaches, the jobs in line
+    that use it, and the jobs that would be refused, as the worker's own functions say it; Confirm is refused once the pool, the automation or
+    another file the preview read is not what it showed; Undo puts the file back, and is refused where a later change stands;
+  - a pool that starts to mix a plan with an API key asks for each missing dollar limit, and pool and limits are one write. So does a copy
+    of an automation's own, a version made or taken away and a pool that is shared; an Undo or an edit that leaves none says what that stops;
+  - on its own form an automation's limits are its own to change or to take away, each said in the preview. A limit nobody touched is not sent;
+  - Undo takes back the fields a pool's change writes and no other, on the automation it was made on, unless that automation changed since. An automation that was broken before a
+    change holds the change back no more, and a pool is not shared under a name that a project has with other models;
+  - a pool in use is not deleted: its automations move to another pool in the same write, or each gets a copy of its own;
+  - only a person's operator session at the console previews or confirms it; the tools, a chat's agent, an automation and a page a job wrote
+    (`PAGE_UNASKABLE`) are refused by name;
+  - colour says who pays, a plan or dollars, and never which model is better; a model that cannot run now keeps its place in what was set,
+    and one with a share too small to round is under 1%, never left out;
+  - advice compares only runs that drew from the same set of models, under ten decided pull requests it shows counts and no percentage, and
+    it changes nothing by itself;
+  - no page says of a plan, a cooldown or a file it could not read that nothing is there.
+- **Models in full, drawn from WorkModels and WorkModelsEdit (AMENDED 2026-12-24, #1361; at `/spend/models/all` since 2026-12-28, #1683)**, both viewer-readable and not live. Where the bullet under
+  this one says otherwise, this one holds. `/spend/models/all` reads only: what needs a look, Pools, Compared by what they delivered, pi's advice, Who does what,
   Cooling down with what waits on a model, Plans and the key, and Models in use. `/spend/models/edit` holds every form: a role, a pool's weights
   and its check, proposals and canaries, plans, and the model lifecycle checks. Each action shall exist once, through the action policy. A waiting job
   shall name every model it tried, what holds each and when the first is free. Each candidate of a pool shall have its share of the draws; a blocker the page
@@ -4472,7 +4496,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   shall say that the ChatGPT sign-in does not offer it. A viewer and an agent get no form, address, reason or proxy. An old link to a panel shall
   land on what took its part. Tests: `admin/test/console-models.test.mjs`, `admin/test/models-view.test.mjs`, `admin/test/console-addresses.test.mjs`,
   `admin/test/console-run-live.test.mjs`.
-- **Models (#773)** (`/spend/models`, viewer, not live). The page reads only its declared sources, shows its drawn time and Reload, and puts actionable Radius/capped-model and role-resolution warnings before Model roles, Cooling down, Models in use and Proposals. Roles retain their default/project scope, ordered fallbacks, linked trigger row numbers and flows; repository-agent usage is explicitly unavailable. Effective trigger-owned fallbacks remain distinct from role-owned fallbacks. Forecasts name their observed pricing/cooldown basis and the admission gates still to come; a job with no effective fallback starts on its primary. Configured cooldown keys only are read, with a worded cause and when it ends (#1325: whole, as any instant to come); no provider text, start time or progress fraction is inferred. Model windows retain unknown spend. Published proposals retain host/age/coverage; canary comparisons show retained source/candidate execution results and denominators, never a reconstructed experiment or quality claim. Operators may preview a role edit, prefill one from a canary, or copy a host canary command. Viewers, agents and read-only consoles receive no edit/adopt/command controls. Both themes, phone/intermediate/desktop layouts, native read navigation, keyboard interaction, production CSP, exceptional states and the complete ModelsScreen component ledger are verified behaviorally and in rendered captures.
+- **Models (#773)** (`/spend/models`, since #1683 `/spend/models/all`, viewer, not live). The page reads only its declared sources, shows its drawn time and Reload, and puts actionable Radius/capped-model and role-resolution warnings before Model roles, Cooling down, Models in use and Proposals. Roles retain their default/project scope, ordered fallbacks, linked trigger row numbers and flows; repository-agent usage is explicitly unavailable. Effective trigger-owned fallbacks remain distinct from role-owned fallbacks. Forecasts name their observed pricing/cooldown basis and the admission gates still to come; a job with no effective fallback starts on its primary. Configured cooldown keys only are read, with a worded cause and when it ends (#1325: whole, as any instant to come); no provider text, start time or progress fraction is inferred. Model windows retain unknown spend. Published proposals retain host/age/coverage; canary comparisons show retained source/candidate execution results and denominators, never a reconstructed experiment or quality claim. Operators may preview a role edit, prefill one from a canary, or copy a host canary command. Viewers, agents and read-only consoles receive no edit/adopt/command controls. Both themes, phone/intermediate/desktop layouts, native read navigation, keyboard interaction, production CSP, exceptional states and the complete ModelsScreen component ledger are verified behaviorally and in rendered captures.
   **AMENDED 2026-11-30 (#1145)**: a role edit's preview, in the slot after Model roles, names the jobs in line the edit makes
   the worker refuse at pickup, by the worker's reason (`REQ-OPERATOR-CONSOLE-ACTIONS`, "The jobs in line a role edit
   refuses"). A trigger page's Before you change it names none: a trigger edit does not move the role map. Golden:
@@ -9977,7 +10001,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   approves that head and merges it at that head with the merge identity, and records "merged". No model decides, the
   job is told never to merge as without a grant, and in shadow mode nothing is merged, approved or written to the forge.
 - **A review after the checks, on any automation (AMENDED 2026-12-21, #1310; the owner's decisions of 9 and 15 Dec)**: the
-  second agent's review is no longer a grant's alone. An automation with no grant may name its own, `run.review` (label, issue and
+  second agent's review is no longer a grant's alone. Either may draw its model from a shared pool of its own (`pool`, 2026-12-28, #1683), in place of the automation's models. An automation with no grant may name its own, `run.review` (label, issue and
   cron-on-a-repository automations of the four forges; under a grant the grant's review is this one). Either kind runs once per
   head and only after that head's checks passed, under a grant too, so a red build buys no review; on a repository with no checks,
   once the head stayed the same for two looks. Its verdict carries at most 10 findings, a key and one line each, where the job
@@ -10703,6 +10727,22 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   file's contents.
 
 ## REQ-MODEL-POLICY
+
+- **Shared pools (2026-12-28, #1683)**: a random pool may have a name, and any number of automations draw from it by that name, so a mix is
+  changed once for all of them (`modelPools`, `INT-TRIGGERS-FILE-CONTRACT`; `DES-MODEL-FAILOVER` "Shared pools"). A job in line carries the
+  name, never the models: the pool is read when a job starts. **Naming a pool allows its models** for that automation, as naming a role
+  does; no other list has to hold them, and only a person names or changes one. A project may have a version of its own. The dollar limit
+  stays the automation's: a pool that mixes billing classes on a host refuses every job whose automation sets none
+  (`auth-route-unbounded`). A review may draw from a pool of its own (`review.pool`), in place of the automation's models. Acceptance:
+  - one change of a pool reaches the next run of every automation that names it, and a job in line, also one that drew a model and never
+    started, draws from the pool as it stands;
+  - a retry, an answer and a follow-up keep their model while the pool has it, and are refused as `model-selection-policy-changed` once a
+    person took it out;
+  - a name that no pool has refuses as `model-pool-unknown` before anything is spent, and the file still loads;
+  - a file that breaks keeps the pools of the last valid one;
+  - an automation with a pool of its own behaves as it did, and its file, jobs and run records are byte for byte what they were;
+  - the review of an automation that draws from a pool runs (#1687: it was refused as `model-selection-state-unavailable`, since nothing gave
+    a review job the draw id a pool needs).
 
 - **The credit that comes with a plan (2026-12-25, #1606)** changes no model: a full plan's job goes on with the same model, on the
   same login, paid for by that login's credit (`REQ-PLAN-CREDIT`). In a fallback list or a role the same model on the credit goes before the
@@ -18201,3 +18241,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1645, the open plan on Home) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED** in the bullet "Home": Coming up names the open plan with the nearest date, and the line under the heading what the first request of the open tab blocks, for an operator alone. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a plan's words, date and references reach an operator's load alone; a viewer's, the fleet chat's and an agent's hold a project and counts. |
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`REQ-PROJECT-PROGRESS` AMENDED**: a paid proposal a person asks for, changes and confirms. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `REQ-PROJECT-PROGRESS`**. **`REQ-MAIN-AFTER-MERGE` AMENDED**: a test of main says a word of each part of its project. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Progress tab, and its parts in short on its Overview, Projects and Home. **`REQ-WEEK-RESULT` UNCHANGED, checked**: repair stands beside its counts and moves none. |
+| 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Models is a calm page, a shared pool has a page of its own, and an automation says where its model comes from. |

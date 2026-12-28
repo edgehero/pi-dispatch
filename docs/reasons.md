@@ -2434,6 +2434,12 @@ Refused: approval gates need an image with authenticated runner exits (exitAuth)
 
 Check the current approval, its saved session, and the trigger declaration; reload before replying again.
 
+### model-pool-unknown
+
+Refused: no shared model pool has the name this automation draws from, in its project or in the common row. Nothing was spent.
+
+What to do: Add the pool to triggers.json modelPools, or choose a pool that is there on the automation, then run it again.
+
 ### model-role-unknown
 
 Refused: the requested model role is not declared in the reviewed role map. Nothing was spent.
