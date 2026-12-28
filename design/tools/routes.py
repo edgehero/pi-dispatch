@@ -1,9 +1,10 @@
-"""Five things a person does with pi-dispatch, from the first step to the last, as a walk through the calm pages (#1675).
+"""Ten things a person does with pi-dispatch, from the first step to the last, as a walk through the calm pages (#1675, #1724).
 
 reach.py asks whether a function of an old page is on the new one, page by page. The owner asked on 28 Dec to walk through the design as
 he would use it. That found what no page shows by itself: a message that opened a list of ten, a new goal that offered no tasks, a
 planned task that only GitHub could start, a repaired proxy that said nothing of the task it had refused, spending that went up without
-a word on why, and a change of which nobody saw the effect.
+a word on why, and a change of which nobody saw the effect. The second five are for the days that go less well: nothing is set up yet, a
+machine stops, a subscription is full or signed out, a protected file has to change, and somebody looks along who may change nothing.
 
 So a route is a list of steps. Each is a card, what a person has to see there, and what they press to go on. PAGE is the page as it
 opens. PART is a part of the card that stands on the page only then: what a press opens, or a state. Both have to be on the card, and
@@ -59,6 +60,53 @@ ROUTES = {
         ("Its models and its limits", "WorkAutomationCalm", PAGE, r"its models.*one run, paid", "Change the weights"),
         ("What the change does, before I save it", "WorkAutomationCalm", PART, r"change the weights opens this.*60% after", "Change it only here"),
         ("Before and since, side by side", "WorkAutomationCalm", PART, r"after a change.*was \$2\.05", "Put it back"),
+    ],
+    "Nothing is set up, until the first task is done": [
+        ("One thing to do next, on a console where nothing exists yet", "WorkSetupCalm", PAGE, r"do this next.*start the network proxy", "Start the proxy"),
+        ("The next step takes its place", "WorkSetupCalm", PART, r"the next step takes its place.*then pi can read your issues", "Connect GitHub"),
+        ("GitHub, in four steps", "WorkSetupCalm", PART, r"connect github opens this.*its own github app.*choose the repositories", "Create on GitHub"),
+        ("All of it is ready", "WorkSetupCalm", PART, r"pi-dispatch is ready", "Choose what pi may do"),
+        ("What pi may do on its own", "WorkFirstRunCalm", PAGE, r"what may pi do on its own", "Turn it on"),
+        ("What that means, before it is saved", "WorkFirstRunCalm", PART, r"let pi fix issues in acme/web\?.*you merge", "Turn it on"),
+        ("The first task, in a sentence", "WorkFirstRunCalm", PAGE, r"your first task", "Write the task"),
+        ("pi's draft, and what it may cost", "WorkNewTaskCalm", PAGE, r"pi's draft.*costs at most", "Create task"),
+        ("The run, live", "WorkRunLiveCalm", PAGE, r"what pi does now", None),
+        ("The first task is done, and what can come next", "WorkFirstRunCalm", PART, r"your first task is done.*is merged", "See what it made"),
+    ],
+    "A machine stops while pi works": [
+        ("The message says what waits for it", "WorkHostCalm", PART, r"build3 does not answer.*1 task stopped, 1 waits for it", None),
+        ("Its page: what was on it, what becomes of each, and what to try", "WorkHostCalm", PART, r"no sign of build3 since 14:20.*goes on by itself from 14:19.*what to try", "Look again"),
+        ("System leads with it", "WorkSystemCalm", PART, r"build3 does not answer since 14:20", "Open build3"),
+        ("The task says what it waits for, and what is kept", "WorkTaskCalm", PART, r"it waits for its machine.*is kept on build3", "Start again on another machine"),
+        ("It is back, and its tasks go on", "WorkHostCalm", PART, r"build3 is back since 15:02.*its 2 tasks go on", "Open Usage metering"),
+        ("The run goes on where it was, on the same machine", "WorkRunLiveCalm", PART, r"its host was lost.*on mini2 again, once it was back", None),
+        ("The result says what the lost part cost", "WorkRunCalm", PART, r"cut short once.*\$0\.04 of the \$0\.71", None),
+    ],
+    "A subscription is full, or signed out": [
+        ("The task says when it goes on by itself", "WorkTaskCalm", PART, r"it waits for a plan.*goes on by itself at 17:10.*waiting costs nothing", "Open Subscriptions"),
+        ("Each login, how full it is, and what happens then", "WorkLoginsCalm", PAGE, r"full until 17:10.*when one is full", "Go on with the next login"),
+        ("Signed out: the task asks for a sign-in", "WorkTaskCalm", PART, r"it waits for a sign-in.*signed out since 15:31", "Sign in again"),
+        ("Signing in, in three steps", "WorkLoginsCalm", PART, r"sign in again opens this.*bring back the code", "Hand it over"),
+        ("It works, and what waited goes on", "WorkLoginsCalm", PART, r"works again, and 3 tasks go on", "Exports fail in Safari"),
+    ],
+    "A change to a protected file, until it is merged": [
+        ("What pi asks for, line by line, and why", "WorkApproveChangeCalm", PAGE, r"let ci run the export tests against a real database", "Approve and apply"),
+        ("What my name goes on, before anything changes", "WorkApproveChangeCalm", PART, r"add these 9 lines to #184.*it merges nothing", "Approve and apply"),
+        ("What happens now, and the next one that waits", "WorkApproveChangeCalm", PART, r"once you approved.*its checks run.*next: which site", "Tell me when it is done"),
+        ("I can still take it back", "WorkApproveChangeCalm", PART, r"applied to #184", "Take it back"),
+        ("The task is ready, and the merge is mine", "WorkTaskCalm", PART, r"ready now.*done when you merge it", None),
+        ("Or I say no, and pi goes on without it", "WorkApproveChangeCalm", PART, r"once you declined.*pi goes on without it", "Ask for something else"),
+    ],
+    "Someone may look, and not change anything": [
+        ("Who can get in", "WorkAccessCalm", PAGE, r"who can get in", "Invite someone"),
+        ("A link that works once", "WorkAccessCalm", PART, r"lee may look along.*it works once", "Copy the link"),
+        ("lee opens it", "WorkViewerCalm", PART, r"ops invites you to look along", "Come in as lee"),
+        ("Home as lee sees it, and whom to ask for more", "WorkViewerCalm", PAGE, r"good afternoon, lee.*waits for ops or sam.*to do more, ask ops or sam", "All 10"),
+        ("Tasks, by number", "WorkViewerCalm", PART, r"tasks, as lee sees it.*waits for a person", "api#131"),
+        ("A task without its words", "WorkViewerCalm", PART, r"it waits for a person since 15:13.*only ops and sam can read", None),
+        ("A page that is not for lee says so", "WorkViewerCalm", PART, r"this page is for ops and sam", "Go to Home"),
+        ("I end it", "WorkAccessCalm", PAGE, r"lee.*looks along", "Revoke"),
+        ("What that does, before it happens", "WorkAccessCalm", PART, r"let lee no longer in\?.*signed out at once", "Let lee no longer in"),
     ],
 }
 JS = """(sel) => { const root = document.querySelector(sel); if (!root) return null; const say = (e) => [e.getAttribute('aria-label') || '', ...(e.innerText || '').split('\\n')];
