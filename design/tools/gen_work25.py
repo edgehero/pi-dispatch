@@ -5,10 +5,12 @@ job; what came out of this run. What left each page has one place, named in its 
 from needs_full import *
 from hours import *
 from poolmix import _bar
+from gen_work16 import chain, CHAIN_HELP
+from gen_work17 import chain6
 
 GOAL_OF = {"api#163": "Exports are stable", "web#520": "Billing launch", "billing#261": "Invoices are right", "api#165": "Exports are stable", "2 parts": "Exports are stable", "web#516": "Billing launch"}
-SAYS = {"api#163": "for a free machine", "web#433": "after another task", "local:site": "at 03:00", "web#520": "", "billing#261": "", "api#165": "", "api#158": "review pending", "web#521": "checks running", "2 parts": "2 parts, 1 approved",
-        "web#516": "checks passed", "api#157": "", "web#512": ""}
+SAYS = {"api#163": "for a free machine", "web#433": "after another task", "local:site": "at 03:00", "web#520": "done in 1h", "billing#261": "done in 20m", "api#165": "later than usual", "api#158": "review pending", "web#521": "checks running", "2 parts": "2 parts, 1 approved",
+        "web#516": "checks passed", "api#157": "4h ago", "web#512": "at 09:41"}
 
 
 def goal_tag(name):
@@ -133,21 +135,61 @@ def tasks_calm():
 
 
 # ---------------------------------------------------------------- a task
+def ends(rows):
+    """Done means (#1568): each line with whether it is true, and what proves it (#1699)."""
+    k = {"yes": "done", "no": "fail", "to": ""}
+    return '<ul class="dm">' + "".join(f'<li class="dm--{st}"><i aria-hidden="true">{ic({"yes": "done", "no": "cancel"}[st], "ic ic--sm") if st != "to" else ""}</i><span><span class="sr">{ {"yes": "true", "no": "not true", "to": "not yet"}[st] }: </span>{t}{f"<small>{w}</small>" if w else ""}</span></li>' for st, t, w in rows) + "</ul>"
+
+
+def lives(rows):
+    """One task as it goes on: what it says, when it is done, and the line of steps under it."""
+    return '<ul class="gon">' + "".join(f'<li><div><b>{t}</b><p>{w}</p></div>{chain(r, True, t) if len(r) == 5 else chain6(r, True, t)}</li>' for t, w, r in rows) + "</ul>"
+
+
+LINES131 = ["A key gets 60 exports a minute", "At the limit it says when to try again", "A test covers two keys of one account"]
+
+
 def task_calm():
     ask = f'<section class="wf-card" id="p-wkc-ask" data-panel aria-label="What pi asks">{request("export", title=False, story=False, wide=True)}</section>'
     fact = lambda a, b: f"<p>{a}<b>{b}</b></p>"
-    so_far = ('<div class="st-f"><h3>So far</h3>' + fact("pi worked", "11 minutes") + fact("It waited for you", "26 minutes") + fact("Used", "under 1% of a plan") + fact("Its machine", "mini1") + '<h3>What pi read</h3>' +
+    later, mine = ("later", ""), ("later", "yours, on GitHub")
+    done_ = wcard("When is it done?", chain([("you", "your answer"), later, later, later, mine]) + '<div class="st-2"><div><h3 class="dm-h">Done means <small>0 of 3 true</small></h3>' + ends([("to", t, "") for t in LINES131]) + "</div>" +
+                  '<div class="st-f"><p class="dm-w"><b>About 3 hours</b> after your answer</p>' + fact("Most took", "2 to 5 hours") + fact("Rounds", "0 of 3") + fact("Cost, at list price", "$0.12 of $6.00") + fact("pi keeps its place for", "23h 34m") + "</div></div>", id_="p-wkc-done",
+                  end='<a class="link" href="#">Change</a>', help_=CHAIN_HELP)
+    so_far = ('<div class="st-f"><h3>So far</h3>' + fact("pi worked", "11 minutes") + fact("It waited for you", "26 minutes") + '<h3>What pi read</h3>' +
               fact("<code>src/limits/rate.ts</code>", "counts by key") + fact("<code>src/billing/meter.ts</code>", "meters by key") + fact("<code>docs/limits.md</code>", "says per key") + '<a class="cl-more" href="#">4 more</a></div>')
-    way_ = wcard("What happened", steps_([("done", "Opened", "30 Nov"), ("done", "pi read the code", "15:09"), ("done", "Council split", "2 to 1"), ("you", "You answer", "26 minutes"), ("to", "pi changes the code", ""), ("to", "Review", ""), ("to", "Merge", "yours")]) +
-                 '<div class="st-2">' + story_([("30 Nov", "issue", "lee opened the issue", "Should the limit be per key or per account?"), ("30 Nov", "comment", "sam replied", "Per account, please: our team shares keys."), ("15:01", "bolt", "Triage new api issues picked it up", "lee labelled it pi:triage."),
+    way_ = wcard("What happened", '<div class="st-2">' + story_([("30 Nov", "issue", "lee opened the issue", "Should the limit be per key or per account?"), ("30 Nov", "comment", "sam replied", "Per account, please: our team shares keys."), ("15:01", "bolt", "Triage new api issues picked it up", "lee labelled it pi:triage."),
                          ("15:02", "running", "pi started its first run", "On mini1, with gemini-3.5-flash-lite, drawn from light."), ("15:05", "eye", "pi read 7 files", "src/limits/rate.ts and src/billing/meter.ts both count by key. No test covers an account with two keys."),
-                         ("15:09", "edit", "pi wrote its plan", "40 lines in rate.ts and 3 tests. The docs page and the billing page follow from it."), ("15:13", "you", "pi asked you", "The run stopped there. It used under 1% of the plan&#39;s month, holds no slot and costs nothing while it waits."),
-                         ("15:16", "shield", "The council split, 2 to 1", "Two rounds in 3 minutes, for $0.05. It came to you.")], ("pi changes the code, once you answer", "A second agent reviews it", "You merge it")) + so_far + "</div>", id_="p-wkc-way", end='<a class="link" href="#">Transcript</a>')
-    rest = ways("p-wkc-rest", [("bolt", "Its automation", "Triage new api issues"), ("runs", "Runs of this task", "1"), ("clock", "Everything that happened", "every event, with its source"), ("shield", "What was checked", "no secrets, 3 links"), ("config", "Cost, model and machine", "$0.12 at list price"),
+                         ("15:09", "edit", "pi wrote its plan", "40 lines in rate.ts and 3 tests. The docs page and the billing page follow from it."), ("15:13", "you", "pi asked you", "It stopped there, and costs nothing while it waits."),
+                         ("15:16", "shield", "The council split, 2 to 1", "Two rounds in 3 minutes, for $0.05. It came to you.")]) + so_far + "</div>", id_="p-wkc-way", end='<a class="link" href="#">Transcript</a>')
+    rest = ways("p-wkc-rest", [("bolt", "Its automation", "Triage new api issues"), ("runs", "Runs of this task", "1"), ("clock", "Everything that happened", "every event"), ("shield", "What was checked", "no secrets, 3 links"), ("done", "What is settled", "1 answer"), ("config", "Cost, model and machine", "$0.12 at list price"),
                                ("globe", "Links", "3"), ("edit", "Answers pi may draft", "its rules"), ("terminal", "Answer from your own pi", ""), ("flag", "Pass it to someone", "")])
     stop = wcard("Stop this task opens this", say("<b>It waits for you now, and nothing runs.</b> What should happen to it?") + acts(btn("Withdraw the question", ""), btn("Close this task", "", "cancel")) + note("While pi is at work it offers Cancel the attempt, which keeps the task open, or Close this task. Each has an Undo until pi goes on."), id_="p-wkc-stop")
     after = wcard("After you send it", steps_([("done", "Council split", ""), ("done", "Per API key", "by ops, 15:41"), ("now", "pi goes on", "in line"), ("to", "Review", ""), ("to", "Merge", "yours")]) + acts(btn("Undo", "", "rerun")) + note("Undo works until pi goes on."), id_="p-wkc-after")
+    ok, tests = ("done", "once"), ("done", "9 of 9 passed")
+    goes = wcard("The same part, as it goes on", lives([
+        ("Done in about 2 hours", "Today around 17:40. pi changes the code.", [("now", "step 3 of 5"), later, later, later, mine]),
+        ("Done in about 1 hour", "It came back once: the reviewer found 3 things. 1 of 3 lines is true.", [("now", "round 1 of 3"), tests, ("back", "3 things"), later, mine]),
+        ("Later than usual", "9 hours, and most take 2 to 5. It waits for another run in the same folder.", [("now", "in line, 4h"), later, later, later, mine]),
+        ("Ready now", "Done when you merge it. 3 of 3 lines are true.", [ok, tests, ("done", "found nothing"), ("skip", "nothing to decide"), ("you", "yours, on GitHub")]),
+        ("Merged, and not done yet", "In a project that tests main after a merge, it is done once main works. About 20 minutes.", [ok, tests, ("done", "found nothing"), ("skip", "nothing to decide"), ("done", "by sam, 15:21"), ("now", "12 of 31 tests")])]), id_="p-wkc-goes")
+    end_ = wcard("Done on Wed 9 Dec, at 18:52", '<p class="pg-say">3 hours after your answer. Merged by ops in <a class="link" href="#">#534</a>.</p>' + ends([("yes", LINES131[0], "limits.test.ts, 4 tests, at 3fa91c2"), ("yes", LINES131[1], "the reviewer read it in the answer the server gives"), ("yes", LINES131[2], "limits.test.ts, two keys of one account")]) +
+                 '<div class="st-f">' + fact("Rounds", "1 of 3") + fact("It took", "$1.02 at list price") + fact("Found later, a task of its own", '<a class="link" href="#">api#179</a>') + "</div>", id_="p-wkc-end", sub="its page then opens with this")
+    how = wcard("Three rounds did not end it", '<p class="pg-say">The reviewer found the same 3 things again. How should this task end?</p>' + lines_act([
+        (sm("rerun"), "One last round<small>These 3 findings only, and one review of them.</small>", btn("One more", "")), (sm("chain"), "Make it smaller<small>pi keeps the part that is ready, and shows the split first.</small>", btn("Make it smaller", "answer")),
+        (sm("pr"), "Merge it now<small>The findings become issues of their own.</small>", btn("Merge it now", "")), (sm("edit"), "Set the finish line yourself<small>Your words become Done means.</small>", btn("Write it", ""))]) + note("It asks this once. After it the task merges or closes.") + acts(btn("Close this task", "ghost", "cancel")), id_="p-wkc-how")
+    kept = wcard("What is settled opens this", says_([("done", "Do exports of an expired key count?", "No. Answered by ops on 6 Oct")]) + note("No run and no review of this task can ask it again, unless it names what changed.") + acts(btn("Let pi ask again", "")), id_="p-wkc-settled")
+    protect = re.search(r'<section class="wf-card[^"]*" id="p-wac-ask" data-panel>.*?</section>', (COMPONENTS / "WorkApproveChange" / "preview.html").read_text(), re.S)[0].replace('id="p-wac-ask"', 'id="p-wkc-change"').replace("<h2>A change to a protected file</h2>", "<h2>When it asks to change a protected file</h2>")
+    assert "When it asks to change a protected file" in protect
     states = wcard("In every state", tile_row(
+        state_tile("fix", "It waits for a fault", "Every job on mini1 stops for the same fault. It keeps its place, uses no round, and goes on by itself.", btn("Open the fault", "")),
+        state_tile("fix", "Its automation was deleted", "It did not start, and nothing was spent.", btn("Pick another automation", "")),
+        state_tile("fix", "main fails after its merge", "The fix is a task of its own, so this one never opens again.", btn("Open web#549", "")),
+        state_tile(None, "Its place is almost over", "pi keeps it for 24 hours. After that your answer starts a new run on the same branch.", btn("Keep a day longer", "") + btn("Free it now", "ghost")),
+        state_tile(None, "It holds a lock", "pi keeps its place for 15 minutes, since 2 jobs wait for staging-stack.", ""),
+        state_tile(None, "Fewer than 5 like it", "No time is named. Done means and the steps stand there.", ""),
+        state_tile(None, "It is on a roadmap", "The day of its forecast stands there too: Fri 11 Dec.", ""),
+        state_tile(None, "Nobody wrote Done means", "The issue&#39;s own list counts. Without one, pi writes it before it changes anything.", btn("Write it", "")),
         state_tile("run", "pi is at work", "Your answer makes place for what pi does now, step by step, and Message pi.", ""),
         state_tile("decide", "An approval", "The choices are Approve $8.00 and Decline, with what each run may cost under them.", ""),
         state_tile("todo", "Something to do", "The steps to tick off, what it costs, and Done. A photo can go with it.", btn("Done…", "", "done") + btn("Remind me on another day", "ghost", "clock")),
@@ -160,7 +202,7 @@ def task_calm():
         state_tile(None, "The council still has it", "Its votes so far, and a button that asks you now.", btn("Decide now", "")),
         state_tile(None, "No goal", "The goals leave It holds up, and one line offers to pick a goal.", btn("Pick a goal", "", "flag")),
         state_tile(None, "As a viewer", "Its state, how long and its project. No question and no answer.", "")), id_="p-wkc-states")
-    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=cols2_(after, stop) + states)
+    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + done_ + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=goes + cols2_(end_ + kept, how + stop + after) + protect + states)
 
 
 # ---------------------------------------------------------------- Automations
@@ -276,6 +318,9 @@ def run_calm():
 
 
 CSS25 = """
+.dm { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 15px; line-height: 21px; } .dm li { display: flex; gap: 12px; align-items: flex-start; } .dm i { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); } .dm--yes i { box-shadow: none; background: var(--ok); color: var(--surface); } .dm--no i { box-shadow: none; background: var(--failed-tint); color: var(--failed-ink); } .dm small, .dm-h small { color: var(--ink-muted); font-size: 13px; line-height: 18px; } .dm small { display: block; } .dm-h { margin: 0 0 10px; font-size: 15px; line-height: 21px; } .dm-h small { margin-left: 6px; font-weight: 450; } .st-f .dm-w { display: block; margin-bottom: 8px; color: var(--ink); font-size: 15px; line-height: 22px; } .st-f .dm-w b { display: block; font-size: 24px; line-height: 30px; font-weight: 800; letter-spacing: -.01em; text-align: left; }
+.gon { margin: 0; padding: 0; list-style: none; } .gon > li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 12px 32px; padding: 18px 0; } .gon > li + li { border-top: 1px solid var(--line); } .gon > li > div b { font-size: 17px; line-height: 23px; } .gon > li > div p { margin: 2px 0 0; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; } #p-wkc-end .st-f { margin-top: 18px; }
+@media (max-width: 760px) { .gon > li { grid-template-columns: minmax(0, 1fr); } }
 .ak-b { display: flex; flex: none; flex-wrap: wrap; gap: 6px; justify-content: flex-end; width: 250px; } .cl--ask.cl--act .ak-b a.btn { min-width: 0; } @media (max-width: 760px) { .ak-b { width: auto; justify-content: flex-start; margin-left: 30px; } .cl--ask .ak-b a.btn.btn { margin-left: 0; } }
 .flt--in { margin-bottom: 8px; } .flt--in .chip:not(.chip--on) { background: var(--surface-2); }
 .flt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; } .flt .chip:not(.chip--on) { background: var(--surface); }
@@ -343,11 +388,15 @@ README25 = {
                        "- **Message pi** and **Stop this task** stand beside the title. Stop asks what should stop: the question, the attempt that runs, or the task. **Keep this answer** makes it a standing answer, so pi does not ask it again.\n"
                        "- **The title is the question**, once. Its project and its goal stand under it.\n"
                        "- **The request in full** leads, as Tasks has it: what it is about, the pictures, what pi found, the choices, the reasons, the votes, and the tasks and goals it holds up with their slack. Nothing of it is folded. Send opens the preview it has today.\n"
-                       "- **What happened** is the story: the steps from opened to merged, and under them a line for each thing that happened, with its time, who did it and what came of it in one sentence. What is still to come stands at the end, without a time. While pi is at work its own steps are the last lines, and they grow.\n"
-                       "- **So far** beside it: how long pi worked and how long it waited for you, what it used, its machine, and what pi read, with what it found there. Transcript opens the run.\n"
+                       "- **When is it done?** has the five steps (#1568): Build, Test, Review, You, Merge, and On main in a project that tests main after a merge (#1581). Under them **Done means**: each line that has to be true, with a mark once it is and what proved it. Beside them the time it takes from here (#1699), measured from the last 20 tasks like it, the rounds of three, the cost against its limit, and how long pi keeps its place (#1567).\n"
+                       "- **As it goes on** the same part says: done in about 2 hours, later than usual, ready now, or merged and not done yet. Once the task is done its page opens with the day and the time, and each line with its proof.\n"
+                       "- **After three rounds** it asks once how the task should end: one last round, smaller, merge it now, or a finish line in your own words. Then it merges or closes.\n"
+                       "- **What is settled** has the answers of this task. No run and no review asks one again, unless it names what changed.\n"
+                       "- **What happened** is the story: a line for each thing that happened, with its time, who did it and what came of it in one sentence. While pi is at work its own steps are the last lines, and they grow.\n"
+                       "- **So far** beside it: how long pi worked, how long it waited for you, and what pi read, with what it found there. Transcript opens the run.\n"
                        "- **The rest of it** is a line each: its automation, its runs, everything that happened, what was checked, its cost with the model and the machine, the answers pi may draft (`/parked/rules`), answering from your own pi, and passing it to someone. Everything that happened has each event with its source, for who looks for a fault.\n"
-                       "- **Its other states** stand under the page on this card: at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.",
-                       ["p-wkc-ask", "p-wkc-way", "p-wkc-after", "p-wkc-more", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence.",
+                       "- **Its other states** stand under the page on this card: a change to a protected file (#1571), a fault it waits for (#1580), an automation that went (#1542), at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.",
+                       ["p-wkc-ask", "p-wkc-done", "p-wkc-way", "p-wkc-rest", "p-wkc-goes", "p-wkc-end", "p-wkc-settled", "p-wkc-how", "p-wkc-stop", "p-wkc-after", "p-wkc-change", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).",
                        "About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences. The first calm drawing folded the pictures and kept the story behind a line. The owner missed both: on the page of one task there is room for them.\n\n" + BOUND, PCD("WorkTask")),
     "WorkAutomationsCalm": rd("Automations, calm: what needs a look, what starts pi, which pools it draws from, and the next 7 days.",
                               "- **Needs a look** leads: what is wrong or waits for you, each with its reason and the one button that helps. It is not there when all is well.\n"

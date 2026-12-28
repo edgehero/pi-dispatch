@@ -8,7 +8,8 @@ control of an old page (a link, a button, a fold, a field), one of these has to 
 - NAMED: it has another name there, and that name is on the page;
 - BEHIND: it is one press behind something that is on the page;
 - STATE: it stands on the page only in a state, and the card draws that state;
-- SHOWN: it was behind a press, and now stands open on the page.
+- SHOWN: it was behind a press, and now stands open on the page;
+- PANEL: the part it stands in is on the new card as it was, behind something that is on the page.
 
 It also asks of every new page that a part drawn as opened (its heading ends in "opened" or "opens this") has its way on the page.
 
@@ -65,6 +66,14 @@ def problems(open_card):
             page += " " + norm(g.evaluate("() => document.querySelector('[data-calm]').innerText"))
             drawn += " " + norm(g.evaluate("() => (document.querySelector('.offpage') || {}).innerText || ''"))
         behind = {norm(o): k for k, v in row.get("behind", {}).items() for o in v}
+        # panel: a part of the old page that the new card holds whole, and the line on the page that opens it
+        for way, ids in row.get("panel", {}).items():
+            for i in ids:
+                mine = [n for n, panels in at.items() if i in {q[1:] for q in panels}]
+                if not mine: out.append(f"{old}: reach_map.py names the part {i!r}, which has no control on the old page")
+                for n in mine:
+                    key = f"{n} ¦ {i}" if f"{n} ¦ {i}" in had else n
+                    if key not in behind and not any(n in (norm(a) for a in v) for v in (row.get("named", {}), *row.get("state", {}).values(), *row.get("shown", {}).values())): behind[key] = way
         state = {norm(o): k for k, v in row.get("state", {}).items() for o in v}
         shown = {norm(o): k for k, v in row.get("shown", {}).items() for o in v}
         named = {norm(k): v for k, v in row.get("named", {}).items()}
