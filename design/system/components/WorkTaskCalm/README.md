@@ -6,14 +6,18 @@ A task, calm: what it asks you, in full, and everything that happened until now.
 - **Message pi** and **Stop this task** stand beside the title. Stop asks what should stop: the question, the attempt that runs, or the task. **Keep this answer** makes it a standing answer, so pi does not ask it again.
 - **The title is the question**, once. Its project and its goal stand under it.
 - **The request in full** leads, as Tasks has it: what it is about, the pictures, what pi found, the choices, the reasons, the votes, and the tasks and goals it holds up with their slack. Nothing of it is folded. Send opens the preview it has today.
-- **What happened** is the story: the steps from opened to merged, and under them a line for each thing that happened, with its time, who did it and what came of it in one sentence. What is still to come stands at the end, without a time. While pi is at work its own steps are the last lines, and they grow.
-- **So far** beside it: how long pi worked and how long it waited for you, what it used, its machine, and what pi read, with what it found there. Transcript opens the run.
+- **When is it done?** has the five steps (#1568): Build, Test, Review, You, Merge, and On main in a project that tests main after a merge (#1581). Under them **Done means**: each line that has to be true, with a mark once it is and what proved it. Beside them the time it takes from here (#1699), measured from the last 20 tasks like it, the rounds of three, the cost against its limit, and how long pi keeps its place (#1567).
+- **As it goes on** the same part says: done in about 2 hours, later than usual, ready now, or merged and not done yet. Once the task is done its page opens with the day and the time, and each line with its proof.
+- **After three rounds** it asks once how the task should end: one last round, smaller, merge it now, or a finish line in your own words. Then it merges or closes.
+- **What is settled** has the answers of this task. No run and no review asks one again, unless it names what changed.
+- **What happened** is the story: a line for each thing that happened, with its time, who did it and what came of it in one sentence. While pi is at work its own steps are the last lines, and they grow.
+- **So far** beside it: how long pi worked, how long it waited for you, and what pi read, with what it found there. Transcript opens the run.
 - **The rest of it** is a line each: its automation, its runs, everything that happened, what was checked, its cost with the model and the machine, the answers pi may draft (`/parked/rules`), answering from your own pi, and passing it to someone. Everything that happened has each event with its source, for who looks for a fault.
-- **Its other states** stand under the page on this card: at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.
+- **Its other states** stand under the page on this card: a change to a protected file (#1571), a fault it waits for (#1580), an automation that went (#1542), at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.
 
-**Panels.** `p-wkc-ask`, `p-wkc-way`, `p-wkc-after`, `p-wkc-more`, `p-wkc-states`.
+**Panels.** `p-wkc-ask`, `p-wkc-done`, `p-wkc-way`, `p-wkc-rest`, `p-wkc-goes`, `p-wkc-end`, `p-wkc-settled`, `p-wkc-how`, `p-wkc-stop`, `p-wkc-after`, `p-wkc-change`, `p-wkc-states`.
 
-**The server provides.** What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence.
+**The server provides.** What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).
 
 **Why it works this way.** About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences. The first calm drawing folded the pictures and kept the story behind a line. The owner missed both: on the page of one task there is room for them.
 
