@@ -58,13 +58,21 @@ def machine_calm():
                     old_("p-who-week", "p-whc-week-open", "In numbers, opened") + old_("p-who-probes", "p-whc-probes", "Health probes, opened") + old_("p-who-kept", "p-whc-kept", "Kept sandboxes, opened"))
     help_ = wcard("Behind the ?", says([(sm("box"), "What a slot is", "Room for one job at a time. How many there are is set in Settings.", ""), (sm("parked"), "Why a question holds no slot", "Its sandbox sleeps. It keeps its memory, until you answer or the disk is nearly full.", ""),
                                          (sm("info"), "What promised means", "What jobs may use at most, not what they use now.", "")]), id_="p-whc-help")
+    away = wcard("When build3 does not answer", '<p class="pg-say">No sign of build3 since 14:20</p><p class="ask1__t">It leads the page, and System and Home say so too. What was on it:</p>' + lines_act([
+        (gmark("line"), f'{ptag("billing")} Usage metering for exports<small>It was at work. It goes on by itself from 14:19, once build3 is back.</small>', btn("Start again on mini1", "ghost", "rerun")),
+        (gmark("line"), f'{ptag("billing")} Invoices as PDF<small>In line for build3 alone. It waits.</small>', ""),
+        (gmark("work"), f'{ptag("api")} Retry exports on HTTP 429<small>In line for any machine. mini1 took it over.</small>', "")]) +
+        '<h3 class="wf-h3">What to try, on build3 itself</h3>' + steps_([("play", "Is it on?", "and on the network"), ("beat", "Look at its worker", code("pi-dispatch service status")), ("rerun", "Start it again", code("pi-dispatch service restart")), ("done", "It says so here", "within a minute")]) +
+        acts(btn("Look again", "", "rerun"), btn("Move Invoices as PDF", "ghost", "chev-r"), btn("It is gone for good", "ghost", "cancel")) + note("It is gone for good opens Retire: what is still bound to it, and what becomes of each."), id_="p-whc-away")
+    back = wcard("Once it is back", '<p class="pg-say">build3 is back since 15:02</p><p class="ask1__t">It was away for 42 minutes. Its 2 tasks go on, Usage metering from 14:19. One minute of work is done again.</p>' + acts(btn("Open Usage metering", "", "chev-r"), btn("Run doctor", "ghost", "doctor")), id_="p-whc-back")
+    msg = wcard("The message on your phone", phm([("build3 does not answer", "1 task stopped, 1 waits for it.", "14:30"), ("build3 is back", "Both go on.", "15:02")]) + note("Another machine sends it, 10 minutes after the last sign of life, and only where work waits. It opens this page. With one machine nobody is left to send it."), id_="p-whc-msg")
     was = "Its worker beats, its queues are served and doctor found nothing that fails."
     states = old_("p-who-states", "p-whc-states", "In every state")
     assert was in states
     states = states.replace(was, "The first panel is gone, and its slots lead. " + was)
     return calm("System", "build3", "Linux build box in the office", look + jobs + cols2_(week, room + disk) + rest, crumbs=("System", "Fleet"), tabs=views(["Overview", "Settings"], "Overview", "Machine views"),
                 end=btn("Run doctor", "", "doctor", sm=False) + btn("Pause its own queue", "", "pause", sm=False),
-                below=full + cols2_(fix + help_, restart) + opened + '<div class="dk">' + old_("p-wdk-now", "p-whc-disk-open", "What fills it, opened") + "</div>" + old_("p-who-venues", "p-whc-venues", "Where jobs run here, opened") + cols2_(pause, rund) + states)
+                below=away + cols2_(msg, back) + full + cols2_(fix + help_, restart) + opened + '<div class="dk">' + old_("p-wdk-now", "p-whc-disk-open", "What fills it, opened") + "</div>" + old_("p-who-venues", "p-whc-venues", "Where jobs run here, opened") + cols2_(pause, rund) + states)
 
 
 CSS29 = """
@@ -85,6 +93,7 @@ README29 = {
                        "- **The rest of it** is a line for each part that is fine or seldom needed: Doctor, Where jobs run here, Who takes its jobs, Kept sandboxes, Labels and versions, the upgrade, Health probes, Rename or retire (WorkHostRetire). A line opens in place, and shows the part as WorkHost draws it today.\n"
                        "- **Run doctor** and **Pause its own queue** stand on top, as today. **Settings** is WorkHostSettings.\n"
                        "- **On a phone** the slots stand under each other, and the order stays.\n"
+                       "- **When it does not answer (#1734)** the page opens on that: since when, what was on it with what becomes of each, and what to try on the machine itself. A run that has a checkpoint waits for this machine and goes on by itself, since only this machine holds it. A job for any machine goes to another one. **Once it is back** the page says how long it was away and what goes on. Another machine sends a message for both, only where work waits.\n"
                        "- **Its other parts and states** stand under the page on this card, never on it.",
                        ["p-whc-look", "p-whc-jobs", "p-whc-room", "p-whc-disk", "p-whc-week", "p-whc-rest", "p-whc-list", "p-whc-proxy", "p-whc-more", "p-whc-restart", "p-whc-help", "p-whc-room-open", "p-whc-week-open", "p-whc-labels", "p-whc-probes", "p-whc-doctor", "p-whc-kept", "p-whc-disk-open", "p-whc-venues", "p-whc-pause", "p-whc-run", "p-whc-states"],
                        "What the page of a machine has today (WorkHost). Nothing new is read.",
@@ -94,7 +103,7 @@ CARDS29 = [("WorkHostCalm", 5200, 1440, "System > Fleet > a machine, calm: what 
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS29:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + CSS29)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + CSS29 + PHM_CSS)
         if name in README29:
             readme(name, README29[name])
     print("work first, a machine, calm, written")

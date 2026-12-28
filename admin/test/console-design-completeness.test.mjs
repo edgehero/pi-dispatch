@@ -57,6 +57,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkAuditLogCalm: "Planned by #1675, in the one layout of #1352: the audit log drawn calm; it takes WorkAuditLog's ledger over when it is built.",
   WorkDefaultsCalm: "Planned by #1675, in the one layout of #1352: the defaults for every job drawn calm; it takes WorkSettingsEdit's ledger over when it is built.",
   WorkGoalDone: "Planned by #1723: the page of a goal whose work is done; its ledger arrives when it is built, beside WorkGoalPage's.",
+  WorkViewerCalm: "Planned by #1734: what someone who may look and not change anything sees; the ledgers of the pages keep a viewer's parts until it is built.",
   WorkConfirmCalm: "Planned by #1675, in the one layout of #1352: the preview before a change drawn calm; it takes WorkConfirm's ledger over when it is built.",
   WorkSystemCalm: "Planned by #1675, in the one layout of #1352: System drawn calm; it takes WorkSystem's ledger over when it is built.",
   WorkSettingsCalm: "Planned by #1675, in the one layout of #1352: Settings drawn calm; it takes WorkSettings's ledger over when it is built.",

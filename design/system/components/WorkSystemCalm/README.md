@@ -11,9 +11,10 @@ System, calm: is everything running, and if not, what do I press?
 - **Machines** draws the slots: blue at work, yellow held, dashed free. **Next** has the quiet hours and the schedules that start next.
 - **Pause everything** says before it does what stops and what waits, councils and reviews too (#1604).
 - **The rest of it**: health, queues and pauses, what each queue holds, locks, kept sandboxes, the network, subscriptions.
+- **A machine that does not answer (#1734)** leads Needs a look, with how much work waits for it. Its slots do not count while it is away.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wsc-look`, `p-wsc-line`, `p-wsc-limits`, `p-wsc-machines`, `p-wsc-next`, `p-wsc-rest`, `p-wsc-again`, `p-wsc-pause`, `p-wsc-health`, `p-wsc-queues`, `p-wsc-all`, `p-wsc-states`.
+**Panels.** `p-wsc-look`, `p-wsc-line`, `p-wsc-limits`, `p-wsc-machines`, `p-wsc-next`, `p-wsc-rest`, `p-wsc-gone`, `p-wsc-again`, `p-wsc-pause`, `p-wsc-health`, `p-wsc-queues`, `p-wsc-all`, `p-wsc-states`.
 
 **The server provides.** What WorkSystem has today.
 

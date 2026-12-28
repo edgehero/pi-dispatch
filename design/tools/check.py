@@ -15,7 +15,7 @@ own page: 330 is what those take on the fullest page (325). And he said that tex
 request in full ([data-full]) counts for neither words nor height.
 
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one, and features.py whether what was
-built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks five things a person does, step by step."""
+built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks ten things a person does, step by step."""
 import html, re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
