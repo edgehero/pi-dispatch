@@ -1,6 +1,6 @@
 /**
  * An agent's copy of the goals (issue #1674, `REQ-CONSOLE-SECURITY`): the days, the states, the slack, the counts, the goals' ids and the tasks' references, each rebuilt from a shape
- * this file knows. A goal's name, its sentence and its label, a part's name, a task's title, what a request asks and who did something are a person's words, and are in none of it.
+ * this file knows. A part's id is made from its name (`partIdOf`), so a part is said by its project alone. A goal's name, its sentence and its label, a part's name, a task's title, what a request asks and who did something are a person's words, and are in none of it.
  */
 import { GOAL_SLACKS, GOAL_STATES } from "@edgehero/pi-dispatch/goal-state";
 import { goalEventOf } from "@edgehero/pi-dispatch/goal-story";
@@ -36,12 +36,12 @@ function goalRow(g) {
     without: list(g.without, (w) => (project(w?.id) === null ? null : { id: w.id, why: oneOf(GOAL_PROJECT_MISSING, w.why) })),
     later: list(g.later, ref), tasks: list(g.tasks, (t) => (ref(t?.ref) === null ? null : { ref: t.ref, project: project(t.project), lane: oneOf(ROADMAP_LANES, t.lane), end: int(t.end) })), helps: list(g.helps, goal), subgoals: list(g.subgoals, goal),
     circle: g.circle === true, holds: list(g.holds, hold), projects: list(g.projects, project), named: list(g.named, project), done: count(g.done) ?? 0,
-    parts: list(g.parts, (p) => (project(p?.project) === null || !PART_ID_RE.test(p.part) ? null : { project: p.project, part: p.part, name: null, state: oneOf(PART_STATES, p.state), since: count(p.since) })),
+    parts: list(g.parts, (p) => (project(p?.project) === null || !PART_ID_RE.test(p.part) ? null : { project: p.project, part: null, name: null, state: oneOf(PART_STATES, p.state), since: count(p.since) })),
   };
 }
 const unread = (v) => (plain(v).unreadable ? { unreadable: "unread" } : null);
 export const agentGoals = (v) => (unread(v) ?? (Array.isArray(v?.goals) ? {
-  at: count(v.at), today: count(v.today), newer: count(v.newer) ?? 0, goals: list(v.goals, goalRow), free: list(v.free, (t) => (ref(t?.ref) === null ? null : { ref: t.ref, project: project(t.project) })),
+  at: count(v.at), today: count(v.today), newer: count(v.newer) ?? 0, goals: list(v.goals, goalRow), free: list(v.free, (t) => (ref(t?.ref) === null ? null : { ref: t.ref, project: project(t.project), ...(Array.isArray(t.two) && { two: list(t.two, goal) }) })),
 } : undefined));
 export const agentGoalDetail = (v) => unread(v) ?? (v === null || !Array.isArray(v?.needs) ? undefined : {
   needs: list(v.needs, (t) => (ref(t?.ref) === null ? null : { ref: t.ref, project: project(t.project), lane: oneOf(ROADMAP_LANES, t.lane), start: int(t.start), end: int(t.end), after: list(t.after, ref), mine: t.mine === true, state: oneOf(["you", "work", "line"], t.state) ?? "line" })),
@@ -49,6 +49,6 @@ export const agentGoalDetail = (v) => unread(v) ?? (v === null || !Array.isArray
 });
 /** `goalNews` and `goalStory`. */
 export const agentGoalStory = (v) => unread(v) ?? (!Array.isArray(v?.events) ? undefined : {
-  events: v.events.slice(0, 1000).map(goalEventOf).filter((e) => e !== null).map(({ by, line, role, pulls, ref: r, ...e }) => ({ ...e, ...(["plan", "person"].includes(role) && { role }), ...(ref(r) !== null && { ref: r }), ...(pulls !== undefined && { pulls: pulls.filter((p) => /^[a-z]+:[A-Za-z0-9._/-]{1,200}[#!]\d{1,12}$/.test(p)) }) })),
+  events: v.events.slice(0, 1000).map(goalEventOf).filter((e) => e !== null).map(({ by, line, role, pulls, ref: r, on, ...e }) => ({ ...e, ...(on !== undefined && { on: isGoalId(on) ? on : `${on.split("/")[0]}/part` }), ...(["plan", "person"].includes(role) && { role }), ...(ref(r) !== null && { ref: r }), ...(pulls !== undefined && { pulls: pulls.filter((p) => /^[a-z]+:[A-Za-z0-9._/-]{1,200}[#!]\d{1,12}$/.test(p)) }) })),
   ...(Array.isArray(v.slack) && { slack: list(v.slack, (s) => (day(s?.day) !== null && (int(s.slack) !== null || GOAL_SLACKS.includes(s.slack)) ? { day: s.day, slack: s.slack } : null)) }),
 });

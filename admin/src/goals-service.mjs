@@ -41,8 +41,8 @@ export function goalsShown(read, { operator = false } = {}) {
   const goals = goalOrder(read.goals, now.goals).map((id) => {
     const [goal, row] = [read.goals.get(id), now.goals.get(id)];
     const kept = read.kept.get(id) ?? null;
-    const names = operator ? { name: goal.name, ...(goal.why !== undefined && { why: goal.why }), ...(goal.label !== undefined && { label: goal.label }), made: goal.made, ...(goal.reached && { said: goal.reached }), ...(goal.ended && { ended: goal.ended }) }
-      : { name: null, made: goal.made === null ? null : { at: goal.made.at }, ...(goal.reached && { said: { at: goal.reached.at } }), ...(goal.ended && { ended: { at: goal.ended.at } }) };
+    const names = operator ? { name: goal.name, ...(goal.why !== undefined && { why: goal.why }), ...(goal.label !== undefined && { label: goal.label }), made: goal.made ?? null, ...(goal.reached && { said: goal.reached }), ...(goal.ended && { ended: goal.ended }) }
+      : { name: null, made: goal.made ? { at: goal.made.at } : null, ...(goal.reached && { said: { at: goal.reached.at } }), ...(goal.ended && { ended: { at: goal.ended.at } }) };
     return {
       id, ...names, from: goal.from, ...(goal.day !== undefined && { own: goal.day }), ...(goal.days && { days: goal.days }), ...(goal.fileDay && { fileDay: goal.fileDay }),
       day: row.day, dayOf: row.dayOf, state: row.state, since: kept !== null && kept.state === row.state ? kept.since : null, spans: kept?.spans ?? [], slack: row.slack,

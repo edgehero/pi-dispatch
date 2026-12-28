@@ -12,7 +12,7 @@ the roadmap against. Nothing about a goal starts work or spends money.
 |---|---|
 | A name | one line, at most 120 characters |
 | What it is for | at most 600 characters, if you want it |
-| A day | if it has one. Without a day it has no slack |
+| A day | if it has one. Without its own, the day of a goal it helps counts, and with neither it has no slack |
 | Goals it helps | any number up to 20. It is then a subgoal of each |
 | What belongs to it | whole projects, [parts](progress.md) of a project, and a label |
 
@@ -58,7 +58,8 @@ A finished task counts for the goal it was for when it finished, with what it co
 | Reached | every subgoal is reached. A goal without subgoals: every part of it is proven, or you said so |
 
 A goal that waits for you and is late says that it waits, with how late it is beside it. When a part breaks that a reached goal has, that goal
-is not reached any more, and neither is any goal it helps.
+is not reached any more, and neither is any goal it helps. If it was reached because you said so, that ends there: once the part is repaired you say it again, or its
+parts are proven. It also ends when the goal gets subgoals.
 
 ## The path and the slack
 
@@ -77,7 +78,7 @@ forecasts the flow wrote count, never the three days a timeline draws for an ite
 | Not reached in time | a task of the goal itself stands in Later, so nothing says when its turn comes |
 | Slack not known | something is missing, and the page names it: an item without a forecast, one whose forecast went by while it is still open, one whose links were not read whole, a project without a roadmap, or items that were not read whole |
 | Nothing in Now or Next | the goal has no open item with a place there |
-| No day | the goal has none |
+| No day | neither the goal nor one it helps has a day |
 | No one day | two projects give one goal two days in `projects.json`. Give it a day here |
 
 ## What happened
@@ -98,7 +99,8 @@ the one whose goal has the least slack.
 ## Goals you had already
 
 - **The `goal` of a project in `projects.json`** is a goal from the start, and projects that give theirs the same name share it. The file is only
-  read. After you change that goal on its page, what you saved counts and no longer what the file says. Where the file has another day, the page says so.
+  read. After you change that goal here, give it a task or let another goal help it, what is kept here counts and no longer what the file says. Where the file has another day, the page says so.
+  Give it another name in the file before that, and it is another goal. What was finished for the old name is kept, and counts again if the name comes back.
 - **A plan you confirmed in New task** is a goal too, with its words, its tasks and its day. It stays when the plan itself is gone.
 
 ## Ending a goal

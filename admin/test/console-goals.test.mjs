@@ -5,7 +5,7 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { GOAL_SET_ACTION_NAMES } from "../src/console/goals-actions.mjs";
 import { eventWords } from "../src/console/goals-draw.mjs";
 import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
-import { GOAL_FILTERS, goalRows, holdsOf } from "../src/console/panels/goals-page.mjs";
+import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
 import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
 import { dayOn, drawGoals, EVENTS, goalDepsOf, GOALS, ID, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
@@ -219,4 +219,24 @@ test("Projects, a project and the Timeline show the same goals, by the same slac
     assert.match(html, /Exports are stable/, name);
     assert.match(html, /6 days of slack/, name);
   }
+});
+
+test("a part's name leaves in no id: an agent reads which project has the part, and its state", () => {
+  const part = "acme-corp-buyout-page-e414fc";
+  const goal = { ...{ id: ID.exports, state: "work", slack: { word: "none", days: null } }, parts: [{ project: "api", part, name: "Acme Corp buyout page", state: "broke", since: 5 }] };
+  const copy = agentReadProjection({ goals: { at: 1, today: 1, newer: 0, goals: [goal], free: [{ ref: "github:acme/api#9", project: "api", two: [ID.exports, ID.launch] }] }, goalNews: { events: [{ at: 1, goal: ID.exports, k: "back", on: `api/${part}` }, { at: 1, goal: ID.exports, k: "back", on: ID.vat }] } });
+  assert.doesNotMatch(JSON.stringify(copy), /buyout/i);
+  assert.deepEqual(copy.goals.goals[0].parts, [{ project: "api", part: null, name: null, state: "broke", since: 5 }]);
+  assert.deepEqual(copy.goalNews.events.map((e) => e.on), ["api/part", ID.vat]);
+  assert.deepEqual(copy.goals.free, [{ ref: "github:acme/api#9", project: "api", two: [ID.exports, ID.launch] }]);
+});
+
+test("a task that fits two goals is said with both, and to a viewer with how many", () => {
+  const free = [140, 141, 142, 143].map((n) => ({ ref: `github:acme/api#${n}`, project: "api", two: [ID.exports, ID.launch] }));
+  const seen = (role, tasks = free) => said(String(goalsHolds({ query: {}, role, data: { now: PAGES_NOW, goals: { ...goalsData(SAMPLE, role === "operator"), free: tasks }, goalTitles: {}, snapshot: { projects: { projects: SAMPLE.projects } } } })));
+  assert.match(seen("operator"), /api#140 fits Exports are stable and Billing launch, so it is for none of them\./);
+  assert.match(seen("operator"), /1 more task fits two goals or more/);
+  assert.doesNotMatch(seen("operator", free.slice(0, 3)), /more task/);
+  assert.match(seen("viewer"), /api#140 fits 2 goals, so it is for none of them\./);
+  assert.doesNotMatch(seen("viewer"), /Exports are stable|Billing launch/);
 });

@@ -2,7 +2,7 @@
  * Where goals are kept (issue #1674, `INT-GOALS`), in Valkey:
  *
  *   goals:all          a hash of a goal's id to its record (goals.mjs). A goal is never taken away but by the Undo of its making: one that ended stays, with its story;
- *   goals:items        a hash of a task, in small letters, to the goal somebody said it is for: `{ goal, by, role, at }`, `goal` null for "for none";
+ *   goals:items        a hash of a task, in small letters, to the goal somebody said it is for: `{ goal, by, role, at, plan? }`, `goal` null for "for none", `plan` the goal of the plan that made it;
  *   goals:now          a hash of a goal to what was kept of it at the last look (goal-story.mjs `keptNext`);
  *   goals:done         a hash of a finished task to the goal it was for: `{ goal, project, at, pull?, micros }`, so its cost counts once and stays when its labels go;
  *   goals:events       the newest `GOAL_NEWS_KEPT` lines of all goals, `goals:events:<id>` the newest `GOAL_EVENTS_KEPT` of one;
@@ -60,7 +60,7 @@ const count = (v) => Number.isSafeInteger(v) && v >= 0;
 const isItem = (v) => typeof v === "string" && WORK_ITEM_RE.test(v);
 const rowsOf = (hash, of) => new Map(Object.entries(hash ?? {}).map(([key, raw]) => [key, of(raw, key)]).filter(([, v]) => v !== null));
 
-const setOf = (raw, key) => { const v = parsed(raw); return isItem(key) && plain(v) && (v.goal === null || isGoalId(v.goal)) && count(v.at) ? { goal: v.goal, at: v.at, by: typeof v.by === "string" ? v.by : null, role: typeof v.role === "string" ? v.role : null } : null; };
+const setOf = (raw, key) => { const v = parsed(raw); return isItem(key) && plain(v) && (v.goal === null || isGoalId(v.goal)) && count(v.at) ? { goal: v.goal, at: v.at, by: typeof v.by === "string" ? v.by : null, role: typeof v.role === "string" ? v.role : null, ...(isGoalId(v.plan) && { plan: v.plan }) } : null; };
 const doneOf = (raw, key) => { const v = parsed(raw); return isItem(key) && plain(v) && isGoalId(v.goal) && count(v.at) ? { goal: v.goal, project: isProjectId(v.project) ? v.project : null, at: v.at, micros: count(v.micros) ? v.micros : 0, ...(isItem(v.pull) && { pull: v.pull }) } : null; };
 
 /** The store over one Valkey client. `audit` `makeRoadmapAudit`'s, for one that writes. Throws where Valkey does not answer. */
@@ -112,13 +112,16 @@ export function makeGoalStore({ redis, audit = null, now = Date.now }) {
 		async slackDays(id) {
 			return Object.entries((await redis.hgetall(goalKeys.slackOf(id))) ?? {}).map(([day, raw]) => ({ day, slack: parsed(raw) })).filter((s) => /^20\d{2}-\d{2}-\d{2}$/.test(s.day) && (Number.isSafeInteger(s.slack) || typeof s.slack === "string")).sort((a, b) => a.day.localeCompare(b.day));
 		},
-		/** The days past `GOAL_SLACK_DAYS` go. */
+		/** The days past `GOAL_SLACK_DAYS` go, in one round trip however many goals there are. */
 		async tidySlack(ids, today) {
 			const before = new Date((today - GOAL_SLACK_DAYS) * 86_400_000).toISOString().slice(0, 10);
-			for (const id of ids) {
-				const old = (await redis.hkeys(goalKeys.slackOf(id))).filter((day) => day < before);
-				if (old.length > 0) await redis.hdel(goalKeys.slackOf(id), ...old);
-			}
+			const all = redis.pipeline();
+			for (const id of ids) all.hkeys(goalKeys.slackOf(id));
+			const old = (await all.exec()).flatMap(([, days], i) => { const past = (days ?? []).filter((day) => day < before); return past.length === 0 ? [] : [[ids[i], past]]; });
+			if (old.length === 0) return;
+			const gone = redis.pipeline();
+			for (const [id, days] of old) gone.hdel(goalKeys.slackOf(id), ...days);
+			await gone.exec();
 		},
 		async claim(token, ms = GOAL_LOOK_MS) { return (await redis.set(goalKeys.look, token, "PX", ms, "NX")) === "OK"; },
 	};

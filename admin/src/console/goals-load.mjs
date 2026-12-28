@@ -23,7 +23,7 @@ export async function loadGoalsPage(deps, { data, query, who, askedOr }) {
   if (typeof deps.goals?.news !== "function") return;
   data.goalNews = await askedOr(() => deps.goals.news({ operator: wordsLoad(who) }), { unreadable: "timeout" });
   const events = data.goalNews?.events ?? [];
-  await titlesRead(deps, { data, who, askedOr }, [...(data.goals?.goals ?? []).flatMap((g) => g.holds.map((h) => h.ref)), ...events.slice(0, query.all === true || query.news !== undefined ? TITLES_MAX : STORY_SHOWN * 4).map((e) => e.ref).filter((ref) => ref !== undefined)]);
+  await titlesRead(deps, { data, who, askedOr }, [...(data.goals?.goals ?? []).flatMap((g) => g.holds.map((h) => h.ref)), ...(data.goals?.free ?? []).filter((t) => t.two !== undefined).slice(0, 3).map((t) => t.ref), ...events.slice(0, query.all === true || query.news !== undefined ? TITLES_MAX : STORY_SHOWN * 4).map((e) => e.ref).filter((ref) => ref !== undefined)]);
 }
 
 export async function loadGoalPage(deps, { data, query, who, now, askedOr }) {

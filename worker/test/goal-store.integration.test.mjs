@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { Redis } from "ioredis";
 import { makeGoalLook } from "../src/goal-look.mjs";
-import { DAY_MS, makeGoalReader, readHolds, standing } from "../src/goal-read.mjs";
+import { DAY_MS, goalForFlow, makeGoalReader, readHolds, standing } from "../src/goal-read.mjs";
 import { goalKeys, makeGoalStore } from "../src/goal-store.mjs";
 import { changeOf } from "../src/goal-turn.mjs";
-import { goalRecordOf, planGoalId } from "../src/goals.mjs";
+import { fileGoalId, goalRecordOf, planGoalId } from "../src/goals.mjs";
 import { plansKey } from "../src/goal-plan.mjs";
 import { progressKeys } from "../src/progress-store.mjs";
 import { makeRoadmapAudit, roadmapKeys } from "../src/roadmap-store.mjs";
@@ -107,6 +107,27 @@ test("forty goals are read with as many calls as four", { skip }, async () => {
 	assert.ok(few < 20, String(few));
 });
 
+test("the days of slack that are over go in two round trips, however many goals there are", { skip }, async () => {
+	const ids = Array.from({ length: 40 }, (_, i) => id(i + 1));
+	for (const g of ids) await redis.hset(goalKeys.slackOf(g), day(0), "3", day(402), "4");
+	let trips = 0;
+	const watched = new Proxy(redis, { get: (client, key) => { const v = client[key]; if (typeof v !== "function") return v; return (...args) => { trips += 1; return v.apply(client, args); }; } });
+	await makeGoalStore({ redis: watched, audit: makeRoadmapAudit({ logsDir: logs }), now }).tidySlack(ids, Math.floor(NOW / DAY_MS) + 401);
+	assert.equal(trips, 2);
+	assert.deepEqual(await Promise.all([ids[0], ids[39]].map((g) => redis.hkeys(goalKeys.slackOf(g)))), [[day(402)], [day(402)]]);
+});
+
+test("the flow's goal is read from the goals as they are kept, and one of a newer release is none", { skip }, async () => {
+	const projects = [{ ...PROJECTS[0], goal: { name: "Launch", date: day(20) } }];
+	const launch = fileGoalId("Launch");
+	const at = () => goalForFlow("api", { store: storeOf(), projects });
+	assert.deepEqual(await at(), { name: "Launch", day: day(20) });
+	await storeOf().write({ rev: "0", goals: [goalRecordOf({ ...goal(1), id: launch, name: "Launch", day: day(9), made: undefined })] });
+	assert.deepEqual(await at(), { name: "Launch", day: day(9) });
+	await redis.hset(goalKeys.all, launch, JSON.stringify({ v: 2, id: launch }));
+	assert.equal(await at(), null, "not as the file has it");
+});
+
 test("one worker looks for the fleet: it keeps the plan's goal, a slack a day, and the line of what changed, and asks nothing twice", { skip }, async () => {
 	await roadmap([1, 2], { "github:acme/api#1": { start: day(0), days: 3 } });
 	const plan = { v: 1, id: "0123456789abcdef", project: "api", state: "open", goal: "Refunds are right", by: null, at: "2026-12-10T00:00:00.000Z", until: "2027-01-10T00:00:00.000Z", who: { by: "ops", via: "new-task" }, moved: [], tasks: [{ n: 1, title: "x", member: "github:acme/api", needs: [], text: "Do it", state: "made", ref: "github:acme/api#2", lane: "now" }] };
@@ -173,4 +194,6 @@ test("what waits for a person: the open questions and approvals, without what a 
 	const councils = { readMany: async (ids) => new Map(ids.map((x) => [x, { id: x, state: "queued", at: NOW - 1000 }])) };
 	assert.deepEqual(await readHolds({ questions, approvals, councils, now: NOW }), []);
 	await assert.rejects(readHolds({ questions: { openIds: async () => ({ error: "ETIMEDOUT" }) }, approvals, now: NOW }), { code: "ETIMEDOUT" });
+	await assert.rejects(readHolds({ questions, approvals: { ...approvals, read: async () => ({ error: "ETIMEDOUT" }) }, now: NOW }), { code: "ETIMEDOUT" }, "one that did not answer is not one that was answered");
+	assert.equal((await readHolds({ questions, approvals: { ...approvals, read: async () => ({ ok: true, request: null }) }, now: NOW })).length, 1, "one that is gone is");
 });

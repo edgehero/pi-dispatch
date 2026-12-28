@@ -10,6 +10,7 @@
 import { GOAL_NAME_MAX, GOAL_SUBGOALS_MAX, GOAL_WHY_MAX } from "@edgehero/pi-dispatch/goals";
 import { GOAL_NEWS_KEPT } from "@edgehero/pi-dispatch/goal-story";
 import { partsOf } from "@edgehero/pi-dispatch/project-parts";
+import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { DAY_MS, STORY_SHOWN, axisOf, axisRow, dayCell, dayLine, goalMark, isLate, lifeSvg, markOf, marksKey, nameOf, stateOf, stateWord, storyList, shortOf } from "../goals-draw.mjs";
 import { html } from "../html.mjs";
@@ -172,7 +173,11 @@ export function goalsHolds(view) {
   const shown = rows.slice(0, 5);
   const free = view.data.goals.free.filter((t) => view.query?.project === undefined || t.project === view.query.project);
   const freeLine = free.length === 0 || live(goalsOf(view)).length === 0 ? null : line(html`<b>${plural(free.length, "task")} ${W.free}.</b> ${W.freeSay}${changesOffered(view) ? ` ${W.freeAct}` : ""}`);
-  return card({ title: W.holds, body: html`${rows.length === 0 ? line(W.holdsNone) : html`<ul class="cl">${shown.map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span><small>${plural(h.goals, "goal")}</small></a></li>`)}</ul>`}${rows.length > shown.length ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rows.length - shown.length)} more in Needs you</a>` : null}${freeLine}` });
+  // One that fits two goals is for neither until somebody says which, so both are named.
+  const by = new Map(goalsOf(view).map((g) => [g.id, g]));
+  const both = free.filter((t) => t.two?.length > 1);
+  const bothLines = both.slice(0, 3).map((t) => line(html`<b>${ctx.titles[t.ref] ?? ctx.short(t.ref)}</b> ${ctx.operator ? `fits ${listed(t.two.map((id) => by.get(id)?.name ?? "a goal"))}, so it is for none of them.` : `fits ${plural(t.two.length, "goal")}, so it is for none of them.`}`));
+  return card({ title: W.holds, body: html`${rows.length === 0 ? line(W.holdsNone) : html`<ul class="cl">${shown.map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span><small>${plural(h.goals, "goal")}</small></a></li>`)}</ul>`}${rows.length > shown.length ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rows.length - shown.length)} more in Needs you</a>` : null}${freeLine}${bothLines}${both.length > 3 ? line(`${plural(both.length - 3, "more task")} ${both.length === 4 ? "fits" : "fit"} two goals or more.`) : null}` });
 }
 
 // ---- the map ------------------------------------------------------------------------------------------------------------------

@@ -7,11 +7,13 @@
  * Where a list did not answer it says nothing, and the goals stay as they were until the next look.
  */
 import { randomUUID } from "node:crypto";
+import { DAY_MS } from "./goal-read.mjs";
 import { turnOf, turnSays } from "./goal-turn.mjs";
 
 export const GOAL_TICK_MS = 60_000;
 /** How often a look reads again where somebody wrote in between. */
 const TRIES = 3;
+const dayOf = (at) => Math.floor(at / DAY_MS);
 
 /** `store` `makeGoalStore`'s, `read` `makeGoalReader`'s. */
 export function makeGoalLook({ store, read, log = () => {}, token = randomUUID, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
@@ -23,7 +25,8 @@ export function makeGoalLook({ store, read, log = () => {}, token = randomUUID, 
 			const turn = turnOf(now);
 			if (!turnSays(turn, now)) return 0;
 			if (await store.write(turn.write)) {
-				await store.tidySlack([...turn.write.kept.keys()], now.today);
+				// Once a day, with the day's first write.
+				if ([...turn.write.kept.keys()].some((id) => dayOf(now.kept.get(id)?.at ?? 0) !== now.today)) await store.tidySlack([...turn.write.kept.keys()], now.today);
 				return turn.write.events.length;
 			}
 		}

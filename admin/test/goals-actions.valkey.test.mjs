@@ -64,7 +64,7 @@ test("a goal is made with what it helps, its effect said before it is, and one U
   assert.ok(later.summary.includes("18 Jan 2027 is after Billing launch, 8 Jan 2027. That goal would wait for it"), later.summary.join("\n"));
   const exports_ = await make(goals, { name: "Exports are stable", day: day(4), helps: [launch.target], parts: ["api/exports"] });
   const shown = await goals.shown({ operator: true });
-  assert.deepEqual(shown.goals.map((g) => [g.name, g.subgoals.length, g.helps]), [["Exports are stable", 0, [launch.target]], ["The docs stay true", 0, []], ["Billing launch", 1, []]].sort((a, b) => 0) && shown.goals.map((g) => [g.name, g.subgoals.length, g.helps]));
+  assert.deepEqual(shown.goals.map((g) => [g.name, g.subgoals.length, g.helps]).sort((x, y) => x[0].localeCompare(y[0])), [["Billing launch", 1, []], ["Exports are stable", 0, [launch.target]], ["The docs stay true", 0, []]]);
   assert.equal(shown.goals.find((g) => g.id === launch.target).subgoals[0], exports_);
   assert.deepEqual(audited().map((r) => [r.outcome, r.goal, r.writer]), [["goal-made", launch.target, { kind: "person", by: "sam" }], ["goal-made", exports_, { kind: "person", by: "sam" }]]);
   // Other goals help it by now, so its own Undo is refused, and the subgoal's is not.
@@ -118,8 +118,48 @@ test("a goal of projects.json is changed here, and the file stays as it is", { s
   const shown = (await goals.shown({ operator: true })).goals.find((g) => g.id === id);
   assert.deepEqual([shown.name, shown.own, shown.fileDay, JSON.stringify(projects)], ["The docs stay true", day(25), day(20), before]);
   const viewer = (await goals.shown()).goals.find((g) => g.id === id);
-  assert.deepEqual([viewer.name, viewer.own, viewer.made.by], [null, day(25), undefined]);
+  assert.deepEqual([viewer.name, viewer.own, viewer.made], [null, day(25), null]);
   assert.doesNotMatch(JSON.stringify(await goals.shown()), /docs stay true|sam/);
+  assert.equal(shown.made, null, "sam changed it, and nobody knows who made it");
+});
+
+test("a goal of projects.json has its record once anything points at it, so another name in the file takes nothing from it", { skip }, async () => {
+  const goals = serviceOf();
+  const id = fileGoalId("The docs stay true");
+  const given = await both(goals, "goal-task", { ref: REF(1), goal: id });
+  assert.ok(given.summary.includes("projects.json stays as it is: from now on this goal is changed here"), given.summary.join("\n"));
+  const under = await make(goals, { name: "Under" });
+  projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: { name: "Another name", date: day(20) } } : p));
+  assert.deepEqual((await goals.shown()).tasks[REF(1)], { goal: id, by: "set" });
+  const helped = await both(goals, "goal-help", { goal: under, helps: fileGoalId("Another name") });
+  assert.ok(helped.summary.includes("projects.json stays as it is: from now on Another name is changed here"), helped.summary.join("\n"));
+  projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: undefined } : p));
+  assert.deepEqual((await goals.shown()).goals.find((g) => g.id === under).helps, [fileGoalId("Another name")]);
+  await both(goals, "goal-change", { goal: under, why: "Still one that can be changed" });
+  // Two days in the file: its record has none, and the preview says so.
+  projects = [projects[0], { ...projects[1], goal: { name: "Two days", date: day(5) } }, { id: "web", members: ["github:acme/web"], goal: { name: "two days", date: day(9) } }];
+  const two = await act("goal-task").preview({ ref: REF(2), goal: fileGoalId("Two days") }, ctxOf(goals));
+  assert.ok(two.summary.includes("Two days has two days in projects.json, and none from now on until you give it one"), two.summary.join("\n"));
+});
+
+test("what a preview says of another goal is never left out for how the two are called", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch" });
+  const billing = await make(goals, { name: "Billing", helps: [launch] });
+  const said = await act("goal-reached").preview({ goal: billing, on: true }, ctxOf(goals));
+  assert.deepEqual(said.summary.slice(0, 2), ["Say that Billing is reached", "Billing launch is reached then"]);
+});
+
+test("Undo of a task given to another goal gives it back to its plan's, though the plan is gone", { skip }, async () => {
+  const goals = serviceOf();
+  const [plan, other] = ["p0123456789abcdef", await make(goals, { name: "Other" })];
+  await redis.hset(goalKeys.all, plan, JSON.stringify({ v: 1, id: plan, name: "Plan", helps: [], projects: [], parts: [], made: { at: 1, by: "ops", role: "person" } }));
+  await redis.hset(goalKeys.items, REF(1), JSON.stringify({ goal: plan, by: "ops", role: "plan", at: NOW }));
+  const of = async () => (await serviceOf().shown()).tasks[REF(1)];
+  const given = await both(goals, "goal-task", { ref: REF(1), goal: other });
+  assert.deepEqual(await of(), { goal: other, by: "set" });
+  await both(goals, given.undo.action, given.undo.body);
+  assert.deepEqual(await of(), { goal: plan, by: "plan" });
 });
 
 test("a goal with subgoals is reached once they are, an ended one leaves its subgoals to the others, and both have a way back", { skip }, async () => {

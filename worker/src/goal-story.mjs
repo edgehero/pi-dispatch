@@ -68,9 +68,13 @@ export function keptGoalOf(raw) {
 }
 
 const isLate = (mark) => typeof mark === "number" && mark < 0;
-/** What to keep of a goal as `row` (`goalsNow`) has it at `at`, after `was`. `under` how its subgoals stand: a request on a task of one is that one's to say, so it is not kept here. */
-export function keptNext(row, was, { at, parts = new Map(), goal, under = [] }) {
+/**
+ * What to keep of a goal as `row` (`goalsNow`) has it at `at`, after `was`. `under` how its subgoals stand: a request on a task of one is that one's to say, so it is not kept here. `asked`
+ * the ids of every request that still waits for somebody: one whose line was written stays kept until it does not, also while its task stands behind another or is not on the path.
+ */
+export function keptNext(row, was, { at, parts = new Map(), goal, under = [], asked = new Set() }) {
 	const theirs = new Set(under.flatMap((r) => r.holds.map((h) => h.id)));
+	const had = new Set((was?.holds ?? []).map((h) => h.id));
 	const spans = was === null ? [[row.state, at]] : was.state === row.state ? was.spans : [...was.spans, [row.state, at]];
 	const slack = slackMark(row.slack);
 	return {
@@ -78,7 +82,7 @@ export function keptNext(row, was, { at, parts = new Map(), goal, under = [] }) 
 		// The first stays: it says when the goal's bar begins.
 		spans: spans.length <= GOAL_SPANS_MAX ? spans : [spans[0], ...spans.slice(-(GOAL_SPANS_MAX - 1))],
 		parts: Object.fromEntries(goal.parts.map((p) => [partKey(p.project, p.part), parts.get(partKey(p.project, p.part))?.state ?? was?.parts[partKey(p.project, p.part)] ?? null]).filter(([, s]) => s !== null)),
-		holds: row.holds.filter((h) => h.next && !theirs.has(h.id)).map(({ id, ref, at: since, line }) => ({ id, ref, at: since, ...(text(line, GOAL_LINE_MAX) && { line }) })),
+		holds: [...(was?.holds ?? []).filter((h) => asked.has(h.id) && !theirs.has(h.id)), ...row.holds.filter((h) => h.next && !had.has(h.id) && !theirs.has(h.id)).map(({ id, ref, at: since, line }) => ({ id, ref, at: since, ...(text(line, GOAL_LINE_MAX) && { line }) }))],
 		path: Object.fromEntries(row.path.map((p) => [p.ref, p.end])), own: Object.fromEntries(row.own.map((t) => [t.ref, t.project])),
 		// Whether it is late as far as is known: a slack nobody can read for a while makes a late goal neither in time nor late anew.
 		lates: isLate(slack) ? true : typeof slack === "number" || ["none", "idle", "reached"].includes(slack) ? false : was?.lates === true,
@@ -119,7 +123,7 @@ export function goalChanges({ goal, was, row, at, parts = new Map(), done = [], 
 	for (const p of turned) if (p !== did) line("part", { on: p.on, to: p.to }, p.at);
 	if (gets) {
 		const pulls = done.flatMap((t) => (t.pull ? [t.pull] : [])).slice(-PULLS_MAX);
-		line("reached", { ...(did !== undefined ? { on: did.on } : goal.reached !== undefined && { by: goal.reached.by, role: goal.reached.role ?? "person" }), ...(pulls.length > 0 && { pulls }), ...effect }, did?.at ?? at);
+		line("reached", { ...(did !== undefined && { on: did.on }), ...(pulls.length > 0 && { pulls }), ...effect }, did?.at ?? at);
 	} else if (loses) {
 		const on = did?.on ?? under.find((r) => r.state !== "reached")?.id;
 		line("back", { ...(on !== undefined && { on }), ...effect }, did?.at ?? at);
@@ -162,7 +166,8 @@ export function withEffects(events, { goals, was, now }) {
 		if (nearest.length !== 1) continue;
 		const [e] = nearest;
 		e.above = [...(e.above ?? []), { goal: id, ...(moved && { slack: [before.slack, after.slack] }), ...(counted && { count: [after.reached, after.of] }) }];
-		// That a goal is reached is news by itself, whoever did it.
+		// That a goal is reached is news by itself, whoever did it, and says which subgoal was the last.
+		if (e.k === "reached") for (const own of events) if (own.goal === id && own.k === "reached" && own.on === undefined && own.by === undefined) own.on = e.goal;
 		for (const own of events) if (own.goal === id && own.k !== "reached" && FOLLOWS.includes(own.k)) own.under = e.goal;
 	}
 	return events;

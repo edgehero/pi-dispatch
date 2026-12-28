@@ -29017,7 +29017,9 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 - **One function for a goal's state, and one read for all of them.** Every page, preview and look goes through `goalsNow` over one read of the fleet, so no page says something else than the story, and forty goals cost as many reads as four.
 - **One goal a task.** Two would count its cost twice and make "what is this for" a list. What two goals share is a subgoal of both.
 - **Two goals at one step are none.** A guess would be wrong half the time and nobody would see it; none is said, with both named.
-- **A project counts whole until somebody sorted a task there.** That is what a goal with a day meant before tasks named one, so nobody's slack changes at the upgrade. From the first word on, tasks nobody gave a goal would make each goal late for work that is not its own.
+- **A project counts whole until somebody sorted a task there.** That is what a goal with a day meant before tasks named one, so nobody's slack changes at the upgrade. From the first word on, tasks nobody gave a goal would make each goal late for work that is not its own. The word counts also once its task is finished, or the last one done would turn the whole project back into the goal's work.
+- **A goal of the file is stored as soon as something points at it.** Its id is its name's, so another name in the file would leave a task or a link on a goal that is not there. REJECTED: an error at the rename, which nobody would see.
+- **A person's word that a goal is reached is over once it is not.** Kept, a repaired part or a proven subgoal would write in that person's name what they never said of it.
 - **An own task in Later is "not reached in time"**, not unknown: nobody forecasts Later, and a goal whose work is parked there is not on its way.
 - **Traces to**: `REQ-GOALS`, `INT-GOALS`, `DES-ROADMAPS`, `DES-PROJECT-PROGRESS`
 

@@ -45,9 +45,8 @@ import { automationRows } from "./run-automation.mjs";
 import { makeWeekCloser, makeWeekReader, makeWeekStore } from "./week-store.mjs";
 import { makeAskNotes } from "./progress-asks.mjs";
 import { makeGoalLook } from "./goal-look.mjs";
-import { makeGoalReader, readHolds } from "./goal-read.mjs";
+import { goalForFlow, makeGoalReader, readHolds } from "./goal-read.mjs";
 import { makeGoalStore } from "./goal-store.mjs";
-import { goalOfProject, goalsOf } from "./goals.mjs";
 import { makeProgressLook, makeRunningItems } from "./progress-look.mjs";
 import { makeWeekPictures } from "./progress-picture.mjs";
 import { makeProgressStore } from "./progress-store.mjs";
@@ -3412,7 +3411,7 @@ export async function startWorker(
 	const roadmapAskTaker = makeRoadmapAskTaker({ asks: makeRoadmapAsks({ redis, now }), store: roadmapStore, projects: () => projects.current, readItem: readRoadmapItemNow, makeItem: makeItemNow, host: config.workerName ?? "worker", now, log });
 	const goalStore = makeGoalStore({ redis, now });
 	const roadmapSnapshot = makeRoadmapSnapshot({
-		projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log, goalOf: async (project) => goalOfProject(goalsOf({ stored: (await goalStore.read()).goals, projects: projects.current ?? [] }), project),
+		projects: () => projects.current, store: roadmapStore, readItems: readRoadmapItemsNow, log, goalOf: (project) => goalForFlow(project, { store: goalStore, projects: projects.current ?? [] }),
 	});
 	const driveStore = makeDriveStore({ redis });
 	const driveTriggers = makeDriveTriggers({ triggersPath: onceTriggersFile });

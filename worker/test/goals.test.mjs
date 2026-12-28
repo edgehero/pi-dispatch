@@ -27,7 +27,7 @@ test("a goal's fields are held to their bounds, and a refusal repeats no word of
 
 test("a record is rebuilt from its known fields, and one of a newer release is none", () => {
 	assert.deepEqual(goalRecordOf(JSON.stringify({ ...goal(1), stray: 1, helps: [id(1), id(2), "nope"] })), { ...goal(1), helps: [id(2)] }, "it never helps itself");
-	for (const bad of [{ ...goal(1), v: 2 }, { ...goal(1), day: "soon" }, { ...goal(1), made: null }, { ...goal(1), id: "x" }, "{"]) assert.equal(goalRecordOf(bad), null);
+	for (const bad of [{ ...goal(1), v: 2 }, { ...goal(1), day: "soon" }, { ...goal(1), made: "x" }, { ...goal(1), id: "x" }, "{"]) assert.equal(goalRecordOf(bad), null);
 });
 
 test("a goal of projects.json and a plan's stand by themselves, until a stored record has their id", () => {
@@ -38,12 +38,13 @@ test("a goal of projects.json and a plan's stand by themselves, until a stored r
 	]);
 	assert.equal(goals.get(planGoalId(plan.id)).why, plan.goal);
 	const file = fileGoalsOf(PROJECTS)[0];
-	const stored = storedGoalOf({ ...file, day: "2027-01-20" }, { at: 5, by: "sam", role: "person" });
-	assert.deepEqual(stored.made, { at: 5, by: "sam", role: "person" });
+	const stored = storedGoalOf({ ...file, day: "2027-01-20" });
+	assert.equal("made" in stored, false, "nobody knows who made it, and whoever changes it first did not");
+	assert.deepEqual(goalRecordOf(JSON.stringify(stored)), stored);
 	const both = goalsOf({ stored: [stored], projects: PROJECTS });
 	assert.equal(both.size, 1);
 	assert.deepEqual([both.get(file.id).day, both.get(file.id).fileDay, both.get(file.id).from], ["2027-01-20", "2027-01-15", "store"]);
-	assert.equal(goalsOf({ stored: [storedGoalOf(file, { at: 5, by: "sam", role: "person" })], projects: PROJECTS }).get(file.id).fileDay, undefined);
+	assert.equal(goalsOf({ stored: [storedGoalOf(file)], projects: PROJECTS }).get(file.id).fileDay, undefined);
 	assert.equal(planGoalName("x".repeat(300)).length <= 120, true);
 });
 
@@ -86,8 +87,12 @@ test("a task is for one goal: a word, then its plan, its label and its part; two
 	assert.deepEqual(at(4, ["area:exports"]), { goal: null, two: [id(2), id(3)] });
 	assert.deepEqual(at(5, ["goal:x", "both"]), { goal: null, two: [id(1), id(3)] });
 	assert.deepEqual(at(7, ["goal:x"]), { goal: null, by: "set" }, "said to be for none");
-	assert.deepEqual(at(8, ["goal:x"]), { goal: null, by: "set" }, "its goal ended, and no label hands it to another");
+	assert.deepEqual(at(8, ["goal:x"]), { goal: null, by: "set", over: id(4) }, "its goal ended, and no label hands it to another");
 	assert.deepEqual(at(9), { goal: id(2), by: "plan" });
+	const over = (...ended) => makeTaskGoals({ goals: map(goal(1, { label: "x", ...(ended.includes(1) && { ended: made }) }), goal(2, { parts: [{ project: "api", part: "exports" }], ...(ended.includes(2) && { ended: made }) }), goal(5, { label: "y" }), goal(6, { label: "y", ended: made })), projects: PROJECTS });
+	assert.deepEqual(over(1)("github:acme/api#3", { labels: ["x", "area:exports"] }), { goal: null, by: "label", over: id(1) }, "a label's goal ended: its part gives the task to no other");
+	assert.deepEqual(over(2)("github:acme/api#3", { labels: ["area:exports"] }), { goal: null, by: "part", over: id(2) });
+	assert.deepEqual(over()("github:acme/api#3", { labels: ["y"] }), { goal: id(5), by: "label" }, "the label of one that ended can be another's");
 	assert.deepEqual([at(10), at(11, [])], [{ goal: null }, { goal: null }]);
 	assert.deepEqual(makeTaskGoals({ goals: map(goal(2, { parts: [{ project: "api", part: "exports" }] })), projects: PROJECTS })("github:acme/web#3", { labels: ["area:exports"] }), { goal: null }, "a part is its own project's");
 });

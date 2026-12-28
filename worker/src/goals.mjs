@@ -77,7 +77,7 @@ export function goalRecordOf(raw) {
 	if (typeof raw === "string") { try { v = JSON.parse(raw); } catch { return null; } }
 	if (!plain(v) || v.v !== GOAL_VERSION || !isGoalId(v.id) || goalNameProblem(v.name) !== null) return null;
 	const made = stampOf(v.made);
-	if (made === null || (v.day !== undefined && dayNumberOf(v.day) === null)) return null;
+	if ((v.made !== undefined && made === null) || (v.day !== undefined && dayNumberOf(v.day) === null)) return null;
 	const [reached, ended] = [stampOf(v.reached), stampOf(v.ended)];
 	const list = (value, fits, max) => (Array.isArray(value) ? value.filter(fits).slice(0, max) : []);
 	return {
@@ -88,7 +88,7 @@ export function goalRecordOf(raw) {
 		projects: uniq(list(v.projects, isProjectId, GOAL_PROJECTS_MAX)),
 		parts: list(v.parts, (p) => plain(p) && isProjectId(p.project) && typeof p.part === "string" && PART_ID_RE.test(p.part), GOAL_PARTS_MAX).map(({ project, part }) => ({ project, part })),
 		...(typeof v.label === "string" && taskLabelProblem(v.label) === null && { label: v.label.trim() }),
-		made, ...(reached !== null && { reached }), ...(ended !== null && { ended }),
+		...(made !== null && { made }), ...(reached !== null && { reached }), ...(ended !== null && { ended }),
 	};
 }
 
@@ -163,12 +163,20 @@ export function goalsOf({ stored = [], projects = [], plans = [] }) {
 	}
 	return out;
 }
-/** The goal the roadmap of project `id` is kept for: of the ones that name it or a part of it and are not over, the one with the first day. */
-export const goalOfProject = (goals, id) => [...goals.values()].filter((g) => g.day !== undefined && !isEnded(g) && g.reached === undefined && (g.projects.includes(id) || g.parts.some((p) => p.project === id))).sort((a, b) => a.day.localeCompare(b.day))[0] ?? null;
-/** A goal as it is stored: without what only a read adds. A goal from the file or a plan gets its first record so, `made` by whoever first changed it where nobody is known. */
-export function storedGoalOf(goal, { at, by, role }) {
-	const { from, fileDay, days, ...kept } = goal;
-	return goalRecordOf({ ...kept, made: goal.made ?? { at, by, role } });
+/**
+ * The goal the roadmap of project `id` is kept for, `{ name, day }`, or null: of the ones that name it or a part of it and are not over, the one with the first day. `kept` what the last look
+ * kept of each: whether it is reached. Where the projects of a goal of projects.json say two days, it is the project's own.
+ */
+export function goalOfProject(goals, id, { kept = new Map(), projects = [] } = {}) {
+	const own = projects.find((p) => p.id === id)?.goal ?? null;
+	const over = (g) => isEnded(g) || (kept.has(g.id) ? kept.get(g.id).state === "reached" : g.reached !== undefined);
+	return [...goals.values()].filter((g) => !over(g) && (g.projects.includes(id) || g.parts.some((p) => p.project === id)))
+		.map((g) => ({ name: g.name, day: g.days !== undefined && own !== null && fileGoalId(own.name) === g.id ? own.date : g.day })).filter((g) => g.day !== undefined).sort((a, b) => a.day.localeCompare(b.day))[0] ?? null;
+}
+/** A goal as it is stored: without what only a read adds. One of projects.json has no `made`: nobody knows who made it, and whoever first changes it did not. */
+export function storedGoalOf(goal) {
+	const { from, fileDay, days, made, ...kept } = goal;
+	return goalRecordOf({ ...kept, ...(made && { made }) });
 }
 
 // ---- which goals help which -----------------------------------------------------------------------------------------------------
@@ -272,22 +280,23 @@ export const TASK_GOAL_BY = Object.freeze(["set", "plan", "label", "part"]);
  * `makeTaskGoals({ goals, set, plans, projects })` -> `of(ref, facts)`: which goal task `ref` is for. `set` a Map of a task to `{ goal }`, `goal` null where somebody
  * said that it is for none; `plans` the stored plans. `facts` `{ labels, paths, whole }` what is known of it: `labels` null where nobody read them.
  *
- * Answers `{ goal, by }`, `{ goal: null, by: "set" }` for one said to be for none, `{ goal: null, two: [ids] }`, or `{ goal: null }`. A task that was given
- * to a goal that ended is for none, as nothing would count it: what is told apart from it (its label, its part) is not asked again, or ending a goal
- * would hand its tasks to another without a word.
+ * Answers `{ goal, by }`, `{ goal: null, by: "set" }` for one said to be for none, `{ goal: null, two: [ids] }`, or `{ goal: null }`. A task of a goal
+ * that ended is for none, with that goal in `over`: the steps after the one that told are not asked, or ending a goal would hand its tasks to another without a word. At
+ * one step a goal that goes on stands before one that ended, so a new one can take over an old one's label.
  */
 export function makeTaskGoals({ goals, set = new Map(), plans = [], projects = [] }) {
-	const live = [...goals.values()].filter((g) => !isEnded(g));
+	const all = [...goals.values()];
 	const byPlan = new Map(plans.filter((p) => p !== null).flatMap((p) => p.tasks.filter((t) => typeof t.ref === "string").map((t) => [lower(t.ref), planGoalId(p.id)])));
 	const byLabel = new Map();
-	for (const g of live) if (g.label !== undefined) byLabel.set(workLabelOf(g.label), [...(byLabel.get(workLabelOf(g.label)) ?? []), g]);
-	const parts = live.flatMap((goal) => goal.parts.map((p) => ({ goal, project: p.project, part: partsOf(projects.find((x) => x.id === p.project)).find((x) => x.id === p.part) }))).filter((p) => p.part !== undefined);
+	for (const g of all) if (g.label !== undefined) byLabel.set(workLabelOf(g.label), [...(byLabel.get(workLabelOf(g.label)) ?? []), g]);
+	const parts = all.flatMap((goal) => goal.parts.map((p) => ({ goal, project: p.project, part: partsOf(projects.find((x) => x.id === p.project)).find((x) => x.id === p.part) }))).filter((p) => p.part !== undefined);
 	const members = new Map(projects.map((p) => [p.id, new Set((p.members ?? []).map(lower))]));
 	const one = (found, by) => {
-		const ids = uniq(found.map((g) => g.id));
-		return ids.length === 0 ? null : ids.length === 1 ? { goal: ids[0], by } : { goal: null, two: ids };
+		const ids = uniq(found.filter((g) => !isEnded(g)).map((g) => g.id));
+		if (ids.length === 0) return found.length === 0 ? null : { goal: null, by, over: found[0].id };
+		return ids.length === 1 ? { goal: ids[0], by } : { goal: null, two: ids };
 	};
-	const stands = (id, by) => ({ goal: goals.has(id) && !isEnded(goals.get(id)) ? id : null, by });
+	const stands = (id, by) => (goals.has(id) && !isEnded(goals.get(id)) ? { goal: id, by } : { goal: null, by, over: id });
 	return (ref, { labels = null, paths = null, whole = false } = {}) => {
 		const key = lower(ref);
 		const said = set.get(key);

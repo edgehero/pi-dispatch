@@ -90,3 +90,15 @@ test("the roadmap flow reads the goal its project works toward, as the goals hav
 	const moved = { ...goalsOf({ stored: [], projects: parse([web({ goal: GOAL })]) }).get(id), day: "2027-02-01" };
 	assert.deepEqual(JSON.parse((await snap([web({ goal: GOAL, roadmap: { mode: "keep" } })], [moved])).body).goal, { ...GOAL, date: "2027-02-01" });
 });
+
+test("the flow gets the goal that is still to be reached, and of a goal with two days the project's own", () => {
+	const two = parse([web({ goal: { name: "Launch", date: "2027-01-15" } }), { ...web({ goal: { name: "launch", date: "2027-02-01" } }), id: "docs", members: ["github:acme/docs"] }]);
+	const goals = goalsOf({ projects: two });
+	assert.deepEqual([goalOfProject(goals, "web", { projects: two }), goalOfProject(goals, "docs", { projects: two })], [{ name: "Launch", day: "2027-01-15" }, { name: "Launch", day: "2027-02-01" }]);
+	const one = parse([web({ goal: GOAL })]);
+	const [[id, goal]] = [...goalsOf({ projects: one })];
+	const at = (state, more = {}) => goalOfProject(new Map([[id, { ...goal, ...more }]]), "web", { kept: new Map([[id, { state }]]), projects: one })?.name ?? null;
+	assert.deepEqual([at("work"), at("reached")], [GOAL.name, null], "reached by its parts, which no record says");
+	assert.equal(at("work", { reached: { at: 1, by: "ann", role: "person" } }), GOAL.name, "said reached once, and it went back");
+	assert.equal(goalOfProject(new Map([[id, { ...goal, ended: { at: 1, by: "ann", role: "person" } }]]), "web", { projects: one }), null);
+});
