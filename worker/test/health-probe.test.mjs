@@ -17,8 +17,16 @@ const script = (dir, name, body) => {
 const at = { project: "web", target: "coverage" };
 // A process that has ended and that nobody waited for still answers signal 0: it is gone all the same. Who waits for an orphan is
 // the machine's first process, which in a container may never do it.
-const ended = (pid) => { try { return /^\d+ \(.*\) [ZX] /s.test(readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return false; } };
-const alive = (pid) => { try { process.kill(pid, 0); return !ended(pid); } catch { return false; } };
+// Where there is a `/proc`, one that is not in it was cleaned up since the signal (issue #1696); macOS has none, so there a file that is missing says nothing.
+const ended = (pid, { stat = (p) => readFileSync(`/proc/${p}/stat`, "utf8"), platform = process.platform } = {}) => {
+	try { return /^\d+ \(.*\) [ZX] /s.test(stat(pid)); } catch (error) { return platform === "linux" && ["ENOENT", "ESRCH"].includes(error?.code); }
+};
+const alive = (pid, { signal = (p) => process.kill(p, 0), ...seen } = {}) => { try { signal(pid); } catch { return false; } return !ended(pid, seen); };
+/** Whether a process ends within two seconds, by the look that said so: a second one could say something else. */
+const gone = async (pid, look = alive) => {
+	for (let i = 0; i < 100; i += 1) { if (!look(pid)) return true; await sleep(20); }
+	return false;
+};
 
 test("PI_HEALTH_PROBES: names and absolute paths, refused by place or name and never by path", () => {
 	assert.deepEqual({ ...parseHealthProbes(" coverage:/a/b , size:/c/d:e ,") }, { coverage: "/a/b", size: "/c/d:e" });
@@ -63,15 +71,24 @@ test("each way a probe can fail has its own word, and none is an answer", posix,
 	});
 });
 
+test("a process that is cleaned up between the signal and the look at it is gone, and one that runs is alive (#1696)", posix, async () => {
+	const missing = (code) => ({ signal: () => true, stat: () => { throw Object.assign(new Error(code), { code }); } });
+	for (const code of ["ENOENT", "ESRCH"]) assert.deepEqual(["linux", "darwin"].map((platform) => alive(7, { ...missing(code), platform })), [false, true], code);
+	assert.equal(alive(7, { ...missing("EACCES"), platform: "linux" }), true, "one that may not be read is not known to be gone");
+	const reads = (state) => ({ signal: () => true, stat: () => `7 (a) b) ${state} 1 7`, platform: "linux" });
+	assert.deepEqual(["Z", "X", "S", "R"].map((state) => alive(7, reads(state))), [false, false, true, true]);
+	assert.equal(alive(process.pid), true);
+	// Gone in the first look and cleaned up by the second: what the first said stands.
+	const looks = [true, false, true];
+	assert.equal(await gone(7, () => looks.shift()), true);
+	assert.equal(looks.length, 1, "nobody looks again");
+});
+
 test("a probe past its time is ended with every process it started, and so is what a good one leaves behind", posix, async () => {
 	const dir = tempDir("pd-1316-probe-group-");
 	const pidOf = async (name) => {
 		for (let i = 0; i < 100 && !existsSync(join(dir, name)); i += 1) await sleep(20);
 		return Number(readFileSync(join(dir, name), "utf8"));
-	};
-	const gone = async (pid) => {
-		for (let i = 0; i < 100 && alive(pid); i += 1) await sleep(20);
-		return !alive(pid);
 	};
 	const slow = script(dir, "slow", `sleep 60 & echo $! > ${join(dir, "slow.tmp")}; mv ${join(dir, "slow.tmp")} ${join(dir, "slow.pid")}; wait`);
 	const leaves = script(dir, "leaves", `sleep 60 & echo $! > ${join(dir, "leaves.pid")}; echo '{"value": 5}'`);
