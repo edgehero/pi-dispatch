@@ -88,7 +88,10 @@ test("a name stands on its segment only where the bar is wide enough for it, on 
   assert.match(String(mixNow(parts, "Strong")), /<tspan class="mx__f--\d+">gemini-4-neon <\/tspan>25%/);
   assert.equal(mixFit("a".repeat(60), 5), "mx__n--s", "no bar is that wide"); assert.equal(mixFit("14%", 0), "mx__n--s", "a segment of no width");
   assert.equal(mixFit("m".repeat(60), 60), "mx__n--s", "an m is wider than most letters"); assert.notEqual(mixFit("a".repeat(60), 60), "mx__n--s");
-  for (const at of full.matchAll(/mx__f--(\d+)/g)) assert.ok(POOL_CSS.includes(`@container mix (max-width: ${at[1] - 0.02}px) { .mx__f--${at[1]} { display: none; } }`), at[1]);
+  // Where the letters stand, each has its share behind it, or the letter alone where that has no room.
+  assert.ok(full.includes(`<text class="mx__c ${mixFit("B 25%", 25, 6)}" x="75.00%" dx="21"`), full.slice(0, 1500)); assert.notEqual(mixFit("B", 5, 6), mixFit("B 5%", 5, 6));
+  for (const at of full.matchAll(/mx__f--(\d+)/g)) assert.ok(POOL_CSS.includes(`@container mix (max-width: ${at[1] - 0.02}px) { .mx__b .mx__f--${at[1]} { display: none; } }`), at[1]);
+  assert.ok(POOL_CSS.lastIndexOf("@media") < POOL_CSS.indexOf("@container mix"), "the rules that hide stand last, or a phone's own rule shows the words again");
   const typed = new Function(`${/function mixFit\([^]*?\n  \}/.exec(CONSOLE_SCRIPT)[0]} return mixFit;`)();
-  for (const [words, width] of [["gemini-4-neon", 25], ["14%", 14.29], ["mmm", 5], ["", 0], ["claude-sonnet-5-5", 43]]) assert.equal(typed(words, width), mixFit(words, width));
+  for (const [words, width] of [["gemini-4-neon", 25], ["14%", 14.29], ["mmm", 5], ["", 0], ["claude-sonnet-5-5", 43]]) assert.deepEqual([typed(words, width), typed(words, width, 6)], [mixFit(words, width), mixFit(words, width, 6)]);
 });

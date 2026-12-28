@@ -55,7 +55,6 @@ export const POOL_CSS = `
 .cl--say a > .ic { margin-top: 2px; }
 .mx { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; margin: 4px 0 0; }
 .mx, .pl__m { container: mix / inline-size; }
-${MIX_FIT}
 .mx__l { overflow-wrap: normal; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; }
 .mx__b { display: block; width: 100%; overflow: visible; }
 .mx__b rect { stroke: var(--surface); stroke-width: 2; }
@@ -149,7 +148,8 @@ dd > span > .mx1 small { white-space: normal; }
 .pk-lim + .tk__acts, #p-wae-pool .wf-opts + .tk__acts, .pk-lim ~ .tk__acts, #p-wae-steps .setl + .tk__acts { margin-top: 14px; }
 .cl--pool.cl--pool a { flex-wrap: wrap; gap: 6px 12px; }
 .cl--pool a > .mx1 { flex: 0 0 100%; padding-left: 28px; grid-template-columns: 120px minmax(0, 1fr); font-size: 13px; }
-@media (max-width: 1280px) {
+/* 1040 px of page is a window of about 1300 px beside the sidebar (shell-geometry.mjs). */
+@media (max-width: 1040px) {
   .pl a { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; } .pl__m { grid-column: 1 / -1; grid-row: 2; } .pl__u { text-align: right; }
   .mx .mx__n, .mx .mx__v { display: none; } .mx__c.mx__c { display: block; } .mx-l { display: inline; color: var(--ink-muted); font-weight: 600; margin-right: 6px; }
 }
@@ -162,4 +162,5 @@ dd > span > .mx1 small { white-space: normal; }
   .pl a { padding: 12px 0; } .pl__u small { display: none; } .pl .mx__v--one.mx__v--one { display: none; }
   .pu__h { display: none; } .pu a { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; } .pu__n { grid-column: 1 / -1; } .pu__c .mb { display: none; } .pu__c::before { content: attr(data-l) " "; color: var(--ink-muted); font-size: 13px; font-weight: 600; } .pu__c b small { display: block; margin: 0; } .pu__c .pu__few { font-size: 13px; } .pk-o.pk-o { grid-template-columns: auto minmax(0, 1fr) auto; } .pk-o .mx1.mx1 { grid-column: 2 / -1; grid-row: 2; } .pk-o .mx1.mx1, #p-wpp-named .mx1.mx1, #p-wpl-project .mx1.mx1, #p-wpls-many .mx1.mx1 { grid-template-columns: 72px auto; } #p-wpls-many .pk-n { order: -1; } #p-wpls-many .cl a > .ic { order: -3; } #p-wpls-many .cl a > span:not(.mx1) { order: -2; flex: 1 1 0; } .pk-u { grid-column: 3; grid-row: 1; }
 }
+${MIX_FIT}
 `;

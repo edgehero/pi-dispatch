@@ -299,7 +299,7 @@ test("runs of reviews that are counted together are the same number on both card
   const view = poolsView(), group = view.comparison.groups.find((g) => g.shared?.name === "strong" && g.index === 0);
   const reviews = [0, 1].map((index) => ({ ...group, index, part: "review", together: true, flow: "review", group: `x${index}`, rows: group.rows.map((r) => ({ ...r, runs: r.ref === SOL ? 3 : 0 })) }));
   view.comparison.groups = [...view.comparison.groups.filter((g) => g.shared?.name !== "strong"), ...reviews];
-  assert.match(said(await drawPools("model-pool", { query: { name: "strong" }, view }), "p-wpl-models"), /gpt-6\.2-sol ChatGPT 3 runs/);
+  assert.match(said(await drawPools("model-pool", { query: { name: "strong" }, view }), "p-wpl-models"), /gpt-6\.2-sol ChatGPT, 29% 3 runs/);
 });
 
 test("no page a job wrote may ask for a change of a pool", () => {
