@@ -100,10 +100,10 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
   const read = () => reader()();
   const guarded = async (fn) => { try { return await fn(); } catch (error) { return { unreadable: codeOf(error), ...(error?.unanswered === true && { unanswered: true }) }; } };
   let kept = null;
-  /** The read the pages share, `{ read }` or `{ unreadable }`. */
-  const recent = async () => {
+  /** The read the pages share, `{ read }` or `{ unreadable }`: another one where it was begun no later than `since`, for a worker changes goals too and tells no console. */
+  const recent = async (since = 0) => {
     const at = now();
-    if (kept !== null && at >= kept.at && at - kept.at < GOALS_KEEP_MS) return kept;
+    if (kept !== null && kept.at > since && at >= kept.at && at - kept.at < GOALS_KEEP_MS) return kept;
     const mine = epoch;
     const got = await guarded(async () => ({ read: await read() }));
     if (!got.unreadable && mine === epoch) kept = { at, ...got };
@@ -160,8 +160,8 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
       if (got.unreadable) return got;
       return movedOver(got.read, move);
     }),
-    /** `fn(read)` over the pages' own read, or `{ unreadable }`; `fresh` over a read of now. */
-    over: (fn, { fresh = false } = {}) => guarded(async () => { const got = fresh ? { read: await read() } : await recent(); return got.unreadable ? got : fn(got.read); }),
+    /** `fn(read)` over the pages' own read, or `{ unreadable }`; `fresh` over a read of now, `since` over one begun after that moment, which the pages share from then on. */
+    over: (fn, { fresh = false, since = 0 } = {}) => guarded(async () => { const got = fresh ? { read: await read() } : await recent(since); return got.unreadable ? got : fn(got.read); }),
     forget() { epoch += 1; kept = null; },
     /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`, with `unanswered` where the write was sent: without it nothing was changed. `row` what the audit file says of it, one row or several; `still(read)` what else has to be so, over the very read it is written at. */
     apply: (payload, who, row, { still = () => true } = {}) => guarded(async () => {

@@ -22,9 +22,13 @@ async function titlesRead(deps, { data, who, askedOr }, refs) {
 
 export async function loadGoalsPage(deps, { data, query, who, askedOr }) {
   if (typeof deps.goals?.news !== "function") return;
+  if (who?.role === "operator" && typeof deps.goalsDrafts?.page === "function") {
+    data.goalsPi = { ...await askedOr(() => deps.goalsDrafts.page(), { unreadable: "timeout" }), terms: deps.goalsDrafts.terms() };
+    // What pi did by then stands in the goals beside it too: the page stops drawing itself anew once the look is over.
+    data.goals = await askedOr(() => deps.goals.shown({ operator: true }), { unreadable: "timeout" });
+  }
   data.goalNews = await askedOr(() => deps.goals.news({ operator: wordsLoad(who) }), { unreadable: "timeout" });
   const events = data.goalNews?.events ?? [];
-  if (who?.role === "operator" && typeof deps.goalsDrafts?.page === "function") data.goalsPi = { ...await askedOr(() => deps.goalsDrafts.page(), { unreadable: "timeout" }), terms: deps.goalsDrafts.terms() };
   await titlesRead(deps, { data, who, askedOr }, [...(data.goals?.goals ?? []).flatMap((g) => g.holds.map((h) => h.ref)), ...goalsPiRefs(data.goalsPi), ...(data.goals?.free ?? []).filter((t) => t.two !== undefined).slice(0, 3).map((t) => t.ref), ...events.slice(0, query.all === true || query.news !== undefined ? TITLES_MAX : STORY_SHOWN * 4).map((e) => e.ref).filter((ref) => ref !== undefined)]);
 }
 

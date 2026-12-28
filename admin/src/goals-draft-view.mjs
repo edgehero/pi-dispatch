@@ -75,6 +75,8 @@ export function makeGoalsDraftService({ redis, goals, logsDir = null, fs, now = 
       const [all, switches] = await Promise.all([drafts.all(), pi.switches()]);
       const open = openProposal(all);
       const rows = standing(all, now());
+      // Goals read before the newest look ended, or was answered, do not show what it did.
+      const since = Math.max(0, ...all.flatMap((d) => [d.endedAt, d.answer?.at, d.answer?.undone, d.undone]).filter((v) => v !== undefined).map(Date.parse));
       const over = await goals.over((read) => {
         const ask = goalsAsk(read);
         // A row stands where there is something of it to take back: not where its write never arrived, nor where all of it was changed since.
@@ -84,7 +86,7 @@ export function makeGoalsDraftService({ redis, goals, logsDir = null, fs, now = 
         const out = proposalOver(open, open.proposed.map((_, i) => i), read, who);
         const got = out.not === undefined ? heldChange(read, out, who).got ?? null : null;
         return { ask, did, open: { id: open.id, at: Date.parse(open.endedAt ?? open.at), auto: open.auto, words: open.words ?? null, changes: open.proposed, fits: got !== null, got: got === null ? null : { before: got.before, after: got.after, goals: got.goals } } };
-      });
+      }, { since });
       if (over.unreadable) return over;
       const [newest = null] = all;
       const draft = newest === null ? null : (({ id, at, auto, state, provider, model, capMicros, host = null, costMicros = null, why = null, reason = null, proposed = [], did = [], answer = null }) => ({ id, at: Date.parse(at), auto, state, provider, model, capMicros, host, costMicros, why, reason, proposed: proposed.length, did: did.length, answered: answer !== null, cut: state === "drafted" && why !== null && rows.some((r) => r.id === id && r.of === "did") && !over.did.some((r) => r.id === id && r.of === "did") }))(newest);

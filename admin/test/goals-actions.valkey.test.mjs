@@ -11,6 +11,7 @@ import { fileGoalId } from "@edgehero/pi-dispatch/goals";
 import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
 
 import { ACTIONS } from "../src/console/actions.mjs";
+import { loadGoalsPage } from "../src/console/goals-load.mjs";
 import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "../src/console/goal-place.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "../src/console/roadmap-actions.mjs";
 import { makeRoadmapService } from "../src/roadmap-view.mjs";
@@ -768,4 +769,28 @@ test("a proposal that no one Undo could take back is refused before it is confir
   const at = await looked({ proposed: [{ k: "join", goal: exports_, on: launch, why: null }, { k: "day", goal: launch, day: day(20), why: null }] });
   assert.match((await piAct("goals-keep").preview({ draft: at.id, keep: ["0", "1"] }, at.ctx)).refusal, /more tasks than one Undo can take back/);
   assert.equal((await piAct("goals-keep").preview({ draft: at.id, keep: ["1"] }, at.ctx)).refusal, undefined);
+});
+
+test("what pi did stands on the page that waited for it at once, with the goals as they are by then", { skip }, async () => {
+  const goals = serviceOf();
+  const launch = await make(goals, { name: "Billing launch", projects: ["api"] });
+  const drafts = makeGoalsDrafts({ redis, now: async () => clock });
+  const service = makeGoalsDraftService({ redis, goals, logsDir: logs, now: () => clock, drafts });
+  const { draft } = await drafts.add({ auto: false, by: "sam", on: "a".repeat(64), ...LOOK_TERMS });
+  await drafts.begin(draft.id, "studio");
+  assert.equal((await service.page()).draft.state, "running");
+  // A worker writes: this console hears nothing of it.
+  const read = await serviceOf().over((r) => r, { fresh: true });
+  const who = { at: clock, by: "pi", role: "pi" };
+  const changes = [{ k: "task", ref: REF(1), goal: launch, why: null }];
+  const held = heldChange(read, changesOver(read, changes, who), who);
+  clock += 1000;
+  assert.equal(await makeGoalStore({ redis, now: () => clock, audit: { append() {} } }).write(held.got.write), true);
+  await drafts.end(draft.id, { state: "drafted", proposed: [], did: changes, back: backOf(read, held.change), about: { goals: [], tasks: [] }, costMicros: 1 });
+  clock += 2000;
+  const data = { goals: await goals.shown({ operator: true }) };
+  const free = (d) => d.goals.free.map((t) => t.ref).includes(REF(1));
+  assert.equal(free(data), true, "the read of before the look ended");
+  await loadGoalsPage({ goals, goalsDrafts: { page: service.page, terms: () => ({}) } }, { data, query: {}, who: { role: "operator" }, askedOr: (fn) => fn() });
+  assert.deepEqual([data.goalsPi.did.map((d) => [d.of, d.changes.length]), free(data)], [[["did", 1]], false]);
 });
