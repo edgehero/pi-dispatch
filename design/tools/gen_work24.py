@@ -96,6 +96,12 @@ ASKS = {
     "cache": ("fix", "web", "50m", "Cache the export list failed twice", "It keeps its place in the queue until you retry or remove it. $0.62 is spent.", "", [("Retry", "rerun")]),
     "ops": ("fix", "", "21m", "ops-desk is in a crash loop", "It failed 5 times in 10 minutes, so it stopped at 15:18. It starts again when you resume it.", "", [("Resume", "play")]),
     "claude": ("fix", "", "8m", "Sign in to claude-team again", "3 jobs wait for it. Only a person can sign in.", "", [("Open Connections", "chev-r")]),
+    "limits": ("ask", "api", "26m", "What does the export limit count?", "The first of 3 questions. pi can build it per key and per account.", "<b>pi suggests Per API key.</b> The limiter and billing already count by key.", [("Answer 3", "comment")]),
+    "start": ("ask", "api", "26m", "When does the limit start?", "The last of 3 questions. The issue says nothing about a day.", "", [("Answer", "comment")]),
+    "end": ("decide", "web", "8m", "How should this task end?", "The reviewer found the same 3 things twice, so pi stopped by itself.", "<b>pi suggests Make it smaller.</b> The part that is ready can merge.", [("Make it smaller", ""), ("One last round", "rerun")]),
+    "ci": ("decide", "api", "19m", "Let CI run the export tests against a real database?", "One protected file, 9 lines added. Only a person can let that in.", "", [("See the change", "eye"), ("Decline", "")]),
+    "fault": ("fix", "", "since 02:10", "Every job on mini1 stops for the same fault", "Its network proxy does not answer, so 8 tasks wait. Nothing more is spent.", "", [("Try one job", "play")]),
+    "main": ("decide", "web", "4m", "main still fails after three rounds. What now?", "Paying with a saved card fails on staging, and 2 merges wait for it.", "<b>pi suggests Take #519 out.</b> main passes without it.", [("Take #519 out", ""), ("One more round", "rerun")]),
     "soap": ("decide", "api", "9h", "Stop planning the SOAP adapter?", "api&#39;s roadmap asks to take it out of the plan. Only a person does that.", "", [("Decide", "flag")]),
 }
 

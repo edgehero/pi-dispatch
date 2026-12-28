@@ -150,7 +150,7 @@ LINES131 = ["A key gets 60 exports a minute", "At the limit it says when to try 
 
 
 def task_calm():
-    ask = f'<section class="wf-card" id="p-wkc-ask" data-panel aria-label="What pi asks">{request("export", title=False, story=False, wide=True)}</section>'
+    ask = own("export", "p-wkc-ask", title=False, story=False, wide=True)
     fact = lambda a, b: f"<p>{a}<b>{b}</b></p>"
     later, mine = ("later", ""), ("later", "yours, on GitHub")
     done_ = wcard("When is it done?", chain([("you", "your answer"), later, later, later, mine]) + '<div class="st-2"><div><h3 class="dm-h">Done means <small>0 of 3 true</small></h3>' + ends([("to", t, "") for t in LINES131]) + "</div>" +
@@ -159,10 +159,10 @@ def task_calm():
     so_far = ('<div class="st-f"><h3>So far</h3>' + fact("pi worked", "11 minutes") + fact("It waited for you", "26 minutes") + '<h3>What pi read</h3>' +
               fact("<code>src/limits/rate.ts</code>", "counts by key") + fact("<code>src/billing/meter.ts</code>", "meters by key") + fact("<code>docs/limits.md</code>", "says per key") + '<a class="cl-more" href="#">4 more</a></div>')
     way_ = wcard("What happened", '<div class="st-2">' + story_([("30 Nov", "issue", "lee opened the issue", "Should the limit be per key or per account?"), ("30 Nov", "comment", "sam replied", "Per account, please: our team shares keys."), ("15:01", "bolt", "Triage new api issues picked it up", "lee labelled it pi:triage."),
-                         ("15:02", "running", "pi started its first run", "On mini1, with gemini-3.5-flash-lite, drawn from light."), ("15:05", "eye", "pi read 7 files", "src/limits/rate.ts and src/billing/meter.ts both count by key. No test covers an account with two keys."),
+                         ("15:02", "running", "pi started its first run", "On mini1, with gemini-3.5-flash-lite."), ("15:05", "eye", "pi read 7 files", "src/limits/rate.ts and src/billing/meter.ts both count by key. No test covers an account with two keys."),
                          ("15:09", "edit", "pi wrote its plan", "40 lines in rate.ts and 3 tests. The docs page and the billing page follow from it."), ("15:13", "you", "pi asked you", "It stopped there, and costs nothing while it waits."),
                          ("15:16", "shield", "The council split, 2 to 1", "Two rounds in 3 minutes, for $0.05. It came to you.")]) + so_far + "</div>", id_="p-wkc-way", end='<a class="link" href="#">Transcript</a>')
-    rest = ways("p-wkc-rest", [("bolt", "Its automation", "Triage new api issues"), ("runs", "Runs of this task", "1"), ("clock", "Everything that happened", "every event"), ("shield", "What was checked", "no secrets, 3 links"), ("done", "What is settled", "1 answer"), ("config", "Cost, model and machine", "$0.12 at list price"),
+    rest = ways("p-wkc-rest", [("bolt", "Its automation", "Triage new api issues"), ("runs", "Runs of this task", "1"), ("clock", "Everything that happened", ""), ("shield", "What was checked", "no secrets, 3 links"), ("done", "What is settled", "1 answer"), ("config", "Cost, model and machine", "$0.12 at list price"),
                                ("globe", "Links", "3"), ("edit", "Answers pi may draft", "its rules"), ("terminal", "Answer from your own pi", ""), ("flag", "Pass it to someone", "")])
     stop = wcard("Stop this task opens this", say("<b>It waits for you now, and nothing runs.</b> What should happen to it?") + acts(btn("Withdraw the question", ""), btn("Close this task", "", "cancel")) + note("While pi is at work it offers Cancel the attempt, which keeps the task open, or Close this task. Each has an Undo until pi goes on."), id_="p-wkc-stop")
     after = wcard("After you send it", steps_([("done", "Council split", ""), ("done", "Per API key", "by ops, 15:41"), ("now", "pi goes on", "in line"), ("to", "Review", ""), ("to", "Merge", "yours")]) + acts(btn("Undo", "", "rerun")) + note("Undo works until pi goes on."), id_="p-wkc-after")
@@ -179,8 +179,7 @@ def task_calm():
         (sm("rerun"), "One last round<small>These 3 findings only, and one review of them.</small>", btn("One more", "")), (sm("chain"), "Make it smaller<small>pi keeps the part that is ready, and shows the split first.</small>", btn("Make it smaller", "answer")),
         (sm("pr"), "Merge it now<small>The findings become issues of their own.</small>", btn("Merge it now", "")), (sm("edit"), "Set the finish line yourself<small>Your words become Done means.</small>", btn("Write it", ""))]) + note("It asks this once. After it the task merges or closes.") + acts(btn("Close this task", "ghost", "cancel")), id_="p-wkc-how")
     kept = wcard("What is settled opens this", says_([("done", "Do exports of an expired key count?", "No. Answered by ops on 6 Oct")]) + note("No run and no review of this task can ask it again, unless it names what changed.") + acts(btn("Let pi ask again", "")), id_="p-wkc-settled")
-    protect = re.search(r'<section class="wf-card[^"]*" id="p-wac-ask" data-panel>.*?</section>', (COMPONENTS / "WorkApproveChange" / "preview.html").read_text(), re.S)[0].replace('id="p-wac-ask"', 'id="p-wkc-change"').replace("<h2>A change to a protected file</h2>", "<h2>When it asks to change a protected file</h2>")
-    assert "When it asks to change a protected file" in protect
+    protect = f'<section class="wf-card" id="p-wkc-change" data-panel><div class="wf-card__h"><h2>When it asks to change a protected file</h2></div>{request("ci")}</section>'
     states = wcard("In every state", tile_row(
         state_tile("fix", "It waits for a fault", "Every job on mini1 stops for the same fault. It keeps its place, uses no round, and goes on by itself.", btn("Open the fault", "")),
         state_tile("fix", "Its automation was deleted", "It did not start, and nothing was spent.", btn("Pick another automation", "")),
@@ -308,13 +307,13 @@ def run_calm():
     found = wcard("What the review found", lines([(sm("info"), "Two exports of the same second can swap places<small>Small. It asks to sort by number as well.</small>", "", ""), (sm("info"), "A screen reader does not hear the order<small>The table needs aria-sort on its date.</small>", "", "")]).replace('class="cl"', 'class="cl cl--say"'), id_="p-wrnc-review", sub="2 notes")
     cost = wcard("What it took", '<p class="wk__tot"><span><b>$0.00</b> paid</span><span><b>$0.71</b> at list price</span></p>' + meterrow("Turns", "", 23 / 60, "23", "60") + meterrow("Claude Max, 5 hours", "", .02, "2%", "100%"), id_="p-wrnc-cost")
     rest = ways("p-wrnc-rest", [("bolt", "Its automation", "Fix frontend issues"), ("terminal", "Tool calls", "19, 1 failed"), ("runs", "Related runs", "2"), ("key", "What the agent could read", ""), ("skill", "What it loaded", ""), ("config", "Limits it ran under", "turns, dollars, time"),
-                                ("fleet", "Model, machine and memory", "mini1, 1.3 of 4 GiB"), ("box", "Its sandbox", "local"), ("terminal", "Go on in your own terminal", "")])
+                                ("fleet", "Model, machine and memory", "mini1, 1.3 of 4 GiB"), ("box", "Its sandbox", "local"), ("terminal", "Go on in your own terminal", ""), ("git", "Fork", "go on from a turn, another way")])
     states = wcard("In every state", tile_row(
         state_tile("run", "At work", "What pi does now leads, live, with Message pi and Cancel (WorkRunLive).", ""), state_tile("ask", "It asks you", "The question leads, with its answers, as on its task.", ""),
         state_tile("fix", "It failed", "One sentence why, what it had done, and the one button that helps.", btn("Try again", "", "rerun")), state_tile("fix", "It was refused", "Nothing was spent. The limit that stopped it, and its link.", ""),
         state_tile(None, "It changed nothing", "pi says why no change was needed.", ""), state_tile(None, "No pictures", "The panel lists the kept files, or is not there.", ""),
         state_tile(None, "It declares no steps", "The phases that pi names, with their time.", ""), state_tile("fix", "The review rejected it", "Its rounds are used up. You say how it ends.", btn("Choose how it ends", "")), state_tile(None, "No review", "Nobody read the change. The line offers one.", btn("Add one on the automation", "")), state_tile(None, "As a viewer", "Its state, time and cost. No text and no file.", "")), id_="p-wrnc-states")
-    return calm("Tasks", "Sort exports by date", f'{ptag("web")} Billing launch', cols2_(res, look) + did + cols2_(found, cost) + rest, crumbs=("Tasks", "Sort exports by date"), here="First run", end=btn("Open the task", "", "chev-r", sm=False) + btn("Run again", "", "rerun", sm=False), below=states)
+    return calm("Tasks", "Sort exports by date", f'{ptag("web")} Billing launch', cols2_(res, look) + did + cols2_(found, cost) + rest, crumbs=("Tasks", "Sort exports by date"), here="First run", end=btn("Open the task", "", "chev-r", sm=False) + btn("Run again", "", "rerun", sm=False), below=cols2_(part("WorkRunActions", "p-wra-rerun", "p-wrnc-again", "Run again opens this"), part("WorkRunActions", "p-wra-fork", "p-wrnc-fork", "Fork opens this")) + states)
 
 
 CSS25 = """
@@ -445,7 +444,7 @@ CARDS25 = [
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS25:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + (POOL_CSS + HOURS_CSS if "Automation" in name else REQ_CSS if "Task" in name else "") + CSS25)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + (POOL_CSS + HOURS_CSS if "Automation" in name else REQ_CSS + (OWN_CSS if name == "WorkTaskCalm" else "") if "Task" in name else "") + CSS25)
         if name in README25:
             readme(name, README25[name])
     print("work first, the pages of every day, calm, written")
