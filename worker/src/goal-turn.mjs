@@ -12,6 +12,7 @@ import { GOAL_DONE_KEPT_MS } from "./goal-store.mjs";
 import { goalChanges, keptNext, slackMark, withEffects } from "./goal-story.mjs";
 import { partKey } from "./goal-state.mjs";
 import { isEnded, linksProblem, storedGoalOf } from "./goals.mjs";
+import { LOCAL_ITEM_RE } from "./local-item.mjs";
 
 const lower = (v) => String(v).toLowerCase();
 const dayText = (at) => new Date(at).toISOString().slice(0, 10);
@@ -39,6 +40,7 @@ function forgotten(read, index) {
 	const planned = new Set(read.plans.map((p) => `p${p.id}`));
 	return [...read.set].filter(([item, v]) => {
 		if (read.at - v.at <= GOAL_DONE_KEPT_MS || open.has(item) || (v.role === "plan" && planned.has(v.goal))) return false;
+		if (LOCAL_ITEM_RE.test(item)) return !(read.folders ?? []).some((t) => t.ref === item);
 		const [, member, number] = /^(.*)([#!]\d+)$/.exec(item) ?? [];
 		return v.shut === true || index.closed(`${spelled.get(member) ?? member}${number}`);
 	}).map(([item]) => [item, null]);
@@ -59,7 +61,7 @@ function shutSince(read, set, index) {
 
 /** What `was` had of a goal that no read can say anything of now is still the goal's: it may be finished once it is read again. */
 function carried(next, was, { done, set, index }) {
-	for (const [ref, project] of Object.entries(was?.own ?? {})) if (next.own[ref] === undefined && !done.has(lower(ref)) && !index.open.has(ref) && !index.closed(ref) && set.get(lower(ref)) === undefined) next.own[ref] = project;
+	for (const [ref, project] of Object.entries(was?.own ?? {})) if (!LOCAL_ITEM_RE.test(ref) && next.own[ref] === undefined && !done.has(lower(ref)) && !index.open.has(ref) && !index.closed(ref) && set.get(lower(ref)) === undefined) next.own[ref] = project;
 	return next;
 }
 

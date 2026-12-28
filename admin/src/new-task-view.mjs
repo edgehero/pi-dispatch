@@ -13,7 +13,7 @@ import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
 import { foldersOf } from "./folder-task-view.mjs";
 import { automationWith, makeNewTasks, taskAutomationsOf, taskMergeOf, taskOptionsOf, taskWordsOf, wordless } from "@edgehero/pi-dispatch/new-task";
-import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { automationName as nameOf } from "@edgehero/pi-dispatch/automation-name";
@@ -85,10 +85,15 @@ export function readTaskTriggers({ path, fs }) {
 }
 
 /** An automation as the page and a preview say it: what its run is, and why New task does not offer it. */
-const shownAutomation = ({ index, name, digest, flow, labels, not, entry }) => ({
+const shownAutomation = ({ index, name, digest, flow, labels, not, entry }, poolOf) => ({
   index, ...(name !== undefined && { name }), digest, flow, labels, not, merge: taskMergeOf(entry.run),
-  run: { provider: entry.run.provider ?? null, model: entry.run.model ?? null, maxTurns: entry.run.maxTurns ?? null, image: entry.run.image ?? null, pool: entry.run.modelSelection !== undefined },
+  run: { provider: entry.run.provider ?? null, model: entry.run.model ?? null, maxTurns: entry.run.maxTurns ?? null, image: entry.run.image ?? null, pool: entry.run.modelSelection !== undefined, ...(entry.run.modelSelection !== undefined && { mix: poolOf(entry.run) }) },
 });
+/** The models a run is drawn from, for its drawing: `{ name, candidates, weights }`, `name` a shared pool's, or null where they are not known. */
+function mixOf(run, poolOfRun) {
+  const pool = namedPoolOf(run.modelSelection) === null ? { name: null, ...run.modelSelection } : poolOfRun(run);
+  return Array.isArray(pool?.candidates) ? { name: pool.name ?? null, candidates: pool.candidates, weights: pool.weights ?? null } : pool?.name ? { name: pool.name, candidates: null, weights: null } : null;
+}
 
 /**
  * What the page draws the form from: `{ projects, project, repositories, repository, automations, automation }`, the chosen
@@ -99,9 +104,10 @@ const shownAutomation = ({ index, name, digest, flow, labels, not, entry }) => (
  * which of the project's folders it is, by its place.
  * `projects` null where
  * projects.json could not be read; `triggersUnread` where the triggers file could not. `reserveOf(run)` is the worker's own
- * estimate of a run (`estimateReserve`): what the chosen one may spend and what it holds.
+ * estimate of a run (`estimateReserve`): what the chosen one may spend and what it holds. `poolOf(run)` is the shared pool a run
+ * names, as it stands in its project (`poolOfJob`); both are given the run with its repository, which leads to the project.
  */
-export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => null }) {
+export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => null, poolOf = () => null }) {
   if (!Array.isArray(projects)) return { projects: null };
   const entries = triggers?.unread === true ? [] : triggers?.entries ?? [];
   const offered = (member) => taskAutomationsOf(entries, member).filter((a) => a.not === null);
@@ -117,7 +123,8 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const folder = query.repository !== undefined ? null : Number.isSafeInteger(at) ? folders.find((f) => f.at === at) ?? null : repositories.length === 0 ? folders[0] ?? null : null;
   const repository = folder !== null || at !== undefined ? null : repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
   const found = repository === null ? [] : taskAutomationsOf(entries, repository.member);
-  const automations = found.map(shownAutomation);
+  const placed = (run) => ({ ...run, kind: repository.kind, repo: repository.repo });
+  const automations = found.map((a) => shownAutomation(a, (run) => mixOf(run, (own) => poolOf(placed(own)))));
   // The one a draft of pi's suggests is picked only where it is still the automation pi was shown, and none else was asked for.
   const { suggested } = query;
   const one = (index) => (Number.isSafeInteger(index) ? automations.find((a) => a.index === index && a.not === null) : undefined);
@@ -130,7 +137,7 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const setFor = query.automation === undefined && !unplaced ? one(query.options) : undefined;
   const asked = picked ?? setFor ?? (query.automation === undefined ? fits : undefined);
   const automation = asked ?? (unplaced ? null : automations.find((a) => a.not === null)) ?? null;
-  const reserve = automation === null ? (folder === null ? null : reserveOf({ kind: "local" })) : reserveOf({ ...found.find((a) => a.index === automation.index).entry.run });
+  const reserve = automation === null ? (folder === null ? null : reserveOf({ kind: "local" })) : reserveOf(placed(found.find((a) => a.index === automation.index).entry.run));
   return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, ...(reserve?.pool ? { pool: reserve.pool } : {}), ...(reserve?.noLimit === true ? { capLifted: true } : {}), projects: rows, project, repositories, repository, ...(folder !== null && { folder }), ...(folder === null && at !== undefined && query.repository === undefined && { folderGone: true }), ...(ofDraft !== null && { draftOf: { at: ofDraft.at, name: ofDraft.name } }), automations, automation, ...(unplaced && { unplaced: true }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
 }
 

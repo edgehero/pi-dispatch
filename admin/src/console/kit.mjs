@@ -480,6 +480,33 @@ export function ways(rows) {
 }
 
 /**
+ * What is set for the one thing a page is of, a line each: `{ name, value, strong, body, href, of, id, when, open }`. One with a `body` opens under itself to
+ * change it, and what is typed there is sent with the form whether it is open or not; `of` is the field the browser script says the line of
+ * (`data-set-of`). One with an `href` is set on another page, and one with neither is only told. `when` is a reading of the form that it belongs to.
+ */
+export function setLines(rows, { attrs = null } = {}) {
+  const shown = rows.filter((r) => r !== null && r !== undefined);
+  if (shown.length === 0) return null;
+  return html`<ul class="sets"${attrs}>${shown.map(({ name, value, strong = false, body = null, href = null, of = null, id = null, when = null, open = false }) => {
+    const said = strong ? html`<b data-set-now>${value}</b>` : html`<small data-set-now>${value}</small>`;
+    const line = html`<span>${name}</span>${said}`;
+    const held = body !== null ? html`<details${of === null ? null : html` data-set-of="${of}"`}${id === null ? null : html` id="${idOf(id, "setLines")}"`}${open ? html` open` : null}><summary>${line}</summary><div class="sets-b">${body}</div></details>`
+      : href !== null ? html`<a class="sets-a" href="${hrefOf(href, "setLines")}">${line}</a>` : html`<div class="sets-s">${line}</div>`;
+    return html`<li${when === null ? null : html` data-nt-when="${when}"`}>${held}</li>`;
+  })}</ul>`;
+}
+
+/** What happens next, step by step: `rows` of `{ kind, title, small }`, `kind` a sprite icon, "done" once it happened, or "you" where a person is next. */
+export function stepList(rows, { when = null } = {}) {
+  return html`<ol class="nt-s"${when === null ? null : html` data-nt-when="${when}"`}${when === "open" ? html` hidden` : null}>${rows.filter((r) => r !== null).map(({ kind, title, small = null }) => html`<li><i class="${classes("st-i", kind === "you" && "st-i--you", kind === "done" && "tone-ok st-i--ok")}">${icon(kind === "you" ? "comment" : kind, { size: "sm" })}</i><span><b>${title}</b>${given(small) ? html`<small>${small}</small>` : null}</span></li>`)}</ol>`;
+}
+
+/** A choice as a pill: `shown` what is chosen now, over it the list itself, a `<select>` that a keyboard and a reader find (`label`). */
+export function choicePill({ shown, control, cls = null }) {
+  return html`<label class="${classes("nt-p", cls)}">${shown}${icon("chev", { size: "sm" })}${control}</label>`;
+}
+
+/**
  * A button at a page's head that opens what it offers, right under it: `label` with its glyph, `say` how things stand now in a sentence, and
  * `body` the buttons, each its own action with its own preview. A `<details>`, so it opens without the script.
  */

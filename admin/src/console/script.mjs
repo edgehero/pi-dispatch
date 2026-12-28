@@ -219,6 +219,7 @@ import { DOCK_NARROW_MAX } from "./chat-css.mjs";
 import { PAGE_PHONE_MAX, windowWas } from "./shell-geometry.mjs";
 import { TRANSCRIPT_QUIET_MS, TRANSCRIPT_WORDS } from "./transcript.mjs";
 import { SAYS_NOTHING_CHANGED } from "../words.mjs";
+import { NO_LIMIT_WORDS } from "../no-limit-words.mjs";
 import { LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
 import { MCP_AUTH_WORDS } from "@edgehero/pi-dispatch/mcp-sign-in-view";
 
@@ -2196,8 +2197,8 @@ ${FIT_JS}
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
       try { fillRunSlots(); } catch (e) { /* transcript entries remain in their static box */ }
       try { loadFrames(el); allViewNumbers(); } catch (e) { /* the swapped panel's frames stay empty */ }
-      if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
-      if (el.id === "p-wn-pi") newTaskDrafted(true);
+      if (el.id === "p-wntc-steps") { newTaskEnded(); newTaskReadings(); }
+      if (el.id === "p-wntc-drafts") newTaskDrafted(true);
       tickMarks(el);
     });
     if (keep) keepFocus(el, keep);
@@ -4044,6 +4045,9 @@ ${FIT_JS}
     // A folder's work that is not committed goes along only where the person said so, for that folder.
     var along = names.indexOf("flow") >= 0 ? form.querySelector('[name="uncommitted"]') : null;
     if (along && along.checked) out.uncommitted = true;
+    // The goal the person picked, which holds for any automation and is never an option of the run.
+    var aim = form.querySelector('select[name="goal"]');
+    if (aim ? newTaskChose(aim) : typeof newTaskRest.goal === "string") out.goal = aim ? aim.value : newTaskRest.goal;
     return out;
   }
   // The task the page shows was made, so its words are on the forge and no longer a draft.
@@ -4065,10 +4069,28 @@ ${FIT_JS}
     var holds = { start: !box || box.checked, plain: !own, own: own };
     holds.open = !holds.start;
     for (var part of newTaskForm.querySelectorAll("[data-nt-when]")) part.hidden = holds[part.getAttribute("data-nt-when")] !== true;
+    newTaskLines();
     var flow = newTaskForm.querySelector('[name="flow"]');
     for (var said of newTaskForm.querySelectorAll("[data-nt-skill]")) {
       var same = Boolean(flow) && flow.value === said.getAttribute("data-nt-skill");
       for (var word of said.querySelectorAll("[data-nt-skill-is]")) word.hidden = (word.getAttribute("data-nt-skill-is") === "same") !== same;
+    }
+  }
+  // Each line of what is set says what its field holds (data-set-of), and with nothing in it what it said when it was drawn.
+  function newTaskLines() {
+    for (var line of newTaskForm.querySelectorAll("details[data-set-of]")) {
+      var says = line.querySelector("[data-set-now]");
+      var fields = line.querySelectorAll('[name="' + line.getAttribute("data-set-of") + '"]');
+      if (!says || fields.length === 0) continue;
+      if (!says.hasAttribute("data-set-drawn")) says.setAttribute("data-set-drawn", says.textContent);
+      var el = fields[0];
+      var none = fields[1] && fields[1].checked;
+      var list = String(el.tagName).toLowerCase() === "select";
+      var picked = list ? el.options[el.selectedIndex] : null;
+      var words = none ? ${JSON.stringify(NO_LIMIT_WORDS.label)} : list ? (picked ? picked.textContent : "") : el.value.trim();
+      if (el.name === "pauseHours" && /^[0-9]+$/.test(words)) words = words === "1" ? "1 hour" : words + " hours";
+      if (el.name === "flow" && list && el.value !== "") words = "the skill " + words;
+      says.textContent = words === "" ? says.getAttribute("data-set-drawn") : words;
     }
   }
   // Home's hint names the label of the project the pill names, and is not there for one no label starts.
@@ -4123,7 +4145,7 @@ ${FIT_JS}
   // pi is done. The form is drawn anew with the draft in it, by itself only where nothing was written or set meanwhile and no
   // preview is open; else the person is told it is there, and opens it when they like. By itself only as the news arrives: a
   // page that was drawn with it already has nothing to load. It is said at the top, where pi was seen at it, and once more
-  // right above the options, which a person sets far below that.
+  // right above what is set for the task, which stands beside or far below that.
   function newTaskDrafted(arrived) {
     var had = newTaskForm ? newTaskForm.querySelector("[data-nt-ready-here]") : null;
     if (had) had.parentNode.removeChild(had);
@@ -4131,7 +4153,7 @@ ${FIT_JS}
     if (!ready || !ready.content || !newTaskForm || newTaskDraftId !== null) return;
     if (arrived && newTaskUntouched() && (!slot || slot.hidden)) { location.reload(); return; }
     outside(function () { ready.parentNode.appendChild(ready.content.cloneNode(true)); });
-    var fold = newTaskForm.querySelector("details.wf-fold");
+    var fold = newTaskForm.querySelector("[data-nt-sets]");
     if (!fold) return;
     var here = document.createElement("div");
     here.setAttribute("data-nt-ready-here", "");
@@ -4187,7 +4209,7 @@ ${FIT_JS}
         var wrote = draft.draft ? draft.draft.mine : draft;
         if (wrote && ((wrote.title || "").trim() !== "" || (wrote.doneWhen || "").trim() !== "" || (newTaskWords && (wrote.body || "").trim() !== "" && wrote.body.trim() !== newTaskWords.value.trim()))) newTaskMine = { title: wrote.title, body: wrote.body, doneWhen: wrote.doneWhen };
         var set = {};
-        for (var ns of NEW_TASK_OPTIONS.concat(["start", "uncommitted"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
+        for (var ns of NEW_TASK_OPTIONS.concat(["start", "uncommitted", "goal"])) if (draft[ns] !== undefined) set[ns] = draft[ns];
         draft = set;
       }
       var mineBox = newTaskForm.querySelector("[data-nt-mine]");
@@ -4204,8 +4226,12 @@ ${FIT_JS}
       if (!startBox && draft.start === false) newTaskRest.start = false;
       var alongBox = newTaskField("uncommitted");
       if (alongBox && draft.uncommitted === true) alongBox.checked = true;
-      var fold = newTaskForm.querySelector("details.wf-fold");
-      if (fold) for (var no of NEW_TASK_OPTIONS) if (typeof draft[no] === "string") fold.setAttribute("open", "");
+      // A goal that is over since, or another project's list, does not have it: then the one that fits stays.
+      var aimed = newTaskForm.querySelector('select[name="goal"]');
+      if (typeof draft.goal === "string") {
+        if (!aimed) newTaskRest.goal = draft.goal;
+        else if (Array.prototype.some.call(aimed.querySelectorAll("option"), function (o) { return o.value === draft.goal; })) aimed.value = draft.goal;
+      }
       if (newTaskDraftId !== null) newTaskKeep(newTaskAll(), newTaskDraftKept());
     }
     newTaskForm.addEventListener("input", function (ev) {
@@ -4222,6 +4248,8 @@ ${FIT_JS}
       ev.preventDefault();
       if (typeof newTaskForm.requestSubmit === "function") newTaskForm.requestSubmit(newTaskForm.querySelector("[data-enter]") || undefined);
     });
+    var chips = newTaskForm.querySelector("[data-nt-starts]");
+    if (chips) chips.hidden = false;
     newTaskReadings();
     newTaskMarks();
     newTaskDrafted(false);
@@ -4243,7 +4271,7 @@ ${FIT_JS}
     var stays = named !== null && (go === "automation" || newTaskDraftId === null);
     // Where none was picked, the options wait for this one.
     var waits = go === "automation" && newTaskForm && !newTaskField("automation");
-    if (!waits) newTaskRest = { start: newTaskRest.start };
+    if (!waits) newTaskRest = { start: newTaskRest.start, goal: newTaskRest.goal };
     if (newTaskDraftId !== null && !stays) newTaskLeaveDraft(true);
     else if (newTaskForm) newTaskKeep(newTaskFields(newTaskForm, waits ? NEW_TASK_WORDS.concat(NEW_TASK_OPTIONS) : NEW_TASK_WORDS), stays ? newTaskDraftKept() : null);
     var to = new URLSearchParams();
@@ -4394,7 +4422,7 @@ ${FIT_JS}
   document.addEventListener("click", function (ev) {
     var t = ev && ev.target && typeof ev.target.closest === "function" ? ev.target : null;
     if (!t) return;
-    // Cancel gives the words up; Close, and Escape, leave them in the tab for when New task is opened again.
+    // Cancel gives the words up; leaving the page another way keeps them in the tab for when New task is opened again.
     if (t.closest("[data-new-task-drop]")) { newTaskForget(); goalForget(); return; }
     // Written by hand again, or the draft opened: with the automation the person is set on, where the two are for one repository.
     var leads = t.closest("[data-nt-own], [data-nt-use]");
@@ -4420,6 +4448,20 @@ ${FIT_JS}
       newTaskMarks();
       return;
     }
+    // Write it yourself: to the title, which is where a task by hand begins.
+    if (t.closest("[data-nt-hand]") && newTaskForm) {
+      ev.preventDefault();
+      var hand = newTaskField("title");
+      hand.focus();
+      return;
+    }
+    var starts = t.closest("[data-nt-start]");
+    if (starts && newTaskWords) {
+      newTaskWords.value = starts.getAttribute("data-nt-start") + newTaskWords.value.trim();
+      newTaskWords.focus();
+      newTaskKeep(newTaskAll(), newTaskDraftKept());
+      return;
+    }
     var chip = t.closest("[data-new-task-words]");
     var home = document.querySelector("form[data-new-task-from] [data-nt-said]");
     if (!chip || !home || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
@@ -4430,14 +4472,6 @@ ${FIT_JS}
   document.addEventListener("keydown", function (e) {
     if (!e || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     var at = document.activeElement;
-    if (e.key === "Escape") {
-      var close = document.querySelector("[data-new-task-close]");
-      // An open menu or a list that is open takes its own. An open preview is what Escape closes first, as its Cancel does
-      // and, as that, not while its Confirm is on its way; the next one closes the dialog.
-      if (!close || document.querySelector("details.wf-menu[open]") || (at && String(at.tagName).toLowerCase() === "select")) return;
-      if (slot && !slot.hidden) { if (!slotConfirming) closeSlot(); } else location.assign(close.getAttribute("href"));
-      return;
-    }
     if (e.key !== "n" && e.key !== "N") return;
     // N opens New task from any page, and never while a person types, or has a preview to confirm in front of them.
     var link = document.querySelector("[data-new-task-key]");

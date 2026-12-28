@@ -21,13 +21,13 @@ import { turnsText } from "../../no-limit-words.mjs";
 import { canAct, moneyHtml, plural } from "./common.mjs";
 import { hrefTo } from "./overview.mjs";
 import { TASK_DRAFT_WORDS, draftFields, draftNotes, draftOffer, draftShown, tile } from "./task-draft.mjs";
-import { NEW_TASK_WORDS, box, closeHref, code, flow, keptHtml, limitHtml, limitOf, placePick, projectPick, props, ptag, step, whenHtml } from "./new-task.mjs";
+import { NEW_TASK_WORDS, box, code, costsLine, footBar, goalLine, limitOf, props, taskCard, wcard, whenHtml, wordsCard } from "./new-task.mjs";
 
 /** The pages' words for a task with no forge, the card's, for the ledger and the tests. */
 export const FOLDER_TASK_WORDS = Object.freeze({
-  runsOn: "a copy of the folder, from its last commit",
+  runsOn: "a copy, from its last commit",
   // Issue #1474: how long the sandbox of a run that asks waits, and what stands where its question was settled a moment ago.
-  pause: "If pi asks",
+  pause: "If pi asks, it waits",
   pauseLabel: "Hours its sandbox waits for your answer",
   pauseHint: "hours its sandbox waits, from 1 to 24; 0 closes it at once",
   pauseDoes: "If pi asks something, its sandbox waits that many hours for you, 0 to 24, and holds no slot. After that your answer starts one more run on its changes.",
@@ -69,16 +69,19 @@ function lookTile(look, name) {
  */
 function skillSaid(d, may) {
   if (d === null) return null;
-  if (d.skill === undefined) return html`<p class="wf-hint">pi found ${may.length === 1 ? "that it does not fit, or was not sure" : "none that fits: pick one"}.</p>`;
-  if (!may.some((s) => s.name === d.skill)) return html`<p class="wf-hint">pi suggested ${d.skill}, which does not let itself be started from here any more: pick one.</p>`;
-  return html`<p class="wf-hint" data-nt-skill="${d.skill}"><span data-nt-skill-is="same">pi suggested this skill.</span><span data-nt-skill-is="other" hidden>You picked this one. pi suggested ${d.skill}.</span></p>`;
+  if (d.skill === undefined) return html`<p>pi found ${may.length === 1 ? "that it does not fit, or was not sure" : "none that fits: pick one"}.</p>`;
+  if (!may.some((s) => s.name === d.skill)) return html`<p>pi suggested ${d.skill}, which does not let itself be started from here any more: pick one.</p>`;
+  return html`<p data-nt-skill="${d.skill}"><span data-nt-skill-is="same">pi suggested this skill.</span><span data-nt-skill-is="other" hidden>You picked this one. pi suggested ${d.skill}.</span></p>`;
 }
-/** The skill: one of those the folder has that may be started from here, or its name where no machine said. `d` the draft the form is filled with. */
-function skillRow(look, d) {
-  if (look?.error) return html`${box({ name: "flow", label: "Skill", placeholder: "its name", value: d?.skill ?? null })}<p class="wf-hint">${FOLDER_TASK_WORDS.later}</p>`;
+/** Done by: one of the skills the folder has that may be started from here, or a name where no machine said. `d` the draft the form is filled with. */
+function skillLine(look, d) {
+  if (look?.error) return { name: "Done by", value: d?.skill ? `the skill ${d.skill}` : "name its skill", strong: true, of: "flow", open: true, body: html`${box({ name: "flow", label: "Skill", placeholder: "its name", value: d?.skill ?? null })}<p>${FOLDER_TASK_WORDS.later}</p>` };
   const may = look.skills.filter((s) => s.may);
   const not = look.skills.length - may.length;
-  return html`${may.length === 1 ? html`<span>the skill ${code(may[0].name)}</span><input type="hidden" name="flow" value="${may[0].name}">` : html`<select class="select" name="flow" aria-label="Skill">${d === null || may.some((s) => s.name === d.skill) ? null : html`<option value="" selected>pick one</option>`}${may.map((s) => html`<option value="${s.name}"${s.name === d?.skill ? html` selected` : null}>${s.name}</option>`)}</select>`}${skillSaid(d, may)}${not === 0 ? null : html`<p class="wf-hint">${plural(not, "more skill")} there ${not === 1 ? "does" : "do"} not let ${not === 1 ? "itself" : "themselves"} be started from here.</p>`}`;
+  const picked = d === null ? may[0] : may.find((s) => s.name === d.skill) ?? (may.length === 1 ? may[0] : null);
+  const control = may.length === 1 ? html`<input type="hidden" name="flow" value="${may[0].name}">` : html`<select class="select" name="flow" aria-label="Skill">${picked === null ? html`<option value="" selected>pick one</option>` : null}${may.map((s) => html`<option value="${s.name}"${d !== null && s === picked ? html` selected` : null}>${s.name}</option>`)}</select>`;
+  const rest = not === 0 ? null : html`<p>${plural(not, "skill")} of it ${not === 1 ? "does" : "do"} not let ${not === 1 ? "itself" : "themselves"} be started from here.</p>`;
+  return { name: "Done by", value: picked === null ? "pick one" : `the skill ${picked.name}`, strong: true, of: may.length === 1 ? null : "flow", open: picked === null, body: html`${control}${skillSaid(d, may)}${rest}` };
 }
 
 /** Names in a row, each as code, and how many more there are. */
@@ -95,52 +98,49 @@ function workHtml(work) {
 /** More names than this and the list is folded. */
 const WORK_OPEN = 12;
 
-/** The right side of the dialog on a folder. */
-function folderSection(nt, view) {
-  const { folder, look } = nt;
-  const no = lookTile(look, folder.name);
+/** What of the folder's uncommitted work goes along, under the lines. */
+function workPart(look) {
   const work = look?.work ?? null;
-  const d = draftShown(nt);
-  const fields = draftFields(nt);
-  const rows = [
-    ["Title", html`<textarea class="wf-box wf-title" name="title" rows="1" aria-label="Title" required maxlength="255" autocomplete="off" placeholder="One line that says what is then different">${ui.textareaText(fields.title)}</textarea>`],
-    ["Project", html`${ptag(view, nt.project.id)} ${nt.repositories.length + nt.project.folders.length > 1 ? placePick(nt) : html`<span>the folder ${folder.name}${look?.host ? `, on ${look.host}` : ""}</span>`}`],
-    ["Kept as", `the next number of ${nt.project.id}, in pi-dispatch`],
-    ...(no === null ? [["Picked up by", skillRow(look, d)]] : []),
-    ["Runs on", FOLDER_TASK_WORDS.runsOn],
-    ["Limit", limitHtml(limitOf({}, view))],
-  ];
-  const tick = (said) => html`<label class="wf-check"><input type="checkbox" name="uncommitted"> Copy its uncommitted work in too${said}</label>`;
-  const uncommitted = no !== null ? null
-    : look?.error ? html`<p class="wf-hint">${FOLDER_TASK_WORDS.silent}</p>`
-      : work === null ? html`<p class="wf-hint">${FOLDER_TASK_WORDS.unknown}</p>`
-        : work.over ? html`<p class="wf-hint">${FOLDER_TASK_WORDS.over}</p>${workHtml(work)}`
-          : work.count === 0 ? html`<p class="wf-hint">${work.left.length === 0 ? FOLDER_TASK_WORDS.clean : FOLDER_TASK_WORDS.allStays}</p>${workHtml(work)}`
-            : html`${tick(`: ${plural(work.count, "changed file")}`)}${workHtml(work)}`;
-  const options = no !== null ? null : html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>${NEW_TASK_WORDS.options}</b><span>model, turns, image, waiting</span></summary><div class="wf-fold__b">${props([
-    ["Model", box({ name: "model", label: "Model, as provider/model", placeholder: "the deployment's" })],
-    ["Turns at most", box({ name: "maxTurns", label: "Turns at most", placeholder: "the deployment's", type: "turns", says: "Turns at most" })],
-    ["Image", box({ name: "image", label: "Image", placeholder: "the deployment's", mono: true })],
-    [FOLDER_TASK_WORDS.pause, box({ name: "pauseHours", label: FOLDER_TASK_WORDS.pauseLabel, value: "1", type: "int", says: FOLDER_TASK_WORDS.pauseLabel })],
-  ])}<p class="wf-hint">An empty one is the deployment's own. A model needs a known price, and an image its pinned name.</p><p class="wf-hint">${FOLDER_TASK_WORDS.pauseDoes}</p></div></details>`;
-  return html`<section class="wf-dlg__draft" id="p-wn-draft" aria-label="${d === null ? "The task" : "pi's draft"}"><h3 class="wf-h3">${d === null ? NEW_TASK_WORDS.task : html`${TASK_DRAFT_WORDS.heading} <span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span>`}</h3>${props(rows)}${no}${d === null ? null : html`<div><h4 class="wf-h4">${TASK_DRAFT_WORDS.text}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="body" rows="4" aria-label="${TASK_DRAFT_WORDS.text}">${ui.textareaText(fields.body)}</textarea></div>`}<div><h4 class="wf-h4">${NEW_TASK_WORDS.doneWhen}</h4><textarea class="wf-compose__t wf-box wf-grow wf-grow--3" name="doneWhen" rows="3" aria-label="${NEW_TASK_WORDS.doneWhen}" placeholder="${NEW_TASK_WORDS.doneWhenFor}">${ui.textareaText(fields.doneWhen)}</textarea></div>${draftNotes(nt)}${uncommitted}${options}<p class="wf-hint">${FOLDER_TASK_WORDS.never}</p></section>`;
+  const said = (text) => html`<p class="wf-sys__l">${text}</p>`;
+  if (look?.error) return said(FOLDER_TASK_WORDS.silent);
+  if (work === null) return said(FOLDER_TASK_WORDS.unknown);
+  if (work.over) return html`${said(FOLDER_TASK_WORDS.over)}${workHtml(work)}`;
+  if (work.count === 0) return html`${said(work.left.length === 0 ? FOLDER_TASK_WORDS.clean : FOLDER_TASK_WORDS.allStays)}${workHtml(work)}`;
+  return html`<label class="field__check"><input type="checkbox" name="uncommitted"> Copy its uncommitted work in too: ${plural(work.count, "changed file")}</label>${workHtml(work)}`;
 }
 
 /** New task's form on a folder of a project. */
-export function folderForm(nt, view, next) {
-  const { holds } = limitOf({}, view);
-  const no = lookTile(nt.look, nt.folder.name) !== null;
+export function folderForm(nt, view, steps) {
+  const { folder, look } = nt;
+  const no = lookTile(look, folder.name);
   const draft = draftShown(nt);
-  const hidden = html`<input type="hidden" name="project" value="${nt.project.id}"><input type="hidden" name="folder" value="${String(nt.folder.at)}" data-type="int">`;
-  const foot = html`<div class="wf-dlg__f">${no ? null : html`<span class="muted">Creating it starts pi; its run ${holds === null ? "has no limit of its own" : html`holds up to ${moneyHtml(holds)}`}.</span>`}<a class="btn btn--sm btn--ghost" href="${closeHref(view)}" data-new-task-drop>Cancel</a>${no ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create })}</div>`;
-  return html`<form class="wf-dlg__form" data-action="folder-task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${hidden}<div class="wf-dlg__cols${draft === null ? "" : " wf-dlg__cols--drafted"}"><section class="wf-dlg__in" aria-label="Your words"><h3 class="wf-h3">${NEW_TASK_WORDS.words}</h3><textarea class="wf-compose__t wf-box"${draft === null ? html` name="body"` : null} rows="5" aria-label="${draft === null ? "The task" : "Your words"}" placeholder="${NEW_TASK_WORDS.wordsFor}" data-nt-words>${ui.textareaText(draftFields(nt).words)}</textarea>${projectPick(nt)}${draftOffer(nt, view)}${keptHtml(nt, view)}</section>${folderSection(nt, view)}</div>${next}${foot}</form>`;
+  const own = (name, of, control, note) => ({ name, value: "the deployment's", of, body: html`${control}<p>${note}</p>` });
+  const sets = no !== null ? null : ui.setLines([
+    { name: "Kept as", value: `the next number of ${nt.project.id}` },
+    skillLine(look, draft),
+    goalLine(view, { project: nt.project }),
+    { name: "Runs on", value: FOLDER_TASK_WORDS.runsOn },
+    { name: FOLDER_TASK_WORDS.pause, value: "1 hour", of: "pauseHours", body: html`${box({ name: "pauseHours", label: FOLDER_TASK_WORDS.pauseLabel, value: "1", type: "int", says: FOLDER_TASK_WORDS.pauseLabel })}<p>${FOLDER_TASK_WORDS.pauseDoes}</p>` },
+    costsLine(limitOf({}, view)),
+    own("Model", "model", box({ name: "model", label: "Model, as provider/model", placeholder: "the deployment's" }), NEW_TASK_WORDS.modelNote),
+    own("Turns", "maxTurns", box({ name: "maxTurns", label: "Turns at most", placeholder: "the deployment's", type: "turns", says: "Turns at most" }), "How many times pi may think and act in this run."),
+    own("Image", "image", box({ name: "image", label: "Image", placeholder: "the deployment's", mono: true }), NEW_TASK_WORDS.imageNote),
+  ], { attrs: html` data-nt-sets` });
+  const hidden = html`<input type="hidden" name="project" value="${nt.project.id}"><input type="hidden" name="folder" value="${String(folder.at)}" data-type="int">`;
+  const next = wcard({ id: "p-wntc-next", title: NEW_TASK_WORDS.next, body: html`${steps}${no}${sets}${no !== null ? null : html`<div class="nt-along">${workPart(look)}<p class="wf-sys__l">${FOLDER_TASK_WORDS.never}</p></div>`}` });
+  const create = no !== null ? null : ui.btn({ type: "submit", kind: "primary", icon: "plus", label: NEW_TASK_WORDS.create });
+  return html`<form class="wf-stack" data-action="folder-task-create" data-new-task${draft === null ? null : html` data-nt-draft="${draft.id}"`} autocomplete="off">${hidden}<div class="nt"><div class="nt-l">${wordsCard(nt, view)}${taskCard(nt, 255)}</div>${next}</div>${footBar(view, { lead: no !== null ? html`<span></span>` : html`<span class="nt-f">Creating it starts pi.</span>`, buttons: create })}</form>`;
 }
 
 /** What happens when it is created, on a folder. */
 export function folderBefore(nt, view) {
   if (lookTile(nt.look, nt.folder.name) !== null) return html``;
-  const on = nt.look?.host ?? "its machine";
-  return html`<div class="wf-next2"><h3 class="wf-h3">${NEW_TASK_WORDS.next}</h3>${flow(html`${step(1, "folder", html`pi-dispatch keeps <b>the task</b>, as the next number of ${nt.project.id}. No forge is asked anything.`)}${step(2, "bolt", html`Your Create task starts pi on <b>a copy</b> of the folder, on ${on}. ${whenHtml(view)}`)}${step(3, "running", html`You see it under <b>Working</b>, with what pi does in words.`)}${step(4, "pr", html`What it changed lands in <b>In review</b>. You apply it to the folder, or drop it.`)}`)}</div>`;
+  return ui.stepList([
+    { kind: "folder", title: "A task kept here", small: "no forge is asked anything" },
+    { kind: "bolt", title: "pi starts on a copy of the folder", small: `on ${nt.look?.host ?? "its machine"}, ${whenHtml(view)}` },
+    { kind: "pr", title: "A change to look at", small: "in Tasks, under Review" },
+    { kind: "you", title: "You apply it to the folder", small: "or drop it" },
+  ]);
 }
 
 // ---- on the board --------------------------------------------------------------------------------------------------------------------------

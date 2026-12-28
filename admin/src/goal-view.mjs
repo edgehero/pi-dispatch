@@ -13,14 +13,18 @@ import { labelsThatStart, taskMergeOf } from "@edgehero/pi-dispatch/new-task";
 import { ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { asWritten, isOff } from "@edgehero/pi-dispatch/triggers";
+import { GOAL_LEVELS_MAX, GOAL_SUBGOALS_MAX, isEnded, isGoalId, linksProblem, planGoalId, planGoalName } from "@edgehero/pi-dispatch/goals";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { FORGE_WORDS, automationName, readTaskTriggers } from "./new-task-view.mjs";
+import { escapeInterpreted } from "./panel.mjs";
 
 /** The form's fields, flat, so the console's one form reader sends them: the goal, its project and date, then each task's. */
 export const GOAL_TASK_FIELDS = Object.freeze(["title", "repository", "text"]);
 export const GOAL_FIELDS = Object.freeze([
   "project", "goal", "by",
+  // Issue #1707: the goal its tasks are for, where there is one already, or the one that this new goal helps.
+  "aim", "helps",
   ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => GOAL_TASK_FIELDS.map((f) => `${f}${i + 1}`)).flat(),
   // `needs3-1`: task 3 needs task 1. A box for each earlier task.
   ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => Array.from({ length: i }, (_, j) => `needs${i + 1}-${j + 1}`)).flat(),
@@ -47,7 +51,7 @@ export function goalBodyOf(body) {
     for (let k = 1; k < n; k += 1) if (b[`needs${n}-${k}`] === true || b[`needs${n}-${k}`] === "on") needs.push(k);
     tasks.push({ title: typeof b[`title${n}`] === "string" ? b[`title${n}`] : "", member: typeof b[`repository${n}`] === "string" ? b[`repository${n}`] : "", needs, text: typeof b[`text${n}`] === "string" ? b[`text${n}`] : "" });
   }
-  return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks };
+  return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks, ...(given(b.aim) && { aim: b.aim }), ...(given(b.helps) && b.helps !== "none" && { helps: b.helps }) };
 }
 
 /** A plan's goal and tasks as the form's flat body: what the fleet chat's card binds and New task's form is filled with. */
@@ -248,6 +252,26 @@ const linkWhy = (kinds, tasks) => {
 };
 
 /**
+ * The goal a plan is for (`aim`) or helps (`helps`), as the goals are now: `{ aim, helps, line }`, or `{ refusal, status? }`. One that helps another is held
+ * to the rules of which goals may help which, as any goal is, before anything is made.
+ */
+async function goalsOfPlan({ aim = null, helps = null }, goal, entry, ctx) {
+  const id = aim ?? helps;
+  if (id === null) return { aim, helps, line: null };
+  if (!isGoalId(id)) return { refusal: "the goal must be one of Goals, by its id; nothing was made" };
+  const got = await ctx.a.goals?.over?.((read) => {
+    const it = read.goals.get(id) ?? null;
+    if (it === null || isEnded(it)) return { none: true };
+    const mine = { id: planGoalId("0".repeat(16)), name: planGoalName(goal.goal), helps: [id], projects: [entry.id], parts: [] };
+    return { name: it.name, problem: aim !== null ? null : linksProblem(new Map([...read.goals, [mine.id, mine]]), [mine.id]) };
+  }, { fresh: true });
+  if (got === undefined || got.unreadable) return { refusal: "the goals could not be read, so whether this one is still there is not known; nothing was made", status: 503, state: "valkey" };
+  if (got.none) return { refusal: "the goal you picked is not there any more: reload the page and pick another. Nothing was made" };
+  if (got.problem) return { refusal: `${got.problem.why === "many" ? `${escapeInterpreted(got.name)} has ${GOAL_SUBGOALS_MAX} goals under it already, the most one has` : `${escapeInterpreted(got.name)} stands ${GOAL_LEVELS_MAX} levels deep already, the most there are`}: pick another. Nothing was made` };
+  return { aim, helps: aim === null ? helps : null, line: aim === null ? `It is a goal of its own, which helps ${escapeInterpreted(got.name)}` : `They belong to the goal ${escapeInterpreted(got.name)}, and no new goal is made` };
+}
+
+/**
  * What a goal comes to, judged now (the preview and the fleet chat's card take the same): `{ project, entry, goal, automation,
  * lanes, now, drive, lines, note, most }` or `{ refusal, status? }`.
  */
@@ -260,6 +284,8 @@ export async function planGoal(body, ctx) {
   if (entry === undefined) return { refusal: "pick one of the projects this deployment has; nothing was made" };
   const goal = goalOfProject(parsed, entry);
   if (goal.refusal) return { refusal: `${goal.refusal}; nothing was made` };
+  const linked_ = await goalsOfPlan(parsed, goal, entry, ctx);
+  if (linked_.refusal) return linked_;
   const entries = entriesOf(ctx);
   const keeper = goalKeeperOf(entry, entries);
   if (keeper !== null) return { refusal: GOAL_REFUSALS[keeper](entry.id) };
@@ -289,6 +315,7 @@ export async function planGoal(body, ctx) {
     drive
       ? `Drive starts ${inNow.length === 0 ? "each" : tasksWord(inNow)} by itself, one at each update of the roadmap, with ${automationName(automation)}. No label is added`
       : `Starts nothing and adds no label. ${automation === null ? `No automation here starts on a label, so each issue says that none takes it yet` : `${p}'s drive is ${entry.roadmap?.mode === "drive" ? "in shadow" : "not on"}: start one with its label, ${label}. If a person turns its real starts on later, drive starts what stands in Now, these too, each once what it needs has closed`}`,
+    ...(linked_.line === null ? [] : [linked_.line]),
     `${p}'s own goals, on its Roadmap, stay as they are`,
     "Audited as plan-create, one row an issue, with your name",
     `A machine that keeps ${p}'s roadmap takes it within 15 minutes, or nothing is made`,
@@ -300,7 +327,7 @@ export async function planGoal(body, ctx) {
     : most === null
       ? `No dollar amount limits them: ${automation?.capMicros === null ? "its runs have no limit of their own" : "a run's limit is all there is"}, and each run's turn limit and its idle limit still end it. A start lost to a crash may cost that again. Nothing is held before a run starts. To stop it: Switch real starts off, or Close plan for the ones not in Now yet.`
       : `Each run holds 1 job slot and up to $${moneyWords(each)} when it starts. With its follow-ups and reviews one task may cost up to $${moneyWords(most)}: $${moneyWords(most * goal.tasks.length)} for the ${goal.tasks.length}. A start lost to a crash may cost that again. Nothing is held before a run starts. To stop it: Switch real starts off, or Close plan for the ones not in Now yet.`;
-  return { project: entry, goal, automation, lanes, now, drive, lines, note, most: most === null ? null : most * goal.tasks.length, forges: [...kinds] };
+  return { project: entry, goal: { ...goal, aim: linked_.aim, helps: linked_.helps }, automation, lanes, now, drive, lines, note, most: most === null ? null : most * goal.tasks.length, forges: [...kinds] };
 }
 
 /**

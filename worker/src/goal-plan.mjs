@@ -21,6 +21,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
+import { isGoalId } from "./goal-id.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { holdsTokenShape } from "./redact-secrets.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
@@ -215,7 +216,7 @@ export function issueTextOf(task, tasks) {
 // ---- the record --------------------------------------------------------------------------------------------------------------
 
 /** What makes two goals the same plan: the project and the words of the goal and of every task, in order. */
-export const planDigest = ({ project, goal, by = null, tasks }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text])])).digest("hex");
+export const planDigest = ({ project, goal, by = null, tasks, aim = null, helps = null }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text]), ...(aim === null && helps === null ? [] : [aim, helps])])).digest("hex");
 /**
  * A plan's id: its digest's, for each `PLAN_SAME_MS` that begins at `at`, so the same goal confirmed twice in that time (a second
  * tab, a form sent again) names the plan the first made and makes nothing again (`makePlans.add` finds it there).
@@ -224,11 +225,13 @@ export const planIdOf = (digest, at) => createHash("sha256").update(`${digest}:$
 
 /**
  * A new plan's record, as the console's confirm writes it: `asked`, with the person's words for each task. `who` the token that
- * confirmed it (`by`) and through which surface (`via`).
+ * confirmed it (`by`) and through which surface (`via`). A plan is a goal of its own (`goals.mjs` `planGoalsOf`), which may help another
+ * (`helps`), unless it was made for a goal there is already: then its tasks are that one's (`aim`), and it is none (issue #1707). A release
+ * from before either reads the plan and says nothing of them.
  */
-export function askedPlan({ id, project, goal, by, tasks, who, at, digest = undefined }) {
+export function askedPlan({ id, project, goal, by, tasks, who, at, digest = undefined, aim = null, helps = null }) {
 	return {
-		v: 1, id, project, goal, by: by ?? null, ...(digest !== undefined && { digest }),
+		v: 1, id, project, goal, by: by ?? null, ...(digest !== undefined && { digest }), ...(aim !== null ? { aim } : helps !== null && { helps }),
 		who: { by: who.by, via: who.via ?? "new-task" },
 		at: iso(at), until: iso(at + PLAN_MOVING_MS), state: "asked",
 		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text })),
@@ -276,6 +279,7 @@ export function planOf(text) {
 	if (typeof p.goal !== "string" || chars(p.goal) > PLAN_GOAL_MAX || /\p{Cc}/u.test(p.goal.replace(/[\n\t]/g, "")) || holdsTokenShape(p.goal) || !isIso(p.at) || !isIso(p.until)) return null;
 	if (p.digest !== undefined && !/^[a-f0-9]{64}$/.test(p.digest)) return null;
 	if (p.by !== null && planDateOf(p.by) === null) return null;
+	if ([p.aim, p.helps].some((id) => id !== undefined && !isGoalId(id))) return null;
 	if (!plain(p.who) || !TOKEN_NAME_RE.test(p.who.by ?? "") || !PLAN_VIA.includes(p.who.via)) return null;
 	if (!Array.isArray(p.tasks) || p.tasks.length === 0 || p.tasks.length > PLAN_TASKS_MAX || p.tasks.some((t, i) => taskOf(t, i, PLAN_ENDED.includes(p.state)) === null)) return null;
 	if (!Array.isArray(p.moved) || p.moved.length > PLAN_MOVED_MAX || p.moved.some((m) => !plain(m) || !ROADMAP_REF_RE.test(m.ref ?? "") || !isIso(m.at) || (m.why !== undefined && !PLAN_MOVE_WHY.includes(m.why)))) return null;

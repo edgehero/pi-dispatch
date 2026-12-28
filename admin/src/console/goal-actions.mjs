@@ -53,7 +53,7 @@ export const GOAL_ACTIONS = [
       return {
         target: `roadmap:${project.id}:plans`,
         // Through which surface it was confirmed, for the plan's record and its audit row: the fleet chat's card, or New task.
-        payload: { project: project.id, plan: { goal: goal.goal, by: goal.by, tasks: goal.tasks }, n, most: planned.most, drive, via: typeof ctx.asked?.chat === "string" ? "chat" : "new-task" },
+        payload: { project: project.id, plan: { goal: goal.goal, by: goal.by, tasks: goal.tasks, aim: goal.aim, helps: goal.helps }, n, most: planned.most, drive, via: typeof ctx.asked?.chat === "string" ? "chat" : "new-task" },
         free: !drive,
         reserve: null,
         summary: [head, `"${goal.goal}"`, ...lines, note],
@@ -66,10 +66,10 @@ export const GOAL_ACTIONS = [
       // The same goal confirmed again within 15 minutes (a second tab, a form sent again) answers with the plan the first made: its id is
       // its words' for that time (`planIdOf`), and the one before it is looked at too, so a turn of the quarter hour makes none twice.
       const at = clock(ctx);
-      const digest = planDigest({ project, goal: plan.goal, by: plan.by, tasks: plan.tasks });
+      const digest = planDigest({ project, goal: plan.goal, by: plan.by, tasks: plan.tasks, aim: plan.aim, helps: plan.helps });
       const earlier = await ctx.a.roadmap.plan(project, planIdOf(digest, at - PLAN_SAME_MS));
       if (earlier?.plan && earlier.plan.digest === digest && at - Date.parse(earlier.plan.at) < PLAN_SAME_MS) return { ok: true, goalPlan: `${project}:${earlier.plan.id}`, same: true };
-      const record = askedPlan({ id: planIdOf(digest, at), project, goal: plan.goal, by: plan.by, tasks: plan.tasks, who: { by: byOf(ctx), via: entry.payload.via === "chat" ? "chat" : "new-task" }, at, digest });
+      const record = askedPlan({ id: planIdOf(digest, at), project, goal: plan.goal, by: plan.by, tasks: plan.tasks, aim: plan.aim, helps: plan.helps, who: { by: byOf(ctx), via: entry.payload.via === "chat" ? "chat" : "new-task" }, at, digest });
       const out = await ctx.a.roadmap.addPlan(project, record);
       if (out?.outcome === "same") return { ok: true, goalPlan: `${project}:${out.plan.id}`, same: true };
       if (out?.unreadable) return { invalid: `Valkey did not answer keeping this plan (${out.unreadable}), so it may or may not be kept: look on ${project}'s Roadmap before asking again`, partial: true };
