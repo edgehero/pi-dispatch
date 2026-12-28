@@ -109,6 +109,50 @@ for (const helper of HELPERS) {
 	});
 }
 
+/**
+ * Issue #1669: a file that writes a result to a reader that is gone gets `EPIPE`, and Node ends it with exit code 7, past every handler, hook and `exit`.
+ * `node --test` that is stopped does this to a file now and then; here the reader goes first and the file writes after, so it is so every time.
+ */
+async function unreadChild(helper) {
+	const work = tempDir("pi-dispatch-unread-");
+	const [tmp, go, fixture] = ["tmp", "go", "child.test.mjs"].map((name) => join(work, name));
+	mkdirSync(tmp);
+	writeFileSync(
+		fixture,
+		`import { existsSync, writeSync } from "node:fs";
+import { test } from "node:test";
+import { tempDir } from ${JSON.stringify(pathToFileURL(helper).href)};
+
+test("ends once nobody reads", async () => {
+	for (let i = 0; i < 3; i += 1) tempDir("pi-dispatch-unread-left-");
+	writeSync(2, "made\\n");
+	while (!existsSync(${JSON.stringify(go)})) await new Promise((resolve) => setTimeout(resolve, 5));
+});
+test("runs after the failed write", async () => { await new Promise((resolve) => setTimeout(resolve, 5000)); });
+`,
+	);
+	const env = { ...process.env, TMPDIR: tmp };
+	delete env.NODE_TEST_CONTEXT;
+	const left = () => readdirSync(tmp).filter((name) => name.startsWith("pi-dispatch-unread-left-")).length;
+	const child = spawn(process.execPath, [fixture], { env, stdio: ["ignore", "pipe", "pipe"] });
+	const ended = new Promise((resolve) => child.once("close", (code, by) => resolve({ code, by })));
+	let before = null;
+	child.stderr.on("data", () => {
+		if (before !== null) return;
+		before = left();
+		child.stdout.once("close", () => writeFileSync(go, ""));
+		child.stdout.destroy();
+	});
+	return { ...(await ended), before, left: left() };
+}
+
+for (const helper of HELPERS) {
+	const name = helper.slice(root.length);
+	test(`${name}: a file whose reader is gone when it writes leaves none of its directories, and still ends as failed (#1669)`, async () => {
+		assert.deepEqual(await unreadChild(helper), { code: 7, by: null, before: 3, left: 0 });
+	});
+}
+
 test("under `node --test` a stopped run leaves nothing either, and does not pass (#1656)", async () => {
 	for (const signal of ["SIGINT", "SIGTERM"]) {
 		const { before, left, code, by, out } = await stopChild(HELPERS[0], signal, { runner: true });
