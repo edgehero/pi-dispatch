@@ -8,10 +8,10 @@ Automations, calm: what needs a look, what starts pi, which pools it draws from,
 - **The bar of a pool** on a row is who draws now, blue on plans and ink on OpenRouter, as in WorkPoolMix. An automation on one model has its name.
 - **What they draw from**: each pool with who draws now, how much runs on plans and on OpenRouter, what is left out, and which automations use it (#1683). On a phone the bar has the numbers and the sentence is on the pool. Until pools have a name, the pools stand on the rows alone.
 - **The kinds** are a filter: on the forge, on a schedule, always on, watching, learning.
-- **The next 7 days**: ran, will start, will be refused.
+- **The next 7 days**: ran, will start, will be refused. Under them the quiet hours, a bar of 24 hours for each day, grey where it waits. **Quiet hours** opens the list, to add, change and pause (WorkQuietHours).
 - **Say what you want**: a sentence, and the Assistant drafts it. The templates stand under it.
 - **New automation** opens the form, to fill in by hand (WorkAutomationEdit). Say what you want is the same with pi's draft in it.
-- **The rest of it** is a line each: the map, check an event, the starters with their upgrade and the way back, workflows and dispatchers, quiet hours, and the files. New automation offers a sentence, a template, the form, and a whole file.
+- **The rest of it** is a line each: the map, check an event, the starters with their upgrade and the way back, workflows and dispatchers, and the files. New automation offers a sentence, a template, the form, and a whole file.
 - **The switch** of one that is always on pauses and resumes it.
 - **Its other states** stand under the page on this card, never on it.
 
