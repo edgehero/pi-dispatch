@@ -1,4 +1,4 @@
-// Issue #1359: the dispatchers the WorkWatchLearn card draws, as the console's own read (`makeDispatchersService`) answers them
+// Issue #1359: the dispatchers the WorkWatchCalm card draws, as the console's own read (`makeDispatchersService`) answers them
 // over a Valkey that holds the card's day: infra-dispatch decides in shadow (ten events today, eight decided, one over its day
 // limit, one while it was paused), release-watch follows each release in steps (one waiting after two steps, one refused on wake
 // yesterday, one finished). The service and its projections are the real ones; only Valkey is this in-memory map, which answers

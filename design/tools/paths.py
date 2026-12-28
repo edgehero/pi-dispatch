@@ -23,6 +23,9 @@ TAKEN_OVER = {
     "WorkHome": "WorkHomeCalm", "WorkBoard": "WorkTasksCalm", "WorkRequests": "WorkTasksCalm", "WorkTask": "WorkTaskCalm", "WorkConfirm": "WorkConfirmCalm",  # 1706
     "WorkNewTask": "WorkNewTaskCalm", "WorkGoal": "WorkGoalTasksCalm",  # 1707
     "WorkCouncil": "WorkCouncilCalm",
+    "WorkFlowsMap": "WorkFlowsMapCalm",
+    "WorkEventCheck": "WorkEventCheckCalm",
+    "WorkWatchLearn": "WorkWatchCalm",
 }
 
 

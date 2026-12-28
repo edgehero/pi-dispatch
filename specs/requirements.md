@@ -3411,6 +3411,24 @@ writes retain their existing interactive confirmation. This adds no unattended p
   five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
   `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
   `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the ledger.
+- **AMENDED 2026-12-28 (#1711, part of #1675), the Map, Check an event and Watch, one question a page each.** **Map**
+  (`/automation/map`, WorkFlowsMapCalm) shall lead with what it found, at most three, each with its button and the rest behind how
+  many more (`p-wfmc-look`), then draw a line a rule from what starts it to its skill and what that chained to, with its runs and
+  what they paid in 30 days (`p-wfmc-map`); a skill shall be called *not there* only where every place it can be was read. The rule
+  `select=` names shall open under its line, with no script. The whole map with every skill and its key shall
+  stand at `view=drawn`, without zoom; what no view draws shall stand behind the link of what it found. It shall say that every skill was found
+  only where every place was read, and what could not be read above whatever was found. **Check an event** (`/automation/check`, WorkEventCheckCalm) shall draw, for the automation that
+  would start, what the worker asks in its own order up to the first that says no, with the button to what changes that, and
+  nothing after it as fine; every check in full, why not the others, what never runs, the whole-file check, what a real delivery must also pass
+  and what other events ask for shall stay on the page. **Watch** (`/automation/watch`, WorkWatchCalm) shall draw what came in today,
+  what one rule found (the opened one, else the first), the rules with their sources, what pi suggests (at most one) and who decides, and behind a line
+  each the models, the workflows, what they may start, the issue a finding keeps, the day and how it decides. `/automation/dispatchers`
+  with no dispatcher named shall lead to Who decides on it in one redirect; a rule's board and one dispatcher shall keep their addresses. The section's
+  views are All, Map, Check an event, Watch, Always on and Starters. No read, no judgement and no action changed: a viewer reads a
+  finding by its fingerprint and no word a person wrote for a dispatcher; an agent's copy is as it was; a read that failed is said
+  and never drawn as nothing. Each page shall keep the bounds of a calm page. Acceptance: `admin/test/automation-map.test.mjs`,
+  `console-event-check.test.mjs`, `console-watch.test.mjs`, `console-dispatchers.test.mjs`, `console-addresses.test.mjs` (the old
+  addresses and anchors), their goldens, the three cards' ledgers and `.github/scripts/console-map-browser.mjs`.
 - **AMENDED 2026-12-28 (#1709, part of #1675), a project's Settings, its council and a council's run, one question a page.** `/projects/<id>/settings` shall
   be drawn as the WorkProjectSettingsCalm card: what pi may do here and what it may spend, a line for everything else with how it stands, and first, only where
   something does, what needs a look (`p-wpsc-look`): a size its runs suggest or runs killed for memory, a health target that could not be measured,
@@ -3569,9 +3587,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/console-residents.test.mjs` and `admin/test/console-design-completeness.test.mjs`.
 - **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
   its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
-  WorkResidentEdit, WorkWatchLearn and WorkFlowsMap), and the old layout's cards they replaced, with their ledgers and the
+  WorkResidentEdit, WorkWatchLearn and WorkFlowsMap; WorkEventCheck and the last two gave way to calm cards with #1711), and the old layout's cards they replaced, with their ledgers and the
   stylesheets pasted from them, are gone (`design/legacy/README.md` named where each went, until #1366 deleted it). The section's views shall be All,
-  Map, Check an event, Watch, Dispatchers, Always on and Starters: the tab and the title of `/automation/residents` say Always
+  Map, Check an event, Watch, Dispatchers (part of Watch since #1711), Always on and Starters: the tab and the title of `/automation/residents` say Always
   on, as the cards do, and so does every link that names it (Home's "+N in Always on", a resident's 404). Every address the
   section answered on before #1534, with the queries its pages took then, shall answer 308 to its page now in one redirect,
   its query kept as that page takes it, and a sign-in's `next` shall return there: a resident's message drawn whole
@@ -3866,7 +3884,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/console-resident-edit.test.mjs`, the panel goldens `resident-edit*`, `resident-new*`, `resident-add-*`,
   `resident-model-not-offered`, `residents-resume-preview`, `resident-restart-preview` and `resident-page-todo*`, and the
   WorkResidentEdit and WorkResident ledgers.
-- **AMENDED 2026-12-20 (#1359, #1462), Learning: the dispatchers' pages** (`REQ-DISPATCHERS`, the WorkWatchLearn card):
+- **AMENDED 2026-12-20 (#1359, #1462), Learning: the dispatchers' pages** (`REQ-DISPATCHERS`, the WorkWatchLearn card; since #1711 every dispatcher is drawn on Watch, the WorkWatchCalm card, and `p-wwl-count`,
+  `p-wwl-today`, `p-wwl-each` and `p-wwl-meet` are parts of it):
   `/automation/dispatchers` with no dispatcher named shall draw every dispatcher, where it drew the first: their numbers
   (`p-wwl-count`: how many by mode; what each does now; decisions and steps today; what they spent today against the
   deployment's own day cap, or that it sets none or is not known; how many automations they suggest), a lane each for today
@@ -3889,8 +3908,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   agent token's page holds ids, numbers, amounts and closed words alone (`agentDispatchers`), and so does the fleet chat's
   read. A store that did not answer, a triggers file that does not load, none declared and a workflow no longer kept are
   each said, never an empty list. Acceptance: `admin/test/dispatchers-view.test.mjs`, `admin/test/console-dispatchers.test.mjs`,
-  the goldens `dispatchers`, `dispatcher-shadow` and `dispatcher-workflow`, the panel goldens `dispatchers-*`, `dispatcher-*`
-  and `workflow-*`, and the WorkWatchLearn ledger.
+  the goldens `dispatchers` (one in shadow) and `dispatcher-workflow`, the panel goldens `dispatchers-*`, `dispatcher-*`
+  and `workflow-*`, and the WorkWatchCalm ledger.
 - **AMENDED 2026-12-08 (central lists, the console half), Projects > Lists**: Projects shall carry a third tab, Lists
   (`/projects/lists`, viewer, not live), beside All projects and Timeline (`REQ-ROADMAPS` "Acceptance (central lists,
   the console half)"). It shall list every declared central list with its name, its projects and its Now limit, and a
@@ -5674,14 +5693,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
     and the Assistant's proposal. A viewer reads every row, the week and the starters with no switch, no form and no
     always-on automation's purpose; a read-only console draws no write. What could not be read is said where it would
     be drawn, in the words of its cause. Rows, filters and folds work without scripts.
-  - (g5) **Automations > Map** (`/automation/map`, viewer, not live; #1359, the WorkFlowsMap card). Which automation starts
+  - (g5) **Automations > Map** (`/automation/map`, viewer, not live; #1359; since #1711 the WorkFlowsMapCalm card, whose lines take the drawing's place). Which automation starts
     which skill, what each skill calls or chained to, and what nothing reaches, as a map and as a list (`view=list`), from
     the graph model (`buildGraphModel`, `REQ-TOPOLOGY-GRAPH`): a group a forge, a folder read here at its newest commit, a
     folder this machine cannot read, or a starter's, the shared or a staged package's own skills; a rule a pill saying what
     starts it, its number, runs and money; a skill a box whose outline is its state, in words too; a line a kind of fact,
     each kind drawn apart (`DES-GRAPH-EDGE-DERIVATION`). Its runs and its money are one window, the last 30 days of run
     records. A chip selects its rule through the address (`select=<index>`), so the side card, the selection and the list
-    need no script; the script adds zoom, drag, Ctrl or Cmd with the wheel, and Escape. The key, What the map finds and Not
+    need no script; the script adds Escape, and there is no zoom since #1711. The key, What the map finds and Not
     on the map stand beside it; a triggers file that is missing or does not load draws its banner and nothing else. It acts
     on nothing: a viewer and a read-only console have the whole page, whole folder paths are an operator's opt-in
     (`paths=full`), and an agent token reads its copy of the data (`agentReadProjection`, which keeps the graph's warnings
@@ -5689,7 +5708,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     and money to that project's records, as on the Flows map. Run records that could not be read are said, and no rule's
     runs read as none. `/spend/flows` and `/insights/flows` answer 308 to it, keeping `view`, `select`, `paths` and
     `project`. Tests:
-    `admin/test/automation-map.test.mjs`, the ledger `WorkFlowsMap.json` and `.github/scripts/console-map-browser.mjs`.
+    `admin/test/automation-map.test.mjs`, the ledger `WorkFlowsMapCalm.json` and `.github/scripts/console-map-browser.mjs`.
   - (g4) **Check an event** (`/automation/check`, viewer, not live, and the desktop rules panel; #750).
     The bounded described-event form posts privately to `/api/trigger-check`, outside the action/ticket funnel.
     Both roles and a read-only console may use it. The whole triggers file must validate before any winner is
@@ -5701,7 +5720,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     the event's repository with the first that would stop it, whether the same task and skill were asked in the last ten
     minutes, and what never takes effect. Quiet hours, the queue pause, the image, branch protection and every limit are
     said to be asked when the run starts, where the answer once said at delivery; only whether a run is at work or waits
-    for an answer is asked then. **AMENDED 2026-12-20 (#1359, the WorkEventCheck card)**: the page is the card's, in
+    for an answer is asked then. **AMENDED 2026-12-20 (#1359; since #1711 the WorkEventCheckCalm card)**: the page is the card's, in
     Automation's views: the answer in three panels (which automation would start, its rule, name and skill, with one line on
     whether it would get far; what it would meet now in the worker's seven groups, the one that would stop it open; the
     others, each with a few words of why not, its own label, phrase or forge where that is why), what never takes effect
@@ -15674,7 +15693,7 @@ instead of drifting.
 - **Acceptance:** Tests prove sample-free projected state, bounded operator-listed fields, exact threshold boundaries, malformed probability refusal, shadow/active behavior, missing-price refusal, no chat calls, no provider call over cap and no sample/state value in the public summary. Typed in-job `decide` calls use the same guarded runtime and job reservation.
 - **Trace and board:** Every trusted query/decision writes bounded operator-only trace data. The worker validates board proposals after job completion; only a person's audited adoption changes retained board structure. Freeze, unfreeze, revert and clear use the existing preview/confirm pipeline and version comparison. Viewer responses contain only allowed summaries and structural board counts, never agent-authored board values, private notes, state, queries or samples. Tests cover trace limits, unavailable data, permissions, malicious blocks, byte caps, CAS races and audit-before-mutation.
 - **Traces:** `INT-WATCH-TRACE-STREAM`, `INT-WATCH-BOARD-FILE`, `DES-DECISION-MODEL-BEFORE-THE-JOB`, `INT-CONSOLE-AUDIT-LOG`.
-- **The Watch pages (AMENDED 2026-12-20, #1359, the WorkWatchLearn card's watch half):** `/automation/watch` draws the sources (how each is signed or read, its last delivery, what it takes a day, what it held back, and that whether its secret is set is not known there), the rules (what each starts, its findings today against its cap and the cooldowns running, both the ingest's own keys read on the store's clock and never written, and what it held back) and one rule's findings, each with its decision, what it led to and its cooldown. `/automation/watch/board?rule=` draws the rule's board, the issue a finding keeps and the decision models, and with `finding=` one finding's story, how sure its decision was and, for an operator, its evidence. A finding's name is its fingerprint's fields, an event's words, so an operator's alone; a viewer reads its fingerprint. The issue a finding keeps is read from the publisher's own mapping and activity keys (`readWatchIssue`): its number, linked on its forge, when it last heard of the fingerprint, its quiet time and whether it is open; nothing keeps an issue's history, so none is drawn. What a source refused is not counted anywhere yet, and the page says what must be built. A board change previews what it does to the board in the card's words and the blocks it puts there, and is undone by going back to the version it replaced where the store keeps it, a freeze by an unfreeze; a watch rule's or source's Delete previews in red. `CONST-MERGE-NEVER-AUTOMATIC`, the trace's public projection and the person-only policy of every watch and board action UNCHANGED, checked.
+- **The Watch pages (AMENDED 2026-12-20, #1359; drawn as the WorkWatchCalm card since #1711):** `/automation/watch` draws the sources (how each is signed or read, its last delivery, what it takes a day, what it held back, and that whether its secret is set is not known there), the rules (what each starts, its findings today against its cap and the cooldowns running, both the ingest's own keys read on the store's clock and never written, and what it held back) and one rule's findings, each with its events, what became of it and when; its decision and its cooldown stand on the finding's own page. `/automation/watch/board?rule=` draws the rule's board, the issue a finding keeps and the decision models, and with `finding=` one finding's story, how sure its decision was and, for an operator, its evidence. A finding's name is its fingerprint's fields, an event's words, so an operator's alone; a viewer reads its fingerprint. The issue a finding keeps is read from the publisher's own mapping and activity keys (`readWatchIssue`): its number, linked on its forge, when it last heard of the fingerprint, its quiet time and whether it is open; nothing keeps an issue's history, so none is drawn. What a source refused is not counted anywhere yet, and the page says what must be built. A board change previews what it does to the board in the card's words and the blocks it puts there, and is undone by going back to the version it replaced where the store keeps it, a freeze by an unfreeze; a watch rule's or source's Delete previews in red. `CONST-MERGE-NEVER-AUTOMATIC`, the trace's public projection and the person-only policy of every watch and board action UNCHANGED, checked.
 
 ## REQ-SUBSCRIPTION-AUTHENTICATION
 
@@ -16131,7 +16150,7 @@ says so in its own words.
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), LANDED in part above. Nothing else of this entry ships. It specifies the
   acceptance surface for later builds, not a new console tab, trigger kind, configuration key or doctor check.
   The cards were `design/legacy/components/DispatchersScreen` and `DispatcherScreen`, both Proposed, deleted by #1359, whose
-  WorkWatchLearn card draws the dispatchers built since, their starts and their proposals. The
+  WorkWatchLearn card (WorkWatchCalm since #1711) draws the dispatchers built since, their starts and their proposals. The
   architecture is `DES-DISPATCHER-ADMISSION`, `DES-DISPATCHER-DECISION-ENGINE`, `DES-DISPATCHER-LLM-ENGINE` and
   `DES-DISPATCHER-TRIGGER-PROPOSALS`.
 - **Purpose**: An operator may declare several dispatchers, each with a purpose, reviewed inputs and a closed
@@ -17368,6 +17387,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1711, the Map, Check an event and Watch, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: the three pages as the WorkFlowsMapCalm, WorkEventCheckCalm and WorkWatchCalm cards, every dispatcher on Watch, and the drawn map without zoom. (g4), (g5) and the dispatchers' bullet name the new cards. UNCHANGED, checked: `REQ-WATCH-DECISION-STEP`, `REQ-DISPATCHERS`, `REQ-TOPOLOGY-GRAPH`, `REQ-WHAT-APPLIES` (their reads and what each role is told), `REQ-CONSOLE-SECURITY`. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings as the WorkProjectSettingsCalm card with an address for each section, the council's settings as WorkProjectCouncilCalm, a council's run as WorkCouncilCalm, and what its runs load on the tab Runs. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a project's merge shadow and custom views are turned off at once. UNCHANGED, checked: `REQ-PROJECT-COUNCIL` (one form, one validator, one judgement of what narrows), `REQ-CONSOLE-SECURITY` (who reads and presses what), `REQ-FOLLOW-UPS`, `REQ-SETTLED-ANSWERS`. |
 | 2026-12-28 (#1688, days left of a part of the work) | **`REQ-GOALS` AMENDED**, NEW bullet: a read that left open items out makes the slack not known. |
 | 2026-12-28 (#1674, pi organises the goals) | **`REQ-GOALS` AMENDED**, NEW bullets: what pi may change and what never, when it looks and what that costs, a proposal kept in part and taken back whole, and the goal of a new task. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: six actions of pi's look, one of them a chat card. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_goals_organise`. **`REQ-NEW-TASK` AMENDED**: a task may name its goal. **`CONST-BUDGET-BEFORE-TOKENS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY` and `CONST-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: a look's cap is held before it starts, a title is data and what comes back can only name what was sent, a look has one attempt, and nothing of it starts a run. |

@@ -1,6 +1,6 @@
 Automations > Check an event, calm: if this happens, what does pi do?
 
-**Planned (#1675).** Not built. It takes the place of WorkEventCheck once it is, on the same address, and that card goes.
+**Built (#1711), by the rules of #1675**, at `/automation/check`. It took the place of the card of #1359. Where the console differs: every field a described event can have stands in the one form and shows when the event asks for it; This one never runs is there only when one does; Every check opens in place, under the ones that count; the button beside what says no is a link to the page that changes it, and one more step asks whether a machine has room.
 
 **How a person uses it.**
 - **If this happens**: four fields. Nothing is sent and nothing starts.
@@ -12,7 +12,7 @@ Automations > Check an event, calm: if this happens, what does pi do?
 
 **Panels.** `p-wecc-form`, `p-wecc-others`, `p-wecc-then`, `p-wecc-never`, `p-wecc-rest`, `p-wecc-formall`, `p-wecc-meet`, `p-wecc-all`, `p-wecc-file`, `p-wecc-results`, `p-wecc-checks`, `p-wecc-states`, `p-wecc-viewer`.
 
-**The server provides.** What WorkEventCheck has today.
+**The server provides.** The receiver's own filters over the triggers file, with no delivery, and the limits, windows and machines as they are now (#1325, #1359).
 
 **Why it works this way.** It showed 30 rows of what a run would meet, most of them fine.
 

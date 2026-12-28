@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_PROJECT_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATHS, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
-import { AUTOMATION_ADDRESSES_BEFORE_1534 } from "./helpers/automation-addresses.mjs";
+import { BECAUSE_RUN_PAGES, BECAUSE_RUN_PATH_SOURCE, OLD_ADDRESSES, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_PROJECT_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATHS, dispatchersAddressOf, PROJECT_HOME_ALIAS, RESERVED_PROJECT_IDS, hrefOf, matchPagePath, newAddressOf, pathParamOf, residentMessagesAddressOf } from "../src/console/addresses.mjs";
+import { AUTOMATION_ADDRESSES_BEFORE_1534, OLD_AUTOMATION_PANELS } from "./helpers/automation-addresses.mjs";
 import { OLD_COUNCIL_PANELS, OLD_PROJECT_PANELS, OPERATORS_PANELS, PROJECT_ADDRESSES_BEFORE_1363 } from "./helpers/project-addresses.mjs";
 import { OLD_ROADMAP_PANELS, ROADMAP_ADDRESSES_BEFORE_1556, anchorOf, sentOf } from "./helpers/roadmap-addresses.mjs";
 import { RESERVED_PROJECT_IDS as WORKER_RESERVED_PROJECT_IDS } from "@edgehero/pi-dispatch/projects";
@@ -144,8 +144,11 @@ test("every old address moves to the page it named, its query kept, and needs th
     const url = new URL(to, "http://x");
     assert.ok(!Object.hasOwn(OLD_ADDRESSES, url.pathname), `${old} moves to a new address`);
     const page = pageOfPath(url.pathname, url.searchParams);
-    assert.equal(page.name, name, old);
-    assert.ok(parsePageQuery(name, page.searchParams).query, old);
+    // Issue #1711: every dispatcher is a part of Watch.
+    const opens = name === "dispatchers" ? "watch" : name;
+    assert.equal(page.name, opens, old);
+    assert.ok(parsePageQuery(opens, page.searchParams).query, old);
+    assert.equal(returnPathOf(`${old}?${new URLSearchParams(subject)}`), to.split("#")[0], `${old}: a sign-in's next returns there`);
     if (pathParamOf(name) !== null) assert.equal(newAddressOf(old), null, `${old} with no subject`);
   }
   assert.equal(newAddressOf("/config/trigger", new URLSearchParams("index=2&becauseRun=gh-1")), "/automation/triggers/3?becauseRun=gh-1");
@@ -169,6 +172,8 @@ function landOf(address) {
       const page = pageOfPath(url.pathname, url.searchParams);
       assert.ok(page && !page.refusal, `${address}: ${url.pathname}${url.search} is a page (${page?.refusal ?? "none"})`);
       if (page.name === "resident") moved = residentMessagesAddressOf(page.searchParams);
+      // Issue #1711: every dispatcher is a part of Watch, named by the redirect itself.
+      if (page.name === "dispatchers" && dispatchersAddressOf(page.searchParams) !== null) return { name: "watch", at: dispatchersAddressOf(page.searchParams), hops: hops + 1 };
       if (moved === null) {
         const parsed = parsePageQuery(page.name, page.searchParams);
         assert.ok(parsed.query, `${address}: ${page.name} takes ${url.search || "no query"} (${parsed.refusal})`);
@@ -189,7 +194,7 @@ test("every address the Automations section had before #1534, with its old queri
     const landed = landOf(address);
     assert.equal(landed.name, name, address);
     assert.ok(landed.hops <= 1, `${address}: ${landed.hops} redirects`);
-    assert.equal(returnPathOf(address), landed.at, `${address}: a sign-in's next lands where its redirect does`);
+    assert.equal(landOf(returnPathOf(address)).at.split("#")[0], landed.at.split("#")[0], `${address}: a sign-in's next lands where its redirect does`);
     walked.add(new URL(address, "http://x").pathname);
   }
   // Every old address that moved to a page of the section is walked, and every page of the section it had then.
@@ -231,7 +236,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360, of #1714 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360, of #1714 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -445,8 +450,8 @@ test("every anchor of the old Fleet and venue pages opens what took its part, on
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
   const drawn = Object.fromEntries([["fleet", "/fleet"], ["jobs", "/fleet/jobs"], ["venues", "/fleet/venues"], ["host", "/fleet/host"], ["host-settings", "/fleet/host/settings"]].map(([shot, at]) => [at, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
-  // Models' own are held with its two pages (`console-models.test.mjs`), the Assistant's, Settings', Setup's and Home's by the walk over release 5.8.1 below.
-  const anchorsOfFleet = Object.fromEntries(Object.entries(OLD_PAGE_ANCHORS).filter(([at]) => at !== "/spend/models" && at !== "/chat" && at !== "/" && at !== "/setup" && !at.startsWith("/settings")));
+  // Automations' own by the walk of #1711 below, Models' with its two pages (`console-models.test.mjs`), the Assistant's, Settings', Setup's and Home's by the walk over release 5.8.1 below.
+  const anchorsOfFleet = Object.fromEntries(Object.entries(OLD_PAGE_ANCHORS).filter(([at]) => at !== "/spend/models" && at !== "/chat" && at !== "/" && at !== "/setup" && !at.startsWith("/settings") && !at.startsWith("/automation/")));
   assert.deepEqual(anchorsOfFleet, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
     const at = new URL(landOf(from).at, "http://x").pathname;
     return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to.replace(/\?name=build3#/, "?#")]; }))];
@@ -557,6 +562,9 @@ const STORED = (() => {
   return { panels, ids, links, lists: new Set(lists) };
 })();
 
+/** Issue #1711: a panel of a rule's board that is a line of its last one now, with its old id on the line. */
+const LINES = new Set(["p-wwl-issue", "p-wwl-models"]);
+
 /** A page that draws every panel its stored pages draw, for the script that swaps an old anchor. */
 const drawnWhole = (name, also = []) => `<!doctype html><html><body data-page="${name}">${[...new Set([...STORED.panels.get(name), ...also])].map((id) => `<section id="${id}" data-panel><p>x</p></section>`).join("")}</body></html>`;
 
@@ -575,15 +583,42 @@ test("every address and every panel's anchor of release 5.8.1 opens what took it
     const land = landOf(address);
     assert.ok(land.hops <= 1, `${address}: ${land.hops} redirects`);
     if (!pages.has(land.name)) pages.set(land.name, drawnWhole(land.name, all.map(([, to]) => to.split("#")).filter(([at, id]) => id !== undefined && landOf(at).name === land.name && STORED.ids.get(land.name)?.has(id)).map(([, id]) => id)));
-    const w = runConsoleScript(CONSOLE_SCRIPT, pages.get(land.name), { url: `${land.at}#${id}` });
-    assert.equal(w.location.replaced[0] ?? w.history.states.at(-1) ?? `${land.at}#${id}`, want, from);
+    // A redirect that names a part wins over the part the link named, as a browser has it.
+    const at = land.at.includes("#") ? land.at : `${land.at}#${id}`;
+    const w = runConsoleScript(CONSOLE_SCRIPT, pages.get(land.name), { url: at });
+    assert.equal(w.location.replaced[0] ?? w.history.states.at(-1) ?? at, want, from);
     const [to, part] = want.split("#");
-    if (!old.top.includes(from)) assert.ok(STORED.ids.get(landOf(to).name).has(part), `${want}: the page draws it, a panel or a line of one`);
+    if (!old.top.includes(from)) assert.ok(STORED.ids.get(landOf(to).name).has(part) || LINES.has(part) && STORED.ids.get(landOf(to).name).has(part), `${want}: the page draws it, a panel or a line of one`);
   }
   // The addresses older still, each with the subject its page needs.
   for (const [address, name] of Object.entries(OLD_ADDRESSES)) {
     const land = landOf(`${address}?${new URLSearchParams(name === "trigger" ? { index: "2" } : NEEDS[name] ?? {})}`);
-    assert.deepEqual([land.name, land.hops], [name, 1], address);
+    assert.deepEqual([land.name, land.hops], [name === "dispatchers" ? "watch" : name, 1], address);
+  }
+});
+
+test("a dispatcher's address that names none, or an empty one, is Watch's list (#1711)", () => {
+  for (const qs of ["", "id=", "id=&wf=abc"]) assert.equal(dispatchersAddressOf(new URLSearchParams(qs)), "/automation/watch#p-wwc-disp", qs);
+  assert.equal(dispatchersAddressOf(new URLSearchParams("id=infra")), null);
+});
+
+// Issue #1711: Map, Check an event and Watch lead with something else now; what each old panel's part became is drawn there, for both roles.
+test("every old panel of Map, Check an event, Watch and a dispatcher's page lands on what took its part (#1711)", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const land = (file, at) => { const w = runConsoleScript(CONSOLE_SCRIPT, readFileSync(new URL(`./fixtures/console/${file}.html`, import.meta.url), "utf8"), { url: at }); return `${at.split("#")[0]}${w.location.hash}`; };
+  for (const role of ["operator", "viewer"]) {
+    for (const [page, moves] of Object.entries(OLD_AUTOMATION_PANELS)) for (const [id, to] of Object.entries(moves)) {
+      const drawn = readFileSync(new URL(`./fixtures/console/${page}.${role}.html`, import.meta.url), "utf8");
+      if (drawn.includes(` id="${to}" data-panel></section>`) || !drawn.includes(` id="${to}"`)) continue;
+      assert.equal(land(`${page}.${role}`, `${PAGE_PATHS[page]}#${id}`), `${PAGE_PATHS[page]}#${to}`, `${page}, a ${role}'s: ${id}`);
+    }
+    assert.equal(land(`watch-board.${role}`, "/automation/watch/board?rule=shop-5xx#p-wwl-viewer"), "/automation/watch/board?rule=shop-5xx#p-wwl-board");
+    // A dispatcher's own page keeps its panels, or the line that opens each.
+    for (const [file, ids] of [["dispatchers", ["learn", "engine", "journal", "limits", "totals", "steps"]], ["dispatcher-workflow", ["learn", "how", "phases", "checkpoint", "workflows", "limits", "may"]]]) {
+      const drawn = readFileSync(new URL(`./fixtures/console/${file}.${role}.html`, import.meta.url), "utf8");
+      for (const id of ids) assert.ok(drawn.includes(` id="p-wwl-${id}"`), `${file}, a ${role}'s: ${id}`);
+    }
   }
 });
 

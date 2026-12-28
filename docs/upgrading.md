@@ -1575,9 +1575,9 @@ there. Spend's Flows map (`/spend/flows`, `/insights/flows`) keeps the map's vie
   through its one funnel, which puts the version a workflow dispatcher needs (17), and a worker older than that holds its jobs
   until it is upgraded, as for a dispatcher written by hand. Nothing stored changes shape.
 - **The dispatchers' pages.** `/automation/dispatchers` with no dispatcher named draws every dispatcher
-  ([Dispatchers](console.md#dispatchers)), where it drew the first one the triggers file declares: a bookmark of it opens the
-  overview, and each dispatcher's card opens its page, whose address (`?id=`, and `&wf=` for one workflow) is unchanged, as is
-  `/dispatchers`, which redirects there. Three fields join what a worker stores
+  ([Dispatchers](console.md#one-dispatcher)), where it drew the first one the triggers file declares. Since #1711 they are a
+  part of Watch: a bookmark of that address, and `/dispatchers`, open them there. Each opens its own page, whose address (`?id=`,
+  and `&wf=` for one workflow) is unchanged. Three fields join what a worker stores
   ([the rows](#the-dispatchers-pages-1359)). A dispatcher's Resume in the console now clears the pause it previewed and no
   other, by a script over the pause key it already wrote, and its Pause writes over no pause stored since its preview; the key
   keeps its format.

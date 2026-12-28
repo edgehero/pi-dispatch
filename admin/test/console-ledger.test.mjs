@@ -122,12 +122,12 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkTimeline: 1363,
   // Issue #1363: Projects > Lists, the WorkLists card, with the old RoadmapLists card's list management.
   WorkLists: 1363,
-  // Issue #1359: Watch and a rule's board, the WorkWatchLearn card's watch half; its dispatchers' half is the next row's.
-  WorkWatchLearn: 1359,
+  // Issue #1711: Watch, a rule's board and a dispatcher's page; before it the card of #1359.
+  WorkWatchCalm: 1711,
   // Issue #1359: Check an event, and a whole triggers file.
-  WorkEventCheck: 1359,
+  WorkEventCheckCalm: 1711,
   // Issue #1359: Automations > Map, which took Spend's Flows map and its TopologyScreen card.
-  WorkFlowsMap: 1359,
+  WorkFlowsMapCalm: 1711,
   // Issue #1359: an always-on automation's own page, the WorkResident card, its To do with #1462.
   WorkResident: 1359,
   // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
@@ -484,7 +484,7 @@ test("the Automations card cites visible list/check evidence for every behavior 
 
 // Issue #1359: every state of the map is a claim of its card's ledger with visible text, scoped to the panel that shows it.
 test("the map's card cites visible evidence for every state its page is drawn in", () => {
-  const entries = ELEMENTS.filter(({ card, e }) => card === "WorkFlowsMap" && ["new", "real"].includes(e.status));
+  const entries = ELEMENTS.filter(({ card, e }) => card === "WorkFlowsMapCalm" && ["new", "real"].includes(e.status));
   for (const { card, e } of entries) {
     assert.ok(e.golden?.length, `${card}/${e.el}: rendered evidence`);
     assert.ok(e.shows?.length, `${card}/${e.el}: concrete visible output`);

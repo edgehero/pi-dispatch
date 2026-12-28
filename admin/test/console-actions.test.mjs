@@ -589,7 +589,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "board-freeze": "board-freeze", "board-unfreeze": "board-unfreeze", "board-clear": "board-clear", "board-revert": "board-revert", "board-adopt": "board-adopt",
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
-  // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchLearn card's paid Resume).
+  // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchCalm card's paid Resume).
   assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "goals-organise", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "plan-draft", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
@@ -14179,7 +14179,7 @@ test("issue #1359 row 6: a learning automation changed to steps says it starts p
 test("issue #1293: a watch source added and deleted on Watch, each with its Undo", async () => {
   await fileFormRound("watch-source-set", { id: "edge-logs", source: { verify: "hmac-sha256", secretEnv: "WATCH_EDGE_SECRET" } }, { bad: { id: "edge-logs", source: { verify: "none", secretEnv: "WATCH_EDGE_SECRET" } }, check: (doc) => assert.equal(doc.watchSources["edge-logs"].secretEnv, "WATCH_EDGE_SECRET") });
   const { fileForms } = fileFormDeployment();
-  // A source a rule still names: refused before the loader's dry run, in the WorkWatchLearn card's words (issue #1359).
+  // A source a rule still names: refused before the loader's dry run, in the WorkWatchCalm card's words (issue #1359).
   assert.equal(fileForms.preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) }, OPERATOR_WHO).refusal, "the rule checkout-errors takes its findings from prod-logs. Delete that rule first, or point it at another source. Nothing was changed");
 });
 

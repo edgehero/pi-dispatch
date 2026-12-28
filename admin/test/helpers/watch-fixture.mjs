@@ -1,4 +1,4 @@
-// Issue #1359: the watch the WorkWatchLearn card draws, as the console's watch store answers it: two sources, the rules shop-5xx
+// Issue #1359: the watch the WorkWatchCalm card draws, as the console's watch store answers it: two sources, the rules shop-5xx
 // (the fixture's rule 10) and deploys (rule 11), four findings of shop-5xx, one finding's story, the issue another keeps and the rule's
 // board with a proposal waiting. Plain data and no import, so the page harness can load it before it freezes the clock.
 
@@ -17,6 +17,7 @@ export function watchStoreFixture(now, over = {}) {
     finding("finding-3", 248, "c", "critical", 112, "completed", { action: "investigate", confidence: 0.74, probabilities: { investigate: 0.74, file_issue: 0.22, ignore: 0.04 } }, { runId: "local-6c10" }),
     finding("finding-2", 397, "d", "error", 8, "ignored", { action: "ignore", confidence: 0.93, probabilities: { investigate: 0.05, file_issue: 0.02, ignore: 0.93 } }),
   ];
+  const release = { id: "finding-9", ruleId: "deploys", source: "release-hook", fingerprint: hex("e"), severity: null, count: 1, createdAt: at(27), dueAt: at(27), status: "issue" };
   const fields = { "finding-4": { service: "search", "error.type": "TimeoutError" }, "finding-1": { service: "checkout", "error.type": "TimeoutError" }, "finding-3": { service: "payments", "error.type": "ProviderTimeout" }, "finding-2": { service: "checkout", "error.type": "AbortError" } };
   const store = {
     listSources: async () => [{ id: "prod-alerts", verify: "hmac-sha256", maxPerDay: 1000 }, { id: "release-hook", verify: "hmac-sha256", maxPerDay: 200 }],
@@ -24,9 +25,9 @@ export function watchStoreFixture(now, over = {}) {
       { type: "watch", id: "shop-5xx", index: 9, source: "prod-alerts", flow: "triage-incident", mode: "investigate", maxPerDay: 12, cooldownMs: 6 * H, window: "10m", windowMs: 10 * MIN, minCount: 5, fingerprint: ["service", "error.type"], issue: { kind: "github", repo: "acme/shop", closeAfter: "6h", closeAfterMs: 6 * H }, decide: { model: JEV, act: { investigate: 0.7, ignore: 0.9 }, shadow: false }, summary: { held: "9", suppressed: "24", capped: "0", lastDeliveryAt: String(at(12)) } },
       { type: "watch", id: "deploys", index: 10, source: "release-hook", mode: "issue", maxPerDay: 20, cooldownMs: 6 * H, window: "5m", windowMs: 5 * MIN, minCount: 1, fingerprint: ["release"], issue: { kind: "github", repo: "acme/shop" }, summary: { held: "1", lastDeliveryAt: String(at(27)) } },
     ],
-    listFindings: async (rule) => (rule === "shop-5xx" ? findings : []),
+    listFindings: async (rule) => (rule === "shop-5xx" ? findings : rule === "deploys" ? [release] : []),
     // The longest cooldown of shop-5xx is its newest finding's (finding-4: due 10 minutes after it, then 6 hours), as its row says.
-    ruleCounts: async (source, rule) => (rule === "shop-5xx" ? { today: 9, cooling: 6, coolingUntil: at(12) + 10 * MIN + 6 * H } : { today: 1, cooling: 1, coolingUntil: now + 5 * H + 33 * MIN }),
+    ruleCounts: async (source, rule) => (rule === "shop-5xx" ? { today: findings.length, cooling: 2, coolingUntil: at(12) + 10 * MIN + 6 * H } : { today: 1, cooling: 1, coolingUntil: now + 5 * H + 33 * MIN }),
     readIssue: async ({ fingerprint }) => (fingerprint === hex("a") ? { state: "mapped", issueId: "91", closeAfterMs: 6 * H, lastEventAt: at(12) } : null),
     readFinding: async (id, opts) => {
       const f = findings.find((x) => x.id === id);

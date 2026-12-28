@@ -7,7 +7,7 @@
  *   dispatcher-pause   stores `dispatcher:pause:<id>` (`INT-DISPATCHER-STATE`). From then on a new event is journaled
  *                      as paused and a queued decision is refused at pickup, before its hold; a decision already
  *                      running finishes. It spends nothing, so its press applies it at once with its Undo (`atOnce`, the
- *                      WorkWatchLearn card's "Pause needs no Confirm", issue #1359), and it never writes over a pause stored
+ *                      WorkWatchCalm card's "Pause needs no Confirm", issue #1359), and it never writes over a pause stored
  *                      since its preview: that one keeps who made it.
  *   dispatcher-resume  clears that key alone, and only the pause its preview read (a pause stored since is left, and the
  *                      confirm says so). The dispatcher decides again as the triggers file reads then, which spends, so its
@@ -322,7 +322,7 @@ export const DISPATCHER_ACTIONS = [
           "Resume clears this pause alone, after a Confirm that says what it may spend",
           "Audited as dispatcher-pause",
         ],
-        // Issue #1359 (the WorkWatchLearn card): a pause only stops it and spends nothing, so a press applies it at once, with its
+        // Issue #1359 (the WorkWatchCalm card): a pause only stops it and spends nothing, so a press applies it at once, with its
         // Undo (Resume, a paid Confirm), as an always-on automation's pause does.
         extra: { atOnce: true },
       };

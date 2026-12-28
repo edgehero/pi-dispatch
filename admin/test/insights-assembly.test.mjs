@@ -675,7 +675,7 @@ test("the map counts a rule's runs and money over its 30 days of records, and sa
   assert.ok(rule.cost.usd < 7, `the money of the same window: ${JSON.stringify(rule.cost)}`);
   const v = { page: "automation-map", role: "operator", now: nowMs, query: {}, data: { insights: { nowMs, graph } } };
   const { mapPanel } = await import("../src/console/panels/automation-map.mjs");
-  assert.match(String(mapPanel(v)), /Runs and money of the last 30 days/);
+  assert.match(String(mapPanel(v)), /<span class="wf-card__sub">30 days<\/span>[\s\S]*<small>1 run, /);
   // A scan that did not read the records: the assembly says so, and the map draws no run as none.
   const asked = [];
   const unread = await ia.assembleGraph(paths, { pricing: PRICING, nowMs, readSchedulersFn: async () => [], scanFn: () => ({ unreachable: "EACCES" }), recordsUnreadFn: () => asked.push("unread") });
@@ -684,8 +684,8 @@ test("the map counts a rule's runs and money over its 30 days of records, and sa
   assert.deepEqual([view.recordsUnread, view.partsUnread], [true, true]);
   const page = String((await renderPage("automation-map", { query: parsePageQuery("automation-map", "").query, session: { name: "ops", role: "operator" }, data: { now: nowMs, insights: view }, readOnly: false })).html);
   assert.match(page, /The run records could not be read/);
-  assert.match(page, /rule 1 · runs not read/);
-  assert.doesNotMatch(page, /rule 1 · 0 runs/);
+  assert.match(page, /<small>runs not read<\/small>/);
+  assert.doesNotMatch(page, /\b0 runs|no runs/);
   assert.equal(unread.nodes.find((n) => n.id === "trigger:0").runs, 0, "the model itself holds none: the page is what says why");
 });
 

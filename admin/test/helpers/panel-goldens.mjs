@@ -1517,12 +1517,12 @@ const FILE_FORM_CONFIRM = Object.freeze({
   // Issue #1359: a rule's Delete, in red, from its row: its findings are kept, and Undo adds it back at its row.
   "watch-delete-preview.operator": async () => {
     const answer = await fileFormWorld().preview("watch-rule-set", { id: "checkout-errors", rule: null, expectedDigest: fileFormValueDigest(FF_RULE) });
-    return openSlotAfter(await watchFormsPage(), "p-wwl-rules", { inner: answerHtml(answer, 200, "a watch rule deleted") });
+    return openSlotAfter(await watchFormsPage(), "p-wwc-rules", { inner: answerHtml(answer, 200, "a watch rule deleted") });
   },
   // Issue #1359: a source's Delete while a rule still reads it, refused in the card's words.
   "watch-delete-refused.operator": async () => {
     const answer = await fileFormWorld().preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) });
-    return openSlotAfter(await watchFormsPage(), "p-wwl-sources", { inner: answerHtml(answer, 409, "a source a rule reads") });
+    return openSlotAfter(await watchFormsPage(), "p-wwc-rules", { inner: answerHtml(answer, 409, "a source a rule reads") });
   },
   // Issue #1359: Preview adoption opens the proposal's blocks under what adopting does, and a board that moved meanwhile refuses it.
   "watch-adopt-preview.operator": async () => {
@@ -2088,7 +2088,7 @@ const DRAW = {
   // Issue #1363: Projects > Timeline, the WorkTimeline card, in its states.
   ...TIMELINE_DRAW,
   ...SKILLS_DRAW,
-  // Issue #1359: Watch and a rule's board in their other states (the WorkWatchLearn card).
+  // Issue #1359: Watch and a rule's board in their other states (the WorkWatchCalm card).
   ...WATCH_DRAW,
   // Issue #1359: Learning, the same card's dispatchers, in their other states.
   ...DISPATCHER_DRAW,

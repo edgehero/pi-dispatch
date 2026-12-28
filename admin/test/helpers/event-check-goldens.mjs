@@ -1,5 +1,5 @@
 /**
- * Check an event (issue #1359, the WorkEventCheck card) in each of its answers, through the console's own page load, the
+ * Check an event (issue #1359, the WorkEventCheckCalm card) in each of its answers, through the console's own page load, the
  * receiver's own filters (`matchTriggerEvent`), the reader serve wires for what a task would meet and what never takes effect
  * (`makeAppliesReader`), and `pi-dispatch triggers check`'s own judge (`judgeDeploymentTriggers`) over real files in a temp
  * folder. An answer is handed to the page in its data (`eventCheck`, `fileCheck`), so each golden is the page as the script
@@ -57,7 +57,7 @@ async function deployment() {
 /** The fleet as the reader reads it: one machine, build3, whose network proxy is down (`proxy`), and a quiet window (`quiet`). */
 function snapshotOf({ proxy = "fail", quiet = false } = {}) {
   return {
-    readAt: NOW, settings: { overlay: {} }, projects: { projects: [] }, subscriptionAuth: { state: "ready", partial: false, connections: [] },
+    readAt: NOW, settings: { overlay: {} }, projects: { projects: [{ id: "billing", members: ["github:acme/billing", "gitlab:acme/billing-ui"] }, { id: "api", members: ["github:acme/api", "/srv/site"] }] }, subscriptionAuth: { state: "ready", partial: false, connections: [] },
     doctor: { hosts: [{ name: "build3", at: NOW, checks: [{ id: "egress.proxy", level: proxy }] }] }, defaultBackend: "podman",
     pauseWindows: { windows: quiet ? parsePauseWindows(JSON.stringify({ windows: [{ scope: "github:acme/billing", from: "15:00", to: "18:00", tz: "UTC" }] }), "fixture") : [] },
     scopedLimits: { limits: [] }, queue: { pausedState: false, pausedPartial: false, counts: { active: 0 }, fleetDegraded: null }, queueErrors: {}, queueCounts: [{ queue: "pi-jobs", paused: false, counts: {} }],
