@@ -84,7 +84,7 @@ An automation that moves to another pool, or to one model, refuses the jobs it h
 change of its own pool. A change of weights alone keeps every job.
 
 A save that breaks the file keeps the pools of the last valid one, also when no job used a pool since, and the worker logs
-`model_pools_last_good`. A worker that starts on a broken file has none to keep, and does not start.
+`model_pools_last_good`.
 
 ## What it may cost
 
@@ -94,7 +94,8 @@ jobs are refused as `auth-route-unbounded` before anything is spent, and the dep
 too: `maxCostUsd` on the review, or the automation's.
 
 So putting the first such model into a shared pool can stop automations that need no limit today. `pi-dispatch triggers check` names each
-one that may be, after a change by hand: a pool of more than one provider, one of which can be on a subscription. Doctor says it for the subscriptions this machine really has.
+one that may be, after a change by hand: a pool of more than one provider, one of which can be on a
+subscription. Doctor says it for the subscriptions this machine really has.
 
 ## What a run says
 
