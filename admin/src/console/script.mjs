@@ -2716,8 +2716,8 @@ ${FIT_JS}
     return out;
   }
   // The width a bar needs for these words on a segment of \`w\` percent, as pool-mix.mjs's \`mixFit\` has it.
-  function mixFit(chars, w) {
-    var at = Math.ceil(((chars * ${MIX_CHAR} + 20) * (100 / w) + ${MIX_LABEL}) / ${MIX_STEP}) * ${MIX_STEP};
+  function mixFit(words, w) {
+    var at = Math.ceil((((words.length + 0.7 * (words.match(/[mw]/gi) || []).length) * ${MIX_CHAR} + 20) * (100 / w) + ${MIX_LABEL}) / ${MIX_STEP}) * ${MIX_STEP};
     return at > ${MIX_WIDEST} ? "mx__n--s" : "mx__f--" + at;
   }
   // The mix after the change, redrawn from what the form says now (pool-mix.mjs's \`mixChange\`, whose widths these are).
@@ -2739,9 +2739,9 @@ ${FIT_JS}
       groups[s].querySelector("rect").setAttribute("width", w.toFixed(2) + "%");
       for (var k = 0; k < texts.length; k++) texts[k].setAttribute("x", x.toFixed(2) + "%");
       texts[0].textContent = name;
-      texts[0].setAttribute("class", "mx__n " + mixFit(name.length, w));
+      texts[0].setAttribute("class", "mx__n " + mixFit(name, w));
       texts[1].textContent = one.ref !== null ? said : "";
-      texts[1].setAttribute("class", "mx__v " + mixFit(said.length, w));
+      texts[1].setAttribute("class", "mx__v " + mixFit(said, w));
       texts[2].textContent = w < 6 ? "" : String.fromCharCode(65 + s) + (w > 16 ? " " + said : "");
       if (bands[s]) {
         var bx = Number(bands[s].getAttribute("data-x")), bw = Number(bands[s].getAttribute("data-w")), l = bx.toFixed(2), rr = (bx + bw).toFixed(2), m = x.toFixed(2), n = (x + w).toFixed(2);

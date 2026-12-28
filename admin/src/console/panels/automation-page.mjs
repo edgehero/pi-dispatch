@@ -341,11 +341,13 @@ export function automationYou(view) {
 }
 
 /** The shared pool a review draws from, where it has one (issue #1683). */
-const onPool = (review) => (typeof review.pool === "string" ? `, a model from ${poolTitleOf(review.pool)}` : "");
+const onPool = (review) => (typeof review.pool === "string" ? html`, a model from ${poolSaid(poolTitleOf(review.pool))}` : null);
+/** A pool's name in a sentence: the longest one breaks, and the words around it stay whole. */
+const poolSaid = (title) => html`<span class="pk-w">${title}</span>`;
 
 /** What its jobs run on, as a person says it: a role's, a pool's, one named, or the deployment's own. */
 function modelWords(t) {
-  if (typeof t.modelPool?.name === "string") return `a model from ${rowPoolTitle(t)}`;
+  if (typeof t.modelPool?.name === "string") return html`a model from ${poolSaid(rowPoolTitle(t))}`;
   if (t.modelSelection?.strategy === "random" || t.modelSelection?.strategy === "ordered" || t.modelSelection?.kind === "random" || t.modelSelection?.kind === "ordered") return `a model from its pool of ${plural(t.modelSelection.candidates?.length ?? t.modelSelection.models?.length ?? 0, "model")}`;
   const model = typeof t.model === "string" ? t.model : null;
   if (model === null) return "the deployment's model";
@@ -465,9 +467,9 @@ export function automationChain(view) {
   // Issue #1310: a review after the checks, its grant's or its own (`run.review`), once a head; the same review under a grant.
   const own = t.review && typeof t.review.flow === "string" ? t.review : null;
   const review = grant?.review
-    ? box({ icon: "eye", name: "Review", small: `its merge grant's second agent, after the checks: the skill ${grant.review.flow}, read only${onPool(grant.review)}${grant.review.maxCostUsd ? `, $${grant.review.maxCostUsd} at most` : ""}`, under: chainUnder(view, t, "review") })
+    ? box({ icon: "eye", name: "Review", small: html`its merge grant's second agent, after the checks: the skill ${grant.review.flow}, read only${onPool(grant.review)}${grant.review.maxCostUsd ? `, $${grant.review.maxCostUsd} at most` : ""}`, under: chainUnder(view, t, "review") })
     : own !== null
-      ? box({ icon: "eye", name: "Review", small: `a second agent, after the checks: the skill ${own.flow}, read only${onPool(own)}${own.maxCostUsd ? `, $${own.maxCostUsd} at most` : ""}`, under: chainUnder(view, t, "review") })
+      ? box({ icon: "eye", name: "Review", small: html`a second agent, after the checks: the skill ${own.flow}, read only${onPool(own)}${own.maxCostUsd ? `, $${own.maxCostUsd} at most` : ""}`, under: chainUnder(view, t, "review") })
       : box({ icon: "eye", name: "Review", small: "Not set: no second agent reads the change", under: span("run.review"), off: true });
   // An agent's copy of the row holds no follow-up settings (`agentReadProjection`), so its box claims neither way.
   const repair = agentOf(view)
@@ -952,7 +954,7 @@ export function automationGrant(view) {
       ["Across repositories", togetherText(g)],
       ["Merges with", g.method ? `the method ${g.method}` : "the repository's default"],
       ["Waits for checks", `up to ${plural(g.checksWaitMinutes, "minute")}`],
-      ["A second agent's review", g.review ? `the skill ${g.review.flow}, read only${onPool(g.review)}${g.review.maxCostUsd ? `, up to $${g.review.maxCostUsd}` : ""}` : "none in this grant"],
+      ["A second agent's review", g.review ? html`the skill ${g.review.flow}, read only${onPool(g.review)}${g.review.maxCostUsd ? `, up to $${g.review.maxCostUsd}` : ""}` : "none in this grant"],
     ])}${press === null && parts === null && change === null ? null : html`<div class="tk__acts">${press}${parts}${change}</div>`}<p class="wf-sys__l">${AUTOMATION_WORDS.grantFoot}</p>${operatorOf(view) && g.mode !== "merge" && (t.forge ?? t.runKind) === "github" ? identityTable(view) : null}`,
   });
 }

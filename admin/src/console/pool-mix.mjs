@@ -50,15 +50,17 @@ const f2 = (n) => n.toFixed(2);
 /** Words stand on a segment only where the bar is wide enough for them. The page's style knows how wide it is, so each says the width it needs, in
  * steps (`MIX_FIT` has the rules, `mixFit` in the page's script the same sum), counted with the label beside the bar. */
 export const MIX_STEP = 80, MIX_WIDEST = 1120, MIX_CHAR = 8.4, MIX_LABEL = 48;
-export const mixFit = (chars, segment) => { const at = Math.ceil(((chars * MIX_CHAR + 20) * (100 / segment) + MIX_LABEL) / MIX_STEP) * MIX_STEP; return at > MIX_WIDEST ? "mx__n--s" : `mx__f--${at}`; };
+/** How many letters wide words are: an m and a w take most of two. */
+const widthOf = (words) => words.length + 0.7 * (words.match(/[mw]/gi) ?? []).length;
+export const mixFit = (words, segment) => { const at = Math.ceil(((widthOf(words) * MIX_CHAR + 20) * (100 / segment) + MIX_LABEL) / MIX_STEP) * MIX_STEP; return at > MIX_WIDEST ? "mx__n--s" : `mx__f--${at}`; };
 export const MIX_FIT = Array.from({ length: MIX_WIDEST / MIX_STEP }, (_, i) => (i + 1) * MIX_STEP).map((at) => `@container mix (max-width: ${at - 0.02}px) { .mx__f--${at} { display: none; } }`).join("\n");
 /** `names`: "over" has the name over its share, "line" both on one line, null the share alone. */
 function bar(parts, { h, names = null, label, px = 1030 }) {
   const segments = laid(parts, px).filter((p) => p.w > 0).map((p) => {
     const share = pctText(p.share);
     const words = h <= 20 ? null
-      : names === "over" ? html`<text class="mx__n ${mixFit(p.name.length, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 - 3}">${p.name}</text><text class="mx__v ${mixFit(share.length, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 + 14}">${share}</text>`
-        : html`<text class="mx__v mx__v--one ${mixFit(share.length, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 + 5}">${names === "line" ? html`<tspan class="${mixFit(p.name.length + share.length + 1, p.w)}">${p.name} </tspan>` : null}${share}</text>`;
+      : names === "over" ? html`<text class="mx__n ${mixFit(p.name, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 - 3}">${p.name}</text><text class="mx__v ${mixFit(share, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 + 14}">${share}</text>`
+        : html`<text class="mx__v mx__v--one ${mixFit(share, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 + 5}">${names === "line" ? html`<tspan class="${mixFit(`${p.name} ${share}`, p.w)}">${p.name} </tspan>` : null}${share}</text>`;
     const key = h <= 20 || p.letter === "" || p.w < 6 ? null : html`<text class="mx__c" x="${f2(p.x)}%" dx="${p.w > 16 ? 8 : 6}" y="${h / 2 + 4}">${p.letter}${p.w > 16 ? ` ${share}` : ""}</text>`;
     return html`<g class="mx__g--${p.kind}"><title>${p.name}: ${share}</title><rect x="${f2(p.x)}%" width="${f2(p.w)}%" height="${h}" rx="${h > 20 ? 8 : 4}"/>${words}${key}</g>`;
   });
@@ -104,7 +106,7 @@ export function mixChange(rows, title, { today = true, plans = [] } = {}) {
   const top = shareAt(rows, "today"), low = shareAt(rows, "after"), px = 1030, h = 46;
   const [was, will] = [splitOf(rows, "today"), splitOf(rows, "after")];
   const after = laid(low, px), before = laid(top, px);
-  const segments = after.map((p) => { const share = pctText(p.share); return html`<g class="mx__g--${p.kind}"><rect x="${f2(p.x)}%" width="${f2(p.w)}%" height="${h}" rx="8"/><text class="mx__n ${mixFit(p.name.length, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 - 3}">${p.name}</text><text class="mx__v ${mixFit(share.length, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 + 14}">${p.w === 0 ? "" : share}</text><text class="mx__c" x="${f2(p.x)}%" dx="8" y="${h / 2 + 4}">${p.w < 6 ? "" : `${p.letter}${p.w > 16 ? ` ${share}` : ""}`}</text></g>`; });
+  const segments = after.map((p) => { const share = pctText(p.share); return html`<g class="mx__g--${p.kind}"><rect x="${f2(p.x)}%" width="${f2(p.w)}%" height="${h}" rx="8"/><text class="mx__n ${mixFit(p.name, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 - 3}">${p.name}</text><text class="mx__v ${mixFit(share, p.w)}" x="${f2(p.x)}%" dx="12" y="${h / 2 + 14}">${p.w === 0 ? "" : share}</text><text class="mx__c" x="${f2(p.x)}%" dx="8" y="${h / 2 + 4}">${p.w < 6 ? "" : `${p.letter}${p.w > 16 ? ` ${share}` : ""}`}</text></g>`; });
   const bar_ = html`<svg class="mx__b" height="${h}" role="img" aria-label="${title} after the change: ${spoken(low)}" data-mix-after>${segments}</svg>`;
   const bands_ = html`<svg class="mx__j" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true" data-mix-bands>${before.map((p, i) => html`<path class="mx__w--${after[i].w > 0 ? after[i].kind : "out"}" data-x="${f2(p.x)}" data-w="${f2(p.w)}" d="${p.w === 0 && after[i].w === 0 ? "" : bandPath(p, after[i])}"/>`)}</svg>`;
   const changed = (key) => (today ? (was[key] === will[key] ? `${was[key]}%` : `${was[key]}% to ${will[key]}%`) : `${will[key]}%`);

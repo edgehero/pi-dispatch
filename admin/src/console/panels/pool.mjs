@@ -11,7 +11,7 @@ import { subscriptionRoute, SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-di
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { mixChange, mixFull, mixLine, poolTitleOf } from "../pool-mix.mjs";
+import { letterOf, mixChange, mixFull, mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural } from "./common.mjs";
 import { ptagHtml } from "./home.mjs";
 import { clockHtml } from "../when.mjs";
@@ -132,7 +132,7 @@ const modelList = (view) => html`<datalist id="wpl-models">${knownModels(view).m
  */
 function modelRows(rows, { open = false, blanks = 0 }) {
   const weightBox = (label, value) => html`<input class="wf-box wf-box--sm ae-n" type="text" inputmode="numeric" data-pool-weight aria-label="${label}" value="${value}" placeholder="1">`;
-  return html`<ul class="setl">${rows.map((r) => html`<li class="setr" data-pool-row="${r.ref}"><span>${open ? html`<label class="field__check"><input type="checkbox" data-pool-keep${r.keep === false ? null : html` checked`}><b>${r.name}</b></label>` : html`<b>${r.name}</b>`}<small>${r.small}${r.was === undefined ? null : html`<span data-pool-share>${r.was}</span>`}</small></span>${weightBox(`Weight of ${r.name}`, r.weight)}</li>`)}${Array.from({ length: blanks }, (_, i) => html`<li class="setr" data-pool-row=""><span><input class="wf-box wf-box--sm" type="text" list="wpl-models" data-pool-ref aria-label="Another model, ${i + 1}" placeholder="provider/model" spellcheck="false"></span>${weightBox(`Its weight, ${i + 1}`, "")}</li>`)}</ul>`;
+  return html`<ul class="setl">${rows.map((r, i) => html`<li class="setr" data-pool-row="${r.ref}"><span>${open ? html`<label class="field__check"><input type="checkbox" data-pool-keep${r.keep === false ? null : html` checked`}><b><span class="mx-l">${letterOf(i)}</span>${r.name}</b></label>` : html`<b><span class="mx-l">${letterOf(i)}</span>${r.name}</b>`}<small>${r.small}${r.was === undefined ? null : html`<span data-pool-share>${r.was}</span>`}</small></span>${weightBox(`Weight of ${r.name}`, r.weight)}</li>`)}${Array.from({ length: blanks }, (_, i) => html`<li class="setr" data-pool-row=""><span><input class="wf-box wf-box--sm" type="text" list="wpl-models" data-pool-ref aria-label="Another model, ${i + 1}" placeholder="provider/model" spellcheck="false"></span>${weightBox(`Its weight, ${i + 1}`, "")}</li>`)}</ul>`;
 }
 /** The limits a change may need: each use of the pool without one, by its automation's name. Sent only where it is filled in. */
 export function limitRows(view, uses, { lead = true } = {}) {
