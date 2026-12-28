@@ -52,6 +52,11 @@ export function triggerEntryDigest(entry) {
   return createHash("sha256").update(JSON.stringify(entry)).digest("hex");
 }
 
+/** A shared model pool as its page knows it (issue #1683), for the Confirm of a page drawn from an older file. */
+export function modelPoolDigest(pool) {
+  return triggerEntryDigest({ candidates: pool?.candidates ?? null, weights: pool?.weights ?? null });
+}
+
 /** A trimmed non-empty string, or undefined (so a blank optional field drops out of the written JSON). */
 export function optStr(x) {
   const s = String(x ?? "").trim();

@@ -38,7 +38,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const denied = { refusal: "Only a person in the operator console can edit model roles.", status: 403 };
 const authority = ctx => ctx?.surface === "console" && ctx?.role === "operator";
 const refuse = (refusal, status = 400) => ({ refusal, status });
-const envDigest = env => sha(JSON.stringify(ENV_KEYS.map(key => [key, env[key] ?? null])));
+export const envDigest = env => sha(JSON.stringify(ENV_KEYS.map(key => [key, env[key] ?? null])));
 const roleText = raw => `${JSON.stringify(Object.hasOwn(raw, "modelRoles") ? { modelRoles: raw.modelRoles } : {}, null, 2)}\n`;
 
 function inputProblem(body) {
@@ -94,7 +94,7 @@ function proposedDocument(raw, body) {
 }
 
 /** Never repair a malformed policy file while the operator is reviewing one small role change. */
-function capture(paths, fs) {
+export function capturePolicy(paths, fs) {
   const inputs = [...new Set([paths.triggersPath, paths.projectsFile, paths.settingsFile, paths.globalPiDir ? join(paths.globalPiDir, "models.json") : null].filter(path => typeof path === "string" && path !== ""))];
   const expect = [];
   for (const path of inputs) {
@@ -128,7 +128,7 @@ function knownProblem(refs, checkKnown, models) {
   return checked?.ok === true ? null : "The model catalog did not validate this role policy.";
 }
 
-function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, checkKnown }) {
+export function checkModelPolicy({ loaded, raw, projects, deployment, envList, models, fs, checkKnown }) {
   const roles = loaded.modelRoles;
   // A scope with no current trigger consumers is still policy: the next trigger must not discover an overflow.
   for (const scope of ["default", ...Object.keys(roles).filter(scope => scope !== "default")]) {
@@ -146,11 +146,11 @@ function checkPolicy({ loaded, raw, projects, deployment, envList, models, fs, c
       }
     }
   }
-  const collected = collectModelPolicies({ entries: raw.triggers, modelRoles: roles, projects, deployment, envList, resolveFolder: path => fs.realpathSync(path) });
+  const collected = collectModelPolicies({ entries: raw.triggers, modelRoles: roles, modelPools: loaded.modelPools, projects, deployment, envList, resolveFolder: path => fs.realpathSync(path) });
   if (collected.checks.length) {
     const check = collected.checks[0];
     const row = Number.isSafeInteger(check.sourceIndex) ? automationName(raw.triggers[check.sourceIndex], check.sourceIndex, (_t, i) => `Trigger row ${i + 1}`) : "A configured trigger";
-    const descriptions = { "model-role-unknown": "names a role that would no longer be declared", "model-role-provider-conflict": "has a provider that clashes with its role", "model-roles-invalid": "has conflicting role and trigger fallbacks or an expanded list above 16 models" };
+    const descriptions = { "model-role-unknown": "names a role that would no longer be declared", "model-role-provider-conflict": "has a provider that clashes with its role", "model-roles-invalid": "has conflicting role and trigger fallbacks or an expanded list above 16 models", "model-pool-unknown": "asks for a shared pool that is not there" };
     return `${row} ${descriptions[check.reason] ?? "cannot resolve under the proposed role policy"}; correct it before confirming.`;
   }
   for (const run of collected.runs) {
@@ -369,7 +369,7 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
     const problem = inputProblem(body);
     if (problem) return refuse(problem);
     if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
-    const captured = capture(paths, fs);
+    const captured = capturePolicy(paths, fs);
     if (captured.refusal) return captured;
     const readFs = captured.fs;
     let raw, loaded, next, nextText, nextLoaded, projects, deployment, envList, models;
@@ -394,7 +394,7 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
       models = readOverlayModels(paths.globalPiDir, { readFileSync: (...args) => readFs.readFileSync(...args), lstatSync: (...args) => readFs.lstatSync(...args) });
     } catch { return refuse("The triggers, project policy or model overlay could not be validated; correct those files before editing the role.", 409); }
     if (same(raw, next)) return { unchanged: "This role already has the requested model and fallbacks." };
-    const checked = checkPolicy({ loaded: nextLoaded, raw: next, projects, deployment, envList, models, fs: readFs, checkKnown: checkModelsKnown });
+    const checked = checkModelPolicy({ loaded: nextLoaded, raw: next, projects, deployment, envList, models, fs: readFs, checkKnown: checkModelsKnown });
     if (typeof checked === "string") return refuse(checked, 409);
     let sample = null;
     if (body.canary) {
@@ -406,7 +406,7 @@ export function createModelRoleActions({ paths, env = {}, fs = nodeFs, now = Dat
       try { advice = await comparisonAdvice?.({ days: body.comparison.days, digest: body.comparison.digest }); } catch { /* As above. */ }
       if (!advice || advice.kind !== "role" || advice.role !== body.role || advice.to.ref !== body.model) return refuse("The comparison this advice stood on has changed or could not be read; open Models and look at it again.", 409);
     }
-    const before = collectModelPolicies({ entries: raw.triggers, modelRoles: loaded.modelRoles, projects, deployment, envList, resolveFolder: path => readFs.realpathSync(path) });
+    const before = collectModelPolicies({ entries: raw.triggers, modelRoles: loaded.modelRoles, modelPools: loaded.modelPools, projects, deployment, envList, resolveFolder: path => readFs.realpathSync(path) });
     const impact = policyImpact(before, checked.collected);
     const affected = impact.affected;
     const refusedInLine = jobs ? jobLines(await jobsRefused({ current: loaded.modelRoles, proposed: nextLoaded.modelRoles, deployment, envList, projects, models }), body.remove === true) : [];

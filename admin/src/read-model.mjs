@@ -4500,7 +4500,8 @@ async function entrysJob(data, { entries, written, index, cronId, approvalStore 
  * The jobs in line a model role edit refuses (issue #1145), by the bound and the incomplete rules of `readTriggerSkew`: at
  * most `SKEW_JOBS_MAX` of them, every lookup and judging inside one end, and a line not read whole (cut, short of queues,
  * unreachable, longer than the bound, or a job whose lookup or judging failed or ran out of time) is `incomplete`, never an
- * empty answer. Every job in line is asked about, of any trigger, a schedule, the CLI or the console: the role map is no
+ * empty answer. `judge` gets the job itself last, for a caller that reads what is stored under its identity (issue #1683).
+ * Every job in line is asked about, of any trigger, a schedule, the CLI or the console: the role map is no
  * trigger's. `judge(data, { hosts, whole })` is the caller's (the model role edit preview's `pickupModelRoles` under the map
  * as it stands and as proposed, then the model gates, issue #1150, then the checks that read a host's own facts, issue
  * #1155), answering `{ refused, why?, hosts? }` for a job to name, `{ unknown }` for one it could not judge (both, for one
@@ -4521,7 +4522,7 @@ export async function readModelRoleSkew({ waiting, lookupJob, judge, readHosts =
       const job = await withTimeout(Promise.resolve(lookupJob(row.queue, row.jobId)), left(), null);
       if (!job?.data) { incomplete = true; return; }
       const hosts = hostsTaking(await hostsRead, row.queue);
-      const said = await withTimeout(Promise.resolve().then(() => judge(job.data, hosts)), left(), { unknown: true });
+      const said = await withTimeout(Promise.resolve().then(() => judge(job.data, hosts, job)), left(), { unknown: true });
       if (said?.unknown) incomplete = true;
       if (typeof said?.refused === "string") rows.push({ jobId: row.jobId, queue: row.queue, reason: said.refused, ...(typeof said.why === "string" ? { why: said.why } : {}), ...(Array.isArray(said.hosts) ? { hosts: said.hosts } : {}) });
     } catch { incomplete = true; }

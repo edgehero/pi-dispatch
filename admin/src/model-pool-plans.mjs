@@ -1,0 +1,404 @@
+/**
+ * A person's change of the shared model pools (issue #1683): `modelPools` in the triggers file, and which automations and reviews draw
+ * from them. Built as model-role-plans.mjs is: a preview over one reading of every policy input, a Confirm that rebuilds it and
+ * compares, and the triggers file's locked writer. Only a person reaches it; no tool, chat or agent does.
+ *
+ * ONE WRITE. A pool that starts to mix a plan with a key needs a dollar limit on every automation that has none, or their jobs are
+ * refused (`auth-route-unbounded`). The preview refuses without them and names each, and takes them in the same body, so the pool and
+ * the limits are one write: there is no moment in which the one stands without the other.
+ *
+ * WHAT THE LINE SAYS IS THE WORKER'S. A job in line is asked of the pickup's own policy check and `resolveModelPool`, under the file as
+ * it stands and as it would be, and a job that drew a model already of its stored choice.
+ */
+import { createHash } from "node:crypto";
+import * as nodeFs from "node:fs";
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi-dispatch/config";
+import { checkModelsKnown as catalogCheck } from "@edgehero/pi-dispatch/model-catalog";
+import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
+import { isModelPoolName, modelPoolVersions, poolsNamedBy, resolveModelPool, samePoolDraw } from "@edgehero/pi-dispatch/model-pools";
+import { modelSelectionProblem, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { makeCheckModelSelectionPolicy } from "@edgehero/pi-dispatch/model-selection-policy";
+import { identityForModelSelection, readModelSelection, unstartedChoice } from "@edgehero/pi-dispatch/model-selection-state";
+import { effectiveCostCapMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
+import { isProjectId, parseProjects, projectOf } from "@edgehero/pi-dispatch/projects";
+import { readOverlay } from "@edgehero/pi-dispatch/runtime-settings";
+import { reviewCapOf, reviewOfEntry } from "@edgehero/pi-dispatch/review-stage";
+import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
+import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
+import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
+import { capturePolicy, checkModelPolicy, envDigest } from "./model-role-plans.mjs";
+import { collectModelPolicies } from "./models-view.mjs";
+import { modelPoolDigest, triggerEntryDigest } from "./trigger-edit-core.mjs";
+import { modelRefusalWhy } from "./words.mjs";
+
+export const MODEL_POOL_EDIT_FIELDS = Object.freeze(["op", "scope", "name", "candidates", "weights", "limits", "to", "ownCopies", "index", "part", "expected", "pageDigest", "before", "after"]);
+export const MODEL_POOL_OPS = Object.freeze(["new", "change", "delete", "share", "use", "own", "restore"]);
+/** What each act takes beside itself: a field of another act is refused, never ignored. */
+const TAKES = Object.freeze({
+  new: ["scope", "name", "candidates", "weights"],
+  change: ["scope", "name", "candidates", "weights", "limits", "expected"],
+  delete: ["scope", "name", "to", "ownCopies", "expected", "limits"],
+  share: ["scope", "name", "index", "pageDigest"],
+  use: ["name", "index", "part", "limits", "pageDigest"],
+  own: ["index", "candidates", "weights", "limits", "pageDigest"],
+  restore: ["before", "after"],
+});
+const PARTS = Object.freeze(["work", "review"]);
+const JOBS_READ_MS = 10_000;
+const NAMED_MAX = 5;
+/** The run's fields a pool's change may write, and a review's: what an Undo puts back, and nothing beside them. */
+const RUN_KEYS = Object.freeze(["provider", "model", "models", "fallbackModels", "modelSelection", "maxCostUsd"]);
+const REVIEW_KEYS = Object.freeze(["pool", "maxCostUsd"]);
+
+const plain = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const sha = (value) => createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
+const refuse = (refusal, status = 400, more = {}) => ({ refusal, status, ...more });
+const authority = (ctx) => ctx?.surface === "console" && ctx?.role === "operator";
+const DENIED = Object.freeze({ refusal: "Only a person in the operator console can change a model pool.", status: 403 });
+const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0] ?? "");
+const few = (items) => (items.length > NAMED_MAX ? `${items.slice(0, NAMED_MAX).join(", ")} and ${items.length - NAMED_MAX} more` : list(items));
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const poolTitle = (scope, name) => (scope === "default" ? name : `${name} of ${scope}`);
+const poolBody = ({ candidates, weights }) => ({ candidates: [...candidates], ...(plain(weights) && Object.keys(weights).length > 0 ? { weights: { ...weights } } : {}) });
+
+function inputProblem(body) {
+  if (!plain(body) || !MODEL_POOL_OPS.includes(body.op)) return "Choose what to do with the pool.";
+  const strange = Object.keys(body).filter((key) => key !== "op" && !TAKES[body.op].includes(key) && body[key] !== undefined);
+  if (strange.length > 0) return `The pool form sent a field that this change does not take: ${strange[0]}.`;
+  if (body.op === "restore") return plain(body.before) && plain(body.after) ? null : "There is nothing to put back.";
+  if (TAKES[body.op].includes("scope") && !isProjectId(body.scope)) return "Choose every project, or one project.";
+  if (body.op !== "own" && !(body.op === "use" && body.name === null) && !isModelPoolName(body.name)) return "A pool's name is a lowercase letter, then letters, digits, dash and underscore, at most 32 characters.";
+  if (["new", "change"].includes(body.op) || (body.op === "own" && body.candidates !== undefined)) {
+    const problem = modelSelectionProblem({ strategy: "random", candidates: body.candidates, ...(body.weights === undefined ? {} : { weights: body.weights }) });
+    if (problem !== null) return `This pool ${problem}.`;
+  }
+  if (["share", "use", "own"].includes(body.op) && (!Number.isSafeInteger(body.index) || body.index < 0)) return "Choose an automation.";
+  if (body.op === "use" && !PARTS.includes(body.part)) return "Choose the work of the automation, or its review.";
+  if (body.op === "use" && body.name === null && body.part !== "review") return "An automation's work needs a pool. Choose a model for it on its Edit tab.";
+  if (body.op === "delete" && body.to !== undefined && (!isModelPoolName(body.to) || body.to === body.name)) return "Choose another pool to move them to.";
+  if (body.op === "delete" && body.ownCopies !== undefined && (typeof body.ownCopies !== "boolean" || (body.ownCopies && body.to !== undefined))) return "Move them to another pool, or give each its own copy, not both.";
+  if (body.limits !== undefined && (!plain(body.limits) || Object.entries(body.limits).some(([key, value]) => !/^\d{1,4}:(work|review)$/.test(key) || typeof value !== "string" || (!isNoLimit(value) && !/^\d{1,6}(\.\d{1,6})?$/.test(value.trim()))))) return "A limit is a number of dollars, or No limit.";
+  return null;
+}
+
+const reviewOf = (entry) => entry?.run?.mergeGrant?.review ?? entry?.run?.review;
+/** Has `run` draw from `selection` in the place of every field that named its models before. */
+function draw(run, selection) {
+  for (const key of ["provider", "model", "models", "fallbackModels"]) delete run[key];
+  run.modelSelection = selection;
+}
+/** A pool of the automation's own needs the list of what its runs may use beside it, and that is the pool and what helps it. */
+function giveOwn(run, pool) {
+  draw(run, { strategy: "random", ...poolBody(pool) });
+  run.models = [...new Set([...pool.candidates, ...(Array.isArray(run.auxiliaryModels) ? run.auxiliaryModels : [])])];
+}
+function setLimits(triggers, limits = {}) {
+  for (const [key, value] of Object.entries(limits)) {
+    const [index, part] = key.split(":");
+    const entry = triggers[Number(index)];
+    const target = part === "review" ? reviewOf(entry) : entry?.run;
+    if (plain(target)) target.maxCostUsd = value.trim();
+  }
+}
+
+/** The document after the change, or a refusal in a person's words. `uses` is what the file as it stands draws from where. */
+function proposed(raw, body, { uses, rowName }) {
+  const next = structuredClone(raw);
+  const pools = plain(next.modelPools) ? next.modelPools : {};
+  const at = (scope, name) => (Object.hasOwn(pools, scope) && Object.hasOwn(pools[scope], name) ? pools[scope][name] : null);
+  const title = poolTitle(body.scope, body.name);
+  const set = (scope, name, pool) => { pools[scope] = { ...(Object.hasOwn(pools, scope) ? pools[scope] : {}), [name]: poolBody(pool) }; next.modelPools = pools; };
+  const take = (scope, name) => {
+    delete pools[scope][name];
+    if (Object.keys(pools[scope]).length === 0) delete pools[scope];
+    if (Object.keys(pools).length === 0) delete next.modelPools;
+  };
+  const row = () => {
+    const entry = next.triggers?.[body.index];
+    if (!plain(entry?.run)) return refuse(`There is no usable automation at row ${body.index + 1}. Reload the page.`, 409);
+    if (triggerEntryDigest(raw.triggers[body.index]) !== body.pageDigest) return refuse("This automation changed since the page drew it, so nothing was changed. Reload the page and do it again.", 409);
+    return { entry };
+  };
+  const held = body.scope === undefined ? null : at(body.scope, body.name);
+  if (["change", "delete"].includes(body.op)) {
+    if (held === null) return refuse(`There is no pool ${title} any more. Reload the page.`, 409);
+    if (modelPoolDigest(held) !== body.expected) return refuse(`${title} changed since the page drew it, so nothing was changed. Reload the page and do it again.`, 409);
+  }
+  if (["new", "share"].includes(body.op) && held !== null) return refuse(`There is a pool ${title} already. Choose another name.`, 409);
+  if (body.op === "new" || body.op === "change") {
+    set(body.scope, body.name, body);
+    if (body.op === "change") setLimits(next.triggers, body.limits);
+    return { next };
+  }
+  if (body.op === "share") {
+    const got = row();
+    if (got.refusal) return got;
+    const own = got.entry.run.modelSelection;
+    if (modelSelectionProblem(own) !== null) return refuse(`${rowName(body.index)} has no pool of its own to share.`, 409);
+    set(body.scope, body.name, own);
+    draw(got.entry.run, { strategy: "random", pool: body.name });
+    return { next };
+  }
+  if (body.op === "use") {
+    const got = row();
+    if (got.refusal) return got;
+    if (body.name !== null && !Object.values(pools).some((named) => Object.hasOwn(named, body.name))) return refuse(`There is no pool ${body.name}. Reload the page.`, 409);
+    if (body.part === "review") {
+      const review = reviewOf(got.entry);
+      if (!plain(review)) return refuse(`${rowName(body.index)} has no review that could draw from a pool.`, 409);
+      if (body.name === null) delete review.pool;
+      else review.pool = body.name;
+    } else {
+      if (got.entry.run.command !== undefined) return refuse(`${rowName(body.index)} runs a command and no model.`, 409);
+      draw(got.entry.run, { strategy: "random", pool: body.name });
+    }
+    setLimits(next.triggers, body.limits);
+    return { next };
+  }
+  if (body.op === "own") {
+    const got = row();
+    if (got.refusal) return got;
+    const use = uses.find((one) => one.index === body.index && one.part === "work");
+    if (use === undefined) return refuse(`${rowName(body.index)} draws from no shared pool.`, 409);
+    if (body.candidates === undefined && use.versions.length !== 1) return refuse(`${rowName(body.index)} draws from more than one version of ${use.name}, one for each project it runs in, and its own pool can be only one. Choose its models on its Edit tab.`, 409);
+    giveOwn(got.entry.run, body.candidates === undefined ? use.versions[0].pool : body);
+    setLimits(next.triggers, body.limits);
+    return { next };
+  }
+  // Delete. A version of one project goes back to the common one by itself, where there is one.
+  const drawing = uses.filter((use) => use.name === body.name && use.versions.some((version) => version.scope === body.scope));
+  const common = body.scope !== "default" && at("default", body.name) !== null;
+  if (drawing.length > 0 && !common && body.to === undefined && body.ownCopies !== true) return refuse(`${title} can't be deleted yet: ${few(drawing.map((use) => use.said))} ${drawing.length === 1 ? "draws" : "draw"} from it. Move them to another pool, or give each its own copy.`, 409);
+  if (body.to !== undefined) {
+    if (!drawing.every((use) => use.versions.every((version) => at(version.scope, body.to) !== null || at("default", body.to) !== null))) return refuse(`${body.to} is no pool where these automations run. Choose another one.`, 409);
+    for (const use of drawing) {
+      const entry = next.triggers[use.index];
+      if (use.part === "review") reviewOf(entry).pool = body.to;
+      else entry.run.modelSelection = { strategy: "random", pool: body.to };
+    }
+  }
+  if (body.ownCopies === true) {
+    const cannot = drawing.filter((use) => use.part === "review" || use.versions.length !== 1);
+    if (cannot.length > 0) return refuse(`${few(cannot.map((use) => use.said))} can't have a copy of its own: a review draws from a shared pool or from the pool of the work, and a pool of an automation's own is the same in every project. Move ${cannot.length === 1 ? "it" : "them"} to another pool first.`, 409);
+    for (const use of drawing) giveOwn(next.triggers[use.index].run, use.versions[0].pool);
+  }
+  take(body.scope, body.name);
+  setLimits(next.triggers, body.limits);
+  return { next };
+}
+
+/** What an Undo needs: the block, and of each row that moved the fields a pool's change writes. */
+const pickKeys = (source, keys) => (plain(source) ? Object.fromEntries(keys.map((key) => [key, source[key] === undefined ? null : structuredClone(source[key])])) : null);
+function sliceOf(raw, rows) {
+  return { pools: raw.modelPools === undefined ? null : structuredClone(raw.modelPools), rows: Object.fromEntries(rows.map((index) => [index, { run: pickKeys(raw.triggers[index]?.run, RUN_KEYS), review: pickKeys(reviewOf(raw.triggers[index]), REVIEW_KEYS) }])) };
+}
+function restored(raw, body) {
+  const rows = Object.keys(body.after.rows ?? {}).map(Number);
+  if (!same(sliceOf(raw, rows), body.after)) return refuse("The pools or the automations that draw from them changed after the edit being undone. Reload the page and change what you need there.", 409);
+  const next = structuredClone(raw);
+  if (body.before.pools === null) delete next.modelPools;
+  else next.modelPools = structuredClone(body.before.pools);
+  const put = (target, values) => { for (const [key, value] of Object.entries(values ?? {})) { if (value === null) delete target[key]; else target[key] = structuredClone(value); } };
+  for (const index of rows) {
+    put(next.triggers[index].run, body.before.rows[index]?.run);
+    if (plain(reviewOf(next.triggers[index]))) put(reviewOf(next.triggers[index]), body.before.rows[index]?.review);
+  }
+  return { next };
+}
+
+const said = (entry) => {
+  const only = (source, keys) => Object.fromEntries(keys.filter((key) => source?.[key] !== undefined).map((key) => [key, source[key]]));
+  const review = reviewOf(entry);
+  return { ...only(entry.run, RUN_KEYS), ...(plain(review) ? { review: only(review, REVIEW_KEYS) } : {}) };
+};
+
+/**
+ * Every use of a shared pool in a document: `{ index, part, name, off, cap, versions: [{ scope, pool }], missing, said }`, by the
+ * worker's own reach (`collectModelPolicies`), so a schedule in one project meets that project's version alone. `missing` is a project
+ * the automation can run in where no pool has the name.
+ */
+export function sharedPoolUses({ triggers = [], modelPools = {}, modelRoles = {}, projects = [], deployment = {}, envList = null, resolveFolder, rowName = (index) => `Row ${index + 1}` } = {}) {
+  const facts = collectModelPolicies({ entries: triggers, modelRoles, modelPools, projects, deployment, envList, ...(resolveFolder ? { resolveFolder } : {}) });
+  return triggers.flatMap((entry, index) => poolsNamedBy(entry?.run).map(({ part, name }) => {
+    const reached = new Set(facts.runs.filter((run) => run.sourceIndex === index && (run.part ?? "work") === part && run.modelPool?.name === name).map((run) => run.modelPool.scope));
+    const cap = part === "review" ? reviewCapOf(reviewOfEntry(entry), entry.run) : entry.run.maxCostUsd;
+    return {
+      index, part, name, off: entry.off === true, cap: cap ?? null, versions: modelPoolVersions(modelPools, name, [null, ...projects.map((project) => project.id)]).filter((version) => reached.has(version.scope)),
+      missing: facts.checks.some((check) => check.reason === "model-pool-unknown" && check.sourceIndex === index), said: part === "review" ? `the review of ${rowName(index)}` : rowName(index),
+    };
+  }));
+}
+
+const capped = (cap) => { if (isNoLimit(cap)) return true; try { return effectiveCostCapMicros(cap ?? undefined, null) > 0; } catch { return false; } };
+/**
+ * Whether a run of a pool could meet a model a plan pays for beside one a key pays for. `plans` is the providers a plan pays for here, or
+ * null where nobody knows: then any other provider beside one that can be on a plan is such a mix, as `triggers check` has it.
+ */
+export function poolMixes(pool, plans) {
+  const providers = new Set(pool.candidates.map((ref) => splitModelEntry(ref)?.provider));
+  return plans === null ? providers.size > 1 && [...providers].some((one) => SUBSCRIPTION_ROUTE_PROVIDERS.includes(one)) : new Set([...providers].map((one) => plans.has(one))).size > 1;
+}
+
+/**
+ * `readLine(judge)` answers `{ rows, incomplete }` of the jobs in line `judge(data, hosts, job)` refuses, as the role edit's reader does;
+ * `redis()` a client to read a job's stored choice with; `planProviders()` the providers a subscription pays for on this deployment, or
+ * null where that is not known.
+ */
+export function createModelPoolActions({ paths, env = {}, fs = nodeFs, now = Date.now, checkModelsKnown = catalogCheck, versions = {}, readLine = async () => ({ rows: [], incomplete: true }), redis = () => null, planProviders = async () => null, jobsReadMs = JOBS_READ_MS } = {}) {
+  /** The jobs in line under the file as it stands and as it would be: `{ uses, rows, incomplete }`. */
+  async function line({ beforeText, afterText, before, after, projects, envList, plans }) {
+    const policy = (text) => makeCheckModelSelectionPolicy({ triggersPath: paths.triggersPath, allowedModels: envList, fs: { readFileSync: () => text } });
+    const [was, will] = [policy(beforeText), policy(afterText)];
+    let uses = 0;
+    const judge = async (data, _hosts, job) => {
+      // A merge gate's review is in line as a reference and learns its pool only at its start: it draws from the pool as it is then.
+      if (data?.modelSelection === undefined) return {};
+      if (was(data, { queueJobId: job?.id }).ok !== true) return {};
+      const checked = will(data, { queueJobId: job?.id });
+      if (checked.ok !== true) return { refused: checked.refused ?? "model-selection-policy-changed" };
+      if (namedPoolOf(data.modelSelection) === null) return {};
+      const project = projectOf(data, projects);
+      const [old, now_] = [resolveModelPool(data, before.modelPools, project), resolveModelPool(data, after.modelPools, project)];
+      if (old.refused) return {};
+      if (now_.refused) return { refused: now_.refused };
+      const [oldPool, newPool] = [old.data.modelSelection, now_.data.modelSelection];
+      if (samePoolDraw(oldPool, newPool)) return {};
+      // A job keeps the limit it was queued with: one without is not saved by the limit this change gives its automation.
+      if (!poolMixes(oldPool, plans) && poolMixes(newPool, plans) && !capped(data.maxCostUsd)) return { refused: "auth-route-unbounded" };
+      const client = redis(), id = job === undefined ? null : identityForModelSelection(job, { queueName: job.queueName });
+      let state = null;
+      if (id !== null) {
+        if (client === null) return { unknown: true };
+        state = await readModelSelection(client, id);
+        if (state?.invalid || state?.newer) return { unknown: true };
+      }
+      if (state !== null && !unstartedChoice(state)) return newPool.candidates.includes(state.ref) ? {} : { refused: "model-selection-policy-changed", why: "it ran on a model that leaves the pool" };
+      uses += 1;
+      return {};
+    };
+    let timer;
+    try {
+      const late = new Promise((resolve) => { timer = setTimeout(resolve, jobsReadMs, { rows: [], incomplete: true }); });
+      const got = (await Promise.race([Promise.resolve().then(() => readLine(judge)), late])) ?? { rows: [], incomplete: true };
+      return { uses, ...got };
+    } catch {
+      return { uses, rows: [], incomplete: true };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** `jobs: false` is the Confirm's rebuild, which judges the files and never reads the line again. */
+  async function plan(body, ctx, { jobs = true } = {}) {
+    if (!authority(ctx)) return DENIED;
+    const problem = inputProblem(body);
+    if (problem) return refuse(problem);
+    if (!paths?.triggersPath) return refuse("This console does not name its triggers file.", 409);
+    const captured = capturePolicy(paths, fs);
+    if (captured.refusal) return captured;
+    const readFs = captured.fs;
+    const resolveFolder = (path) => readFs.realpathSync(path);
+    let raw, loaded, beforeText, projects, deployment, envList, models, reading = "triggers";
+    try {
+      beforeText = readFs.readFileSync(paths.triggersPath, "utf8");
+      loaded = parseTriggersDocument(beforeText, paths.triggersPath, versions);
+      raw = JSON.parse(beforeText);
+      reading = "projects";
+      projects = paths.projectsFile ? parseProjects(readFs.readFileSync(paths.projectsFile, "utf8"), paths.projectsFile) : [];
+      reading = "settings";
+      const settings = paths.settingsFile ? readOverlay(paths.settingsFile, { fs: readFs }) : { overlay: {} };
+      if (settings.invalid) return refuse("The settings file does not load. Correct it before changing a pool.", 409);
+      deployment = { provider: settings.overlay.provider ?? env.PI_PROVIDER ?? DEFAULT_PROVIDER, model: settings.overlay.model ?? env.PI_MODEL ?? DEFAULT_MODEL };
+      envList = allowedModelsFrom(env);
+      reading = "models";
+      models = readOverlayModels(paths.globalPiDir, { readFileSync: (...args) => readFs.readFileSync(...args), lstatSync: (...args) => readFs.lstatSync(...args) });
+    } catch { return refuse(`The ${reading} file could not be read or does not load. Correct it before changing a pool.`, 409); }
+    if (body.scope !== undefined && body.scope !== "default" && !projects.some((project) => project.id === body.scope) && !Object.hasOwn(raw.modelPools ?? {}, body.scope)) return refuse(`There is no project ${body.scope}.`, 409);
+    const rowName = (index) => automationName(raw.triggers[index], index, () => `Row ${index + 1}`);
+    const usesOf = (document, pools) => sharedPoolUses({ triggers: document.triggers, modelPools: pools, modelRoles: loaded.modelRoles, projects, deployment, envList, resolveFolder, rowName });
+    const usesBefore = usesOf(raw, loaded.modelPools);
+    const made = body.op === "restore" ? restored(raw, body) : proposed(raw, body, { uses: usesBefore, rowName });
+    if (made.refusal) return made;
+    const { next } = made;
+    if (same(raw, next)) return { unchanged: "The pool is like this already." };
+    let nextText, nextLoaded;
+    try {
+      nextText = triggersFileText(next.triggers, next, versions);
+      nextLoaded = parseTriggersDocument(nextText, paths.triggersPath, versions);
+    } catch (error) {
+      return refuse(`The triggers file would not load with this change${error?.piDispatchConfig === true ? `: ${String(error.message).replace(`: ${paths.triggersPath}`, "")}` : ""}.`, 409);
+    }
+    const checked = checkModelPolicy({ loaded: nextLoaded, raw: next, projects, deployment, envList, models, fs: readFs, checkKnown: checkModelsKnown });
+    if (typeof checked === "string") return refuse(checked, 409);
+
+    // Which automations draw from other models than before, in any project they run in.
+    const usesAfter = usesOf(next, nextLoaded.modelPools);
+    const key = (use) => `${use.index}:${use.part}`;
+    const drawn = (use) => JSON.stringify((use?.versions ?? []).map((version) => [version.scope, version.pool.candidates, version.pool.weights ?? null]));
+    const was = new Map(usesBefore.map((use) => [key(use), use]));
+    const moved = usesAfter.filter((use) => drawn(use) !== drawn(was.get(key(use))));
+    const unknown = usesAfter.filter((use) => use.missing && !was.get(key(use))?.missing);
+    if (unknown.length > 0) return refuse(`${few(unknown.map((use) => use.said))} would ask for a pool that is not there, and start nothing. Choose another pool for ${unknown.length === 1 ? "it" : "them"} first.`, 409);
+    let bound = null;
+    try { bound = await planProviders(); } catch { /* Not known: every provider that can be on a plan counts as one. */ }
+    const plans = bound instanceof Set ? bound : null;
+    const need = moved.filter((use) => !capped(use.cap) && use.versions.some((version) => poolMixes(version.pool, plans)));
+    // An Undo puts back what stood, limits and all.
+    if (need.length > 0 && body.op !== "restore") {
+      return refuse(`${few(need.map((use) => use.said))} ${need.length === 1 ? "needs" : "need"} a limit first. This pool holds models a subscription pays for beside models an API key pays for, and without a limit of its own ${need.length === 1 ? "its jobs are" : "their jobs are"} refused. Give each a number${need.some((use) => use.part === "work") ? ", or No limit" : ""}.`, 409, { needLimits: need.map((use) => ({ index: use.index, part: use.part, said: use.said })) });
+    }
+    const extra = Object.keys(body.limits ?? {}).filter((one) => { const use = usesAfter.find((row) => key(row) === one); return use === undefined || capped(use.part === "review" ? reviewCapOf(reviewOfEntry(raw.triggers[use.index]), raw.triggers[use.index].run) : raw.triggers[use.index].run.maxCostUsd); });
+    if (extra.length > 0) return refuse("A limit was sent for an automation that has one, or that draws from no shared pool. Change it on its own page.", 409);
+
+    // The pools and what moved, and nothing else of the file: an automation's secrets and instructions are no part of this change.
+    const textOf = (document, indexes) => `${JSON.stringify({ modelPools: document.modelPools ?? {}, ...(indexes.length > 0 ? { automations: Object.fromEntries(indexes.map((index) => [rowName(index), said(document.triggers[index])])) } : {}) }, null, 2)}\n`;
+    const rows = raw.triggers.flatMap((entry, index) => (same(entry, next.triggers[index]) ? [] : [index]));
+    const queued = jobs ? await line({ beforeText, afterText: nextText, before: loaded, after: nextLoaded, projects, envList, plans }) : { uses: 0, rows: [], incomplete: false };
+    const running = moved.filter((use) => !use.off);
+    const own = rows.filter((index) => namedPoolOf(raw.triggers[index].run.modelSelection) !== null && modelSelectionProblem(next.triggers[index].run.modelSelection) === null);
+    const summary = [
+      headline(body),
+      running.length === 0 ? (body.op === "new" ? "Nothing uses it until an automation picks it." : "No automation draws from other models than before.") : `${running.length === 1 ? "1 automation or review draws" : `${running.length} automations and reviews draw`} by it from ${running.length === 1 ? "its" : "their"} next run: ${few(running.map((use) => use.said))}.`,
+      ...(own.length > 0 ? [`${few(own.map(rowName))} ${own.length === 1 ? "has a pool of its own" : "have pools of their own"} from now on, and later changes of the shared one do not reach ${own.length === 1 ? "it" : "them"}.`] : []),
+      ...Object.entries(body.limits ?? {}).map(([one, value]) => `${usesAfter.find((use) => key(use) === one).said}: ${isNoLimit(value) ? "no limit on what a run may cost" : `at most $${value.trim()} a run`}.`),
+      ...(queued.uses > 0 ? [`${plural(queued.uses, "job")} in line ${queued.uses === 1 ? "uses" : "use"} the new pool.`] : []),
+      ...(queued.rows.length > 0 ? [`${plural(queued.rows.length, "job")} in line ${queued.rows.length === 1 ? "stops" : "stop"}, and nothing is spent on ${queued.rows.length === 1 ? "it" : "them"}: ${few(queued.rows.map((row) => `${row.jobId} as ${row.reason}${modelRefusalWhy(row.reason, row.why) ? ` (${modelRefusalWhy(row.reason, row.why)})` : ""}`))}.`] : []),
+      ...(queued.incomplete ? ["Not every job in line could be read, so more of them may use the new pool or stop."] : []),
+      "What runs now keeps its model.",
+      "A machine with its own copy of this file keeps what it has until that copy changes.",
+      ...((next.version ?? 1) < 27 && JSON.parse(nextText).version >= 27 ? ["The file gets version 27: a worker or receiver from before 5.10.0 starts none of its jobs until it is upgraded."] : []),
+    ];
+    const effect = sha({ uses: usesAfter.map((use) => [key(use), use.name, use.cap, drawn(use)]), before: usesBefore.map((use) => [key(use), use.name, use.cap, drawn(use)]) });
+    const inverseBody = { op: "restore", before: sliceOf(raw, rows), after: sliceOf(next, rows) };
+    return {
+      target: paths.triggersPath, expect: captured.expect, beforeText: textOf(raw, rows), afterText: textOf(next, rows), beforeDigest: sha(beforeText), afterDigest: sha(nextText), summary, inverseBody,
+      plan: { op: body.op, scope: body.scope ?? null, name: body.name ?? null, title: titleOf(body), affected: [...new Set([...rows, ...moved.map((use) => use.index)])].sort((a, b) => a - b), inverseBody },
+      payload: { body: structuredClone(body), envDigest: envDigest(env), effectDigest: effect }, next,
+    };
+  }
+  const titleOf = (body) => (body.op === "restore" ? "the pools" : body.op === "own" ? `the pool of row ${body.index + 1}` : body.name === null ? "the pool of its work" : poolTitle(body.scope ?? "default", body.name));
+  const headline = (body) => ({
+    new: `Makes the pool ${titleOf(body)}.`, change: `Changes the pool ${titleOf(body)}.`, delete: `Deletes the pool ${titleOf(body)}${body.to === undefined ? "" : `, and moves what draws from it to ${body.to}`}.`,
+    share: `Shares its pool as ${titleOf(body)}. It draws from it by that name from now on, and others can pick it.`, use: body.name === null ? "Its review draws from the pool of the work again." : `Has it draw from ${body.name}.`, own: "Gives it a pool of its own.", restore: "Puts the pools and what draws from them back as they were.",
+  })[body.op];
+
+  async function apply(entry, ctx) {
+    if (!authority(ctx)) return { invalid: DENIED.refusal };
+    if (!entry?.payload?.body || envDigest(env) !== entry.payload.envDigest) return { invalid: "What this console may run on changed. Preview the change again." };
+    const current = await plan(entry.payload.body, ctx, { jobs: false });
+    if (current.refusal || current.unchanged) return { invalid: current.refusal ?? "The pool changed. Preview the change again." };
+    const expected = Array.isArray(entry.expect) ? entry.expect : [];
+    if (expected.length !== current.expect.length || expected.some((input, index) => input.path !== current.expect[index].path || input.text !== current.expect[index].text)) return { invalid: "One of the files changed after the preview. Reload the page and preview the change again." };
+    if (entry.payload.effectDigest !== current.payload.effectDigest) return { invalid: "Which automations draw from the pool changed after the preview. Reload the page and preview the change again." };
+    const { next } = current;
+    return writeTriggers({
+      triggersPath: paths.triggersPath, mutate: () => structuredClone(next.triggers),
+      mutateDocument: (doc) => { const { modelPools: _was, ...rest } = doc; return next.modelPools === undefined ? rest : { ...rest, modelPools: structuredClone(next.modelPools) }; },
+      expect: expected, fs, now, ...versions,
+    });
+  }
+  return { preview: async (body, ctx) => { const out = await plan(body, ctx); if (out.next === undefined) return out; const { next: _next, ...rest } = out; return rest; }, apply };
+}
