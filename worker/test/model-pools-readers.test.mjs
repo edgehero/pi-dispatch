@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { poolProvidersOf } from "../src/doctor-bundles.mjs";
 import { jobNeeds } from "../src/capabilities.mjs";
+import { placeJob } from "../src/job-placement.mjs";
 import { makeFolderLoginHere } from "../src/login-runs.mjs";
 import { mixedBillingPoolChecks, modelSubjects } from "../src/doctor.mjs";
 import { cooldownModelRefs, resolveConfiguredModelRuns } from "../src/model-observation.mjs";
@@ -117,4 +118,17 @@ test("a folder's task asks where the logins of the pool's models are", async () 
 	assert.deepEqual(asked, [{ provider: "anthropic" }]);
 	assert.equal(await here({}), true, "a name nobody has is the pickup's to refuse, not a machine's to wait for");
 	assert.equal(asked.length, 1);
+});
+
+test("where a shared pool's job goes to one machine for another reason, it goes to the one that keeps its login, since nothing moves it from there", async () => {
+	const row = (name, caps) => ({ name, caps, routes: true, staleMs: 0 });
+	const hosts = [row("c", "b:docker"), row("a", "b:docker,s:x"), row("b", "a:openai:work,b:docker,s:x")];
+	const fields = { kind: "github", repo: "acme/web", flow: "fix", secretsProfile: "x", modelSelection: named("strong"), loginsAsked: { openai: "work" } };
+	const queues = async (rows, job) => [...new Set(await Promise.all(Array.from({ length: 40 }, (_, i) => placeJob({ readHosts: () => rows })(`gh-${i}`, job))))].sort();
+	assert.deepEqual(await queues(hosts, fields), ["pi-jobs@b"]);
+	// A preference and no need: with the login nowhere, or on two machines, each capable machine takes its part; with no other reason, the shared queue does.
+	assert.deepEqual(await queues([hosts[0], hosts[1], row("b", "b:docker,s:x")], fields), ["pi-jobs@a", "pi-jobs@b"]);
+	assert.deepEqual(await queues([hosts[0], row("a", "a:anthropic:home,b:docker,s:x"), hosts[2]], { ...fields, loginsAsked: { openai: "work", anthropic: "home" } }), ["pi-jobs@a", "pi-jobs@b"]);
+	assert.deepEqual(await queues(hosts, { ...fields, secretsProfile: undefined }), ["pi-jobs"]);
+	assert.deepEqual(await queues(hosts, { ...fields, modelSelection: { strategy: "random", candidates: ["anthropic/a"] } }), ["pi-jobs@a", "pi-jobs@b"], "a pool of its own asks by its models, as before");
 });

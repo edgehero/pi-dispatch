@@ -33,7 +33,7 @@ import * as nodeFs from "node:fs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { jobCountVerdict, tokenCapVerdict, windowState } from "@edgehero/pi-dispatch/budget";
 import { CANARY_LOCK_KEY } from "@edgehero/pi-dispatch/canary-lock";
-import { hostsPlacedOn, jobNeeds } from "@edgehero/pi-dispatch/capabilities";
+import { hostsPlacedOn, jobNeeds, loginWishes } from "@edgehero/pi-dispatch/capabilities";
 import { loadConfig } from "@edgehero/pi-dispatch/config";
 import { cronRunPrefixes, semanticWindowKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { dollarWindowCaps, dollarWindowFits } from "@edgehero/pi-dispatch/dollar-budget";
@@ -233,7 +233,7 @@ function placeOf(facts, { on, run, event }) {
   // A test of main (issue #1581) goes to the machine it names, and to the shared queue otherwise: the worker adds it, and no receiver places it.
   if (on.type === "after_merge") return typeof run.worker === "string" ? { queues: [hostQueueName(run.worker)], hosts: rows.filter((h) => h.name === run.worker), own: true } : { queues: [QUEUE], hosts: rows, own: false };
   const needs = jobNeeds(event === null ? askedRun(run) : { ...askedRun(run), deferredStart: event.deferredStart });
-  const sent = hostsPlacedOn({ hosts: placementRows(rows), needs, mcp: run.mcp });
+  const sent = hostsPlacedOn({ hosts: placementRows(rows), needs, mcp: run.mcp, wishes: loginWishes(askedRun(run)) });
   return sent.length === 0 ? { queues: [QUEUE], hosts: rows, own: false } : { queues: sent.map(hostQueueName), hosts: rows.filter((h) => sent.includes(h.name)), own: true };
 }
 

@@ -47,7 +47,7 @@ import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HO
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
-import { jobNeeds, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
+import { jobNeeds, loginWishes, routeForgeJob } from "@edgehero/pi-dispatch/capabilities";
 import { loadSchedules } from "@edgehero/pi-dispatch/schedules";
 import { jobLockFields, asWritten, entriesAsWritten, isOff, parseTriggers } from "@edgehero/pi-dispatch/triggers";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -585,7 +585,7 @@ function forgeQueueName(kind, data, hosts) {
   const needs = jobNeeds(data);
   if (needs.length === 0) return QUEUE;
   try {
-    const name = routeForgeJob({ hosts, needs, mcp: data?.mcp, jobId: forgeDeliveryJobId(kind, data?.trigger?.deliveryId, data?.replica) });
+    const name = routeForgeJob({ hosts, needs, mcp: data?.mcp, wishes: loginWishes(data), jobId: forgeDeliveryJobId(kind, data?.trigger?.deliveryId, data?.replica) });
     return name ? hostQueueName(name) : QUEUE;
   } catch {
     return QUEUE; // an unroutable id or a bad row: the shared queue, route.mjs's fail-open answer
