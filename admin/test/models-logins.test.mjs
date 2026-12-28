@@ -52,8 +52,8 @@ test("a viewer and an agent read a login by its id alone, and one login with no 
   }
   // An agent's copy says that the credit keeps a model in, by the login's id, and gives no reason's detail.
   assert.match(await said("models-logins-agent.viewer", "p-wm2-pools"), /On its plan's included credit/);
-  assert.equal(text(panel(await drawModels("models", modelsLogins({ runs: [{}, {}] })), "p-wlg-pool")).trim(), "", "the same logins make no difference to show");
-  assert.equal(text(panel(await drawModels("models"), "p-wlg-pool")).trim(), "");
+  assert.equal(text(panel(await drawModels("models-all", modelsLogins({ runs: [{}, {}] })), "p-wlg-pool")).trim(), "", "the same logins make no difference to show");
+  assert.equal(text(panel(await drawModels("models-all"), "p-wlg-pool")).trim(), "");
   assert.ok(consoleModelsFixture(NOW).randomPools.every((pool) => pool.candidates.every((c) => c.logins === undefined)));
 });
 

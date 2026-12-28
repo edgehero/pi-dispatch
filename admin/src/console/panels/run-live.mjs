@@ -19,6 +19,7 @@ import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
+import { poolAheadHtml, poolDrawnHtml } from "../pool-named.mjs";
 import { runPathLink } from "../run-path.mjs";
 import { PAUSE_WORDS, askEnded, pauseHtml, pauseLineHtml, pauseStandsAs, runPauseOf } from "../pause-part.mjs";
 import { BUCKET_STATES, LIFE_STATES, PAUSE_STATE_OF, WAIT_STATES, familyOf } from "../run-states.mjs";
@@ -555,6 +556,7 @@ export function runLiveFacts(view) {
     ["Its host needs", neededText(r)],
     ["Its login", r === null ? null : runLoginsHtml(r, view)],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
+    [r === null ? "Draws from" : "Drew from", r === null ? poolAheadHtml(view, facts) : poolDrawnHtml(view, r)],
     r === null ? ["Started", inLine ? (first ? "not yet" : "an earlier try did") : Number.isFinite(started) ? html`${timeHtml(started, now)}${waited === null ? "" : `, after ${waited} in line`}` : "not known"] : [s.id === "cancelled" ? "Cancelled" : "Refused", Number.isFinite(ended) ? timeHtml(ended, now) : "not known"],
     ["In line since", inLine && Number.isFinite(queued) ? timeHtml(queued, now) : null],
     ["Limit", r !== null ? null : Number.isSafeInteger(facts.maxTurns) ? `${facts.maxTurns} turns` : "its deployment's, not known here"],
@@ -652,7 +654,7 @@ const ownFix = (view, r, token) => (canAct(view) && typeof view.data?.selfHost =
 function notOfferedHtml(view, r) {
   const named = (refs) => html`${refs.map((ref, i) => html`${i > 0 ? ", " : null}<span class="code">${ref}</span>`)}`;
   const own = notOfferedRefs(r.provider && r.model ? [`${r.provider}/${r.model}`] : []);
-  const role = typeof r.modelRole === "string" ? html` It came from the role <a class="link" href="${hrefOf("models")}#p-wm2-roles">${r.modelRole}</a>.` : null;
+  const role = typeof r.modelRole === "string" ? html` It came from the role <a class="link" href="${hrefOf("models")}#p-wpls-roles">${r.modelRole}</a>.` : null;
   if (own.length > 0) return html`<p class="wf-say"><span>The model it does not offer: ${named(own)}.${role}</span></p>`;
   const row = (view.data?.snapshot?.triggers?.triggers ?? []).find?.((t) => t?.index === r.triggerIndex);
   const listed = notOfferedRefs([...(Array.isArray(row?.models) ? row.models : []), ...(Array.isArray(row?.fallbackModels) ? row.fallbackModels : [])]);

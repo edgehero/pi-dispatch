@@ -15,9 +15,10 @@ import { automationName } from "./automation-name.mjs";
 import { pauseWindowsFilePath, TRIGGER_LOADER_ENV_KEYS } from "./config.mjs";
 import { everythingPauseRefusal, loadPauseWindows } from "./pause-windows.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
-import { modelSelectionProblem, splitModelEntry } from "./model-ref.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { parseUsdMicros } from "./money.mjs";
-import { CANNOT_RUN_STATES, KEY_READ_PROVIDERS, paidResultOf, planPoolCheck, poolCheckLine, poolRowDigest, POOL_CHECK_CAP_MAX_MICROS, usd } from "./model-pool-checks.mjs";
+import { CANNOT_RUN_STATES, KEY_READ_PROVIDERS, paidResultOf, planPoolCheck, poolCandidatesOf, poolCheckLine, poolRowDigest, POOL_CHECK_CAP_MAX_MICROS, usd } from "./model-pool-checks.mjs";
+import { validateModelPools } from "./model-pools.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 
 /** The deployment keys this command reads: the trigger loader's, the overlay, and the free-read providers' keys (by name). */
@@ -39,18 +40,23 @@ export function capFlag(flags) {
 /** A row as a person knows it (issue #1359): its name with its row, or its row. */
 const calledOf = (row, index) => automationName(row, index, () => null) === null ? `Row ${index + 1}` : `${automationName(row, index)} (row ${index + 1})`;
 
-/** Every row's plan: `{ index, row, queue, plan }` for each row with a valid random pool. */
-export function planPools(rows, { capMicros, env, builtinModel, overlay, boundModelOf, checkCallBoundMicros, declaredKeyName, candidatesOf }) {
+/**
+ * Every row's plan: `{ index, row, queue, plan }` for each row with a random pool, its own or a shared one (issue #1683), whose every
+ * version counts (`poolCandidatesOf`), its review's among them.
+ */
+export function planPools(rows, { modelPools = {}, capMicros, env, builtinModel, overlay, boundModelOf, checkCallBoundMicros, declaredKeyName, candidatesOf }) {
 	const forwardEnv = String(env.PI_FORWARD_ENV ?? "").split(",").map((n) => n.trim()).filter(Boolean);
 	return rows.flatMap((row, index) => {
-		if (!row?.run || modelSelectionProblem(row.run.modelSelection) !== null) return [];
+		const candidates = row?.run ? poolCandidatesOf(row.run, modelPools) : { work: [], review: [] };
+		const asked = [...new Set([...candidates.work, ...candidates.review])];
+		if (asked.length === 0) return [];
 		const queue = typeof row.run.worker === "string" && WORKER_NAME_RE.test(row.run.worker) ? `pi-jobs@${row.run.worker}` : "pi-jobs";
-		const plan = planPoolCheck(row.run.modelSelection.candidates, {
+		const plan = planPoolCheck(asked, {
 			capMicros,
 			settled: (ref) => {
 				const { provider } = splitModelEntry(ref) ?? {};
 				if (!KEY_READ_PROVIDERS.includes(provider)) return null;
-				if (declaredKeyName({ provider, secrets: row.run.secrets, secretFiles: row.run.secretFiles }, { forwardEnv, candidatesOf }) !== null) return null;
+				if (candidates.work.includes(ref) && declaredKeyName({ provider, secrets: row.run.secrets, secretFiles: row.run.secretFiles }, { forwardEnv, candidatesOf }) !== null) return null;
 				// env-internal OPENROUTER_API_KEY: pi's provider key variable (docs/provider-keys.md), asked here only for whether it is set.
 				return typeof env.OPENROUTER_API_KEY === "string" && env.OPENROUTER_API_KEY !== "" ? "doctor's free key read above speaks for it (models.key-read)" : null;
 			},
@@ -77,7 +83,9 @@ export async function runCheckPools(flags, env, { write = (s) => process.stdout.
 	const { triggersPath } = await import("./doctor.mjs");
 	const path = triggersPath(deployment.env, cwd);
 	let rows;
-	try { rows = JSON.parse((deps.readFile ?? readFileSync)(path, "utf8"))?.triggers; } catch { rows = null; }
+	let modelPools = {};
+	try { ({ triggers: rows, modelPools } = JSON.parse((deps.readFile ?? readFileSync)(path, "utf8")) ?? {}); } catch { rows = null; }
+	try { modelPools = validateModelPools(modelPools); } catch { modelPools = {}; }
 	if (!Array.isArray(rows)) { writeErr(`pi-dispatch doctor: the triggers file at ${path} could not be read. Nothing was queued.\n`); return 2; }
 	const catalog = deps.catalog ?? (await import("./model-catalog.mjs"));
 	const { readOverlayModels } = await import("./model-endpoints.mjs");
@@ -85,7 +93,7 @@ export async function runCheckPools(flags, env, { write = (s) => process.stdout.
 	const { providerKeyNames } = await import("./provider-key-names.mjs");
 	let overlay = null;
 	try { overlay = deployment.env.PI_GLOBAL_PI_DIR ? readOverlayModels(deployment.env.PI_GLOBAL_PI_DIR) : null; } catch { overlay = null; }
-	const plans = planPools(rows, { capMicros: cap.micros, env: deployment.env, builtinModel: catalog.builtinModel, overlay, boundModelOf: catalog.boundModelOf, checkCallBoundMicros: catalog.checkCallBoundMicros, declaredKeyName, candidatesOf: providerKeyNames });
+	const plans = planPools(rows, { modelPools, capMicros: cap.micros, env: deployment.env, builtinModel: catalog.builtinModel, overlay, boundModelOf: catalog.boundModelOf, checkCallBoundMicros: catalog.checkCallBoundMicros, declaredKeyName, candidatesOf: providerKeyNames });
 	write("\nModel pool checks (paid, one short call each):\n");
 	if (plans.length === 0) { write("  No trigger has a random model pool. Nothing was queued.\n"); return 0; }
 	const jobs = [];

@@ -20,6 +20,7 @@ import { effectiveJobOf } from "./effective-job.mjs";
 import { makeNextLogins, modelsAsked, publishedCheck, servesJob } from "./login-next.mjs";
 import { makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
 import { builtinModel } from "./model-catalog.mjs";
+import { resolveModelPool } from "./model-pools.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { goesOnFrom } from "./question-record.mjs";
 import { identityForModelSelection, modelSelectionKey, readModelSelection } from "./model-selection-state.mjs";
@@ -120,12 +121,15 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
  * would wait for ever. The run that goes on with an answer is held to the logins of the run that asked, new work to its project's choice.
  * Only the placing is judged: what the pickup refuses or waits for by a name of its own is true here, so that it says it.
  */
-export function makeFolderLoginHere({ loginSource, loginPlace, getSettings = () => ({}), allowedModels = null, readModelRoles = () => ({}), projects = () => [] }) {
+export function makeFolderLoginHere({ loginSource, loginPlace, getSettings = () => ({}), allowedModels = null, readModelRoles = () => ({}), readModelPools = () => ({}), projects = () => [] }) {
 	return async function folderLoginHere(fields, jobId, { queuedAt }) {
 		const project = projectOf(fields, projects());
 		const source = await loginSource({ id: jobId, data: fields, timestamp: queuedAt }, { project });
 		if (!source?.logins) return true;
-		const { mains } = modelsAsked(effectiveJobOf(fields, (await getSettings()) ?? {}, allowedModels), { modelRoles: readModelRoles(), project });
+		// Issue #1683: the shared pool it names, as it stands. One that nobody has is the pickup's to refuse.
+		const pooled = resolveModelPool(fields, readModelPools(), project);
+		if (pooled.refused) return true;
+		const { mains } = modelsAsked(effectiveJobOf(pooled.data, (await getSettings()) ?? {}, allowedModels), { modelRoles: readModelRoles(), project });
 		const [only, ...others] = [...mains.keys()];
 		const asks = others.length === 0 ? { provider: only } : { modelSelection: { candidates: [...mains.values()].flat() } };
 		return (await loginPlace(asks, source)).wait !== true;

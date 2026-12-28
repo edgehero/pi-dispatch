@@ -24,6 +24,7 @@
  */
 
 import { FORGE_KINDS } from "./forges.mjs";
+import { poolCandidatesOf } from "./model-pool-checks.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { mergeSecretProfiles, parseSecretBundleProfiles, servableSecretProfiles } from "./secret-profiles.mjs";
 
@@ -136,9 +137,9 @@ export async function secretBundleChecks({ bundles = {}, triggersPresent = true,
 	return checks;
 }
 
-/** The providers of a trigger's random pool, each once; none for a trigger without one. */
-export function poolProvidersOf(run) {
-	return Array.isArray(run?.modelSelection?.candidates) ? [...new Set(run.modelSelection.candidates.map((ref) => splitModelEntry(ref).provider))] : [];
+/** The providers of a trigger's random pool, its own or a shared one in every version (issue #1683), each once; none for a trigger without one. */
+export function poolProvidersOf(run, modelPools = {}) {
+	return [...new Set(poolCandidatesOf(run, modelPools).work.map((ref) => splitModelEntry(ref).provider))];
 }
 
 /**

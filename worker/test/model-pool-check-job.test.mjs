@@ -116,6 +116,22 @@ test("a check's workspace is empty and read-only, its input in /job, and its rec
 	assert.equal(buildRecord({ job: { id: "gh-1", data: { kind: "github" } }, result: { outcome: "completed" }, ...at }).purpose, undefined);
 });
 
+test("issue #1683: a shared pool is checked for the automation that names it, and a model only its review draws on the worker's own key", async () => {
+	const modelPools = { default: { strong: { candidates: ["anthropic/claude-opus-5-5"] }, reviewers: { candidates: ["anthropic/claude-haiku-5-5"] } }, ops: { strong: { candidates: ["openai/gpt-5"] } } };
+	const rows = [row({ modelSelection: { strategy: "random", pool: "strong" }, models: undefined, review: { flow: "review", pool: "reviewers", maxCostUsd: "0.1" }, secrets: { ANTHROPIC_API_KEY: "op://ci/anthropic" }, secretsProfile: "ci" })];
+	const catalog = { boundModelOf: () => ({}), checkCallBoundMicros: () => 1_000, builtinModel: () => ({}), candidatesOf: () => [] };
+	const [plan] = planPools(rows, { modelPools, capMicros: null, env: {}, declaredKeyName: () => null, ...catalog });
+	assert.deepEqual(plan.plan.calls.map((c) => c.ref), ["anthropic/claude-opus-5-5", "openai/gpt-5", "anthropic/claude-haiku-5-5"]);
+	assert.deepEqual(planPools(rows, { capMicros: null, env: {}, declaredKeyName: () => null, ...catalog }), [], "a name nobody has holds no model to check");
+	const text = (pools) => JSON.stringify({ version: TRIGGERS_FILE_VERSION, modelPools: pools, triggers: rows });
+	const resolve = (candidate, pools = modelPools) => makeModelPoolCheckRuntime({ triggersPath: "/t.json", readFile: () => text(pools), providerKeyNames: () => ["ANTHROPIC_API_KEY"] }).resolve({ kind: "model-pool-check", modelPoolCheck: { ...ref, index: 0, candidate, rowDigest: poolRowDigest(JSON.parse(text(pools)).triggers[0]) } });
+	const work = (await resolve("anthropic/claude-opus-5-5")).data;
+	assert.deepEqual([work.model, Object.keys(work.secrets ?? {})], ["claude-opus-5-5", ["ANTHROPIC_API_KEY"]]);
+	const review = (await resolve("anthropic/claude-haiku-5-5")).data;
+	assert.deepEqual([review.model, review.secrets], ["claude-haiku-5-5", undefined]);
+	assert.equal((await resolve("anthropic/claude-opus-5-5", { default: { strong: { candidates: ["openai/gpt-5"] } } })).result.reason, "model-pool-check-stale", "a model a person took out since is not paid for");
+});
+
 test("the planner both callers share: what a free read settles, what the cap cannot bound, and a blank cap's least amount", () => {
 	const bounds = { a: 41_234, b: 2_000, c: null, d: 900_000 };
 	const plan = planPoolCheck(["p/a", "p/b", "p/c", "q/s"], { settled: (r) => (r === "q/s" ? "its free key read already says: Can run" : null), boundOf: (r) => bounds[r.slice(2)] });

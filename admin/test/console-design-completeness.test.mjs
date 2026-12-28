@@ -27,12 +27,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkRunCalm: "Planned by #1675, in the one layout of #1352: a run drawn calm; it takes WorkRun's ledger over when it is built.",
   WorkProjectSettingsCalm: "Planned by #1675, in the one layout of #1352: a project's Settings drawn calm; it takes WorkProjectSettings's ledger over when it is built.",
   WorkProjectCouncilCalm: "Planned by #1675, in the one layout of #1352: a project's council drawn calm; it takes that part of WorkProjectSettings's ledger over when it is built.",
-  WorkPools: "Planned by #1683, in the one layout of #1352: Spend > Models once a pool has a name; it gets a ledger when it is built.",
-  WorkPool: "Planned by #1683, in the one layout of #1352: the page of one shared pool; it gets a ledger when it is built.",
-  WorkPoolPick: "Planned by #1683, in the one layout of #1352: a shared pool on an automation, a part of its Edit; it gets a ledger when it is built.",
   WorkHostCalm: "Planned by #1675, in the one layout of #1352: the page of a machine drawn calm; it takes WorkHost's ledger over when it is built.",
-  WorkPoolMix: "Planned by #1675, in the one layout of #1352: the mix of a model pool as a part of its own; it gets a ledger when it is built.",
-  WorkModelsCalm: "Planned by #1675, in the one layout of #1352: Spend > Models drawn calm; it takes WorkModels's ledger over when it is built.",
+  WorkModelsCalm: "Proposed by #1675, in the one layout of #1352: a panel for each pool, from before a pool had a name. WorkPools (#1683) is what Models became.",
   WorkProjectsCalm: "Planned by #1675, in the one layout of #1352: Projects drawn calm; it takes WorkProjects's ledger over when it is built.",
   WorkProjectCalm: "Planned by #1675, in the one layout of #1352: a project's Overview drawn calm; it takes WorkProject's ledger over when it is built.",
 });
@@ -51,7 +47,7 @@ const LEDGERS = new URL("./fixtures/console-ledger/", import.meta.url);
 /** Every page and every panel of the console as it was last recorded. */
 const PAGE_GOLDENS = new URL("./fixtures/console/", import.meta.url);
 const CARDS = Object.freeze({
-  WorkModels: { page: "models", path: "/spend/models" },
+  WorkModels: { page: "models-all", path: "/spend/models/all" },
   WorkModelsEdit: { page: "models-edit", path: "/spend/models/edit" },
   WorkSandboxes: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
   WorkZeroTouch: { page: "zero-touch", path: "/runs/zero-touch" },

@@ -48,6 +48,7 @@
  * and note names variables, and the CLI passes marks instead of values.
  */
 import { existsSync as fsExistsSync } from "node:fs";
+import { automationLabel } from "./automation-name.mjs";
 import { defaultRepeatStrategy } from "./queue.mjs";
 import { TRIGGER_JOB_PATH_ENV_KEYS, TRIGGER_LOADER_ENV_KEYS, githubIngestFrom, githubServedByServe, triggerJobPathConfig, triggerLoaderConfig } from "./config.mjs";
 import { envelopeInsideJobPathSentence, envelopeInsideJobPaths } from "./envelope.mjs";
@@ -56,6 +57,7 @@ import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
 import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeployment } from "./money.mjs";
 import { AFTER_MERGE_TYPE, declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { isHealthSource, watchSecretsMissing } from "./watch-contract.mjs";
+import { modelPoolNoteText, modelPoolNotes } from "./model-pool-notes.mjs";
 import { sizedTriggers } from "./trigger-projects.mjs";
 
 /** The readers, in the order every sentence names them. */
@@ -178,6 +180,8 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	// startWatchPuller's own test: without a pull source it refuses to start whatever else the file holds.
 	const collects = Object.values(sources).some((source) => source.pull);
 	if (currentCollects && !collects) notes.push(`the watch collector here refuses to start on it (exit 2, "watch: no pull sources configured"): the current file has a pull source and this one has none; one already running goes on and collects nothing. Stop it if that is what you meant`);
+	// Issue #1683: an automation whose shared pool is not there, or may mix plans and keys with no dollar limit. The file loads, and its jobs are refused.
+	for (const note of modelPoolNotes(document.triggers, document.modelPools)) notes.push(modelPoolNoteText(note, (index) => automationLabel(written[index], index)));
 	const readers = TRIGGERS_READERS.filter((r) => (r === "worker" ? workerReads : r === "watch collector" ? collects : true));
 	const refusals = [];
 	let foldersUnjudged = false;

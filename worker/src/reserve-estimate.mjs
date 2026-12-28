@@ -20,7 +20,9 @@
 
 import { effectiveCostCapMicros } from "./money.mjs";
 import { isNoLimit } from "./no-limit.mjs";
-import { modelSelectionProblem, splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
+import { modelSelectionProblem, namedPoolOf, splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
+import { resolveModelPool } from "./model-pools.mjs";
+import { projectOf } from "./projects.mjs";
 import { zeroRatedVerdict } from "./model-endpoints.mjs";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "./config.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
@@ -159,7 +161,9 @@ function envUsd(raw) {
  * larger figure, never a smaller one than the worker holds). `notional` (issue #1008) is the Set of providers the
  * caller knows a subscription with no paid extra usage carries (the console reads them from the hosts' published
  * status); null or empty keeps the cap's figure. The worker decides at pickup from the snapshots it prepared, so a binding
- * that changes in between can move the figure either way; the estimate says what the published status said.
+ * that changes in between can move the figure either way; the estimate says what the published status said. `modelPools` and `project`
+ * (issue #1683) say which models a shared pool the job names holds; one the caller does not know is `{ unknown: true }`. `pools` is a
+ * function that answers `{ modelPools, projects }` in their place, asked only of a job that names a pool, and its project is the job's own.
  */
 /** Whether a candidate provider is a plan with no API key (e.g. Google AI Ultra) or bound notional by the caller. */
 function isPlanProvider(provider, notional) {
@@ -190,7 +194,7 @@ function poolReserveOf(data, job, { notional, modelEndpoints, builtinModel }) {
 			if (!billedProviders.includes(parsed.provider)) billedProviders.push(parsed.provider);
 		}
 	}
-	const name = typeof data.poolName === "string" && data.poolName !== "" ? data.poolName : typeof data.flow === "string" && data.flow !== "" ? data.flow : null;
+	const name = typeof data.modelPool?.name === "string" ? data.modelPool.name : typeof data.poolName === "string" && data.poolName !== "" ? data.poolName : typeof data.flow === "string" && data.flow !== "" ? data.flow : null;
 	return {
 		mixed: billedProviders.length > 0 && planProviders.length > 0,
 		billedProviders,
@@ -201,8 +205,21 @@ function poolReserveOf(data, job, { notional, modelEndpoints, builtinModel }) {
 	};
 }
 
-export function estimateReserve(jobData, options = {}) {
-	const r = estimateReserveOf(jobData, options);
+export function estimateReserve(jobData, { modelPools = {}, project = null, pools = null, ...options } = {}) {
+	// Issue #1683: a job that draws from a shared pool holds what that pool, as it stands in its project, asks for. No pool of the name
+	// is no figure: such a job is refused at pickup and holds nothing.
+	let known = { modelPools, project };
+	if (typeof pools === "function" && namedPoolOf(jobData?.modelSelection) !== null) {
+		try {
+			const read = pools();
+			known = { modelPools: read.modelPools, project: projectOf(typeof jobData.repo !== "string" && typeof jobData.repository === "string" ? { ...jobData, repo: jobData.repository } : jobData, read.projects) };
+		} catch {
+			return { unknown: true };
+		}
+	}
+	const pooled = resolveModelPool(jobData ?? {}, known.modelPools, known.project);
+	if (pooled.refused) return { unknown: true };
+	const r = estimateReserveOf(pooled.data, options);
 	// Issue #1456: a job whose automation says No limit for dollars holds the deployment's cap, or nothing where none is set, and
 	// a Confirm says so in its own words (the WorkConfirm card's No limit), so the estimate carries that it is lifted.
 	return isNoLimit(jobData?.maxCostUsd) && r && !r.invalid ? { ...r, noLimit: true } : r;

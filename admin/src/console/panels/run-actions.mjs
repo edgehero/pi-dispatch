@@ -14,6 +14,7 @@ import { pauseAt, pauseHtml, runPauseOf } from "../pause-part.mjs";
 import { answeredHtml, pausedRequestOf, requestFull, requestOfRun } from "./request.mjs";
 import { STEER_FULL_TEXT, questionWithdrawRefusalOf, rerunRefusalOf, steerInboxFull, steerNotTaken, steerWithdrawable } from "../../job-actions.mjs";
 import { neverInContainer } from "../../loaded-words.mjs";
+import { poolTitleOf } from "../../pool-names.mjs";
 import { capitalised, recordReason } from "../../words.mjs";
 import { artifactSizeText as sizeText } from "@edgehero/pi-dispatch/artifacts-record";
 import { setWord } from "../question-set-part.mjs";
@@ -481,7 +482,7 @@ function rerunCard(r, view) {
   const forge = isForgeKind(r.kind);
   const starts = cron ? "its trigger once, as the triggers file reads now" : forge ? html`a new run on ${targetLink(r, view.env)}, with its automation as it reads now` : "the same skill and task again, in its folder";
   const ran = refOf(r);
-  const model = check === null ? null : html`<span>${check.pool !== null && check.pool !== undefined ? `drawn again from its pool of ${check.pool} when it starts` : typeof check.model === "string" ? html`<span class="code">${check.model}</span>` : "the deployment's default"}</span>${ran === null ? null : html`<span class="wf-hint">This run used <span class="code">${ran}</span></span>`}`;
+  const model = check === null ? null : html`<span>${typeof check.poolName === "string" ? `drawn again from ${poolTitleOf(check.poolName)} when it starts` : check.pool !== null && check.pool !== undefined ? `drawn again from its pool of ${check.pool} when it starts` : typeof check.model === "string" ? html`<span class="code">${check.model}</span>` : "the deployment's default"}</span>${ran === null ? null : html`<span class="wf-hint">This run used <span class="code">${ran}</span></span>`}`;
   const after = !forge && !cron ? null : [html`<label for="rerun-after">Run after</label>`, html`${ui.input({ id: "rerun-after", name: "after", placeholder: "now, or 2026-12-01T08:00Z", autocomplete: "off", spellcheck: false, describedBy: "rerun-after-hint" })}<span class="wf-hint" id="rerun-after-hint">A day alone is 00:00 UTC. It reads ${cron ? "the trigger" : "the item"} again at that moment; empty runs it now.</span>`];
   const rows = [["Starts", html`<span>${starts}</span>`], after, model === null ? null : ["Model", model], ["Reserves", html`<span>${reservesText(check?.reserve, check?.left)}</span>`], ["Undo", "cancels the new run before it starts"]].filter((row) => row !== null);
   return part("p-wra-rerun", "Run again", html`${formHtml(ui.actForm({ action: "rerun", hidden: [["jobId", r.jobId]], label: "Run again", kind: runEnded(view) ? "primary" : ["paid"], icon: "rerun", fields: props(rows) }))}${isSchedulerJobId(r.jobId) ? note(html`A cron run is fired again with Fire now on its trigger's page, as the trigger reads now.`) : null}`);

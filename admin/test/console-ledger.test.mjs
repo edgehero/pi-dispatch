@@ -133,6 +133,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkResidentEdit: 1359,
   // Issue #1361: Spend and its views.
   WorkSpend: 1361, WorkSpendViews: 1361, WorkSpendDetail: 1361, WorkSpendSplit: 1361, WorkModels: 1361, WorkModelsEdit: 1361, WorkSpendCapacity: 1361, WorkSpendBreakdown: 1361,
+  // Issue #1683: Models with shared pools, the page of one, a pool on an automation, and the drawing they share.
+  WorkPools: 1683, WorkPool: 1683, WorkPoolPick: 1683, WorkPoolMix: 1683,
   // Issue #1360: how the factory runs, the WorkSystem card, which took the Overview's machinery; and Runs > Zero touch, the
   // WorkZeroTouch card, which took the ZeroTouch cards (#777).
   WorkSystem: 1360, WorkZeroTouch: 1360,

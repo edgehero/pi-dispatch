@@ -22,7 +22,7 @@ export const SETUP_REASONS = Object.freeze([
 	"steer-no-exit-key", "recover-store-unset", "sessions-dir-unset",
 	// Its model, its provider's key and its subscription.
 	"model-unknown", "model-not-allowed", "model-failover-no-candidate", "model-policy-unenforceable",
-	"model-selection-no-candidate", "model-selection-policy-changed", "model-role-unknown",
+	"model-selection-no-candidate", "model-selection-policy-changed", "model-pool-unknown", "model-role-unknown",
 	"model-role-provider-conflict", "model-role-unheld", "model-agents-invalid", "model-roles-invalid",
 	"model-roles-shadowed", "thinking-level-unsupported", "provider-unconfigured", "provider-auth-refused", "model-relay-refused",
 	"cost-cap-unenforceable", "auth-policy-invalid", "auth-policy-google-client", "auth-policy-unpaid-terms", "auth-policy-next-terms", "auth-policy-credit",

@@ -33,7 +33,7 @@ import * as nodeFsp from "node:fs/promises";
 import { join } from "node:path";
 import { customJobIdAllowed } from "./bullmq-internals.mjs";
 import { dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
-import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
+import { dropModelSelection, storedSelectionIdentityOf } from "./model-selection-state.mjs";
 import { dropLoginPin } from "./login-pins.mjs";
 import { QUEUE, hostQueueName as defaultHostQueueName } from "./queue.mjs";
 import { sanitizeJobId } from "./run-history.mjs";
@@ -343,7 +343,8 @@ export function makeHostLostSweep({ redis, queues, now = () => Date.now(), log =
 				// would read again. Bounded, and it never throws, so the run is still told below.
 				await dropModelAttempt(redis, modelAttemptIdOf(m.q, m.id));
 				await dropLoginPin(redis, m.id);
-				if (job?.data?.modelSelection) await dropModelSelection(redis, identityForModelSelection(job, { queueName: m.q }));
+				const stored = storedSelectionIdentityOf(job, { queueName: m.q });
+				if (stored !== null) await dropModelSelection(redis, stored);
 				log("job_recovery_host_lost", { jobId: m.id, runId: runIdOf(job), queue: m.q, state, reason: now() >= hard ? "max-wait" : "host-absent" });
 				try {
 					await onLost(job);

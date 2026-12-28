@@ -370,6 +370,6 @@ test("Start now and Clear cooldown are the row's own levers where its wait takes
 	for (const r of [row({ why: "wait-hold", bucket: "due" }), row({ why: "wait-hold", known: false }), row({ why: "wait-hold", state: "waiting" }), row({ why: "wait-after", bucket: "check" }), row({ why: "host-slot" })]) assert.deepEqual(waitActionsOf(r), [], JSON.stringify(r));
 	const cooling = row({ why: "model-cooldown", bucket: "check", models: [{ ref: "openai/gpt-a", blocker: "window", freeAt: null }, { ref: "anthropic/claude-b", blocker: "cooldown", freeAt: NOW + 60_000 }, { ref: "openai/gpt-c", blocker: "cooldown", freeAt: null }] });
 	assert.deepEqual(waitActionsOf(cooling), [{ action: "cooldown-clear", label: "Clear cooldown", fields: [["model", "anthropic/claude-b"]] }], "the first cooling model, in the order the wait looked");
-	assert.ok(explainWait(cooling).levers.some((l) => l.page === "models" && l.anchor === "p-wm2-cool"));
+	assert.ok(explainWait(cooling).levers.some((l) => l.page === "models-all" && l.anchor === "p-wm2-cool"));
 	assert.equal(waitForAgent(cooling).canDo.some((d) => d.page.endsWith("#p-wm2-cool")), true);
 });

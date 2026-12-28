@@ -464,9 +464,9 @@ const limits = page("Change the limit", "config", null, "p-wse2-limits");
  */
 const budgetLimit = (row, ctx) => (row.budgetWhy === "share" || nameOf(row.host) === null ? [limits] : sees(ctx) && row.budgetWhy !== "running-here" && row.budgetWhy !== "unseeded" ? [page("Change the limit", "host-settings", { name: row.host }, "p-whs-room")] : []);
 const pauseWindows = page("Edit the pause windows", "config", null, "p-wse2-windows");
-const models = page("See the models", "models", null, "p-wm2-pools");
+const models = page("See the models", "models-all", null, "p-wm2-pools");
 /** Issue #1337: where a person clears a model's cooldown. */
-const cooldowns = page("Clear a cooldown", "models", null, "p-wm2-cool");
+const cooldowns = page("Clear a cooldown", "models-all", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
 const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
 const subscriptions = page("See the subscription", "connections", null, "p-wce-subs");

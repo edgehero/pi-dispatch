@@ -371,7 +371,7 @@ function matches(entry, q) {
   if (q.q) {
     const needle = q.q.toLowerCase();
     const has = (v) => typeof v === "string" && v.toLowerCase().includes(needle);
-    if (!has(entry.target) && !has(entry.reason) && !has(auditDriver(entry)?.name)) return false;
+    if (!has(entry.target) && !has(entry.reason) && !has(entry.kind) && !has(auditDriver(entry)?.name)) return false;
   }
   return true;
 }

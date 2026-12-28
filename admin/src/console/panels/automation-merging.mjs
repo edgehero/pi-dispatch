@@ -14,6 +14,7 @@ import { SHADOW_BAR, barText } from "@edgehero/pi-dispatch/shadow-bar";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
+import { poolTitleOf } from "../pool-mix.mjs";
 import * as ui from "../kit.mjs";
 
 export const MERGING_WORDS = Object.freeze({
@@ -117,7 +118,7 @@ export function reviewCard({ grant: g }) {
   const rows = [
     ["Skill", html`<span>${span(g.review.flow)}, from the default branch, so a pull request cannot edit its own judge</span>`],
     ["At most", g.review.maxCostUsd ? `$${g.review.maxCostUsd} a review` : "the automation's own cap"],
-    ["Runs on", "the automation's own model, read only and with no packages"],
+    ["Runs on", `${typeof g.review.pool === "string" ? `a model from ${poolTitleOf(g.review.pool)}` : "the automation's own model"}, read only and with no packages`],
     ["It answers", "approve, reject, or person: nothing is wrong, and somebody should look"],
   ];
   return card(MERGING_WORDS.reviewTitle, html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl><p class="wf-sys__l">${MERGING_WORDS.reviewFoot}</p>`);

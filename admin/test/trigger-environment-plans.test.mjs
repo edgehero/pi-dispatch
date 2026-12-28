@@ -663,6 +663,18 @@ test("a cap below what any call needs refuses with a short task's amount, naming
 /** The hosts' published subscription status (issue #1008) with one Claude connection, bound or not, with or without paid overage. */
 const claudeStatus = ({ active = true, extraUsageCreditMicros = null } = {}) => ({ state: "ready", partial: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini2", active, state: "connected", compatibility: "verified", extraUsageCreditMicros }] });
 
+test("a limit taken off an automation whose pool mixes a plan with a key is warned about, since its jobs are refused without one (issue #1683)", async () => {
+  const candidates = ["anthropic/claude-haiku-4-5", "openai/gpt-5"], deps = { readSubscriptionStatus: async () => claudeStatus(), readHosts: async () => ({ hosts: [] }) };
+  const pool = { model: undefined, provider: undefined, modelSelection: { strategy: "random", candidates }, models: candidates, maxCostUsd: "5" };
+  const mixed = fixture({ run: pool, deps }), gone = await mixed.service.preview(ask(mixed, { maxCostUsd: null }), operator);
+  assert.ok(gone.summary, JSON.stringify(gone));
+  assert.match(gone.summary.join(" "), /beside models an API key pays for, and without a limit of its own these jobs are refused \(auth-route-unbounded\)/);
+  const lower = await mixed.service.preview(ask(mixed, { maxCostUsd: "4" }), operator);
+  assert.doesNotMatch(lower.summary.join(" "), /auth-route-unbounded/);
+  const keys = fixture({ run: pool, deps: { ...deps, readSubscriptionStatus: async () => claudeStatus({ active: false }) } });
+  assert.doesNotMatch((await keys.service.preview(ask(keys, { maxCostUsd: null }), operator)).summary.join(" "), /auth-route-unbounded/, "every one of them is paid by a key");
+});
+
 test("issue #1008: a model the published status binds to a subscription with no paid extra usage is not judged against the cap", async () => {
   const reads = [];
   const bound = fixture({ run: { provider: "anthropic", model: "claude-haiku-4-5" }, settings: { maxCostUsd: "5" }, deps: { readSubscriptionStatus: async () => (reads.push(1), claudeStatus()) } });
@@ -1566,6 +1578,17 @@ test("each of the check's other answers is said, by the reason it would refuse w
   const drawn = (candidates) => fixture({ settings: { provider: "anthropic", model: "claude-opus-4-5" }, mcpJson: { mcpServers: { a: { url: "https://k.example.com/mcp", description: "A", headers: { Authorization: "Bearer ${ANTHROPIC_API_KEY}" } }, o: { url: "https://k.example.com/mcp", description: "O", headers: { Authorization: "Bearer ${OPENAI_API_KEY}" } } } }, run: { provider: undefined, model: undefined, models: candidates, modelSelection: { strategy: "random", candidates }, maxCostUsd: "1", secrets: { ANTHROPIC_API_KEY: "op://v/r", OPENAI_API_KEY: "op://v/o" } }, deps: { readHosts: async () => ({ hosts: [] }) } });
   const said1619 = async (candidates, name) => { const f = drawn(candidates); const out = await f.service.preview(ask(f, { mcp: [name] }), operator); assert.ok(out.plan, JSON.stringify(out)); return /mcp-secret-reserved/.test(out.plan.warnings.join(" ")); };
   assert.deepEqual([await said1619(["openai/gpt-5-mini", "mistral/mistral-small-latest"], "a"), await said1619(["mistral/mistral-small-latest", "openai/gpt-5-mini"], "o"), await said1619(["anthropic/claude-haiku-4-5", "openai/gpt-5-mini"], "a")], [false, true, true]);
+  // Issue #1683: a shared pool's models are asked the same way, where the entry holds its name alone.
+  const shared = async (candidates, name) => {
+    const servers = { a: "ANTHROPIC_API_KEY", o: "OPENAI_API_KEY" };
+    const f = fixture({ settings: { provider: "anthropic", model: "claude-opus-4-5" }, mcpJson: { mcpServers: Object.fromEntries(Object.entries(servers).map(([id, key]) => [id, { url: "https://k.example.com/mcp", description: id, headers: { Authorization: `Bearer \${${key}}` } }])) },
+      doc: { version: 27, modelPools: { default: { strong: { candidates } } }, triggers: [cron, comment({ provider: undefined, model: undefined, models: undefined, modelSelection: { strategy: "random", pool: "strong" }, maxCostUsd: "1", secrets: { ANTHROPIC_API_KEY: "op://v/r", OPENAI_API_KEY: "op://v/o" } })] }, deps: { readHosts: async () => ({ hosts: [] }) } });
+    const out = await f.service.preview(ask(f, { mcp: [name] }), operator);
+    assert.ok(out.plan, JSON.stringify(out));
+    assert.doesNotMatch(out.plan.warnings.join(" "), /could not judge/);
+    return /mcp-secret-reserved/.test(out.plan.warnings.join(" "));
+  };
+  assert.deepEqual([await shared(["openai/gpt-5-mini", "mistral/mistral-small-latest"], "a"), await shared(["mistral/mistral-small-latest", "openai/gpt-5-mini"], "o")], [false, true]);
   // A server already on the trigger that this host refuses neither speaks nor hides the one being added.
   const both = fixture({ run: { mcp: ["linear"] }, env: { PI_FORWARD_ENV: "" } });
   const said = await quiet(both, { mcp: ["linear", "docs"] });

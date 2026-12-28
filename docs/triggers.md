@@ -780,7 +780,8 @@ a lock written as an object ([while a question waits](locks.md#while-a-question-
 `knowledge`, `proposeNotes`, and `sources`, `adopted`, `reviewAfterDays` or `folder` on a standing answer ([what a project knows](knowledge.md#in-the-triggers-file)) need version 24.
 `run.followUp` without `run.resume` ([a new run](follow-ups.md#without-a-session)), an [`after_merge`](#after-a-merge) automation, `mergeFloor`, and `classes`, `together` or a mode for each class on a
 [merge grant](merge-grant.md) need version 25.
-`run.onlyWhenOff` ([only while a health target is off](#only-while-a-health-target-is-off)) needs version 26.
+`run.onlyWhenOff` ([only while a health target is off](#only-while-a-health-target-is-off)) needs version 26. A
+[shared model pool](model-pools.md) named by `run.modelSelection` or by a review needs version 27; the `modelPools` block alone needs none.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -1172,7 +1173,8 @@ checks passed (issue #1310):
   `mergeGrant`: under a grant, its review is the grant's `review`, the same review once a head
   ([merge-grant.md](merge-grant.md#a-second-agents-review)).
 - **What runs.** The merge grant's review container: the head checked out read only beside its base, the `flow` skill from the
-  default branch's `.pi/`, no forge token, and this automation's model, image, venue and time limits. Its packages, keys,
+  default branch's `.pi/`, no forge token, and this automation's model, image, venue and time limits. `"pool": "reviewers"` in
+  `review` has it draw its model from a [shared pool](model-pools.md) instead. Its packages, keys,
   MCP servers and private endpoints never reach it.
 - **When.** Once per head, after the head's checks passed, seen the same at two looks five minutes apart, so a red build buys
   no review. On a repository with no checks, once the head stayed the same for two looks. Checks still running after two hours
@@ -1198,7 +1200,7 @@ checks passed (issue #1310):
   automation's own reviews, switch the automation off, or take its review away on its Edit tab. A review already running ends
   as any run does.
 - **Once per head.** A head is reviewed once by the same review, whichever of the automation's runs asks: a later run on the
-  same head takes its verdict and buys none. The same review is the same skill on the same model with the same turns: another
+  same head takes its verdict and buys none. The same review is the same skill on the same model, or from the same pool, with the same turns: another
   automation's review of the same branch, by another skill, model or turns, is not this one's. A review that never ran, never
   settled, or was stopped before it completed (out of memory, idle) leaves the head unreviewed, and the next run on it asks
   again, once however many runs ask.
@@ -1616,6 +1618,9 @@ deploy or bench think hard while small jobs stay at pi's default:
   it is said in the preview as more spend. No `dispatch_*` tool can set it.
 
 ## Choosing randomly from a reviewed pool
+
+This is a pool of one automation's own. A mix that several automations use gets a name, and one change then reaches all of them:
+[shared model pools](model-pools.md).
 
 A person can choose **Random model pool** on a trigger's **What its jobs get** card, preview the change and confirm it. The existing fixed model and ordered fallback modes remain available. By hand, put this inside an ordinary AI trigger's `run`:
 

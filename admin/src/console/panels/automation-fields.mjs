@@ -73,6 +73,7 @@ function valueOf(view, t, k) {
   // A field that is a whole object says what it comes to, the way its own card says it, never its JSON.
   if (k === "mergeGrant" && t.mergeGrant && typeof t.mergeGrant === "object") return `${t.mergeGrant.mode !== "merge" ? "in shadow" : grantPart(t.mergeGrant) === null ? "in merge mode" : `in merge mode for ${grantPart(t.mergeGrant)} changes`}, under Merging`;
   if (k === "followUp" && t.followUp && typeof t.followUp === "object") return `${t.followUp.mode ?? "on"}${Number.isSafeInteger(t.followUp.maxTries) ? `, ${count(t.followUp.maxTries)} ${t.followUp.maxTries === 1 ? "try" : "tries"}` : ""}`;
+  if (k === "modelSelection" && typeof t.modelPool?.name === "string") return `from the shared pool ${t.modelPool.name}${t.modelPool.missing === true ? ", which is not in the file" : ""}`;
   if (k === "modelSelection" && t.modelSelection && typeof t.modelSelection === "object") { const n = (t.modelSelection.candidates ?? t.modelSelection.models ?? []).length; return `${t.modelSelection.strategy ?? t.modelSelection.kind ?? "a pool"} from ${count(n)}`; }
   if (k === "egress") return Number.isSafeInteger(t.egress?.allow) && t.egress.allow > 0 ? `${count(t.egress.allow)} ${t.egress.allow === 1 ? "host" : "hosts"} of its own` : "none";
   if (k === "logins") return t.logins && typeof t.logins === "object" ? Object.entries(t.logins).map(([provider, id]) => `${id} for ${provider}`).join(", ") : "the project's or the default";

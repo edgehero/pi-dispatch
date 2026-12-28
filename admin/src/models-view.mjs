@@ -1,5 +1,5 @@
 import { readSubscriptionAuthView, subscriptionAuthForAgent, subscriptionAuthView } from "./subscription-auth-view.mjs";
-import { providerPlanOrKey } from "./pool-cost-words.mjs";
+import { isPlanName, providerPlanOrKey } from "./pool-cost-words.mjs";
 /** Models is a read-only observation of reviewed policy and bounded retained evidence, never an admission decision. */
 import * as nodeFs from "node:fs";
 import { createHash } from "node:crypto";
@@ -8,7 +8,9 @@ import { DEFAULT_MODEL, DEFAULT_PROVIDER, allowedModelsFrom } from "@edgehero/pi
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { parseScopedLimits } from "@edgehero/pi-dispatch/scoped-limits";
-import { splitModelEntry, modelIdProblem, providerIdProblem, modelSelectionProblem, modelSelectionShares, modelSelectionWeight } from "@edgehero/pi-dispatch/model-ref";
+import { isModelPoolName } from "@edgehero/pi-dispatch/model-pools";
+import { reviewOfEntry } from "@edgehero/pi-dispatch/review-stage";
+import { namedPoolOf, splitModelEntry, modelIdProblem, providerIdProblem, modelSelectionProblem, modelSelectionShares, modelSelectionWeight } from "@edgehero/pi-dispatch/model-ref";
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { MODEL_ROLE_RE } from "@edgehero/pi-dispatch/model-roles";
 import { failoverModelStatus } from "@edgehero/pi-dispatch/model-status";
@@ -24,11 +26,12 @@ import { apiKeyVariable, declaredKeyName } from "@edgehero/pi-dispatch/provider-
 import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
 import { MODEL_WHY, providerFailureOf } from "@edgehero/pi-dispatch/model-failover-protocol";
 import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/money";
+import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
 import { creditOfDraw, loginsOfWork, planPaysOf } from "./login-reach.mjs";
 import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
-import { triggerEntryDigest } from "./trigger-edit-core.mjs";
+import { modelPoolDigest, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
 import { doctorStale } from "./doctor-view.mjs";
 import { meteredRunMicros, recordCreditMicros } from "./costs.mjs";
@@ -51,16 +54,20 @@ const atOf = record => Date.parse(record?.endedAt ?? record?.startedAt ?? "");
 const roleValid = role => typeof role === "string" && MODEL_ROLE_RE.test(role) && !["inherit", "constructor", "prototype"].includes(role);
 const fields = (source, keys) => Object.fromEntries(keys.filter(key => source?.[key] !== undefined).map(key => [key, source[key]]));
 
+/** Whether an automation, or its review, has a limit of its own, No limit included: what a pool of plans and keys together needs (issue #1683). */
+export const hasOwnLimit = (cap) => { if (isNoLimit(cap)) return true; try { return effectiveCostCapMicros(cap ?? undefined, null) > 0; } catch { return false; } };
+
 /** The same authored inputs as doctor's model runs: prompt text and secret references never leave this projection. */
-export function collectModelPolicies({ entries = [], modelRoles = {}, projects = [], deployment = {}, envList = null, resolveFolder } = {}) {
+export function collectModelPolicies({ entries = [], modelRoles = {}, modelPools = {}, projects = [], deployment = {}, envList = null, resolveFolder } = {}) {
   const runs = entries.flatMap((entry, index) => {
     const run = entry?.run;
     if (!run || typeof run !== "object") return [];
     return [{ sourceIndex: index, index, label: `trigger ${index + 1}`, authoredProvider: run.provider,
       ...fields(run, ["kind", "folder", "repository", "provider", "model", "models", "fallbackModels", "auxiliaryModels", "modelSelection", "maxCostUsd", "flow"]),
+      ...(reviewOfEntry(entry) === undefined ? {} : { review: reviewOfEntry(entry) }),
     }];
   });
-  const out = resolveConfiguredModelRuns({ runs, modelRoles, projects, deployment, envList, conservativeLocal: true, ...(resolveFolder ? { resolveFolder } : {}) });
+  const out = resolveConfiguredModelRuns({ runs, modelRoles, modelPools, projects, deployment, envList, conservativeLocal: true, ...(resolveFolder ? { resolveFolder } : {}) });
   return { ...out, runs: out.runs.map(run => ({ ...run, ...(run.modelSelection ? {} : { provider: run.provider ?? deployment.provider, model: run.model ?? deployment.model }), project: run.project ?? null })) };
 }
 
@@ -142,14 +149,14 @@ function authoredRefs(entry, deployment, envList) {
 }
 
 /** Caller-supplied clock and I/O facts. No policy oracle here can authorize a run. */
-export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], deployment = {}, envList = null, forwardEnv = [], overlay = null, overlayUnknown = false, configUnknown = false, configProblem = null, cooldowns = [], subscriptionAuth = null, records = [], sourceRecords = [], snapshot, windows = [], coverage = {}, now, status: statusFn = failoverModelStatus, resolveFolder } = {}) {
+export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, projects = [], deployment = {}, envList = null, forwardEnv = [], overlay = null, overlayUnknown = false, configUnknown = false, configProblem = null, cooldowns = [], subscriptionAuth = null, records = [], sourceRecords = [], snapshot, windows = [], coverage = {}, now, status: statusFn = failoverModelStatus, resolveFolder } = {}) {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("modelsViewOf requires the caller's clock");
   const statuses = new Map();
   const status = ref => {
     if (!statuses.has(ref)) statuses.set(ref, overlayUnknown ? { known: null, priced: null, reason: "catalog-unavailable", api: null } : statusFn(ref, { models: overlay }));
     return statuses.get(ref);
   };
-  const facts = collectModelPolicies({ entries, modelRoles, projects, deployment, envList, conservativeLocal: true, ...(resolveFolder ? { resolveFolder } : {}) });
+  const facts = collectModelPolicies({ entries, modelRoles, modelPools, projects, deployment, envList, ...(resolveFolder ? { resolveFolder } : {}) });
   const banners = facts.checks.map(check => ({ kind: "role-conflict", reason: check.reason, index: check.sourceIndex, project: check.project, ...(check.projectUnknown === true ? { projectUnknown: true } : {}), label: check.label, fix: check.fix }));
   if (configUnknown) banners.unshift({ kind: "configuration-unavailable", reason: "model-roles-invalid", label: configProblem ? `The ${configProblem.file} ${configProblem.word}, so the model policy is not known. Roles and routing are unknown.` : "The model policy could not be read and validated. Roles and routing are unknown.", fix: "Check the triggers, projects and settings files before editing a role." });
   if (overlayUnknown) banners.push({ kind: "catalog-unavailable", reason: "model-unknown", label: "The model catalog overlay could not be read. Price status is unknown.", fix: "Check models.json in the global pi overlay; no default routing is assumed." });
@@ -178,6 +185,8 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   // A pool's run has no one model, so it adds its candidates and its list alone.
   const mainOf = run => run.modelSelection ? [] : [`${run.provider}/${run.model}`];
   for (const run of facts.runs) for (const ref of [...mainOf(run), ...(run.models ?? []), ...(run.fallbackModels ?? []), ...(run.modelSelection?.candidates ?? [])]) if (splitModelEntry(ref)) resolvedRefs.add(ref);
+  // A shared pool nothing draws from yet is on the page too, so its models have their state.
+  for (const scope of Object.values(modelPools)) for (const pool of Object.values(scope)) for (const ref of pool.candidates) resolvedRefs.add(ref);
   const namedRefs = new Set(resolvedRefs);
   for (const entry of entries) for (const ref of authoredRefs(entry, deployment, envList)) namedRefs.add(ref);
   const refusedRows = new Set(facts.checks.map(check => check.sourceIndex));
@@ -215,7 +224,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   // The newest paid check of each row's candidate (its record's `modelPoolCheck`), for the row as it is now: a result of
   // a row that changed since says nothing of this one.
   const paidChecks = newestPaidChecks(Array.isArray(records) ? records : [], now);
-  const poolCheckOf = (entry, ref, index) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid: paidChecks.get(`${index}\n${ref}\n${poolRowDigest(entry)}`) ?? null });
+  const poolCheckOf = (entry, ref, index, authored = entry) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid: paidChecks.get(`${index}\n${ref}\n${poolRowDigest(authored)}`) ?? null });
   // Issue #1457: subscription connections as published on hosts, so each pool candidate knows its plan or key and
   // whether its plan stops it now (needs signing in again, window exhausted, reserve reached), and today's UTC draws.
   const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
@@ -263,8 +272,11 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
     // It is free again when the first machine's plan is, which nobody knows where one of them says no time.
     return { ...plans[0], until: plans.every((stop) => Number.isSafeInteger(stop.until)) ? Math.min(...plans.map((stop) => stop.until)) : null };
   };
-  const randomPools = entries.flatMap((entry, index) => {
-    if (entry?.run?.modelSelection == null || modelSelectionProblem(entry.run.modelSelection) !== null) return [];
+  /**
+   * One pool as the jobs of one automation meet it. `entry` holds the models themselves; `drawn` says whose draws of today count, and `more`
+   * what the row says beside them: for a shared pool (issue #1683) its name, its scope and the part of the automation that draws.
+   */
+  const poolRowOf = ({ entry, index, authored = entry, more = {}, drawn = null }) => {
     const sel = entry.run.modelSelection;
     const shares = sel.weights === undefined ? null : new Map(modelSelectionShares(sel).map(row => [row.ref, row.share]));
     const refs = sel.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16);
@@ -273,7 +285,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
       const parsed = splitModelEntry(ref);
       const work = loginsFor(entry, parsed.provider);
       const general = models.find(model => model.ref === ref)?.state ?? "unknown";
-      const check = poolCheckOf(entry, ref, index);
+      const check = poolCheckOf(entry, ref, index, authored);
       const stop = candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros);
       const { onCredit = null, onExtraUsage = null, upToMicros = null, planUntil = null } = stop ?? {}, blocker = onCredit === null && onExtraUsage === null ? stop : null;
       const state = work === null ? general : blocker?.code === "cooling-down" ? "cooling-down" : general === "cooling-down" ? stateWithout(ref) : general;
@@ -283,7 +295,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
         ["random", "random-subscription-limit"].includes(r.modelWhy) && typeof r.recoveryOf !== "string"
         && `${r.provider}/${r.model}` === ref
         && atOf(r) >= todayUtcStart
-        && (Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex === index : !entry.run.flow || r.flow === entry.run.flow)
+        && (drawn !== null ? drawn(r) : Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex === index : !entry.run.flow || r.flow === entry.run.flow)
       ).length;
       return { ref, state, ...(shares ? { share: shares.get(ref) } : {}), check, planOrKey, blocker, drawsToday, ...(work !== null && work.logins.length > 0 ? { logins: work.logins } : {}), ...(work?.unsure ? { loginsUnsure: true } : {}), ...(onCredit === null ? {} : { onCredit }), ...(onExtraUsage === null ? {} : { onExtraUsage, upToMicros }), ...(Number.isSafeInteger(planUntil) ? { planUntil } : {}) };
     });
@@ -295,9 +307,9 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
           ...(sel.weights !== undefined ? { weights: Object.fromEntries(eligibleRefs.map(r => [r, modelSelectionWeight(sel, r)])) } : {}),
         }).map(row => [row.ref, row.share]))
       : new Map();
-    return [{ index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}),
+    return { index, number: index + 1, ...(typeof entry.run.flow === "string" ? { flow: entry.run.flow } : {}), ...(shares ? { weighted: true } : {}), ...more,
       // Issue #1361: what one run may cost, the weights as the file has them, and the row as this page read it, for the weights' form.
-      capMicros, planCapUsd: ["string", "number"].includes(typeof entry.run.maxSubscriptionUsd) ? String(entry.run.maxSubscriptionUsd) : null, weights: sel.weights ?? null, pageDigest: triggerEntryDigest(entry),
+      ...(more.limited === undefined ? { limited: hasOwnLimit(entry.run.maxCostUsd) } : {}), capMicros, planCapUsd: ["string", "number"].includes(typeof entry.run.maxSubscriptionUsd) ? String(entry.run.maxSubscriptionUsd) : null, weights: sel.weights ?? null, pageDigest: triggerEntryDigest(authored),
       candidates: prelim.map(({ blocker, ...c }) => ({
         ...c,
         shareNow: blocker !== null ? 0 : (liveShares.get(c.ref) ?? 0),
@@ -308,8 +320,29 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
         ...(blocker?.creditUnsaid ? { creditUnsaid: blocker.creditUnsaid } : {}),
         ...(blocker?.creditWhy ? { creditWhy: blocker.creditWhy, ...(blocker.creditUntil === undefined ? {} : { creditUntil: blocker.creditUntil }) } : {}),
       })),
-    }];
-  });
+    };
+  };
+  const ownPool = entry => entry?.run?.modelSelection != null && modelSelectionProblem(entry.run.modelSelection) === null;
+  const sharedDraws = facts.runs.filter(run => run.modelPool !== undefined);
+  const sharedRow = run => {
+    const authored = entries[run.sourceIndex], part = run.part ?? "work";
+    const { provider: _provider, model: _model, fallbackModels: _list, ...own } = authored.run;
+    // A review's record names no automation (merge-review.mjs), so its draws are told by the pool and the skill it reviews with.
+    const entry = { ...authored, run: { ...own, models: run.models, modelSelection: run.modelSelection, maxCostUsd: run.maxCostUsd, ...(part === "review" ? { flow: reviewOfEntry(authored).flow } : {}) } };
+    return poolRowOf({ entry, authored, index: run.sourceIndex, more: { shared: { name: run.modelPool.name, scope: run.modelPool.scope }, part, off: authored.off === true, limited: hasOwnLimit(run.maxCostUsd) },
+      drawn: r => r.modelSelection?.pool === run.modelPool.name && (part === "review" ? r.purpose === "merge-review" && r.flow === entry.run.flow : r.purpose !== "merge-review" && (r.triggerIndex === run.sourceIndex || (!Number.isSafeInteger(r.triggerIndex) && r.flow === entry.run.flow))) });
+  };
+  const randomPools = entries.flatMap((entry, index) => [...(ownPool(entry) ? [poolRowOf({ entry, index })] : []), ...sharedDraws.filter(run => run.sourceIndex === index).map(sharedRow)]);
+  // Issue #1683: every shared pool the file holds, used or not. Who draws now is what its automations meet where they all meet the same,
+  // and where they do not, or none draws from it, what work that chose no login of its own meets.
+  const seen = row => JSON.stringify(row.candidates.map(c => [c.ref, c.shareNow, c.stoppedBy]));
+  const sharedPools = Object.entries(modelPools).flatMap(([scope, named]) => Object.entries(named).map(([name, pool]) => {
+    const uses = randomPools.filter(row => row.shared?.name === name && row.shared.scope === scope);
+    const plain = poolRowOf({ entry: { on: {}, run: { kind: "github", modelSelection: { strategy: "random", ...pool }, models: pool.candidates } }, index: -1, drawn: r => r.modelSelection?.pool === name && (scope === "default" || r.project === scope) });
+    const one = uses.length > 0 && uses.every(row => seen(row) === seen(uses[0])) ? uses[0] : plain;
+    return { name, scope, digest: modelPoolDigest(pool), weights: pool.weights ?? null, candidates: one.candidates.map((c, i) => ({ ...c, share: modelSelectionShares({ strategy: "random", ...pool }).find(row => row.ref === c.ref).share, drawsToday: plain.candidates[i].drawsToday })),
+      ...(uses.some(row => seen(row) !== seen(uses[0])) ? { differs: true } : {}), uses: uses.map(({ index, part, off, limited }) => ({ index, part, off, limited })) };
+  }));
   // One banner per candidate that cannot run, naming every pool it sits in (the WorkModels card's).
   const cannotRun = new Map();
   for (const pool of randomPools) for (const candidate of pool.candidates) {
@@ -344,7 +377,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, projects = [], dep
   const waitingMarks = waitingUnread || !snapshot?.waiting ? null : waitingMarksOf(snapshot.waiting, { max: MODELS_LIMITS.waits });
   if (waitingMarksFloor(waitingMarks)) notes.push("Not every waiting job was read; the jobs listed as waiting on a model are a floor.");
   const proposalsUnread = snapshot !== undefined && (snapshot === null || !snapshot.doctor || Boolean(snapshot.doctor.unreachable));
-  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, recentRandom, cooldowns: observedCooldowns, keyReads, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
+  return { now, scopes: [...new Set(["default", ...projects.map(project => project.id), ...scopes])], state: configUnknown ? "unreadable" : "ready", ...(configUnknown && configProblem ? { configProblem: { file: configProblem.file, word: configProblem.word } } : {}), partial: true, banners, roles, randomPools, sharedPools, recentRandom, cooldowns: observedCooldowns, keyReads, cooldownsUnread: cooldowns === null, waitingUnread, ...(waitingMarks === null ? {} : { waitingMarks }), proposalsUnread, models, proposals,
     canaries: canariesOf(retained, roles, deployment, now, sourceRecords), waiting, recentFallbacks,
     coverage: { complete: false, partial: true, records: retained.length, days: MODELS_LIMITS.days, truncated: dedup.size > MODELS_LIMITS.records || coverage.truncated === true, notes } };
 }
@@ -364,9 +397,9 @@ export function keyReadsOf(snapshot) {
   }));
 }
 /** One trigger row's pool candidates' check lines, `ref -> line`, for the paid check's preview (the page's own words). */
-export function poolChecksOf({ entry, snapshot, forwardEnv = [], deployment = {} }) {
+export function poolChecksOf({ entry, candidates = entry?.run?.modelSelection?.candidates ?? [], snapshot, forwardEnv = [], deployment = {} }) {
   const keyReads = keyReadsOf(snapshot);
-  return new Map((entry?.run?.modelSelection?.candidates ?? []).filter(ref => splitModelEntry(ref)).map(ref => [ref, poolCheck({ entry, ref, deployment, forwardEnv, keyReads })]));
+  return new Map(candidates.filter(ref => splitModelEntry(ref)).map(ref => [ref, poolCheck({ entry, ref, deployment, forwardEnv, keyReads })]));
 }
 /** A paid result is old past two days, two of the default doctor interval, as a free read is past two of its host's. */
 const PAID_STALE_MS = 2 * DAY;
@@ -482,12 +515,14 @@ export async function readModelsHistory({ fleet, now, seed = null, within = null
  * `comparisonDays` (issue #1313) asks for what each model delivered over that range (`model-comparison.mjs`), with a read of every
  * machine's runs and outcomes of its own; without it the view has no `comparison`, and a caller that draws none reads none.
  *
+ * `history` false (issue #1683) leaves out the runs, for a page that asks only which pools and roles there are.
+ *
  * `files` (issue #1073) is the reader's `fileViews`, handed by a page whose snapshot failed: the settings overlay is
  * then the one that load read, not a second reading of the file.
  */
-export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null, comparisonDays = null } = {}) {
+export async function readModelsView({ paths = {}, env = {}, deploymentDir = null, now = Date.now(), snapshot, files = null, fleet = null, fs = nodeFs, redis = null, reads = {}, within = null, comparisonDays = null, history = true } = {}) {
   now = typeof now === "function" ? now() : now;
-  let configUnknown = false, overlayUnknown = false, entries = [], modelRoles = {}, projects = [], limits = [], overlay = null, envList = null;
+  let configUnknown = false, overlayUnknown = false, entries = [], modelRoles = {}, modelPools = {}, projects = [], limits = [], overlay = null, envList = null;
   const held = snapshot ?? (files !== null && typeof files === "object" ? files : null);
   let settings = held?.settings?.overlay ?? {};
   // Which file stopped the policy, for the page's word (issue #988): `at` names the one being taken when the read threw.
@@ -497,6 +532,7 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
     const parsed = parseTriggersDocument(text, paths.triggersPath);
     entries = JSON.parse(text).triggers;
     modelRoles = parsed.modelRoles ?? {};
+    modelPools = parsed.modelPools ?? {};
     at = "projects file";
     const projectText = reads.projects ? await reads.projects() : readText(paths.projectsFile, fs);
     projects = projectText === null ? [] : parseProjects(projectText, paths.projectsFile);
@@ -522,11 +558,15 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   const source = snapshot?.recordDetails instanceof Map ? [...snapshot.recordDetails.values()] : Array.isArray(snapshot?.runs) ? snapshot.runs : null;
   let records, sourceRecords = [], historyCoverage = { partial: true };
   try {
-    if (reads.records) records = await reads.records();
+    // A page that asks only which pools and roles there are (issue #1683) reads no run.
+    if (!history) records = [];
+    else if (reads.records) records = await reads.records();
     else { historyCoverage = await readModelsHistory({ fleet, now, seed: source, within }); records = historyCoverage.records; sourceRecords = historyCoverage.sourceRecords; }
   } catch { records = null; }
-  const policies = collectModelPolicies({ entries, modelRoles, projects, deployment, envList });
-  const configuredRefs = cooldownModelRefs(policies.runs, deployment);
+  const policies = collectModelPolicies({ entries, modelRoles, modelPools, projects, deployment, envList });
+  // A shared pool nothing draws from yet is read as well: its line says what could draw now.
+  const unused = Object.values(modelPools).flatMap(named => Object.values(named)).map(pool => ({ modelSelection: { strategy: "random", ...pool }, models: pool.candidates }));
+  const configuredRefs = cooldownModelRefs([...policies.runs, ...unused], deployment);
   let client = redis, owned = false, cooldowns = configuredRefs.length ? null : [], counters = null;
   const specs = dollarWindowSpecs({ caps: {}, limits, now: new Date(now) }).filter(row => row.ledger === "model");
   try {
@@ -542,18 +582,25 @@ export async function readModelsView({ paths = {}, env = {}, deploymentDir = nul
   const windows = specs.map(spec => ({ ...spec, counterMicros: counters?.get(spec.key) ?? null }));
   const [subscriptionAuth, delivery] = await Promise.all([readSubscriptionAuthView({ snapshot, read: reads.subscriptionAuth, now }), deliveryRead]);
   const forwardEnv = String(env.PI_FORWARD_ENV ?? "").split(",").map(name => name.trim()).filter(name => name !== "");
-  const view = modelsViewOf({ subscriptionAuth, entries, modelRoles, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) });
+  const view = modelsViewOf({ subscriptionAuth, entries, modelRoles, modelPools, projects, deployment, envList, forwardEnv, overlay, overlayUnknown, configUnknown, configProblem, cooldowns, records, sourceRecords, snapshot, windows, coverage: historyCoverage, now, ...(reads.status ? { status: reads.status } : {}) });
   if (delivery === null) return { subscriptionAuth, ...view };
   const live = Array.isArray(snapshot?.hostBudgets) && snapshot.queue?.fleetDegraded === false ? snapshot.hostBudgets.map(row => row.name) : null;
   const rows = (() => { try { return readTriggers({ triggersPath: paths.triggersPath, fs }).triggers ?? []; } catch { return []; } })();
   const whole = Array.isArray(delivery.records) && typeof delivery.wholeWith === "function" ? delivery.wholeWith(live) : null;
   const comparison = compareModels({
     report: delivery.report, records: delivery.records, unread: delivery.unread === true || whole?.partial === true, wholeFromMs: whole?.fromMs ?? null, now, days: COMPARISON_DAYS.includes(comparisonDays) ? comparisonDays : COMPARISON_DAYS[0],
-    pools: configUnknown ? [] : entries.flatMap((entry, index) => entry?.run?.modelSelection == null ? [] : [{ index, flow: typeof entry.run.flow === "string" ? entry.run.flow : null, selection: entry.run.modelSelection }]),
+    pools: configUnknown ? [] : comparedPools(entries, policies.runs),
     join: attributeRunsToTriggers({ records: delivery.records ?? [], triggers: rows }).byJobId, roles: view.roles,
   });
   return { subscriptionAuth, ...view, comparison };
 }
+
+/** What the comparison takes of each automation's pools: its own, and each version of a shared one that its work or its review can meet. */
+export const comparedPools = (entries, runs) => entries.flatMap((entry, index) => {
+  const flow = typeof entry?.run?.flow === "string" ? entry.run.flow : null, own = entry?.run?.modelSelection;
+  return [...(own == null || namedPoolOf(own) !== null ? [] : [{ index, flow, selection: own }]),
+    ...runs.filter(run => run.sourceIndex === index && run.modelPool !== undefined).map(run => ({ index, flow: run.part === "review" ? reviewOfEntry(entry).flow : flow, selection: run.modelSelection, shared: { ...run.modelPool }, part: run.part ?? "work" }))];
+});
 
 /**
  * Explicit machine projection: no doctor prose, command, path, prompt, URL, arbitrary field or secret reaches a model.
@@ -567,14 +614,20 @@ export function modelsForAgent(view) {
   const metrics = value => Object.fromEntries(["runs", "completed", "costPerRun", "averageTurns", "averageTokens", "knownCosts", "knownTurns", "knownTokens"].map(key => [key, finite(value?.[key])]));
   const next = value => ({ kind: ["direct", "candidate", "waiting", "unknown"].includes(value?.kind) ? value.kind : "unknown", model: model(value?.model), reason: ["pickup-checks-remain", "cooldowns-unavailable", "model-policy-unavailable", "model-cooldown", "model-failover-no-candidate"].includes(value?.reason) ? value.reason : null });
   const trigger = row => ({ index: integer(row?.index), number: integer(row?.number), project: safeId(row?.project), scope: safeId(row?.scope), flow: safeId(row?.flow), projectUnknown: row?.projectUnknown === true, model: model(row?.model), fallbackModels: (row?.fallbackModels ?? []).map(model).filter(Boolean) });
+  // `onPlan` (issue #1683): whether its work runs on a plan and never on a key, so a mix says who pays. Whose login it is stays the operator's.
+  const candidateOf = (candidate, weighted) => ({ ref: model(candidate.ref), ...(typeof candidate.planOrKey === "string" ? { onPlan: isPlanName(String(candidate.ref).split("/")[0], candidate.planOrKey) } : {}), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: weighted && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow, ...(candidate.shareNow === 0 ? { leftOut: typeof candidate.stoppedBy === "string" || candidate.stoppedBy === undefined } : {}) } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), ...(LOGIN_ID_RE.test(candidate.onCredit?.id ?? "") ? { onCredit: { id: candidate.onCredit.id }, planUntil: integer(candidate.planUntil) } : {}), ...(LOGIN_ID_RE.test(candidate.onExtraUsage?.id ?? "") ? { onExtraUsage: { id: candidate.onExtraUsage.id }, upToMicros: integer(candidate.upToMicros), planUntil: integer(candidate.planUntil) } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } });
   const modelReason = reason => ["model-unknown", "model-not-allowed", "model-unpriced", "catalog-unavailable"].includes(reason) ? reason : null;
-  const bannerReasons = { "role-conflict": ["model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-selection-policy-changed"], "radius-cost-cap": ["cost-cap"], "configuration-unavailable": ["model-roles-invalid"], "catalog-unavailable": ["model-unknown"], "cooldowns-unavailable": ["model-cooldown"], "pool-cannot-run": [...CANNOT_RUN_STATES] };
+  const bannerReasons = { "role-conflict": ["model-pool-unknown", "model-role-unknown", "model-role-provider-conflict", "model-roles-invalid", "model-selection-policy-changed"], "radius-cost-cap": ["cost-cap"], "configuration-unavailable": ["model-roles-invalid"], "catalog-unavailable": ["model-unknown"], "cooldowns-unavailable": ["model-cooldown"], "pool-cannot-run": [...CANNOT_RUN_STATES] };
 
   return { subscriptionAuth: subscriptionAuthForAgent(view?.subscriptionAuth), scopes: (view?.scopes ?? []).filter(scope => safeId(scope)), state: view?.state === "ready" ? "ready" : "unreadable", partial: view?.partial !== false, now: integer(view?.now),
     // `share` (issue #996): a weighted pool's candidate's share of the whole pool in whole percent, null in a pool without weights.
     // `shareNow`, `stoppedCode`, `drawsToday` (issue #1457): live share after leaving out stopped candidates, and today's draws.
     // `onExtraUsage`: the login that goes on past its full plan on paid extra usage, `upToMicros` a job. `onCredit` (issue #1606): the login whose included credit keeps the model in the draw while its plan is full, by its id alone.
-    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => ({ ref: model(candidate.ref), state: ["cooling-down", "window-full", "unknown", "unknown-model", "unpriced", "policy-refused", "available"].includes(candidate.state) ? candidate.state : "unknown", share: pool.weighted === true && Number.isSafeInteger(candidate.share) && candidate.share >= 0 && candidate.share <= 100 ? candidate.share : null, ...(Number.isSafeInteger(candidate.shareNow) && candidate.shareNow >= 0 && candidate.shareNow <= 100 ? { shareNow: candidate.shareNow } : {}), ...(Number.isSafeInteger(candidate.drawsToday) && candidate.drawsToday >= 0 ? { drawsToday: candidate.drawsToday } : {}), ...(LOGIN_ID_RE.test(candidate.onCredit?.id ?? "") ? { onCredit: { id: candidate.onCredit.id }, planUntil: integer(candidate.planUntil) } : {}), ...(LOGIN_ID_RE.test(candidate.onExtraUsage?.id ?? "") ? { onExtraUsage: { id: candidate.onExtraUsage.id }, upToMicros: integer(candidate.upToMicros), planUntil: integer(candidate.planUntil) } : {}), check: { state: Object.hasOwn(POOL_CHECK_STATES, candidate.check?.state) ? candidate.check.state : "not-checked", host: safeId(candidate.check?.host) } })) })),
+    randomPools: (view?.randomPools ?? []).slice(0, MODELS_LIMITS.waits).map(pool => ({ index: integer(pool.index), weighted: pool.weighted === true, ...(pool.shared ? { shared: { name: isModelPoolName(pool.shared.name) ? pool.shared.name : null, scope: safeId(pool.shared.scope) }, part: pool.part === "review" ? "review" : "work" } : {}), candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => candidateOf(candidate, pool.weighted === true)) })),
+    // Issue #1683: the shared pools by their names, their models, their weights, and the automations that draw from each by their row. Never a pool's digest: only a person's change sends one.
+    sharedPools: (view?.sharedPools ?? []).filter(pool => isModelPoolName(pool.name)).slice(0, MODELS_LIMITS.waits).map(pool => ({ name: pool.name, scope: safeId(pool.scope), weights: pool.weights === null || pool.weights === undefined ? null : Object.fromEntries(Object.entries(pool.weights).filter(([ref, weight]) => model(ref) && Number.isSafeInteger(weight)).slice(0, 16)),
+      candidates: (pool.candidates ?? []).slice(0, 16).map(candidate => candidateOf(candidate, true)), ...(pool.differs === true ? { differs: true } : {}),
+      uses: (pool.uses ?? []).slice(0, MODELS_LIMITS.waits).map(use => ({ index: integer(use.index), part: use.part === "review" ? "review" : "work", off: use.off === true, limited: use.limited === true })) })),
     recentRandom: (view?.recentRandom ?? []).slice(0, 20).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelWhy: ["random", "random-subscription-limit"].includes(row.modelWhy) ? row.modelWhy : null })),
     roles: (view?.roles ?? []).map(row => ({ scope: safeId(row.scope), role: roleValid(row.role) ? row.role : null, model: model(row.model),
       candidates: (row.candidates ?? []).slice(0, 8).map(item => ({ ref: model(item.ref), priced: typeof item.priced === "boolean" ? item.priced : null })),

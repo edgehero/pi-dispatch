@@ -65,6 +65,8 @@ export const CHAT_TRY = Object.freeze({
   "insights-capacity": MONEY,
   "insights-breakdown": MONEY,
   models: Object.freeze(["Which model delivers best?", "Which model costs the most?", "Which models can be used here?"]),
+  "models-all": Object.freeze(["Which model delivers best?", "Which model costs the most?", "What waits on a model?"]),
+  "model-pool": Object.freeze(["Which model delivers best?", "Which models can be used here?", "What waits on a model?"]),
   "models-edit": Object.freeze(["Which models can be used here?", "Which model delivers best?", "What waits on a model?"]),
   system: MACHINES,
   fleet: MACHINES,

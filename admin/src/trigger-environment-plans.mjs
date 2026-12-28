@@ -38,7 +38,7 @@ import { makeMcpCheck, mcpRouteCuts, reservedJobNames } from "@edgehero/pi-dispa
 import { readOverlayModels } from "@edgehero/pi-dispatch/model-endpoints";
 import { checkFailoverCandidate, selectFailoverJob } from "@edgehero/pi-dispatch/model-failover";
 import { RADIUS_COST_CAP_FIX, RADIUS_COST_CAP_LABEL } from "@edgehero/pi-dispatch/model-observation";
-import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { failoverListUsable, modelOnList, modelSelectionProblem, modelSelectionShares, modelShareText, namedPoolOf, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { effectiveCostCapMicros, formatMicros, optionalUsdMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { outputCapView, outputUnboundable } from "@edgehero/pi-dispatch/output-cap";
@@ -52,7 +52,9 @@ import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscriptio
 import { notionalBoundProviders } from "./subscription-auth-view.mjs";
 import { dryRunFs } from "./console/actions.mjs";
 import { toolNamesOfRuns } from "./loaded-words.mjs";
-import { collectModelPolicies } from "./models-view.mjs";
+import { poolMixes } from "./model-pool-plans.mjs";
+import { collectModelPolicies, hasOwnLimit } from "./models-view.mjs";
+import { poolTitleOf } from "./pool-names.mjs";
 import { PROVIDER_KEY_NAMES, providerKeyNames } from "./provider-key-names.mjs";
 import { followUpSettingsOf } from "./follow-up-view.mjs";
 import { followUpCapStarts, followUpCapText, followUpTriesText } from "./follow-up-words.mjs";
@@ -256,7 +258,9 @@ function changeWords(key, before, after, facts, effective = null) {
     case "models":
       return { line: listChange("Allowed models", before, after) };
     case "modelSelection": {
-      if (after === undefined) return { line: "Random selection: removed; fixed or ordered fallback mode applies." };
+      if (after === undefined) return { line: namedPoolOf(before) !== null ? `Shared pool: it draws from ${poolTitleOf(before.pool)} no longer; one model or ordered fallbacks apply.` : "Random selection: removed; fixed or ordered fallback mode applies." };
+      // Issue #1683: a shared pool is changed on its own page, so here only its name can come.
+      if (namedPoolOf(after) !== null) return { line: `Shared pool: each new run draws one model from ${poolTitleOf(after.pool)}, as that pool is when it starts. No primary or fallback order applies.` };
       // Issue #996: a weighted pool says each candidate's share of the pool, the page's own rule; one without weights reads as before.
       const shares = after.weights !== undefined && modelSelectionProblem(after) === null ? modelSelectionShares(after).map(({ ref, share }) => `${ref} ${modelShareText(share)}`).join(", ") : null;
       return { line: `Random selection: one eligible model from ${after.candidates.join(", ")}${shares === null ? "" : `, weighted to these shares of the pool: ${shares}`}, chosen once per new run. No primary or fallback order applies.` };
@@ -598,9 +602,9 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
   /** What a job of this entry resolves to under the file's role map and the projects, as the worker resolves it. */
   function policyOf({ entry, text, facts }) {
     try {
-      const roles = parseTriggersDocument(text, paths.triggersPath, triggersTables).modelRoles;
+      const { modelRoles: roles, modelPools } = parseTriggersDocument(text, paths.triggersPath, triggersTables);
       const projects = paths.projectsFile ? parseProjects(fs.readFileSync(paths.projectsFile, "utf8"), paths.projectsFile) : [];
-      return { resolved: collectModelPolicies({ entries: [entry], modelRoles: roles, projects, deployment: facts.deployment, envList: facts.envList, resolveFolder: (path) => fs.realpathSync(path) }) };
+      return { resolved: collectModelPolicies({ entries: [entry], modelRoles: roles, modelPools, projects, deployment: facts.deployment, envList: facts.envList, resolveFolder: (path) => fs.realpathSync(path) }) };
     } catch {
       return refuse("The trigger's project or role policy could not be read; correct those files before changing its model or cap.", 409);
     }
@@ -702,6 +706,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
       return `this trigger's jobs in ${where}`;
     };
     const warnings = [];
+    // Issue #1683: the models a shared pool holds for these jobs, where the entry has its name alone.
+    const drawnOf = (job) => (job.modelSelection === undefined ? {} : { modelSelection: job.modelSelection });
     const added = delta(wasNames, names).added;
     const refusals = new Map();
     for (const name of added) {
@@ -710,7 +716,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
         failedRead = null;
         let answer;
         try {
-          answer = check({ ...run, mcp: [name], excludeTools: undefined, provider: job.provider, model: job.model, ...(list === null ? {} : { models: list }) });
+          answer = check({ ...run, ...drawnOf(job), mcp: [name], excludeTools: undefined, provider: job.provider, model: job.model, ...(list === null ? {} : { models: list }) });
         } catch {
           warnings.push(failedRead ? `This host's ${failedRead} could not be read, so the worker's pickup check could not judge ${name}.` : `The worker's pickup check could not judge ${name} on this host.`);
           continue;
@@ -725,7 +731,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     // Issue #1264: servers whose sign-ins are kept on different hosts, which no server shows on its own, so asked of the list.
     if (added.length > 0 && names.length > 1) {
       try {
-        const answer = check({ ...run, mcp: names, excludeTools: undefined, provider: jobs[0].provider, model: jobs[0].model });
+        const answer = check({ ...run, ...drawnOf(jobs[0]), mcp: names, excludeTools: undefined, provider: jobs[0].provider, model: jobs[0].model });
         if (answer.refused === "mcp-sign-in-split") refusals.set("mcp-sign-in-split", { answer, hit: new Set(jobs) });
       } catch {
         // A read that failed was said above, for each server.
@@ -867,6 +873,8 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     for (const job of resolved.runs) {
       const random = job.modelSelection?.strategy === "random";
       const candidates = refsOf(job.modelSelection?.candidates);
+      // Issue #1683: a pool that mixes who pays needs a limit of its automation's own, or a pickup refuses each of its jobs.
+      if (random && candidates.length > 0 && !hasOwnLimit(job.maxCostUsd) && poolMixes(job.modelSelection, facts.notional ??= await notionalProviders())) warnings.add(`${job.part === "review" ? "The pool of its review" : "Its pool"} holds models a subscription pays for beside models an API key pays for, and without a limit of its own these jobs are refused (auth-route-unbounded). Give it a number${job.part === "review" ? "" : ", or No limit"}.`);
       const main = { provider: job.provider, id: job.model };
       const mainName = `${main.provider}/${main.id}`;
       const list = job.models ?? facts.envList ?? null;

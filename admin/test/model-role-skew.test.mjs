@@ -131,7 +131,8 @@ test("the worker's model selection and this preview call the same export, and th
   const index = src("../../worker/src/index.mjs");
   const plans = src("../src/model-role-plans.mjs");
   assert.match(index, /^import \{[^}\n]*\bpickupModelRoles\b[^}\n]*\} from "\.\/model-roles\.mjs";$/m);
-  assert.equal(index.split("await pickupModelRoles(job.data, {").length, 2, "the worker's one call");
+  assert.equal(index.split("await pickupModelRoles(asked, {").length, 2, "the worker's one call");
+  assert.equal(index.split("const asked = pooled.data;").length, 2, "on the job's data, with a shared pool's models in its name's place (issue #1683)");
   assert.doesNotMatch(index, /\b(resolveModelRoles|roleMapFor)\b/, "and no role resolution of its own beside it");
   assert.match(plans, /^import \{[^}\n]*\bpickupModelRoles\b[^}\n]*\} from "@edgehero\/pi-dispatch\/model-roles";$/m);
   assert.equal(plans.split("await pickupModelRoles(data, {").length, 2, "the preview's one call");

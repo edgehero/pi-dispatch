@@ -14,9 +14,9 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { declaredKeyFields } from "./answerer-runtime.mjs";
-import { modelSelectionProblem, splitModelEntry } from "./model-ref.mjs";
+import { splitModelEntry } from "./model-ref.mjs";
 import { formatMicros } from "./money.mjs";
-import { isModelPoolCheck, modelPoolCheckRefOf, poolRowDigest } from "./model-pool-checks.mjs";
+import { isModelPoolCheck, modelPoolCheckRefOf, poolCandidatesOf, poolRowDigest } from "./model-pool-checks.mjs";
 export { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
 
 /** The worker's refusals of a check before it starts: no runtime wired, or the row it names is not the row it was asked of. */
@@ -31,10 +31,13 @@ export function makeModelPoolCheckRuntime({ triggersPath, providerKeyNames = () 
 			if (!isModelPoolCheck(data) || ref === null) return { result: policy("model-pool-check-stale") };
 			let text;
 			let entries;
+			let modelPools;
 			try {
 				text = readFile(triggersPath, "utf8");
 				// As the file has it, on or off (issue #1359): a person asks whether a pool's models answer before switching it on.
-				entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers);
+				const document = parseTriggersDocument(text, triggersPath);
+				entries = entriesAsWritten(document.triggers);
+				modelPools = document.modelPools;
 			} catch (error) {
 				// Issue #761: a file a newer pi-dispatch wrote waits for this host's upgrade; the check is not refused.
 				if (error?.newer === true) return { newer: "the triggers file" };
@@ -43,10 +46,12 @@ export function makeModelPoolCheckRuntime({ triggersPath, providerKeyNames = () 
 			let row;
 			try { row = JSON.parse(text)?.triggers?.[ref.index]; } catch { row = undefined; }
 			const entry = entries?.[ref.index];
-			if (row === undefined || !entry?.run || poolRowDigest(row) !== ref.rowDigest || modelSelectionProblem(entry.run.modelSelection) !== null || !entry.run.modelSelection.candidates.includes(ref.candidate)) return { result: policy("model-pool-check-stale") };
+			const asked = entry?.run ? poolCandidatesOf(entry.run, modelPools) : { work: [], review: [] };
+			if (row === undefined || poolRowDigest(row) !== ref.rowDigest || (!asked.work.includes(ref.candidate) && !asked.review.includes(ref.candidate))) return { result: policy("model-pool-check-stale") };
 			const { provider, model } = splitModelEntry(ref.candidate);
-			// Only the candidate's provider's declared key: the trigger's other secrets are for its jobs, not for this call.
-			const declared = declaredKeyFields(entry.run, [provider], providerKeyNames);
+			// Only the candidate's provider's declared key: the trigger's other secrets are for its jobs, not for this call. A model of the
+			// review's pool alone (issue #1683) is asked on the worker's own key, as a review is.
+			const declared = !asked.work.includes(ref.candidate) ? { withheld: [], fields: {} } : declaredKeyFields(entry.run, [provider], providerKeyNames);
 			if (declared.withheld.length > 0) log("declared_key_withheld", { modelPoolCheck: true, names: declared.withheld });
 			const check = { ...ref };
 			Object.defineProperty(check, "input", { value: { version: 1, model: { provider, id: model } } });

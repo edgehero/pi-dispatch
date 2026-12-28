@@ -224,14 +224,15 @@ const NEVER_FILES = Object.freeze({ "pause-windows": "the pause windows file", "
  */
 export function triggersNeverOf({ text, path, settingsOf }, { env, cwd, readText, existsSync, now, ruleOf = (index, entry) => automationLabel(entry, index), placeOf = (scope) => scope, settingsNamed = true }) {
 	let triggers;
+	let modelPools;
 	try {
-		triggers = parseTriggersDocument(text, path).triggers;
+		({ triggers, modelPools } = parseTriggersDocument(text, path));
 	} catch {
 		return null;
 	}
 	const settings = settingsOf(NEVER_ENV_KEYS);
 	// env-internal HOME, USERPROFILE: this account's home, where the worker looks for its settings file when no setting names one.
-	const { notes, untold } = neverOfFiles(triggers, { env: settings.env ?? null, home: env.HOME ?? env.USERPROFILE, cwd, fs: { readFileSync: readText, existsSync }, now: now() });
+	const { notes, untold } = neverOfFiles(triggers, { modelPools, env: settings.env ?? null, home: env.HOME ?? env.USERPROFILE, cwd, fs: { readFileSync: readText, existsSync }, now: now() });
 	const said = notes.map((note) => ({ reason: note.reason, ...(note.index === undefined ? { rules: [...note.rules] } : { index: note.index }), ...neverWords(note, { ruleOf: (index) => ruleOf(index, triggers[index]), placeOf }) }));
 	if (settings.problem) return { notes: said, untold: [`whether a job cap or a pause window keeps a trigger from ever running was not judged: ${settingsNamed ? settings.problem : "this deployment's settings could not be told here"}`] };
 	return { notes: said, untold: untold.map(({ reason, file }) => `whether ${reason === "no-open-hour" ? "its pause windows leave a place no open hour" : "a job cap is above what a window holds"} was not judged: ${NEVER_FILES[file]} could not be read here`) };

@@ -64,7 +64,7 @@ export const PICKUP_BOUNDS = Object.freeze([
 	// How its model is chosen: the pool, the fallback list and the roles, held to the allowed list.
 	row("model-choice", "models", "triggers", {
 		holds: ["model-selection"],
-		refuses: ["auth-route-unbounded", "model-selection-policy-changed", "model-role-unknown", "model-role-provider-conflict", "model-role-unheld", "model-roles-invalid", "model-selection-no-candidate", "model-failover-no-candidate"],
+		refuses: ["auth-route-unbounded", "model-selection-policy-changed", "model-pool-unknown", "model-role-unknown", "model-role-provider-conflict", "model-role-unheld", "model-roles-invalid", "model-selection-no-candidate", "model-failover-no-candidate"],
 		refusalAfter: "host-room",
 	}),
 	row("subscription", "models", "auth-connections", { holds: ["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-choice", "login-signed-out"], refuses: [

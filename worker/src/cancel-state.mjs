@@ -56,7 +56,7 @@ import { consoleAnswerBy, consoleQuestionOf } from "./console-answer.mjs";
 import { councilOverruleOn } from "./council-overrule.mjs";
 import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
-import { dropModelSelection, identityForModelSelection } from "./model-selection-state.mjs";
+import { dropModelSelection, storedSelectionIdentityOf } from "./model-selection-state.mjs";
 import { dropLoginPin } from "./login-pins.mjs";
 import { askStands, makeQuestionStore } from "./question-record.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
@@ -579,7 +579,8 @@ async function dropAttemptOf(redis, queue, jobId, timeoutMs, job) {
 	await dropLoginPin(redis, jobId, timeoutMs);
 	if (typeof queue?.name !== "string" || queue.name === "") return;
 	await dropModelAttempt(redis, modelAttemptIdOf(queue.name, jobId), timeoutMs);
-	if (job?.data?.modelSelection) await dropModelSelection(redis, identityForModelSelection(job, { queueName: queue.name }), timeoutMs);
+	const stored = storedSelectionIdentityOf(job, { queueName: queue.name });
+	if (stored !== null) await dropModelSelection(redis, stored, timeoutMs);
 }
 
 /**

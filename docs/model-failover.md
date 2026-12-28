@@ -71,6 +71,9 @@ consume a trial or rotate accounts. Nothing switches credentials inside a runnin
 
 ## Random pool candidates, checked before a run draws them
 
+All of this holds for a [shared pool](model-pools.md) too. Its models are checked for each automation that names it, in every version
+the file holds, and those of a review's pool on the worker's own key.
+
 A random pool can hold a candidate that cannot answer at all: a spent budget, or a key the provider refuses. Since
 #1106 such a refusal during a job cools the model down and the pool skips it, but only after a real job drew it and
 ended after one call. Each candidate now has a check line, on **More → Models** under **Random model pools** and in

@@ -1,6 +1,6 @@
 A shared pool on an automation: choosing one, several in one automation, sharing one it has, and where a pool is only named.
 
-**Planned (#1683).** Not built. Today a pool belongs to one automation: its models and weights are written in that automation, and a second one that wants the same mix has a copy.
+**Built (#1683).** An automation still can keep a pool of its own; a shared one is chosen by its name.
 
 **How a person uses it.**
 - **Its model, on Edit**, takes the place of One model, In order and Drawn from a pool there: one model, a role, a shared pool, or a pool of its own. A shared pool is chosen by its name, with its models, its mix and who uses it.

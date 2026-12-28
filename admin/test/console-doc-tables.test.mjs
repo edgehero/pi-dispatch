@@ -308,12 +308,15 @@ const REFUSALS = Object.freeze({
 const exclusionHost = (over = {}) => ({ name: "mini1", state: "current", overlayExtensionsAllowed: true, packages: [{ name: "pi-lint", version: "1.4.2" }], extensions: [], skills: [], flows: [], mcp: [], unread: [], more: {}, ...over });
 const exclusionWorld = ({ live = ["mini1"], loads = [exclusionHost()], run = {}, doc = null } = {}) => plannerWorld({ run, doc, deps: { readHosts: async () => ({ hosts: live.map((name) => ({ name, triggersVersion: "2", jobDataVersion: "3" })) }), readHostLoads: async () => ({ hosts: loads }) } });
 
+/** The hosts' published subscription status with one Claude login, as trigger-environment-plans.test.mjs has it. */
+const claudeStatus = ({ active = true, extraUsageCreditMicros = null } = {}) => ({ state: "ready", partial: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini2", active, state: "connected", compatibility: "verified", extraUsageCreditMicros }] });
 const WARNINGS = Object.freeze({
   "is a model this deployment does not know": () => plannerWorld({ run: MODEL_RUN }).preview({ model: "claude-typo" }),
   "could not be read or used for": () => plannerWorld({ run: MODEL_RUN, overlay: LOCAL_MODEL, failing: "models.json", failingCode: "EACCES" }).preview({ model: "claude-sonnet-5-5" }),
   "declares fallback models the allowed list does not name": () => plannerWorld({ run: { provider: "anthropic", model: "claude-fable-5" } }).preview({ models: ["anthropic/claude-fable-5"] }),
   "is not on the models they may call here": () => plannerWorld({ run: { provider: "anthropic", model: "claude-sonnet-5-5" }, env: { PI_ALLOWED_MODELS: SONNET } }).preview({ model: "claude-haiku-4-5" }),
   "is outside this host's allowed models": () => plannerWorld({ env: { PI_ALLOWED_MODELS: HAIKU }, deps: { readHosts: async () => ({ hosts: [] }) } }).preview({ modelSelection: { strategy: "random", candidates: [HAIKU, SONNET] } }),
+  "beside models an API key pays for": () => plannerWorld({ run: { modelSelection: { strategy: "random", candidates: [HAIKU, "openai/gpt-5"] }, models: [HAIKU, "openai/gpt-5"], maxCostUsd: "5" }, deps: { readHosts: async () => ({ hosts: [] }), readSubscriptionStatus: async () => claudeStatus() } }).preview({ maxCostUsd: null }),
   "every fallback must be on the allowed list": () => plannerWorld({ run: MODEL_RUN }).preview({ fallbackModels: [SONNET] }),
   "On this host a job cannot use": () => plannerWorld({ run: { provider: "anthropic", model: "claude-opus-5-5" }, env: { PI_ALLOWED_MODELS: `${HAIKU},${SONNET}` } }).preview({ fallbackModels: [SONNET], model: "claude-typo" }),
   "and has no model left": () => plannerWorld({ run: { provider: "anthropic", model: "claude-haiku-4-5" }, env: { PI_ALLOWED_MODELS: "anthropic/claude-typo,anthropic/claude-nope" } }).preview({ model: "claude-typo", fallbackModels: ["anthropic/claude-nope"] }),
@@ -425,6 +428,7 @@ const WARNING_TODO = Object.freeze({
   "could not be read or used for": { says: /Fix that file/, shared: true },
   "declares fallback models the allowed list does not name": { says: /Add (?:it|them) to the list/, shared: true },
   "is outside this host's allowed models": { says: /Choose an allowed candidate, or review `?PI_ALLOWED_MODELS`? on the worker/, shared: true },
+  "beside models an API key pays for": { says: /Give it a number, or No limit/, shared: true },
   "every fallback must be on the allowed list": { says: /`?run\.models`?[^|]*`?PI_ALLOWED_MODELS`? when the trigger has (?:no list|none)/, shared: true },
   "On this host a job cannot use": { says: /Correct the model it names/ },
   "this trigger's model could not be resolved": { says: /Correct its model or its role/, shared: true },

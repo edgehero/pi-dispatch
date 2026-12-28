@@ -1,4 +1,5 @@
 import { WEEK_PHOTO_LARGE, WEEK_PHOTO_MAX_BYTES } from "../progress-view.mjs";
+import { MAX_MODEL_WEIGHT } from "@edgehero/pi-dispatch/model-ref";
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
 import { historyBrowser, timelineLocalTime } from "./history-browser.mjs";
@@ -204,6 +205,7 @@ import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
 import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../text-fit.mjs";
+import { MIX_CHAR, MIX_LABEL, MIX_STEP, MIX_WIDEST } from "./pool-mix.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
 import { PAGES } from "./pages.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
@@ -2700,6 +2702,72 @@ ${FIT_JS}
     var all = typeof document.querySelectorAll === "function" ? document.querySelectorAll("img[data-week-picture]") : [];
     for (var i = 0; i < all.length; i++) if (all[i].complete && all[i].naturalWidth === 0) weekPictureGone(all[i]);
   })();
+  // Issue #1683: the rows of a pool's form that count, in their order: \`{ at, ref, weight }\`, a weight null where it is no whole number
+  // from 1 to ${MAX_MODEL_WEIGHT}. A row whose tick is out, and an empty one, is no row. \`at\` is its place among all of them, as its segment has.
+  function poolRowsOf(form) {
+    var rows = form.querySelectorAll("[data-pool-row]"), out = [];
+    for (var i = 0; i < rows.length; i++) {
+      var keep = rows[i].querySelector ? rows[i].querySelector("[data-pool-keep]") : null, box = rows[i].querySelector ? rows[i].querySelector("[data-pool-ref]") : null;
+      var ref = box ? box.value.trim() : rows[i].getAttribute("data-pool-row");
+      if (ref === "" || (keep && !keep.checked)) continue;
+      var weigh = rows[i].tagName === "INPUT" ? rows[i] : rows[i].querySelector("[data-pool-weight]"), text = weigh ? weigh.value.trim() : "";
+      var n = text === "" ? 1 : Number(text);
+      out.push({ at: i, ref: ref, weight: isFinite(n) && Math.floor(n) === n && n >= 1 && n <= ${MAX_MODEL_WEIGHT} ? n : null });
+    }
+    return out;
+  }
+  // The width a bar needs for these words on a segment of \`w\` percent, as pool-mix.mjs's \`mixFit\` has it.
+  function mixFit(words, w, beside) {
+    var at = Math.ceil((((words.length + 0.7 * (words.match(/[mw]/gi) || []).length) * ${MIX_CHAR} + (beside || 20)) * (100 / w) + ${MIX_LABEL}) / ${MIX_STEP}) * ${MIX_STEP};
+    return at > ${MIX_WIDEST} ? "mx__n--s" : "mx__f--" + at;
+  }
+  // The mix after the change, redrawn from what the form says now (pool-mix.mjs's \`mixChange\`, whose widths these are).
+  function redrawMix(form) {
+    var mix = form.querySelector("[data-mix]");
+    if (!mix) return;
+    var rows = poolRowsOf(form), after = mix.querySelector("[data-mix-after]"), groups = after.querySelectorAll("g"), bands = mix.querySelectorAll("[data-mix-bands] path");
+    var plans = mix.getAttribute("data-mix-plans").split(" "), sum = 0, raw = [], total = 0, x = 0, plan = 0, px = after.getBoundingClientRect ? after.getBoundingClientRect().width || 430 : 430;
+    for (var i = 0; i < rows.length; i++) { if (rows[i].weight === null) return; sum += rows[i].weight; }
+    for (var g = 0; g < groups.length; g++) raw.push({ share: 0, w: 0, ref: null });
+    for (var r = 0; r < rows.length; r++) if (raw[rows[r].at]) raw[rows[r].at] = { share: 100 * rows[r].weight / sum, w: Math.max(400 / px, 100 * rows[r].weight / sum), ref: rows[r].ref };
+    for (var t = 0; t < raw.length; t++) total += raw[t].w;
+    var spoken = [], shares = form.querySelectorAll("[data-pool-share]"), paying = false;
+    for (var s = 0; s < groups.length; s++) {
+      var one = raw[s], w = total > 0 ? 100 * one.w / total : 0, texts = groups[s].querySelectorAll("text"), name = one.ref === null ? "" : one.ref.slice(one.ref.lastIndexOf("/") + 1);
+      var paid = one.ref !== null && plans.indexOf(one.ref.split("/")[0]) === -1, kind = paid ? "paid" : "plan", said = Math.round(one.share) < 1 ? "under 1%" : Math.round(one.share) + "%";
+      if (one.ref !== null) { groups[s].setAttribute("class", "mx__g--" + kind); spoken.push(name + " " + said); if (paid) paying = true; else plan += one.share; }
+      groups[s].querySelector("rect").setAttribute("x", x.toFixed(2) + "%");
+      groups[s].querySelector("rect").setAttribute("width", w.toFixed(2) + "%");
+      for (var k = 0; k < texts.length; k++) texts[k].setAttribute("x", x.toFixed(2) + "%");
+      texts[0].textContent = name;
+      texts[0].setAttribute("class", "mx__n " + mixFit(name, w));
+      texts[1].textContent = one.ref !== null ? said : "";
+      texts[1].setAttribute("class", "mx__v " + mixFit(said, w));
+      var letter = String.fromCharCode(65 + s);
+      texts[2].textContent = one.ref === null ? "" : letter;
+      texts[2].setAttribute("class", "mx__c " + mixFit(letter, w, 6));
+      texts[3].textContent = one.ref === null ? "" : said;
+      texts[3].setAttribute("class", "mx__c " + mixFit(letter + " " + said, w, 6));
+      if (bands[s]) {
+        var bx = Number(bands[s].getAttribute("data-x")), bw = Number(bands[s].getAttribute("data-w")), l = bx.toFixed(2), rr = (bx + bw).toFixed(2), m = x.toFixed(2), n = (x + w).toFixed(2);
+        bands[s].setAttribute("class", "mx__w--" + (one.ref === null ? "out" : kind));
+        bands[s].setAttribute("d", bw === 0 && w === 0 ? "" : "M" + l + " 0 L" + rr + " 0 C" + rr + " 12 " + n + " 8 " + n + " 20 L" + m + " 20 C" + m + " 8 " + l + " 12 " + l + " 0 Z");
+      }
+      if (shares[s]) shares[s].textContent = shares[s].textContent.split(",")[0] + ", " + (one.ref === null ? "taken out" : said + " after");
+      x += w;
+    }
+    after.setAttribute("aria-label", mix.getAttribute("data-mix") + " after the change: " + (spoken.join(", ") || "no model"));
+    var was = mix.getAttribute("data-mix-was"), will = plan > 0 && paying ? Math.min(99, Math.max(1, Math.round(plan))) : Math.round(plan), other = rows.length === 0 ? 0 : 100 - will;
+    var words = function (before, now) { return was === null || before === now ? now + "%" : before + "% to " + now + "%"; };
+    mix.querySelector("[data-mix-plan]").textContent = words(Number(was), will);
+    mix.querySelector("[data-mix-paid]").textContent = words(100 - Number(was), other);
+  }
+  ["input", "change"].forEach(function (kind) {
+    document.addEventListener(kind, function (event) {
+      var form = event.target && typeof event.target.closest === "function" ? event.target.closest('form[data-structured="pool"]') : null;
+      if (form) redrawMix(form);
+    });
+  });
   function getsLists(form) {
     var lists = Object.create(null);
     function listOf(key) { return lists[key] || (lists[key] = { was: [], now: [], weights: {} }); }
@@ -2774,7 +2842,9 @@ ${FIT_JS}
       var wasMode = mode.getAttribute("data-gets-was");
       var pool = lists.randomCandidates || { was: [], now: [], weights: {} };
       delete out.randomCandidates;
-      if (mode.value === "random") {
+      // Issue #1683: a shared pool is chosen under Its model, so while it stands this form says nothing of its models.
+      if (mode.value === "shared") { delete out.provider; delete out.model; delete out.fallbackModels; }
+      else if (mode.value === "random") {
         delete out.provider; delete out.model; delete out.fallbackModels;
         if (wasMode !== "random" || JSON.stringify(pool.was) !== JSON.stringify(pool.now) || pool.weightsMoved === true) {
           out.modelSelection = { strategy: "random", candidates: pool.now };
@@ -2786,7 +2856,7 @@ ${FIT_JS}
           out.provider = null; out.model = null; out.fallbackModels = null;
         }
       } else {
-        if (wasMode === "random") out.modelSelection = null;
+        if (wasMode === "random" || wasMode === "shared") out.modelSelection = null;
         if (mode.value === "fixed") { delete out.fallbackModels; if (wasMode === "fallback") out.fallbackModels = null; }
         if (mode.value === "fixed") delete out.randomCandidates;
       }
@@ -2801,7 +2871,7 @@ ${FIT_JS}
       var fixed = inForm(form, "[data-gets-fixed]")[0];
       var random = inForm(form, "[data-gets-random]")[0];
       var fallback = inForm(form, "[data-gets-fallback]")[0];
-      if (fixed) fixed.hidden = mode.value === "random";
+      if (fixed) fixed.hidden = mode.value === "random" || mode.value === "shared";
       if (random) random.hidden = mode.value !== "random";
       if (fallback) fallback.hidden = mode.value !== "fallback";
       if (mode.value !== mode.getAttribute("data-gets-was")) words.push("model selection mode changed");
@@ -3195,6 +3265,28 @@ ${FIT_JS}
       }
     }
     var structured = typeof form.getAttribute === "function" ? form.getAttribute("data-structured") : null;
+    // Issue #1683: a pool's rows as its models and their weights, and each limit that was filled in. A weight of 1 is what no weight means.
+    if (structured === "pool") {
+      var drawn = poolRowsOf(form);
+      if (drawn.length > 0) {
+        out.candidates = [];
+        for (var pr = 0; pr < drawn.length; pr++) {
+          if (drawn[pr].weight === null) throw new Error("Weights must be whole numbers from 1 to ${MAX_MODEL_WEIGHT}");
+          if (out.candidates.indexOf(drawn[pr].ref) !== -1) throw new Error("A model stands in a pool once: " + drawn[pr].ref);
+          out.candidates.push(drawn[pr].ref);
+          if (drawn[pr].weight !== 1) { if (!out.weights) out.weights = {}; out.weights[drawn[pr].ref] = drawn[pr].weight; }
+        }
+      }
+      // A limit is sent where it is not what the page drew: a number, "none" for No limit, null for a box that was emptied.
+      var caps = form.querySelectorAll("[data-pool-limit]");
+      for (var pl = 0; pl < caps.length; pl++) {
+        var whose = caps[pl].getAttribute("data-pool-limit"), none = form.querySelector('[data-pool-limit-none="' + whose + '"]');
+        var had = none !== null && none.hasAttribute("checked") ? "none" : caps[pl].getAttribute("value") || "";
+        var cap = none !== null && none.checked ? "none" : caps[pl].value.replace("$", "").trim();
+        if (cap !== had) { if (!out.limits) out.limits = {}; out.limits[whose] = cap === "" ? null : cap; }
+      }
+      return out;
+    }
     if (structured === "priorities" || structured === "envelope") {
       var weights = Object.create(null);
       var floors = Object.create(null);
@@ -3304,7 +3396,7 @@ ${FIT_JS}
       return row;
     }
     // Issue #1310: an automation's own review, its switch and its two boxes as the one value of run.review, or none.
-    if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}) : null };
+    if (structured === "review") return { index: out.index, pageDigest: out.pageDigest, key: "review", value: out.on === true ? Object.assign({ flow: out.flow }, typeof out.maxCostUsd === "string" && out.maxCostUsd.trim() !== "" ? { maxCostUsd: out.maxCostUsd.trim().replace(/^\\$/, "") } : {}, typeof out.pool === "string" ? { pool: out.pool } : {}) : null };
     return out;
   }
   document.addEventListener("submit", function (ev) {

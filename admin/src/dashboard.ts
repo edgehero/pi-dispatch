@@ -2760,7 +2760,7 @@ function triggerRow(raw: any, sel: boolean, inner: number, styler: any, sched: a
   // The spend narrowings no tool can set (issues #501 and #502): `accent`, the colour of an override that NARROWS
   // ([once], [image]), never amber. The model list is free text that may be clipped; the drill-in lists it whole.
   const mdl = Array.isArray(t?.models) && t.models.length > 0 ? rowBadge("accent", false, "[models ", cellOf(t.models.join(", ")), "]") : null;
-  const randomPool = t?.modelSelection?.strategy === "random" ? rowBadge("accent", false, "[random ", cellOf(t.modelSelection.candidates.join(", ")), "]") : null;
+  const randomPool = t?.modelSelection?.strategy === "random" ? rowBadge("accent", false, t.modelPool?.name ? `[random from ${t.modelPool.name}: ` : "[random ", cellOf(t.modelSelection.candidates.join(", ")), "]") : null;
   const fallbacks = Array.isArray(t?.fallbackModels) && t.fallbackModels.length > 0 ? rowBadge("accent", false, "[fallbacks ", cellOf(t.fallbackModels.join(", ")), "]") : null;
   // A cap lifted on purpose (issue #1456) raises the bill, amber's meaning on this row, and so does a lifted turn limit.
   const cap = isNoLimit(t?.maxCostUsd) ? rowBadge("warning", true, "[no dollar limit]") : t?.maxCostUsd ? rowBadge("accent", false, "[max $", cellOf(t.maxCostUsd), "]") : null;
@@ -3941,7 +3941,7 @@ function renderTriggerDetail(raw: any, inner: number, styler: any, sched: any = 
   // the triggers file and by no tool. A row only when set, like provider and maxTurns above: absent, the jobs run
   // under the deployment's list and cap, and a trigger that sets neither keeps exactly the pane it had.
   if (Array.isArray(t.models) && t.models.length > 0) kvWrap("models", t.models.map((m: any) => cellOf(m)).join(", "), "accent");
-  if (t.modelSelection?.strategy === "random") kvWrap("random pool", t.modelSelection.candidates.map((m: any) => cellOf(m)).join(", "), "accent");
+  if (t.modelSelection?.strategy === "random") kvWrap(t.modelPool?.name ? `shared pool ${t.modelPool.name}` : "random pool", t.modelSelection.candidates.map((m: any) => cellOf(m)).join(", "), "accent");
   if (Array.isArray(t.fallbackModels) && t.fallbackModels.length > 0) kvWrap("fallbacks", t.fallbackModels.map((m: any) => cellOf(m)).join(", "), "accent");
   if (isNoLimit(t.maxCostUsd)) out.push(kv("max cost", "no limit of its own", "warning"));
   else if (t.maxCostUsd) out.push(kv("max cost", `$${cellOf(t.maxCostUsd)} per job`, "accent"));

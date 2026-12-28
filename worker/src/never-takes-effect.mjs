@@ -26,7 +26,8 @@
 import { effectiveJobOf } from "./effective-job.mjs";
 import { dollarWindowCaps, dollarWindowFits } from "./dollar-budget.mjs";
 import { matchesRule } from "./label-rule.mjs";
-import { splitModelEntry } from "./model-ref.mjs";
+import { namedPoolOf, splitModelEntry } from "./model-ref.mjs";
+import { modelPoolVersions } from "./model-pools.mjs";
 import { formatMicros } from "./money.mjs";
 import { pauseHoldOf, pauseHolds, pauseWindowApplies, parseScopeString } from "./pause-windows.mjs";
 import { projectOf } from "./projects.mjs";
@@ -178,9 +179,18 @@ export function automationScope({ on, run } = {}) {
 /**
  * The jobs a trigger can make, one per model it may run on, each as the worker's reserve step sees it (`effectiveJobOf`,
  * then the pool's and the list's own candidate): its model, the models it may call and its cap. Null when a role names the
- * model, which the files alone do not settle, or when a cap is written in a word this build does not know.
+ * model, which the files alone do not settle, or when a cap is written in a word this build does not know, or when no shared pool has
+ * the name it draws from. A shared pool's (issue #1683) are the models of every version its jobs can meet, in `projects`.
  */
-export function possibleJobsOf({ run }, { settings = {}, allowedModels = null } = {}) {
+export function possibleJobsOf(entry, { settings = {}, allowedModels = null, modelPools = {}, projects = [] } = {}) {
+	const { run } = entry;
+	const named = namedPoolOf(run.modelSelection);
+	if (named !== null) {
+		const scope = automationScope(entry);
+		const versions = modelPoolVersions(modelPools, named, scope === null ? [null, ...projects.map((row) => row.id)] : [projectOf(scope, projects)]);
+		if (versions.length === 0) return null;
+		return possibleJobsOf({ ...entry, run: { ...run, modelSelection: { strategy: "random", candidates: [...new Set(versions.flatMap(({ pool }) => pool.candidates))] } } }, { settings, allowedModels });
+	}
 	let told = true;
 	const job = effectiveJobOf({ provider: run.provider, model: run.model, models: run.models, maxCostUsd: run.maxCostUsd, auxiliaryModels: run.auxiliaryModels, ...(run.modelSelection !== undefined ? { modelSelection: run.modelSelection } : {}) }, settings, allowedModels, () => { told = false; });
 	if (!told) return null;
@@ -198,10 +208,10 @@ const tooSmall = (ledgers, amount) => ledgers.flatMap(({ ledger, name, caps }) =
 	return capMicros === null || dollarWindowFits(amount, capMicros) ? [] : [{ ledger, name, window, capMicros }];
 }));
 
-function capNote(entry, index, { settings, allowedModels, limits, projects, planProviders, modelEndpoints, builtinModel }) {
+function capNote(entry, index, { settings, allowedModels, modelPools, limits, projects, planProviders, modelEndpoints, builtinModel }) {
 	// Issue #1581: where the checks on main are the proof, nothing runs and nothing is paid.
 	if (entry.run?.main?.proof === "checks") return null;
-	const jobs = possibleJobsOf(entry, { settings, allowedModels });
+	const jobs = possibleJobsOf(entry, { settings, allowedModels, modelPools, projects });
 	if (jobs === null) return null;
 	const scope = automationScope(entry);
 	const project = scope === null ? null : projectOf(scope, projects);
@@ -288,13 +298,14 @@ function pauseNotes(triggers, windows, now) {
  *
  * `triggers` are the loader's (`parseTriggersDocument`): a spent one-shot is its sentinel and takes nothing. `windows`,
  * `limits` and `projects` are the parsed files, null for one that did not load. `settings` are the deployment's effective
- * ones (the dollar keys, `provider`, `model`), null when they do not load; `allowedModels` the deployment's list.
+ * ones (the dollar keys, `provider`, `model`), null when they do not load; `allowedModels` the deployment's list, `modelPools` the
+ * file's shared pools.
  * `planProviders` is every provider a job's calls MAY run on a plan for: a caller that cannot tell passes them all, and a cap
  * that only a plan would spare is then never called too large. `modelEndpoints` null means no local model server, whose
  * free models reserve nothing; one that could not be read is `modelEndpointsUnread`.
  * `nextRunOf(pattern)` is the scheduler's own answer, a number or nothing.
  */
-export function neverTakesEffect({ triggers = [], windows = [], limits = [], projects = [], settings = null, allowedModels = null, planProviders = new Set(), modelEndpoints = null, modelEndpointsUnread = false, builtinModel = () => null, nextRunOf = null, now, stepsMax = EARLIER_RULE_STEPS_MAX } = {}) {
+export function neverTakesEffect({ triggers = [], windows = [], limits = [], projects = [], settings = null, allowedModels = null, modelPools = {}, planProviders = new Set(), modelEndpoints = null, modelEndpointsUnread = false, builtinModel = () => null, nextRunOf = null, now, stepsMax = EARLIER_RULE_STEPS_MAX } = {}) {
 	if (!Number.isSafeInteger(now)) throw new TypeError("neverTakesEffect needs the caller's clock");
 	const notes = ruleNotes(triggers, stepsMax);
 	const untold = [];
@@ -314,7 +325,7 @@ export function neverTakesEffect({ triggers = [], windows = [], limits = [], pro
 		for (const [index, entry] of triggers.entries()) {
 			if (entry.on?.type === "watch" || typeof entry.run?.kind !== "string") continue;
 			try {
-				const note = capNote(entry, index, { settings, allowedModels, limits, projects, planProviders, modelEndpoints, builtinModel });
+				const note = capNote(entry, index, { settings, allowedModels, modelPools, limits, projects, planProviders, modelEndpoints, builtinModel });
 				if (note !== null) notes.push(note);
 			} catch {
 				if (!untold.some((u) => u.reason === "job-cap-over-window")) untold.push({ reason: "job-cap-over-window", file: "settings" });

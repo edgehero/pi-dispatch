@@ -374,7 +374,7 @@ const run = (record, more = {}) => ({ page: "run", qs: "id=gh-1", answers: { "fl
 
 /** Every page kind, and for the pages whose reads depend on what an earlier read gave, each such state. */
 const CASES = [
-  { page: "setup" }, { page: "models" }, { page: "models-edit" }, { page: "sandboxes" }, { page: "sandboxes", qs: "id=gh-1", label: "a kept workspace's run" },
+  { page: "setup" }, { page: "models" }, { page: "models-all" }, { page: "model-pool", qs: "name=strong" }, { page: "models-edit" }, { page: "sandboxes" }, { page: "sandboxes", qs: "id=gh-1", label: "a kept workspace's run" },
   { page: "zero-touch" }, { page: "outcomes" }, { page: "overview" }, { page: "system" }, { page: "timeline" }, { page: "timeline", qs: "rows=host" }, { page: "runs" }, { page: "runs", qs: "touched=1&days=30", label: "the touched runs" },
   // Issue #1308: which of a list's completed runs changed nothing is one read, after the list.
   { page: "runs", label: "a run that completed", answers: { "fleet.runsPage": () => ({ runs: [RECORD], next: null, mirror: "off" }) } },

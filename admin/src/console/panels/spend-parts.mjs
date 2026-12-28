@@ -75,7 +75,7 @@ export const table = (label, heads, rows) => html`<div class="wt-wrap" role="reg
 export const key = (...items) => html`<p class="keyrow">${items.filter(Boolean).map(([cls, words]) => (cls === null ? html`<span class="sp-nw">${words}</span>` : html`<span><i class="${cls}"></i>${words}</span>`))}</p>`;
 export const acts = (...items) => html`<div class="tk__acts">${items}</div>`;
 export const stateTiles = (items) => html`<div class="stts">${items.map(([kind, title, text, more = null]) => html`<article class="stt">${ui.mark(kind)}<div><b>${title}</b><p>${text}</p>${more === null ? null : acts(more)}</div></article>`)}</div>`;
-export const card = (title, body, { sub = null, end = null } = {}) => wfCard({ title, sub, end, body });
+export const card = (title, body, { sub = null, end = null, help = null } = {}) => wfCard({ title, help, sub, end, body });
 export const field = (label, control, { hint = null, wide = false } = {}) => html`<label class="field${wide ? " wide" : ""}"><span class="field__l">${label}</span>${control}${hint === null ? null : html`<span class="field__hint">${hint}</span>`}</label>`;
 export const box = (name, value = "", { type = "text", ...attrs } = {}) => html`<input class="input" name="${name}" type="${type}" value="${value}"${Object.entries(attrs).map(([k, v]) => (v === false || v === null ? null : v === true ? html` ${k}` : html` ${k}="${v}"`))}>`;
 export const pick = (name, options, value = null) => html`<select class="select" name="${name}">${options.map(([v, words]) => html`<option value="${v}"${v === value ? html` selected` : null}>${words}</option>`)}</select>`;
@@ -113,7 +113,7 @@ export function link(v, path, over = {}) {
 /** Spend's tab row: its four views, each keeping the range and the project it can take, and Models, which takes neither and is also current on Change models, as its card draws it. */
 export function spendTabsRow(v) {
   const icons = ["spend", "pie", "slot", "runs"];
-  return html`<nav class="wf-views" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], i) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[i], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${v.page === "models" || v.page === "models-edit" ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
+  return html`<nav class="wf-views" aria-label="Spend views">${SPEND_VIEWS.map(([name, path, label], i) => html`<a href="${link(v, path)}"${v.page === name ? html` aria-current="page"` : null}>${ui.icon(icons[i], { size: "sm" })}${label}</a>`)}<a href="${hrefOf("models")}"${["models", "models-all", "models-edit"].includes(v.page) ? html` aria-current="page"` : null}>${ui.icon("layers", { size: "sm" })}Models</a></nav>`;
 }
 /** The row and, under it, the range and the project the whole page is about. Budget split has the envelope's window, not a range; a machine's hours are no project's. */
 export function spendTabs(v) {

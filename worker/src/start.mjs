@@ -12,6 +12,7 @@ import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
 import { makeReadModelRoles } from "./model-roles-file.mjs";
+import { makeLastValidTriggers, makeReadModelPools } from "./model-pools-file.mjs";
 import { makeWatchStore } from "./watch-store.mjs";
 import { makeTouchStore } from "./touch-state.mjs";
 import { makeTouchOutbox } from "./touch-outbox.mjs";
@@ -4629,7 +4630,11 @@ export async function startWorker(
 	// Wired on a host with no connections file too, where a job somebody chose a login for must not run on a key instead.
 	const loginDeps = makeLoginDeps({ redis, host: config.workerName ?? null, auth: subscriptions?.auth, runtime: subscriptions?.runtime ?? null, reserveGranted, creditMarked, triggersPath: onceTriggersFile, projects: () => projects.current, approvals: () => approvalRuntime, questions: questionStore, readParkedInfo: sessionStore.readParkedInfo, readFleet: () => readLiveHosts(redis, { now, prune: false }), now: () => Number(now()), log });
 	const readModelRoles = makeReadModelRoles({ triggersPath: onceTriggersFile, log });
-	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, projects: () => projects.current });
+	// Issue #1683: looked at here and at every change of the file, whatever the jobs of the moment name.
+	const lastValidTriggers = makeLastValidTriggers({ triggersPath: onceTriggersFile });
+	lastValidTriggers.look();
+	const readModelPools = makeReadModelPools({ triggersPath: onceTriggersFile, log, lastValid: lastValidTriggers });
+	const folderLoginHere = makeFolderLoginHere({ ...loginDeps, getSettings, allowedModels: config.allowedModels, readModelRoles, readModelPools, projects: () => projects.current });
 	// Issue #1166: a resident's question is judged by the residents block this worker reads, through the supervisor's own
 	// reader once it exists below (null before, which the check answers as unavailable).
 	let residentBlockForQuestions = () => null;
@@ -5455,6 +5460,7 @@ export async function startWorker(
 		concurrency: bootConcurrency,
 		getSettings,
 		readModelRoles,
+		readModelPools,
 		redis,
 		recordRun,
 		settledRecord,
@@ -5678,7 +5684,7 @@ export async function startWorker(
 			// one. In the compose topology the worker's read is the live inode while the receiver's is dead
 			// until restart, which is exactly the deployment where the skew happens.
 			checkWaitSkew: makeCheckWaitSkew({ triggersPath: onceTriggersFile }),
-			checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels }),
+			checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath: onceTriggersFile, allowedModels: config.allowedModels, lastValid: lastValidTriggers }),
 			checkMergePolicy: makeCheckMergePolicy({ triggersPath: onceTriggersFile }),
 			// Issue #918: the private endpoints a job's trigger still grants it, from the live file before every attempt.
 			checkPrivateEndpoints: makeCheckPrivateEndpoints({ triggersPath: onceTriggersFile }),
@@ -6729,15 +6735,16 @@ export async function startWorker(
 		// on change, so an operator's add/edit/delete of a cron trigger takes effect without a worker restart.
 		// Only when a triggers file is configured; best-effort; a bad edit keeps the running schedulers. The
 		// closer each of the three returns joins `extraClosers`, so the watch stops with the worker (issue #295).
+		const lookAtTriggers = () => { switchedOff.look(); lastValidTriggers.look(); };
 		if (config.triggersFile) {
 			// Issue #1359: what is off is looked at as the file changes, and its moment kept before another edit moves the file's time.
 			const afterTriggersReload = (say) => {
-				switchedOff.look();
+				lookAtTriggers();
 				checkJobPathPlaces(say);
 			};
 			extraClosers.push(watchTriggersFile(config, cronQueue, log, schedules, registry, hostTz, config.workerNameDeclared, atBoot.triggers, afterTriggersReload, triggersState, watchFs));
 		} else {
-			extraClosers.push(watchSwitches({ triggersPath: onceTriggersFile, look: switchedOff.look, log, watchFn: watchFs }));
+			extraClosers.push(watchSwitches({ triggersPath: onceTriggersFile, look: lookAtTriggers, log, watchFn: watchFs }));
 		}
 
 		// REQ-SCOPED-PAUSE-WINDOWS live edit: watch the pause-windows file and hot-swap the in-memory windows, so

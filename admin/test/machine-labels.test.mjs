@@ -59,7 +59,7 @@ test("the machines its jobs meet: one they are never sent to is left out, one th
   const gpu = { ...LABEL, requires: ["gpu"] };
   assert.deepEqual([gpu, { ...gpu, mcp: ["files"] }].map((t) => triggerSandboxHosts(t, signed).map((h) => h.name)), [["build2", "build3"], ["build3"]]);
   // BY SHAPE, the two that need a file or a queue to be asked: a re-run, and what an event would meet.
-  for (const [file, call] of [["job-actions.mjs", /routeForgeJob\(\{ hosts, needs, mcp: data\?\.mcp,/], ["applies-view.mjs", /hostsPlacedOn\(\{ [^\n]*mcp: run\.mcp \}\)/]]) assert.match(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"), call, file);
+  for (const [file, call] of [["job-actions.mjs", /routeForgeJob\(\{ hosts, needs, mcp: data\?\.mcp,/], ["applies-view.mjs", /hostsPlacedOn\(\{ [^\n]*mcp: run\.mcp, wishes: loginWishes\(/]]) assert.match(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"), call, file);
   assert.deepEqual(labelsHeld(TWO), [{ label: "gpu", hosts: ["build2"] }, { label: "arch:amd64", hosts: ["build2"] }, { label: "arch:arm64", hosts: ["build1"] }], "a person's labels first");
 });
 

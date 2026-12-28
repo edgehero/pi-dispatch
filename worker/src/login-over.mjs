@@ -34,8 +34,8 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 			// Without the file nobody can say what the jobs this host takes are.
 			if (!config.triggersFile) throw new Error("automations");
 			const text = fs.readFileSync(config.triggersFile, "utf8");
-			const { residents = {}, dispatchers = {} } = parseTriggersDocument(text, config.triggersFile);
-			return { rows: JSON.parse(text).triggers, residents, dispatchers };
+			const { residents = {}, dispatchers = {}, modelPools } = parseTriggersDocument(text, config.triggersFile);
+			return { rows: JSON.parse(text).triggers, residents, dispatchers, modelPools };
 		});
 		return { unread: unread.sort(), settings, projects, triggers };
 	}
@@ -60,7 +60,7 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 		const asksWithin = (entry) => entry.decide == null || fits(effectiveCostCapMicros(entry.decide.maxCostUsd, settings.maxCostUsd));
 		const stopped = (entry) => {
 			if (entry.off === true || callsNone(entry) || (entry.run.worker !== undefined && entry.run.worker !== host) || !mayUse(entry)) return false;
-			const jobs = possibleJobsOf(entry, { settings, allowedModels: config.allowedModels ?? null });
+			const jobs = possibleJobsOf(entry, { settings, allowedModels: config.allowedModels ?? null, modelPools: triggers.modelPools, projects });
 			if (jobs === null) return !fits(effectiveCostCapMicros(entry.run.maxCostUsd, settings.maxCostUsd));
 			// A pool's candidates are drawn one at a time, so one of another provider still starts.
 			const over = jobs.map((job) => (!fits(job.maxCostMicros) || !asksWithin(entry)) && subscriptionRoutes({ ...job, ...decides(entry) }).some((ref) => ref.provider === provider));

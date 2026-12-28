@@ -1,0 +1,26 @@
+{
+  "card": "WorkPools",
+  "pr": 1683,
+  "words": "afb1b5a6479610ce77905092c1e5eff5fe115ef1d8505e175a6e89ef661caa33",
+  "elements": [
+    {"el":"p-wpls-look","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsLook","golden":["panels/pools-populated.operator","panels/pools-populated.viewer"],"shows":["Needs a look","needs signing in again"]},
+    {"el":"p-wpls-tips","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsTips","golden":["panels/pools-populated.operator"],"shows":["pi suggests","Give Fix api issues a Strong of its own","Open the copy"]},
+    {"el":"p-wpls-pools","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-populated.operator","panels/pools-populated.viewer","panels/pools-agent.viewer","panels/pools-readonly.operator"],"shows":["Strong","every project","75% on plans, 25% on OpenRouter"]},
+    {"el":"p-wpls-roles","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsRoles","golden":["panels/pools-populated.operator"],"shows":["Who does what","claude-opus-5-5, then claude-sonnet-5-5","no pool"]},
+    {"el":"p-wpls-plans","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsPlans","golden":["panels/pools-populated.operator"],"shows":["Used of each plan and key","OpenRouter key","ChatGPT does not say."]},
+    {"el":"p-wpls-rest","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsRest","golden":["panels/pools-populated.operator"],"shows":["The rest of it","Pools of one automation","Every model","Compare in full","Models that retire"]},
+    {"el":"p-wpls-new","kind":"panel","status":"new","as":"p-wpl-new","source":"admin/src/console/panels/pool.mjs#poolNew","golden":["panels/pool-new.operator","panels/pool-new-from.operator"],"shows":["Start from","A copy of a pool","Nothing uses it until an automation picks it."],"reason":"the card draws the form beside the page; it is on the page of one pool, where New pool leads"},
+    {"el":"p-wpls-many","kind":"panel","status":"new","as":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-many.operator"],"shows":["All 10","Every project","Not used","3 use it"],"reason":"the card draws past 8 pools beside the page; it is the same list, one row a pool with the scopes above it"},
+    {"el":"p-wpls-more","kind":"panel","status":"illustrative","reason":"what stands behind the lines of The rest of it, drawn open on the card; each opens Models in full or Change models"},
+    {"el":"p-wpls-help","kind":"panel","status":"illustrative","reason":"the ? of Pools, drawn open: what a pool is, who can use it, what a run may cost and a version for one project"},
+    {"el":"p-wpls-states","kind":"panel","status":"illustrative","reason":"the page's other states, each drawn where it is: no pool (pools-none), not read (pools-unreadable), cooldowns not read (pools-cooldowns-unread), a viewer (pools-populated) and an agent (pools-agent)"},
+    {"el":"Pools lists all of them, the most used first, with who draws now, what is left out and who uses it; a line opens the pool.","kind":"readme","status":"new","panel":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-populated.operator"],"shows":["who draws now","claude-sonnet-5-5 is"]},
+    {"el":"A project's own version is a line under the common one, with the project's tag.","kind":"readme","status":"new","panel":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#scopeTag","golden":["panels/pools-populated.operator"],"shows":["ops","its own version"]},
+    {"el":"No pool yet, for who may make one and for who may not.","kind":"state","status":"new","panel":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-none.operator","panels/pools-none.viewer"],"shows":"No pool yet. A pool is a few models under one name"},
+    {"el":"A file that does not load is said, and no pool is drawn from it.","kind":"state","status":"new","panel":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-unreadable.operator"],"shows":"The triggers file does not load"},
+    {"el":"Cooldowns nobody could read leave the shares as a person set them.","kind":"state","status":"new","panel":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-cooldowns-unread.operator"],"shows":["as you set them","86% on plans, 14% on"]},
+    {"el":"The shared pools by project, the automations that name each, and which models can run now.","kind":"provides","status":"new","panel":"p-wpls-pools","source":"admin/src/models-view.mjs#modelsViewOf","golden":["panels/pools-populated.operator"],"shows":"Reviewers"},
+    {"el":"pi suggests a shared pool with a plan in it for an automation on one paid model.","kind":"readme","status":"illustrative","reason":"not built: no number says it is better, since the two never did the same work; pi suggests a copy, a change and one pool for two automations that have the same"},
+    {"el":"The December story: Strong, Light and Reviewers over api, web and billing.","kind":"sample","status":"illustrative","reason":"the cards' shared sample data; the console draws its own deployment"}
+  ]
+}

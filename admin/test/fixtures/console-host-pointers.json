@@ -56,6 +56,7 @@
         "panels/outcomes-week-readonly",
         "panels/overview-decisions-read-only",
         "panels/overview-suggestions-read-only",
+        "panels/pools-readonly",
         "panels/project-council-read-only",
         "panels/project-knowledge-read-only",
         "panels/project-overview-read-only",
@@ -228,6 +229,15 @@
       "reason": "A lost spend counter beside an always-on automation with a day hold (issue #1361): it pays from the same counter and writes no run record, so no machine can say the sum and a button would write a wrong one. The cap is lowered in the browser; the number itself is a person's to work out.",
       "pages": [
         "panels/spend-lost-counter-by-hand"
+      ]
+    },
+    {
+      "kind": "by-hand",
+      "snippet": "Somebody took it out of the file by hand, so this automation starts nothing until you choose.",
+      "until": "D",
+      "reason": "It says how the pool went away, not what to do: a pool in use can only go by a hand in the file, since the console refuses to delete one (issue #1683). The way on is on the same card: choose another pool there.",
+      "pages": [
+        "panels/automation-pool-gone"
       ]
     },
     {

@@ -52,7 +52,7 @@ const firedAs = (canary) => (canary ? ["the canary", "canary"] : ["Fire now", "F
  */
 export async function planTriggerFire({
   index, triggersPath, url, env = {}, grantsEnv = process.env, overlay = {}, modelEndpoints = null,
-  builtinModel = () => null, notional = null, fs = nodeFs, queueFn = makeQueue, parseConnectionFn = parseConnection,
+  builtinModel = () => null, notional = null, pools = null, fs = nodeFs, queueFn = makeQueue, parseConnectionFn = parseConnection,
   loadSchedulesFn = loadSchedules, admissionFn = checkDispatchRun, now = Date.now, planTimeoutMs = PAID_PLAN_TIMEOUT_MS, lookAlready = false,
   after = null, allowRoadmap = false, pageDigest = null,
 } = {}) {
@@ -130,7 +130,7 @@ export async function planTriggerFire({
   }
   if (stopped) return stopped;
   // Issue #1008: `notional`, the providers the hosts publish as bound to a subscription with no paid extra usage.
-  const reserve = estimateReserve(schedule.data, { overlay, env, modelEndpoints, builtinModel, notional });
+  const reserve = estimateReserve(schedule.data, { overlay, env, modelEndpoints, builtinModel, notional, pools });
   // Issue #1126: "Run after", a date the caller already judged (`requestedAfter`): the run is held until then, and at that
   // moment the worker reads the trigger from the file again, as `pi-dispatch run --trigger --after` does.
   const dated = Number.isSafeInteger(after) ? { at: after, source: "console" } : null;
@@ -240,7 +240,7 @@ function datedOf(deferredStart) {
  * Reads no Valkey: the request and its answer are the host request's.
  */
 export function planTriggerFireElsewhere({
-  index, host, triggersPath, env = {}, overlay = {}, modelEndpoints = null, builtinModel = () => null, notional = null, fs = nodeFs,
+  index, host, triggersPath, env = {}, overlay = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, fs = nodeFs,
   loadSchedulesFn = loadSchedules, pageDigest = null,
 } = {}) {
   if (!Number.isSafeInteger(index) || index < 0) return { refusal: "index must be a non-negative trigger index. Nothing was queued." };
@@ -270,7 +270,7 @@ export function planTriggerFireElsewhere({
   if (full.data?.command !== undefined) return { refusal: "A run.command trigger cannot be fired from the console or a tool. Nothing was queued." };
   if (full.data?.portfolio === true) return { refusal: "A portfolio trigger can only be fired by a person with pi-dispatch run --trigger. Nothing was queued." };
   if (full.data?.roadmap !== undefined) return { refusal: "A roadmap trigger is updated by a person with Update now on the project's Roadmap tab, or with pi-dispatch run --trigger. Nothing was queued." };
-  const reserve = estimateReserve(full.data, { overlay, env, modelEndpoints, builtinModel, notional });
+  const reserve = estimateReserve(full.data, { overlay, env, modelEndpoints, builtinModel, notional, pools });
   const name = automationNameProblem(raw.name) === null ? raw.name.trim() : null;
   return { plan: { index, ...(name === null ? {} : { name }), schedulerId: full.schedulerId, host, entry: digest(JSON.stringify(raw)), flow: full.data.flow, folder: full.data.folder, data: full.data, reserve, fileDigest: digest(source) } };
 }

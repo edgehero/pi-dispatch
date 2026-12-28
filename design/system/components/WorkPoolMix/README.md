@@ -1,6 +1,6 @@
 The mix of a model pool, drawn: the share you gave each model, who draws now, and how much of it runs on plans and on OpenRouter.
 
-**Planned (#1675).** Not built. Today a pool is a table on Models and a list of weights on Change models.
+**Built (#1683), part of #1675.** On Models, on the page of one pool, on an automation and on a run.
 
 **How a person uses it.**
 - **Two bars**: Set is the share a person gave each model, Now is who draws at this moment. The bands between them show who takes the share of a model that is left out.

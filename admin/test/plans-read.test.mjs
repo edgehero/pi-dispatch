@@ -29,12 +29,13 @@ const says = (...connections) => JSON.stringify({ state: "ready", partial: false
 const statusOf = (keys, hosts = HOSTS) => readSubscriptionStatus({ get: async (key) => keys[key.split(":").at(-1)] ?? null }, hosts);
 const wordsOf = (page) => String(page).replace(/<script[^]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
-/** Each page that draws the plans, over one status: Spend, Models, Connections and mini1's settings, their words. */
+/** Each page that draws the plans, over one status: Spend, Models, Models in full, Connections and mini1's settings, their words. */
 async function pagesOver(status) {
   const view = subscriptionAuthView(status, { now: NOW });
   return {
     spend: wordsOf(await drawSpend("insights", { plans: status })),
     models: wordsOf(await drawModels("models", { change: (m) => { m.subscriptionAuth = view; m.keyReads = []; } })),
+    full: wordsOf(await drawModels("models-all", { change: (m) => { m.subscriptionAuth = view; m.keyReads = []; } })),
     connections: wordsOf(connectionsSubscriptionAuth({ now: NOW, role: "viewer", data: { connections: { subscriptionAuth: view } } })),
     settings: wordsOf(await drawFleetPage("host-settings", { name: "mini1", snap: fleetSnapshot({ subscriptionAuth: status }) })),
   };
@@ -46,7 +47,7 @@ test("no machine publishes a plan: nothing failed and nothing is missing, and no
   assert.deepEqual([status.partial, status.missing, status.silent], [true, false, true]);
   const pages = await pagesOver(status);
   assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING)], [[], []]);
-  assert.deepEqual(holds(pages, "No machine says that a plan is signed in."), ["spend", "models"]);
+  assert.deepEqual(holds(pages, "No machine says that a plan is signed in."), ["spend", "models", "full"]);
   assert.deepEqual(holds(pages, "No machine reports a subscription connection."), ["connections"]);
   assert.match(pages.settings, /Subscriptions it owns none that it reports/);
   assert.doesNotMatch(pages.spend, /No plan is signed in/, "a machine that says nothing did not say that");
@@ -57,8 +58,8 @@ test("one machine of three has a plan: it is drawn with what it has left, and th
   assert.deepEqual([status.partial, status.missing, status.silent], [true, false, true]);
   const pages = await pagesOver(status);
   assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], [], []]);
-  assert.deepEqual(holds(pages, "41%"), ["spend", "models", "connections"]);
-  assert.deepEqual(holds(pages, "claude-work"), ["models", "connections", "settings"]);
+  assert.deepEqual(holds(pages, "41%"), ["spend", "models", "full", "connections"]);
+  assert.deepEqual(holds(pages, "claude-work"), ["full", "connections", "settings"]);
   assert.match(pages.settings, /Subscriptions it owns claude-work (?!, and maybe)/);
 });
 
@@ -66,9 +67,9 @@ test("all three machines say what they hold: the plan alone, or that none is sig
   const all = await statusOf({ mini1: says(PLAN), build3: says(), gpu1: says() });
   assert.deepEqual([all.state, all.partial, all.missing, all.silent], ["ready", false, false, false]);
   const pages = await pagesOver(all);
-  assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "41%")], [[], [], ["spend", "models", "connections"]]);
+  assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "41%")], [[], [], ["spend", "models", "full", "connections"]]);
   const none = await pagesOver(await statusOf({ mini1: says(), build3: says(), gpu1: says() }));
-  assert.deepEqual(holds(none, "No plan is signed in"), ["spend", "models"]);
+  assert.deepEqual(holds(none, "No plan is signed in"), ["spend", "models", "full"]);
   assert.deepEqual(holds(none, "No subscription connection is configured."), ["connections"]);
 });
 
@@ -83,12 +84,12 @@ test("a status that was damaged or cut may hide a plan, which is said beside wha
   ]) {
     assert.equal(status.missing, true, what);
     const pages = await pagesOver(status);
-    assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], ["spend", "models"], ["connections"]], what);
-    if (what !== "its owner did not say") assert.deepEqual(holds(pages, "41%"), ["spend", "models", "connections"], what);
+    assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], ["spend", "models", "full"], ["connections"]], what);
+    if (what !== "its owner did not say") assert.deepEqual(holds(pages, "41%"), ["spend", "models", "full", "connections"], what);
   }
   const damaged = await statusOf({ build3: "{" });
   const alone = await pagesOver(damaged);
-  assert.deepEqual(holds(alone, MISSING), ["spend", "models", "connections"]);
+  assert.deepEqual(holds(alone, MISSING), ["spend", "models", "full", "connections"]);
   assert.doesNotMatch(alone.spend, /No plan is signed in|No machine says/);
   const edit = wordsOf(await drawModels("models-edit", { change: (m) => { m.subscriptionAuth = subscriptionAuthView(damaged, { now: NOW }); } }));
   assert.match(edit, /What a machine says of its plans was not read whole, so one may be missing here/);
@@ -100,7 +101,7 @@ test("a status that was damaged or cut may hide a plan, which is said beside wha
 test("a status nobody read says so, and says nothing of what is signed in", async () => {
   const pages = await pagesOver({ state: "unavailable", partial: true, connections: [] });
   // Spend says it of the credit too (issue #1606).
-  assert.deepEqual([holds(pages, UNREAD), holds(pages, UNREAD_SPEND)], [["models"], ["spend"]]);
+  assert.deepEqual([holds(pages, UNREAD), holds(pages, UNREAD_SPEND)], [["models", "full"], ["spend"]]);
   assert.deepEqual(holds(pages, "Subscription status not known"), ["connections"]);
   assert.match(pages.settings, /Subscriptions it owns not known/);
   assert.deepEqual([holds(pages, MISSING), holds(pages, "plan is signed in")], [[], []]);

@@ -267,20 +267,20 @@ test("/spend/models and its Change page draw their 'No ...' sentences only over 
     return wordsOf((await renderPage(name, { session: { name: "watcher", role: "viewer" }, data: { now: NOW, models: m, ...data }, query: {}, readOnly: false })).html);
   };
   const NONE = ["No model cools down.", "No job waits on a model."], NO_PROPOSAL = "Doctor names no model that should change.";
-  const empty = await draw("models", () => {});
+  const empty = await draw("models-all", () => {});
   for (const s of NONE) assert.ok(empty.includes(s), s);
   assert.ok((await draw("models-edit", () => {})).includes(NO_PROPOSAL));
   const all = (m) => { m.cooldownsUnread = true; m.waitingUnread = true; m.proposalsUnread = true; };
-  const unread = await draw("models", all, { snapshot: null, readFailed: true });
+  const unread = await draw("models-all", all, { snapshot: null, readFailed: true });
   for (const s of NONE) assert.ok(!unread.includes(s), s);
   for (const s of [MODELS_WORDS.cooldownsUnread, MODELS_WORDS.waitingUnread]) assert.ok(unread.includes(s), s);
   const change = await draw("models-edit", all, { snapshot: null, readFailed: true });
   assert.ok(change.includes("What doctor said could not be read") && !change.includes(NO_PROPOSAL));
   // Each flag is its own list's.
-  const one = await draw("models", (m) => { m.waitingUnread = true; });
+  const one = await draw("models-all", (m) => { m.waitingUnread = true; });
   assert.ok(one.includes(NONE[0]) && !one.includes(NONE[1]) && one.includes(MODELS_WORDS.waitingUnread));
   // A list that holds rows draws them.
-  const rows = await draw("models", (m) => { m.waiting = [{ jobId: "gh-77c1", reason: "model-cooldown", resetAt: null }]; });
+  const rows = await draw("models-all", (m) => { m.waiting = [{ jobId: "gh-77c1", reason: "model-cooldown", resetAt: null }]; });
   assert.ok(rows.includes("gh-77c1") && !rows.includes(NONE[1]));
 });
 
@@ -297,7 +297,7 @@ test("the console hands the models view the page's snapshot as it is: no default
   const cli = readFileSync(new URL("../src/console/cli.mjs", import.meta.url), "utf8");
   // The page's deadline rides beside it (issue #988), with no default either: a caller with none leaves each read its bound.
   // The file views too (issue #1073), null where the page has none: the snapshot that failed is still null.
-  assert.match(cli, /const modelsView = m\.modelsView \? \(snapshot, \{ within, files = null, comparisonDays = null \} = \{\}\) => m\.modelsView\.readModelsView\(\{[^}]*\bsnapshot, files, fleet\b[^}]*\bwithin\b[^}]*\}\)/);
+  assert.match(cli, /const modelsView = m\.modelsView \? \(snapshot, \{ within, files = null, comparisonDays = null, history = true \} = \{\}\) => m\.modelsView\.readModelsView\(\{[^}]*\bsnapshot, files, fleet\b[^}]*\bwithin\b[^}]*\}\)/);
   assert.match(cli, /\(await modelsView\?\.\(\)\)\?\.canaries/, "the canary sample gives none");
 });
 

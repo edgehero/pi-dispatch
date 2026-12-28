@@ -1,6 +1,6 @@
 Spend > Models > one shared pool: its mix, the automations that draw from it, and what each model does for each of them.
 
-**Planned (#1683).** Not built. Today a pool belongs to one automation: its models and weights are written in that automation, and a second one that wants the same mix has a copy.
+**Built (#1683).** An automation still can keep a pool of its own; a shared one is chosen by its name.
 
 **How a person uses it.**
 - **Its mix** is WorkPoolMix in full: what you set, who draws now, and the split over plans and OpenRouter. It has no limit in it, because a pool has none.
