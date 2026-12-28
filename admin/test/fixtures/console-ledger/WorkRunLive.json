@@ -1,7 +1,7 @@
 {
   "card": "WorkRunLive",
   "pr": 1360,
-  "words": "ec361beb3d5390d0e1ec9921d57067d8171d660d89a17c04f66e84e268cded2e",
+  "words": "ce8e1d9196836ad3df19bd898128be855d4bfc19eb77a06d1d751fcf20736047",
   "elements": [
     {"el":"p-wrl-progress","kind":"panel","status":"new","source":"admin/src/console/panels/run-live.mjs#runLiveProgress","golden":["panels/run-live.operator","panels/run-live.viewer","panels/run-steps.operator"],"shows":["<h2>Progress</h2>","Turn","Last word"]},
     {"el":"p-wrl-live","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator","panels/run-live.viewer"],"shows":"<h2>Live</h2>","reason":"the card's one part is the page's line over the transcript (p-transcript) and the transcript's own box, which no live update touches; its kind filters and its Following note are the box's"},

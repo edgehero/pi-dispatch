@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeConfirmTickets } from "../src/console/confirm.mjs";
+import { askLike, barLike } from "./helpers/preview-bar.mjs";
 
 // The console's diff-bound confirm tickets (issue #640), on an injected clock.
 const T0 = Date.UTC(2026, 9, 14, 12, 0, 0);
@@ -128,9 +129,9 @@ test("every state the slot can show is drawn from CONFIRM_CLASSES and the kit's 
   const states = [
     v.confirmSlotHtml(),
     v.confirmSlotHtml({ open: true, inner: v.unchangedBarHtml({ summary: ["no change: the file already says this"] }) }),
-    v.previewBarHtml({ title: "Retry", lines: ["a"], reserve: "It holds 1 job slot.", diff: v.textHtml("x"), undo: "u", confirmLabel: "Retry for up to $2.00", paid: true, expiresAt: 300000, now: 0 }),
-    v.previewBarHtml({ title: "Pause", danger: true, undo: "Resume everything" }),
-    v.previewBarHtml({ title: "Set", diff: v.diffHtmlOf("{\"a\":1}", "{\"a\":2}", { file: "/x/settings.json" }) }),
+    barLike({ title: "Retry", about: "a run", from: "Asked by a page", policy: "Person only", waits: "w", look: v.textHtml("y"), lines: ["a"], reserve: "It holds 1 job slot.", diff: v.textHtml("x"), undo: "u", ask: askLike({ title: "Retry", about: "web#1", lines: [{ icon: "spend", words: "It may pay $2.00", small: "s" }], change: ["1", "2"] }), paid: true, expiresAt: 300000, now: 0 }),
+    barLike({ title: "Pause", danger: true, undo: "Resume everything" }),
+    barLike({ title: "Set", diff: v.diffHtmlOf("{\"a\":1}", "{\"a\":2}", { file: "/x/settings.json" }) }),
     v.diffHtmlOf(long, long.replace(/line (\d+)/g, "other $1")),
     v.diffHtmlOf(Array.from({ length: 30 }, (_, i) => `l${i}`).join("\n"), Array.from({ length: 30 }, (_, i) => (i === 15 ? "changed" : `l${i}`)).join("\n")),
     ...Object.keys(v.REFUSAL_STATES).map((state) => v.refusalHtml({ where: "confirm", sentence: "s", status: 409, state })),
@@ -140,7 +141,7 @@ test("every state the slot can show is drawn from CONFIRM_CLASSES and the kit's 
   ].map(String);
   // The kit's classes, and `undo`, the Undo form's hook (a hook, not a style, so not in the styled list).
   // And the shell's say line and action row (bundle.css), which the kept-still note is drawn from (issue #1356).
-  const KIT = /^(?:btn(?:--[a-z-]+)?|banner(?:--sm|__t|__s|__act)?|tile|ic(?:--sm)?|tone-[a-z]+|chip|link|code|undo|wf-say|tk__acts)$/;
+  const KIT = /^(?:btn(?:--[a-z-]+)?|banner(?:--sm|__t|__s|__act)?|tile|ic(?:--sm)?|tone-[a-z]+|chip|link|code|undo|wf-say|wf-card|tk__acts)$/;
   const drawn = new Set(states.flatMap((h) => [...h.matchAll(/\sclass="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/))).filter((c) => !KIT.test(c)));
   assert.deepEqual([...drawn].sort(), [...v.CONFIRM_CLASSES].sort());
   for (const h of states) assert.doesNotMatch(h, /[\u0000-\u0008\u000b-\u001f\u007f]|\sstyle=|\son[a-z]+=|<script/i, "no control byte, inline style, handler or script");
@@ -163,7 +164,7 @@ test("refusalHtml derives its state from where and the status, adds the clause o
     assert.ok(!body(v.refusalHtml({ where: "preview", status: 400, sentence: said })).includes("Nothing was changed."), said);
   }
   assert.throws(() => v.refusalHtml({ where: "preview", status: 400, sentence: "x", state: "nope" }), RangeError);
-  assert.throws(() => v.previewBarHtml({ title: "x", paid: true, danger: true }), RangeError, "paid or destructive, never both");
+  assert.throws(() => barLike({ title: "x", paid: true, danger: true }), RangeError, "paid or destructive, never both");
   assert.deepEqual([0, 999, 1000, 59999, 60000, 300000, -5, Number.NaN].map(v.countdownText), ["0:00", "0:00", "0:01", "0:59", "1:00", "5:00", "0:00", "0:00"]);
 });
 
@@ -213,11 +214,11 @@ test("the bar's Undo line: one inline run, the act alone in bold, or a muted No 
   const { html } = await import("../src/console/html.mjs");
   const line = (h) => /<p class="confirm__undo">([^]*?)<\/p>/.exec(String(h))[1];
   const icon = '<svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg>';
-  assert.equal(line(v.previewBarHtml({ title: "Pause", danger: true, undo: "Resume everything" })), `${icon}<span>Undo: <b>Resume everything</b></span>`);
-  assert.equal(line(v.previewBarHtml({ title: "Cancel", danger: true, undo: "A cancelled run stays cancelled.", undoable: false })), `${icon}<span>No undo: A cancelled run stays cancelled.</span>`);
-  assert.ok(!String(v.previewBarHtml({ title: "x" })).includes("confirm__undo"), "no Undo, no line");
+  assert.equal(line(barLike({ title: "Pause", danger: true, undo: "Resume everything" })), `${icon}<span>Undo: <b>Resume everything</b></span>`);
+  assert.equal(line(barLike({ title: "Cancel", danger: true, undo: "A cancelled run stays cancelled.", undoable: false })), `${icon}<span>No undo: A cancelled run stays cancelled.</span>`);
+  assert.ok(!String(barLike({ title: "x" })).includes("confirm__undo"), "no Undo, no line");
   // A line may carry markup (a change's values in bold); a string is escaped as ever.
-  const bar = String(v.previewBarHtml({ title: "Set", lines: [html`maxTurns: <b>30</b> to <b>40</b>`, "<i>"] }));
+  const bar = String(barLike({ title: "Set", lines: [html`maxTurns: <b>30</b> to <b>40</b>`, "<i>"] }));
   assert.ok(bar.includes("<li>maxTurns: <b>30</b> to <b>40</b></li><li>&lt;i&gt;</li>"), bar);
   const note = (h) => /<p class="confirm__note">([^]*?)<\/p>/.exec(String(h))[1];
   assert.equal(note(v.unchangedBarHtml({ summary: ["the file already says this"] })), "The file already says this.");

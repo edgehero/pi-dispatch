@@ -1,7 +1,7 @@
 {
   "card": "WorkKeptPages",
   "pr": 1360,
-  "words": "44afa1f77a8b553906e4bc642bfc366fba0951bf6b4d9dbd51487ce06e15ce5b",
+  "words": "7ea7a328e757bd0e1154ef0669b72b819d6b880180274a04d9b3e2e2fc0768eb",
   "elements": [
     {"el":"p-wkl-list","kind":"panel","status":"new","source":"admin/src/console/panels/kept.mjs#keptList","golden":["kept-pages.operator","kept-pages.viewer"],"shows":"Kept pages and files"},
     {"el":"p-wkl-hosts","kind":"panel","status":"new","source":"admin/src/console/panels/kept.mjs#keptHosts","golden":["kept-pages.operator","kept-pages.viewer"],"shows":"Where they are"},

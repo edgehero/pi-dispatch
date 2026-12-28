@@ -38,6 +38,11 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       }
       throw new Error(`Timed out: ${expression}; ${await evaluate("document.querySelector('#confirm-slot')?.innerText ?? location.pathname")}`);
     };
+    // The bar as a person reads it whole: Every detail opened with its own summary, then what is in sight.
+    const whole = async () => {
+      if (await evaluate("document.querySelector('#confirm-slot details.pv-d')?.open === false")) await evaluate("document.querySelector('#confirm-slot details.pv-d > summary').click()");
+      return evaluate("document.querySelector('#confirm-slot').innerText");
+    };
     const navigate = async path => {
       const got = await loadPage({ browser, tab, server: fixture.server, url: fixture.origin + path, what: "setup", responseOf: response => response.url.startsWith(fixture.origin + "/") });
       const headers = Object.fromEntries(Object.entries(got.headers).map(([key, value]) => [key.toLowerCase(), value]));
@@ -124,7 +129,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await click('#p-wsu-list [data-action="setup-worker-start"] button[type=submit]');
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(fixture.effects.length, 0, "preview never starts a worker");
-    assert.match(await evaluate("document.querySelector('#confirm-slot').innerText"), /manual|queued|reserve/i);
+    assert.match(await whole(), /manual|queued|reserve/i);
     await click("#confirm-slot [data-confirm]");
     await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
     assert.deepEqual(fixture.effects, ["setup-worker-start"]);
@@ -152,7 +157,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(await evaluate("document.querySelector('[data-action=setup-provider-key] input[name=value]').value"), "", "browser clears the write-only field at submission");
     assert.ok(!fixture.keyFile().includes(key), "preview writes no key");
-    assert.equal(await evaluate(`document.querySelector('#confirm-slot').innerText.includes(${JSON.stringify(key)})`), false);
+    assert.equal(await evaluate(`document.querySelector('#confirm-slot').textContent.includes(${JSON.stringify(key)})`), false);
     await click("#confirm-slot [data-confirm]");
     await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
     assert.ok(fixture.keyFile().includes(key), "confirmed key reaches the injected host boundary");
@@ -165,7 +170,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await type('[data-provider-key-form] input[name=value]', `private-${provider}-canary-774`);
       await click('[data-provider-key-form] button[type=submit]');
       await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
-      assert.match(await evaluate("document.querySelector('#confirm-slot').innerText"), new RegExp(provider));
+      assert.match(await whole(), new RegExp(provider));
       await click("#confirm-slot [data-confirm]");
       await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
       assert.ok(fixture.keyFile().includes(`private-${provider}-canary-774`));
@@ -180,8 +185,8 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await click('[data-provider-key-form] button[type=submit]');
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(fixture.keyFile(), original, "Replace preview has no write");
-    assert.match(await evaluate("document.querySelector('#confirm-slot').innerText"), /not retained for Undo/);
-    assert.equal(await evaluate("document.querySelector('#confirm-slot [data-confirm]').innerText"), "Replace key");
+    assert.match(await whole(), /not retained for Undo/);
+    assert.equal(await evaluate("document.querySelector('#confirm-slot [data-confirm]').innerText"), "Replace");
     assert.equal(await evaluate("document.querySelector('[data-provider-key-form] input[name=value]').value"), "");
     await click("#confirm-slot [data-confirm]");
     await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
@@ -246,7 +251,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await type('[data-provider-key-form] input[name=value]', "fresh-private-openai-774");
     await click('[data-provider-key-form] button[type=submit]');
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
-    assert.match(await evaluate("document.querySelector('#confirm-slot').innerText"), /OPENAI_API_KEY/);
+    assert.match(await whole(), /OPENAI_API_KEY/);
     await click("#confirm-slot [data-cancel]");
     assert.equal(fixture.keyFile(), beforeStale, "neither abandoned nor cancelled preview writes a key");
     for (const theme of ["light", "dark"]) for (const width of [375, 1024, 1440]) {
@@ -283,7 +288,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await type('form[data-structured="trigger"] input[name=flow]', "review");
     await click('form[data-structured="trigger"] button[type=submit]'); await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(fixture.document().triggers.length, 0);
-    assert.match(await evaluate("document.querySelector('#confirm-slot').innerText"), /review/);
+    assert.match(await whole(), /review/);
     await click("#confirm-slot [data-confirm]"); await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
     assert.equal(fixture.document().triggers[0].run.flow, "review");
     stage = "viewer invitation private result";
@@ -309,7 +314,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await click("[data-setup-revoke] button[type=submit]");
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(await evaluate("document.querySelectorAll('[data-setup-invitation]').length"), 0, "opening Undo disposes the private link");
-    assert.match(await evaluate("document.querySelector('#confirm-slot').innerText"), /Revoke viewer new-viewer/);
+    assert.match(await whole(), /Revoke viewer new-viewer/);
     assert.ok(JSON.parse(readFileSync(fixture.paths.tokensPath, "utf8")).tokens.some(token => token.name === "new-viewer"), "Undo preview does not revoke");
     await click("#confirm-slot [data-confirm]");
     await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");

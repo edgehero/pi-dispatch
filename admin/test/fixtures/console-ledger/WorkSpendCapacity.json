@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendCapacity",
   "pr": 1361,
-  "words": "033604a408a33b6e85eaf56842348e69ef44e6119fc4c90708433dfcff4bdf61",
+  "words": "5496915eca0ad340ef9bc69ef1c524fc43aa5f87a25e480db6fc17491ad6dabb",
   "elements": [
     {"el":"p-wsv-capacity","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity.viewer"],"shows":"Jobs only: a machine busy with other work reads as idle"},
     {"el":"p-cap-hosts","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityHosts","golden":["panels/spend-capacity.viewer"],"shows":["build3","slots now"]},

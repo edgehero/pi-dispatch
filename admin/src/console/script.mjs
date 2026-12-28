@@ -1521,7 +1521,7 @@ ${FIT_JS}
   // page's top. The skeleton's title, else a bar's heading, else the results banner's; a heading is no control, so it
   // is made focusable by script alone (tabindex -1) and never enters the tab order. The scroll is slotInView's.
   function focusTitle() {
-    var t = inSlot("[data-slot-title]") || inSlot(".confirm__h") || inSlot(".banner__t");
+    var t = inSlot("[data-slot-title]") || inSlot(".pv > h2") || inSlot(".confirm__h") || inSlot(".banner__t");
     if (!t || typeof t.focus !== "function") return;
     if (typeof t.hasAttribute === "function" && typeof t.setAttribute === "function" && !t.hasAttribute("tabindex")) t.setAttribute("tabindex", "-1");
     try { t.focus({ preventScroll: true }); } catch (e) { /* focus stays where it was */ }
@@ -1543,7 +1543,7 @@ ${FIT_JS}
   // that fits shows whole, and one taller than the window (or than the chat's log) shows its foot: what a person presses
   // is in view whatever is said above it, in any font, and the rest is a scroll up.
   function slotInView() {
-    var parts = [slot, inSlot(".confirm__act")];
+    var parts = [slot, inSlot(".pv-b, .confirm__act")];
     for (var i = 0; i < parts.length; i++) if (parts[i] && typeof parts[i].scrollIntoView === "function") {
       try { parts[i].scrollIntoView({ block: "nearest" }); } catch (e) { /* the page stays where it is */ }
     }
@@ -1730,7 +1730,7 @@ ${FIT_JS}
   }
   // The bar's line for such a press, over its buttons.
   function unsaidBy() {
-    var act = inSlot(".confirm__act");
+    var act = inSlot(".pv-b, .confirm__act");
     if (!act || typeof act.before !== "function") return;
     var line = document.createElement("p");
     line.className = "confirm__note";
@@ -4577,7 +4577,7 @@ ${FIT_JS}
   function pageAgain(ready) { if (pageCareful && (pageWaiting || ready === true) && pageOpenBar(slotGen)) pageWait(); }
   function pageNote(text) {
     var line = inSlot("[data-page-said]");
-    var act = inSlot(".confirm__act");
+    var act = inSlot(".pv-b, .confirm__act");
     if (!line && act && typeof act.before === "function") {
       line = document.createElement("p");
       line.className = "confirm__note";

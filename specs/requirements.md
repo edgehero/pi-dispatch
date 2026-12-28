@@ -6846,6 +6846,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and its reserve, the confirm "Create task for up to $X"; opening the issue alone is free and says so. The confirm keeps an ask
   and answers with its id; what became of it is the page's, since the console reaches no forge (`REQ-NEW-TASK`). It has no Undo.
   A re-run of a task's run takes its automation's flow, never the skill the person chose for that one task.
+- **AMENDED 2026-12-28 (#1706), a preview asks one question.** The preview of every action shall have for its title a
+  question, and under it at most four lines: what happens, that it lets a job do more where it does, the most it may pay,
+  and last whether there is an Undo. Its button shall say what the question says, with the most it may pay, and nothing
+  else. Everything a preview said before (the title, the lines, the diff, the reserve, who may do it, the Undo sentence and
+  the audit name) shall stand whole under Every detail, shut when the bar opens; who asked for it, where a page or the
+  Assistant did, and the page of a view a person adopts shall stand in sight. A new action without such words shall fail a
+  test, and so shall words that promise an Undo there is none of, or deny one there is. The question may hold a task's title
+  for an operator alone; an agent's answer holds none of these words of a planner. `summary`, `confirmLabel`, `undo`, the
+  ticket and its expiry are UNCHANGED, checked. Tests: `admin/test/console-preview-ask.test.mjs`, and the last test of
+  `admin/test/console-actions.test.mjs` ("every action's preview was held to the copy rules") over a real preview of every action.
 - **AMENDED 2026-12-11 (#1356), the bar says the audit name.** Every preview bar shall end its list with the name the
   audit log will give the write, and say that the row carries the name of whoever confirms (the WorkConfirm card:
   "Audited as failed-retry, with your name."; an action over many jobs "Audited as failed-retry-all, one row a job, with
@@ -18267,3 +18277,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1668, what works in a project) | **NEW `REQ-PROJECT-PROGRESS`**. **`REQ-MAIN-AFTER-MERGE` AMENDED**: a test of main says a word of each part of its project. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Progress tab, and its parts in short on its Overview, Projects and Home. **`REQ-WEEK-RESULT` UNCHANGED, checked**: repair stands beside its counts and moves none. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Models is a calm page, a shared pool has a page of its own, and an automation says where its model comes from. |
 | 2026-12-28 (#1706, the phone's tab bar) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "the one shell": a phone's bar is Home, Goals, Tasks, Ask pi and Menu, and Menu has the sections without a tab. |
+| 2026-12-28 (#1706, a preview asks one question) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a preview asks one question": a question, at most four lines, a button that says it again with the most it may pay, always whether there is an Undo, and the rest under Every detail, for every action. |

@@ -1,7 +1,7 @@
 {
   "card": "WorkLocks",
   "pr": 1361,
-  "words": "5eca5ca3789d0fb0b9c3159e2877bf56fc278ff15a96fea071a7745f7d19b20e",
+  "words": "4d92d95c52b72eec0a607d9fdf93854981e0fbe415aeb77f3e112ca977b5fac2",
   "elements": [
     {"el":"p-wlk-list","kind":"panel","status":"new","source":"admin/src/console/panels/locks.mjs#locksList","golden":["panels/locks-one.operator"],"shows":["Named by","web-test-stack","held by gh-578"]},
     {"el":"p-wlk-line","kind":"panel","status":"new","source":"admin/src/console/panels/locks.mjs#locksLine","golden":["panels/locks-one.operator"],"shows":["web-test-stack: who waits","Gives up"]},

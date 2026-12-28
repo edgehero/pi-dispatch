@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendViews",
   "pr": 1361,
-  "words": "5390bb7e14bcf68c8689489d5f35f47fc481c065b968940b573cba14e4dd0df1",
+  "words": "90909c096bd0c408c9f872233f2df1803fe0c6a6dadf1276d454af0dedce0fbc",
   "elements": [
     {"el":"p-wsv-split","kind":"panel","status":"new","source":"admin/src/console/panels/spend-split.mjs#splitTop","golden":["panels/spend-split.operator","panels/spend-split-fleet.operator"],"shows":["Allocated","Paid and held"]},
     {"el":"p-wsv-capacity","kind":"panel","status":"new","source":"admin/src/console/panels/capacity-pulse.mjs#capacityTop","golden":["panels/spend-capacity.viewer"],"shows":["Wait for a slot","Memory promised"]},

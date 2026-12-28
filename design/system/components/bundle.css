@@ -2826,11 +2826,21 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq-at { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; }
 .rq .diff { margin: 0; }
 .rq .rq-3 code { overflow-wrap: anywhere; }
-.pv.pv { padding: 26px 28px; }
+.pv.pv { padding: 26px 28px; overflow-wrap: anywhere; }
 .pv h2 { margin: 0 0 16px; font-size: 21px; line-height: 27px; font-weight: 800; text-wrap: balance; }
 .pv--pay { box-shadow: inset 0 0 0 2px var(--ink); }
 .pv--stop { box-shadow: inset 0 0 0 2px var(--failed); }
 .pv--set { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .pv-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
 .pv-b small { margin-left: auto; color: var(--ink-muted); font-size: 13px; }
-.pv-v { margin: -4px 0 16px; }
+.pv-v { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 16px; color: var(--ink-muted); }
+.pv-v i { padding: 4px 11px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 13.5px; line-height: 19px; font-style: normal; font-variant-numeric: tabular-nums; }
+.pv-v .pv-to { background: var(--ok-tint); color: var(--ok-ink); font-weight: 650; }
+.pv-on { margin: -10px 0 16px; color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.pv .nt-s { margin: 0; }
+.pv-b .btn { height: auto; min-height: 38px; padding-top: 8px; padding-bottom: 8px; white-space: normal; }
+.pv-b small b { font-weight: 450; font-variant-numeric: tabular-nums; }
+.pv-d { margin-top: 12px; }
+.pv-d > summary { display: inline-block; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; list-style: none; }
+.pv-d > summary::-webkit-details-marker { display: none; }
+.pv-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }

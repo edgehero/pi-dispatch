@@ -6,7 +6,7 @@ import { councilJobId } from "@edgehero/pi-dispatch/council-record";
 import { councilSettledComment } from "../../worker/src/council-settle.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { COUNCIL_LINE_MS, COUNCIL_OVERDUE_MS, COUNCIL_SETTLED_MS, COUNCILS_SETTLED_SHOWN, councilHas, makeCouncilReads } from "../src/council-view.mjs";
-import { previewBarHtml } from "../src/console/confirm-view.mjs";
+import { barLike } from "./helpers/preview-bar.mjs";
 import { councilOutcomeText, councilViewerText, councilWhy } from "../src/console/council-part.mjs";
 import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
@@ -204,7 +204,7 @@ test("Decide now pressed in the list: the bar says what it waits for, and the pa
   const URL = "/api/act/council-take-over";
   const w = runConsoleScript(CONSOLE_SCRIPT, (await drawWith("parked", "", { world })).html, { url: "/needs-you" });
   w.submit(w.document.querySelector('form[data-action="council-take-over"]'));
-  const bar = String(previewBarHtml({ title: "Decide web#540 (gh-5401) yourself", lines: ["x"], waits: "Waiting for its worker to say that it stopped the job, 10 seconds at most.", confirmLabel: "Decide now", expiresAt: NOW + 300_000, now: NOW }));
+  const bar = String(barLike({ title: "Decide web#540 (gh-5401) yourself", lines: ["x"], waits: "Waiting for its worker to say that it stopped the job, 10 seconds at most.", confirmLabel: "Decide now", expiresAt: NOW + 300_000, now: NOW }));
   await w.fetch.open(`${URL}/preview`).answer(200, { ticket: "tk-1", html: bar });
   const slot = w.document.getElementById("confirm-slot");
   const note = slot.querySelector("[data-waits]");

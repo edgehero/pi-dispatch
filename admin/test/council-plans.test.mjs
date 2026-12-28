@@ -16,6 +16,10 @@ import { COUNCIL_KINDS, councilBannerLines, councilDrawn } from "../src/council-
 import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { HELD_ELSEWHERE, heldAsk } from "./helpers/ask-rules.mjs";
+
+/** The acts whose words were held to the rules of a preview (issue #1706). */
+const held = new Set();
 
 const KEY = `ghp_${"a1B2".repeat(9)}`;
 const MEMBERS = [
@@ -60,6 +64,7 @@ async function act(d, name, body, { between = null, session } = {}) {
   const action = actionNamed(name);
   const out = await action.preview(body, d.ctx(session));
   if (!out.plan) return { out };
+  heldAsk(name, out, body, held);
   if (between) between();
   const done = await action.apply({ ...out, kind: action.kind }, d.ctx(session));
   return { out, done, action };
@@ -443,4 +448,8 @@ test("issue #1363: every way to change a council keeps the project's goal, and t
   write(d, settings(d, { rounds: 1 }).plan);
   write(d, planCouncilNarrow({ params: { project: "api", remove: ["scope"] }, paths: d.paths, env: {} }).plan);
   assert.deepEqual([d.council().rounds, d.council().mandate.classes.includes("scope"), d.project().goal, JSON.parse(d.text()).version], [1, false, goal, 5]);
+});
+
+test("every act this file is named for had its words held to the rules of a preview (#1706)", () => {
+  assert.deepEqual(HELD_ELSEWHERE["council-plans.test.mjs"].filter((name) => !held.has(name)), []);
 });

@@ -61,7 +61,7 @@ export const CONFIRM_SIGNED_OUT = "This session ended before the change was sent
  * none of them. The Undo form's `undo` is a hook, not a style, and is not listed. Derived, not trusted:
  * `console-confirm.test.mjs` renders every state and holds the classes it finds to this list, both ways.
  */
-export const CONFIRM_CLASSES = Object.freeze(["cslot", "confirm", "confirm--paid", "confirm--danger", "confirm--busy", "confirm--none", "confirm__h", "confirm__list", "confirm__ghost", "confirm__note", "confirm__undo", "confirm__act", "confirm__results", "ticket", "held", "diff", "diff--text", "diff__h", "diff__b", "d-ctx", "d-add", "d-del", "d-gap"]);
+export const CONFIRM_CLASSES = Object.freeze(["cslot", "pv", "pv--pay", "pv--set", "pv--stop", "pv-on", "pv-v", "pv-b", "pv-d", "pv-all", "pv-to", "nt-s", "st-i", "confirm", "confirm--busy", "confirm--none", "confirm__h", "confirm__list", "confirm__ghost", "confirm__note", "confirm__undo", "confirm__act", "confirm__results", "held", "diff", "diff--text", "diff__h", "diff__b", "d-ctx", "d-add", "d-del", "d-gap"]);
 
 /**
  * The data attributes the script wires, a closed set: a button names one, and only one, of these. Each is its own
@@ -118,33 +118,32 @@ export function countdownText(ms) {
 }
 
 /**
- * A preview: what will happen and the button that does it (the Actions card's bar).
- *   - `.confirm`, ringed `confirm--paid` for a paid act or `confirm--danger` for a destructive one (never both: the
- *     action table holds the two apart), with the spend, attention or done icon in its head and `title` beside it; a change
- *     that lifts a limit (`widens`, issue #1456) wears the paid ring and fill too, and a destructive one keeps its own;
- *   - `about`, on a line of its own under the title: what the act is about where the title cannot say it (the question an
- *     answer answers);
- *   - `lines`, the summary's other lines, one `<li>` each (a string, or a fragment for a line with markup: a change's
- *     values in bold), then `reserve` (the reserve sentence, `reserveText`), the `diff` (a fragment from `diffHtmlOf` or
- *     `textHtml`), and the Undo line (`undoLineHtml`);
- *   - `waits`, hidden until Confirm is pressed: what its answer then waits for, where that can take seconds;
- *   - Confirm in the act's fill with `confirmLabel` ("Retry for up to $2.00", "Pause everything"), Cancel, and the expiry.
- *     An act that is itself a cancel (a workflow's, issue #1359) names its way out `wayOut` ("Keep it"), so the bar never
- *     holds two buttons that say Cancel.
+ * A preview: what happens when a person presses the button (issue #1706, the WorkConfirmCalm card).
+ *   - `ask`, the words (`preview-ask.mjs`): the question as the title, what it is about under it, a value's old and new,
+ *     and at most four lines, the last of which always says whether there is an Undo;
+ *   - `from`, who asked for it where a page or the Assistant did, which a person reads before anything else;
+ *   - the button, which says what the question says with the most it may pay, Cancel, and how long the preview is open.
+ *     Black is a change and red takes something away for good: purple is an answer and never stands here. An act that is
+ *     itself a cancel (a workflow's, issue #1359) names its way out `wayOut` ("Keep it"), so no preview holds two
+ *     buttons that say Cancel;
+ *   - `look`, what a person has to see before they say yes (the page of a view that is taken over), over the button;
+ *   - `waits`, hidden until the button is pressed: what its answer then waits for, where that can take seconds;
+ *   - Every detail, shut: everything the action itself says, whole. Its `title`, `about`, its `lines` (a string, or a
+ *     fragment for a line with markup), who may do it (`policy`), the reserve sentence, the `diff` (a fragment from
+ *     `diffHtmlOf` or `textHtml`) and the Undo sentence.
+ *
+ * THE FRAME: 2px black for what may pay or lets a job do more, 2px red for what is gone after it, a line for the rest.
  *
  * THE EXPIRY IS A DURATION. `data-expires` holds the milliseconds the ticket had left when the server drew the bar
  * (`expiresAt - now`), and the script counts down from that: a browser whose clock differs from the console host's
- * (a tunnel from a laptop) still counts the same five minutes. The script disables Confirm at 0:00; the server refuses
- * an expired ticket whatever the page says.
+ * (a tunnel from a laptop) still counts the same five minutes. The script disables the button at 0:00; the server
+ * refuses an expired ticket whatever the page says.
  */
-export function previewBarHtml({ title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, waits = null, confirmLabel = "Confirm", paid = false, danger = false, widens = false, expiresAt = null, now = null, wayOut = "Cancel" }) {
+export function previewBarHtml({ ask, from = null, policy = null, title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, look = null, waits = null, paid = false, danger = false, widens = false, expiresAt = null, now = null, wayOut = "Cancel" }) {
   if (paid && danger) throw new RangeError("confirm-view: an act is paid or destructive, never both");
-  // Issue #1456: a change that lifts a limit wears the paid act's yellow, as the WorkAutomationEdit card draws its Confirm.
-  const yellow = paid || (widens && !danger);
-  const ring = yellow ? "confirm confirm--paid" : danger ? "confirm confirm--danger" : "confirm";
-  const fill = yellow ? "confirm-paid" : danger ? "confirm-danger" : "confirm";
+  const kind = danger ? "wf-card pv pv--stop" : paid || widens ? "wf-card pv pv--pay" : "wf-card pv pv--set";
   const left = Number.isFinite(expiresAt) && Number.isFinite(now) ? Math.max(0, expiresAt - now) : null;
-  return html`<div class="${ring}"><p class="confirm__h">${ui.icon(yellow ? "spend" : danger ? "attention" : "done")}${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${waits === null ? null : html`<p class="confirm__note" data-waits hidden>${waits}</p>`}<div class="confirm__act">${actBtn({ kind: fill, attr: "data-confirm", label: confirmLabel })}${actBtn({ kind: "ghost", attr: "data-cancel", label: wayOut })}${left === null ? null : html`<span class="ticket">Preview expires in <b data-expires="${String(left)}">${countdownText(left)}</b></span>`}</div></div>`;
+  return html`<div class="${kind}"><h2>${ask.title}</h2>${ask.about === null ? null : html`<p class="pv-on">${ask.about}</p>`}${from === null ? null : html`<p class="pv-on">${from}</p>`}${ask.change === null ? null : html`<p class="pv-v"><i>${ask.change[0]}</i>${ui.icon("chev-r", { size: "sm" })}<i class="pv-to">${ask.change[1]}</i></p>`}<ol class="nt-s">${ask.lines.map((l) => html`<li><i class="st-i">${ui.icon(l.icon, { size: "sm" })}</i><span><b>${l.words}</b>${l.small === "" ? null : html`<small>${l.small}</small>`}</span></li>`)}</ol>${look}${waits === null ? null : html`<p class="pv-on" data-waits hidden>${waits}</p>`}<div class="pv-b">${actBtn({ kind: danger ? "danger" : "primary", attr: "data-confirm", label: ask.go })}${actBtn({ kind: "ghost", attr: "data-cancel", label: wayOut })}${left === null ? null : html`<small>open for <b data-expires="${String(left)}">${countdownText(left)}</b></small>`}</div><details class="pv-d"><summary>Every detail</summary><div class="pv-all"><p class="confirm__h">${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${policy === null ? null : html`<p class="confirm__note">${policy}</p>`}</div></details></div>`;
 }
 
 /**

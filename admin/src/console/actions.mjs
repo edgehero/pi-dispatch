@@ -89,6 +89,7 @@ import { councilStands } from "../council-view.mjs";
 import { projectAt } from "../write-plans.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { TRIAL_STOP_WORDS, trialText } from "../fix-trial-view.mjs";
+import { askOf, shortRef as refOf } from "./preview-ask.mjs";
 import { bulkResultsHtml, diffHtmlOf, displayLines, entryLinesText, lineDiff, plural, previewBarHtml, REFUSAL_STATES, refusalHtml, textHtml, unchangedBarHtml } from "./confirm-view.mjs";
 import { bindingFailure } from "./device-trust.mjs";
 import { streamEndOf } from "./session-ends.mjs";
@@ -2137,6 +2138,7 @@ function failedOne({ name, kind, verb, fn }) {
       const reserve = holds[0]?.reserve ?? null;
       return {
         target: jobId,
+        on: j.target ?? null,
         expect: { attemptsMade: j.attemptsMade, finishedOn: j.finishedOn },
         payload: { jobId },
         reserve,
@@ -2467,7 +2469,7 @@ const jobActions = [
       const row = (s.snapshot.held?.rows ?? []).find((r) => r?.jobId === jobId);
       if (!row) return { refusal: `job ${jobId} is not among the held jobs as read now; nothing to cancel` };
       const no = await councilNoOf(ctx, jobId);
-      return { target: jobId, payload: { jobId, no }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${heldLabelText(row.label)}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId)), ...councilNoLines(no)] };
+      return { target: jobId, on: row.target ?? null, payload: { jobId, no }, summary: [`Cancel held job ${jobId}${row.target ? ` (${row.target})` : ""}, waiting for ${heldLabelText(row.label)}`, "It is removed from its queue with its hold; it spent nothing while it waited.", ...(await heldEndsLines(ctx, jobId)), ...councilNoLines(no)] };
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.cancelHeldJob({ url: ctx.a.paths.valkeyUrl, jobId: entry.payload.jobId });
@@ -2689,7 +2691,7 @@ const jobActions = [
       if (!got.plan) return got;
       const p = got.plan;
       const already = alreadyLine(ctx, `a run of flow ${String(p.job.flow)} on this item`, read.already, false, true);
-      return { target: jobId, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null, holds: holdsOf(p),
+      return { target: jobId, on: p.job.target ?? null, payload: { plan: p, ...(read.goesOnUnread === true ? { goesOnUnread: true } : {}) }, reserve: p.reserve ?? null, holds: holdsOf(p),
         afterDigest: sha256(JSON.stringify(request)),
         summary: [`Fork ${jobId} ${p.job.fork.position} entry ${p.job.fork.fromEntry}`, `Branch ${p.branch}: a separate pull request on queue ${p.queue}; the original run is preserved`, ...(p.job.thinkingLevel ? [`Thinking level: ${p.job.thinkingLevel}`] : []), ...runFieldsLines(p.runFields, "It runs as its trigger says now"), ...(already ? [already] : []), ...goesOnUnread(ctx, jobId, read)],
         // What was typed, to the person who typed it alone: the audit row holds the request's digest (`afterDigest`).
@@ -2784,6 +2786,7 @@ const jobActions = [
       const what = p.kind === "forge" ? `${p.forge} run, rebuilt from its retained job data with a new delivery id` : p.kind === "cron" ? "cron run, fired once by hand from its trigger as the triggers file says now" : "local run, its folder, flow and task queued again";
       return {
         target: jobId,
+        on: p.job?.target ?? null,
         expect: { rerunAuthority: rerunAuthorityDigest(p) },
         payload: { plan: p, ...(read?.goesOnUnread === true ? { goesOnUnread: true } : {}) },
         reserve: p.reserve ?? null,
@@ -5337,6 +5340,38 @@ function metaOf(action, out, body) {
  * services and in the person's own name and role, with no ticket and nothing written. `{ out }`, or `{ refusal }` in the words
  * the preview would refuse with (a change that changes nothing among them). What a preview would hold until its confirm is let go.
  */
+/** The words of what a planner answered (issue #1706, `askOf`), with the action's own button, its way back and whether it widens. */
+export function plannedAsk(action, out, body, { label = String(action.confirmLabel?.(out, body) ?? "Confirm"), meta = metaOf(action, out, body), paid = previewPaid(action, out), subject = null } = {}) {
+  return askOf(action.name, { out, body, label, undo: meta.undo, undoable: meta.undoable, widens: out.widens === true || (out.plan?.widenings?.length ?? 0) > 0, paid, subject });
+}
+
+/** How long a preview waits to know which task it is about, and its title: words of it, and never a reason to wait. */
+const SUBJECT_READ_MS = 800;
+const SUBJECT_FORGES = Object.freeze(["github", "gitlab", "forgejo", "azure"]);
+/** An act on a run that its planner knows by its id alone: the task is looked up among what runs now. */
+const ON_A_RUN = new Set(["cancel-active", "steer"]);
+
+/**
+ * The task a preview is about, `{ ref, text }` (issue #1706): its short reference, and its title where the console keeps
+ * one. From the planner's own `on` (a job's target), else the first task its title names, else for an act on a run what
+ * runs now. Null where there is none, and null on any read that fails or takes too long: the question then says "this
+ * job". The title is a stranger's text, so it is read for an operator's own bar alone, never for an agent or its answer.
+ */
+async function subjectOf(ctx, action, out) {
+  if (agentActs(ctx)) return null;
+  const within = (read) => { let timer; return Promise.race([Promise.resolve().then(read).catch(() => null), new Promise((done) => { timer = setTimeout(done, SUBJECT_READ_MS, null); timer.unref?.(); })]).finally(() => clearTimeout(timer)); };
+  let on = typeof out.on === "string" ? out.on : /(?:\b[a-z]+:)?[\w.-]+(?:\/[\w.-]+)+[#!]\d+/.exec(String(out.summary?.[0] ?? ""))?.[0] ?? null;
+  if (on === null && ON_A_RUN.has(action.name) && typeof ctx.a.fleet?.snapshot === "function") {
+    const id = out.payload?.jobId ?? out.payload?.plan?.jobId ?? out.target;
+    on = ((await within(() => ctx.a.fleet.snapshot()))?.active ?? []).find((row) => row?.jobId === id)?.target ?? null;
+  }
+  if (typeof on !== "string" || !/[#!]\d+$/.test(on)) return null;
+  const items = (/^[a-z]+:/.test(on) ? [on] : SUBJECT_FORGES.map((forge) => `${forge}:${on}`)).map((item) => item.toLowerCase());
+  const titles = typeof ctx.a.fleet?.workTitles === "function" ? (await within(() => ctx.a.fleet.workTitles(items)))?.titles ?? {} : {};
+  const found = items.filter((item) => Object.hasOwn(titles, item) && typeof titles[item] === "string" && titles[item] !== "");
+  return { ref: refOf(on), text: found.length === 1 ? titles[found[0]] : null };
+}
+
 export async function planForCard(deps, name, body, session, asked = null) {
   const action = actionNamed(name);
   if (!action) return { refusal: "this change has no action of the console's" };
@@ -5500,7 +5535,12 @@ export async function previewAction(ctx, action) {
   // the audit log's name for it last, unless the action says it already (a roadmap or list action adds where else it is
   // logged, and its own line stays the one said).
   const saysAudit = own.some((l) => /^Audited as /.test(String(l)));
-  const lines = [...(asked === null ? [] : [askedLine(asked, { undo: action.name === CHAT_UNDO_ACTION, todo: action.name.startsWith("todo-"), look: action.name === "goals-organise" })]), ...own, ...(saysAudit ? [] : [auditedAsText(action)])];
+  const from = asked === null ? null : askedLine(asked, { undo: action.name === CHAT_UNDO_ACTION, todo: action.name.startsWith("todo-"), look: action.name === "goals-organise" });
+  const lines = [...own, ...(saysAudit ? [] : [auditedAsText(action)])];
+  // Issue #1706: the few words a person reads before anything is opened. An agent's own request says the action's name alone, as `summary` does.
+  const ask = session.role === "agent"
+    ? { title: `${meta.title}?`, about: null, lines: [{ icon: "shield", words: judged.policy.mode === "unattended" ? "An agent may do this alone" : "A person confirms this", small: "" }, { icon: "rerun", words: meta.undoable ? "There is an Undo" : "No Undo", small: "" }], go: confirmLabel, change: null }
+    : plannedAsk(action, out, body, { label: confirmLabel, meta, paid, subject: await subjectOf(actx, action, out) });
   return ctx.json(200, {
     ticket: issued.ticket,
     action: action.name,
@@ -5518,8 +5558,9 @@ export async function previewAction(ctx, action) {
     expiresAt,
     danger: meta.danger,
     confirmLabel,
+    ask: { title: ask.title, lines: ask.lines, button: ask.go, undoable: meta.undoable },
     undo: meta.undo,
-    html: String(html`<p class="agent-policy"><b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}</p>${previewBarHtml({ title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, waits: session.role === "agent" ? null : out.waits ?? null, confirmLabel, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })}`),
+    html: String(previewBarHtml({ ask, from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
   });
 }
 

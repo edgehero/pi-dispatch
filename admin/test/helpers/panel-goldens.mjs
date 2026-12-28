@@ -104,7 +104,8 @@ import { CRON_ID_MAX, triggersFileVersionFor } from "@edgehero/pi-dispatch/trigg
 import { NOW, RESIDENTS } from "../../../launch/fixture-deployment.mjs";
 import { SNAPSHOT_TIMEOUT_SENTENCE, actionNamed, confirmAction, previewAction } from "../../src/console/actions.mjs";
 import { makeConfirmTickets } from "../../src/console/confirm.mjs";
-import { CONFIRM_SLOT_ID, confirmSlotHtml, heldNoteHtml, previewBarHtml, refusalHtml } from "../../src/console/confirm-view.mjs";
+import { CONFIRM_SLOT_ID, confirmSlotHtml, heldNoteHtml, refusalHtml } from "../../src/console/confirm-view.mjs";
+import { barLike } from "./preview-bar.mjs";
 import { CONSOLE_SCRIPT } from "../../src/console/script.mjs";
 import { Event, fakeTimers, runConsoleScript } from "./script-dom.mjs";
 import { originRefusal } from "../../src/console/guards.mjs";
@@ -2440,7 +2441,7 @@ const DRAW = {
     const form = w.document.querySelector('form[data-action="host-webhook-secret"]');
     assert.ok(form, "the problem's Generate secret form");
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: String(previewBarHtml({ title: "Generate WEBHOOK_SECRET on mini1", lines: ["Now: not set. After this: set; the value is never shown here but once, after you confirm."], undo: "Generate another through Replace; the forge then needs the new one too.", expiresAt: NOW + 300_000, now: NOW, confirmLabel: "Generate it" })) });
+    await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: String(barLike({ title: "Generate WEBHOOK_SECRET on mini1", lines: ["Now: not set. After this: set; the value is never shown here but once, after you confirm."], undo: "Generate another through Replace; the forge then needs the new one too.", expiresAt: NOW + 300_000, now: NOW, confirmLabel: "Generate it" })) });
     w.document.getElementById(CONFIRM_SLOT_ID).querySelector("[data-confirm]").click();
     await w.fetch.open("/api/act/host-webhook-secret/confirm").answer(200, { ok: true, secretShown: { host: "mini1", key: "WEBHOOK_SECRET", forge: "GitHub", value: "5e".repeat(32) } });
     const slot = w.document.getElementById(CONFIRM_SLOT_ID);

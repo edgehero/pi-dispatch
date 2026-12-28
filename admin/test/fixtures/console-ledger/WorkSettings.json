@@ -1,7 +1,7 @@
 {
   "card": "WorkSettings",
   "pr": 1362,
-  "words": "8a98f72f2dd424901bd6be71ff8871d44514b078598ee9bf1527e2363051d5bc",
+  "words": "4c5d3ed08dfd49d045f30172d48d1b3173de7e74fff989dda8fa9747a400f07f",
   "elements": [
     {"el":"p-wse-general","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#generalSettings","golden":["panels/settings-general.operator","panels/settings-general.viewer"],"shows":["Live transcripts","Run progress","Look for updates daily"]},
     {"el":"p-wse-notify","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#notifications","golden":["panels/settings-notifications.operator","panels/settings-notifications.viewer"],"shows":["pi-dispatch sends no messages itself","Last result"]},

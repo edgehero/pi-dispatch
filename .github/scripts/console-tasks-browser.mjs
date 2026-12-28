@@ -261,7 +261,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		// its Confirm and Cancel in the window, whole and with nothing over them, at each size. The window ends for a reader at
 		// the phone's tab bar (`foot`); a bar that fits above it shows whole, and a taller one its foot.
 		const press = (scope, button) => evaluate(`(() => { const b = [...document.querySelectorAll(${JSON.stringify(scope)} + ' form[data-action="parked-answer"] button')].find((x) => x.textContent === ${JSON.stringify(button)}); b.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-		const previewed = async (what) => until("document.querySelector('#confirm-slot .confirm__list') !== null && document.querySelector('#confirm-slot [data-confirm]')?.disabled === false && document.querySelector('#confirm-slot [data-expires]') !== null", what);
+		const previewed = async (what) => until("document.querySelector('#confirm-slot .pv .nt-s') !== null && document.querySelector('#confirm-slot [data-confirm]')?.disabled === false && document.querySelector('#confirm-slot [data-expires]') !== null", what);
 		const BAR = `(() => {
 			const s = document.getElementById('confirm-slot'), a = s.querySelector('.diff'), tabs = document.querySelector('.wf-tabbar').getBoundingClientRect();
 			const foot = tabs.height > 0 ? tabs.top : innerHeight, b = s.getBoundingClientRect(), r = s.querySelector('[data-confirm]').getBoundingClientRect();
@@ -270,7 +270,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				after: s.previousElementSibling?.className ?? null, before: s.nextElementSibling?.className ?? null, ringed: [...document.querySelectorAll('.tk--asked .ny__ref, tr.tk--asked .wt__t > .link')].map((x) => x.textContent),
 				wide: Math.round(b.width), high: Math.round(b.height), top: Math.round(b.top), foot: Math.round(foot), confirm: [Math.round(r.top), Math.round(r.bottom)], shows: [...s.querySelectorAll('[data-confirm], [data-cancel]')].map(clear).join() === 'true,true',
 				placed: b.height <= foot ? b.top >= -0.5 && b.bottom <= foot + 0.5 : Math.abs(b.bottom - foot) <= 1,
-				title: Math.round(s.querySelector('.confirm__h').getBoundingClientRect().top), answer: a?.textContent ?? null, cut: a === null ? 0 : a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
+				title: Math.round(s.querySelector('.pv > h2, .confirm__h').getBoundingClientRect().top), answer: a?.textContent ?? null, cut: a === null ? 0 : a.scrollWidth - a.clientWidth, sideways: document.documentElement.scrollWidth - innerWidth,
 			};
 		})()`;
 		const inView = (bar, said) => {
@@ -394,15 +394,16 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await open(ASKS[1].path);
 		await click(await press("#p-wb-panel", ASKS[1].button));
 		await previewed("an approval's preview in a low window");
+		inView(await evaluate(BAR), "a decline in a low window");
+		// What a person sends stands whole under Every detail, which they open.
+		await evaluate("document.querySelector('#confirm-slot .pv-d').open = true");
 		const low = await evaluate(BAR);
-		assert.ok(low.high > 560, `taller than the window: ${JSON.stringify(low)}`);
-		inView(low, JSON.stringify(low));
-		assert.ok(low.answer === reason && low.cut <= 0, `and a person reads all of what they send: ${JSON.stringify(low)}`);
+		assert.ok(low.answer === reason && low.cut <= 0 && low.sideways <= 0, `a person reads all of what they send: ${JSON.stringify(low)}`);
 
 		// Taller than any window here by its own lines, whatever the fonts: it opens at its foot, and stays where the reader has
 		// it while the page is live, at its foot or scrolled up to its lines. The browser's own scroll anchoring is off, since
 		// not every browser has it and it would hide a console that does not hold the place itself.
-		const lines = /<ul class="confirm__list">(.*?)<\/ul>/.exec(ASKS[1].html)[1];
+		const lines = /<ol class="nt-s">(.*?)<\/ol>/.exec(ASKS[1].html)[1];
 		server.serving.preview = ASKS[1].html.replace(lines, () => lines.repeat(8));
 		for (const [width, height] of SIZES) {
 			await size(width, height);

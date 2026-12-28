@@ -21365,6 +21365,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     questions that failed jobs or a machine push past the five; `requestTexts` for them (a resident's question has no
     request, and its words already have their read); and a title of the automation's own in place of the row's (the board
     says "triage asks" on its card, which is narrow; a row keeps the console's title and quotes the words under it).
+  - **A preview's words are one table (AMENDED 2026-12-28, #1706, the WorkConfirmCalm card).** `PREVIEW_ASKS`
+    (admin/src/console/preview-asks.mjs) has an entry for each action: its question, its button, its lines and its Undo line,
+    each a string or a function of the planner's answer. `askOf` (preview-ask.mjs) puts them together and adds by itself what
+    no entry may forget: the money, out of the action's own button and reserve, that it widens, and the Undo line, which says
+    "No Undo" only where the action has none. These have their places first, and the entry's own lines fill what is left of
+    the four. `previewBarHtml` draws them, with the planner's whole answer under Every detail. The task a preview is about is
+    looked up for an operator (`subjectOf`), within 0.8 s and never as a reason to fail. An entry says only what is true of
+    every preview of its action, or asks the preview. REJECTED: the words in each planner, whose lines are also an agent's
+    tool result, the Assistant's card and the terminal's dialog, which need the whole; a shorter `summary` for all of those;
+    and the rest of the lines left out, since a person who doubts has to be able to read all of it before they press.
   - **The bar and the live states as WorkConfirm and WorkLive draw them (AMENDED 2026-12-11, #1356).** The preview bar's
     last line names the audit log's word for the write (`auditedAsText`), unless the action's own lines already do. A
     roadmap or list action also says where else it is logged, and its lines are what an agent's tool result and the fleet
@@ -30099,3 +30109,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-27 (#1668, what works in a project) | **NEW `DES-PROJECT-PROGRESS`**: facts and one fold, the week's own record, pictures on disk, and counts made before the page. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "Shared pools": one place where a name becomes models, what a change does to a job by its stage, the draw id of a review, and the console's one planner. |
 | 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px; the phone's tab bar has Goals and a Menu. |
+| 2026-12-28 (#1706, a preview's words) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A preview's words are one table": an entry an action, what the composer adds by itself, and the rest under Every detail. |

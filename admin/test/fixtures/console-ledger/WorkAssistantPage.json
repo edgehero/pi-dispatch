@@ -1,7 +1,7 @@
 {
   "card": "WorkAssistantPage",
   "pr": 1364,
-  "words": "5ceb949af4ef05752c1007d10e80fbd3697db351efe08f3565fc054c53363ade",
+  "words": "69368ce406a7710644c26f2efd82a9922159b907c86a0e2a4ab885f909487864",
   "elements": [
     {"el":"p-wap-list","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatList","golden":["panels/chat.operator","panels/chat-new.operator"]},
     {"el":"p-wap-chat","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatConversation","golden":["panels/chat.operator","panels/chat-answer.operator","panels/chat-none.operator"]},

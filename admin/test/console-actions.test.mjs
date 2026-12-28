@@ -122,6 +122,7 @@ import { makeKnowledgeService } from "../src/knowledge-data.mjs";
 import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
 import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
 import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
+import { faults as askFaults, HELD_ELSEWHERE } from "./helpers/ask-rules.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
 // route, preview then confirm, against the read model's real funnels and the tools' real planners. File actions run on
@@ -159,7 +160,7 @@ const URL13 = BASE
   : null;
 const live = { skip: URL13 ? false : "needs VALKEY_TEST_URL", timeout: 60_000 };
 
-const seen = { logs: [], audit: [], bodies: [], previewed: new Set(), left: [], asking: 0, leftOf: new Set(), leftWhole: new Set(), leftOfPlace: new Map() };
+const seen = { asked: new Set(), logs: [], audit: [], bodies: [], previewed: new Set(), left: [], asking: 0, leftOf: new Set(), leftWhole: new Set(), leftOfPlace: new Map() };
 
 /**
  * An arrow, ASCII or Unicode, as text or as the page's escape of it (issue #737): a bar's lines and a confirm's
@@ -175,6 +176,7 @@ const ARROW_RE = /-(?:>|&gt;)|(?:<|&lt;)-|=(?:>|&gt;)|[\u2190-\u21ff\u2794-\u27b
  * paragraph break in the pi panel's dialog, never a bullet in a list). The action is counted, so the last test can
  * hold that every action's preview met these rules at least once.
  */
+const MOST = /(?:up to|at least) \$[\d.]+/g;
 function heldToCopyRules(name, res) {
   let j;
   try {
@@ -189,6 +191,12 @@ function heldToCopyRules(name, res) {
   if (Object.hasOwn(ARROW_PENDING, name) && res.status === 200) assert.ok(said.some((t) => ARROW_RE.test(t)), `${name} draws no arrow any more: take it out of ARROW_PENDING`);
   else for (const text of said) assert.doesNotMatch(text, ARROW_RE, `${name}: words, never an arrow: ${text}`);
   assert.doesNotMatch(bar, /<li>\s*<\/li>/, `${name}: no empty list item: ${bar}`);
+  if (j.ask === undefined) return;
+  // Issue #1706: the few words of every preview: a question, a button that says it again, and always whether there is an Undo.
+  const byAgent = Array.isArray(j.summary) && j.summary[0] === `${name}: unattended change`;
+  assert.deepEqual(byAgent ? [] : askFaults({ ...j.ask, go: j.ask.button }, { undoable: j.ask.undoable }), [], `${name}: ${JSON.stringify(j.ask)}`);
+  assert.deepEqual(j.ask.button.match(MOST) ?? [], String(j.confirmLabel).match(MOST) ?? [], `${name}: the button names the most it may pay`);
+  seen.asked.add(name);
 }
 
 /**
@@ -422,13 +430,13 @@ const read = (p) => readFileSync(p, "utf8");
 const lastWrite = (c) => c.audit.rows.filter((r) => r.action === "write").at(-1);
 /** A sentence as the page's markup escapes it (the console's own `html`). */
 const esc = (s) => String(html`${s}`);
-/** Check the policy disclosure separately, then retain the confirm bar's exact shape assertions. */
+/** A preview's bar, once its last line is who may do it, which the policy evaluated for this transition says. */
 function confirmHtml(preview) {
   assert.ok(["unattended", "confirm", "chat-card", "person"].includes(preview.agent?.mode));
   const titles = { unattended: "Agent may act alone", confirm: "Person confirms for an agent", "chat-card": "Person only, or on the Assistant's card", person: "Person only" };
-  const prefix = `<p class="agent-policy"><b>${titles[preview.agent.mode]}:</b> ${esc(preview.agent.reason)}</p>`;
-  assert.ok(preview.html.startsWith(prefix), "the displayed policy and reason are exactly the evaluated transition");
-  return preview.html.slice(prefix.length);
+  const last = `<p class="confirm__note"><b>${titles[preview.agent.mode]}:</b> ${esc(preview.agent.reason)}</p></div></details></div>`;
+  assert.ok(preview.html.endsWith(last), "the displayed policy and reason are exactly the evaluated transition");
+  return preview.html;
 }
 
 
@@ -1811,7 +1819,7 @@ test("the console's Configuration sentences count rows from one, the change in w
   const c = await start({ paths });
   const edit = (await c.act("trigger-edit", { index: 0, flow: "review" })).json();
   assert.deepEqual(edit.summary, ["Edit trigger row 1", "trigger row 1 (label) flow: triage to review"]);
-  assert.ok(edit.html.includes("<p class=\"confirm__h\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-done\"></use></svg>Edit trigger row 1</p><ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li><li>Audited as trigger-edit, with your name.</li></ul>"), edit.html);
+  assert.ok(edit.html.includes("<p class=\"confirm__h\">Edit trigger row 1</p><ul class=\"confirm__list\"><li>trigger row 1 (label) flow: <b>triage</b> to <b>review</b></li><li>New deliveries use the edited fields. Jobs already in line retain their queued fields; a job missing a narrowing this trigger now sets is refused before spend and must be re-run.</li><li>Audited as trigger-edit, with your name.</li></ul>"), edit.html);
   // Issue #1610: what a job size takes, and that it reaches the jobs in line, where no other field does.
   const size = (await c.act("trigger-edit", { index: 0, flow: "triage", memory: "6g" })).json();
   assert.match(size.html, /<li>Each job then holds 6g of its machine while it runs/);
@@ -2788,8 +2796,9 @@ test("the confirm button says what it does: a paid act's most, a destructive act
   const label = async (name, body = {}) => (await c.act(name, body)).json();
   const paid = await label("retry-failed", { jobId: "gh-z" });
   assert.deepEqual([paid.confirmLabel, paid.danger, paid.paid], ["Retry for up to $1.50", false, true]);
-  assert.match(confirmHtml(paid), /^<div class="confirm confirm--paid"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-spend"><\/use><\/svg>Retry failed job gh-z on pi-jobs, 1 attempt<\/p>/, "a real plural");
-  assert.match(paid.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Retry for up to \$1\.50<\/button><button class="btn btn--ghost" type="button" data-cancel>Cancel<\/button><span class="ticket">Preview expires in <b data-expires="300000">5:00<\/b><\/span><\/div><\/div>$/, "the expiry is the time left, which the script counts down");
+  assert.match(confirmHtml(paid), /^<div class="wf-card pv pv--pay"><h2>Try this job again\?<\/h2>/);
+  assert.match(paid.html, /<p class="confirm__h">Retry failed job gh-z on pi-jobs, 1 attempt<\/p>/, "a real plural");
+  assert.match(paid.html, /<button class="btn btn--primary" type="button" data-confirm>Try again, up to \$1\.50<\/button><button class="btn btn--ghost" type="button" data-cancel>Cancel<\/button><small>open for <b data-expires="300000">5:00<\/b><\/small><\/div>/, "the expiry is the time left, which the script counts down");
   assert.equal(paid.expiresAt, T0 + 300000);
   // No inverse: "No undo:" and the sentence, in one run after the icon, nothing bold.
   assert.ok(paid.html.includes(`<p class="confirm__undo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-rerun"></use></svg><span>No undo: ${esc(UNDO_SENTENCES.retried)}</span></p>`), paid.html);
@@ -2801,8 +2810,8 @@ test("the confirm button says what it does: a paid act's most, a destructive act
   writeFileSync(paths.settingsFile, `${JSON.stringify({ maxTurns: 30, maxCostUsd: "2" }, null, 2)}\n`);
   const danger = await label("fleet-pause");
   assert.deepEqual([danger.confirmLabel, danger.danger, danger.undo], ["Pause everything", true, "Resume everything"]);
-  assert.match(confirmHtml(danger), /^<div class="confirm confirm--danger"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention">/);
-  assert.match(danger.html, /<button class="btn btn--confirm-danger" type="button" data-confirm>Pause everything<\/button>/);
+  assert.match(confirmHtml(danger), /^<div class="wf-card pv pv--stop"><h2>Pause everything\?<\/h2>/);
+  assert.match(danger.html, /<button class="btn btn--danger" type="button" data-confirm>Pause everything<\/button>/);
   assert.ok(danger.html.includes("<use href=\"#i-rerun\"></use></svg><span>Undo: <b>Resume everything</b></span></p>"), "the act alone in bold, in one run with \"Undo:\"");
   assert.equal((await label("queue-pause", { queue: "pi-jobs" })).confirmLabel, "Pause queue pi-jobs");
   assert.equal((await label("cancel-active", { jobId: "gh-1" })).confirmLabel, "Cancel the run");
@@ -2815,8 +2824,8 @@ test("the confirm button says what it does: a paid act's most, a destructive act
   assert.equal((await label("project-delete", { id: "web" })).confirmLabel, "Delete project web");
   const plain = await label("setting-set", { key: "maxTurns", value: "40" });
   assert.deepEqual([plain.confirmLabel, plain.danger, plain.undo], ["Confirm", false, "Set maxTurns back to 30"]);
-  assert.match(confirmHtml(plain), /^<div class="confirm"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-done"><\/use><\/svg>Set maxTurns<\/p>/);
-  assert.match(plain.html, /<button class="btn btn--confirm" type="button" data-confirm>Confirm<\/button>/);
+  assert.match(confirmHtml(plain), /^<div class="wf-card pv pv--set"><h2>Set maxTurns\?<\/h2><p class="pv-v"><i>30<\/i>/);
+  assert.match(plain.html, /<button class="btn btn--primary" type="button" data-confirm>Set<\/button>/);
   // The change in words, its values in bold (the Actions card): the planner says "maxTurns: 30 to 40".
   assert.ok(plain.html.includes('<ul class="confirm__list"><li>maxTurns: <b>30</b> to <b>40</b></li><li>Audited as setting-set, with your name.</li></ul>'), plain.html);
   assert.deepEqual(plain.summary, ["Set maxTurns", "maxTurns: 30 to 40"]);
@@ -3071,10 +3080,11 @@ test("cancel-queued: the preview says why the job waits, red with no undo; the c
   assert.deepEqual(plans, [{ url: paths.valkeyUrl, jobId: "gh-q1", queue: null }], "the planner asked by id, the queue left to it");
   assert.deepEqual([pj.kind, pj.paid, pj.danger, pj.confirmLabel, pj.undo], ["cancel-queued", false, true, "Cancel the queued job", UNDO_SENTENCES.cancelledQueued]);
   assert.deepEqual(pj.summary, ["Cancel queued job gh-q1 (acme/web#4<b>)", "build3 has no free job slot", CANCEL_LINE]);
-  assert.match(confirmHtml(pj), /^<div class="confirm confirm--danger"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-attention"><\/use><\/svg>Cancel queued job gh-q1 \(acme\/web#4&lt;b&gt;\)<\/p>/);
+  assert.match(confirmHtml(pj), /^<div class="wf-card pv pv--stop"><h2>Cancel the queued job of web#4\?<\/h2>/);
+  assert.ok(pj.html.includes('<p class="confirm__h">Cancel queued job gh-q1 (acme/web#4&lt;b&gt;)</p>'), pj.html);
   assert.ok(pj.html.includes(`<ul class="confirm__list"><li>build3 has no free job slot</li><li>${CANCEL_LINE}</li><li>Audited as cancel-queued, with your name.</li></ul>`), pj.html);
   assert.ok(pj.html.includes(`<span>No undo: ${esc(UNDO_SENTENCES.cancelledQueued)}</span>`), "no inverse: muted, nothing bold");
-  assert.ok(pj.html.includes('<button class="btn btn--confirm-danger" type="button" data-confirm>Cancel the queued job</button>'));
+  assert.ok(pj.html.includes('<button class="btn btn--danger" type="button" data-confirm>Cancel the queued job</button>'));
   // A time in the reason is a <time> in the bar, and UTC text in the answer's words.
   plan = queuedPlan("gh-q1", waitingRow("gh-q1", { why: "pause-window", bucket: "pause" }));
   const timed = (await c.act("cancel-queued", { jobId: "gh-q1", queue: "pi-jobs@build3" })).json();
@@ -4159,8 +4169,8 @@ test("retry-all-failed shows each job's reserve and the sum; a job whose data ca
   assert.equal(new Set(rows.map((x) => x.ticket)).size, 1, "one ticket digest shared by every job's rows");
   // Issue #737: the bar said what Confirm does, with a floor where a reserve is unknown; the answer links the rows.
   assert.deepEqual([p.confirmLabel, p.danger, p.undo], ["Retry 2, at least $1.50", false, UNDO_SENTENCES.retried]);
-  assert.match(p.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Retry 2, at least \$1\.50<\/button>/);
-  assert.match(confirmHtml(p), /^<div class="confirm confirm--paid">/);
+  assert.match(p.html, /<button class="btn btn--primary" type="button" data-confirm>Try 2 again, at least \$1\.50<\/button>/);
+  assert.match(confirmHtml(p), /^<div class="wf-card pv pv--pay">/);
   assert.deepEqual([r.change.auditSeq, r.change.auditLast, r.change.count, r.change.inverse], [rows[0].seq, rows[1].seq, 2, null], "the first and the last ok row, never a compensating one");
   // What happened, how many of how many, in the attention tone, since one job was not done.
   assert.deepEqual([r.change.summary, r.change.done, r.change.count], ["Retried failed jobs: 1 of 2 done", 1, 2]);
@@ -4402,7 +4412,8 @@ test("issue #1008: a reserve estimate reads the hosts' published subscription st
   const sub = (await c.act("retry-failed", { jobId: "gh-s" })).json();
   assert.deepEqual(sub.reserve, { slots: 1, dollarsMicros: 0, capMicros: 1_500_000, zeroRated: false, unreserved: true });
   assert.match(sub.html, /It holds 1 job slot and \$0\.00 in the dollar windows: every model it may call runs on a subscription with no paid extra usage, which bills nothing/);
-  assert.match(sub.html, /Retry, no dollar reserve \(subscription\)/);
+  assert.equal(sub.confirmLabel, "Retry, no dollar reserve (subscription)");
+  assert.match(sub.html, /<b>It pays no dollars<\/b>/);
   await c.act("rerun", { jobId: "gh-s" });
   await c.act("parked-answer", { jobId: "gh-s", text: "x" });
   for (const [which, args] of seenArgs) assert.deepEqual([...args.notional], ["anthropic"], `${which} gets the notional providers`);
@@ -4492,13 +4503,13 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   const c = await start({ paths, a: { rm } });
   const paid = (await c.act("question-answer", { questionId: fid, generation: 2, decision: "approve" })).json();
   assert.deepEqual([paid.paid, paid.confirmLabel], [true, "Answer for up to $1.50"]);
-  assert.match(paid.html, /<div class="confirm confirm--paid">/);
-  assert.match(paid.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Answer for up to \$1\.50<\/button>/);
+  assert.match(paid.html, /<div class="wf-card pv pv--pay">/);
+  assert.match(paid.html, /<button class="btn btn--primary" type="button" data-confirm>Approve, up to \$1\.50<\/button>/);
   const free = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "decline", text: "not <now>" })).json();
   assert.deepEqual([free.paid, free.reserve, free.confirmLabel, free.danger], [false, null, "Send the answer", false]);
-  assert.match(free.html, /<div class="confirm"><p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-done"><\/use><\/svg>/, "a plain confirm, no paid ring");
-  assert.match(free.html, /<button class="btn btn--confirm" type="button" data-confirm>Send the answer<\/button>/);
-  assert.ok(!free.html.includes("confirm--paid") && !free.html.includes("btn--confirm-paid") && !free.html.includes("$"), free.html);
+  assert.match(free.html, /<div class="wf-card pv pv--set"><h2>/, "a plain confirm, no line of one that pays");
+  assert.match(free.html, /<button class="btn btn--primary" type="button" data-confirm>Decline<\/button>/);
+  assert.ok(!free.html.includes("pv--pay") && !free.html.includes("$"), free.html);
   assert.ok(free.html.includes("Decline the question resident triage asked on its page, as alice"), free.html);
   assert.ok(free.html.includes("It starts no run and spends nothing."));
   assert.ok(free.html.includes("not &lt;now&gt;"), "its words escaped, in the preview alone");
@@ -4537,9 +4548,9 @@ test("issue #1462: a resident's To do's report is a free Confirm labelled Send t
   const c = await start({ paths, a: { rm } });
   const preview = (await c.act("todo-report", { questionId: rid, generation: 2, outcome: "done", note: "added it" })).json();
   assert.deepEqual([preview.paid, preview.reserve, preview.confirmLabel, preview.danger], [false, null, "Send the report", false]);
-  assert.match(preview.html, /<div class="confirm"><p class="confirm__h">/, "a plain confirm, no paid ring");
-  assert.match(preview.html, /<button class="btn btn--confirm" type="button" data-confirm>Send the report<\/button>/);
-  assert.ok(!preview.html.includes("confirm--paid") && !preview.html.includes("btn--confirm-paid") && !preview.html.includes("$"), preview.html);
+  assert.match(preview.html, /<div class="wf-card pv pv--set"><h2>/, "a plain confirm, no line of one that pays");
+  assert.match(preview.html, /<button class="btn btn--primary" type="button" data-confirm>Report<\/button>/);
+  assert.ok(!preview.html.includes("pv--pay") && !preview.html.includes("$"), preview.html);
   assert.ok(preview.html.includes("It starts no run and spends nothing."), preview.html);
   const sent = await c.confirm("todo-report", preview.ticket);
   assert.equal(sent.status, 200, sent.text);
@@ -4671,7 +4682,7 @@ test("issue #1240: Decide now previews what it stops and what stays, takes the r
   assert.deepEqual(calls.splice(0), [["take", council], ["stop", jobId, "human"], ["forget"]], "the record before the job, and what was kept of it last");
   assert.equal(done.json().change.summary, "You decide api#131 (gh-2f6a) now, in place of api's council");
   // What the press waits for is on the bar, shown as it is sent; and the banner leads to where the request is answered.
-  assert.ok(preview.html.includes('<p class="confirm__note" data-waits hidden>Waiting for its worker to say that it stopped the job, 10 seconds at most.</p><div class="confirm__act">'), preview.html);
+  assert.ok(preview.html.includes('<p class="pv-on" data-waits hidden>Waiting for its worker to say that it stopped the job, 10 seconds at most.</p><div class="pv-b">'), preview.html);
   const banner = String(doneBannerHtml(c.sessions.flashes.at(-1).change));
   assert.ok(banner.includes('<a class="btn btn--sm" href="/tasks/github%3Aacme%2Fapi%23131">Open api#131</a>'), banner);
   for (const href of ["//evil.example/x", "https://evil.example/x", 7]) assert.ok(!String(doneBannerHtml({ summary: "x", open: { href, label: "Open" } })).includes("<a"), String(href));
@@ -5097,7 +5108,7 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   c.tokenFile.tokens.push({ name: "ops", role: "operator", sha256: sha256(token), createdAt: "2026-10-01T00:00:00.000Z" });
   const ops = await c.cookieFor(token);
   const drawn = { choice: (await c.act("parked-answer", { jobId: "gh-2f6a", choice: "per-key" }, ops)).json().html, approval: (await c.act("parked-answer", { jobId: "gh-7b21", decision: "approve" }, ops)).json().html, take: (await c.act("council-take-over", { council }, ops)).json().html, report: (await c.act("todo-report", { questionId: todoPlan.id, generation: 1, outcome: "done" }, ops)).json().html, order: (await c.act("todo-hold", { questionId: todoPlan.id, generation: 1, hold: "ordered", day: "2026-10-10" }, ops)).json().html };
-  assert.ok(drawn.report.includes("Report the To do on docs#93 as done") && drawn.report.includes("Report it for up to $1.00") && drawn.order.includes("Wait until Sat 10 Oct"), JSON.stringify([drawn.report, drawn.order]));
+  assert.ok(drawn.report.includes("Report the To do on docs#93 as done") && drawn.report.includes(">Report, up to $1.00</button>") && drawn.order.includes("is ordered, until Sat 10 Oct?</h2>"), JSON.stringify([drawn.report, drawn.order]));
   drawn.set = (await c.act("parked-answer", { jobId: "gh-2f6a", answers: SET_ANSWERS }, ops)).json().html;
   // Issue #1568: and of the same with the box for the whole project ticked.
   const projects = readFileSync(paths.projectsFile, "utf8");
@@ -5116,7 +5127,7 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   // And of a draft by pi, over the same words (part 2).
   const asks = await start({ paths, a: { env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5" }, taskDrafts: { sameAs: async () => ({ id: null }) } } });
   drawn.draft = (await asks.act("task-draft", { project: "web", repository: "github:acme/web", words: "The export button can be clicked twice while an export runs. Show that it is busy and ignore the second click." })).json().html;
-  assert.ok(drawn.draft.includes("Draft it for up to $0.05"), drawn.draft);
+  assert.ok(drawn.draft.includes(", up to $0.05</button>"), drawn.draft);
   // And of a task on a folder, and of what pi changed in it, as the folder's machine shows both.
   writeFileSync(paths.projectsFile, JSON.stringify({ version: 1, projects: [{ id: "ops", members: ["github:acme/ops", "/srv/site"] }] }));
   const mini1 = { sameAs: async () => ({ item: null }), look: async () => FOLDER_LOOK, read: async () => ({ task: folderTask() }), change: async () => FOLDER_SEEN };
@@ -5128,7 +5139,7 @@ test("the Tasks board's browser check opens the real previews of a choice, of an
   const done = await start({ paths, a: { folderTasks: { ...mini1, read: async () => ({ task: applied }), kept: async () => ({ kept: { item: FOLDER_ITEM, id: FOLDER_KEPT.id, expected: "e".repeat(64), files: back, misfits: [], misfitsMore: 0 } }) } } });
   drawn.back = (await done.act("folder-task-put-back", { item: FOLDER_ITEM })).json().html;
   assert.ok(drawn.folder?.includes("Goes along, 3 files") && drawn.apply?.includes("Apply ops-15 to the folder: 12 files") && drawn.apply.includes("and 7 more, on the task&#39;s page") && drawn.apply.includes("that is not committed") && drawn.back?.includes("The other 7 files of the Apply stay as pi made them"), JSON.stringify([drawn.folder, drawn.apply, drawn.back]));
-  assert.ok(drawn.task.includes("Create task for up to $2.00") && drawn.task.includes("40 turns at most"), drawn.task);
+  assert.ok(drawn.task.includes(">Create, up to $2.00</button>") && drawn.task.includes("40 turns at most"), drawn.task);
   assert.ok(drawn.choice.includes("pi asked on acme/api#131 (GitHub): “Per API key, or per account? The issue mentions both.”") && drawn.approval.includes("pi asked on acme/web#415 (GitHub): “Raise this task&#39;s limit"), "which question it answers, in pi's own words");
   const file = new URL("./fixtures/console/answer-previews.json", import.meta.url);
   if (process.env.UPDATE_CONSOLE_FIXTURES === "1") writeFileSync(file, `${JSON.stringify(drawn, null, 2)}\n`);
@@ -6603,7 +6614,7 @@ test("steer on Valkey: the preview shows the text escaped, no new reserve and th
     assert.equal(pj.afterDigest, sha256(typed));
     assert.ok(pj.html.includes("&lt;b&gt;bold&lt;/b&gt;") && !pj.html.includes("<b>bold"), "the text is shown escaped");
     assert.match(pj.html, /spends from this run&#39;s existing reservation: no new reserve is taken/);
-    assert.match(pj.html, /<p class="confirm__h"><svg class="ic" aria-hidden="true"><use href="#i-spend"><\/use><\/svg>Send a follow-up to running job gh-st1, as alice/, "the summary's first line is the bar's title, with the paid icon");
+    assert.match(pj.html, /<p class="confirm__h">Send a follow-up to running job gh-st1, as alice/, "the summary's first line is the bar's title, with the paid icon");
     assert.match(pj.html, /<li>The agent reads it once it would otherwise stop, and the run goes on from it\.<\/li>/);
     assert.match(pj.html, /<li>The audit log keeps the message&#39;s sha256, never its text\.<\/li>/);
     assert.match(pj.html, /<div class="diff diff--text"><div class="diff__b"><span class="d-ctx">stop and run the migrations first, steer-canary-2d9a<\/span><span class="d-ctx">&lt;b&gt;bold&lt;\/b&gt;<\/span><\/div><\/div>/, "the text, one line per element, escaped");
@@ -9369,7 +9380,7 @@ test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's
   assert.equal(p.status, 200, p.text);
   assert.equal(read(paths.triggersPath), bytes, "the preview writes nothing");
   assert.deepEqual([p.json().paid, p.json().danger, p.json().atOnce, p.json().confirmLabel], [true, false, false, "Turn on for up to $2.00 each"]);
-  assert.match(p.json().html, /class="confirm confirm--paid"/);
+  assert.match(p.json().html, /class="wf-card pv pv--pay"/);
   assert.match(p.json().html, /<p class="confirm__note">Each holds 1 job slot and up to \$2\.00 before its first token/);
   const on = await c.both("trigger-follow-up", follow);
   assert.equal(on.confirm.status, 200, on.confirm.text);
@@ -9396,7 +9407,7 @@ test("issue #1309: a trigger's follow-ups and a project's opt-out are a person's
   for (const [name, body, label] of [["project-edit", { id: "web", members: ["github:acme/api"] }, "Change it, follow-ups on for up to $2.00 each"], ["project-delete", { id: "web" }, "Delete it, follow-ups on for up to $2.00 each"]]) {
     const ends = await c.act(name, body);
     assert.deepEqual([ends.status, ends.json().paid, ends.json().danger, ends.json().confirmLabel], [200, true, false, label], ends.text);
-    assert.match(ends.json().html, /class="confirm confirm--paid"/);
+    assert.match(ends.json().html, /class="wf-card pv pv--pay"/);
     const asked = await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" });
     assert.equal(asked.status, 403, asked.text);
     await assert.rejects(executeToolAction(name === "project-edit" ? "dispatch_project_edit" : "dispatch_project_delete", body, { hasUI: true, ui: { confirm: async () => true } }, { paths, env: {}, audit: { append: (row) => { told.push(row.outcome); return { seq: told.length }; } } }), new RegExp(`${name} is person: It turns follow-ups on again`), "an approved dialog is no person at the console");
@@ -9425,7 +9436,7 @@ test("issues #1309 and #1568: how a task ends, Stop following and Follow it agai
   assert.equal(held.record, before, "nothing was written");
   const again = await c.both("task-end", { item: ITEM, choice: "last" });
   assert.deepEqual([again.preview.paid, again.preview.atOnce ?? false, again.preview.confirmLabel, again.confirm.status], [true, false, "One last round for up to $2.00", 200], again.confirm.text);
-  assert.match(again.preview.html, /class="confirm confirm--paid"/);
+  assert.match(again.preview.html, /class="wf-card pv pv--pay"/);
   assert.match(again.preview.html, /<p class="confirm__note">It holds 1 job slot and up to \$2\.00 before its first token/);
   assert.match(again.preview.html, /No undo: Stop following drops it/);
   assert.deepEqual([lastWrite(c).kind, lastWrite(c).target, lastWrite(c).outcome], ["task-end", ITEM, "ok"]);
@@ -10035,7 +10046,7 @@ test("New automation through the real pipeline: a person's add previews in words
   assert.match(said, /Each future run is paid\./);
   assert.match(said, /This widens what a run may do: turns go from 30 to no limit\./);
   // Issue #1456: a lifted limit is the yellow Confirm, and the audit is said once.
-  assert.match(p.json().html, /class="confirm confirm--paid"/);
+  assert.match(p.json().html, /class="wf-card pv pv--pay"/);
   assert.equal((p.json().html.match(/[Aa]udited as trigger-add/g) ?? []).length, 1, p.json().html);
   const done = await c.confirm("automation-add", p.json().ticket);
   assert.equal(done.status, 200, done.text);
@@ -10297,7 +10308,7 @@ test("dispatcher-pause and dispatcher-resume over their routes: a person's previ
   assert.ok(resumed.preview.summary.includes("It decides again each event its watch rules admit, as the triggers file reads then: at most 200 decisions and $0.50 a day, each at most $0.001"));
   assert.ok(resumed.preview.summary.includes("Clears only this pause: a paused fleet or a pause window stays"));
   assert.equal(resumed.preview.summary.at(-1), "Audited as dispatcher-resume");
-  assert.match(resumed.preview.html, /confirm confirm--paid/);
+  assert.match(resumed.preview.html, /wf-card pv pv--pay/);
   assert.match(resumed.preview.html, />Resume infra-dispatch, up to \$0\.50 a day</, "a paid Confirm names what it may spend");
   assert.equal(resumed.confirm.status, 200, resumed.confirm.text);
   assert.equal(pause, null);
@@ -10635,7 +10646,7 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   assert.equal(preview.json().agent.mode, "person");
   // The same opening as Allow's on Network, so the same weight; and how long it lasts, what a leading dot takes in, are said before it is made.
   assert.equal(preview.json().danger, true);
-  assert.match(preview.json().html, /<div class="confirm confirm--danger">/);
+  assert.match(preview.json().html, /<div class="wf-card pv pv--stop">/);
   assert.ok(preview.json().summary.includes("The hosts stay on that automation's list, for every job of it, until a person takes them off on Fleet > Network: not only for this answer"), preview.json().summary.join("\n"));
   assert.ok(preview.json().summary.includes(".files.example.com is files.example.com and every name under it"), preview.text);
   assert.ok(preview.json().html.includes("$1.50") && preview.json().summary.some((l) => /pkg\.example\.com/.test(l)), preview.text);
@@ -13410,7 +13421,7 @@ test("workflow-pause, workflow-resume and workflow-cancel over their routes: a p
   assert.ok(resumed.preview.summary.some((line) => line.startsWith("Its totals go on from $0.03 of $0.50 and 1 of 4 steps")), resumed.preview.summary.join("\n"));
   // Issue #1359: its next step spends, so the resume is a paid preview, and its Confirm names what it may spend.
   assert.deepEqual([resumed.preview.summary[0], resumed.preview.paid], ["Resume workflow wf-bbbbbb of release-watch", true]);
-  assert.match(resumed.preview.html, />Resume workflow wf-bbbbbb for up to \$0\.10</);
+  assert.match(resumed.preview.html, />Resume this workflow, up to \$0\.10</);
   assert.equal(resumed.confirm.status, 200, resumed.confirm.text);
   assert.deepEqual(calls.at(-1), ["release-watch", wf, "resume", 4]);
   // A waiting workflow is offered no paid resume: there is nothing to resume.
@@ -13527,15 +13538,15 @@ test("issue #1359: a resident's add and change are paid confirms named for it, f
   const add = { name: "triage-desk", purpose: "sorts new issues", command: "/triage --since 1h", models: ["anthropic/claude-haiku-5-5"], dayHoldUsd: "0.30", heartbeat: false };
   const paidAdd = (await c.act("resident-add", add)).json();
   assert.deepEqual([paidAdd.paid, paidAdd.confirmLabel, paidAdd.danger], [true, "Add triage-desk", false]);
-  assert.match(paidAdd.html, /<div class="confirm confirm--paid">/);
-  assert.match(paidAdd.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Add triage-desk<\/button>/);
+  assert.match(paidAdd.html, /<div class="wf-card pv pv--pay">/);
+  assert.match(paidAdd.html, /<button class="btn btn--primary" type="button" data-confirm>Add triage-desk<\/button>/);
   assert.match(paidAdd.html, /<details class="wf-fold"><summary>[^]*?<b>Its lines in the file<\/b><span>1 out, 18 in<\/span><\/summary><div class="wf-fold__b"><div class="diff">/);
   const added = await c.both("resident-add", add);
   assert.equal(added.confirm.status, 200, added.confirm.text);
   const entry = JSON.parse(read(paths.triggersPath)).residents["triage-desk"];
   const change = (await c.act("resident-edit", { name: "triage-desk", dayHoldUsd: "0.50", expectedDigest: residentEntryDigestOf(entry) })).json();
   assert.deepEqual([change.paid, change.confirmLabel], [true, "Change triage-desk"]);
-  assert.match(change.html, /<button class="btn btn--confirm-paid" type="button" data-confirm>Change triage-desk<\/button>/);
+  assert.match(change.html, /<button class="btn btn--primary" type="button" data-confirm>Change triage-desk<\/button>/);
   assert.ok(change.summary.includes("Its worker restarts it in a new segment, which may spend from its day hold."), change.summary.join("\n"));
   assert.match(change.html, /<b>Its lines in the file<\/b><span>1 out, 1 in<\/span>/);
   assert.ok(!change.summary.some((line) => line.startsWith("Image ")), "the image is said only where it changes");
@@ -13544,7 +13555,7 @@ test("issue #1359: a resident's add and change are paid confirms named for it, f
   const freeAdd = (await c.act("resident-add", plain)).json();
   assert.equal(freeAdd.error, undefined, JSON.stringify(freeAdd));
   assert.deepEqual([freeAdd.paid, freeAdd.reserve, freeAdd.confirmLabel], [false, null, "Add tidy"]);
-  assert.match(freeAdd.html, /<button class="btn btn--confirm" type="button" data-confirm>Add tidy<\/button>/);
+  assert.match(freeAdd.html, /<button class="btn btn--primary" type="button" data-confirm>Add tidy<\/button>/);
   assert.equal((await c.both("resident-add", plain)).confirm.status, 200);
   const tidy = JSON.parse(read(paths.triggersPath)).residents.tidy;
   const freeChange = (await c.act("resident-edit", { name: "tidy", purpose: "tidies it daily", expectedDigest: residentEntryDigestOf(tidy) })).json();
@@ -14760,7 +14771,7 @@ test("issue #1241: a person lets a council decide: a danger preview that says wh
     "Settled requests stay on Needs you for 7 days, each with its council run",
     "For requests asked from now on. Kept in projects.json, with a switch in Valkey",
   ]);
-  assert.match(got.html, /class="confirm confirm--danger"/);
+  assert.match(got.html, /class="wf-card pv pv--stop"/);
   assert.match(got.html, /Person only/);
   assert.match(got.html, /Audited as council-decide-on/);
   // Where no comment trigger hears an issue of its repositories, no reply is promised.
@@ -15010,12 +15021,12 @@ test("issue #1242: a first council says first, and alone, why none starts yet; i
   const { "may-convention": _1, "may-scope": _2, "may-budget-raise": _3, notes: _4, ...first } = d.form(d.council, { project: "docs", drawn: "none" });
   const p = (await c.act("council-settings", first)).json();
   assert.equal(p.summary[0], "Give docs a council");
-  const bar = p.html.slice(p.html.indexOf('<div class="confirm">'));
+  const bar = p.html.slice(p.html.indexOf('<div class="pv-all">'));
   assert.ok(bar.indexOf('<p class="confirm__note">No council starts yet: it has none of your decision notes. Until then every request comes to you.</p>') < bar.indexOf('<ul class="confirm__list">') && bar.includes("No council starts yet"), bar.slice(0, 600));
   assert.equal(bar.split("No council starts yet").length, 2, "once, and not among the lines");
   assert.doesNotMatch(bar, /It starts, in|For requests asked from now on/, "and nothing that says the opposite");
   assert.match(bar, /<details class="wf-fold"><summary>[^]*?<\/svg><b>The lines of the file<\/b>/);
-  assert.match(bar, />Save the council<\/button>/);
+  assert.match(p.html, />Give docs a council<\/button>/);
   const [, value] = /<button class="btn btn--sm" type="button" data-put="maxCostUsd" data-put-value="([\d.]+)">/.exec(bar) ?? [];
   assert.ok(Number(value) > 0.8, bar);
   assert.match(bar, /what its votes cost is spent<\/li><li>\$[\d.]+ holds every vote/, "right under the cap it is about");
@@ -15025,7 +15036,7 @@ test("issue #1242: a first council says first, and alone, why none starts yet; i
   assert.doesNotMatch(again.html, /data-put=/);
   // With notes it starts, and says so.
   const starts = (await c.act("council-settings", { ...first, notes: "Ask me." })).json();
-  assert.match(starts.html, />Start the council<\/button>/);
+  assert.match(starts.html, />Give docs a council<\/button>/);
   assert.doesNotMatch(starts.html, /No council starts yet/);
   // Only the page's own form has a field to put it in.
   assert.doesNotMatch((await c.act("council-settings", { project: "web", rounds: 1, maxCostUsd: "0.02" })).json().html, /data-put=/);
@@ -16845,6 +16856,7 @@ test("what a learning automation starts, over its routes: a person's word, the s
 
 test("every action's preview was held to the copy rules: no arrow, no empty item", live, () => {
   assert.deepEqual(ACTIONS.map((a) => a.name).filter((n) => !seen.previewed.has(n)), [], "every action previewed through act()");
+  assert.deepEqual(ACTIONS.map((a) => a.name).filter((n) => !seen.asked.has(n)).sort(), Object.values(HELD_ELSEWHERE).flat().sort(), "and every one drew its question here, or in the test that is named for it");
 });
 
 // ---- the canary, last ----------------------------------------------------------------------------------------------
@@ -17607,7 +17619,7 @@ test("a kept page's ask: the preview names the page first and keeps it on the ti
   const p = await c.post("/api/act/setting-set/preview", { key: "maxTurns", value: "40" }, { cookie: c.op, [ASKED_BY_HEADER]: asked });
   assert.equal(p.status, 200, p.text);
   const bar = confirmHtml(p.json());
-  assert.ok(bar.includes('<ul class="confirm__list"><li><span class="ap-ask">'), "the page is the bar's first line");
+  assert.ok(bar.includes('?</h2><p class="pv-on"><span class="ap-ask">'), "the page stands right under the question");
   assert.ok(bar.includes(`Asked by <b>decisions.html</b>, ${esc("triage's page on mini2")}. The page chose what this does: check it is what you mean.`), bar);
   const done = await c.confirm("setting-set", p.json().ticket);
   assert.equal(done.status, 200, done.text);

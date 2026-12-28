@@ -15,9 +15,13 @@ import { MACHINE_ACTIONS } from "../src/console/machine-actions.mjs";
 import { pausedCloseLines } from "../src/console/paused-close.mjs";
 import { makeHostRequestsClient } from "../src/host-requests-client.mjs";
 import { makePrivateInputs } from "../src/private-inputs.mjs";
+import { HELD_ELSEWHERE, holding } from "./helpers/ask-rules.mjs";
+
+/** The acts whose words were held to the rules of a preview (issue #1706). */
+const held = new Set();
 
 const D = "a".repeat(64);
-const act = (name) => [...DISK_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS].find((a) => a.name === name);
+const act = (name) => holding([...DISK_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...FLEET_UPGRADE_ACTIONS].find((a) => a.name === name), held);
 const id = (x) => `sha256:${x.repeat(64)}`;
 const CLEAN = { running: false, images: [], more: 0, sandboxes: 0, kept: [], unread: [], usage: null, volumes: [], cacheHours: 72 };
 function world({ plan, apply = () => ({ state: "applied", reason: "ready" }), row = { name: "mini1", jobs: [] }, held = false }) {
@@ -178,4 +182,8 @@ test("the images of a machine are kept ten minutes as it named them, a tick that
   read = { row: null };
   assert.deepEqual(await client.rowOf("mini1"), { row: null });
   for (read of [{ unread: true }, { unreachable: true }, null]) assert.deepEqual(await client.rowOf("mini1"), { unread: true });
+});
+
+test("every act this file is named for had its words held to the rules of a preview (#1706)", () => {
+  assert.deepEqual(HELD_ELSEWHERE["disk-actions.test.mjs"].filter((name) => !held.has(name)), []);
 });

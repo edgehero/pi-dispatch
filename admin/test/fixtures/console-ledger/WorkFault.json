@@ -1,7 +1,7 @@
 {
   "card": "WorkFault",
   "pr": 1580,
-  "words": "6cf00009bf2013301dff2a944ecfb55d906bd7354e1aedfa9fc1126419af9e30",
+  "words": "89d28123de768c984326d910093098f43ba9f37295f2af1f7ef1fea79e40937b",
   "elements": [
     {"el":"p-wfl-ask","kind":"panel","status":"new","source":"admin/src/console/panels/fault.mjs#faultAsk","golden":["panels/fault-night.operator"],"shows":["One fault, one request","Every job on mini1 stops for the same fault","What they share","What it cost","Let jobs go on"]},
     {"el":"p-wfl-night","kind":"panel","status":"new","source":"admin/src/console/panels/fault.mjs#faultNight","golden":["panels/fault-night.operator","panels/fault-night.viewer"],"shows":["what pi-dispatch did by itself","3 in a row: one fault."],"reason":"Titled What happened, since a fault may be of any hour. That a task went to another machine is not recorded, so no row says it."},

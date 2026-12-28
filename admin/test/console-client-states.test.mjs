@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID, HELD_NOTE_CHIP, HELD_NOTE_TEXT, HELD_SHOW_NOW, bulkResultsHtml, heldNoteHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID, HELD_NOTE_CHIP, HELD_NOTE_TEXT, HELD_SHOW_NOW, bulkResultsHtml, heldNoteHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { barLike } from "./helpers/preview-bar.mjs";
 import { html, page } from "../src/console/html.mjs";
 import { actForm, area, editor, field } from "../src/console/panels/common.mjs";
 import { APPROVE_POLL_MS, CONSOLE_SCRIPT, RETRY_MS, SIGN_IN_GAVE_UP, SIGN_IN_RETRY_FOR_MS, SIGN_IN_TRIES_MAX, SIGN_OUT_TIMEOUT_MS, SIGN_OUT_UNCONFIRMED, STALE_DEVICE_BODY, STALE_TOKENS_BODY, TIMES_EVERY_MS } from "../src/console/script.mjs";
@@ -86,7 +87,7 @@ const slotOf = (w) => w.document.getElementById(CONFIRM_SLOT_ID);
 const scrolledSince = (w, from) => w.document.scrolls.slice(from).map((x) => {
   if (!x.el) return x.by;
   assert.deepEqual(x.options, { block: "nearest" }, "by the least move");
-  return x.el === slotOf(w) ? "slot" : x.el.parentElement.parentElement === slotOf(w) && x.el.className === "confirm__act" ? "its buttons" : "elsewhere";
+  return x.el === slotOf(w) ? "slot" : x.el.parentElement.parentElement === slotOf(w) && ["pv-b", "confirm__act"].includes(x.el.className) ? "its buttons" : "elsewhere";
 });
 /** The slot brought into view, then its buttons, for one taller than what it scrolls in. */
 const IN_VIEW = ["slot", "its buttons"];
@@ -102,7 +103,7 @@ const notices = (w) => w.document.querySelectorAll("#notice [data-notice]").filt
 const tstatus = (w) => text(w.document.querySelector("[data-transcript-status]"));
 const linkStates = (w) => w.document.querySelectorAll("[data-link-state]").filter((n) => !n.hidden).map((n) => n.getAttribute("data-link-state"));
 const calls = (w, url) => w.fetch.calls.filter((c) => c.url === url);
-const bar = (opts = {}) => String(previewBarHtml({ title: "Retry gh-1", lines: ["queue jobs"], undo: UNDO, expiresAt: NOW + 300_000, now: NOW, ...opts }));
+const bar = (opts = {}) => String(barLike({ title: "Retry gh-1", lines: ["queue jobs"], undo: UNDO, expiresAt: NOW + 300_000, now: NOW, ...opts }));
 
 /** The fleet page with the retry form previewed and its bar in the slot. */
 async function previewed(barOpts = {}) {
@@ -455,8 +456,8 @@ test("a preview brings the slot into view and gives its title the focus, whereve
   }
   // The answer replaces the title that held the focus: the focus goes to the bar's heading, never to the page's body.
   await g.fetch.open("/api/act/fleet-pause/preview").answer(200, { ok: true, ticket: "tk-1", action: "fleet-pause", html: bar({ title: "Pause everything" }) });
-  const heading = gslot.querySelector(".confirm__h");
-  assert.equal(text(heading), "Pause everything");
+  const heading = gslot.querySelector(".pv > h2");
+  assert.equal(text(heading), "Pause everything?");
   assert.ok(g.document.activeElement === heading, "the bar's heading holds the focus");
   assert.equal(heading.getAttribute("tabindex"), "-1");
   // A reader who moved on before the answer keeps their place: an answer takes no focus it did not have.
@@ -464,7 +465,7 @@ test("a preview brings the slot into view and gives its title the focus, whereve
   const elsewhere = formOf(g, "cancel-queued").querySelector("button[type=submit]");
   elsewhere.focus();
   await g.fetch.open("/api/act/retry-failed/preview").answer(200, { ok: true, ticket: "tk-2", action: "retry-failed", html: bar() });
-  assert.equal(text(gslot.querySelector(".confirm__h")), "Retry gh-1");
+  assert.equal(text(gslot.querySelector(".pv > h2")), "Retry gh-1?");
   assert.ok(g.document.activeElement === elsewhere, "the focus stays where the reader put it");
   // The legacy pages' slot (after a panel's wrapper) is brought into view the same way.
   const w = boot(fleetPage());
@@ -483,7 +484,7 @@ test("every fill while the slot is open brings it into view again (the answer, a
   assert.deepEqual(scrolledSince(g, from), IN_VIEW, "at open");
   from = g.document.scrolls.length;
   await g.fetch.open("/api/act/retry-failed/preview").answer(200, { ok: true, ticket: "tk-1", action: "retry-failed", html: bar({ lines: ["queue jobs", "attempt 2 of 3", "its trigger's model"], reserve: "The job holds up to $2.00 of the budget while it runs.", paid: true }) });
-  assert.ok(gslot.querySelector("[data-confirm]") && gslot.querySelector(".confirm__note"), "the answer is in");
+  assert.ok(gslot.querySelector("[data-confirm]") && gslot.querySelector(".pv-d"), "the answer is in");
   assert.deepEqual(scrolledSince(g, from), IN_VIEW, "after the answer, once its size is known");
   // A refused confirm's bar replaces the answer: in view again.
   gslot.querySelector("[data-confirm]").click();
@@ -859,8 +860,8 @@ stateTest(T.paid, async () => {
   const yes = slot.querySelector("[data-confirm]");
   assert.equal(yes.disabled, false, "the ticket arrived");
   assert.equal(text(yes), "Retry for up to $2.00");
-  assert.ok(yes.classList.contains("btn--confirm-paid"), "in the paid fill");
-  assert.ok(slot.querySelector(".confirm").classList.contains("confirm--paid"));
+  assert.ok(yes.classList.contains("btn--primary"), "in the fill of a change");
+  assert.ok(slot.querySelector(".pv").classList.contains("pv--pay"), "and the bar has the strong line of one that pays");
   assert.equal(text(slot.querySelector(".confirm__note")), "The job holds up to $2.00 of the budget while it runs.");
   assert.equal(text(slot.querySelector(".confirm__undo")), `Undo: ${UNDO}`);
   yes.click();

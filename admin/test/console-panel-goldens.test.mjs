@@ -167,10 +167,10 @@ test("the confirm states: the slot open right after the wrapper of the card that
   const want = {
     "confirm-previewing": ["p-wj-state", '<span data-slot-title>Previewing: Pause everything</span>'],
     "confirm-preview": ["p-wse2-change", '<p class="confirm__undo">'],
-    "confirm-preview-paid": ["p-wj-failed", '<div class="confirm confirm--paid">'],
-    "confirm-preview-danger": ["p-wj-state", '<div class="confirm confirm--danger">'],
+    "confirm-preview-paid": ["p-wj-failed", '<div class="wf-card pv pv--pay">'],
+    "confirm-preview-danger": ["p-wj-state", '<div class="wf-card pv pv--stop">'],
     "confirm-unchanged": ["p-wse2-change", '<div class="confirm confirm--none">'],
-    "confirm-bulk-preview": ["p-wj-failed", '<div class="confirm confirm--paid">'],
+    "confirm-bulk-preview": ["p-wj-failed", '<div class="wf-card pv pv--pay">'],
     "confirm-bulk-results": ["p-wj-failed", '<ul class="confirm__results">'],
     "confirm-refused-preview": ["p-wse2-change", "The change was refused"],
     "confirm-refused-confirm": ["p-wj-failed", "This confirmation cannot be used"],
@@ -198,7 +198,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
   const { host, peer } = LONG_NAMES;
   for (const [state, panel, shows] of [
     ["confirm-preview-long-names", "p-ws-pause", [`(pi-jobs@${host}, pi-jobs@${peer}): each reserves`, `Pause queues pi-jobs@${host}, pi-jobs@${peer} again, each with its own Pause`]],
-    ["confirm-preview-long-queue", "p-ws-limits", [`Pause queue pi-jobs@${peer}: nothing new starts there`, `<b>Resume queue pi-jobs@${peer}</b>`, `data-confirm>Pause queue pi-jobs@${peer}</button>`]],
+    ["confirm-preview-long-queue", "p-ws-limits", [`Pause queue pi-jobs@${peer}: nothing new starts there`, `<b>Resume queue pi-jobs@${peer}</b>`, `<h2>Pause the line pi-jobs@${peer}?</h2>`, "data-confirm>Pause the line</button>"]],
   ]) {
     const page = pages[`${state}.operator`];
     const slot = slotOf(page);
@@ -213,12 +213,12 @@ test("the confirm states: the slot open right after the wrapper of the card that
   // attempts, so the cancel of a queued job never takes it back: the ConfirmStates ledger names the design's "Cancel
   // the new run" as absent for a retry, and a re-run's banner offers it.
   const paid = pages["confirm-preview-paid.operator"];
-  assert.ok(paid.includes(">Retry for up to $2.00</button>") && paid.includes("It holds 1 job slot and $2.00 (the per-job cap)"), "the paid label and the reserve");
+  assert.ok(paid.includes(">Try again, up to $2.00</button>") && paid.includes("It holds 1 job slot and $2.00 (the per-job cap)"), "the paid label and the reserve");
   assert.ok(paid.includes(`<span>No undo: ${UNDO_SENTENCES.retried}</span>`), "retry's Undo is the retried sentence, muted after No undo");
   assert.ok(pages["confirm-preview-danger.operator"].includes(">Pause everything</button>"), "the danger label");
-  assert.ok(pages["confirm-bulk-preview.operator"].includes(">Retry 3, at least $4.00</button>") && pages["confirm-bulk-preview.operator"].includes("2 more match and are <b>not in this action</b>"), "the bulk label, each reserve, how many more");
+  assert.ok(pages["confirm-bulk-preview.operator"].includes(">Try 3 again, at least $4.00</button>") && pages["confirm-bulk-preview.operator"].includes("2 more match and are <b>not in this action</b>"), "the bulk label, each reserve, how many more");
   assert.ok(pages["confirm-bulk-results.operator"].includes(">3 audit rows, from row 44</a>") && pages["confirm-bulk-results.operator"].includes("data-reload>Reload</button>"), "the rows the confirm wrote, and Reload");
-  assert.ok(pages["confirm-preview.operator"].includes('<span class="ticket">Preview expires in <b data-expires="300000">5:00</b></span>'), "the expiry");
+  assert.ok(pages["confirm-preview.operator"].includes('<small>open for <b data-expires="300000">5:00</b></small>'), "the expiry");
   // The partial refusal says some of it may have been done, never that nothing was; the person refusal names the
   // other sign-in; the long line is the new window as JSON, one word with no space in it.
   const partial = pages["confirm-refused-partial.operator"];

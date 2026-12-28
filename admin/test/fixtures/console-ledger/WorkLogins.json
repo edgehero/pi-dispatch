@@ -1,7 +1,7 @@
 {
   "card": "WorkLogins",
   "pr": 1605,
-  "words": "93bf75c3569dcf7fe09bd865304b3739ded9534a9cebf21ceacf96f627bb0af4",
+  "words": "f3227f874e53a874c330856286083a14995e37a91aee26fb6635c43103d1a1a5",
   "elements": [
     {"el":"p-wlg-logins","kind":"panel","status":"new","source":"admin/src/console/panels/logins.mjs#connectionsSubscriptionAuth","golden":["panels/connections-logins.operator"],"shows":["Claude, work","Claude Max","Make it the default","Used by"],"as":"p-wce-subs","reason":"it is the subscriptions card of WorkConnectionsEdit (#1630)"},
     {"el":"p-wlg-who","kind":"panel","status":"new","source":"admin/src/console/panels/logins.mjs#whichWorkLogins","golden":["panels/connections-logins.operator"],"shows":["Everything","Nightly tests"]},

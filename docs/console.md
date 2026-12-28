@@ -574,9 +574,16 @@ meanwhile, on the same button in the redrawn card (the System page's Machines ca
 ages change), or on the card itself when it has no such button any more, so Tab goes on from where you were; it does so
 only when the focus was in the bar or nowhere, and never takes a focus you moved elsewhere either. A name too long for
 the bar (a host's queue in its lines, its Undo or its Confirm button) breaks inside it rather than widening the page.
-While the console answers it says "Previewing" with Confirm greyed. Then it lists what will happen (a setting's change
+While the console answers it says "Previewing" with its button greyed. Then its title is a question ("Run Refunds fail
+twice again?"), with at most four short lines under it: what happens, that it lets jobs do more where it does, the most it
+may pay, and last, always, whether there is an Undo. A value that changes stands old and new, side by side. A black line
+round the bar means it may pay or lets a job do more, a red one that it stops work or takes something away. A page or the
+Assistant that asked for it is named right under the question.
+
+**Every detail**, shut until you open it, has the whole of it: the action's own title and lines (a setting's change
 reads "maxTurns: **30** to **40**"), the diff for a file, what a paid action will reserve and whether that
-fits now, and a line saying how the change can be undone. Where a write puts it back it reads **Undo:** and that write (deleting the trigger you add,
+fits now, the name the audit log gives the write, who may do it, and the full sentence on how the change can be undone.
+Where a write puts it back it reads **Undo:** and that write (deleting the trigger you add,
 setting a setting back to the value it had, resuming the queue you pause, withdrawing the message you send, and for
 Resume everything pausing again exactly what was paused before it: the whole fleet, or the one queue that was, of every queue
 the resume reaches, which is every queue a fleet pause reaches, the queue of a host that has stopped and left the
@@ -593,11 +600,10 @@ paused, so there is nothing to pause again.", and when the fleet did not answer 
 says which queues were paused is not known; when the preview could not read every queue (the look for the queues did not
 finish, or the fleet has more than the 200 a preview reads), it says which ones were paused is not fully known; and past
 20 paused queues it asks you to pause them again by hand, naming the first 20); for a setting whose old value the form
-cannot send back (an empty one, say), set it back by hand. The Confirm button says what it does ("Pause everything",
-"Delete trigger row 2", "Retry for up to $2.00", "Retry (zero-rated)" for a job that cannot spend), yellow for an
-action that spends and red for one the console counts as destructive: a pause of the fleet or a queue (which Resume
-undoes, but which stops work), a cancel, a removal and a delete. The bar counts down the preview's 5 minutes, and at
-0:00 Confirm stops working: preview again.
+cannot send back (an empty one, say), set it back by hand. The button says what the question says, with the most it may pay ("Pause everything", "Try again, up to $2.00"), black
+for a change and red for one the console counts as destructive: a pause of the fleet or a queue (which Resume
+undoes, but which stops work), a cancel, a removal and a delete. "open for 4:59" counts down the preview's 5 minutes, and
+at 0:00 the button stops working: preview again.
 
 The bar's other states:
 
@@ -5486,7 +5492,7 @@ projects. Where an automation cannot have one, its place says why: a command has
 lifts this automation's own cap and nothing else, so the deployment's `PI_MAX_COST_USD` still applies where it is set. What still
 stops a run is listed under Limits and said again in the preview: the idle limit, the stall and time limits where they are set, a
 plan's window and its reserve, the day's windows, the deployment's cap and Stop. A review, a follow-up and an always-on automation
-keep 30 turns and their own caps. Setting No limit is said as a widening on its own line, on the yellow Confirm a paid act has,
+keep 30 turns and their own caps. Setting No limit is said as a widening on its own line, in the bar with the black line a paid act has,
 and only a person sets it here: an agent's proposal of it, through `dispatch_trigger_edit`, waits for a person's Confirm, which
 says the same. Taking the automation's own number away where the deployment's turns are No limit lifts its limit too, and says so.
 No limit on dollars where neither the automation nor the deployment sets a cap for one run and a dollar row of
@@ -6352,7 +6358,7 @@ next pickup, one that leaves can widen what it may spend, and written records ke
 never changes. While a secret bundle names the project the planner's refusal stands in place of the members' form, and the name can
 still be changed. Triggers that are invalid or unreadable make the bundle's state unknown, never absent, and what the page says
 of them never repeats the file's text or a secret's reference. Delete names the scoped limit, the bundle or the envelope floor that refuses it,
-with a disabled button; otherwise it uses a red Confirm. No allocation envelope means no share.
+with a disabled button; otherwise its button is red. No allocation envelope means no share.
 
 A viewer reads the chart and the facts, with no form, no call to copy, no Preview this size and no Delete.
 With Valkey not answering, the page still reads the project from the projects file and its runs from this host's
