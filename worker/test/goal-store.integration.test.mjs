@@ -57,7 +57,7 @@ test("a write stands whole or not at all, and only while nobody wrote since", { 
 	assert.deepEqual((await store.events()).map((e) => e.k), ["made"], "the page Goals has the news alone, and what follows from another goal's line is on that one");
 	assert.deepEqual(auditRows().map((r) => [r.goal, r.outcome, r.reason]), [[id(1), "goal-made", undefined], [id(2), "goal-made", undefined], [id(2), "apply-failed", "stale"]]);
 	assert.equal(await store.write({ rev: "1", gone: [id(1)], set: new Map([["github:acme/api#1", null]]) }), true);
-	assert.deepEqual([await redis.keys("goals:*")], [[goalKeys.rev, goalKeys.events].sort()].map((k) => k), "nothing of a goal that was never made stays but its line");
+	assert.deepEqual((await redis.keys("goals:*")).sort(), [goalKeys.rev, goalKeys.events].sort(), "nothing of a goal that was never made stays but its line");
 });
 
 test("a read that a write came in between is made again, and one that never gets a quiet moment says so", { skip }, async () => {
