@@ -38,8 +38,10 @@ const roadmap = (items, forecast = {}) => redis.mset(
 );
 
 before(async () => { if (skip) return; redis = new Redis(url); await redis.select(14); });
-beforeEach(async () => { clock = NOW; if (skip) return; await redis.flushdb(); if (logs) rmSync(logs, { recursive: true, force: true }); logs = mkdtempSync(join(tmpdir(), "goals-")); });
-after(async () => { if (!skip) await redis.flushdb(); if (logs) rmSync(logs, { recursive: true, force: true }); await redis?.quit(); });
+/** Only what this file writes: other files' tests run on this database at the same time. */
+const wipe = async () => { for (const pattern of ["goals:*", "roadmap:api*", "progress:part:api:*", "work:f:github:acme/api#*"]) { const keys = await redis.keys(pattern); if (keys.length > 0) await redis.del(...keys); } };
+beforeEach(async () => { clock = NOW; if (skip) return; await wipe(); if (logs) rmSync(logs, { recursive: true, force: true }); logs = mkdtempSync(join(tmpdir(), "goals-")); });
+after(async () => { if (!skip) await wipe(); if (logs) rmSync(logs, { recursive: true, force: true }); await redis?.quit(); });
 
 test("a write stands whole or not at all, and only while nobody wrote since", { skip }, async () => {
 	const store = storeOf();
@@ -73,7 +75,7 @@ test("without its audit row nothing is written, and a goal of a newer release is
 
 test("forty goals are read with as many calls as four", { skip }, async () => {
 	const calls = async (n) => {
-		await redis.flushdb();
+		await wipe();
 		await roadmap([1, 2]);
 		await storeOf().write({ rev: "0", goals: Array.from({ length: n }, (_, i) => goal(i + 1, { helps: i % 4 === 0 ? [] : [id(i - (i % 4) + 1)], parts: [{ project: "api", part: "exports" }] })) });
 		let sent = 0;

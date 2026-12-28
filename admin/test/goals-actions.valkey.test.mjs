@@ -12,17 +12,20 @@ import { GOAL_SET_ACTIONS, GOAL_SET_WRITE_RULES } from "../src/console/goals-act
 import { makeGoalsService } from "../src/goals-service.mjs";
 
 // Issue #1674: what a person changes of the goals, each act previewed, confirmed and undone against a real Valkey, whose one script writes a change whole. The goals' keys have fixed
-// names, so this file has a database of its own. Gated on VALKEY_TEST_URL.
+// names, so this file takes a database no other test keeps goals in, and removes only what it wrote. Gated on VALKEY_TEST_URL.
 const url = process.env.VALKEY_TEST_URL;
+if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("the goals' actions REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "needs VALKEY_TEST_URL";
 const NOW = Date.UTC(2026, 11, 9, 15, 13);
 const day = (n) => new Date(NOW + n * 86_400_000).toISOString().slice(0, 10);
 const REF = (n) => `github:acme/api#${n}`;
-const redis = skip ? null : makeRedisClient(url, { db: 12 });
+const redis = skip ? null : makeRedisClient(url, { db: 2 });
 let logs = null;
 let clock = NOW;
 let projects = [];
-after(async () => { if (redis) { await redis.flushdb(); redis.disconnect(); } if (logs) rmSync(logs, { recursive: true, force: true }); });
+/** Only what this file writes: other files' tests run on this database at the same time. */
+const wipe = async () => { for (const pattern of ["goals:*", "roadmap:api*", "progress:part:api:*", "work:f:github:acme/api#*"]) { const keys = await redis.keys(pattern); if (keys.length > 0) await redis.del(...keys); } };
+after(async () => { if (redis) { await wipe(); redis.disconnect(); } if (logs) rmSync(logs, { recursive: true, force: true }); });
 
 const open = (n, more = {}) => ({ ref: REF(n), kind: "issue", title: `Task ${n}`, labels: [], blockedBy: [], closes: [], ...more });
 async function roadmap(lanes, items, forecast = {}) {
@@ -33,7 +36,7 @@ beforeEach(async () => {
   clock = NOW;
   projects = [{ id: "api", members: ["github:acme/api"], roadmap: { mode: "keep" }, progress: { parts: [{ id: "exports", name: "Exports", label: "exports" }] } }, { id: "docs", members: ["github:acme/docs"], goal: { name: "The docs stay true", date: day(20) } }];
   if (skip) return;
-  await redis.flushdb();
+  await wipe();
   if (logs) rmSync(logs, { recursive: true, force: true });
   logs = mkdtempSync(join(tmpdir(), "goals-act-"));
   await roadmap({ now: [REF(1)], next: [REF(2)] }, [open(1), open(2)], { [REF(1)]: { start: day(0), days: 2 }, [REF(2)]: { start: day(2), days: 3 } });

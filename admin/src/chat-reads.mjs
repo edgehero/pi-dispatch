@@ -32,6 +32,7 @@ import { makeRedactor } from "@edgehero/pi-dispatch/redact-secrets";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES } from "@edgehero/pi-dispatch/request-contract";
 import { agentCouncilSettings, agentGoalDecisions, agentListBoard, agentLists, agentReadProjection, agentRoadmap, agentRoadmapSettings, agentStarters } from "./agent-read.mjs";
 import { scrubDeep } from "./chat-scrub.mjs";
+import { goalsOfProject } from "./console/goal-part.mjs";
 import { needGroupOf, needsYouOrder, requestPriority } from "./console/needs-you.mjs";
 import { agentFaults, faultWaits, faultsUnread, openFaultsOf } from "./faults-view.mjs";
 import { needsCountOf, needsOf } from "./console/panels/overview.mjs";
@@ -491,7 +492,7 @@ function operatorParked(p, kind, blocking, blocks, data) {
 
 /**
  * `dispatch_projects`: every project in the projects file, with its members, what is parked and in line for it, its
- * roadmap's mode and Now, and its spend in its window against its share (`projectViewForAgent`'s numbers, its own
+ * roadmap's mode and Now, the goals it works toward, and its spend in its window against its share (`projectViewForAgent`'s numbers, its own
  * page's); the parked rows of no project counted apart.
  */
 export async function projectsForChat(_input, d, who) {
@@ -514,6 +515,11 @@ export async function projectsForChat(_input, d, who) {
     if (nowRows === null || Boolean(row?.read?.unreadable)) return null;
     return list(row?.read?.current?.roadmap?.lanes?.now).map(id).filter(Boolean);
   };
+  // Issue #1674: the goals each works toward, by the console's own words for a state and its slack; a goal's name, a person's words, is in no read of the chat's, as on every page it reads. Not read is null, never none.
+  const goalRows = Array.isArray(data.goals?.goals) ? new Map(data.goals.goals.map((g) => [g.id, g])) : null;
+  const goalsOf = (pid) => (goalRows === null ? null : goalsOfProject(data.goals, pid).map(({ id: gid }) => goalRows.get(gid)).map((g) => ({
+    id: g.id, day: g.day, state: g.state, slack: g.slack, page: hrefOf("goal", { id: g.id }),
+  })));
   const shown = file.projects.slice(0, CHAT_PROJECTS_MAX).filter((p) => project(p?.id));
   // Each project's own page's read (`projectView`), through its model-facing copy: the window's amounts, never a name of
   // a secret. All at once, sharing one read of the run history (this host's scan and the fleet's pages), the allocation
@@ -547,6 +553,7 @@ export async function projectsForChat(_input, d, who) {
       // Issue #1242: its council, never the notes nor what a member looks for (`agentCouncilSettings`).
       council: agentCouncilSettings(p.council ?? null) ?? null,
       now: nowOf(p.id),
+      goals: goalsOf(p.id),
       spend,
       page: `/projects/${encodeURIComponent(p.id)}`,
     });

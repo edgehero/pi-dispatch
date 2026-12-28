@@ -65,7 +65,9 @@ export const goalsTabs = (view) => ui.tabs([{ href: at(view, { view: null }), la
 
 // ---- over time ----------------------------------------------------------------------------------------------------------------
 
-/** The goals as rows, each under the ones it helps where that one is open: `{ g, level, subs, open, key }`. A filter's are one list. */
+/** How many goals that help no other stand on the page before a person asks for all of them. */
+const GOALS_DRAWN = 8;
+/** The goals as rows, each under the ones it helps where that one is open: `{ g, level, subs, open }`, `more` how many are left out of it. A filter's are one list, whole. */
 export function goalRows(view) {
   const all = drawnFor(view);
   const by = byId(goalsOf(view) ?? []);
@@ -85,7 +87,10 @@ export function goalRows(view) {
     out.push({ g, level, subs: subs.length, open: is });
     if (is && level < 2) for (const s of [...subs].sort((a, b) => goals.indexOf(a) - goals.indexOf(b))) add(s, level + 1);
   };
-  for (const g of top) add(g, 0);
+  // What needs somebody, is late or ends first stands on top (`goalOrder`), so the page is as long for forty goals as for ten.
+  const cut = view.query?.rows === "all" ? top.length : GOALS_DRAWN;
+  for (const g of top.slice(0, cut)) add(g, 0);
+  out.more = Math.max(0, top.length - cut);
   // Goals that help each other in a circle stand under none, and are never left out.
   for (const g of goals) if (!out.some((r) => r.g === g) && g.circle) out.push({ g, level: 0, subs: 0, open: false });
   return out;
@@ -109,7 +114,7 @@ export function goalsTime(view) {
   const events = new Map();
   for (const e of view.data.goalNews?.events ?? []) events.set(e.goal, [...(events.get(e.goal) ?? []), e]);
   const chips = [chipLink("All", live(mine).length, at(view, { show: null }), show === undefined), ...GOAL_FILTERS.map((key) => [key, mine.filter(inFilter[key]).length]).filter(([key, n]) => n > 0 || key === show)
-    .map(([key, n]) => chipLink(key === "you" && !operator ? "Needs a person" : FILTER_WORDS[key], n, at(view, { show: key, open: null }), show === key))];
+    .map(([key, n]) => chipLink(key === "you" && !operator ? "Needs a person" : FILTER_WORDS[key], n, at(view, { show: key, open: null, rows: null }), show === key))];
   const ids = [...new Set(goals.flatMap((g) => g.projects))].sort();
   const pick = ids.length < 2 ? null : html`<form method="get" action="${hrefOf("goals")}">${show === undefined ? null : html`<input type="hidden" name="show" value="${show}">`}<label class="sr" for="wgl-project">Project</label>${ui.select({ id: "wgl-project", name: "project", value: view.query?.project ?? "", options: [{ value: "", label: "Every project" }, ...ids] })} ${ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Show" })}</form>`;
   const li = ({ g, level, subs, open }) => {
@@ -119,7 +124,7 @@ export function goalsTime(view) {
     const helps = level > 0 && g.helps.length > 1 ? html`<span>also helps ${plural(g.helps.length - 1, "other goal")}</span>` : null;
     return html`<li class="gt-r gt-r--${String(level)}"><div class="gt-g">${toggle}<a class="gt-a" href="${hrefOf("goal", { id: g.id })}">${goalMark(stateOf(g), operator)}<span class="gt-t"><b>${operator && g.name !== null ? g.name : "A goal"}</b><small>${tags}${more}${helps}${subs > 0 && !open ? html`<span>${plural(subs, "subgoal")}</span>` : null}</small></span></a></div>${lifeSvg(g, axis, events.get(g.id) ?? [], operator)}${dayCell(g, today)}</li>`;
   };
-  const list = rows.length === 0 ? line(W.noneShown) : html`<ul class="gt">${axisRow(axis)}${rows.map(li)}</ul>${marksKey(operator)}`;
+  const list = rows.length === 0 ? line(W.noneShown) : html`<ul class="gt">${axisRow(axis)}${rows.map(li)}</ul>${rows.more > 0 ? html`<p><a class="cl-more" href="${at(view, { rows: "all" }, "#p-wgl-time")}">${count(rows.more)} more</a></p>` : null}${marksKey(operator)}`;
   return html`<div class="wf-card"><h2 class="sr">Over time</h2><div class="flt"><div class="gl-pick" role="group" aria-label="Show">${chips}</div>${pick}</div>${list}${newer}</div>`;
 }
 

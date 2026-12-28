@@ -74,7 +74,7 @@ test("a viewer and an agent token read a login's id at most, in no page, address
     if (got.words.some((word) => WORDS.names.includes(word)) || (role !== "operator" && got.ids.length > 0)) reads[role].push(path);
     if (role === "operator" && got.status !== 200) missing.push(path);
   }
-  assert.deepEqual(missing, ["/runs/kept?id=gh-1", "/automation/watch/board", "/projects/web/roadmap/item-1"], "the pages of what is not in this deployment; every other one was read");
+  assert.deepEqual(missing, ["/runs/kept?id=gh-1", "/automation/watch/board", "/goals/web", "/projects/web/roadmap/item-1"], "the pages of what is not in this deployment; every other one was read");
   assert.ok(reads.operator.includes("/settings/connections") && reads.operator.includes("/spend") && reads.operator.includes("/automation/triggers/1/edit") && reads.operator.includes("/projects/web/settings"), `an operator reads the names, or this proves nothing: ${reads.operator}`);
   assert.ok(reads.viewer.includes("/settings/connections") && reads.viewer.includes("/projects/web/settings") && !reads.agent.includes("/projects/web/settings") && reads.viewer.includes("/api/run?id=gh-1") && reads.viewer.includes("/api/spend"), `a viewer reads the ids: ${reads.viewer}`);
   // A change of a name, refused since no worker is there: its row and the console's log say which login and never the text.

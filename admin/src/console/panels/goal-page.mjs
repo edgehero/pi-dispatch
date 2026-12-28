@@ -28,7 +28,7 @@ export const GOAL_WORDS = Object.freeze({
 });
 const W = GOAL_WORDS;
 /** What opens under The rest of it. */
-export const GOAL_FORMS = Object.freeze(["change", "help", "task", "reached", "end", "unmake"]);
+export const GOAL_FORMS = Object.freeze(["change", "help", "task", "reached", "end"]);
 
 const goalOf = (view) => (goalsOf(view) ?? []).find((g) => g.id === view.query?.id) ?? null;
 const here = (view, more = {}, hash = "") => `${hrefOf("goal", goalQuery({ ...view.query, ...more }))}${hash}`;

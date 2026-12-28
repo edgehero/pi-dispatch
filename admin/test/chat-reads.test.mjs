@@ -12,6 +12,7 @@ import { createFleetReader, normalizeTriggerForDisplay, readParkedRuns } from ".
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
 import { nextHealthState } from "@edgehero/pi-dispatch/health-state";
 import { makeHealthReads } from "../src/health-view.mjs";
+import { goalsDeps } from "./helpers/goal-reads.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { ageText } from "../src/console/panels/common.mjs";
 import { CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, holdsOutsideText, makeChatService } from "../src/chat-service.mjs";
@@ -376,6 +377,33 @@ test("dispatch_roadmap with no project: every roadmap and every central list at 
   const tool = CHAT_TOOLS.find((t) => t.name === "dispatch_roadmap");
   assert.deepEqual(tool.input.required, undefined);
   assert.ok(Array.isArray((await tool.read({}, fixture(), { role: "viewer" })).roadmaps));
+});
+
+test("issue #1674: the Assistant reads each project's goals with their day, state and slack, and the pages of goals; a goal's name for nobody it answers", async () => {
+  const goalsFixture = () => {
+    const d = fixture();
+    const projects = [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep" }, goal: { name: "Billing launch", date: "2026-12-20" } }, { id: "api", members: ["github:acme/api"] }];
+    d.pageDeps.goals = goalsDeps({ projects, now: NOW });
+    return d;
+  };
+  const read = await projectsForChat({}, goalsFixture(), { role: "operator" });
+  const [web, api] = read.projects;
+  assert.equal(web.goals.length, 1);
+  assert.match(web.goals[0].id, /^f[0-9a-f]{12}$/);
+  assert.deepEqual([web.goals[0].day, web.goals[0].slack.word, web.goals[0].page], ["2026-12-20", "unknown", `/goals/${web.goals[0].id}`]);
+  assert.deepEqual(api.goals, []);
+  assert.equal((await projectsForChat({}, fixture(), { role: "operator" })).projects[0].goals, null, "goals nobody could read are not known, never none");
+  for (const role of ["operator", "viewer", "agent"]) {
+    const other = await projectsForChat({}, goalsFixture(), { role });
+    assert.equal(other.projects[0].goals[0].day, "2026-12-20", role);
+    assert.doesNotMatch(JSON.stringify(other), /Billing launch/, role);
+    for (const path of ["/goals", `/goals/${web.goals[0].id}`]) {
+      const page = JSON.stringify(await pageForChat({ path }, goalsFixture(), { role }));
+      assert.match(page, /20 Dec/, `${role} ${path}`);
+      assert.doesNotMatch(page, /Billing launch/, `${role} ${path}`);
+    }
+  }
+  assert.match(FLEET_CHAT_INSTRUCTIONS, /Goals stand on the page \/goals/);
 });
 
 // ── Automation, Spend, Fleet ────────────────────────────────────────────────────────────────────────────────────────

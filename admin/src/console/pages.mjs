@@ -880,7 +880,7 @@ const PAGE_PARAMS = Object.freeze({
   devices: [],
   project: ["id"],
   // Issue #1674: Map, one state or one project, the goals whose subgoals are open, one kind of what happened or all of it, and the form that is open.
-  goals: ["view", "show", "project", "open", "news", "all", "form"],
+  goals: ["view", "show", "project", "open", "rows", "news", "all", "form"],
   goal: ["id", "form", "all"],
   // Issue #1259: the Projects section.
   projects: [],
@@ -1285,13 +1285,15 @@ export function parsePageQuery(name, searchParams) {
       const open = one("open");
       const ids = open === null || open === "none" ? [] : open.split(",");
       if (ids.length > 100 || !ids.every(isGoalId)) return { refusal: "open must be none, or the ids of goals with commas between them" };
+      const rows = one("rows");
+      if (rows !== null && rows !== "all") return { refusal: "rows must be all or left out" };
       const news = one("news");
       if (news !== null && !Object.hasOwn(NEWS_FILTERS, news)) return { refusal: `news must be one of ${Object.keys(NEWS_FILTERS).join(", ")}` };
       const all = one("all");
       if (all !== null && all !== "1") return { refusal: "all must be 1 or left out" };
       const form = one("form");
       if (form !== null && form !== "new") return { refusal: "form must be new or left out" };
-      return { query: Object.freeze({ ...(view === null ? {} : { view }), ...(show === null ? {} : { show }), ...(project === null ? {} : { project }), ...(open === null ? {} : { open: ids }), ...(news === null ? {} : { news }), ...(all === null ? {} : { all: true }), ...(form === null ? {} : { form }) }) };
+      return { query: Object.freeze({ ...(view === null ? {} : { view }), ...(show === null ? {} : { show }), ...(project === null ? {} : { project }), ...(open === null ? {} : { open: ids }), ...(rows === null ? {} : { rows }), ...(news === null ? {} : { news }), ...(all === null ? {} : { all: true }), ...(form === null ? {} : { form }) }) };
     }
     case "goal": {
       const id = one("id");

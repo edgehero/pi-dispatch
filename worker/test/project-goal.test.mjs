@@ -4,6 +4,7 @@ import { ROADMAP_ALONE_DEFAULT, ROADMAP_ALONE_VERSIONS, ROADMAP_DEFAULTS, ROADMA
 import { dayNumberOf, goalKeyOf, sharedGoals } from "../src/project-goal.mjs";
 import { ROADMAP_ALONE } from "../src/roadmap-plan.mjs";
 import { makeRoadmapSnapshot } from "../src/roadmap-snapshot.mjs";
+import { goalOfProject, goalsOf } from "../src/goals.mjs";
 
 // Issue #1363: a project's goal in projects.json, and the words of a roadmap's `alone` a person may add.
 
@@ -79,9 +80,13 @@ test("projects whose goals have the same name share it, and two dates for one na
 	assert.equal(dayNumberOf("2027-01-02") - dayNumberOf("2027-01-01"), 1);
 });
 
-test("the roadmap flow reads the project's goal from the file as it stands", async () => {
+test("the roadmap flow reads the goal its project works toward, as the goals have it (issue #1674)", async () => {
 	const store = { current: async () => null, pins: async () => ({}), last: async () => null, items: async () => null, setItems: async () => {}, decisions: async () => null };
-	const snap = (projects) => makeRoadmapSnapshot({ projects: () => parse(projects), store, readItems: async () => ({ items: [], repos: [], cut: false }) })({}, "web");
+	const snap = (projects, stored = []) => makeRoadmapSnapshot({ projects: () => parse(projects), store, goalOf: async (id) => goalOfProject(goalsOf({ stored, projects: parse(projects) }), id), readItems: async () => ({ items: [], repos: [], cut: false }) })({}, "web");
 	assert.deepEqual(JSON.parse((await snap([web({ goal: GOAL, roadmap: { mode: "keep" } })])).body).goal, GOAL);
 	assert.equal(JSON.parse((await snap([web({ roadmap: { mode: "keep" } })])).body).goal, null);
+	// Changed on the Goals page: the record counts, and the file stays as it was.
+	const [id] = [...goalsOf({ stored: [], projects: parse([web({ goal: GOAL })]) }).keys()];
+	const moved = { ...goalsOf({ stored: [], projects: parse([web({ goal: GOAL })]) }).get(id), day: "2027-02-01" };
+	assert.deepEqual(JSON.parse((await snap([web({ goal: GOAL, roadmap: { mode: "keep" } })], [moved])).body).goal, { ...GOAL, date: "2027-02-01" });
 });
