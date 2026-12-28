@@ -170,7 +170,7 @@ def task_calm():
     goes = wcard("The same part, as it goes on", lives([
         ("Done in about 2 hours", "Today around 17:40. pi changes the code.", [("now", "step 3 of 5"), later, later, later, mine]),
         ("Done in about 1 hour", "It came back once: the reviewer found 3 things. 1 of 3 lines is true.", [("now", "round 1 of 3"), tests, ("back", "3 things"), later, mine]),
-        ("Later than usual", "9 hours, and most take 2 to 5. It waits for another run in the same folder.", [("now", "in line, 4h"), later, later, later, mine]),
+        ("Later than usual", "9 hours, and most take 2 to 5. It waits for another run in the same folder. You got one message about it.", [("now", "in line, 4h"), later, later, later, mine]),
         ("Ready now", "Done when you merge it. 3 of 3 lines are true.", [ok, tests, ("done", "found nothing"), ("skip", "nothing to decide"), ("you", "yours, on GitHub")]),
         ("Merged, and not done yet", "In a project that tests main after a merge, it is done once main works. About 20 minutes.", [ok, tests, ("done", "found nothing"), ("skip", "nothing to decide"), ("done", "by sam, 15:21"), ("now", "12 of 31 tests")])]), id_="p-wkc-goes")
     end_ = wcard("Done on Wed 9 Dec, at 18:52", '<p class="pg-say">3 hours after your answer. Merged by ops in <a class="link" href="#">#534</a>.</p>' + ends([("yes", LINES131[0], "limits.test.ts, 4 tests, at 3fa91c2"), ("yes", LINES131[1], "the reviewer read it in the answer the server gives"), ("yes", LINES131[2], "limits.test.ts, two keys of one account")]) +

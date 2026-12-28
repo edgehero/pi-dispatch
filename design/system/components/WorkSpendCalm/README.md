@@ -1,0 +1,22 @@
+System > Spend, calm: what does pi cost, and is it inside my limits?
+
+**Planned (#1675).** Not built. It takes the place of WorkSpend once it is, on the same address, and that card goes.
+
+**How a person uses it.**
+- **Paid** leads: today, the last 7 days and what merged for it. A bar for each day against the limit of a day, and under it how many merged. A run on a plan is in no bar.
+- **Limits**: a bar for each, today, this week, this month and the ones of a project. Change them opens the form.
+- **On plans**: the runs, what they would have cost at list price, and each plan in its own unit. It is never added to what was paid (#1457).
+- **Where it went**: a bar for each project, with what merged for it and the price of each.
+- **What if** says in one sentence what the same runs would have cost on another model.
+- **The rest of it**: job sizes, how the numbers add up, the addresses for your own dashboards (#1312), and the counters after a restore.
+- **Its other states** stand under the page on this card, never on it.
+
+**Panels.** `p-wspc-days`, `p-wspc-where`, `p-wspc-limits`, `p-wspc-plans`, `p-wspc-if`, `p-wspc-rest`, `p-wspc-states`, `p-wspc-caps`, `p-wspc-restore`, `p-wspc-each`, `p-wspc-today`, `p-wspc-sizes`, `p-wspc-whatif`, `p-wspc-planrows`, `p-wspc-skill`, `p-wspc-model`, `p-wspc-export`.
+
+**The server provides.** What WorkSpend and WorkSpendDetail have today.
+
+**Why it works this way.** The page had its numbers twice: four in tiles, and again in ten panels below the first screen.
+
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+
+**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

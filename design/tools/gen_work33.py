@@ -57,7 +57,7 @@ def live_calm():
     L = "WorkRunLive"
     states = wcard("In every state", tile_row(
         state_tile(None, "Fewer than 5 like it", "The top says pi changes the code, with its step. No time.", ""),
-        state_tile("fix", "Later than usual", "2 hours, and most took 40 to 75 minutes.", btn("Message pi", "", "comment") + btn("Cancel", "ghost", "cancel")),
+        state_tile("fix", "Later than usual", "2 hours, and most took 40 to 75 minutes. You got one message, unless that is off in Settings.", btn("Message pi", "", "comment") + btn("Cancel", "ghost", "cancel")),
         state_tile(None, "It declares no steps", "The phases that pi names stand there, with their time.", ""),
         state_tile(None, "Your message was read", "Read by pi at 14:12, under your words (#1603).", ""),
         state_tile("fix", "Nothing for 5 minutes", "It says since when, and what it was doing.", ""),
