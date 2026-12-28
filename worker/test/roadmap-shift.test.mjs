@@ -27,6 +27,16 @@ test("a task moved into Now starts today, and one that waits for another starts 
 	assert.deepEqual(moved(current, items, 2, "now").forecast[ref(1)], { start: "2026-12-27", days: 4 }, "the others stay as they are");
 });
 
+test("of two that move into Now together the one that waits for the other starts after it, in whatever order they are named (#1674)", () => {
+	const items = [item(1, { blockedBy: [ref(2)] }), item(2)];
+	const current = roadmapOf({ next: [ref(1), ref(2)] }, { 1: ["2027-01-10", 2], 2: ["2027-01-20", 3] });
+	const planned = moveOf(moveOf(current, ref(1), "now"), ref(2), "now");
+	for (const order of [[1, 2], [2, 1]]) {
+		const out = shiftForecasts({ planned, project: "api", reads: [{ id: "api", roadmap: current, facts: facts(items) }], moves: order.map((n) => ({ ref: ref(n), from: "next", to: "now" })), today });
+		assert.deepEqual([1, 2].map((n) => out.forecast[ref(n)].start), ["2026-12-31", "2026-12-28"], String(order));
+	}
+});
+
 test("one that has begun keeps the day it began, and one whose forecast went by begins today (#1674)", () => {
 	const items = [item(1), item(2)];
 	const current = roadmapOf({ next: [ref(1), ref(2)] }, { 1: ["2026-12-26", 5], 2: ["2026-12-10", 2] });
@@ -62,6 +72,22 @@ test("what already began before its blocker ends is not this move's doing (#1674
 	const items = [item(1), item(2, { blockedBy: [ref(1)] }), item(3)];
 	const current = roadmapOf({ now: [ref(1), ref(3)], next: [ref(2)] }, { 1: ["2026-12-28", 5], 2: ["2026-12-29", 2], 3: ["2026-12-28", 9] });
 	assert.equal(moved(current, items, 1, "next").forecast[ref(2)].start, "2026-12-29");
+});
+
+test("what waits for two that also wait for each other starts after the last of them, however the forecasts are ordered (#1674)", () => {
+	const items = [item(1), item(2, { blockedBy: [ref(1)] }), item(3, { blockedBy: [ref(1), ref(2)] }), item(4, { blockedBy: [ref(3)] }), item(5)];
+	const days = { 5: ["2026-12-28", 10], 1: ["2026-12-28", 3], 4: ["2027-01-07", 1], 3: ["2027-01-05", 2], 2: ["2026-12-31", 5] };
+	const current = roadmapOf({ now: [ref(1), ref(5)], next: [ref(2), ref(3), ref(4)] }, days);
+	current.forecast = Object.fromEntries(Object.entries(current.forecast).reverse());
+	const out = moved(current, items, 1, "next").forecast;
+	assert.deepEqual([1, 2, 3, 4].map((n) => out[ref(n)].start), ["2027-01-07", "2027-01-10", "2027-01-15", "2027-01-17"]);
+});
+
+test("a ring after a moved task ends the walk too: only what came after another before the move comes after it now (#1674)", () => {
+	const items = [item(1), item(2, { blockedBy: [ref(1), ref(3)] }), item(3, { blockedBy: [ref(2)] }), item(5)];
+	const current = roadmapOf({ now: [ref(1), ref(5)], next: [ref(2), ref(3)] }, { 1: ["2026-12-28", 1], 2: ["2026-12-29", 1], 3: ["2026-12-30", 1], 5: ["2026-12-28", 10] });
+	const out = moved(current, items, 1, "next").forecast;
+	assert.deepEqual([1, 2, 3].map((n) => out[ref(n)].start), ["2027-01-07", "2027-01-08", "2027-01-09"]);
 });
 
 test("tasks that wait for each other in a ring end the walk (#1674)", () => {

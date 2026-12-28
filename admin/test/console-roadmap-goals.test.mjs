@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
-import { CELL_DRAWN, ROADMAP_GOALS_WORDS, ROWS_DRAWN, roadRows } from "../src/console/panels/roadmap-goals.mjs";
+import { CELL_DRAWN, ROADMAP_GOALS_WORDS, ROWS_DRAWN, roadRows, roadmapTipPanel } from "../src/console/panels/roadmap-goals.mjs";
+import { moveEffects } from "../src/console/goal-moves.mjs";
 import { TIPS_WEIGHED, roadmapTip } from "../src/console/roadmap-tip.mjs";
 import { GOALS, ID, SAMPLE, ago, dayOn, drawGoals, gh, goalDepsOf } from "./helpers/goals-goldens.mjs";
 import { FULL, FULL_SET, PLACED, PROPOSAL, extra, sampleOf } from "./helpers/roadmap-by-goal-goldens.mjs";
@@ -10,6 +11,7 @@ import { FULL, FULL_SET, PLACED, PROPOSAL, extra, sampleOf } from "./helpers/roa
 // a row holds, who reads whose words, and which move pi suggests.
 
 const R = (n) => gh("api", n);
+const FLAGGED = { outcomes: ["flagged"] };
 const LANES = [["now", "Now"], ["next", "Next"], ["later", "Later"]];
 const panel = (html, id) => { const from = html.indexOf(`<section id="${id}"`); return from < 0 ? "" : html.slice(from, html.indexOf("</section>", from)); };
 const said = (html) => html.replace(/<title>[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
@@ -30,6 +32,11 @@ test("a row for each goal this project works on, the one that ends first on top,
   assert.deepEqual(rowsOf(later).map((r) => r.name), ["Ends first", "Exports are stable", "Ends last", "No day yet", "No goal"], "no day after every day");
   assert.match(of(later, "Ends first").says, /Nothing of it is in Now\./, "the first to end with nothing begun says so");
   assert.doesNotMatch(of(later, "Ends last").says, /Nothing of it is in Now/);
+  // One that names this project and has subgoals is a row only for what is its own.
+  const parent = extra(1, "All of it", 30), under = extra(2, "One part of it", 20, { helps: [parent.id], projects: [] });
+  assert.equal(of(await draw({ goals: [...GOALS, parent, under] }), "All of it"), undefined);
+  assert.ok(of(await draw({ goals: [...GOALS, parent, under], set: { ...SAMPLE.set, [R(159)]: { goal: parent.id, by: "sam", role: "person", at: ago(20) } } }), "All of it"));
+  assert.ok(of(await draw({ goals: [...GOALS, parent, { ...under, ended: { at: ago(3), by: "sam", role: "person" } }] }), "All of it"), "one whose subgoals are over speaks for itself");
 });
 
 test("each item of the roadmap stands in one row and one lane, whatever its goal: every one is reached, and none twice", async () => {
@@ -120,6 +127,9 @@ test("Changed today: the day's changes alone, at most four, each with the goal t
   assert.deepEqual(lines(told).slice(0, 3), [["Rate limit docs page to Later", "Pages load in a second needs it"], ["Retry exports on HTTP 429 to Later", "no goal needs it"], ["Export limit to Later", "Exports are stable needs it"]], "a goal nobody has any more is none");
   assert.match(said(panel(told, "p-wrc-changed")), /and 2 more today$/);
   assert.match(said(panel(await draw({ read: { log: [] } }), "p-wrc-changed")), /Nothing moved today\./);
+  // What the flow only asked for did not move, and one that is over needs nothing.
+  const asked = [{ ...log[0], changes: [{ ...change(163), outcome: "requested" }, change(170, ID.old), change(131, ID.checkout)] }];
+  assert.deepEqual(lines(await draw({ read: { log: asked } })), [["Retry exports on HTTP 429 to Later", "no goal needs it"], ["Export limit to Later", "no goal needs it"]]);
 });
 
 test("The rest of it: a line for each part, that opens it or its page, with what stands in it", async () => {
@@ -128,6 +138,15 @@ test("The rest of it: a line for each part, that opens it or its page, with what
   const quiet = said(panel(await draw({ read: { proposal: null, log: [], last: null } }), "p-wrc-rest"));
   assert.ok(quiet.includes("What waits for you nothing the flow asks"), quiet);
   assert.ok(said(panel(await draw({}, { role: "viewer" }), "p-wrc-rest")).includes("What waits for a person 2 changes"));
+});
+
+test("what a move does names the goals the moved item is for first, whatever ends sooner", async () => {
+  const first = extra(1, "Ends sooner", 12), second = extra(2, "Its own", 30);
+  const deps = await goalDepsOf(sampleOf({ goals: [first, second], set: { [R(131)]: { goal: second.id, by: "sam", role: "person", at: ago(20) }, [R(163)]: { goal: first.id, by: "sam", role: "person", at: ago(20) } } }));
+  const { roadmap } = (await deps.roadmap.read("api")).current;
+  const planned = { ...roadmap, lanes: { ...roadmap.lanes, now: [R(158), R(159)], next: [R(163), R(170), R(131)] } };
+  const got = await deps.goals.moved({ project: "api", planned, moves: [{ ref: R(131), from: "now", to: "next" }] });
+  assert.deepEqual(moveEffects(got, { refs: [R(131)], operator: true }).map((e) => e.name), ["Its own", "Ends sooner"]);
 });
 
 // ---- what pi suggests ----------------------------------------------------------------------------------------------------------------
@@ -154,6 +173,9 @@ test("pi suggests nothing where no waiting move helps a goal, where a council fl
   assert.equal(await tipOf(asks([])), null);
   assert.equal(await tipOf({ read: { proposal: null } }), null);
   assert.equal(await tipOf({}, { flagged: 1, councils: null }), null, "one is flagged and nobody can say which");
+  assert.equal(await tipOf({}, { flagged: 1, councils: { rows: [null, FLAGGED] } }), null, "the one that helps is the one it flagged");
+  assert.equal((await tipOf({}, { flagged: 1, councils: { rows: [FLAGGED, null] } })).request, 2);
+  assert.equal((await tipOf(asks([PROPOSAL.requests[1], PROPOSAL.requests[1]]))).request, 1, "of two that help as much, the first");
   assert.equal(await tipOf({}, { moved: async () => ({ unreadable: "timeout" }) }), null);
   assert.equal(await tipOf({}, { moved: undefined }), null);
   // At most the first few are worked out: the page's read stays bounded whatever the flow asks.
@@ -170,6 +192,8 @@ test("the suggestion is worked out for an operator's page alone, never for a vie
   const deps = await goalDepsOf(sampleOf());
   const { query } = parsePageQuery("project-roadmap", new URLSearchParams("id=api"));
   assert.equal((await loadPageData("project-roadmap", query, deps, { role: "operator" })).roadmapTip.request, 2);
+  const data = await loadPageData("project-roadmap", query, deps, { role: "operator" });
+  assert.equal(roadmapTipPanel({ query, role: "viewer", data }), null, "also where it was worked out");
   for (const who of [{ role: "viewer" }, { role: "agent" }, { role: "operator", chat: true }]) assert.equal((await loadPageData("project-roadmap", query, deps, who)).roadmapTip, undefined, JSON.stringify(who));
 });
 

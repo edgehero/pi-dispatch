@@ -148,7 +148,7 @@ export function goalsForFlow(id, read) {
 	const about = (g) => held.has(g.id) || g.projects.includes(id) || g.parts.some((p) => p.project === id);
 	const list = goalOrder(read.goals, now.goals).map((x) => read.goals.get(x)).filter((g) => !over(g) && about(g)).slice(0, FLOW_GOALS_MAX).map((g) => {
 		const { day, slack } = now.goals.get(g.id);
-		return { id: g.id, name: g.name, day, slack: slack.days, helps: helpedBy(read.goals, g).filter((x) => !over(x)).length };
+		return { id: g.id, name: g.name, day, slack: slack.days, helps: helpedBy(read.goals, g).length };
 	});
 	return { list, of };
 }

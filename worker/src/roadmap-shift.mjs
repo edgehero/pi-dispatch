@@ -72,25 +72,23 @@ export function shiftForecasts({ planned, project, reads, moves, back = false, t
 			if (!begun) put(ref, start);
 			return;
 		}
-		const ends = [...lanes].filter(([other, at]) => at.lane === "now" && other !== ref).map(([other]) => endOf(other)).filter((n) => n !== null);
+		const ends = [...lanes].filter(([, at]) => at.lane === "now").map(([other]) => endOf(other)).filter((n) => n !== null);
 		put(ref, Math.max(freeAt(ref), ...ends));
 	};
 	for (const lane of ["now", "next"]) for (const m of into.filter((x) => x.to === lane)) place(m);
 
-	// What waits for one that ends later now, and what waits for that. What was before its blocker's end already stays there: this move did not do that.
+	// What waits for one that ends later now, and what waits for that. What was before its blocker's end already stays there: this move did not do that. As it stood before the
+	// move, each start is after the end it waited for, so no ring of links keeps this going.
 	const was = planned.forecast ?? {};
 	let line = refs.filter((ref) => !same(was[ref], forecast[ref]));
-	const seen = new Set(line);
 	while (line.length > 0) {
 		const next = [];
 		for (const ref of Object.keys(forecast)) {
 			if (moving.has(ref) || endOf(ref) === null || !index.open.has(ref)) continue;
-			const on = index.blockers(ref).open.filter((x) => line.includes(x));
-			const start = dayNumberOf(forecast[ref].start);
-			const late = on.map((x) => ({ end: endOf(x), old: forecastEnd(was[x]) })).filter(({ end, old }) => end !== null && end > start && (old === null || old <= start));
-			if (late.length === 0) continue;
-			put(ref, Math.max(...late.map(({ end }) => end)));
-			if (!seen.has(ref)) { seen.add(ref); next.push(ref); }
+			const ends = index.blockers(ref).open.filter((x) => line.includes(x) && forecastEnd(was[x]) <= dayNumberOf(was[ref].start)).map(endOf);
+			if (!ends.some((end) => end > dayNumberOf(forecast[ref].start))) continue;
+			put(ref, Math.max(...ends));
+			next.push(ref);
 		}
 		line = next;
 	}

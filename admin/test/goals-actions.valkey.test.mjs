@@ -24,7 +24,7 @@ const NOW = Date.UTC(2026, 11, 9, 15, 13);
 const day = (n) => new Date(NOW + n * 86_400_000).toISOString().slice(0, 10);
 const REF = (n) => `github:acme/api#${n}`;
 // A database no test runs a whole worker on: its look at the goals would write here too (`console-todo-walk` does on 2).
-const redis = skip ? null : makeRedisClient(url, { db: 11 });
+const redis = skip ? null : makeRedisClient(url.replace(/\/\d+$/, "").concat("/11"));
 let logs = null;
 let clock = NOW;
 let projects = [];
@@ -377,6 +377,27 @@ test("a drop on another row is refused whole where it can not be, and says so wh
   const said = await moveAct("goal-place").apply({ payload: out.payload, target: out.target }, moveCtx());
   assert.match(said.invalid, /^Its goal was changed, and its lane was not: /);
   assert.equal(said.partial, true);
+  // The goal first: where that is out of date by now, the lane stays too.
+  const b = await make(goals, { name: "Second" });
+  const stale = await drop({ goal: b });
+  await both(goals, "goal-task", { ref: REF(2), goal: "" });
+  assert.equal((await moveAct("goal-place").apply({ payload: stale.payload, target: stale.target }, moveCtx())).ok, undefined);
+  assert.equal(await laneOf(REF(2)), "next");
+  // Goals that do not read: a goal cannot be given.
+  const ctx = moveCtx();
+  ctx.a.goals = { ...serviceOf(), moved: async () => ({ unreadable: "timeout" }) };
+  assert.match((await moveAct("goal-place").preview({ project: "api", ref: REF(2), goal: b, lane: "now" }, ctx)).refusal, /could not be read, so nothing was changed/);
+});
+
+test("a goal that ended is named by no move, though its project's Now would change it", { skip }, async () => {
+  const goals = serviceOf();
+  const going = await make(goals, { name: "Goes on", day: day(30), projects: ["api"] });
+  const over = await make(goals, { name: "Given up", day: day(30), projects: ["api"] });
+  await both(goals, "goal-end", { goal: over });
+  const out = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "later" }, moveCtx());
+  assert.ok(out.summary.some((l) => l.startsWith("Goes on: ")), out.summary.join(" | "));
+  assert.ok(!out.summary.some((l) => l.includes("Given up")), out.summary.join(" | "));
+  assert.ok(going);
 });
 
 test("a request of the flow applied moves the forecast along and says what the goals feel of it", { skip }, async () => {

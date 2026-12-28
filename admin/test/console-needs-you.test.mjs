@@ -416,6 +416,8 @@ test("what holds up the most goals stands first, then the least slack, then toda
   ];
   assert.deepEqual(needsYouOrder(items, held).map((i) => i.ref), ["two goals", "one goal, late", "one goal, 2 days", "one goal, slack not known", "blocking", "old"]);
   assert.deepEqual(needsYouOrder(items).map((i) => i.ref), needsYouOrder(items.map(({ hold, ...i }) => i)).map((i) => i.ref), "without goals nothing changes");
+  const twice = [{ ref: "one goal by two requests", at: 1, hold: ["x", "y"] }, { ref: "two goals by one", at: 2, hold: ["z"] }];
+  assert.deepEqual(needsYouOrder(twice, { x: { goals: ["a"], slack: 1 }, y: { goals: ["a"], slack: 1 }, z: { goals: ["a", "b"], slack: 9 } }).map((i) => i.ref), ["two goals by one", "one goal by two requests"], "a goal counts once");
   const snapshot = { goalsHeld: held, parked: [
     { jobId: "r1", reason: "awaiting-input", question: { id: "a" } }, { jobId: "r2", reason: "awaiting-approval", approval: { requestId: "b" } }, { jobId: "r3", question: { id: "z" }, request: { priority: "blocking" } },
   ], work: { cards: { you: [{ item: "github:acme/web#3", asks: ["r3"], since: 1 }, { item: "github:acme/web#1", asks: ["r1"], since: 2 }, { item: "github:acme/web#4", since: 9 }, { item: "github:acme/web#2", asks: ["r2"], since: 3 }] } } };

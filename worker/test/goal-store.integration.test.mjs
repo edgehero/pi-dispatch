@@ -137,6 +137,14 @@ test("the goals a flow weighs its moves by: the ones of its project that go on, 
 	assert.deepEqual(list, [{ id: id(2), name: "Goal 2", day: day(5), slack: 3, helps: 1 }, { id: id(1), name: "Goal 1", day: day(30), slack: 28, helps: 0 }, { id: id(3), name: "Goal 3", day: null, slack: null, helps: 0 }]);
 	assert.deepEqual([...of], [["github:acme/api#1", id(2)], ["github:acme/api#2", id(3)]]);
 	assert.deepEqual(goalsForFlow("docs", await readerOf()()), { list: [], of: new Map() });
+	// What is reached is over too, one that ended is helped by nothing, and the list has an end.
+	const rev = async () => (await storeOf().read()).rev;
+	const by = { at: 1, by: "ops", role: "person" };
+	await storeOf().write({ rev: await rev(), goals: [{ ...stable, helps: [id(3)] }, { ...top, reached: by }] });
+	assert.deepEqual(goalsForFlow("api", await readerOf()()).list.map((g) => [g.id, g.helps]), [[id(2), 1], [id(3), 0]]);
+	await storeOf().write({ rev: await rev(), goals: [{ ...other, ended: by }, ...Array.from({ length: 45 }, (_, i) => goal(i + 10))] });
+	const many = goalsForFlow("api", await readerOf()()).list;
+	assert.deepEqual([many.length, many[0].id, many[0].helps], [40, id(2), 0]);
 });
 
 test("one worker looks for the fleet: it keeps the plan's goal, a slack a day, and the line of what changed, and asks nothing twice", { skip }, async () => {
