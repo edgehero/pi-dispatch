@@ -19,7 +19,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   SandboxGatewaySignIn: "#754 fresh operator reauthentication surface, checked by gateway/test/design.test.mjs and its element ledger; generic callback outside normal console panels.",
   SandboxGatewayStates: "#754 standalone gateway states, checked by gateway/test/design.test.mjs and its element ledger; not a console route.",
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
-  WorkRoadmapCalm: "Planned by #1674, in the one layout of #1352: a project's Roadmap by goal; it takes WorkRoadmap's ledger over when it is built.",
   WorkHomeCalm: "Planned by #1675, in the one layout of #1352: Home drawn calm; it takes WorkHome's ledger over when it is built.",
   WorkTasksCalm: "Planned by #1675, in the one layout of #1352: Tasks drawn calm; it takes WorkBoard's and WorkRequests's ledgers over when it is built.",
   WorkTaskCalm: "Planned by #1675, in the one layout of #1352: a task drawn calm; it takes WorkTask's ledger over when it is built.",

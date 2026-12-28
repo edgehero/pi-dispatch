@@ -1,7 +1,7 @@
 // What the console's goals read answers over a sample (issue #1674): the worker's own rules over the projects and roadmaps a test or a golden has, so no sample says something of a
 // goal that a deployment never would. `roadmaps` a project's id to what the roadmap's read gives (`{ current: { roadmap }, facts }`), an object or a function.
 import { goalsOf } from "@edgehero/pi-dispatch/goals";
-import { goalDetail, goalsShown } from "../../src/goals-service.mjs";
+import { goalDetail, goalsShown, movedOver } from "../../src/goals-service.mjs";
 
 const DAY = 86_400_000;
 const held = (p, read) => {
@@ -24,6 +24,7 @@ export const goalsDeps = (sample, { events = [], slack = {} } = {}) => {
   const read = goalRead(sample);
   const shown = (e, operator) => { if (operator) return e; const { by, line, ...rest } = e; return rest; };
   return {
+    moved: async (move) => movedOver(read, move),
     shown: async ({ operator = false } = {}) => goalsShown(read, { operator }), detail: async (id) => (read.goals.has(id) ? goalDetail(read, id) : null),
     news: async ({ operator = false } = {}) => ({ events: events.map((e) => shown(e, operator)) }), story: async (id, { operator = false } = {}) => ({ events: events.filter((e) => e.goal === id).map((e) => shown(e, operator)), slack: slack[id] ?? [] }),
   };

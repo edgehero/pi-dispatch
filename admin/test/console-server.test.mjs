@@ -2757,7 +2757,7 @@ test("issue #1294: GET /api/roadmap/board draws the board's panels again for the
   // A viewer gets the viewer's board: no controls, no reasons.
   const viewer = (await c.login(VIEW_TOKEN)).cookie;
   const seen = (await c.send({ path: "/api/roadmap/board?id=web", headers: { cookie: viewer } })).json().panels[0].html;
-  assert.doesNotMatch(seen, /data-roadmap-board|data-board-menu|the flow/);
+  assert.doesNotMatch(seen, /data-roadmap-board|data-board-menu|the flow(?:&#39;|')s reason</);
   // The page's own query rules, and its auth.
   const bad = await c.send({ path: "/api/roadmap/board?id=web&nope=1", headers: { cookie } });
   assert.equal(bad.status, 400);

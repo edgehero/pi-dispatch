@@ -223,6 +223,8 @@ export const ROADMAP_DRAW = Object.freeze({
   "roadmap-goal.operator": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() } }),
   "roadmap-goal.viewer": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, role: "viewer" }),
   // Late by the forecasts, and not known: two different sentences.
+  // Issue #1674: the timeline's own tab with the goal's day and its path.
+  "roadmap-goal-timeline.operator": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, query: "id=web&view=timeline" }),
   "roadmap-goal-late.operator": () => draw({ roadmap: dated(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL("2026-10-12") } }),
   "roadmap-goal-unknown.operator": () => draw({ roadmap: working(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, residentItems: RESIDENT_ITEMS, members: MEMBERS }),
   "roadmap-goal-unknown.viewer": () => draw({ roadmap: working(), live: WORKING, settings: { goals: "Stable exports for the billing launch." }, own: { goal: GOAL() }, residentItems: RESIDENT_ITEMS, members: MEMBERS, role: "viewer" }),

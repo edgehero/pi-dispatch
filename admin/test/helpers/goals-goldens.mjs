@@ -7,9 +7,9 @@ import { drawProjectPage, PAGES_NOW, projectDeps } from "./project-page-goldens.
 import { PROGRESS_OF } from "./progress-world.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
-const ago = (days, hours = 0) => PAGES_NOW - days * DAY - hours * HOUR;
+export const ago = (days, hours = 0) => PAGES_NOW - days * DAY - hours * HOUR;
 export const dayOn = (n) => new Date(PAGES_NOW + n * DAY).toISOString().slice(0, 10);
-const gh = (repo, n) => `github:acme/${repo}#${n}`;
+export const gh = (repo, n) => `github:acme/${repo}#${n}`;
 export const ID = Object.freeze(Object.fromEntries(["launch", "exports", "invoices", "vat", "checkout", "signin", "self", "fast", "docs", "answers", "old"].map((name, i) => [name, `g${String(i + 1).padStart(12, "0")}`])));
 const goal = (name, words, day, more = {}) => ({ v: 1, id: ID[name], name: words, ...(day !== null && { day: dayOn(day) }), helps: [], projects: [], parts: [], made: { at: ago(60), by: "sam", role: "person" }, ...more });
 
@@ -25,7 +25,7 @@ export const GOALS = Object.freeze([
   goal("fast", "Pages load in a second", 6, { label: "speed" }),
   goal("old", "The old importer is gone", 20, { ended: { at: ago(9), by: "alice", role: "person" } }),
 ]);
-const road = (repo, { now = [], next = [], later = [], blocked = {}, forecast = {} }) => {
+export const road = (repo, { now = [], next = [], later = [], blocked = {}, forecast = {} }) => {
   const refs = [...now, ...next, ...later];
   const lanes = (list) => list.map((n) => gh(repo, n));
   return {

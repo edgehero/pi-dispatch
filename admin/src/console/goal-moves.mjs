@@ -50,6 +50,9 @@ const effectText = (e) => `${escapeInterpreted(e.name)}: ${e.was} now, ${e.now} 
 /** The same as a line of the preview's bar and of pi's suggestion: the name, before, an arrow, after. */
 export const effectHtml = (e) => html`<span class="ef-l"><b>${e.name}</b><span>${e.was}</span>${ui.icon("chev-r", { size: "sm" })}<span class="sr">then </span><b class="${`tone-${e.tone}`}">${e.now}</b></span>${e.why === "" ? null : html`<small>${e.why}</small>`}`;
 
+/** The effects as the WorkRoadmapCalm card lists them, a line for each goal. */
+export const effectsHtml = (effects) => html`<ul class="ef">${effects.map((e) => html`<li><span>${e.name}</span><span>${e.was}</span>${ui.icon("chev-r", { size: "sm" })}<b class="${`tone-${e.tone}`}"><span class="sr">then </span>${e.now}</b>${e.why === "" ? null : html`<small>${e.why}</small>`}</li>`)}</ul>`;
+
 /**
  * A planned move with what it does to the goals: `{ roadmap, effects, lines, bar }`: the roadmap to write, its forecasts after the move, then the goals' lines as text and as the
  * bar draws them. `planned` `roadmap-person.mjs`' plan over `read`, `set` what goes with it of the tasks' goals, `back` whether it is an Undo, `forecasts` false where the roadmap brings

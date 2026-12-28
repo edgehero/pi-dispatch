@@ -250,9 +250,9 @@ test("not on the roadmap: the project's other open items on no lane, each to its
 
 test("each item on the Roadmap tab links to its own page: on its lane and in the timeline's table", async () => {
   const d = data();
-  const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web"));
+  const parsed = parsePageQuery("project-roadmap", new URLSearchParams("id=web&view=timeline"));
   const html = String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role: "operator" }, data: d, readOnly: false, theme: null, maxStreams: 4 })).html);
-  assert.match(html, /<a class="tk__ref" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233" title="github:acme\/web#3">web#3<\/a>/);
+  assert.match(html, /<a class="rg-i" draggable="false" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233" title="github:acme\/web#3">/);
   assert.match(html, /<a class="link code" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233">github:acme\/web#3<\/a>/);
 });
 

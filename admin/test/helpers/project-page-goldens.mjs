@@ -168,7 +168,7 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
     projectSpend: async (id) => ({ parts: [1, 2].map((n) => spendPartOf(run(n, { project: id }), { subscriptions: [], pricing })), newer: 0 }),
     projectViews: { read: async () => (views === null ? { unread: true } : views) }, artifactSettings: () => ({ renderHtml: true, scripts: true, customViews: true }),
     projectOverview: async (id) => (read === null ? { id, state: "unreadable", problem: "The projects file could not be read." } : typeof read === "function" ? read(id) : { spend: (await spendOf([id])).projects[id], ...read, id, project: { id, name: projects.find((p) => p.id === id)?.name ?? null } }),
-    roadmap: { read: async (id) => roadmapRead(id), readAll: async (ids) => (roadmaps === null ? { unreadable: "timeout" } : { rows: ids.map((id) => ({ project: id, read: roadmapRead(id) })) }) },
+    roadmap: { decisions: async (ids) => ({ rows: ids.map((project) => ({ project, open: [], decided: [] })) }), read: async (id) => roadmapRead(id), readAll: async (ids) => (roadmaps === null ? { unreadable: "timeout" } : { rows: ids.map((id) => ({ project: id, read: roadmapRead(id) })) }) },
   };
 }
 

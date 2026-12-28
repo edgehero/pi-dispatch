@@ -111,8 +111,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkLogins: 1605, WorkPlanCredit: 1606,
   // Issue #1240: a project's council and its latest ones.
   WorkCouncil: 1240,
-  // Issue #1363: a project's Roadmap tab, the WorkRoadmap card, with How this roadmap is kept as controls.
-  WorkRoadmap: 1363,
+  // Issue #1674: the Roadmap tab by goal, the WorkRoadmapCalm card, which took the place of the card of #1363 and accounts for its other parts.
+  WorkRoadmapCalm: 1674,
   // Issue #1363: one roadmap item's page, the WorkRoadmapItem card.
   WorkRoadmapItem: 1363,
   // Issue #1363: the newest update of a project's roadmap on its own page, the WorkRoadmapRun card.

@@ -390,7 +390,7 @@ export function timelinePath(view) {
   if (goals.length === 0) return card({ title: W.pathTitle, body: note(W.pathNone) });
   const waits = new Set(t.rows.filter((r) => r.status === "parked").map((r) => r.ref));
   const council = new Set(t.rows.filter((r) => r.status === "council").map((r) => r.ref));
-  const lines = (g) => goalLines(g, { now: t.now, short: t.short, waits, council, operator: t.operator, then: true, parts: ROADMAP_PARTS });
+  const lines = (g) => goalLines(g, { now: t.now, short: t.short, waits, council, operator: t.operator, parts: ROADMAP_PARTS });
   const named = (g) => (t.operator && g.name !== null ? g.name : `the goal on ${goalDays(g, t.now)}`);
   if (goals.length === 1) return card({ title: `The path to ${named(goals[0])}`, body: lines(goals[0]) });
   const said = goals.slice(0, GOALS_SAID_MAX);

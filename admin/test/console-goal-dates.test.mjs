@@ -12,8 +12,8 @@ import { TIMELINE_DRAW } from "./helpers/timeline-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
 
-// Issue #1363: a project's goal drawn: its day, the path of items it still needs and the days of slack, on the project's Roadmap
-// (`p-wrm-goal`, the timeline's diamond) and on Projects > Timeline (`p-wtl-path`, the diamonds, Needs you). What each number is
+// Issue #1363: a project's goal drawn: its day, the path of items it still needs and the days of slack, on Projects > Timeline
+// (`p-wtl-path`, the diamonds, Needs you) and on the project's own timeline (its diamond). A project's Roadmap has it as a row (console-roadmap-goals.test.mjs, #1674). What each number is
 // from is the worker's (`goal-path.test.mjs`); here is what a person reads, and that nobody but an operator reads a goal's name.
 
 const NOW = Date.UTC(2026, 9, 8, 12);
@@ -44,43 +44,42 @@ async function draw(page, { projects, roadmaps, query, role = "operator", now = 
 const both = (goalA, goalW, api = API(), web = WEB()) => ({ projects: [project("web", goalW), project("api", goalA)], roadmaps: [{ project: "web", read: web }, { project: "api", read: api }] });
 const panel = (html, id) => html.slice(html.indexOf(`<section id="${id}"`), html.indexOf("</section>", html.indexOf(`<section id="${id}"`)));
 const said = (html) => html.replace(/<title>[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
-const roadmap = async (input) => panel(await draw("project-roadmap", { query: "id=web", ...input }), "p-wrm-goal");
 const timeline = async (input) => draw("projects-timeline", { query: "", ...input });
+const path = async (input) => panel(await timeline(input), "p-wtl-path");
 
-test("the Goal panel says the goal and its day, the slack and the path across the projects that share it, in one line each", async () => {
-  const html = await roadmap(both(GOAL(), GOAL()));
-  assert.match(html, /<h2>Goal: Billing launch, 27 Oct<\/h2>/);
-  assert.match(said(html), /8 days of slack\. On its path: api#1, then web#5\./);
+test("a goal's path says the goal and its day, the slack and the items across the projects that share it, in one line", async () => {
+  const html = await path(both(GOAL(), GOAL()));
+  assert.match(html, /<h2>The path to Billing launch<\/h2>/);
+  assert.match(said(html), /8 days of slack\. api#1, web#5, then Billing launch on 27 Oct\./);
   assert.match(said(html), /Its last day[^]*api#1 api 11 Oct -[^]*web#5 web 19 Oct api#1/, "the whole path says each item's last day, not the day after it");
-  assert.match(said(html), /Work in api is for it too\./);
   assert.match(html, /<b>The whole path<\/b><span>2 items<\/span>/);
   assert.doesNotMatch(said(html), /web#9/, "what stands in Later and nothing waits for is not on it");
   // A name differing in case and spaces is the same goal; another name is another goal, so api's items are web's no more.
-  assert.match(said(await roadmap(both({ ...GOAL(), name: "billing  LAUNCH" }, GOAL()))), /On its path: api#1, then web#5/);
+  assert.match(said(await path(both({ ...GOAL(), name: "billing  LAUNCH" }, GOAL()))), /8 days of slack\. api#1, web#5, then Billing launch on 27 Oct\./);
   // An item of another goal's project that the goal waits for is on its path too (#1674).
-  assert.match(said(await roadmap(both({ ...GOAL(), name: "Another" }, GOAL()))), /8 days of slack\. On its path: api#1, then web#5/);
+  assert.match(said(await path(both({ ...GOAL(), name: "Another" }, GOAL()))), /8 days of slack\. api#1, web#5, then Billing launch on 27 Oct/);
 });
 
 test("late, past its day, no slack left and not known are four different sentences, and only the last names what is missing", async () => {
-  const of = async (date, over = {}) => said(await roadmap({ ...both(GOAL(date), GOAL(date), over.api, over.web), ...over.input }));
-  assert.match(await of("2026-10-20"), /1 day of slack\. On its path/);
-  assert.match(await of("2026-10-19"), /No slack left\. On its path/, "work to the goal's own day is in time");
+  const of = async (date, over = {}) => said(await path({ ...both(GOAL(date), GOAL(date), over.api, over.web), ...over.input }));
+  assert.match(await of("2026-10-20"), /1 day of slack\. api#1, web#5, then/);
+  assert.match(await of("2026-10-19"), /No slack left\. api#1, web#5, then/, "work to the goal's own day is in time");
   assert.match(await of("2026-10-18"), /1 day late\. The last forecast on its path ends after 18 Oct\./);
-  assert.match(await of("2026-10-17"), /2 days late\. The last forecast on its path ends after 17 Oct\. On its path/);
+  assert.match(await of("2026-10-17"), /2 days late\. The last forecast on its path ends after 17 Oct\. api#1, web#5, then/);
   assert.match(await of("2026-10-06"), /2 days late\. 6 Oct went by with 2 items still open\./);
   const unknown = await of("2026-10-27", { web: WEB({}) });
-  assert.match(unknown, /The slack is not known\. On its path: api#1, then web#5\. web#5 has no forecast\./);
+  assert.match(unknown, /The slack is not known\. api#1, web#5, then Billing launch on 27 Oct\. web#5 has no forecast\./);
   assert.doesNotMatch(unknown, /days? of slack|days? late/, "no number is made up, though the timeline draws web#5 with its estimate of three days");
   // An unread link says which item's, and never counts as no link.
   const web = WEB();
   web.facts.items[0] = fact(W(5), { linksUnread: true });
   assert.match(await of("2026-10-27", { web }), /The slack is not known\.[^]*What blocks web#5 was not read whole\./);
   // Another project of the goal whose roadmap did not read is named; its items are never taken for none.
-  assert.match(said(await roadmap({ projects: both(GOAL(), GOAL()).projects, roadmaps: [{ project: "web", read: WEB() }, { project: "api", read: { unreadable: "timeout" } }] })), /The roadmap of api could not be read\./);
+  assert.match(said(await path({ projects: both(GOAL(), GOAL()).projects, roadmaps: [{ project: "web", read: WEB() }, { project: "api", read: { unreadable: "timeout" } }] })), /The roadmap of api could not be read\./);
 });
 
 test("nothing in Now or Next is no \"nothing left to do\", and a repository not read whole is named", async () => {
-  const alone = async (read, role) => said(await roadmap({ projects: [project("web", GOAL())], roadmaps: [{ project: "web", read }], role }));
+  const alone = async (read, role) => said(await path({ projects: [project("web", GOAL())], roadmaps: [{ project: "web", read }], role }));
   const later = read("web", { later: [W(9), W(5)], items: [fact(W(5)), fact(W(9))] });
   for (const role of ["operator", "viewer"]) assert.match(await alone(later, role), /Nothing in Now or Next\. No slack is counted until a task of it stands there\./);
   assert.match(await alone(read("web", { items: [fact(W(5))] })), /Nothing in Now or Next\./, "on no lane at all");
@@ -97,7 +96,7 @@ test("nothing in Now or Next is no \"nothing left to do\", and a repository not 
 test("a goal of today still has its day, tomorrow it is late; a clock that changes on the way moves no day", async () => {
   const today = both(GOAL("2026-10-08"), GOAL("2026-10-08"), API({ [A(1)]: days("2026-10-07", 1) }), WEB({ [W(5)]: days("2026-10-07", 1) }));
   // The console's day is the UTC day, to its last millisecond.
-  for (const [now, words] of [[Date.UTC(2026, 9, 8), /The slack is not known\./], [Date.UTC(2026, 9, 8, 23, 59, 59, 999), /The slack is not known\./], [Date.UTC(2026, 9, 9), /1 day late\. 8 Oct went by/]]) assert.match(said(await roadmap({ ...today, now })), words, new Date(now).toISOString());
+  for (const [now, words] of [[Date.UTC(2026, 9, 8), /The slack is not known\./], [Date.UTC(2026, 9, 8, 23, 59, 59, 999), /The slack is not known\./], [Date.UTC(2026, 9, 9), /1 day late\. 8 Oct went by/]]) assert.match(said(await path({ ...today, now })), words, new Date(now).toISOString());
   // Europe's clocks go back on 25 October 2026 and forward on 28 March 2027: whole days, whatever zone the machine is in.
   const zone = process.env.TZ;
   const ends = (last) => both(GOAL("2026-10-08"), GOAL("2026-10-08"), API({ [A(1)]: days("2026-10-08", 1) }), WEB({ [W(5)]: days("2026-10-08", last) }));
@@ -106,12 +105,12 @@ test("a goal of today still has its day, tomorrow it is late; a clock that chang
       process.env.TZ = tz;
       // The goal's own day, its work ending that day: in time from the day's first moment to its last, one day late on the next.
       for (const now of [Date.UTC(2026, 9, 8), Date.UTC(2026, 9, 8, 23, 59, 59, 999)]) {
-        assert.match(said(await roadmap({ ...ends(1), now })), /No slack left\./, `${tz} ${now}`);
-        assert.match(said(await roadmap({ ...ends(2), now })), /1 day late\. The last forecast on its path ends after 8 Oct\./, `${tz} ${now}`);
+        assert.match(said(await path({ ...ends(1), now })), /No slack left\./, `${tz} ${now}`);
+        assert.match(said(await path({ ...ends(2), now })), /1 day late\. The last forecast on its path ends after 8 Oct\./, `${tz} ${now}`);
       }
-      assert.match(said(await roadmap({ ...ends(1), now: Date.UTC(2026, 9, 9) })), /1 day late\. 8 Oct went by with 2 items still open\./, tz);
-      assert.match(said(await roadmap(both(GOAL("2026-10-27"), GOAL("2026-10-27")))), /8 days of slack/, tz);
-      assert.match(said(await roadmap({ ...both(GOAL("2027-03-29"), GOAL("2027-03-29"), API({ [A(1)]: days("2027-03-20", 4) }), WEB({ [W(5)]: days("2027-03-24", 3) })), now: Date.UTC(2027, 2, 19, 12) })), /3 days of slack/, tz);
+      assert.match(said(await path({ ...ends(1), now: Date.UTC(2026, 9, 9) })), /1 day late\. 8 Oct went by with 2 items still open\./, tz);
+      assert.match(said(await path(both(GOAL("2026-10-27"), GOAL("2026-10-27")))), /8 days of slack/, tz);
+      assert.match(said(await path({ ...both(GOAL("2027-03-29"), GOAL("2027-03-29"), API({ [A(1)]: days("2027-03-20", 4) }), WEB({ [W(5)]: days("2027-03-24", 3) })), now: Date.UTC(2027, 2, 19, 12) })), /3 days of slack/, tz);
     }
   } finally {
     if (zone === undefined) delete process.env.TZ;
@@ -119,10 +118,10 @@ test("a goal of today still has its day, tomorrow it is late; a clock that chang
   }
 });
 
-test("two days for one shared goal: both are said, on both pages, and none is picked", async () => {
+test("two days for one shared goal: both are said, and none is picked", async () => {
   const input = both(GOAL("2026-11-03"), GOAL("2026-10-27"));
-  const goal = said(await roadmap(input));
-  assert.match(goal, /Goal: Billing launch, 27 Oct and 3 Nov/);
+  const goal = said(await path(input));
+  assert.match(goal, /The path to Billing launch/);
   assert.match(goal, /No one day\. Its two projects say 27 Oct and 3 Nov, so no slack is counted until they say the same\./);
   const html = await timeline(input);
   assert.equal(html.split('class="gt-ms"').length, 3, "a diamond at each day");
@@ -158,11 +157,11 @@ test("Projects > Timeline: a diamond under the last of the goal's projects, its 
 
 test("two weeks of the timeline that do not reach the goal's day draw no diamond, and say so", async () => {
   const input = both(GOAL(), GOAL());
-  const own = panel(await draw("project-roadmap", { ...input, query: "id=web&range=2w" }), "p-wrm-timeline");
+  const own = panel(await draw("project-roadmap", { ...input, query: "id=web&view=timeline&range=2w" }), "p-wrm-timeline");
   assert.match(own, /<svg class="gt"/);
   assert.doesNotMatch(own, /class="gt-ms"/);
   assert.match(said(own), /The goal's day, 27 Oct, lies outside the weeks drawn\./);
-  const whole = panel(await draw("project-roadmap", { ...input, query: "id=web" }), "p-wrm-timeline");
+  const whole = panel(await draw("project-roadmap", { ...input, query: "id=web&view=timeline" }), "p-wrm-timeline");
   assert.equal(whole.split('class="gt-ms"').length, 2, "the whole roadmap reaches it");
   assert.doesNotMatch(said(whole), /lies outside the weeks drawn/);
   const every = await timeline({ ...input, query: "range=2w" });
@@ -172,24 +171,23 @@ test("two weeks of the timeline that do not reach the goal's day draw no diamond
 
 test("a viewer reads a goal's day, slack and path, and its name nowhere on either page; an agent's copy holds what a viewer reads", async () => {
   const input = both(GOAL(), GOAL());
-  const goal = await roadmap({ ...input, role: "viewer" });
-  assert.match(goal, /<h2>Goal, 27 Oct<\/h2>/);
-  assert.match(said(goal), /8 days of slack\. On its path: api#1, then web#5\./);
+  const goal = await path({ ...input, role: "viewer" });
+  assert.match(goal, /<h2>The path to the goal on 27 Oct<\/h2>/);
+  assert.match(said(goal), /8 days of slack\. api#1, web#5, then the goal on 27 Oct\./);
   for (const html of [await draw("project-roadmap", { query: "id=web", ...input, role: "viewer" }), await timeline({ ...input, role: "viewer" }), await ROADMAP_DRAW["roadmap-goal.viewer"](), await ROADMAP_DRAW["roadmap-goal-unknown.viewer"](), await TIMELINE_DRAW["projects-timeline-goals.viewer"]()]) {
     assert.doesNotMatch(html, /Billing launch|New checkout(?! tests)/i);
     assert.doesNotMatch(html, /project-goal/, "nor any form of it");
   }
   assert.match(await timeline({ ...input, role: "viewer" }), /<h2>The path to the goal on 27 Oct<\/h2>/);
   // An operator whose console takes no changes reads it and has no form.
-  const closed = await roadmap({ ...input, readOnly: true });
-  assert.match(closed, /Goal: Billing launch, 27 Oct/);
+  const closed = await path({ ...input, readOnly: true });
+  assert.match(closed, /The path to Billing launch/);
   assert.doesNotMatch(closed, /form=new/);
-  assert.match(await roadmap({ projects: [project("web")], roadmaps: input.roadmaps.slice(0, 1) }), /<a class="[^"]*" href="\/goals\?project=web&amp;form=new#p-wgl-new">/, "a goal is made on the goals' own page (#1674)");
   // An agent's copy has the day of a project's goal alone, and of the goals the days, the slack and the path, by reference (#1674).
   const copy = agentReadProjection({ projects: { projects: input.projects } });
   assert.deepEqual(copy.projects.projects.map((p) => p.goal), [{ date: "2026-10-27" }, { date: "2026-10-27" }]);
-  const seen = await roadmap({ ...input, role: "agent" });
-  assert.match(said(seen), /8 days of slack\. On its path: api#1, then web#5\./);
+  const seen = await path({ ...input, role: "agent" });
+  assert.match(said(seen), /8 days of slack\. api#1, web#5, then the goal on 27 Oct\./);
   assert.doesNotMatch(seen, /Billing launch/i);
   // The live state every open page reads holds no goal for anybody.
   for (const role of ["operator", "viewer", "agent"]) assert.doesNotMatch(JSON.stringify(stateOf({ projects: { projects: input.projects } }, role, { now: NOW })), /Billing launch|2026-10-27/, role);

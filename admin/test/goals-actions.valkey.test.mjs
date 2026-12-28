@@ -23,7 +23,8 @@ const skip = url ? false : "needs VALKEY_TEST_URL";
 const NOW = Date.UTC(2026, 11, 9, 15, 13);
 const day = (n) => new Date(NOW + n * 86_400_000).toISOString().slice(0, 10);
 const REF = (n) => `github:acme/api#${n}`;
-const redis = skip ? null : makeRedisClient(url, { db: 2 });
+// A database no test runs a whole worker on: its look at the goals would write here too (`console-todo-walk` does on 2).
+const redis = skip ? null : makeRedisClient(url, { db: 11 });
 let logs = null;
 let clock = NOW;
 let projects = [];
@@ -273,7 +274,7 @@ async function moved(name, body) {
   assert.deepEqual(await moveAct(name).apply({ payload: JSON.parse(JSON.stringify(out.payload)), target: out.target }, moveCtx()), { ok: true });
   return { ...out, undo: RULES[name].inverse(out) };
 }
-const roadmapNow = async () => JSON.parse(await redis.get(roadmapKeys("api").roadmap));
+const roadmapNow = async () => JSON.parse(await redis.get(roadmapKeys("api").roadmap)).roadmap;
 const laneOf = async (ref) => Object.entries((await roadmapNow()).lanes).find(([, l]) => l.includes(ref))?.[0] ?? null;
 
 test("a move says what each goal feels of it, and the page says the same once it is made; its Undo gives everything back", { skip }, async () => {
@@ -337,7 +338,8 @@ test("a task dropped on another goal's row gets that goal and its lane as one ch
   const goalOfTask = async () => (await serviceOf().shown({ operator: true })).tasks[REF(2)].goal;
 
   const drop = await moved("goal-place", { project: "api", ref: REF(2), goal: b, lane: "now", below: REF(1) });
-  assert.deepEqual(drop.summary.slice(0, 2), [`${REF(2)} is for Second`, "It was for First, and is for Second then"]);
+  assert.equal(drop.summary[0], `${REF(2)} is for Second`);
+  assert.ok(drop.summary.includes("It was for First, and is for Second then"), drop.summary.join(" | "));
   assert.ok(drop.summary.some((l) => l.startsWith("First: ")) && drop.summary.some((l) => l.startsWith("Second: ")), drop.summary.join(" | "));
   assert.ok(drop.summary.includes("It moves from Next to Now"));
   assert.equal(RULES["goal-place"].done(drop), `${REF(2)} is for Second, and in Now`);

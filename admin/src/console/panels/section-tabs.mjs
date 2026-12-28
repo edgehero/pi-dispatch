@@ -42,7 +42,10 @@ export function projectTabs(view) {
   // Issue #1328: a project's Views page with no view named draws the one the project opens with, so that one's tab is marked.
   const plain = at === "project-views" && view.query.view === undefined && view.query.proposal === undefined && view.query.form === undefined;
   const asked = plain ? projectViewEntry(view.data?.projectViews ?? null).id : view.query.view ?? null;
-  const row = PROJECT_TABS.map(([page, label, icon, query = {}]) => ({ href: hrefOf(page, { id, ...query }), label, icon, current: at === page && (query.view ?? null) === asked }));
+  // Issue #1674: a project whose Roadmap opens on the timeline (`roadmap-view`) has that tab marked there, and its Roadmap tab names the rows.
+  const timed = at === "project-roadmap" && view.data?.roadmap?.view === "timeline";
+  const shown = at !== "project-roadmap" ? asked : (view.query.view ?? (timed ? "timeline" : "lanes")) === "timeline" ? "timeline" : null;
+  const row = PROJECT_TABS.map(([page, label, icon, query = {}]) => ({ href: hrefOf(page, { id, ...(timed && page === "project-roadmap" && query.view === undefined ? { view: "lanes" } : {}), ...query }), label, icon, current: at === page && (query.view ?? null) === shown }));
   // Issue #1363: and each view the project has adopted, after the built-in ones, by its title to an operator; one with no room is on their page.
   const state = view.data?.projectViews ?? null;
   const kept = Array.isArray(state?.views) ? state.views : [];

@@ -57,7 +57,7 @@ function fakeRedis() {
 function world(t) {
   const roadmap = makeRoadmapService({ redis: fakeRedis(), logsDir: tempDir("roadmap-now-alone-"), now: () => NOW });
   const { store } = roadmap;
-  const ctx = { session: { role: "operator", name: "ops" }, a: { roadmap, rm: { readProjects: () => ({ projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep", nowLimit: 4, movesPerUpdate: 3, alone: ALONE } }] }) }, paths: { projectsFile: "p.json" } } };
+  const ctx = { session: { role: "operator", name: "ops" }, now: () => NOW, a: { roadmap, rm: { readProjects: () => ({ projects: [{ id: "web", members: ["github:acme/web"], roadmap: { mode: "keep", nowLimit: 4, movesPerUpdate: 3, alone: ALONE } }] }) }, paths: { projectsFile: "p.json" } } };
   const flow = async (next) => {
     const held = await store.current("web");
     assert.equal((await store.write("web", { roadmap: next, expectedId: held?.id ?? null, writer: { kind: "roadmap-job", jobId: "j-1" }, row: { outcome: "applied" }, now: NOW })).outcome, "applied");

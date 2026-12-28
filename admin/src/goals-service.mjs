@@ -54,7 +54,7 @@ export function goalsShown(read, { operator = false } = {}) {
       done: [...read.done.values()].filter((d) => d.goal === id).length,
     };
   });
-  return { at: read.at, today: read.today, newer: read.unread.length, goals, free: tasksWithoutGoal(now), held: Object.fromEntries(heldUp(now.goals)), tasks: Object.fromEntries([...now.tasks].map(([ref, at]) => [ref, at])) };
+  return { at: read.at, today: read.today, newer: read.unread.length, sorted: [...now.sorted.keys()], goals, free: tasksWithoutGoal(now), held: Object.fromEntries(heldUp(now.goals)), tasks: Object.fromEntries([...now.tasks].map(([ref, at]) => [ref, at])) };
 }
 
 /**
@@ -161,11 +161,7 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
     moved: ({ project, planned, moves, back = false, set = null, kept: shared = false }) => guarded(async () => {
       const got = shared ? await recent() : { read: await read() };
       if (got.unreadable) return got;
-      const base = got.read;
-      const roadmap = shiftForecasts({ planned, project, reads: base.reads, moves, back, today: base.today });
-      const words = new Map(base.set);
-      for (const [ref, word] of set ?? []) if (word === null) words.delete(ref); else words.set(ref, word);
-      return { roadmap, goals: base.goals, before: standing(base), after: standing({ ...base, reads: readsWith(base.reads, { project, roadmap }) }, { set: words }) };
+      return movedOver(got.read, { project, planned, moves, back, set });
     }),
     /** A previewed change written: `{ outcome: "applied" }`, `stale` where what it touches changed since, `busy`, or `{ unreadable }`. `row` what the audit file says of it. */
     apply: (payload, who, row) => guarded(async () => {
@@ -188,6 +184,14 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
       }
     }),
   };
+}
+
+/** `moved` over a read: see there. */
+export function movedOver(base, { project, planned, moves, back = false, set = null }) {
+  const roadmap = shiftForecasts({ planned, project, reads: base.reads, moves, back, today: base.today });
+  const words = new Map(base.set);
+  for (const [ref, word] of set ?? []) if (word === null) words.delete(ref); else words.set(ref, word);
+  return { roadmap, goals: base.goals, before: standing(base), after: standing({ ...base, reads: readsWith(base.reads, { project, roadmap }) }, { set: words }) };
 }
 
 /** A line of a story for who reads it: who did it and what a request asks are an operator's to read. */
