@@ -159,7 +159,7 @@ export const overviewGoal = (view) => {
   const on = m.settings !== null && m.settings.mode !== "off";
   const got = goalOf(view);
   const parts = [];
-  if (got === null) parts.push(line(view.data.goals?.unreadable ? GOAL_DATE_WORDS.unread : GOAL_DATE_WORDS.none));
+  if (got === null) parts.push(line(!Array.isArray(view.data.goals?.goals) ? GOAL_DATE_WORDS.unread : GOAL_DATE_WORDS.none));
   else {
     const g = got.goal;
     parts.push(html`<p class="wf-q">${m.operator && g.name !== null ? g.name : "Its goal"}, ${goalDays(g, m.now)}</p>`);

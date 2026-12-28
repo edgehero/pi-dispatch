@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { DRIVE_REASONS } from "@edgehero/pi-dispatch/roadmap-drive";
-import { DRIVE_WORDS, GOAL_FORM_ID, GOALS_FIELD_ID, ROADMAP_NEVER } from "../src/console/panels/roadmap-tab.mjs";
+import { DRIVE_WORDS, GOALS_FIELD_ID, ROADMAP_NEVER } from "../src/console/panels/roadmap-tab.mjs";
 import { ROADMAP_ALONE_DEFAULT } from "@edgehero/pi-dispatch/projects";
 
 // Issue #1363: How this roadmap is kept (`p-wrm-keep`, the WorkRoadmap card's), its settings as controls (the old RoadmapSettings
@@ -64,10 +64,9 @@ test("an operator's settings as controls: the mode, the limits and what the flow
   assert.match(panel, /<dt>Flow<\/dt><dd><span><span class="code">roadmap-keeper<\/span> in <span class="code">\/srv\/roadmaps\/web<\/span>, on <span class="code">openrouter\/anthropic\/claude-haiku-5-5<\/span><\/span>/);
   assert.match(panel, /<dt>Pinned issue<\/dt>/);
   // The words the flow steers by: a form of their own in a fold, which the link under them opens by its id; saved with a Confirm,
-  // never at once, or cleared. Edit goals, beside the goal's heading, opens the goal's own form.
+  // never at once, or cleared. A goal itself is made and changed on the goals' own pages (#1674).
   assert.match(html, new RegExp(`<a class="link" href="#${GOALS_FIELD_ID}">Change these words</a>`));
-  assert.match(html, new RegExp(`<a class="link" href="#${GOAL_FORM_ID}">Edit goals</a>`));
-  assert.match(html, new RegExp(`<details class="wf-fold" id="${GOAL_FORM_ID}">`));
+  assert.match(html, /<a class="link" href="\/goals\?project=web&amp;form=new#p-wgl-new">New goal<\/a>/, "a goal is made on the goals' own page (#1674)");
   assert.match(panel, new RegExp(`<details class="wf-fold" id="${GOALS_FIELD_ID}"><summary><svg class="ic ic--sm" aria-hidden="true"><use href="#i-chev-r"></use></svg><b>Your goals</b><span>set: the flow steers by them</span></summary>`), "folded, the side column no longer than the lanes");
   const goals = /<form class="act wf-cardform" data-action="roadmap-settings" autocomplete="off"><input type="hidden" name="project" value="web"><div class="field"><label for="wrm-goals-box">Your goals<\/label>[\s\S]*?<\/form>/.exec(panel)?.[0] ?? "";
   assert.ok(goals.includes("Stable exports for the billing launch on 15 Jan.") && goals.includes("Save goals"), "the goals in their box, saved with a Confirm");

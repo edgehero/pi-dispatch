@@ -282,7 +282,7 @@ export function makeTaskGoals({ goals, set = new Map(), plans = [], projects = [
 	const byLabel = new Map();
 	for (const g of live) if (g.label !== undefined) byLabel.set(workLabelOf(g.label), [...(byLabel.get(workLabelOf(g.label)) ?? []), g]);
 	const parts = live.flatMap((goal) => goal.parts.map((p) => ({ goal, project: p.project, part: partsOf(projects.find((x) => x.id === p.project)).find((x) => x.id === p.part) }))).filter((p) => p.part !== undefined);
-	const members = new Map(projects.map((p) => [p.id, new Set(p.members.map(lower))]));
+	const members = new Map(projects.map((p) => [p.id, new Set((p.members ?? []).map(lower))]));
 	const one = (found, by) => {
 		const ids = uniq(found.map((g) => g.id));
 		return ids.length === 0 ? null : ids.length === 1 ? { goal: ids[0], by } : { goal: null, two: ids };

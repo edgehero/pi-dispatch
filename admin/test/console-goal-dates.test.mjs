@@ -10,6 +10,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.m
 import { ROADMAP_DRAW } from "./helpers/roadmap-goldens.mjs";
 import { TIMELINE_DRAW } from "./helpers/timeline-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
 
 // Issue #1363: a project's goal drawn: its day, the path of items it still needs and the days of slack, on the project's Roadmap
 // (`p-wrm-goal`, the timeline's diamond) and on Projects > Timeline (`p-wtl-path`, the diamonds, Needs you). What each number is
@@ -36,7 +37,8 @@ async function draw(page, { projects, roadmaps, query, role = "operator", now = 
   const parsed = parsePageQuery(page, new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const own = roadmaps[0];
-  const data = { now, snapshot: { projects: { projects }, triggers: { triggers: [] }, parked }, ...(page === "projects-timeline" ? { roadmaps: { rows: roadmaps } } : { roadmap: own.read, goalRoadmaps: { rows: roadmaps.slice(1) } }) };
+  const goals = goalsData({ projects, roadmaps: { rows: roadmaps }, now }, role === "operator");
+  const data = { now, goals: role === "agent" ? agentReadProjection({ goals }).goals : goals, snapshot: { projects: { projects }, triggers: { triggers: [] }, parked }, ...(page === "projects-timeline" ? { roadmaps: { rows: roadmaps } } : { roadmap: own.read, goalRoadmaps: { rows: roadmaps.slice(1) } }) };
   return String((await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 })).html);
 }
 const both = (goalA, goalW, api = API(), web = WEB()) => ({ projects: [project("web", goalW), project("api", goalA)], roadmaps: [{ project: "web", read: web }, { project: "api", read: api }] });
@@ -50,12 +52,13 @@ test("the Goal panel says the goal and its day, the slack and the path across th
   assert.match(html, /<h2>Goal: Billing launch, 27 Oct<\/h2>/);
   assert.match(said(html), /8 days of slack\. On its path: api#1, then web#5\./);
   assert.match(said(html), /Its last day[^]*api#1 api 11 Oct -[^]*web#5 web 19 Oct api#1/, "the whole path says each item's last day, not the day after it");
-  assert.match(said(html), /Shared with api/);
+  assert.match(said(html), /Work in api is for it too\./);
   assert.match(html, /<b>The whole path<\/b><span>2 items<\/span>/);
   assert.doesNotMatch(said(html), /web#9/, "what stands in Later and nothing waits for is not on it");
   // A name differing in case and spaces is the same goal; another name is another goal, so api's items are web's no more.
   assert.match(said(await roadmap(both({ ...GOAL(), name: "billing  LAUNCH" }, GOAL()))), /On its path: api#1, then web#5/);
-  assert.match(said(await roadmap(both({ ...GOAL(), name: "Another" }, GOAL()))), /The slack is not known/, "its blocker stands in a repository no roadmap of the goal reads");
+  // An item of another goal's project that the goal waits for is on its path too (#1674).
+  assert.match(said(await roadmap(both({ ...GOAL(), name: "Another" }, GOAL()))), /8 days of slack\. On its path: api#1, then web#5/);
 });
 
 test("late, past its day, no slack left and not known are four different sentences, and only the last names what is missing", async () => {
@@ -76,13 +79,12 @@ test("late, past its day, no slack left and not known are four different sentenc
   assert.match(said(await roadmap({ projects: both(GOAL(), GOAL()).projects, roadmaps: [{ project: "web", read: WEB() }, { project: "api", read: { unreadable: "timeout" } }] })), /The roadmap of api could not be read\./);
 });
 
-test("nothing in Now or Next is no \"nothing left to do\": what is open elsewhere is counted, and a repository not read whole is named", async () => {
+test("nothing in Now or Next is no \"nothing left to do\", and a repository not read whole is named", async () => {
   const alone = async (read, role) => said(await roadmap({ projects: [project("web", GOAL())], roadmaps: [{ project: "web", read }], role }));
   const later = read("web", { later: [W(9), W(5)], items: [fact(W(5)), fact(W(9))] });
-  for (const role of ["operator", "viewer"]) assert.match(await alone(later, role), /Nothing in Now or Next\. 2 items are open elsewhere in its projects; the goal counts one once it stands in Now or Next\./);
-  assert.match(await alone(read("web", { items: [fact(W(5))] })), /1 item is open elsewhere in its projects;/, "on no lane at all");
-  const none = read("web", { items: [] });
-  assert.match(await alone(none), /Nothing left to do\./);
+  for (const role of ["operator", "viewer"]) assert.match(await alone(later, role), /Nothing in Now or Next\. No slack is counted until a task of it stands there\./);
+  assert.match(await alone(read("web", { items: [fact(W(5))] })), /Nothing in Now or Next\./, "on no lane at all");
+  assert.match(await alone(read("web", { items: [] })), /Nothing in Now or Next\./);
   const unread = read("web", { items: [] });
   unread.facts.repos.push({ member: "github:acme/docs", state: "unread" });
   assert.match(await alone(unread), /The slack is not known\. The open items of web were not read whole, so what is left there is not known\./);
@@ -168,7 +170,7 @@ test("two weeks of the timeline that do not reach the goal's day draw no diamond
   assert.match(said(every), /1 goal has its day outside the weeks drawn/);
 });
 
-test("a viewer reads a goal's day, slack and path, and its name nowhere on either page; an agent's copy holds the day alone", async () => {
+test("a viewer reads a goal's day, slack and path, and its name nowhere on either page; an agent's copy holds what a viewer reads", async () => {
   const input = both(GOAL(), GOAL());
   const goal = await roadmap({ ...input, role: "viewer" });
   assert.match(goal, /<h2>Goal, 27 Oct<\/h2>/);
@@ -181,13 +183,14 @@ test("a viewer reads a goal's day, slack and path, and its name nowhere on eithe
   // An operator whose console takes no changes reads it and has no form.
   const closed = await roadmap({ ...input, readOnly: true });
   assert.match(closed, /Goal: Billing launch, 27 Oct/);
-  assert.doesNotMatch(closed, /data-action="project-goal"/);
-  assert.match(await roadmap(input), /data-action="project-goal"/);
-  // The fleet chat's and an agent token's copy: which projects share it is a comparison of names, so no path is drawn from it.
+  assert.doesNotMatch(closed, /form=new/);
+  assert.match(await roadmap({ projects: [project("web")], roadmaps: input.roadmaps.slice(0, 1) }), /<a class="[^"]*" href="\/goals\?project=web&amp;form=new#p-wgl-new">/, "a goal is made on the goals' own page (#1674)");
+  // An agent's copy has the day of a project's goal alone, and of the goals the days, the slack and the path, by reference (#1674).
   const copy = agentReadProjection({ projects: { projects: input.projects } });
   assert.deepEqual(copy.projects.projects.map((p) => p.goal), [{ date: "2026-10-27" }, { date: "2026-10-27" }]);
-  const seen = said(await roadmap({ projects: copy.projects.projects.map((p, i) => ({ ...input.projects[i], goal: p.goal })), roadmaps: input.roadmaps }));
-  assert.match(seen, /Which projects share this goal is not known here, so its slack and its path are not worked out\./);
+  const seen = await roadmap({ ...input, role: "agent" });
+  assert.match(said(seen), /8 days of slack\. On its path: api#1, then web#5\./);
+  assert.doesNotMatch(seen, /Billing launch/i);
   // The live state every open page reads holds no goal for anybody.
   for (const role of ["operator", "viewer", "agent"]) assert.doesNotMatch(JSON.stringify(stateOf({ projects: { projects: input.projects } }, role, { now: NOW })), /Billing launch|2026-10-27/, role);
 });
@@ -204,10 +207,11 @@ test("the terminal's project list, which a model reads, holds no goal's name", a
 
 test("a project's Roadmap reads the roadmaps of the projects that share its goal, and of no other", async () => {
   const projects = [project("web", GOAL()), project("api", { ...GOAL(), name: "BILLING LAUNCH" }), project("docs", { ...GOAL(), name: "Other" }), { ...project("off", GOAL()), roadmap: { mode: "off" } }, project("none")];
-  assert.deepEqual(goalSharers(projects, "web"), ["api"]);
-  assert.deepEqual(goalSharers(projects, "none"), []);
+  const goals = goalsData({ projects, now: NOW });
+  assert.deepEqual(goalSharers(projects, goals, "web"), ["api"]);
+  assert.deepEqual(goalSharers(projects, goals, "none"), []);
   const asked = [];
-  const deps = (rows) => ({ now: () => NOW, fleet: { snapshot: async () => ({ projects: { projects: rows }, triggers: { triggers: [] }, parked: [] }) }, roadmap: { read: async () => WEB(), readAll: async (ids) => (asked.push(ids), { rows: ids.map((id) => ({ project: id, read: API() })) }) } });
+  const deps = (rows) => ({ now: () => NOW, goals: goalsDeps({ projects: rows, now: NOW }), fleet: { snapshot: async () => ({ projects: { projects: rows }, triggers: { triggers: [] }, parked: [] }) }, roadmap: { read: async () => WEB(), readAll: async (ids) => (asked.push(ids), { rows: ids.map((id) => ({ project: id, read: API() })) }) } });
   const load = (rows, page = "project-roadmap") => loadPageData(page, parsePageQuery(page, new URLSearchParams("id=web")).query, deps(rows), { role: "operator" });
   assert.deepEqual((await load(projects)).goalRoadmaps.rows.map((r) => r.project), ["api"]);
   assert.equal(Object.hasOwn(await load([project("web", GOAL()), project("api")]), "goalRoadmaps"), false, "a goal nobody shares reads nothing more");
@@ -215,11 +219,12 @@ test("a project's Roadmap reads the roadmaps of the projects that share its goal
 });
 
 test("a goal drawn from no read at all is not known, and its words name each reason once", () => {
-  const [g] = datedGoals({ projects: [project("web", GOAL()), project("api", GOAL())], reads: new Map(), now: NOW });
+  const goalsAt = (projects) => datedGoals(goalsData({ projects, now: NOW }));
+  const [g] = goalsAt([project("web", GOAL()), project("api", GOAL())]);
   assert.equal(slackWords(g), "slack not known");
   assert.deepEqual(missingWords(g, (ref) => ref), ["The roadmap of web and api could not be read."]);
-  const [off] = datedGoals({ projects: [{ ...project("web", GOAL()), roadmap: { mode: "off" } }], reads: new Map(), now: NOW });
+  const [off] = goalsAt([{ ...project("web", GOAL()), roadmap: { mode: "off" } }]);
   assert.deepEqual(missingWords(off, (ref) => ref), ["web keeps no roadmap, so what the goal needs there is not known."]);
-  // Damaged rows of a snapshot draw nothing and stop nothing.
-  assert.deepEqual(datedGoals({ projects: [null, 4, { id: "x", goal: { name: NAME, date: "2026-02-30" } }, { id: "y", goal: 1 }], reads: new Map(), now: NOW }), []);
+  // Goals nobody could read draw nothing and stop nothing.
+  for (const none of [null, undefined, { unreadable: "timeout" }, { goals: 4 }]) assert.deepEqual(datedGoals(none), []);
 });

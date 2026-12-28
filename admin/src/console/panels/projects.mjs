@@ -173,11 +173,11 @@ function lanesHtml(view, id, c) {
 function goalHtml(view, p) {
   const waits = decisionsOpenOf(view, p.id);
   const asks = decisionsUnreadOf(view, p.id) ? ` · ${W.decisionsUnread}` : waits === 0 ? null : html` · waits for ${plural(waits, "decision")}`;
-  if (view.data.goals?.unreadable) return html`<p class="pc__goal pc__goal--none">${GOAL_DATE_WORDS.unread}${asks}</p>`;
+  if (!Array.isArray(view.data.goals?.goals)) return html`<p class="pc__goal pc__goal--none">${GOAL_DATE_WORDS.unread}${asks}</p>`;
   const [g = null, ...more] = goalsOfProject(view.data.goals ?? null, p.id);
   if (g === null) return html`<p class="pc__goal pc__goal--none">${W.noGoal}${changesOffered(view) ? html` <a class="link" href="${newGoalHref(p.id)}">${W.setGoal}</a>` : null}${asks}</p>`;
   const slack = slackWords(g);
-  return html`<p class="pc__goal">${ui.icon("flag", { size: "sm" })}<span><b>${goalLinkTo(g, operatorOf(view) && g.name !== null ? g.name : "Its goal")}, ${goalDays(g, view.data.now)}</b> · ${slack}${more.length > 0 ? `, and ${plural(more.length, "more goal")}` : ""}${asks}</span></p>`;
+  return html`<p class="pc__goal">${ui.icon("flag", { size: "sm" })}<span><b>${goalLinkTo(g, `${operatorOf(view) && g.name !== null ? g.name : "Its goal"}, ${goalDays(g, view.data.now)}`)}</b> · ${slack}${more.length > 0 ? `, and ${plural(more.length, "more goal")}` : ""}${asks}</span></p>`;
 }
 
 /** What it merged and what each cost: a report's numbers, or in words why there are none. */

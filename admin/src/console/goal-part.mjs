@@ -68,7 +68,7 @@ export const goalSaid = (g, { operator }) => (operator && g.name !== null ? g.na
 export const goalLinkTo = (g, words) => html`<a class="link" href="${hrefOf("goal", { id: g.id })}">${words}</a>`;
 
 /** Where a goal for project `id` is made: the page Goals with its form open and the project in it. */
-export const newGoalHref = (id) => `${hrefOf("goals", { project: id })}#p-wgl-new`;
+export const newGoalHref = (id) => `${hrefOf("goals", { project: id, form: "new" })}#p-wgl-new`;
 
 /** The slack in a few words, the drawing's note and a line's bold start: a number where one is known, and never a guess. */
 export const slackWords = ({ got }) => goalSlackWords({ word: got.state, days: got.days === null ? null : ["late", "past"].includes(got.state) ? -got.days : got.days });
@@ -78,7 +78,7 @@ export const dayWords = (date, today) => dayText(dateMs(date), dayMs(today));
 /** The slack of a goal in a few words (issue #1674, `goalsNow`): `{ word, days }`, `days` below 0 for a late one. The same words on every page and in every preview. */
 export function goalSlackWords({ word, days }) {
   if (days !== null) return days < 0 ? `${plural(-days, "day")} late` : days === 0 ? "no slack left" : `${plural(days, "day")} of slack`;
-  return { later: "not reached in time", idle: "nothing on its roadmap", none: "no day", dates: "no one day", reached: "reached" }[word] ?? "slack not known";
+  return { later: "not reached in time", idle: "nothing in Now or Next", none: "no day", dates: "no one day", reached: "reached" }[word] ?? "slack not known";
 }
 
 /** Why the slack is not known, a sentence each, naming the items: `short` a reference as the page draws it. */
@@ -105,7 +105,7 @@ function slackSentence(g, { now, short }) {
   const words = slackWords(g);
   const bold = `${words.charAt(0).toUpperCase()}${words.slice(1)}.`;
   if (got.state === "unknown") return ["The slack is not known.", null];
-  if (got.state === "idle") return [bold, "Nothing of it stands in Now or Next, so no slack is counted."];
+  if (got.state === "idle") return [bold, "No slack is counted until a task of it stands there."];
   if (got.state === "none") return ["No day.", "It has no slack until it has a day."];
   if (got.state === "later") return [bold, `${named(got.later.map(short))} ${got.later.length === 1 ? "is" : "are"} for it and ${got.later.length === 1 ? "stands" : "stand"} in Later.`];
   if (got.state === "dates") return ["No one day.", `${g.projects.length === 2 ? "Its two projects" : "Its projects"} say ${goalDays(g, now)}, so no slack is counted until they say the same.`];

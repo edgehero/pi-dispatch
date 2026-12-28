@@ -11,7 +11,7 @@ import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { count, plural } from "./panels/common.mjs";
 import { shortRefOf } from "./roadmap-status.mjs";
-import { dayText } from "./when.mjs";
+import { clockHtml, dayText } from "./when.mjs";
 
 export const DAY_MS = 86_400_000;
 /** The most lines a story holds on a page; the rest are behind a link (design/system/README.md, "A calm page"). */
@@ -118,17 +118,24 @@ export function slackPair(pair) {
 /** What it did to a goal it helps: how many of its subgoals are reached now, or its slack. */
 const aboveWords = (row, by) => `${first(nameOf(by.get(row.goal)))}: ${row.count === undefined ? slackPair(row.slack) : `${row.count[0]} of ${row.count[1]}`}`;
 const waitedWords = (ms) => (ms < 3_600_000 ? "in under an hour" : ms < DAY_MS ? `after ${plural(Math.floor(ms / 3_600_000), "hour")}` : `after ${plural(Math.floor(ms / DAY_MS), "day")}`);
-const pullsWords = (pulls) => (pulls?.length > 0 ? `after ${pulls.map(shortRefOf).join(", ")}` : null);
+const pullsWords = (pulls, short) => (pulls?.length > 0 ? `after ${pulls.map((ref) => short(ref)).join(", ")}` : null);
+/** A reference as short as the repositories of every project together let it be read without doubt: a goal's tasks can be of several projects. */
+export function shortOf(snapshot) {
+  const projects = snapshot?.projects?.projects;
+  const members = (Array.isArray(projects) ? projects : []).flatMap((p) => (Array.isArray(p?.members) ? p.members : []));
+  return (ref) => shortRefOf(ref, members);
+}
 
 /**
  * One line of a story in words, `{ title, text, effect }`. `own` where it stands on its goal's own page, which has the goal's name already. `by` the goals by id, `parts` the
- * parts' names by `project/part`, `titles` the tasks' titles by reference.
+ * parts' names by `project/part`, `titles` the tasks' titles by reference, `short` a
+ * reference as the page draws it (`shortOf`).
  */
-export function eventWords(e, { own = false, by, parts = new Map(), titles = {}, today, operator }) {
+export function eventWords(e, { own = false, by, parts = new Map(), titles = {}, short = (ref) => ref, today, operator }) {
   const who = e.by ?? (e.role === "plan" ? "A plan" : e.role === "person" ? "Somebody" : "pi");
   const name = own ? "it" : nameOf(by.get(e.goal));
   const It = first(name);
-  const task = e.ref === undefined ? null : titles[e.ref] ?? shortRefOf(e.ref);
+  const task = e.ref === undefined ? null : titles[e.ref] ?? short(e.ref);
   const part = typeof e.on === "string" && e.on.includes("/") ? parts.get(e.on) ?? `a part of ${e.on.split("/")[0]}` : null;
   const other = part === null && e.on !== undefined ? nameOf(by.get(e.on)) : null;
   const day = (d) => (d === null || d === undefined ? "no day" : dayWords(d, today));
@@ -136,16 +143,16 @@ export function eventWords(e, { own = false, by, parts = new Map(), titles = {},
     made: () => [`${who} made ${own ? "this goal" : name}`, null],
     ended: () => [`${who} ended ${own ? "this goal" : name}`, null],
     again: () => [`${who} went on with ${own ? "this goal" : name}`, null],
-    reached: () => [`${It} is reached`, e.role === "person" ? `${who} said so` : part !== null ? `${part} is proven` : other !== null ? `${other} is reached` : pullsWords(e.pulls)],
+    reached: () => [`${It} is reached`, e.role === "person" ? `${who} said so` : part !== null ? `${part} is proven` : other !== null ? `${other} is reached` : pullsWords(e.pulls, short)],
     back: () => [`${It} is not reached any more`, part !== null ? `${part} broke` : other !== null ? `${other} is not reached` : e.role === "person" ? `${who} took it back` : task],
-    part: () => [`${first(part ?? "a part")} ${e.to === "broke" ? "broke" : "is proven"}`, [own ? null : `for ${name}`, pullsWords(e.pulls)].filter((w) => w !== null).join(", ") || null],
+    part: () => [`${first(part ?? "a part")} ${e.to === "broke" ? "broke" : "is proven"}`, [own ? null : `for ${name}`, pullsWords(e.pulls, short)].filter((w) => w !== null).join(", ") || null],
     late: () => [`${It} is late`, task],
     intime: () => [`${It} is on time again`, task],
     day: () => [`${who} moved ${own ? "its day" : name}`, `from ${day(e.from)} to ${day(e.to)}`],
     waits: () => [`${It} waits for ${operator ? "you" : "a person"}`, e.line ?? task],
     waited: () => [`${It} has its answer`, e.ms === undefined ? null : waitedWords(e.ms)],
-    slack: () => [e.role === "person" ? `${who} changed what it needs` : task === null ? "Its forecast changed" : `${first(task)} changed its forecast`, null],
-    done: () => [`${first(task ?? "a task")} is done`, null],
+    slack: () => [e.role === "person" ? `${who} changed what it needs` : task === null ? "Its forecast changed" : `${task} changed its forecast`, null],
+    done: () => [`${task ?? "A task"} is done`, null],
     helps: () => [`${who} let ${name} help ${other ?? "a goal"}`, null],
     unhelps: () => [`${It} no longer helps ${other ?? "a goal"}`, null],
     words: () => [`${who} changed what ${own ? "it" : name} says`, null],
@@ -158,14 +165,13 @@ export function eventWords(e, { own = false, by, parts = new Map(), titles = {},
 /** The lines of a story, the newest first. `ctx` as `eventWords` takes it. */
 export function storyList(events, ctx) {
   const now = ctx.now;
-  const when = (ms) => (dayOf(ms) === dayOf(now) ? new Date(ms).toISOString().slice(11, 16) : dayText(ms, now));
   return html`<ul class="ha">${events.map((e) => {
     const { title, text, effect } = eventWords(e, ctx);
     const mark = markOf(e);
     const [icon, tone] = MARK_ICONS[mark];
     // On a goal's own page a line goes to the task it is about, else nowhere; on Goals to the goal.
     const href = ctx.own ? (e.ref === undefined ? null : hrefOf("task", { item: e.ref })) : ctx.by.has(e.goal) ? hrefOf("goal", { id: e.goal }) : null;
-    return html`<li><a${href === null ? null : html` href="${href}"`}><time datetime="${new Date(e.at).toISOString()}" title="${`${new Date(e.at).toISOString().slice(0, 16).replace("T", " ")} UTC`}">${when(e.at)}</time><i class="gl-m gl-m--ev tone-${tone}" role="img" aria-label="${wordOfMark(mark, ctx.operator)}">${ui.icon(icon, { size: "sm" })}</i><span><b>${title}</b>${text === null ? null : html`<small>${text}</small>`}</span>${effect === null ? null : html`<em>${effect}</em>`}</a></li>`;
+    return html`<li><a${href === null ? null : html` href="${href}"`}>${clockHtml(e.at, now)}<i class="gl-m gl-m--ev tone-${tone}" role="img" aria-label="${wordOfMark(mark, ctx.operator)}">${ui.icon(icon, { size: "sm" })}</i><span><b>${title}</b>${text === null ? null : html`<small>${text}</small>`}</span>${effect === null ? null : html`<em>${effect}</em>`}</a></li>`;
   })}</ul>`;
 }
 

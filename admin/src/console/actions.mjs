@@ -5067,14 +5067,14 @@ function adoptable(facts, { name, version }) {
 
 /**
  * The configuration actions whose change is a write to VALKEY and to no file a fix could be proven by (issue #987): the
- * applied split's plan and its revert, the envelope, whose confirm records its digest in Valkey first, and the switch that lets a council decide (#1241). A fix's
+ * applied split's plan and its revert, the envelope, whose confirm records its digest in Valkey first, the switch that lets a council decide (#1241), and the goals (#1674). A fix's
  * accounting is about a file: its row is proven applied, repaired and undone by the changed file's own digest
  * (`trackConfiguration`'s `privateUndo`, the fix store's `repair`), which these do not have (their target is the split,
  * or their digest is the envelope's and not the file's), so a row staged for one could never be settled. And their own
  * answer can be "may or may not", which the tracking around it once replaced with "nothing was changed". They take no
  * `becauseRun`: it is refused by name with every other field they do not take. No page sends it for them.
  */
-const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert", "part-mark", ...COUNCIL_DECIDE_ACTION_NAMES]);
+const VALKEY_CONFIG_ACTIONS = Object.freeze(["envelope-set", "priorities-set", "allocation-revert", "part-mark", ...COUNCIL_DECIDE_ACTION_NAMES, ...GOAL_SET_ACTION_NAMES]);
 /** The configuration actions that can be made because of a refusal (`becauseRun`), whose fix is then tracked: every one that changes a file alone. The page script sends the field for these and no other. */
 export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => action.name).filter((name) => !VALKEY_CONFIG_ACTIONS.includes(name)));
 /** Every action the console can take, by name. The routes, the pages' forms and the tests all read this table. */

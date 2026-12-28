@@ -28,6 +28,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES } from "@edgehero/pi-dispatch/roadmap-asks";
 import { ROADMAP_ALONE_NOW, ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
+import { shortOf } from "../goals-draw.mjs";
 import { goalDays, goalLines, goalLinkTo, goalOnGantt, goalsOfProject, GOAL_DATE_WORDS, newGoalHref } from "../goal-part.mjs";
 import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
 import { councilFlagged, councilStands } from "../../council-view.mjs";
@@ -166,7 +167,7 @@ export function goalOf(view) {
   const refsWhere = (is) => new Set(models.flatMap((of) => ["now", "next", "later"].flatMap((lane) => of.lanes[lane].filter((i) => is(i.status)).map((i) => i.ref))));
   const waits = refsWhere(forPersons);
   const council = refsWhere(withItsCouncil);
-  const short = (ref) => [m, ...models].map((of) => of.short(ref)).find((s) => s !== ref) ?? ref;
+  const short = (ref) => [m, ...models].map((of) => of.short(ref)).find((s) => s !== ref) ?? shortOf(view?.data?.snapshot)(ref);
   return { goal, more: others.length, waits, council, short };
 }
 
@@ -187,7 +188,7 @@ export function roadmapGoal(view) {
   // Its heading as the card's, "Goal: the billing launch, 15 Jan"; its name is a person's words, which a viewer's page leaves out.
   const title = own === null ? W.goalTitle : `${W.goalTitle}${m.operator && own.goal.name !== null ? `: ${own.goal.name}` : ""}, ${goalDays(own.goal, m.now)}`;
   const shared = own === null || own.goal.projects.length < 2 ? null : note(`Work in ${own.goal.projects.filter((id) => id !== m.id).join(", ")} is for it too.`);
-  const lines = own === null ? note(view?.data?.goals?.unreadable ? GOAL_DATE_WORDS.unread : m.act ? `${GOAL_DATE_WORDS.none} ${GOAL_DATE_WORDS.noneAct}` : GOAL_DATE_WORDS.none) : html`${goalLines(own.goal, { now: m.now, short: own.short, waits: own.waits, council: own.council, operator: m.operator, parts: ROADMAP_PARTS })}${shared}${own.more > 0 ? note(html`It has ${plural(own.more, "more goal")}. <a class="link" href="${hrefOf("goals", { project: m.id })}">All its goals</a>`) : null}`;
+  const lines = own === null ? note(!Array.isArray(view.data.goals?.goals) ? GOAL_DATE_WORDS.unread : m.act ? `${GOAL_DATE_WORDS.none} ${GOAL_DATE_WORDS.noneAct}` : GOAL_DATE_WORDS.none) : html`${goalLines(own.goal, { now: m.now, short: own.short, waits: own.waits, council: own.council, operator: m.operator, parts: ROADMAP_PARTS })}${shared}${own.more > 0 ? note(html`It has ${plural(own.more, "more goal")}. <a class="link" href="${hrefOf("goals", { project: m.id })}">All its goals</a>`) : null}`;
   // How far it is: what closed in the last 14 days against that and what is open on Now, Next and Later, under the filter.
   const open = ["now", "next", "later"].reduce((a, lane) => a + m.lanes[lane].filter((i) => !i.closed).length, 0);
   const done = m.done.length + m.closed.length;
