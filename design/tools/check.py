@@ -16,7 +16,7 @@ request in full ([data-full]) counts for neither words nor height.
 
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one, and features.py whether what was
 built in the two weeks to 28 Dec is still in sight or one press away."""
-import re, sys, pathlib
+import html, re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
 from paths import COMPONENTS
@@ -29,9 +29,26 @@ CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) r
   const n = (e) => e.innerText.trim().split(/\\s+/).filter(Boolean).length, asks = [...c.querySelectorAll("[data-ask]")].reduce((a, e) => a + n(e), 0);
   return [n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom - [...c.querySelectorAll("[data-full]")].reduce((a, e) => a + e.getBoundingClientRect().height, 0))]; })()"""
 
+# A request in full keeps the rules of every request (#1675, the owner on 28 Dec): its mark, its project, the title of the one record, and
+# on a To do nothing is picked at first. A title that is left out stands in the h1, on the task itself.
+ASK_JS = """() => [...document.querySelectorAll('[data-calm] .rq, .offpage .rq')].map((r) => { const h = r.querySelector('.rq-h'), q = r.querySelector('.rq-q'); return {
+  mark: !!h.querySelector('.mk'), todo: !!h.querySelector('.mk--todo'), project: !!h.querySelector('.wf-ptag'), title: (q || document.querySelector('h1')).innerText.trim(), picked: !!r.querySelector('.op--on') }; })"""
+
+
+def asks(pg, titles):
+    out = []
+    for r in pg.evaluate(ASK_JS):
+        if not r["mark"]: out.append("a request without its mark")
+        if not r["project"]: out.append("a request without its project")
+        if r["title"] not in titles: out.append(f"a request with words of its own: {r['title'][:40]!r}")
+        if r["todo"] and r["picked"]: out.append("a To do with a choice picked")
+    return out
+
 
 def main():
     rows, failed = [], 0
+    from gen_work24 import ASKS
+    titles = {html.unescape(a[3]) for a in ASKS.values()}
     with sync_playwright() as p:
         b = p.chromium.launch()
         for d in sorted(x for x in COMPONENTS.iterdir() if x.is_dir()):
@@ -57,6 +74,7 @@ def main():
                     sw = pg.evaluate("document.documentElement.scrollWidth")
                     sh = pg.evaluate("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")
                     calm = pg.evaluate(CALM_JS)
+                    asks_ = asks(pg, titles)
                     pg.close()
                     if calm and theme == "light":
                         words, panels, end = calm
@@ -64,6 +82,7 @@ def main():
                         if words > CALM["words"]: flags.append(f"calm {w}: {words} words")
                         if panels > CALM["panels"]: flags.append(f"calm {w}: {panels} panels")
                         if end > most: flags.append(f"calm {w}: ends at {end} of {most}")
+                    if theme == "light" and w == W: flags += asks_
                     if sw > w: flags.append(f"{theme} {w}: {sw} wide")
                     if errs: flags.append(f"{theme} {w}: {len(errs)} console errors")
                     if theme == "dark" and w == W and H and abs(sh - H) > 60: flags.append(f"height {H} vs {sh}")

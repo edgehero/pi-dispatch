@@ -6,6 +6,8 @@ is about, every picture, what pi found, each choice with what it does and takes,
 what happened until now. As a line with its button, when one press is all it needs."""
 from poolrows import *
 
+FIVE = ('<table class="rqt"><thead><tr><th scope="col">Issue</th><th scope="col">It went to</th><th scope="col">Fixed in</th></tr></thead><tbody>' + "".join(
+    f'<tr><td><a class="link" href="#">{i}</a></td><td>{ptag("web")}</td><td>{ptag(f_)}</td></tr>' for i, f_ in [("web#531", "api"), ("web#524", "api"), ("web#519", "web"), ("web#512", "api"), ("web#508", "web")]) + "</tbody></table>")
 FULL = {
     "export": dict(who="Triage new api issues", ref="acme/api#131", about="Customers run into the export limit: some with one key, some with several. The issue asks for a limit per key and for one per account, and only one can be the rule. pi can build either in this run.",
         pic=("issue", "lee asks it on 30 Nov. sam replies: per account, because their team shares keys."),
@@ -23,6 +25,20 @@ FULL = {
         holds=[("New checkout tests", "web")], goals=False,
         story=[("12:40", "bolt", "Fix frontend issues picked it up", "sam labelled it pi:frontend."), ("12:41", "running", "pi started", "On mini2, with qwen3-coder on OpenRouter."), ("13:30", "eye", "pi found the cause", "The tests wait 2 seconds for a frame that takes 3."), ("14:50", "done", "11 of the 25 tests pass", "For $3.90."),
                ("15:24", "spend", "Its money is nearly used", "$4.71 of $5.00."), ("15:27", "you", "pi asked you", "The run stopped there.")]),
+    "label": dict(who="triage", ref="", about="People report them on the export page, so triage sends them to web. 3 of the last 5 were then fixed in api. It wants one rule for the new ones.",
+        pic=("export", "web#531, as lee reported it. The page shows the fault, and the export queue of api made it."),
+        found=("The last 5 export issues", FIVE, None),
+        choices=[("api", "triage labels new ones for api.", "Fix api issues picks them up."), ("web", "triage labels them for web, as now.", "Fix frontend issues picks them up."), ("Something else", "Your words go to triage as the answer.", "")],
+        links=["web#531, on GitHub", "Its fix in api"], send="Send", keep=False, suggests=True, why="The fault was in its export queue 3 times out of 5. pi would change its mind if the page itself were rebuilt.", votes=None, tally="Why pi suggests api",
+        holds=[], goals=False,
+        story=[("4 Dec", "issue", "web#512 went to web", "It was fixed in api the next day."), ("Mon", "issue", "web#524 went to web", "sam moved it to api."), ("09:12", "issue", "web#531 went to web", "Fixed in api at 13:05."), ("15:19", "you", "triage asked you", "It goes on with the other issues while it waits.")]),
+    "access": dict(who="triage", ref="", about="triage sorts the issues of acme/web, and labeler puts the labels on. Its GitHub App cannot see acme/web, so 3 labels wait. Only an owner of acme can change that.",
+        pic=None,
+        found=("What to do", '<ul class="rq-st"><li><label class="field__check"><input type="checkbox">Open the installed Apps of acme on GitHub, and choose acme-labeler</label></li><li><label class="field__check"><input type="checkbox">Add acme/web to its repositories</label></li></ul>', None),
+        choices=[("Done", "triage asks labeler for the 3 labels again.", "It takes your word for it."), ("I can&#39;t do this", "triage leaves acme/web out, and says so on its page.", "")],
+        links=["The installed Apps of acme, on github.com"], send="Tell triage", keep=False, suggests=False, why="3 issues wait for a label. Needed by Thu 10 Dec, by anyone who owns acme.", votes=None, tally="Why it matters",
+        holds=[], goals=False,
+        story=[("11:02", "attention", "labeler could not label web#533", "Its App has no access to acme/web."), ("14:36", "comment", "labeler told triage", "The same for 2 more issues."), ("14:40", "you", "triage asked you", "It goes on with api and api-docs.")]),
     "ups": dict(who="Find out why the UPS beeps", ref="acme/docs#93", about="The UPS has said RB, replace battery, since 09:40. Its test held mini1 for 4 minutes. When it was new it held 20. The batteries are from March 2022.",
         pic=("ups", "What it shows, as sam pasted it at 14:05."),
         found=("How to swap them", '<ol class="rq-ol"><li>Leave the UPS on and plugged in.</li><li>Open the front panel: one screw at the bottom.</li><li>Pull the battery tray out by its tab.</li><li>Take the black lead off first, then the red one.</li><li>Put the new ones in the same way round, red lead first.</li><li>Press the test button, and note the minutes.</li></ol>', None),
@@ -34,6 +50,10 @@ FULL = {
 
 
 def picture(kind):
+    if kind == "export":
+        rows = "".join(f'<rect class="ln" x="14" y="{104 + i * 17}" width="{[150, 118, 136][i]}" height="8" rx="4"/><rect class="ln" x="250" y="{104 + i * 17}" width="52" height="8" rx="4"/>' for i in range(3))
+        return ('<svg class="ny-img" viewBox="0 0 320 160" aria-hidden="true"><rect class="bg" x="0" y="0" width="320" height="160"/><rect class="ln" x="0" y="0" width="320" height="26"/><text class="t b" x="12" y="17">Exports</text>'
+                f'<rect class="hl" x="14" y="40" width="292" height="44" rx="6"/><circle class="bad" cx="32" cy="62" r="6"/><text class="t b" x="48" y="59">The export failed</text><text class="t m" x="48" y="74">500 from /api/exports, request 7f3a</text>{rows}</svg>')
     if kind != "ups":
         return shot_svg(kind)
     leds = "".join(f'<rect class="{"bad" if i == 0 else "ln"}" x="{196 + i * 14}" y="56" width="10" height="6" rx="3"/>' for i in range(5))
@@ -67,13 +87,14 @@ def request(k, title=True, story=True, wide=False, short=False):
     """A request in full. Read at the left, decide at the right. On a phone the answers follow what it is about."""
     m, p, since, q, *_ = ASKS[k]
     r = FULL[k]
-    opts = "".join(f'<li><label class="op{" op--on" if i == 0 else ""}"><span class="op__r" aria-hidden="true"></span><span><b>{n}</b>{"<span class=chip>pi suggests</span>" if i == 0 and r["votes"] else ""}<small>{does}{f" {takes}" if takes else ""}</small></span></label></li>' for i, (n, does, takes) in enumerate(r["choices"]))
-    head_ = f'<header class="rq-h">{mark(m)}{ptag(p)}<span>{r["who"]} asks</span><a class="link" href="#">{r["ref"]}, on GitHub</a><span class="rq-w">{since}</span></header>' + (f'<h2 class="rq-q">{q}</h2>' if title else "")
+    todo = m == "todo"  # pi suggests nothing on a To do, so nothing is picked at first, and its button waits for a choice
+    opts = "".join(f'<li><label class="op{" op--on" if i == 0 and not todo else ""}"><span class="op__r" aria-hidden="true"></span><span><b>{n}</b>{"<span class=chip>pi suggests</span>" if i == 0 and (r["votes"] or r.get("suggests")) else ""}<small>{does}{f" {takes}" if takes else ""}</small></span></label></li>' for i, (n, does, takes) in enumerate(r["choices"]))
+    head_ = f'<header class="rq-h">{mark(m)}{ptag(p)}<span>{r["who"]} asks</span>{f'<a class="link" href="#">{r["ref"]}, on GitHub</a>' if r["ref"] else ""}<span class="rq-w">{since}</span></header>' + (f'<h2 class="rq-q">{q}</h2>' if title else "")
     about = f'<section class="rq-1"><p>{r["about"]}</p>{fig(r["pic"])}</section>'
     found_text = r["found"][1] if r["found"][1].startswith("<") else f'<p>{r["found"][1]}</p>'
     found = f'<section class="rq-3"><h3>{r["found"][0]}</h3>{found_text}{fig(r["found"][2])}<p class="rq-k">{"".join(f"<a class=link href=# target=_blank rel=noopener>{t}</a>" for t in r["links"])}</p></section>'
     keep = '<label class="field__check ak-keep"><input type="checkbox">Keep this answer for next time</label>' if r["keep"] else ""
-    answer = f'<section class="rq-2"><h3>Your answer</h3><ul class="ops">{opts}</ul><textarea class="textarea" rows="2" aria-label="Your words to pi" placeholder="Add your own words"></textarea>{keep}{acts(btn(r["send"], "answer", "comment", sm=False))}</section>'
+    answer = f'<section class="rq-2"><h3>Your answer</h3><ul class="ops">{opts}</ul><textarea class="textarea" rows="2" aria-label="Your words to pi" placeholder="Add your own words"></textarea>{keep}{acts(f'<button class="btn" type="button" disabled>{r["send"]}</button>' + btn("Remind me…", "ghost", "clock", sm=False) if todo else btn(r["send"], "answer", "comment", sm=False))}</section>'
     why = f'<section class="rq-4"><h3>{r["tally"]}</h3><p>{r["why"]}</p>{votes_(r["votes"]) if r["votes"] else ""}</section>'
     holds = f'<section class="rq-5"><h3>It holds up</h3>' + lines([(gmark("line"), n, ptag(pp), "") for n, pp in r["holds"]]) + (f'<ul class="gl-rows">{"".join(goal_row(g) for g in TOP)}</ul>' if r["goals"] else "") + "</section>" if r["holds"] else ""
     told = f'<section class="rq-6"><h3>What happened</h3>{story_(r["story"])}</section>' if story else ""
@@ -81,14 +102,15 @@ def request(k, title=True, story=True, wide=False, short=False):
     return f'<article class="rq{" rq--w" if wide else ""}" data-ask data-full aria-label="{q}">{head_}<div class="rq-b"><div class="rq-l">{about}{found}{holds if wide else ""}{told}</div><div class="rq-r">{answer}{why}{"" if wide else holds}</div></div>{all_}</article>'
 
 
-def queue(big, small, on=0):
+def queue(big, small, on=0, yet=True):
     """Everything that needs a person, beside the one that is open. What takes attention first, the most urgent on top; then what one press settles."""
-    holds = {"export": "holds up 2 goals", "raise": "holds up a task", "ups": "by Mon 14 Dec", "refund": "on the launch path"}
+    holds = {"export": "holds up 2 goals", "raise": "holds up a task", "ups": "by Mon 14 Dec", "refund": "on the launch path", "access": "by Thu 10 Dec"}
     li = lambda k, i: f'<li><a class="qi{" qi--on" if i == on else ""}" href="#"{" aria-current=true" if i == on else ""}>{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b><small>{ptag(ASKS[k][1]) if ASKS[k][1] else ""}{ASKS[k][2]}{f", {holds[k]}" if k in holds else ""}</small></span></a></li>'
     one = lambda k: f'<li class="qi-1"><a class="qi" href="#">{mark(ASKS[k][0])}<span><b>{ASKS[k][3]}</b></span></a>{btn(ASKS[k][6][0][0], "", ASKS[k][6][0][1])}</li>'
     n = len(big) + len(small)
+    waits = f'<p class="qu-h">Not yours yet</p><ul><li><a class="qi" href="#">{sm("shield")}<span><b>Date format for exports</b><small>{ptag("web")}the council votes</small></span></a></li></ul>'
     return (f'<nav class="qu" aria-label="What needs you"><p class="tln__h tone-parked">{sm("comment")}Needs you<b>{n}</b></p><p class="qu-h">Your attention</p><ul>{"".join(li(k, i) for i, k in enumerate(big))}</ul>'
-            f'<p class="qu-h">One press</p><ul>{"".join(one(k) for k in small)}</ul><p class="qu-h">Not yours yet</p><ul><li><a class="qi" href="#">{sm("shield")}<span><b>Date format for exports</b><small>{ptag("web")}the council votes</small></span></a></li></ul></nav>')
+            f'<p class="qu-h">One press</p><ul>{"".join(one(k) for k in small)}</ul>{waits if yet else ""}</nav>')
 
 
 REQ_CSS = """
