@@ -12,6 +12,7 @@ import { plansKey } from "../src/goal-plan.mjs";
 import { progressKeys } from "../src/progress-store.mjs";
 import { makeRoadmapAudit, roadmapKeys } from "../src/roadmap-store.mjs";
 import { workFactsKey } from "../src/work-record.mjs";
+import { storeRoadmap } from "./helpers/stored-roadmap.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // A write is one Lua script over the goals' keys, which have fixed names, so this file has a database of its own. Gated on VALKEY_TEST_URL.
@@ -32,10 +33,10 @@ const now = () => clock;
 const storeOf = () => makeGoalStore({ redis, audit: makeRoadmapAudit({ logsDir: logs }), now });
 const readerOf = (more = {}) => makeGoalReader({ redis, store: storeOf(), projects: () => PROJECTS, holds: async () => [], now, ...more });
 const auditRows = () => { try { return readdirSync(join(logs, "roadmaps")).flatMap((f) => readFileSync(join(logs, "roadmaps", f), "utf8").trim().split("\n").map((l) => JSON.parse(l))); } catch { return []; } };
-const roadmap = (items, forecast = {}) => redis.mset(
-	roadmapKeys("api").roadmap, JSON.stringify({ lanes: { now: items.map((n) => `github:acme/api#${n}`), next: [], later: [], notPlanned: [] }, forecast }),
-	roadmapKeys("api").items, JSON.stringify({ cut: false, done: [], repos: [{ member: "github:acme/api", state: "read" }], items: items.map((n) => ({ ref: `github:acme/api#${n}`, kind: "issue", blockedBy: [], blocks: [], closes: [], children: [], labels: [] })) }),
-);
+const roadmap = async (items, forecast = {}) => {
+	await storeRoadmap(redis, "api", { lanes: { now: items.map((n) => `github:acme/api#${n}`) }, forecast }, clock);
+	await redis.set(roadmapKeys("api").items, JSON.stringify({ cut: false, done: [], repos: [{ member: "github:acme/api", state: "read" }], items: items.map((n) => ({ ref: `github:acme/api#${n}`, kind: "issue", blockedBy: [], blocks: [], closes: [], children: [], labels: [] })) }));
+};
 
 before(async () => { if (skip) return; redis = new Redis(url); await redis.select(14); });
 /** Only what this file writes: other files' tests run on this database at the same time. */
@@ -178,8 +179,10 @@ test("what the reader takes from the fleet: a part's state, a task's work, and a
 	assert.equal(standing(read).goals.get(id(1)).state, "waits");
 	const busy = await readerOf({ busy: async () => new Set(["github:acme/api#9"]) })();
 	assert.deepEqual(busy.holds, [], "a run is on its pull request now");
-	await redis.set(roadmapKeys("api").roadmap, "{");
-	assert.equal(standing(await readerOf()()).goals.get(id(1)).without[0].why, "unread");
+	for (const bytes of ["{", "[]", "{}", JSON.stringify({ lanes: { now: [] } }), JSON.stringify({ id: "x", roadmap: {} })]) {
+		await redis.set(roadmapKeys("api").roadmap, bytes);
+		assert.equal(standing(await readerOf()()).goals.get(id(1)).without[0].why, "unread", bytes);
+	}
 	await assert.rejects(readerOf({ holds: async () => { throw new Error("down"); } })(), /down/, "what waits is read whole, or nothing is said");
 });
 

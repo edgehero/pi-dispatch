@@ -10,6 +10,7 @@ import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
 import { GOAL_SET_ACTIONS, GOAL_SET_WRITE_RULES } from "../src/console/goals-actions.mjs";
 import { makeGoalsService } from "../src/goals-service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { storeRoadmap } from "../../worker/test/helpers/stored-roadmap.mjs";
 
 // Issue #1674: what a person changes of the goals, each act previewed, confirmed and undone against a real Valkey, whose one script writes a change whole. The goals' keys have fixed
 // names, so this file takes a database no other test keeps goals in, and removes only what it wrote. Gated on VALKEY_TEST_URL.
@@ -29,7 +30,7 @@ after(async () => { if (redis) { await wipe(); redis.disconnect(); } });
 
 const open = (n, more = {}) => ({ ref: REF(n), kind: "issue", title: `Task ${n}`, labels: [], blockedBy: [], closes: [], ...more });
 async function roadmap(lanes, items, forecast = {}) {
-  await redis.set(roadmapKeys("api").roadmap, JSON.stringify({ version: 1, project: "api", lanes: { now: [], next: [], later: [], notPlanned: [], ...lanes }, why: {}, forecast, dependsOn: {} }));
+  await storeRoadmap(redis, "api", { lanes, forecast }, clock);
   await redis.set(roadmapKeys("api").items, JSON.stringify({ at: clock, items, done: [], repositories: [{ repo: "github:acme/api", ok: true, truncated: false }] }));
 }
 beforeEach(async () => {

@@ -21,7 +21,7 @@ import { partStateOf, progressKeys } from "./progress-store.mjs";
 import { partsOf } from "./project-parts.mjs";
 import { todoRecordHeld } from "./question-todo.mjs";
 import { jobItemRefOf } from "./roadmap-drive.mjs";
-import { roadmapKeys } from "./roadmap-store.mjs";
+import { roadmapKeys, storedRoadmapOf } from "./roadmap-store.mjs";
 import { WORK_ITEM_RE, workFactsKey } from "./work-record.mjs";
 import { laneOf } from "./work-lanes.mjs";
 
@@ -89,10 +89,10 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 		const at = now();
 		const reads = list.map((p, i) => {
 			if (!p.roadmap || p.roadmap.mode === "off") return { id: p.id, roadmap: null, facts: null };
-			const [roadmap, held] = [parsed(roadmaps[i]), parsed(facts[i])];
+			const [{ roadmap, unread }, held] = [storedRoadmapOf(roadmaps[i]), parsed(facts[i])];
 			// Bytes that are no roadmap are one nobody read, never a project without one.
-			if (typeof roadmaps[i] === "string" && !plain(roadmap)) return { id: p.id, unread: true, roadmap: null, facts: null };
-			return { id: p.id, roadmap: plain(roadmap) ? roadmap : null, facts: plain(held) && Array.isArray(held.items) ? held : null };
+			if (unread) return { id: p.id, unread: true, roadmap: null, facts: null };
+			return { id: p.id, roadmap, facts: plain(held) && Array.isArray(held.items) ? held : null };
 		});
 		const goals = goalsOf({ stored: kept.goals, projects: list, plans });
 		// One a newer release wrote is that release's: it never comes back as the file or its plan had it, or the next change would write over it.

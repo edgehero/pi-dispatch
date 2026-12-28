@@ -246,6 +246,17 @@ const parse = (text) => {
 };
 
 /**
+ * The roadmap in the bytes of `roadmap:<p>`, for a reader that asks many projects in one round trip: the key holds a record (`{ id, roadmap, at, writer }`), and its lanes are one
+ * level down. `{ roadmap }`, null where nothing is stored, or `{ unread: true, roadmap: null }` for bytes that are no such record.
+ */
+export function storedRoadmapOf(raw) {
+	const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+	const record = parse(raw);
+	if (record === null && (raw === null || raw === undefined || raw === "")) return { roadmap: null };
+	return plain(record) && plain(record.roadmap) && plain(record.roadmap.lanes) ? { roadmap: record.roadmap } : { unread: true, roadmap: null };
+}
+
+/**
  * The store over one Valkey client (`get`, `set`, `eval`, `hgetall`, `hset`, `hdel`, `lrange`, `del`). `audit` is
  * `makeRoadmapAudit`'s; `host` names this worker in a lock's value. Every read answers null for nothing stored and
  * `{ corrupt: true }` for a value that does not decode; a write throws only on infrastructure. `keys` and `field` are its

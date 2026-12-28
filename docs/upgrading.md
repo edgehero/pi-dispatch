@@ -452,6 +452,7 @@ nothing.
 - **A goal is set in another place.** The form on a project's Roadmap tab is gone: a goal is made on Goals, and changed on its own page. A goal that a project no longer has is ended there. From its first
   change in the console what you saved counts, and a later edit of the file changes that goal no more; its page says so where the two have another day.
 - **A goal with a task of its own in Later is not reached in time**, on every page. Give no task to a goal and nothing of its slack changes.
+- **A part on [Progress](progress.md) counts its tasks on the roadmap.** 5.9.0 never saw them there, so a part whose tasks were only on the roadmap read as not started. It says planned after the upgrade.
 - **The story starts with the first look** of an upgraded worker. Every worker may look, one does, every 10 minutes. It asks no forge and no model, and starts nothing.
 - **Upgrade the consoles together.** One of 5.9.0 still shows the goals of `projects.json` alone, and its form still writes that file.
 - **Going back to 5.9.0**: `projects.json` is as it was, so the goals it holds are back. The goals you made here and the tasks you gave them stay in Valkey, unread, until you upgrade again.
