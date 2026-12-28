@@ -111,7 +111,7 @@ RULES = {
     7: dict(name="Triage new api issues", p="api", say="When an issue is labelled {pi:triage}, pi sorts it, and asks when unsure.", last="26m ago", n=8, paid=.32, runs30=44, paid30=1.75,
             who=WRITER, skill="triage", model=LIGHT, where="any machine", ended="gh-2f6a waits for your answer, asked 15:13",
             adds=[("spend", "Costs more", "2 runs a label: two replicas"), ("parked", "Asks", "may wait for a person"), ("globe", "Reaches", "Linear, through MCP")], know=RELABEL + ", times two."),
-    8: dict(name="Fix api issues", p="api", say="When an issue is labelled {pi:fix}, pi fixes it in a pull request.", last="3m ago", n=6, paid=1.48, runs30=38, paid30=9.40,
+    8: dict(name="Fix api issues", p="api", say="When an issue is labelled {pi:fix}, pi fixes it in a pull request.", last="3m ago", n=6, paid=1.48, runs30=38, paid30=41.20,
             who=WRITER, skill="fix", model=STRONG, where="any machine", ended="api#165 is at work, gh-5e7a",
             adds=[("edit", "Writes", "keeps a session on the issue")], know=RELABEL + ".", starter="Light dev help"),
     9: dict(name="Fix billing issues", p="billing", say="When an issue is labelled {pi:fix-billing}, pi fixes it in a pull request.", last="9m ago", n=3, paid=4.34, runs30=17, paid30=24.60,

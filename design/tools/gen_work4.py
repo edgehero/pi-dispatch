@@ -102,8 +102,8 @@ def spendviews_page():
   <p class="wf-sys__l">Always-on automations reserve their memory before any job is admitted: triage takes 1 GiB on mini2.</p>""", id_="p-wsv-capacity",
                  end='<div class="seg" role="group" aria-label="Window"><button aria-pressed="false">24h</button><button aria-pressed="true">7 days</button><button aria-pressed="false">30 days</button></div>')
     brk = wcard("Breakdown", f"""{wt([("By", False), ("Top", False), ("Paid", True), ("On plans, at list price", True)], [
-        ["Automation", "Fix frontend issues", "$5.20", "$61.80"], ["Repository", "acme/web", "$9.60", "$74.10"], ["Model", "qwen3-coder", "$27.40", "on OpenRouter"],
-        ["Plan", "Claude Max", "nothing", "$112.30"], ["Skill", "frontend-fix", "$5.10", "$58.20"]])}
+        ["Automation", "Fix billing issues", "$20.10", ""], ["Repository", "acme/web", "$9.60", "$74.10"], ["Model", "qwen3-coder", "$27.40", "on OpenRouter"],
+        ["Plan", "Claude Max", "nothing", "$112.30"], ["Skill", "fix", "$34.40", "$38.10"]])}
   <p class="wf-sys__l">Paid is metered, ~ estimated, ≥ a floor where a run could not be priced. List price is what nobody was billed: a column of its own, never added to Paid. Chained, manual and unattributed runs have their own rows.</p>""", id_="p-wsv-breakdown")
     inner = (head("Spend", "How the week&#39;s money is split, how busy the machines are, and where it went.") + subtabs(SYSTEM_TABS["Spend"], "Budget split", "Spend views") +
              f'<div class="wf-cols"><div class="wf-stack">{split}</div><div class="wf-stack">{caps}{brk}</div></div>')
