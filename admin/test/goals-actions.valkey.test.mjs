@@ -114,7 +114,7 @@ test("a goal of projects.json is changed here, and the file stays as it is", { s
   const id = fileGoalId("The docs stay true");
   const before = JSON.stringify(projects);
   const out = await both(goals, "goal-change", { goal: id, day: day(25) });
-  assert.ok(out.summary.includes("projects.json stays as it is: from now on this goal is changed here"));
+  assert.ok(out.summary.includes("projects.json stays as it is: from now on this goal is changed here, also after an Undo"));
   const shown = (await goals.shown({ operator: true })).goals.find((g) => g.id === id);
   assert.deepEqual([shown.name, shown.own, shown.fileDay, JSON.stringify(projects)], ["The docs stay true", day(25), day(20), before]);
   const viewer = (await goals.shown()).goals.find((g) => g.id === id);
@@ -127,12 +127,23 @@ test("a goal of projects.json has its record once anything points at it, so anot
   const goals = serviceOf();
   const id = fileGoalId("The docs stay true");
   const given = await both(goals, "goal-task", { ref: REF(1), goal: id });
-  assert.ok(given.summary.includes("projects.json stays as it is: from now on this goal is changed here"), given.summary.join("\n"));
+  assert.ok(given.summary.includes("projects.json stays as it is: from now on this goal is changed here, also after an Undo"), given.summary.join("\n"));
+  // A goal made with a link to one of the file, and one changed to have it.
+  const docs = (name) => { projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: { name, date: day(20) } } : p)); };
+  docs("By making");
+  const made = await make(goals, { name: "Made", helps: [fileGoalId("By making")] });
+  docs("By changing");
+  const changed = await act("goal-change").preview({ goal: made, helps: [fileGoalId("By making"), fileGoalId("By changing")] }, ctxOf(goals));
+  assert.ok(changed.summary.includes("projects.json stays as it is: from now on By changing is changed here, also after an Undo"), changed.summary.join("\n"));
+  await both(goals, "goal-change", { goal: made, helps: [fileGoalId("By making"), fileGoalId("By changing")] });
+  docs("Gone");
+  assert.deepEqual((await goals.shown()).goals.find((g) => g.id === made).helps.length, 2);
+  await both(goals, "goal-change", { goal: made, why: "It can still be changed" });
   const under = await make(goals, { name: "Under" });
   projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: { name: "Another name", date: day(20) } } : p));
   assert.deepEqual((await goals.shown()).tasks[REF(1)], { goal: id, by: "set" });
   const helped = await both(goals, "goal-help", { goal: under, helps: fileGoalId("Another name") });
-  assert.ok(helped.summary.includes("projects.json stays as it is: from now on Another name is changed here"), helped.summary.join("\n"));
+  assert.ok(helped.summary.includes("projects.json stays as it is: from now on Another name is changed here, also after an Undo"), helped.summary.join("\n"));
   projects = projects.map((p) => (p.id === "docs" ? { ...p, goal: undefined } : p));
   assert.deepEqual((await goals.shown()).goals.find((g) => g.id === under).helps, [fileGoalId("Another name")]);
   await both(goals, "goal-change", { goal: under, why: "Still one that can be changed" });

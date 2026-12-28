@@ -98,9 +98,9 @@ async function preview(ctx, build, say) {
   if (got.problem) return refuse(problemWords(got));
   if (got.refusal || got.unchanged) return got;
   const { summary, target, ...more } = say(got);
-  // A goal of projects.json gets its record with the first change that names it, also one that only gives it a task: under another name in the file it would be gone, and what points at it with it.
+  // The first change of a goal of projects.json, or the first task or link given to it: from then on its record counts, also after an Undo.
   const first = got.payload.goals.map((g) => got.read.goals.get(g.id)).filter((g) => g?.from === "file");
-  const kept = first.length === 0 ? [] : [`projects.json stays as it is: from now on ${first.length > 1 ? "these goals are" : `${first[0].id === target ? "this goal" : nameOf(first[0])} is`} changed here`];
+  const kept = first.length === 0 ? [] : [`projects.json stays as it is: from now on ${first.length > 1 ? "these goals are" : `${first[0].id === target ? "this goal" : nameOf(first[0])} is`} changed here, also after an Undo`];
   const dayless = first.filter((g) => g.days !== undefined && got.goals.get(g.id).day === undefined).map((g) => `${nameOf(g)} has two days in projects.json, and none from now on until you give it one`);
   return { target, payload: { change: got.payload, ...more }, summary: [...summary, ...dayless, ...kept] };
 }
@@ -203,7 +203,7 @@ const help = {
       if (other.refusal) return other;
       const has = at.goal.helps.includes(on);
       if (has !== no) return { unchanged: `${nameOf(at.goal)} ${no ? "does not help" : "helps"} ${nameOf(other.goal)} already; nothing was changed` };
-      return { goals: [recordWith(at.goal, { helps: no ? at.goal.helps.filter((x) => x !== on) : [...at.goal.helps, on] }), ...(other.goal.from === "file" && !no ? [recordWith(other.goal, {})] : [])] };
+      return { goals: [recordWith(at.goal, { helps: no ? at.goal.helps.filter((x) => x !== on) : [...at.goal.helps, on] })] };
     }, (got) => ({
       target: id, name: got.goals.get(id).name, on: got.goals.get(on).name, body: { goal: id, helps: on, ...(!no && { stop: true }) }, no, row: { helps: on, stop: no },
       summary: [`${nameOf(got.goals.get(id))} ${no ? "no longer helps" : "helps"} ${nameOf(got.goals.get(on))}`, ...(no ? [] : laterWords(got.goals, id, got.read.today)), ...effectWords(got, [on, id])],
@@ -274,7 +274,7 @@ const task = {
       const said = read.set.get(key);
       was = said === undefined || said.role === "plan" ? "" : said.goal ?? "none";
       if (was === id) return { unchanged: `${ref} is ${id === "" ? "with no word of a person" : "said to be so"} already; nothing was changed` };
-      return { ...(at?.goal.from === "file" && { goals: [recordWith(at.goal, {})] }), set: new Map([[key, id === "" ? null : { goal: id === "none" ? null : id, ...who }]]) };
+      return { set: new Map([[key, id === "" ? null : { goal: id === "none" ? null : id, ...who }]]) };
     }, (got) => {
       const of = (now) => { const at = [...now.tasks].find(([r]) => r.toLowerCase() === key)?.[1]; return at?.goal ?? null; };
       const [old, next] = [of(got.before), of(got.after)];

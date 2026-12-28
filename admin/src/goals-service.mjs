@@ -17,7 +17,7 @@ import { goalOrder, heldUp, partKey, tasksWithoutGoal } from "@edgehero/pi-dispa
 import { makeGoalStore } from "@edgehero/pi-dispatch/goal-store";
 import { GOAL_NEWS_KEPT } from "@edgehero/pi-dispatch/goal-story";
 import { changeOf } from "@edgehero/pi-dispatch/goal-turn";
-import { goalsUnder, helpedBy, isEnded, linksProblem, subgoalMap } from "@edgehero/pi-dispatch/goals";
+import { goalsUnder, helpedBy, isEnded, linksProblem, storedGoalOf, subgoalMap } from "@edgehero/pi-dispatch/goals";
 import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { partsOf } from "@edgehero/pi-dispatch/project-parts";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
@@ -107,8 +107,11 @@ export function makeGoalsService({ redis, logsDir, fs, projects, queues = async 
 
   /** The change `build` makes of `read`, held to the rules of what helps what: `{ change, got }` or what `build` refused with. */
   const planned = (now_, build, who) => {
-    const { goals = [], gone = [], set = new Map(), ...said } = build(now_, who);
+    const { goals: made = [], gone = [], set = new Map(), ...said } = build(now_, who);
     if (said.refusal !== undefined || said.unchanged !== undefined) return said;
+    // A goal of projects.json gets its record with the first change that points at it: under another name in the file it would be gone, and the task or the link with it.
+    const first = new Set([...made.flatMap((g) => g.helps), ...[...set.values()].map((v) => v?.goal)].filter((id) => now_.goals.get(id)?.from === "file" && !made.some((g) => g.id === id)));
+    const goals = [...made, ...[...first].map((id) => storedGoalOf(now_.goals.get(id)))];
     const next = new Map([...now_.goals, ...goals.map((g) => [g.id, g])]);
     for (const id of gone) next.delete(id);
     const problem = linksProblem(next, goals.map((g) => g.id));

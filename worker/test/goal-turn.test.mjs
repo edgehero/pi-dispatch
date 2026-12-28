@@ -20,7 +20,7 @@ const PLAN = { id: "0123456789abcdef", project: "api", state: "open", goal: "Ref
 /**
  * One read as goal-read.mjs gives it. `tasks` `{ n: { lane, start, days, by, labels, goal } }`: each open, on its lane, with its forecast from `start` days from now.
  */
-function readOf({ goals = [], tasks = {}, done = [], parts = {}, holds = [], work = {}, kept = new Map(), was = {}, plans = [], cut = false, at = NOW, set = new Map(), projects = PROJECTS, unread = [] } = {}) {
+function readOf({ goals = [], tasks = {}, done = [], parts = {}, holds = [], work = {}, kept = new Map(), was = {}, plans = [], cut = false, at = NOW, set = new Map(), projects = PROJECTS, unread = [], sorted = new Map() } = {}) {
 	const lanes = { now: [], next: [], later: [], notPlanned: [] };
 	const forecast = {};
 	for (const [n, t] of Object.entries(tasks)) {
@@ -31,7 +31,7 @@ function readOf({ goals = [], tasks = {}, done = [], parts = {}, holds = [], wor
 	const all = goalsOf({ stored: goals, projects, plans });
 	for (const g of unread) all.delete(g);
 	return {
-		at, today: Math.floor(at / DAY_MS), rev: "4", unread, stored: new Map(goals.map((g) => [g.id, g])), goals: all,
+		at, today: Math.floor(at / DAY_MS), rev: "4", unread, sorted, stored: new Map(goals.map((g) => [g.id, g])), goals: all,
 		set: new Map([...Object.entries(tasks).filter(([, t]) => t.goal !== undefined).map(([n, t]) => [ref(n), { goal: t.goal === null ? null : id(t.goal), by: "sam", role: "person", at: 1 }]), ...set]),
 		kept, done: new Map(Object.entries(was)), projects, plans,
 		reads: [{ id: "api", roadmap: { lanes, forecast }, facts: { cut, items, done: done.map((n) => ({ ref: ref(n), closedAt: NOW - 1000, reason: "completed" })), repos: [{ member: "github:acme/api", state: "read", ...(cut && { cut }) }] } }],
@@ -41,7 +41,7 @@ function readOf({ goals = [], tasks = {}, done = [], parts = {}, holds = [], wor
 const rows = (read) => standing(read).goals;
 const says = (read, n = 1) => { const row = rows(read).get(id(n)); return [row.state, row.slack.word, row.slack.days]; };
 /** The read after a look at `read`: what was kept is what that look kept. */
-const later = (first, options) => { const turn = turnOf(readOf(first)); return readOf({ ...first, ...options, kept: turn.read.kept, was: Object.fromEntries(turn.read.done), at: options.at ?? NOW + 600_000 }); };
+const later = (first, options) => { const turn = turnOf(readOf(first)); return readOf({ ...first, ...options, kept: turn.read.kept, sorted: turn.read.sorted, was: Object.fromEntries(turn.read.done), at: options.at ?? NOW + 600_000 }); };
 const linesOf = (read) => turnOf(read).write.events.map(({ at, ...e }) => e);
 
 test("the slack is a number only where every task on the path has a forecast", () => {
@@ -119,7 +119,7 @@ test("the first look says nothing but what a plan's goal is, and keeps its recor
 	assert.deepEqual(first.write.goals.map((g) => [g.id, g.name]), [[p, "Refunds are right"]]);
 	assert.deepEqual([...first.write.set], [[ref(20), { goal: p, by: "ops", role: "plan", at: Date.parse(PLAN.at) }]]);
 	assert.equal(first.write.day, day(0));
-	const gone = readOf({ goals: [goal(1, { day: day(4) }), ...first.write.goals], tasks: { 1: { goal: 1, days: 9 }, 20: {} }, kept: first.read.kept, set: first.write.set });
+	const gone = readOf({ goals: [goal(1, { day: day(4) }), ...first.write.goals], tasks: { 1: { goal: 1, days: 9 }, 20: {} }, kept: first.read.kept, set: first.write.set, sorted: first.read.sorted });
 	assert.deepEqual(standing(gone).goals.get(p).own.map((t) => [t.ref, t.by]), [[ref(20), "plan"]]);
 	const again = turnOf(gone);
 	assert.deepEqual([again.write.events, turnSays(again, gone)], [[], false], "nothing changed, so nothing is written");
@@ -232,7 +232,7 @@ test("a finished task is forgotten after 400 days, and one closed because nobody
 /** Look after look over `steps`, each on what the one before kept: the lines of each. */
 const looks = (first, ...steps) => {
 	let turn = turnOf(readOf(first));
-	return steps.map((step, i) => { turn = turnOf(readOf({ ...first, ...step, kept: turn.read.kept, was: Object.fromEntries(turn.read.done), goals: step.goals ?? [...turn.read.goals.values()].filter((g) => g.from === "store").map(({ from, fileDay, ...g }) => g), at: NOW + (i + 1) * 600_000 })); return turn; });
+	return steps.map((step, i) => { turn = turnOf(readOf({ ...first, ...step, kept: turn.read.kept, sorted: turn.read.sorted, set: step.set ?? turn.read.set, was: Object.fromEntries(turn.read.done), goals: step.goals ?? [...turn.read.goals.values()].filter((g) => g.from === "store").map(({ from, fileDay, ...g }) => g), at: NOW + (i + 1) * 600_000 })); return turn; });
 };
 const kinds = (turn, n = 1) => turn.write.events.filter((e) => e.goal === id(n)).map((e) => e.k);
 
@@ -247,6 +247,30 @@ test("a project where somebody sorted a task stays sorted once that task is fini
 	// The same where a label told, of which only the finished task is left.
 	const labelled = { goals: [goal(1, { day: day(10), label: "x" })], tasks: { 1: { days: 2, labels: ["x"] }, 2: other } };
 	assert.deepEqual(looks(labelled, { tasks: { 2: other }, done: [1], work: { 1: { runs: 1 } } })[0].after.goals.get(id(1)).path, []);
+	// Also where that task was closed as nothing anybody will do, or fitted two goals: neither leaves a finished task behind.
+	assert.deepEqual(looks(labelled, { tasks: { 2: other } })[0].after.goals.get(id(1)).path, []);
+	const two = { goals: [goal(1, { day: day(10), label: "x" }), goal(2, { label: "x" })], tasks: labelled.tasks };
+	assert.deepEqual(looks(two, { tasks: { 2: other }, done: [1] })[0].after.goals.get(id(1)).path, []);
+	// Its own task lost the label again while it is open: nobody sorts this project after all. A read that can not say so changes nothing.
+	const plainly = { 1: { days: 2 }, 2: other };
+	assert.deepEqual(looks(labelled, { tasks: plainly })[0].after.goals.get(id(1)).path.map((t) => t.ref), [ref(1), ref(2)]);
+	assert.deepEqual([...looks(labelled, { tasks: plainly })[0].write.sorted], [["api", null]]);
+	assert.equal(looks(labelled, { tasks: {}, cut: true })[0].write.sorted.size, 0);
+	// The task that began it stays the one that is kept, whatever is sorted after it; a mark that is not kept yet is reason enough to write.
+	const second = { goals: labelled.goals, tasks: { 1: { days: 2 }, 2: { ...other, labels: ["x"] } } };
+	const [both] = looks(second, { tasks: { 1: { days: 2, labels: ["x"] }, 2: second.tasks[2] } });
+	assert.deepEqual([[...both.read.sorted], both.write.sorted.size], [[["api", ref(2)]], 0]);
+	const unmarked = readOf({ ...second, kept: turnOf(readOf(second)).read.kept });
+	assert.equal(turnSays(turnOf(unmarked), unmarked), true);
+	// And with a person's word taken back, open or finished.
+	const word = turnOf(readOf(first));
+	assert.deepEqual([...word.write.sorted], [["api", ref(1)]]);
+	const now = (more) => readOf({ ...first, kept: word.read.kept, sorted: word.read.sorted, was: Object.fromEntries(word.read.done), ...more });
+	for (const read of [now({}), now({ tasks: { 2: other }, done: [1] })]) {
+		const taken = changeOf(read, { set: new Map([[ref(1), null]]), who: OPS });
+		assert.deepEqual([...taken.write.sorted], [["api", null]]);
+		assert.deepEqual(taken.after.goals.get(id(1)).path.map((t) => t.ref).includes(ref(2)), true);
+	}
 	// A plan's own tasks begin it no more when they are finished than while they were open.
 	const plan = { ...first, set: new Map([[ref(1), { goal: id(1), ...OPS, role: "plan" }]]) };
 	assert.deepEqual(looks(plan, { tasks: { 2: other }, done: [1], work: { 1: { runs: 1 } } })[0].after.goals.get(id(1)).path.map((t) => t.ref), [ref(2)]);
@@ -277,10 +301,12 @@ test("that somebody said a goal is reached ends when a part of it breaks or it g
 	assert.deepEqual([kinds(broke), broke.write.goals.map((g) => g.reached)], [["back"], [undefined]]);
 	assert.deepEqual([kinds(works), works.after.goals.get(id(1)).state], [[], "work"], "one that works again is not reached again");
 	assert.deepEqual(proven.write.events.map((e) => [e.k, e.on, e.by]), [["reached", "api/exports", undefined]]);
+	// With subgoals the word says nothing: the goal is reached once they are, by them, and stands again as it was once it has none.
 	const sub = goal(2, { helps: [id(1)], parts: [{ project: "api", part: "exports" }] });
-	const [under, done] = looks({ goals: [goal(1, said)], parts: { exports: "works" } }, { goals: [goal(1, said), sub] }, { parts: { exports: "proven" } });
-	assert.deepEqual([under.write.goals.map((g) => [g.id, g.reached]), kinds(under)], [[[id(1), undefined]], ["back"]]);
+	const [under, done, alone] = looks({ goals: [goal(1, said)], parts: { exports: "works" } }, { goals: [goal(1, said), sub] }, { parts: { exports: "proven" } }, { goals: [goal(1, said), goal(2, { parts: sub.parts })], parts: { exports: "broke" } });
+	assert.deepEqual([under.write.goals, kinds(under)], [[], ["back"]]);
 	assert.deepEqual(done.write.events.filter((e) => e.goal === id(1)).map((e) => [e.k, e.by, e.on]), [["reached", undefined, id(2)]]);
+	assert.equal(alone.after.goals.get(id(1)).state, "reached");
 	// A change made from the page before that look does not bring the word back.
 	const read = later(first, { parts: { exports: "broke" } });
 	const { reached, ...rest } = changeOf(read, { goals: [goal(1, { ...said, name: "New", parts: first.goals[0].parts })], who: OPS }).write.goals[0];
@@ -303,6 +329,49 @@ test("a request is said once to wait and once to have its answer, wherever its t
 	assert.equal(change.after.goals.get(id(1)).state, "waits");
 	const next = (more) => kinds(turnOf(readOf({ goals: [goal(1)], tasks: front, kept: new Map([...free.kept, ...change.write.kept]), at: NOW + 1_800_000, ...more })));
 	assert.deepEqual([next({ holds }), next({})], [[], ["waited"]]);
+	// In a project nobody sorts, a task that goes to Later leaves the path, and its request is still answered some day.
+	assert.deepEqual(looks({ goals: [goal(1)], tasks: { 1: {} } }, { holds }, { holds, tasks: { 1: { lane: "later" } } }, { tasks: { 1: { lane: "later" } } }).map((t) => kinds(t)), [["waits"], [], ["waited"]]);
+	// A task that goes to another goal, or to none, takes its request with it: the one it leaves has no answer to tell of.
+	for (const goalOf of [2, null]) {
+		const two = { goals: [goal(1), goal(2)], tasks: front, holds };
+		const waits = later(two, {});
+		const moved = changeOf(waits, { set: new Map([[ref(1), { goal: goalOf === null ? null : id(goalOf), ...OPS }]]), who: OPS });
+		const answered = turnOf(readOf({ ...two, holds: [], tasks: { 1: { goal: goalOf } }, kept: new Map([...waits.kept, ...moved.write.kept]), at: NOW + 1_800_000 }));
+		assert.deepEqual([kinds(answered, 1), kinds(answered, 2)], [[], goalOf === 2 ? ["waited"] : []]);
+	}
+});
+
+test("a finished task that somebody gave to another goal, or to none, is its own goal's again once that is taken back", () => {
+	const goals = [goal(1, { label: "x" }), goal(2)];
+	const first = later({ goals, tasks: { 1: { labels: ["x"] } } }, { tasks: {}, done: [1], work: { 1: { runs: 1, spentMicros: 7 } } });
+	const finishedOf = (read, change) => { const out = applied2(read, change); return out.done.get(ref(1)); };
+	/** A read after `change` was written over `read`, and after the look that follows. */
+	const applied2 = (read, change) => {
+		const { write } = changeOf(read, { set: new Map([[ref(1), change]]), who: OPS });
+		const put = (map, more) => { const next = new Map(map); for (const [k, v] of more) if (v === null) next.delete(k); else next.set(k, v); return next; };
+		return readOf({ goals, done: [1], work: { 1: { runs: 1, spentMicros: 7 } }, kept: put(read.kept, write.kept), set: put(read.set, write.set), sorted: put(read.sorted, write.sorted), was: Object.fromEntries(put(read.done, write.done)), at: NOW + 1_200_000 });
+	};
+	const looked = turnOf(first).read;
+	assert.deepEqual([looked.done.get(ref(1)).goal, looked.done.get(ref(1)).micros], [id(1), 7]);
+	for (const to of [id(2), null]) {
+		const given = applied2(looked, { goal: to, ...OPS });
+		assert.equal(given.done.get(ref(1)).goal, to);
+		assert.equal(turnOf(given).write.done.size, 0, "the next look leaves it so");
+		assert.deepEqual([finishedOf(given, null).goal, finishedOf(given, null).micros], [id(1), 7]);
+	}
+	const twice = applied2(applied2(looked, { goal: id(2), ...OPS }), { goal: null, ...OPS });
+	assert.equal(finishedOf(twice, null).goal, id(1), "over two words");
+	// Given while it was open, finished, and taken back after that.
+	for (const to of [id(2), null]) {
+		const open = changeOf(readOf({ goals, tasks: { 1: { labels: ["x"] } } }), { set: new Map([[ref(1), { goal: to, ...OPS }]]), who: OPS });
+		const over = turnOf(readOf({ goals, done: [1], work: { 1: { runs: 1, spentMicros: 7 } }, kept: open.write.kept, set: open.write.set, sorted: open.write.sorted })).read;
+		assert.deepEqual([over.done.get(ref(1)).goal, finishedOf(over, null)?.goal], [to, id(1)]);
+	}
+	// It was for none before: it is for none again, with nothing kept.
+	const free = applied2(readOf({ goals, tasks: {}, done: [1], work: { 1: { runs: 1 } } }), { goal: id(2), ...OPS });
+	const kept = turnOf(free).read;
+	assert.equal(kept.done.get(ref(1)).goal, id(2));
+	assert.equal(finishedOf(kept, null), undefined);
 });
 
 test("a plan's word on its task stands again once a person's is taken back, also when the plan is gone", () => {

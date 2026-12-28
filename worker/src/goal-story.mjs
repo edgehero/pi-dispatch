@@ -70,11 +70,13 @@ export function keptGoalOf(raw) {
 const isLate = (mark) => typeof mark === "number" && mark < 0;
 /**
  * What to keep of a goal as `row` (`goalsNow`) has it at `at`, after `was`. `under` how its subgoals stand: a request on a task of one is that one's to say, so it is not kept here. `asked`
- * the ids of every request that still waits for somebody: one whose line was written stays kept until it does not, also while its task stands behind another or is not on the path.
+ * the ids of every request that still waits for somebody: one whose line was written stays kept until it does not, also while its task stands behind another or is not on the path. Not once
+ * the task is another goal's or for none: that goal says then that it waits. `tasks` which goal each open task is for (`goalsNow`).
  */
-export function keptNext(row, was, { at, parts = new Map(), goal, under = [], asked = new Set() }) {
+export function keptNext(row, was, { at, parts = new Map(), goal, under = [], asked = new Set(), tasks = new Map() }) {
 	const theirs = new Set(under.flatMap((r) => r.holds.map((h) => h.id)));
 	const had = new Set((was?.holds ?? []).map((h) => h.id));
+	const left = (h) => { const to = tasks.get(h.ref); return to !== undefined && (to.goal !== null || to.by !== undefined) && to.goal !== goal.id && !row.holds.some((x) => x.id === h.id); };
 	const spans = was === null ? [[row.state, at]] : was.state === row.state ? was.spans : [...was.spans, [row.state, at]];
 	const slack = slackMark(row.slack);
 	return {
@@ -82,7 +84,7 @@ export function keptNext(row, was, { at, parts = new Map(), goal, under = [], as
 		// The first stays: it says when the goal's bar begins.
 		spans: spans.length <= GOAL_SPANS_MAX ? spans : [spans[0], ...spans.slice(-(GOAL_SPANS_MAX - 1))],
 		parts: Object.fromEntries(goal.parts.map((p) => [partKey(p.project, p.part), parts.get(partKey(p.project, p.part))?.state ?? was?.parts[partKey(p.project, p.part)] ?? null]).filter(([, s]) => s !== null)),
-		holds: [...(was?.holds ?? []).filter((h) => asked.has(h.id) && !theirs.has(h.id)), ...row.holds.filter((h) => h.next && !had.has(h.id) && !theirs.has(h.id)).map(({ id, ref, at: since, line }) => ({ id, ref, at: since, ...(text(line, GOAL_LINE_MAX) && { line }) }))],
+		holds: [...(was?.holds ?? []).filter((h) => asked.has(h.id) && !theirs.has(h.id) && !left(h)), ...row.holds.filter((h) => h.next && !had.has(h.id) && !theirs.has(h.id)).map(({ id, ref, at: since, line }) => ({ id, ref, at: since, ...(text(line, GOAL_LINE_MAX) && { line }) }))],
 		path: Object.fromEntries(row.path.map((p) => [p.ref, p.end])), own: Object.fromEntries(row.own.map((t) => [t.ref, t.project])),
 		// Whether it is late as far as is known: a slack nobody can read for a while makes a late goal neither in time nor late anew.
 		lates: isLate(slack) ? true : typeof slack === "number" || ["none", "idle", "reached"].includes(slack) ? false : was?.lates === true,

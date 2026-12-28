@@ -78,10 +78,10 @@ function slackOf({ day, dates, path, missing, without, later, today }) {
  *
  * `reads` `[{ id, roadmap, facts, unread? }]` of every project; `goalOf(ref, known)` `makeTaskGoals`'; `paths` a Map of a task to `{ paths, whole }`; `ran` the tasks
  * a run was on, in small letters; `parts` a Map of `partKey` to `{ state, since }`, or null for one nobody could read; `holds` `[{ id, item, at, line? }]` what waits for a
- * person, by task or pull request; `kept` a Map of a goal to what was kept of it (`{ began, done: [{ project }] }`); `begun` the projects where
- * somebody sorted a task that is not open any more; `today` the day's number.
+ * person, by task or pull request; `kept` a Map of a goal to what was kept of it (`{ began, done: [{ project }] }`); `begun` a Map of a
+ * project where somebody sorted a task to that task: it counts once the task is not open any more, and until then as the task itself stands; `today` the day's number.
  */
-export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ goal: null }), paths = new Map(), ran = new Set(), parts = new Map(), holds = [], kept = new Map(), begun = new Set(), today }) {
+export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ goal: null }), paths = new Map(), ran = new Set(), parts = new Map(), holds = [], kept = new Map(), begun = new Map(), today }) {
 	const { held, without } = heldOf(reads);
 	const index = pathIndex(reads);
 	const lanes = lanesOf(held);
@@ -92,13 +92,14 @@ export function goalsNow({ goals, projects = [], reads = [], goalOf = () => ({ g
 	const tasks = openTasks(index);
 	const own = new Map([...goals.keys()].map((id) => [id, []]));
 	const taskGoal = new Map();
-	const sorted = new Set(begun);
+	const openNow = new Set(tasks.map((t) => lower(t.ref)));
+	const sorted = new Map([...begun].filter(([, ref]) => !openNow.has(ref)));
 	for (const t of tasks) {
 		const known = paths.get(lower(t.ref));
 		const at = goalOf(t.ref, { labels: t.labels, paths: known?.paths ?? null, whole: known?.whole === true });
 		taskGoal.set(t.ref, at);
 		// Also one that is for none, or whose goal ended: somebody sorts this project's tasks, and what has no goal there is for none.
-		if (at.two !== undefined || (at.by !== undefined && at.by !== "plan")) sorted.add(t.project);
+		if (at.two !== undefined || (at.by !== undefined && at.by !== "plan")) { if (!sorted.has(t.project) || begun.get(t.project) === lower(t.ref)) sorted.set(t.project, lower(t.ref)); }
 		if (at.goal === null || !own.has(at.goal)) continue;
 		if (lanes.get(t.ref) === "notPlanned") continue;
 		own.get(at.goal).push({ ref: t.ref, project: t.project, lane: lanes.get(t.ref) ?? null, end: index.end(t.ref), by: at.by });

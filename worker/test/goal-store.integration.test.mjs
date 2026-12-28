@@ -65,7 +65,7 @@ test("a read that a write came in between is made again, and one that never gets
 	const between = (n) => makeGoalStore({ now, redis: { pipeline() {
 		const all = redis.pipeline();
 		const exec = all.exec.bind(all);
-		all.exec = async () => { reads += 1; const got = await exec(); if (reads <= n) got[5][1] = "another"; return got; };
+		all.exec = async () => { reads += 1; const got = await exec(); if (reads <= n) got.at(-1)[1] = "another"; return got; };
 		return all;
 	} } });
 	assert.deepEqual([(await between(2).read()).goals.length, reads], [1, 3]);
@@ -196,4 +196,15 @@ test("what waits for a person: the open questions and approvals, without what a 
 	await assert.rejects(readHolds({ questions: { openIds: async () => ({ error: "ETIMEDOUT" }) }, approvals, now: NOW }), { code: "ETIMEDOUT" });
 	await assert.rejects(readHolds({ questions, approvals: { ...approvals, read: async () => ({ error: "ETIMEDOUT" }) }, now: NOW }), { code: "ETIMEDOUT" }, "one that did not answer is not one that was answered");
 	assert.equal((await readHolds({ questions, approvals: { ...approvals, read: async () => ({ ok: true, request: null }) }, now: NOW })).length, 1, "one that is gone is");
+});
+
+test("which projects are sorted, and what a task was for by itself, read back as they were written", { skip }, async () => {
+	const word = { goal: null, by: "sam", role: "person", at: NOW, plan: "p0123456789abcdef", before: id(2) };
+	const over = { goal: null, project: "api", at: NOW, micros: 3 };
+	await storeOf().write({ rev: "0", sorted: new Map([["api", "github:acme/api#1"], ["web", "github:acme/web#2"]]), set: new Map([["github:acme/api#1", word]]), done: new Map([["github:acme/api#1", over]]) });
+	const read = await storeOf().read();
+	assert.deepEqual([[...read.sorted].sort(), read.set.get("github:acme/api#1"), read.done.get("github:acme/api#1")], [[["api", "github:acme/api#1"], ["web", "github:acme/web#2"]], word, over]);
+	await storeOf().write({ rev: read.rev, sorted: new Map([["web", null]]) });
+	await redis.hset(goalKeys.sorted, "docs", "nothing that names a task");
+	assert.deepEqual([...(await storeOf().read()).sorted], [["api", "github:acme/api#1"]]);
 });

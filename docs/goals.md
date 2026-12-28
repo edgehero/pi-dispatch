@@ -59,7 +59,7 @@ A finished task counts for the goal it was for when it finished, with what it co
 
 A goal that waits for you and is late says that it waits, with how late it is beside it. When a part breaks that a reached goal has, that goal
 is not reached any more, and neither is any goal it helps. If it was reached because you said so, that ends there: once the part is repaired you say it again, or its
-parts are proven. It also ends when the goal gets subgoals.
+parts are proven. While the goal has subgoals, only they say whether it is reached.
 
 ## The path and the slack
 
@@ -99,7 +99,7 @@ the one whose goal has the least slack.
 ## Goals you had already
 
 - **The `goal` of a project in `projects.json`** is a goal from the start, and projects that give theirs the same name share it. The file is only
-  read. After you change that goal here, give it a task or let another goal help it, what is kept here counts and no longer what the file says. Where the file has another day, the page says so.
+  read. After you change that goal here, give it a task or let another goal help it, what is kept here counts and no longer what the file says, also after an Undo. Where the file has another day, the page says so.
   Give it another name in the file before that, and it is another goal. What was finished for the old name is kept, and counts again if the name comes back.
 - **A plan you confirmed in New task** is a goal too, with its words, its tasks and its day. It stays when the plan itself is gone.
 

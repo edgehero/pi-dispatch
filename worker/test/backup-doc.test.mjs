@@ -237,7 +237,7 @@ const KEY_FAMILIES = new Map([
 	["roadmap-lists", [["worker/src/roadmap-store.mjs", 'ROADMAP_LISTS_KEY = "roadmap-lists"']]],
 	["roadmap-list:*", [["worker/src/roadmap-store.mjs", "config: `roadmap-list:${l}:config`"], ["worker/src/roadmap-store.mjs", "roadmap: `roadmap-list:${l}`"]]],
 	// Issue #1674: the goals, what each task was given to, how each stood, what is done, what happened, and the slack a day.
-	...["all", "items", "now", "done", "events", "rev", "look"].map((k) => [`goals:${k}`, [["worker/src/goal-store.mjs", `${k}: "goals:${k}"`]]]),
+	...["all", "items", "now", "done", "sorted", "events", "rev", "look"].map((k) => [`goals:${k}`, [["worker/src/goal-store.mjs", `${k}: "goals:${k}"`]]]),
 	["goals:events:*", [["worker/src/goal-store.mjs", "eventsOf: (id) => `goals:events:${id}`"]]],
 	["goals:slack:*", [["worker/src/goal-store.mjs", "slackOf: (id) => `goals:slack:${id}`"]]],
 	["counter-restore:usd", [["worker/src/dollar-budget.mjs", 'COUNTER_RESTORE_KEY = "counter-restore:usd"']]],

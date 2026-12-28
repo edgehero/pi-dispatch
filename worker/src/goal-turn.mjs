@@ -28,9 +28,8 @@ function adopted(read) {
 	return { goals, set };
 }
 
-/** Goals a person said are reached, of which a part broke after that, or that have subgoals by now: the word is over, or it would stand again in their name once the part works or the subgoals are gone. */
-const overtaken = (read) => [...read.goals.values()].filter((g) => g.reached !== undefined && !isEnded(g) && ([...read.goals.values()].some((sub) => !isEnded(sub) && sub.helps.includes(g.id))
-	|| g.parts.some((p) => { const at = read.parts.get(partKey(p.project, p.part)); return at?.state === "broke" && at.since > g.reached.at; })))
+/** Goals a person said are reached, of which a part broke after that: the word is over, or the part's repair would bring it back. (With subgoals it says nothing, and stands again without them.) */
+const overtaken = (read) => [...read.goals.values()].filter((g) => g.reached !== undefined && !isEnded(g) && g.parts.some((p) => { const at = read.parts.get(partKey(p.project, p.part)); return at?.state === "broke" && at.since > g.reached.at; }))
 	.map((g) => { const { reached, ...rest } = storedGoalOf(g); return rest; });
 
 /** What was said of tasks that are known to be closed, `GOAL_DONE_KEPT_MS` ago: gone, so the list has an end. What a plan that is still there says of its own stays. */
@@ -51,6 +50,9 @@ function carried(next, was, { done, set, index }) {
 	return next;
 }
 
+/** What is another than `was` in which projects are sorted, null for one that is not any more: its only sorted task lost its goal while it was open. */
+const sortedSince = (was, now) => new Map([...[...now].filter(([project, ref]) => was.get(project) !== ref), ...[...was.keys()].filter((project) => !now.has(project)).map((project) => [project, null])]);
+
 /** The tasks that were finished since, by goal, and what is kept of finished ones: `{ done, fresh }`, `done` a Map of a task to its entry, or null for one to forget. */
 function finished(read, now, { goals, set }) {
 	const { index } = now;
@@ -69,18 +71,19 @@ function finished(read, now, { goals, set }) {
 		const said = set.get(item);
 		if (kept !== undefined) {
 			const goal = said === undefined || said.role === "plan" ? kept.goal : said.goal;
-			if (read.at - kept.at > GOAL_DONE_KEPT_MS || goal === null) out.set(item, null);
+			// One that a person says is for none keeps its line, so the word can be taken back.
+			if (read.at - kept.at > GOAL_DONE_KEPT_MS || (goal === null && said === undefined)) out.set(item, null);
 			else if (spent !== kept.micros || goal !== kept.goal) out.set(item, { ...kept, goal, micros: spent });
 			continue;
 		}
 		const goal = said !== undefined ? said.goal : was.get(item)?.goal ?? null;
-		if (!live(goal) || (seen === undefined && f?.itemState !== "closed" && f?.pr?.state !== "merged")) continue;
+		if (!(live(goal) || (goal === null && live(said?.before))) || (seen === undefined && f?.itemState !== "closed" && f?.pr?.state !== "merged")) continue;
 		// Closed because nobody will do it: that finished nothing.
 		if (seen?.reason === "not-planned" || (f?.closedAs === "not-planned" && f?.pr?.state !== "merged")) continue;
 		const at = Math.min(seen?.closedAt ?? f?.closedAt ?? f?.pr?.closedAt ?? read.at, read.at);
 		const pull = f?.pr?.state === "merged" ? pullOf(item, f) : null;
 		out.set(item, { goal, project: seen?.project ?? was.get(item)?.project ?? f?.project ?? null, at, micros: spent, ...(pull !== null && { pull }) });
-		if (was.has(item)) fresh.set(goal, [...(fresh.get(goal) ?? []), { ref: was.get(item).ref, at, ...(pull !== null && { pull }) }]);
+		if (goal !== null && was.has(item)) fresh.set(goal, [...(fresh.get(goal) ?? []), { ref: was.get(item).ref, at, ...(pull !== null && { pull }) }]);
 	}
 	return { done: out, fresh };
 }
@@ -106,7 +109,7 @@ export function turnOf(read) {
 		const goal = goals.get(id);
 		const was = read.kept.get(id) ?? null;
 		if (isEnded(goal)) continue;
-		const next = keptNext(row, was, { at: read.at, parts: read.parts, goal, asked, under: row.subgoals.map((s) => after.goals.get(s)) });
+		const next = keptNext(row, was, { at: read.at, parts: read.parts, goal, asked, tasks: after.tasks, under: row.subgoals.map((s) => after.goals.get(s)) });
 		kept.set(id, carried(next, was, { done, set, index: after.index }));
 		if (was !== null) events.push(...goalChanges({ goal, was, row, at: read.at, parts: read.parts, done: fresh.get(id) ?? [], asked, under: row.subgoals.map((s) => after.goals.get(s)) }));
 		else if (goal.made && own.goals.some((g) => g.id === id)) events.push({ at: goal.made.at, goal: id, k: "made", by: goal.made.by, role: "person" });
@@ -117,15 +120,15 @@ export function turnOf(read) {
 	withEffects(events, { goals, was, now });
 	events.sort((a, b) => a.at - b.at);
 	return {
-		write: { rev: read.rev, goals: own.goals, set: own.set, done, kept, events, day: dayText(read.at) }, after,
-		read: { ...read, goals, set, done: all, kept: applied(read.kept, kept) },
+		write: { rev: read.rev, goals: own.goals, set: own.set, done, kept, events, sorted: sortedSince(read.sorted, after.sorted), day: dayText(read.at) }, after,
+		read: { ...read, goals, set, done: all, kept: applied(read.kept, kept), sorted: after.sorted },
 	};
 }
 
 /** Whether a look has anything to write: a goal that stands otherwise, a line, a task, or a day that has no slack yet. */
 export function turnSays({ write }, read) {
 	const same = ([id, next]) => { const was = read.kept.get(id); return was !== undefined && JSON.stringify({ ...was, at: 0 }) === JSON.stringify({ ...next, at: 0 }); };
-	return write.events.length > 0 || write.goals.length > 0 || write.set.size > 0 || write.done.size > 0 || [...write.kept].some((e) => !same(e)) || [...write.kept.keys()].some((id) => dayText(read.kept.get(id)?.at ?? 0) !== write.day);
+	return write.events.length > 0 || write.goals.length > 0 || write.set.size > 0 || write.done.size > 0 || write.sorted.size > 0 || [...write.kept].some((e) => !same(e)) || [...write.kept.keys()].some((id) => dayText(read.kept.get(id)?.at ?? 0) !== write.day);
 }
 
 /** The lines a change of one goal's record is, each by whoever made it. */
@@ -151,25 +154,30 @@ export function changeOf(read, { goals: given = [], gone = [], set: words = new 
 	const was = turn.read;
 	// Made from what was read: a word that the look just ended does not come back with the change.
 	const goals = given.map((g) => { if (g.reached === undefined || was.goals.get(g.id)?.reached !== undefined || read.goals.get(g.id)?.reached?.at !== g.reached.at) return g; const { reached, ...rest } = g; return rest; });
-	// What a plan said of its task stays beside a person's word, and stands again once that is taken back.
+	// What the task was for by itself, its plan's goal or a label's, stays beside a person's word, and counts again once that is taken back.
 	const set = new Map([...words].map(([ref, v]) => {
 		const old = was.set.get(ref);
-		const plan = old?.role === "plan" ? old.goal : old?.plan;
-		return [ref, plan === undefined || plan === null ? v : v === null ? { goal: plan, at: who.at, by: who.by, role: "plan" } : { ...v, plan }];
+		const plan = (old?.role === "plan" ? old.goal : old?.plan) ?? null;
+		const itself = (old === undefined ? was.done.get(ref)?.goal ?? before(turn, ref) : old.before) ?? null;
+		if (v === null) return [ref, plan === null ? null : { goal: plan, at: who.at, by: who.by, role: "plan" }];
+		return [ref, { ...v, ...(plan !== null && { plan }), ...(itself !== null && { before: itself }) }];
 	}));
+	// Of a finished task, whose labels nobody reads any more: the goal it was for, or gone where it was for none.
+	const back = (ref) => (set.get(ref) !== null ? set.get(ref).goal : was.set.get(ref)?.before ?? null);
 	const asked = new Set(read.holds.map((h) => h.id));
 	const next = without(applied(was.goals, goals.map((g) => [g.id, { ...g, from: "store" }])), gone);
 	const said = applied(was.set, set);
-	const moved = new Map([...was.done].flatMap(([ref, d]) => (set.has(ref) && set.get(ref) !== null && set.get(ref).goal !== d.goal ? [[ref, set.get(ref).goal === null ? null : { ...d, goal: set.get(ref).goal }]] : [])));
+	const moved = new Map([...was.done].filter(([ref, d]) => set.has(ref) && back(ref) !== d.goal).map(([ref, d]) => [ref, back(ref) === null && set.get(ref) === null ? null : { ...d, goal: back(ref) }]));
+	const sorted = new Map([...was.sorted].filter(([, ref]) => words.get(ref) !== null));
 	const done = applied(was.done, moved);
-	const after = standing(was, { goals: next, set: said, done });
+	const after = standing(was, { goals: next, set: said, done, sorted });
 	const events = goals.flatMap((g) => saidOf(was.goals.get(g.id), g, who));
 	const kept = new Map();
 	for (const [id, row] of after.goals) {
 		const goal = next.get(id);
 		const old = was.kept.get(id) ?? null;
 		if (isEnded(goal)) continue;
-		kept.set(id, carried(keptNext(row, old, { at: who.at, parts: was.parts, goal, asked, under: row.subgoals.map((s) => after.goals.get(s)) }), old, { done, set: said, index: after.index }));
+		kept.set(id, carried(keptNext(row, old, { at: who.at, parts: was.parts, goal, asked, tasks: after.tasks, under: row.subgoals.map((s) => after.goals.get(s)) }), old, { done, set: said, index: after.index }));
 		if (old === null) continue;
 		const own = events.find((e) => e.goal === id);
 		const lines = goalChanges({ goal, was: { ...old, parts: {} }, row, at: who.at, parts: was.parts, asked, under: row.subgoals.map((s) => after.goals.get(s)) }).filter((e) => ["reached", "back", "late", "intime", "slack", "waits"].includes(e.k));
@@ -189,7 +197,7 @@ export function changeOf(read, { goals: given = [], gone = [], set: words = new 
 	return {
 		before: turn.after, after, goals: next, events,
 		write: {
-			rev: w.rev, day: w.day, goals: [...w.goals.filter((g) => !goals.some((x) => x.id === g.id) && !gone.includes(g.id)), ...goals], gone, set: new Map([...w.set, ...set]), done: new Map([...w.done, ...moved]),
+			rev: w.rev, day: w.day, goals: [...w.goals.filter((g) => !goals.some((x) => x.id === g.id) && !gone.includes(g.id)), ...goals], gone, set: new Map([...w.set, ...set]), done: new Map([...w.done, ...moved]), sorted: sortedSince(read.sorted, after.sorted),
 			kept: without(new Map([...w.kept, ...kept]), gone), events: [...w.events.filter((e) => !gone.includes(e.goal)), ...events.filter((e) => !gone.includes(e.goal))],
 		},
 	};

@@ -13,7 +13,7 @@ export function goalRead({ projects = [], roadmaps = {}, now, goals = [], plans 
   const readOf = typeof roadmaps === "function" ? roadmaps : Array.isArray(roadmaps?.rows) ? (id) => roadmaps.rows.find((r) => r.project === id)?.read : (id) => roadmaps?.[id];
   const map = (o) => new Map(Object.entries(o).map(([k, v]) => [k, v]));
   return {
-    at: now, today: Math.floor(now / DAY), rev: "1", unread, stored: new Map(goals.map((g) => [g.id, g])), goals: goalsOf({ stored: goals, projects, plans }), set: map(set), kept: map(kept), done: map(done),
+    at: now, today: Math.floor(now / DAY), rev: "1", unread, sorted: new Map(), stored: new Map(goals.map((g) => [g.id, g])), goals: goalsOf({ stored: goals, projects, plans }), set: map(set), kept: map(kept), done: map(done),
     projects, reads: projects.map((p) => held(p, readOf(p.id))), plans, parts: map(parts), work: map(work), paths: new Map(), holds, ran: new Set(Object.entries(work).filter(([, f]) => (f.runs ?? 0) > 0).map(([ref]) => ref)),
   };
 }

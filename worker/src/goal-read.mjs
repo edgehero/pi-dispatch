@@ -119,7 +119,7 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 			return lane?.lane === "you" ? [{ id: `task:${item}`, kind: "task", item, at: lane.since ?? at }] : [];
 		});
 		return {
-			at, today: dayOf(at), rev: kept.rev, unread: kept.unread, stored: new Map(kept.goals.map((g) => [g.id, g])), goals, set: kept.set, kept: kept.kept, done: kept.done,
+			at, today: dayOf(at), rev: kept.rev, unread: kept.unread, stored: new Map(kept.goals.map((g) => [g.id, g])), goals, set: kept.set, kept: kept.kept, done: kept.done, sorted: kept.sorted,
 			projects: list, reads, plans, parts: partStates, work, paths, holds: [...waits, ...raised], ran: new Set([...work].filter(([, f]) => (f.runs ?? 0) > 0).map(([item]) => item)),
 		};
 	};
@@ -147,21 +147,13 @@ export function doneByGoal(done) {
 	return out;
 }
 
-/** The projects where a person, a label or a part sorted a task, whether it is open or not: from the first one on the others there wait for their goal too. A plan's own tasks do not begin that. */
-function begunOf({ projects, set, done }) {
-	const by = new Map();
-	for (const p of projects) for (const m of p.members ?? []) by.set(lower(m), [...(by.get(lower(m)) ?? []), p.id]);
-	const of = (item) => by.get(item.replace(/[#!]\d+$/, "")) ?? [];
-	return new Set([...[...set].filter(([, v]) => v.role !== "plan").flatMap(([item]) => of(item)), ...[...done].filter(([item, d]) => !set.has(item) && !d.goal.startsWith("p")).flatMap(([item]) => of(item))]);
-}
-
 /** How every goal stands by `read`, with what is `changed` of it in place of what was read: `{ goals, set, done, kept }`. */
 export function standing(read, changed = {}) {
-	const { goals, set, done, kept } = { ...read, ...changed };
+	const { goals, set, done, kept, sorted } = { ...read, ...changed };
 	const did = doneByGoal(done);
 	return goalsNow({
 		goals, projects: read.projects, reads: read.reads, goalOf: makeTaskGoals({ goals, set, plans: read.plans, projects: read.projects }), paths: read.paths, ran: read.ran, parts: read.parts, holds: read.holds,
-		kept: new Map([...goals.keys()].map((id) => [id, { began: kept.get(id)?.began === true, done: did.get(id) ?? [] }])), begun: begunOf({ projects: read.projects, set, done }), today: read.today,
+		kept: new Map([...goals.keys()].map((id) => [id, { began: kept.get(id)?.began === true, done: did.get(id) ?? [] }])), begun: sorted, today: read.today,
 	});
 }
 
