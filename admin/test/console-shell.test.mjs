@@ -107,18 +107,21 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       // Issue #1191: the fleet chat's page is none of the items, so it marks none.
       else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the Assistant`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current item`);
-      // The phone's tab bar: Home, Tasks and System (the System page), with no fleet chat declared; the System tab lights
-      // for the System page and each System section.
-      const tabs = /<nav class="wf-tabbar" aria-label="Console, on a phone">([^]*?)<\/nav>/.exec(html)?.[1] ?? null;
-      assert.ok(tabs !== null, `${name}.${role}: the tab bar`);
-      assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/tasks", "Tasks"], ["/system", "System"]]);
-      const tab = [...tabs.matchAll(/<a href="[^"]*" aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
+      // The phone's tab bar (issue #1706): Home, Goals, Tasks and Menu, with no fleet chat declared; Menu holds every section the bar has no
+      // tab for, and is the current one on their pages.
+      const bar = /<nav class="wf-tabbar" aria-label="Console, on a phone">([^]*?)<details class="wf-menu wf-tabmenu"><summary( aria-current="page")?>[^]*?<span>Menu<\/span><\/summary>([^]*?)<\/details><\/nav>/.exec(html);
+      assert.ok(bar !== null, `${name}.${role}: the tab bar`);
+      const [, tabs, onMenu, menu] = bar;
+      const linksOf = (part) => [...part.matchAll(/<a (?:class="wf-menu__i" )?href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
+      const currentOf = (part) => [...part.matchAll(/<a [^>]*aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
+      assert.deepEqual(linksOf(tabs), [["/", "Home"], ["/goals", "Goals"], ["/tasks", "Tasks"]]);
+      assert.deepEqual(linksOf(menu), [["/projects", "Projects"], ["/automation", "Automations"], ["/system", "System"], ["/runs", "Runs"], ["/fleet", "Fleet"], ["/spend", "Spend"], ["/settings", "Settings"]]);
       const section = PAGES[name].auth === "operator" && role !== "operator" ? null : PAGES[name].section;
-      // Issue #1358: New task's own tab, an operator's, between Tasks and System, is the current one on its page.
-      const add = [...tabs.matchAll(/<a class="wf-tab-new" href="([^"]*)"( aria-current="page")?>/g)].map((m) => [m[1], m[2] !== undefined]);
-      assert.deepEqual(add, role === "operator" ? [["/tasks/new", name === "task-new"]] : [], `${name}.${role}: New`);
-      const want = name === "task-new" ? [] : section === "home" ? ["Home"] : section === "tasks" ? ["Tasks"] : section === "system" || SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
-      assert.deepEqual(tab, want, `${name}.${role}: the current tab`);
+      const label = [...SIDEBAR.work, ...SIDEBAR.system, ["system", "System"]].find(([id]) => id === section)?.[1] ?? null;
+      const tabbed = ["Home", "Goals", "Tasks"].includes(label);
+      assert.deepEqual(currentOf(tabs), tabbed ? [label] : [], `${name}.${role}: the current tab`);
+      assert.deepEqual(currentOf(menu), !tabbed && label !== null ? [label] : [], `${name}.${role}: the current line of the menu`);
+      assert.equal(onMenu !== undefined, !tabbed && label !== null, `${name}.${role}: Menu is current on its sections' pages`);
     }
   }
   // A resident's kept file lights Automations, where the resident is.
@@ -287,7 +290,7 @@ test("the theme button: in the person's menu, hidden until the script shows it, 
   for (const theme of [null, ...THEMES]) {
     const label = THEME_LABELS[theme ?? "system"];
     const { html } = await draw("overview", { theme });
-    assert.ok(html.includes(`</a></div><button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}"><svg class="ic" aria-hidden="true"><use href="#i-theme"></use></svg><span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`), String(theme));
+    assert.ok(html.includes(`<div class="wf-menu__b"><button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}"><svg class="ic" aria-hidden="true"><use href="#i-theme"></use></svg><span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`), String(theme));
     assert.match(html, theme === null ? /<html lang="en">\n/ : new RegExp(`<html lang="en" data-theme="${theme}">\n`));
   }
   assert.deepEqual(THEME_LABELS, { system: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" });
@@ -323,17 +326,11 @@ test("who is signed in: the person menu's summary, the name and role, escaped, w
   // When this session signed in (#1356): an age, its UTC instant its title, as every page says one; nothing where the start or the clock is not known, or the start is later than the page.
   const since = Date.UTC(2026, 9, 8, 13, 39);
   const menuOf = async (session, now) => String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator", ...session }, data: { now, env: {} } })).html);
-  assert.ok((await menuOf({ since }, since + 125 * 60_000)).includes('<div class="wf-menu__b"><p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">2h ago</time></p><div class="wf-menu__nav"'));
+  assert.ok((await menuOf({ since }, since + 125 * 60_000)).includes('<div class="wf-menu__b"><p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">2h ago</time></p><button class="wf-menu__i"'));
   // Past seven days, the date (the card's rule: times relative for 7 days).
   assert.ok((await menuOf({ since }, since + 8 * 86_400_000)).includes('title="Signed in 2026-10-08 13:39 UTC">8 Oct 13:39 UTC</time>'));
   for (const [session, now] of [[{}, since], [{ since }, Number.NaN], [{ since: since + 1 }, since], [{ since: "2026-10-08" }, since], [{ since: 9e15 }, 9e15]]) assert.ok(!(await menuOf(session, now)).includes("wf-menu__l"), JSON.stringify(session));
   assert.equal(String(signedInHtml(since, since + 30_000)), '<p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">now</time></p>');
-  // Every section in the menu, for a phone (the stylesheet hides it above one): the role's, plain links, no current
-  // item and no id, after the signed-in line and before the theme.
-  const group = (page) => /<div class="wf-menu__nav" role="group" aria-label="Every section">([^]*?)<\/div>/.exec(page)?.[1] ?? null;
-  const links = (page) => [...group(page).matchAll(/<a class="wf-menu__i" href="([^"]*)"><svg[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(links((await draw("overview")).html), [...SIDEBAR.work, ...SIDEBAR.system].map(([id, label]) => [PAGES[sectionOf(id).page].path, label]));
-  assert.ok(!/aria-current|\sid=/.test(group((await draw("runs", { role: "viewer" })).html)));
   // Sign out says what it ends: this browser's session, and a remembered browser's memory too.
   assert.deepEqual([SIGN_OUT_WORDS, SIGN_OUT_REMEMBERED_WORDS], ["this browser only", "this browser only, which stops remembering it"]);
   assert.ok((await menuOf({}, 0)).includes(`<span>Sign out<small>${SIGN_OUT_WORDS}</small></span></button>`));
@@ -733,6 +730,8 @@ function shellDom({ theme = null, clipboard = null, secure = true, openView = nu
   const toggle = element({ "data-theme-toggle": "", hidden: "" });
   const summary = element({}, { focus() { summary.focused = true; } });
   const inMenu = element();
+  const inTabs = element();
+  const tabMenu = element({}, { open: false, contains: (n) => n === tabMenu || n === inTabs, querySelector: () => null });
   const more = element({}, { open: false, contains: (n) => n === more || n === summary || n === inMenu, querySelector: (s) => (s === "summary" ? summary : null) });
   const code = element();
   code.textContent = "pi-dispatch sandbox gh-1";
@@ -746,7 +745,7 @@ function shellDom({ theme = null, clipboard = null, secure = true, openView = nu
     body: { getAttribute: (n) => (n === "data-page" ? "overview" : null) },
     getElementById: () => null,
     querySelector: (s) => ({ "[data-theme-toggle]": toggle, 'meta[name="color-scheme"]': meta, "details.wf-menu": more, '.wf-views [aria-current="page"]': openView })[s] ?? null,
-    querySelectorAll: (s) => (s === "button[data-copy][hidden]" ? [copy].filter((b) => b.hidden) : []),
+    querySelectorAll: (s) => (s === "button[data-copy][hidden]" ? [copy].filter((b) => b.hidden) : s === "details.wf-menu" ? [more, tabMenu] : []),
     addEventListener(type, fn) {
       const previous = docListeners.get(type);
       docListeners.set(type, previous ? event => { previous(event); fn(event); } : fn);
@@ -757,7 +756,7 @@ function shellDom({ theme = null, clipboard = null, secure = true, openView = nu
   const navigator = clipboard === null ? {} : { clipboard };
   const timers = [];
   new Function("document", "location", "history", "EventSource", "navigator", "isSecureContext", "setTimeout", CONSOLE_SCRIPT)(document, { hash: "", pathname: "/" }, { replaceState() {} }, undefined, navigator, secure, (fn) => timers.push(fn));
-  return { root, meta, toggle, more, summary, inMenu, copy, cookies, document, docListeners, timers };
+  return { root, meta, toggle, more, tabMenu, inTabs, summary, inMenu, copy, cookies, document, docListeners, timers };
 }
 
 test("on a phone the open view of a page is brought into its row, which alone moves, and a row that fits stays where it is (#1355)", () => {
@@ -829,6 +828,15 @@ test("the script closes the person menu on Escape (focus back on its summary, th
   assert.equal(d.more.open, true, "a click inside is the menu's own");
   d.docListeners.get("click")({ target: element() });
   assert.equal(d.more.open, false);
+  // The phone bar's Menu (issue #1706) closes the same way, each for itself.
+  d.tabMenu.open = true;
+  d.docListeners.get("click")({ target: d.inTabs });
+  assert.equal(d.tabMenu.open, true);
+  d.docListeners.get("click")({ target: d.inMenu });
+  assert.equal(d.tabMenu.open, false);
+  d.tabMenu.open = true;
+  d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => {} });
+  assert.equal(d.tabMenu.open, false);
 });
 
 test("the script shows a Copy button only with a clipboard in a secure context, and copies its box's code", async () => {

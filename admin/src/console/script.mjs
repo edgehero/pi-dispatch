@@ -869,11 +869,11 @@ export const CONSOLE_SCRIPT = `"use strict";
       try { localTimes(document); } catch (e) { /* they change with the next look */ }
     });
   }
-  // The person menu (issue #1356, the WorkShell card): a <details> at the sidebar's foot that opens in the page's flow,
-  // so it needs no placing. Escape closes it and gives the keyboard back to its summary; a click elsewhere, or Tab past
-  // its last item, closes it, so an open menu the reader has left never stays open with nothing to say so.
-  var menu = typeof document.querySelector === "function" ? document.querySelector("details.wf-menu") : null;
-  if (menu && typeof menu.contains === "function") {
+  // The person menu (issue #1356, the WorkShell card), a <details> at the sidebar's foot that opens in the page's flow, and the
+  // phone bar's Menu (issue #1706). Escape closes the open one and gives the keyboard back to its summary; a click elsewhere, or Tab
+  // past its last item, closes it, so an open menu the reader has left never stays open with nothing to say so.
+  [].slice.call(typeof document.querySelectorAll === "function" ? document.querySelectorAll("details.wf-menu") : []).forEach(function (menu) {
+    if (typeof menu.contains !== "function") return;
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape" || !menu.open) return;
       var inside = menu.contains(document.activeElement);
@@ -889,7 +889,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (typeof menu.addEventListener === "function") menu.addEventListener("focusout", function (e) {
       if (menu.open && e && e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
     });
-  }
+  });
   // The ? of a card's head (issue #1325, kit.mjs tip): a <details> that opens without this script. Escape closes the open one
   // and gives the keyboard back to its ?; a press elsewhere, or Tab past its link, closes it. A press on its own words moves the
   // focus to the nearest thing around it that takes one (<main>), and in WebKit so does a press on its link, before the click

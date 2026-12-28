@@ -921,10 +921,10 @@ state changes, when the theme button appears or when the Tasks count changes.
   it is short of room the last of where you are is cut with an ellipsis (the page's title under it holds it whole), and
   a signed-in name or role too long for the sidebar is cut the same way, the tooltip over it holding both ("ops,
   Operator").
-- On a phone (760 pixels or less) the sidebar is a row at the top with pi-dispatch and your avatar, which opens the
-  same menu, listing every section too (the projects, the dot and the search in the top line are not drawn there: Projects and
-  System hold the first two, and Tasks has a search of its own), and a tab bar at the bottom of the screen holds Home, Tasks, Ask pi where
-  there is one, and System, which opens Runs. The top line keeps only the live pill.
+- On a phone (760 pixels or less) the sidebar is a row at the top with pi-dispatch, **New task** and your avatar, which opens the
+  same menu. A tab bar at the bottom of the screen holds Home, Goals, Tasks, Ask pi where there is one, and **Menu**, which opens the other
+  sections: Projects, Automations, System, Runs, Fleet, Spend and Settings. The projects, the dot and the search in the top line are not
+  drawn there: Projects and System hold the first two, and Tasks has a search of its own. The top line keeps only the live pill.
 - Beside the sidebar a page has less room than the window: at 800 pixels about 520. Each page's layout follows the room
   it has, not the window: up to 988 pixels a page is laid out as it is on a phone (its cards and columns one to a row,
   its tables as stacked rows), and each wider layout begins where the page has as much room as that layout was

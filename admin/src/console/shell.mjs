@@ -430,19 +430,7 @@ function personMenuHtml({ session, role, theme, now = null }) {
   const label = themeLabel(theme);
   const themeItem = html`<button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}">${ui.icon("theme")}<span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`;
   const signOut = html`<button id="logout" class="wf-menu__i" type="button">${ui.icon("logout")}<span>Sign out<small>${remembered ? SIGN_OUT_REMEMBERED_WORDS : SIGN_OUT_WORDS}</small></span></button>`;
-  return html`<details class="wf-menu"><summary class="${remembered ? "wf-me wf-me--remembered" : "wf-me"}"${data} title="${role === null ? name : `${name}, ${roleShown}`}"><span class="wf-av" aria-hidden="true">${initialsOf(s.name)}</span><span><b>${name}</b><small>${roleShown}</small></span></summary><div class="wf-menu__b">${signedInHtml(s.since, now)}${phoneSectionsHtml(role)}${themeItem}${signOut}</div></details>`;
-}
-
-/**
- * Every section, in the person menu on a phone (the stylesheet hides it above one). The card's phone shows the mark,
- * the tab bar and no other way in, which leaves Projects, Automations, Fleet, Spend and Settings reachable on a phone only
- * through links inside pages until the System page (#1360) and Home (#1356) carry them; so, until then, the menu the
- * avatar opens lists them all. A group of plain links: no `aria-current` (the tab bar says where you are) and no
- * badge (the panel's id is the sidebar's, once on a page).
- */
-function phoneSectionsHtml(role) {
-  const links = [...SIDEBAR.work, ...SIDEBAR.system].filter(([id]) => mayOpen(sectionOf(id).page, role)).map(([id, label, glyph]) => html`<a class="wf-menu__i" href="${PAGES[sectionOf(id).page].path}">${ui.icon(glyph)}<span>${label}</span></a>`);
-  return html`<div class="wf-menu__nav" role="group" aria-label="Every section">${links}</div>`;
+  return html`<details class="wf-menu"><summary class="${remembered ? "wf-me wf-me--remembered" : "wf-me"}"${data} title="${role === null ? name : `${name}, ${roleShown}`}"><span class="wf-av" aria-hidden="true">${initialsOf(s.name)}</span><span><b>${name}</b><small>${roleShown}</small></span></summary><div class="wf-menu__b">${signedInHtml(s.since, now)}${themeItem}${signOut}</div></details>`;
 }
 
 /** What Sign out says it ends (the WorkShell card's person menu): this browser's session, and a remembered browser's memory too. */
@@ -529,14 +517,20 @@ function toplineHtml({ crumbs, live, readOnly, ask }) {
 }
 
 /**
- * The phone's tab bar (the WorkShell card, under 760 px, where the sidebar shows its mark alone): Home, Tasks, Ask pi
- * where there is one, and System, which opens the System page.
+ * The phone's tab bar (issue #1706, under 760 px, where the sidebar shows its mark alone): Home, Goals, Tasks, Ask pi where there is one, and
+ * Menu. New task stands in the row above the page. Menu is a `<details>`, as the person menu is, so it opens with no script: it holds every
+ * section the bar has no tab for, and is the current one on their pages.
  */
-function tabbarHtml({ here, role, chat, add = false }) {
+function tabbarHtml({ here, role, chat }) {
   const tab = (href, glyph, label, current) => html`<a href="${href}"${current ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`;
-  const system = here === "system" || SIDEBAR.system.some(([id]) => id === here);
-  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("tasks", role) ? tab(PAGES.tasks.path, "issue", "Tasks", here === "tasks" && add !== "here") : null}${add === false ? null : html`<a class="wf-tab-new" href="${PAGES["task-new"].path}"${add === "here" ? html` aria-current="page"` : null}>${ui.icon("plus")}<span>New</span></a>`}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.system.path, "fleet", "System", system)}</nav>`;
+  const tabs = SIDEBAR.work.filter(([id]) => TAB_SECTIONS.includes(id) && mayOpen(sectionOf(id).page, role)).map(([id, label, glyph]) => tab(PAGES[sectionOf(id).page].path, glyph, label, here === id));
+  const rest = [...SIDEBAR.work.filter(([id]) => !TAB_SECTIONS.includes(id)), ["system", "System", "doctor"], ...SIDEBAR.system].filter(([id]) => mayOpen(sectionOf(id).page, role));
+  const links = rest.map(([id, label, glyph]) => html`<a class="wf-menu__i" href="${PAGES[sectionOf(id).page].path}"${here === id ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`);
+  const menu = html`<details class="wf-menu wf-tabmenu"><summary${rest.some(([id]) => id === here) ? html` aria-current="page"` : null}>${ui.icon("more")}<span>Menu</span></summary><div class="wf-menu__b" role="group" aria-label="More of the console">${links}</div></details>`;
+  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tabs}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${menu}</nav>`;
 }
+/** The sections with a tab of their own; the menu has the others. */
+const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 
 /** The person menu's word for a remembered browser, after the role (issue #849). */
 export const REMEMBERED_WORD = "remembered";
@@ -647,7 +641,7 @@ ${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}<
 ${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${notes}`) : html`${ro}${restart}${flash}${offer}${notes}${inner}`}${writes}${held}
 </main>
 ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label}">${aside.section}</aside>
-`}${dock}${tabbarHtml({ here, role, chat: chatOn, add: role !== "operator" || readOnly ? false : name === "task-new" ? "here" : true })}</div>`;
+`}${dock}${tabbarHtml({ here, role, chat: chatOn })}</div>`;
 }
 
 /**
@@ -682,7 +676,7 @@ ${toplineHtml({ crumbs: crumbsHtml(name, current, title), live: null, readOnly: 
 ${head}
 ${readOnly ? readOnlyBannerHtml() : null}${notice}${inner}
 </main>
-${tabbarHtml({ here: current, role, chat: false, add: role === "operator" && !readOnly })}</div>`;
+${tabbarHtml({ here: current, role, chat: false })}</div>`;
     return page({ title: `pi-dispatch console: ${title}`, name, body, theme });
   }
   const subLine = typeof sub === "string" && sub !== "" ? html`<p class="wf-sub">${sub}</p>` : null;

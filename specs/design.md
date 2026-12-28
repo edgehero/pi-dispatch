@@ -20990,9 +20990,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     sits in a top line whose parts never wrap above a phone, the theme button is in the menu, the count inside its
     item; the width check holds it (`REQ-OPERATOR-CONSOLE-SCREENS` (o)). On a phone bundle.css hides the sidebar's foot,
     which would have left Sign out and the theme nowhere, so the console keeps the foot at the row's end with the avatar
-    alone, the name and role kept for a screen reader, and the menu it opens lists every section first (`shell.mjs`
-    `phoneSectionsHtml`), since the tab bar holds Home, Tasks and System and nothing else reached Projects, Automations,
-    Fleet, Spend or Settings there until the System page and Home carry them; the tab bar stays at the window's foot as
+    alone, the name and role kept for a screen reader, and the menu it opens listed every section until the tab bar's own
+    Menu did (AMENDED 2026-12-28, #1706: `shell.mjs` `tabbarHtml`, Home, Goals, Tasks, Ask pi and Menu, a `<details>` that opens with no script and
+    holds the sections without a tab; New task stands in the row above the page, so the bar has it no more); the tab bar stays at the window's foot as
     the page scrolls, and the dock's phone rules are the window's (`chat-css.mjs` `CHAT_DOCK_PHONE_CSS`), its rail
     above the tab bar. The search is a GET form, which works without the script (to `/runs` until #1449, below). The
     shut menu's body takes no box (a shut `<details>` still gave its items boxes, 40 px past a phone's window). Some of
@@ -30098,4 +30098,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`DES-PROJECT-PROGRESS` AMENDED**: why a proposal is a draft's job, and why what is not there is dropped. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `DES-PROJECT-PROGRESS`**: facts and one fold, the week's own record, pictures on disk, and counts made before the page. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "Shared pools": one place where a name becomes models, what a change does to a job by its stage, the draw id of a review, and the console's one planner. |
-| 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px. |
+| 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px; the phone's tab bar has Goals and a Menu. |

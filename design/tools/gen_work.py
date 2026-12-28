@@ -120,12 +120,12 @@ def sidebar(active, needs=NEEDS, health=HEALTH, first_run=False):
 
 
 def tabbar(active):
-    items = [("home", "Home"), ("issue", "Tasks"), ("plus", "New"), ("comment", "Ask pi"), ("fleet", "System")]
+    items = [("home", "Home"), ("flag", "Goals"), ("issue", "Tasks"), ("comment", "Ask pi"), ("more", "Menu")]
+    here = active if active in [name for _, name in items] else "Menu"
     out = []
     for icon, name in items:
-        cur = ' aria-current="page"' if name == active else ""
-        cls = ' class="wf-tab-new"' if name == "New" else ""
-        out.append(f'<a href="#"{cur}{cls}>{ic(icon)}<span>{name}</span></a>')
+        cur = ' aria-current="page"' if name == here else ""
+        out.append(f'<a href="#"{cur}>{ic(icon)}<span>{name}</span></a>')
     return f'<nav class="wf-tabbar" aria-label="Console, on a phone">{"".join(out)}</nav>'
 
 

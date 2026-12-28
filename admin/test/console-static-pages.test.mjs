@@ -229,10 +229,10 @@ test("the run-id 404: where the console looked, the runs search holding the aske
     // The id is the field's value, the person's own query, and appears nowhere else: not the title, not a sentence.
     assert.equal(page.split("gh-2f6a").length - 1, 1, `${role}: the asked id once, as the search field's value`);
     assert.ok(page.includes(`<title>pi-dispatch console: Run not found</title>`) && page.includes("<h1>Run not found</h1>"));
-    // It counts as Runs in the sidebar, as the run page it stands in for does, and as System in the phone's tab bar.
+    // It counts as Runs in the sidebar, as the run page it stands in for does, and in the phone's Menu.
     const side = /<nav class="wf-side"[^>]*>([^]*?)<\/nav>/.exec(page)[1];
     assert.deepEqual([...side.matchAll(/<a href="([^"]*)" aria-current="page">/g)].map((m) => m[1]), ["/runs"], `${role}: Runs current`);
-    assert.match(page, /<nav class="wf-tabbar"[^>]*>[^]*<a href="\/system" aria-current="page">[^]*?<span>System<\/span><\/a><\/nav>/, `${role}: System current on a phone`);
+    assert.match(page, /<nav class="wf-tabbar"[^>]*>[^]*<summary aria-current="page">[^]*<a class="wf-menu__i" href="\/runs" aria-current="page">[^]*?<span>Runs<\/span><\/a>/, `${role}: Runs current on a phone`);
     // Issue #1259: the sidebar is the eight sections for every role; the audit log is a view of Settings, not in it.
     assert.ok(page.includes('href="/settings"') && !page.includes('href="/settings/audit"'), `${role}: the eight sections, no More`);
   }

@@ -42,7 +42,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "3cdc91c1f3f76d7a05e6d10bd49c8d2c01bc00aa830a89ea0894a3a71418e3fb", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "3b07549b554957cedbd220c09607e0724eafb49af92a97474609e128005522ff", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -304,7 +304,7 @@ test("between a phone and 988 px a page's parts take bundle.css's phone layout, 
   assert.deepEqual(B[".wf-views"], { "flex-wrap": "wrap", "overflow-x": "visible" }, "the later rule, over bundle.css's");
   assert.ok(SHELL_CSS.indexOf(".wf-views{flex-wrap:wrap;overflow-x:visible}") > SHELL_CSS.indexOf(".wf-views{gap: 16px; overflow-x: auto;}"), "after it");
   for (const sel of [".cards-4, .cards-3, .cards-2, .cols", ".wf-views", ".tbl--stack tr", ".filterbar .search", ".hostrow"]) assert.ok(Object.hasOwn(page, sel), sel);
-  for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
+  for (const sel of Object.keys(page)) assert.doesNotMatch(sel, /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar)(?:__\w+)?(?:--\w+)?(?![\w-])/, `${sel}: the frame's, never the band's`);
   const all = cssBlocks(PULSE_CSS).filter((b) => b.prelude === "@media (max-width: 760px)").flatMap((b) => cssBlocks(b.body));
   assert.ok(Object.keys(page).length > 40 && Object.keys(page).length < all.length, "most of bundle.css's phone rules, and not its frame's");
   assert.equal(Object.keys(B).length, Object.keys(page).length, "nothing else");
@@ -326,10 +326,8 @@ test("on a phone the shell keeps the person in the sidebar's row, the avatar alo
   assert.deepEqual(P[".wf-head__end"], { "margin-left": "0" });
   assert.deepEqual(P[".wf-side .wf-ask"], { display: "none" });
   assert.deepEqual(P[".wf-me>span:last-child"], { position: "absolute", width: "1px", height: "1px", margin: "-1px", overflow: "hidden", "clip-path": "inset(50%)", "white-space": "nowrap" }, "the name and role hidden from view, kept for a screen reader");
-  // Every section in the person menu there (shown on a phone alone), the tab bar at the window's foot, a top line with
+  // The tab bar at the window's foot, a top line with
   // no live pill taking no row, and a view tab's ring inside it where its row scrolls.
-  assert.deepEqual(SHELL.top[".wf-menu__nav"], { display: "none" });
-  assert.deepEqual(P[".wf-menu__nav"], { display: "grid", gap: "2px", "padding-bottom": "6px", "margin-bottom": "4px", "border-bottom": "1px solid var(--line)" });
   assert.deepEqual(P[".wf-tabbar"], { position: "sticky", bottom: "0", "z-index": "20" });
   assert.deepEqual(P[".wf-top:not(:has(>.live))"], { display: "none" });
   assert.deepEqual(P[".wf-views a:focus-visible"], { "outline-offset": "-2px" });

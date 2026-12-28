@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "3cdc91c1f3f76d7a05e6d10bd49c8d2c01bc00aa830a89ea0894a3a71418e3fb";
+export const PULSE_CSS_SHA256 = "3b07549b554957cedbd220c09607e0724eafb49af92a97474609e128005522ff";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -742,10 +742,12 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
   .wf-props { grid-template-columns: minmax(0, 1fr); }
   .lanes { grid-template-columns: repeat(5, minmax(260px, 80vw)) 170px; }
   .wf-tabbar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); padding: 8px 6px 10px; border-top: 1px solid var(--line); background: var(--surface); }
-  .wf-tabbar a { display: grid; justify-items: center; gap: 2px; color: var(--ink-muted); font-size: 10.5px; font-weight: 650; text-decoration: none; }
-  .wf-tabbar a[aria-current="page"] { color: var(--ink); }
+  .wf-tabbar > a, .wf-tabmenu > summary { display: grid; justify-items: center; gap: 2px; color: var(--ink-muted); font-size: 10.5px; font-weight: 650; text-decoration: none; }
+  .wf-tabbar > a[aria-current="page"], .wf-tabmenu > summary[aria-current="page"] { color: var(--ink); }
+  .wf-tabmenu > .wf-menu__b { position: absolute; right: 8px; bottom: calc(100% + 8px); grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(340px, calc(100vw - 16px)); margin: 0; border: 1px solid var(--line); background: var(--surface); }
+  .wf-tabmenu .wf-menu__i { padding: 12px 10px; }  /* a finger's height */
+  .wf-tabmenu .wf-menu__i[aria-current="page"] { background: var(--surface-2); font-weight: 650; }
   .stts, .stts--2 { grid-template-columns: minmax(0, 1fr); }
-  .wf-tab-new .ic { width: 34px; height: 34px; padding: 8px; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
 }
 
 /* ============ the Needs you item, Home and the run timeline (WorkNeedsYou, WorkHome, WorkRunTimeline, #1356) ============ */

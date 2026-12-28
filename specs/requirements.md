@@ -3918,8 +3918,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   line, and on a page drawn once when it was drawn with Reload). A section's other pages shall be views under the head
   until each page's own issue redraws it. On a phone (760 px or less) the sidebar shall be a row of the mark and the
   person's avatar, the top line the live pill's slot alone (none where the page has no live pill), and a tab bar at the
-  window's foot shall hold Home, Tasks, Ask pi where there is one, and System (Runs); until the System page and Home
-  carry the other sections, the person menu shall list every section there. Until #1449 the top line's search said, before it
+  window's foot shall hold Home, Goals, Tasks, Ask pi where there is one, and Menu, which opens the sections without a tab
+  there, with or without the script (AMENDED 2026-12-28, #1706; until then Home, Tasks and System, and the person menu listed every section). Until #1449 the top line's search said, before it
   sent, the rule the runs page's search holds a word to; now it takes any words, up to 200 characters. The pill bar, its Search button, its More menu and the title bar are gone: where an earlier
   clause names them it now reads the sidebar's items, the top line's search, no More menu, and the head. Each page's
   breakpoints shall hold the content width they were measured at beside the sidebar (`shell-geometry.mjs`), up to 988
@@ -18266,3 +18266,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`REQ-PROJECT-PROGRESS` AMENDED**: a paid proposal a person asks for, changes and confirms. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `REQ-PROJECT-PROGRESS`**. **`REQ-MAIN-AFTER-MERGE` AMENDED**: a test of main says a word of each part of its project. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Progress tab, and its parts in short on its Overview, Projects and Home. **`REQ-WEEK-RESULT` UNCHANGED, checked**: repair stands beside its counts and moves none. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Models is a calm page, a shared pool has a page of its own, and an automation says where its model comes from. |
+| 2026-12-28 (#1706, the phone's tab bar) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "the one shell": a phone's bar is Home, Goals, Tasks, Ask pi and Menu, and Menu has the sections without a tab. |

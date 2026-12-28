@@ -387,7 +387,7 @@ const PHONE = `(max-width: ${SHELL_LAYOUT.phoneMax}px)`;
 const VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
 
 /** A selector of bundle.css's phone blocks that is the frame's (a page's outside the shell, or the shell's own), not a page's part. */
-const FRAME_SELECTOR_RE = /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/;
+const FRAME_SELECTOR_RE = /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar)(?:__\w+)?(?:--\w+)?(?![\w-])/;
 
 /** The kit's sizes, which combine with an act; every other `kit.mjs` `BTN_KINDS` entry is an act. */
 const BTN_SIZES = Object.freeze(["sm", "lg", "round"]);
@@ -409,7 +409,6 @@ main:focus{outline:none}
 .wf-me b,.wf-me small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wf-menu:not([open])>.wf-menu__b{display:none}
 .wf-menu [data-theme-toggle][hidden]{display:none}
-.wf-menu__nav{display:none}
 .wf{min-height:100vh}
 .wf-panel>section[data-panel]{display:contents}
 .wf-search:focus-within{outline:2px solid var(--focus);outline-offset:2px}
@@ -469,7 +468,7 @@ section[data-panel]>.held{margin:0 0 var(--space-3)}
 .rowpill>form.act .btn:not(.btn--round){height:24px;padding:0 10px;font-size:12px}
 .wf-sub:has(>[data-panel]:empty){display:none}
 @keyframes live-phone{50%{box-shadow:0 0 0 4px var(--ok-tint)}}
-@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.wf-head__end>.drawn{flex-basis:100%}.wf-head__end>.drawn+.btn--ghost{margin-left:-10px}.wf-top{display:flex;justify-content:flex-end;min-height:16px}.wf-top>:not(.live){display:none}.wf-top:not(:has(>.live)){display:none}.wf{grid-template-rows:auto 1fr auto}.wf-side{align-items:flex-start}.wf-side .wf-foot{display:flex;align-items:flex-start;margin:0 0 0 auto;padding:0;border:0;position:relative}.wf-side .wf-menu__b{position:absolute;right:0;top:100%;z-index:40;width:max-content;min-width:220px;max-width:calc(100vw - 32px);border:1px solid var(--line)}.wf-head__end{margin-left:0}.wf-side .wf-ask{display:none}.wf-me>span:last-child{${VISUALLY_HIDDEN}}.wf-menu__nav{display:grid;gap:2px;padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid var(--line)}.wf-tabbar{position:sticky;bottom:0;z-index:20}.wf-views a:focus-visible{outline-offset:-2px}.wf-top .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.wf-top .live>.ic{width:16px;height:16px}.wf-top .live--retry>.dot,.wf-top .live--off>.dot{display:none}.wf-top .live--retry>.live__retry,.wf-top .live--off:not(.live--out)>.live__off{display:block}.wf-top .live [data-live-word]{${VISUALLY_HIDDEN}}.wf-top .live>.dot{animation-name:live-phone}}
+@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.wf-head__end>.drawn{flex-basis:100%}.wf-head__end>.drawn+.btn--ghost{margin-left:-10px}.wf-top{display:flex;justify-content:flex-end;min-height:16px}.wf-top>:not(.live){display:none}.wf-top:not(:has(>.live)){display:none}.wf{grid-template-rows:auto 1fr auto}.wf-side{align-items:flex-start}.wf-side .wf-foot{display:flex;align-items:flex-start;margin:0 0 0 auto;padding:0;border:0;position:relative}.wf-side .wf-menu__b{position:absolute;right:0;top:100%;z-index:40;width:max-content;min-width:220px;max-width:calc(100vw - 32px);border:1px solid var(--line)}.wf-head__end{margin-left:0}.wf-side .wf-ask{display:none}.wf-me>span:last-child{${VISUALLY_HIDDEN}}.wf-tabbar{position:sticky;bottom:0;z-index:20}.wf-views a:focus-visible{outline-offset:-2px}.wf-top .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.wf-top .live>.ic{width:16px;height:16px}.wf-top .live--retry>.dot,.wf-top .live--off>.dot{display:none}.wf-top .live--retry>.live__retry,.wf-top .live--off:not(.live--out)>.live__off{display:block}.wf-top .live [data-live-word]{${VISUALLY_HIDDEN}}.wf-top .live>.dot{animation-name:live-phone}}
 `.trim();
 
 /**
