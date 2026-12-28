@@ -31,6 +31,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkOutcomesCalm: "Planned by #1675, in the one layout of #1352: Outcomes drawn calm; it takes WorkOutcomes's ledger over when it is built.",
   WorkGoalTasksCalm: "Planned by #1675, in the one layout of #1352: A goal as several tasks drawn calm; it takes WorkGoal's ledger over when it is built.",
   WorkResidentCalm: "Planned by #1675, in the one layout of #1352: An always-on automation drawn calm; it takes WorkResident's ledger over when it is built.",
+  WorkResidentMessagesCalm: "Planned by #1675, in the one layout of #1352: an always-on automation's Messages drawn calm; it takes over that tab's part of WorkResident's ledger when it is built.",
+  WorkResidentHistoryCalm: "Planned by #1675, in the one layout of #1352: an always-on automation's History drawn calm; it takes over that tab's part of WorkResident's ledger when it is built.",
   WorkSystemCalm: "Planned by #1675, in the one layout of #1352: System drawn calm; it takes WorkSystem's ledger over when it is built.",
   WorkSettingsCalm: "Planned by #1675, in the one layout of #1352: Settings drawn calm; it takes WorkSettings's ledger over when it is built.",
   WorkFleetCalm: "Planned by #1675, in the one layout of #1352: Fleet drawn calm; it takes WorkFleet's ledger over when it is built.",
