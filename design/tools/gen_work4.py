@@ -429,5 +429,5 @@ CARDS4 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS4:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + (WAIT_CSS if name == "WorkSandboxes" else ""))
-        readme(name, README4[name])
+        readme(name, README4.get(name))
     print("work first, the kept features, written")

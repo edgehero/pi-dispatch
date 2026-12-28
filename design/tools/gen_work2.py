@@ -948,5 +948,5 @@ if __name__ == "__main__":
         if isinstance(out, tuple):
             out, extra = out
         write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + (pg.PROGRESS_CSS if name in ("WorkProject", "WorkProjects") else "") + extra)
-        readme(name, README2[name])
+        readme(name, README2.get(name))
     print("work first, the rest, written")

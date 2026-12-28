@@ -1123,5 +1123,5 @@ if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS3:
         out = page()
         write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + CSS2 + CSS3 + (TIP_CSS if name == "WorkShell" else WAIT_CSS if name == "WorkRunLive" else VWC_CSS if name == "WorkViews" else ""))
-        readme(name, README3[name])
+        readme(name, README3.get(name))
     print("work first, the remaining pages, written")

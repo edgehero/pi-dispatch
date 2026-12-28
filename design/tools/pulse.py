@@ -3,13 +3,13 @@ Screens import this and compose; page-specific CSS stays small and lives in the 
 import os, math, re
 from common2 import E, m, NOW, ICONS, sprite as _sprite, ic, ring, pbar, PARKED_Q
 
-from paths import COMPONENTS
+from paths import COMPONENTS, home
 ROOT = str(COMPONENTS)
 ARROW = ('<svg class="sprite" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" '
          'markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker></defs></svg>')
 
 def write(name, marker, title, body, style=""):
-    os.makedirs(f"{ROOT}/{name}", exist_ok=True)
+    os.makedirs(home(name), exist_ok=True)
     html = f"""{marker}
 <!doctype html>
 <html lang="en">
@@ -26,7 +26,7 @@ def write(name, marker, title, body, style=""):
 </body>
 </html>
 """
-    open(f"{ROOT}/{name}/preview.html", "w").write(html)
+    open(home(name) / "preview.html", "w").write(html)
     return name
 
 def card_marker(group, height, width, subtitle):

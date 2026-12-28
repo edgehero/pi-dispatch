@@ -4,6 +4,7 @@ change.
 
 The owner on 28 Dec: did you check all the pages now? These fitted by their number of words. They still named files, fields and row
 numbers, and most of them led with a rule and not with what is wrong or what to do."""
+from paths import home
 from gen_work39 import *
 
 FACT = lambda *p: '<p class="sp-n">' + "".join(f"<span><b>{a}</b> {b}</span>" for a, b in p) + "</p>"
@@ -109,7 +110,7 @@ def kept_calm():
 
 
 def keptpage_calm():
-    old = (COMPONENTS / "WorkKeptPage" / "preview.html").read_text()
+    old = (home("WorkKeptPage") / "preview.html").read_text()
     frame = re.search(r'<div class="kp__frame kp__page".*?</div>\s*</div>\s*</section>', old, re.S)[0].rsplit("</section>", 1)[0]
     for a, b in [("api#171 · labelled pi:fix", "Exports fail in Safari: labelled pi:fix"), ("web#537 · asked a person", "Export button does nothing: asked a person"), ("docs#92 · closed as a duplicate", "Broken link in the guide: a duplicate"), ("Open attempt gh-03a9", "Open the run")]:
         assert a in frame, a

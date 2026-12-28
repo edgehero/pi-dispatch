@@ -482,5 +482,5 @@ CARDS5 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS5:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5)
-        readme(name, README5[name])
+        readme(name, README5.get(name))
     print("work first, the audit's pages, written")

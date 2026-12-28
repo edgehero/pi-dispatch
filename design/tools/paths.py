@@ -9,3 +9,14 @@ TOKENS = SYSTEM / "tokens.json"
 BUNDLE = COMPONENTS / "bundle.css"
 SHOTS = DESIGN / ".shots"                  # screenshots and harness pages; ignored by git
 SHOTS.mkdir(exist_ok=True)
+PARTS = DESIGN / ".parts"                  # the cards of TAKEN_OVER, for what is drawn from them; ignored by git
+
+# A card that another one took over, once its page was built, with that one. It is no card any more: it stands in no group, has no status and
+# is not published. Its generator still draws it, into PARTS, since the new card takes the parts behind its lines from there (needs_full.part).
+TAKEN_OVER = {
+}
+
+
+def home(name):
+    """The folder a card is written to and read from."""
+    return (PARTS if name in TAKEN_OVER else COMPONENTS) / name

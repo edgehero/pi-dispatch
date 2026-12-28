@@ -4,6 +4,7 @@ needs me, the more it may say. He misses the images and the story when it is imp
 So a request has one of two sizes. In full, when it needs attention: it holds something up, spends, or can't be taken back. It has what it
 is about, every picture, what pi found, each choice with what it does and takes, why pi suggests one, each vote, what it holds up, and
 what happened until now. As a line with its button, when one press is all it needs."""
+from paths import home
 import re
 from poolrows import *
 
@@ -197,7 +198,7 @@ def queue(big, small, on=0, yet=True):
 
 def part(card, id_, new, title="", drop=()):
     """A part of an older card, under the name its line has here. What a line opens is what stands there today."""
-    s = (COMPONENTS / card / "preview.html").read_text()
+    s = (home(card) / "preview.html").read_text()
     open_ = re.search(r'<(\w+)[^>]*\sid="' + re.escape(id_) + r'"[^>]*\sdata-panel[^>]*>', s)
     assert open_, (card, id_)
     i, depth = open_.start(), 0

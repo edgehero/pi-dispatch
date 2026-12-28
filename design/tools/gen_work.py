@@ -16,6 +16,7 @@ Cards:
 
 The sample is the December story the roadmap cards draw: the billing launch on 15 Jan, exports across api, web and
 billing. The shell is drawn here (wshell): pulse's bar stays the built console's until #1352 is decided."""
+from paths import TAKEN_OVER
 import re
 from pulse import *
 from gen_config2 import code
@@ -28,7 +29,8 @@ NEEDS = 10  # everything that waits for a person: the 5 tasks of the lane and th
 
 
 def readme(name, text_):
-    open(f"{ROOT}/{name}/README.md", "w").write(text_.strip() + "\n")
+    if name not in TAKEN_OVER:  # the card that took it over says how the page is used
+        open(f"{ROOT}/{name}/README.md", "w").write(text_.strip() + "\n")
 
 
 # ---------------------------------------------------------------- the shell: a sidebar, as project tools have
@@ -2595,5 +2597,5 @@ if __name__ == "__main__":
         if isinstance(out, tuple):
             out, extra = out
         write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + (AS_PANEL_CSS if name == "WorkAssistant" else "") + (pg.PROGRESS_CSS if name == "WorkHome" else "") + extra)
-        readme(name, README[name])
+        readme(name, README.get(name))
     print("work first cards written")
