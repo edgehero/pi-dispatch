@@ -75,7 +75,7 @@ A worker reads the name when a job starts, in the last triggers file that was va
 | A job that | Does this after the pool changed |
 |---|---|
 | waits in line | draws from the pool as it is now |
-| drew a model and never started | draws again from the pool as it is now |
+| drew a model and never started, also because its plan was full | draws again from the pool as it is now |
 | ran, and is retried, answered or followed up | keeps its model while the pool still has it. If the model was taken out, it is refused as `model-selection-policy-changed` |
 | is running | goes on with its model |
 | names a pool that is gone | is refused as `model-pool-unknown`, with nothing spent |
@@ -83,7 +83,8 @@ A worker reads the name when a job starts, in the last triggers file that was va
 An automation that moves to another pool, or to one model, refuses the jobs it has in line as `model-selection-policy-changed`, as for a
 change of its own pool. A change of weights alone keeps every job.
 
-A save that breaks the file keeps the pools of the last valid one, and the worker logs `model_pools_last_good`.
+A save that breaks the file keeps the pools of the last valid one, also when no job used a pool since, and the worker logs
+`model_pools_last_good`. A worker that starts on a broken file has none to keep, and does not start.
 
 ## What it may cost
 
@@ -93,7 +94,7 @@ jobs are refused as `auth-route-unbounded` before anything is spent, and the dep
 too: `maxCostUsd` on the review, or the automation's.
 
 So putting the first such model into a shared pool can stop automations that need no limit today. `pi-dispatch triggers check` names each
-one after a change by hand, and doctor says it for the subscriptions this machine really has.
+one that may be, after a change by hand: a pool of more than one provider, one of which can be on a subscription. Doctor says it for the subscriptions this machine really has.
 
 ## What a run says
 

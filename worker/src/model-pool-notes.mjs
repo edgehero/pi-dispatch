@@ -14,7 +14,7 @@ import { isOff } from "./triggers.mjs";
 /**
  * `[{ index, part, name, reason, scopes }]` over the loader's `triggers`, by row, those that are on: `model-pool-unknown` for a name no pool has (`scopes`: the
  * projects that do have one of it, where the others' jobs are refused), and `auth-route-unbounded` for a pool, in any of its versions,
- * that holds a model a plan may pay for beside one only a key pays for, on an automation with no dollar limit and no "none".
+ * that holds models of more than one provider, a plan-capable one among them, on an automation with no dollar limit and no "none".
  */
 export function modelPoolNotes(triggers, modelPools = {}) {
 	const plans = new Set(SUBSCRIPTION_ROUTE_PROVIDERS);
@@ -28,8 +28,8 @@ export function modelPoolNotes(triggers, modelPools = {}) {
 			const cap = part === "review" ? reviewCapOf(reviewOfEntry(entry), run) : run.maxCostUsd;
 			if (isNoLimit(cap) || effectiveCostCapMicros(cap, null) > 0) continue;
 			const mixes = versions.filter(({ pool }) => {
-				const onPlans = pool.candidates.map((ref) => plans.has(splitModelEntry(ref).provider));
-				return onPlans.includes(true) && onPlans.includes(false);
+				const providers = new Set(pool.candidates.map((ref) => splitModelEntry(ref).provider));
+				return providers.size > 1 && [...providers].some((provider) => plans.has(provider));
 			});
 			if (mixes.length > 0) notes.push({ index, part, name, reason: "auth-route-unbounded", scopes: mixes.map(({ scope }) => scope) });
 		}
@@ -45,5 +45,5 @@ export function modelPoolNoteText({ index, part, name, reason, scopes }, ruleOf)
 			? `${what}: no shared pool is named ${name} in modelPools, so its jobs are refused as ${MODEL_POOL_UNKNOWN} before anything is spent`
 			: `${what}: only project ${scopes.join(", ")} has a shared pool named ${name}, so its jobs anywhere else are refused as ${MODEL_POOL_UNKNOWN} before anything is spent`;
 	}
-	return `${what}: the shared pool ${name} holds models a subscription may pay for beside models only an API key pays for, and it sets no dollar limit. Where this deployment has that subscription its jobs are refused as auth-route-unbounded before anything is spent: set run.maxCostUsd to an amount, or to "none"`;
+	return `${what}: the shared pool ${name} holds models of more than one provider, and it sets no dollar limit. Where a subscription pays for some of them and an API key for the others, its jobs are refused as auth-route-unbounded before anything is spent: set run.maxCostUsd to an amount, or to "none"`;
 }

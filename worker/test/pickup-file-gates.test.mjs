@@ -498,6 +498,7 @@ const FILE_READERS = {
 	makeDriveTriggers: { not: "a roadmap's drive trigger (issue #1254), read for its shadow's journal and comparisons only: nothing it reads starts, holds or changes a job in line" },
 	makeCheckForkPolicy: { after: "checkForkPolicy(job)" },
 	makeFindSecretBundle: { after: ".then(() => findSecretBundle(job" },
+	makeLastValidTriggers: { not: "the last valid copy of the whole file, for the pools and for the check of an automation that names one (issue #1683)" },
 	makeReadModelPools: { not: "the file's modelPools block, never a trigger entry: a job that names a pool draws from it as it stands (issue #1683)" },
 	makeReadModelRoles: { not: "the file's modelRoles block, never a trigger entry: no trigger edit moves what it answers" },
 	makeCheckCouncilOff: { not: "whether a trigger leaves its project's council out of a request its run already made (issue #1242), after the run: it holds and refuses no job" },

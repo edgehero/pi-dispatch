@@ -9,7 +9,7 @@ import { MODEL_RECHECK_MS, readModelCooldown } from "./model-cooldowns.mjs";
 import { LOCAL_FOLDER_HOLDS_SUBSCRIPTION_AUTH } from "./private-store-boundary.mjs";
 import { effectiveCostCapMicros } from "./money.mjs";
 import { isNoLimit, keepsDollarCap } from "./no-limit.mjs";
-import { readModelSelection, commitModelSelection, redrawModelSelection, reuseModelSelection, allowModelSelectionQuotaReselection, modelSelectionPolicyDigest } from "./model-selection-state.mjs";
+import { readModelSelection, commitModelSelection, redrawModelSelection, unstartedChoice, reuseModelSelection, allowModelSelectionQuotaReselection, modelSelectionPolicyDigest } from "./model-selection-state.mjs";
 
 /** An unbiased permutation makes the first eligible entry uniform without giving authored order a priority. */
 export function shuffledModels(candidates, randomInt = cryptoRandomInt) {
@@ -154,10 +154,10 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 		if (state && locked && state.ref !== locked) return { refused: "model-selection-policy-changed" };
 		if (state && shared === null && (state.policyDigest !== modelSelectionPolicyDigest(candidates) || !candidates.includes(state.ref))) return { refused: "model-selection-policy-changed" };
 		// A shared pool may change under a job. One that ran keeps its model while the pool still has it. One whose choice nothing ran on draws
-		// from the pool as it is now, and so does one whose plan ran out before it did anything, which is drawing again as it is.
+		// from the pool as it is now, and so does one whose plan was full before it started. One whose plan ran out as it began draws again as it always did, in its class.
 		if (state && shared !== null) {
 			const phase = state.phase === "finished" ? state.phaseBeforeFinish : state.phase;
-			if (!locked && !continuity && phase === "selected" && (state.pool !== shared || !samePoolDraw(state, job.modelSelection))) {
+			if (!locked && !continuity && unstartedChoice(state) && (state.pool !== shared || !samePoolDraw(state, job.modelSelection))) {
 				const claimed = await reuseModelSelection(redis, id, state, { attempt });
 				if (!claimed.ok) continue;
 				replaced = claimed.state;

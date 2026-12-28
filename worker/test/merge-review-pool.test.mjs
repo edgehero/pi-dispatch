@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeProcessor } from "../src/index.mjs";
 import { makeReadModelPools } from "../src/model-pools-file.mjs";
 import { makeMergeReview, mergeReviewJobId } from "../src/merge-review.mjs";
+import { modelSelectionGenerationOf } from "../src/model-selection-generation.mjs";
+import { identityForModelSelection, storedSelectionIdentityOf } from "../src/model-selection-state.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { enqueueMergeReviewJob } from "../src/queue.mjs";
 import { gateSubjectOf } from "../src/merge-gate.mjs";
@@ -82,4 +84,13 @@ test("a review picked up again keeps the model it drew, whatever a new draw woul
 	const again = await review({ redis, randomInt: (max) => max - 1 });
 	assert.deepEqual(again.ran.map((job) => job.model), ["b"]);
 	assert.equal((await review({ randomInt: (max) => max - 1 })).ran[0].model, "a", "the other draw would have been the other model");
+});
+
+test("the choice of a review that leaves the line is known by the id its pickup gives it", () => {
+	const review = { id: "merge-review-1", timestamp: 5, queueName: "pi-jobs", data: { kind: "merge-review", mergeReview: { subject: { runId: "gh-1" } } } };
+	const atPickup = identityForModelSelection({ ...review, data: { ...review.data, modelSelectionGeneration: modelSelectionGenerationOf(review.id) } });
+	assert.equal(storedSelectionIdentityOf(review), atPickup);
+	assert.equal(storedSelectionIdentityOf({ ...review, queueName: undefined }, { queueName: "pi-jobs" }), atPickup);
+	assert.equal(storedSelectionIdentityOf({ ...review, data: { kind: "github", modelSelection: undefined } }), null);
+	for (const file of ["cancel-state", "recovery-queue"]) assert.match(readFileSync(new URL(`../src/${file}.mjs`, import.meta.url), "utf8"), /const stored = storedSelectionIdentityOf\(job, .*\n\s*if \(stored !== null\) await dropModelSelection\(redis, stored/, file);
 });

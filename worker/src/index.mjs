@@ -1975,7 +1975,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// the job's data. A provider the source says nothing of, or all of them where none is wired, takes the host's default
 				// as it is now. Resolved here once, so every step of this attempt has the one answer when a default moves meanwhile.
 				loginSource = (await deps?.loginSource?.(job, { project, priorRecord: recordReadable(priorAttemptRecord) ? priorAttemptRecord : null })) ?? null;
-				if (loginSource?.pinned && !loginSource.moved) loginsRan = recordedLoginsOf(job.data, loginSource);
+				if (loginSource?.pinned && !loginSource.moved) loginsRan = recordedLoginsOf(asked, loginSource);
 				if (loginSource?.newer) throw new NewerReleaseHold("the run's logins");
 				// Before anything is asked of the credit, which might make it wait first. A recovery goes on from a checkpoint.
 				if (loginSource?.ran === true && !job.data?.recoveryOf) throw Object.assign(new Error("an attempt ran on a plan's credit"), { ranOnCredit: true });

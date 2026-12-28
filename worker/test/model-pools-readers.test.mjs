@@ -28,8 +28,8 @@ const plans = (...on) => (provider) => (on.includes(provider) ? { managed: true,
  */
 const READERS = {
 	"worker/src": {
-		resolved: ["capabilities", "doctor", "env-allowlist", "index", "login-next", "login-over", "login-place", "login-runs", "model-observation", "model-pool-checks", "model-pools", "model-selection", "never-takes-effect", "pickup-read", "reserve-estimate", "subscription-catalog-doctor", "subscription-runtime"],
-		carries: ["cancel-state", "cron", "effective-job", "image-preflight", "job-data-version", "job-id", "local-event", "local-job", "merge-review", "model-roles", "model-selection-generation", "model-selection-policy", "new-task", "outbox", "pickup-file-gates", "processor", "question-runtime", "queue", "recovery-queue", "review-stage", "roadmap-drive-start", "run-history", "schedules", "start", "triggers", "triggers-file", "workspace-checkpoint"],
+		resolved: ["doctor", "env-allowlist", "index", "login-next", "login-over", "login-place", "login-runs", "model-observation", "model-pool-checks", "model-pools", "model-selection", "never-takes-effect", "pickup-read", "reserve-estimate", "subscription-catalog-doctor", "subscription-runtime"],
+		carries: ["capabilities", "cron", "effective-job", "image-preflight", "job-data-version", "job-id", "local-event", "local-job", "merge-review", "model-roles", "model-selection-generation", "model-selection-policy", "model-selection-state", "new-task", "outbox", "pickup-file-gates", "processor", "question-runtime", "queue", "recovery-queue", "review-stage", "roadmap-drive-start", "run-history", "schedules", "start", "triggers", "triggers-file", "workspace-checkpoint"],
 		strict: ["fork-policy", "model-ref"],
 	},
 	"receiver/src": { carries: ["filter", "filter-azure", "filter-forgejo", "filter-gitlab", "trigger-groups"] },
@@ -81,6 +81,8 @@ test("triggers check names the automations whose pool is not there or needs a do
 	assert.match(said[1], /the shared pool strong .* no dollar limit.*auth-route-unbounded/);
 	assert.match(said[2], /, its review: the shared pool strong /);
 	assert.deepEqual(judge([row({ modelSelection: { strategy: "random", candidates: ["openai/a", "openrouter/x"] }, models: ["openai/a", "openrouter/x"] })]).notes.filter((note) => /pool/.test(note)), [], "a pool of its own is said by doctor, as before");
+	const two = { default: { strong: { candidates: ["openai/a", "anthropic/b"] }, keys: { candidates: ["openrouter/a", "deepseek/b"] }, one: { candidates: ["openai/a", "openai/b"] } } };
+	assert.deepEqual(["strong", "keys", "one"].map((name) => judge([row({ modelSelection: named(name) })], two).notes.filter((note) => /no dollar limit/.test(note)).length), [1, 0, 0], "two providers either of which may be on a plan");
 	assert.match(judge([row({ modelSelection: named("only") })], { ops: { only: { candidates: ["openai/a"] } } }).notes.join("\n"), /only project ops has a shared pool named only/);
 });
 
@@ -100,10 +102,11 @@ test("the other readers take the pool's models: catalogue, bundles, paid check, 
 	assert.equal(possibleJobsOf(entry, { settings: DEPLOYMENT, modelPools: {} }), null);
 });
 
-test("a job of a shared pool asks its machine for every login it was queued with, since its models are the pool's to say later", () => {
+test("a job of a shared pool is placed by no login, since its models are the pool's to say later, and by those of a model it names itself", () => {
 	const loginsAsked = { openai: "work", anthropic: "home" };
 	const logins = (modelSelection) => jobNeeds({ kind: "github", repo: "acme/web", flow: "fix", modelSelection, loginsAsked }).filter((need) => need.startsWith("a:")).sort();
-	assert.deepEqual(logins(named("strong")), ["a:anthropic:home", "a:openai:work"]);
+	assert.deepEqual(logins(named("strong")), []);
+	assert.deepEqual(jobNeeds({ kind: "github", repo: "acme/web", flow: "fix", modelSelection: named("strong"), auxiliaryModels: ["anthropic/b"], loginsAsked }).filter((need) => need.startsWith("a:")), ["a:anthropic:home"]);
 	assert.deepEqual(logins({ strategy: "random", candidates: ["openai/a"] }), ["a:openai:work"]);
 });
 

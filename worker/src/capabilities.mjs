@@ -104,13 +104,14 @@ export function loginToken(provider, id) {
 /**
  * The logins a job needs of its machine (issue #1605): what its automation named when it was queued (`loginsAsked`), for the
  * providers the job may call. A job that names no model yet runs on its host's default one, of a provider nobody here knows, so
- * all of them count, and so does one that draws from a shared pool (issue #1683), whose models only the start of a job knows. What it says never chooses a login: it only places the job, and the pickup reads the files (login-source.mjs).
+ * all of them count, and none for one that draws from a shared pool (issue #1683), whose models only the start of a job knows: its pickup hands it to the
+ * machine of the login it drew (login-place.mjs), where asking for all of them here would find no machine at all. What it says never chooses a login: it only places the job, and the pickup reads the files (login-source.mjs).
  */
 function loginNeeds(job) {
 	const asked = job?.loginsAsked;
 	if (asked === null || typeof asked !== "object" || Array.isArray(asked)) return [];
 	const refs = [job.fallbackModels, job.auxiliaryModels, job.modelSelection?.candidates].flatMap((list) => (Array.isArray(list) ? list : [])).map((ref) => String(ref).split("/")[0]);
-	const named = typeof job.provider === "string" && job.provider !== "" ? [job.provider, ...refs] : job.modelSelection?.candidates !== undefined ? refs : null;
+	const named = typeof job.provider === "string" && job.provider !== "" ? [job.provider, ...refs] : job.modelSelection !== undefined ? refs : null;
 	return Object.entries(asked).filter(([provider]) => named === null || named.includes(provider)).map(([provider, id]) => loginToken(provider, id)).filter((t) => t !== null);
 }
 

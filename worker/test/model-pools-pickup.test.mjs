@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { makeProcessor } from "../src/index.mjs";
-import { makeReadModelPools } from "../src/model-pools-file.mjs";
+import { makeLastValidTriggers, makeReadModelPools } from "../src/model-pools-file.mjs";
 import { makeCheckModelSelectionPolicy } from "../src/model-selection-policy.mjs";
-import { armModelSelection, identityForModelSelection, readModelSelection } from "../src/model-selection-state.mjs";
+import { allowModelSelectionQuotaReselection, armModelSelection, commitModelSelection, identityForModelSelection, readModelSelection } from "../src/model-selection-state.mjs";
 import { InfraRetry } from "../src/processor.mjs";
 import { modelSelectionRedis } from "./helpers/model-selection-redis.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -20,13 +20,16 @@ function deployment({ pools = { default: { strong: { candidates: ["openai/a", "a
 	const triggersPath = join(tempDir("pi-shared-pools-"), "triggers.json");
 	const write = (modelPools, entries = triggers) => writeFileSync(triggersPath, JSON.stringify({ version: 27, modelPools, triggers: entries }));
 	write(pools);
+	// As start.mjs has it: one copy, looked at as the worker starts and as the file changes (`lookAtTriggers`).
+	const lastValid = makeLastValidTriggers({ triggersPath });
+	lastValid.look();
 	const redis = modelSelectionRedis(), ran = [], records = [], logs = [];
-	const readModelPools = makeReadModelPools({ triggersPath, log: (event) => logs.push(event) });
+	const readModelPools = makeReadModelPools({ triggersPath, log: (event) => logs.push(event), lastValid });
 	const processor = makeProcessor({
 		redis, cancelJob: () => {}, stopContainer: () => {}, now: () => NOW, readModelPools, projects: () => projects,
 		getSettings: () => ({ provider: "openai", model: "default", maxTurns: 5, dailyCap: 100, concurrency: 3, softHoldPct: null }),
 		modelEndpoints: () => [], overlayModels: () => null, recordRun: (record) => records.push(record),
-		deps: { checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath }), imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelFailover", "costCap"] }), now: new Date(NOW), checkFailoverCandidate: async () => null, randomInt: () => 0, mintToken: async () => "token", isDefaultBranchProtected: async () => true, prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j" }), runContainer: async ({ job }) => (ran.push(job), { code: 0, aborted: false }), cleanup: async () => {}, log: (event) => logs.push(event), comment: async () => {}, ...deps },
+		deps: { checkModelSelectionPolicy: makeCheckModelSelectionPolicy({ triggersPath, lastValid }), imagePreflight: async () => ({ ok: true, capabilities: ["exitAuth", "modelPolicy", "modelFailover", "costCap"] }), now: new Date(NOW), checkFailoverCandidate: async () => null, randomInt: () => 0, mintToken: async () => "token", isDefaultBranchProtected: async () => true, prepareWorkspace: async () => ({ workspace: "/w", jobDir: "/j" }), runContainer: async ({ job }) => (ran.push(job), { code: 0, aborted: false }), cleanup: async () => {}, log: (event) => logs.push(event), comment: async () => {}, ...deps },
 	});
 	const queue = (id, index, data = {}) => {
 		const { kind, flow, modelSelection, maxCostUsd } = triggers[index].run;
@@ -34,7 +37,7 @@ function deployment({ pools = { default: { strong: { candidates: ["openai/a", "a
 		return job;
 	};
 	const run = (job) => processor(job, "lock", new AbortController().signal);
-	return { triggersPath, write, redis, ran, records, logs, queue, run, readModelPools };
+	return { triggersPath, write, redis, ran, records, logs, queue, run, readModelPools, lastValid };
 }
 const models = (ran) => ran.map((job) => `${job.provider}/${job.model}`);
 
@@ -137,6 +140,72 @@ test("a broken save keeps the last pools that were valid", async () => {
 	assert.equal(result.outcome, "completed");
 	assert.deepEqual(models(d.ran), ["anthropic/b", "anthropic/b"]);
 	assert.deepEqual(d.logs.filter((event) => event === "model_pools_last_good").length, 1);
+});
+
+test("a file that breaks keeps the last valid pools, also when no job of a pool came since they changed", async () => {
+	const early = deployment();
+	writeFileSync(early.triggersPath, "{ broken");
+	assert.equal((await early.run(early.queue("j1", 0))).outcome, "completed", "broken before the first job of a pool");
+	const unbound = early.queue("j2", 0);
+	delete unbound.data.trigger;
+	assert.equal((await early.run(unbound)).outcome, "completed");
+
+	const d = deployment({ pools: { default: { strong: { candidates: ["openai/dear"] } } } });
+	await d.run(d.queue("j1", 0));
+	d.write({ default: { strong: { candidates: ["openai/cheap"] } } });
+	d.lastValid.look();
+	writeFileSync(d.triggersPath, "{ broken");
+	d.lastValid.look();
+	await d.run(d.queue("j2", 0));
+	assert.deepEqual(models(d.ran), ["openai/dear", "openai/cheap"], "never the model a person took out");
+	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(start, /const lastValidTriggers = makeLastValidTriggers\(\{ triggersPath: onceTriggersFile \}\);\n\tlastValidTriggers\.look\(\);/, "as the worker starts");
+	assert.match(start, /const lookAtTriggers = \(\) => \{ switchedOff\.look\(\); lastValidTriggers\.look\(\); \};/, "and at every change");
+	assert.equal(start.split("lookAtTriggers").length, 4, "on a worker that follows the file for its schedules, and on one that does not");
+	assert.equal(start.split("lastValid: lastValidTriggers").length, 3, "the pools and the check of the automation share it");
+});
+
+/** A runtime where `openai` is on a plan, full once `full()` says so, and everything else on a key. */
+const plan = (full) => {
+	const cls = (ref) => (ref.startsWith("openai/") ? "subscription" : "api"), binding = "a".repeat(64), until = NOW + 3_600_000;
+	return {
+		inspectPolicy: async (job) => ({ ok: true, classes: Object.fromEntries(job.models.map((ref) => [ref, cls(ref)])), bindings: Object.fromEntries(job.models.filter((ref) => cls(ref) === "subscription").map((ref) => [ref, binding])) }),
+		check: async (job) => (job.provider !== "openai" ? { ok: true, managed: [], rootManaged: false } : full() ? { ok: false, managed: true, wait: "subscription-quota", until, status: { state: "exhausted", bindingValid: true, until } } : { ok: true, managed: [{ connectionId: "c", provider: "openai" }], rootManaged: true, binding }),
+		prepare: async () => ({ ok: true, snapshots: [] }), validate: async () => true, observe: async () => undefined,
+	};
+};
+
+test("a job whose plan was full before it started draws from the pool as it is now, of whatever pays for it", async () => {
+	let full = false;
+	const d = deployment({ pools: { default: { strong: { candidates: ["openai/a", "openai/b"] } } }, deps: { ...failing(), subscriptionRuntime: plan(() => full) } });
+	const job = d.queue("j1", 0), id = identityForModelSelection(job);
+	await assert.rejects(d.run(job), { name: "InfraRetry" });
+	job.attemptsMade = 1;
+	full = true;
+	await assert.rejects(d.run(job));
+	assert.equal((await readModelSelection(d.redis, id)).phase, "quota-reselectable");
+	d.write({ default: { strong: { candidates: ["openrouter/x"] } } });
+	assert.equal((await d.run(job)).outcome, "completed");
+	assert.deepEqual(models(d.ran), ["openrouter/x"]);
+});
+
+test("a job a container ran for stays with what paid for it, however its pool changed since", async () => {
+	const d = deployment({ pools: { default: { strong: { candidates: ["openai/a", "openai/b"] } } }, deps: { ...failing(), subscriptionRuntime: plan(() => false) } });
+	const job = d.queue("j1", 0), id = identityForModelSelection(job);
+	await assert.rejects(d.run(job), { name: "InfraRetry" });
+	job.attemptsMade = 1;
+	const drew = await readModelSelection(d.redis, id);
+	const armed = await armModelSelection(d.redis, id, drew);
+	const quota = { code: 1, exitLineCode: 1, exitAuth: "verified", toolsStarted: false, replaySafe: true, providerFailure: { kind: "quota-exhausted", subscriptionProvider: "openai" } };
+	const spent = await allowModelSelectionQuotaReselection(d.redis, id, armed.state, { result: quota, quotaConfirmed: true });
+	assert.deepEqual([spent.ok, spent.state.ran], [true, true]);
+	d.write({ default: { strong: { candidates: ["openrouter/x"] } } });
+	assert.notEqual((await d.run(job).catch(() => null))?.outcome, "completed");
+	assert.deepEqual(models(d.ran), [], "never on a key after it ran on a plan");
+	// And the choice it makes next in its own class remembers it, so a full plan before the next start changes nothing of that.
+	const next = await commitModelSelection(d.redis, id, { expected: await readModelSelection(d.redis, id), ref: "openai/b", candidates: ["openai/a", "openai/b"], pool: "strong", modelWhy: "random-subscription-limit", previous: drew.ref, attempt: 2, billing: "subscription", binding: "a".repeat(64), now: () => NOW });
+	assert.deepEqual([next.ok, next.state.ran], [true, true]);
+	assert.equal((await commitModelSelection(d.redis, id, { expected: next.state, fresh: true, ref: "openrouter/x", candidates: ["openrouter/x"], pool: "strong", attempt: 2, billing: "api", now: () => NOW })).ok, false);
 });
 
 test("plans and keys in one pool need a limit of the automation's own, and only the jobs of one without it are refused", async () => {

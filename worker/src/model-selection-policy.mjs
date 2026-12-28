@@ -1,6 +1,7 @@
 import * as nodeFs from "node:fs";
 import { isTransientOverlayRead } from "./model-catalog.mjs";
 import { authoredSelectionProblem, modelSelectionProblem, modelListProblem, modelOnList, namedPoolOf, splitModelEntry } from "./model-ref.mjs";
+import { makeLastValidTriggers } from "./model-pools-file.mjs";
 import { DISARMED_TYPE, entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 import { cronJobId, isCronTriggerOf, isForgeTriggerOf } from "./trigger-identity.mjs";
 
@@ -14,8 +15,7 @@ const samePool = (a, b) => a.length === b.length && a.every((ref) => b.includes(
  * models that is now is the pool's to say, so a change of the pool refuses nothing here, and no list has to permit its models. A
  * broken save keeps the last file that was valid for such a job, as the pools themselves are kept (model-pools-file.mjs).
  */
-export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = null, fs = nodeFs } = {}) {
-	let lastGood = null;
+export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = null, fs = nodeFs, lastValid = makeLastValidTriggers({ triggersPath, fs }) } = {}) {
 	return function checkModelSelectionPolicy(job, { queueJobId } = {}) {
 		if (job?.modelSelection === undefined) return { ok: true };
 		if (authoredSelectionProblem(job.modelSelection) !== null) return changed();
@@ -37,13 +37,13 @@ export function makeCheckModelSelectionPolicy({ triggersPath, allowedModels = nu
 		// As the file has them, on or off (issue #1359): the job was queued before its automation was switched off, and goes on.
 		let entries;
 		try {
-			entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers);
-			lastGood = text;
+			entries = entriesAsWritten(lastValid.keep(text).triggers);
 		} catch (error) {
 			if (error?.newer === true) return { newer: true };
-			if (shared === null || lastGood === null) return changed();
-			text = lastGood;
-			entries = entriesAsWritten(parseTriggersDocument(text, triggersPath).triggers);
+			const last = lastValid.last();
+			if (shared === null || last === null) return changed();
+			text = last.text;
+			entries = entriesAsWritten(last.document.triggers);
 		}
 		if (hasMatched && entries[matched.index]?.on?.type === DISARMED_TYPE && typeof queueJobId === "string") {
 			// A one-shot's own retry keeps the same authority. A foreign disarm revokes it.
