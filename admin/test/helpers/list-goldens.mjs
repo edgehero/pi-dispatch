@@ -19,7 +19,7 @@ export const LISTS_BOARD_LANES = Object.freeze({ now: [W(12)], next: [A(3), W(15
 const SNAPSHOT = Object.freeze({
   projects: { projects: [{ id: "web", members: ["github:acme/web"] }, { id: "api", members: ["github:acme/api"] }, { id: "billing", members: ["github:acme/billing"] }] },
   triggers: { triggers: [] },
-  // Issue #1363: a run of web#12 waits on a question, which the WorkLists card marks on its lane.
+  // Issue #1363: a run of web#12 waits on a question, which the WorkListsCalm card marks on its lane.
   parked: [{ kind: "github", target: "acme/web#12", jobId: "gh-7a1c2e", answered: false, question: { state: "open" } }],
 });
 export const LAUNCH = Object.freeze({ id: "launch", name: "Launch week", projects: ["web", "api"], goals: "Ship exports before the launch on 15 Jan.\nSecurity fixes first.", nowLimit: 2, dropped: [{ project: "docs", at: "2026-10-07T09:00:00.000Z" }] });
@@ -45,9 +45,12 @@ function boardRead(lanes = LISTS_BOARD_LANES, list = LAUNCH) {
   };
 }
 
+/** Issue #1720: what pi-dispatch keeps of these tasks' titles, an operator's alone; api#99 and web#30 it never worked on, so they stand by their reference. */
+export const LISTS_TITLES = Object.freeze({ [W(12)]: "Finish the browser tests", [A(3)]: "Export limit per account", [W(15)]: "Filter controls for exports", [W(21)]: "Exports page for the launch", [A(4)]: "Pages of the old API" });
+
 /** The page's data as the load hands it: every list, and the one drawn whole. */
-export function listsData({ lists = [{ id: "launch", list: LAUNCH }, { id: "security", list: SECURITY, current: SECURITY_CURRENT }], board = boardRead(), id = "launch" } = {}) {
-  return { snapshot: SNAPSHOT, now: LISTS_NOW, centralLists: { lists }, ...(board === null ? {} : { listBoard: { id, read: board } }) };
+export function listsData({ lists = [{ id: "launch", list: LAUNCH }, { id: "security", list: SECURITY, current: SECURITY_CURRENT }], board = boardRead(), id = "launch", titles = LISTS_TITLES } = {}) {
+  return { snapshot: SNAPSHOT, now: LISTS_NOW, centralLists: { lists }, ...(board === null ? {} : { listBoard: { id, read: board } }), ...(titles === null ? {} : { listTitles: titles }) };
 }
 
 async function draw({ data = listsData(), role = "operator", readOnly = false, query = "" } = {}) {
@@ -97,7 +100,7 @@ export function listsLongData() {
   const facts = [...now.map((r, k) => item(r, ids[k % 10], { ...(k % 3 === 1 && { blockedBy: [now[0]] }), ...(k % 4 === 2 && { kind: "pr", draft: k % 8 === 2 }) })), item(ref(2, 30), ids[1], { kind: "pr", closes: [now[3]] }), item(ref(3, 31), ids[2])];
   const log = Array.from({ length: 10 }, (_, k) => ({ at: new Date(LISTS_NOW - (k + 1) * 3_600_000).toISOString(), outcome: "applied", kind: "person-move", ref: now[k], from: "next", to: "now", writer: { kind: "person", by: "ops" } }));
   const board = { list: long, text: JSON.stringify(long), current: { id: "abcdefabcdef0123", at: "2026-10-08T14:00:00.000Z", roadmap: { version: 1, list: long.id, lanes: { now, next: [ref(3, 31)], later: [], notPlanned: [] }, why: {}, forecast: {}, dependsOn: {} }, placed: null }, pins: { [now[0]]: "now", [now[5]]: "now" }, facts: { cut: false, repos: [], items: facts }, log };
-  return { snapshot: { projects: { projects }, triggers: { triggers: [] }, parked: [{ kind: "github", target: "northwind-platform/checkout-platform-service-2#1581", jobId: "gh-1b2c3d", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }] }, now: LISTS_NOW, centralLists: { lists }, listBoard: { id: long.id, read: board } };
+  return { snapshot: { projects: { projects }, triggers: { triggers: [] }, parked: [{ kind: "github", target: "northwind-platform/checkout-platform-service-2#1581", jobId: "gh-1b2c3d", answered: false, reason: "awaiting-approval", approval: { action: "deploy:prod" } }] }, now: LISTS_NOW, centralLists: { lists }, listBoard: { id: long.id, read: board }, listTitles: Object.fromEntries(now.map((r, k) => [r, `${["Take the new checkout in the reconciliation of every payment provider", "Retry the export", "Show who approved a refund, and when, on the page of its order"][k % 3]} ${k + 1}`])) };
 }
 
 /**

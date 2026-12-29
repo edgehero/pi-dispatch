@@ -1745,7 +1745,7 @@ release for them, and a rollback is the console's package alone. Page by page:
   each change with its reason and result, what the flow read, the checks and every state a roadmap can be in. Last update on
   the Roadmap tab opens it, where it opened the update's run before. It reads what the roadmap's store and the run history
   already keep. Rolling the console back takes the page away, and Last update opens the run again.
-- **Projects > Timeline** ([Projects, Timeline](roadmaps.md#the-timeline)) is the WorkTimeline card's page at the address it
+- **Projects > Timeline** ([Projects, Timeline](roadmaps.md#the-timeline)) is a page of the one layout at the address it
   had: every project's roadmap drawn by the server in the marks a project's own timeline has, each central list's band under
   them and Done (14 days) at the foot, then the path to a goal (a tile until #1363), what needs you with what each item holds up
   and Decide, and what is blocked and for how long. The browser's chart no longer draws it, so nothing loads the timeline

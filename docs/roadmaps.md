@@ -329,42 +329,42 @@ type in its boxes.
 ### One item's page
 
 Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its reference one part of the address
-(`/projects/web/roadmap/github%3Aacme%2Fweb%2312`, the `#` written `%23`), drawn as the WorkRoadmapItem card draws it
-(#1363). Every item on the lanes and in the timeline's table links to it.
+(`/projects/web/roadmap/github%3Aacme%2Fweb%2312`, the `#` written `%23`), drawn as the WorkRoadmapItemCalm card draws it
+(#1720). Every item on the lanes and in the timeline's table links to it.
 
-- **On the roadmap**: its lane and its place in it, its badge and marks as the lanes draw them, the flow's reason (an
-  operator's), who put it in its lane and when (from the roadmap's log: a proposal applied whole is the person's who applied
-  it; for an item in Now the log no longer names, who placed it), whether it is pinned, what holds it, when it starts, and a
-  request on it that waits for you, with what the project's council made of it and the way to answer it on the tab. Where
-  the project's council has roadmap in its mandate, a tile says that it advises, or records what it would choose, and that a
-  person settles each request here, also where the [council decides](council.md#let-it-decide) others. **Pin here** (or **Unpin**) and **Move** (to the top,
+- **Where it stands**: Now, Next and Later drawn, a block for each item and this one dark, with its place in words. Under it
+  the flow's reason (an operator's), its marks as the lanes draw them, and a
+  request on it that waits for you, with what the project's council made of it and the way to answer it on the tab. **Pin here** (or **Unpin**) and **Move** (to the top,
   to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, whose button
   makes it, with its **Undo** in the line that says it. An item that closed in the last 14 days says how and when; one
   that is open on the forge and on no lane has **Add to Now**, **Add to Next** and **Add to Later**; one the last read
   does not hold has the Add box with its reference in it, read by the host that keeps the roadmap first.
-- **Its parent and parts**: its parent and its parent's parts, this item among them, and its own parts, each with where
-  it stands (its lane, closed in 14 days, open and on no lane, another project's, or not read), as its forge gives
-  them: GitHub's parent issue and sub-issues and GitLab's tasks and their parent (#1301), both measured in their labs;
-  Azure DevOps' parent and child work items, as documented until its lab runs (#1274); Forgejo keeps none.
-- **What it waits on, and what waits on it**: what it comes after in the flow's order, what blocks it and what it holds
-  up on the forge (across repositories and projects: an item of another project links to that project's page of it),
-  and what comes after it, each with where it stands.
-- **What it may cost**: what an item of this project cost and took, the median to the 80th percentile of the items it
+- **What it waits for, and what waits for it**: up to three items on each side, by title and lane, and how many more. They are
+  the flow's order and the forge's links, across repositories and projects (an item of another project links to that project's page of it).
+- **What it may take**: what an item of this project cost and took, the median to the 80th percentile of the items it
   closed as done in the last 90 days that runs worked on, as the last portfolio snapshot measured them (#1318, the
-  numbers Budget split shows). "In part" where some of those days or runs were not read; "not known" with why where
+  numbers Budget split shows). It says so where some of those days or runs were not read, and "Not known" with why where
   fewer than 5 closed, or no portfolio job has run. Beside them, what was spent on this item so far, from its work
-  record (#1309). Measured, never a model's guess.
-- **Its history**: each change the roadmap's log holds of it, newest first, by whom and when: a person's or an agent's
+  record (#1309), and when it starts. Measured, never a model's guess.
+- **A part of**: its parent and how many of its parts are closed, this one first, as its forge gives them: GitHub's parent issue and sub-issues and GitLab's tasks and their parent (#1301), both measured in their labs;
+  Azure DevOps' parent and child work items, as documented until its lab runs (#1274); Forgejo keeps none.
+- **What happened**: the newest changes the roadmap's log holds of it, by whom and when: a person's or an agent's
   move, an update of the flow and what became of its change (asked of you, proposed, or not made because the item is
-  pinned or the update had moved as many items as it may). The log keeps its newest 50 rows; a pin is in the audit file
-  alone.
-- **Not on the roadmap**: the project's other open items that no lane holds, each with when it last changed and **Add
-  to a lane**, which opens that item's own page; then **Add by reference** and **Make a new item**, the tab's own forms
-  (see [Adding and making items](#adding-and-making-items)), and what was asked of the host that keeps the roadmap. A
-  new item is made by an operator here, after its preview; the Assistant or an agent only proposes one, which a person
-  confirms. While something asked of the host waits, the page reads itself again every few seconds, never while you have
-  written in one of its boxes or have a preview open.
-
+  pinned or the update had moved as many items as it may).
+- **The rest of it**, a line each:
+  - **Not on the roadmap**: the project's other open items that no lane holds, each with when it last changed and **Add
+    to a lane**, which opens that item's own page; then **Add by reference** and **Make a new item**, the tab's own forms
+    (see [Adding and making items](#adding-and-making-items)), and what was asked of the host that keeps the roadmap. A
+    new item is made by an operator here, after its preview; the Assistant or an agent only proposes one, which a person
+    confirms. While something asked of the host waits, the page reads itself again every few seconds, never while you have
+    written in one of its boxes or have a preview open.
+  - **The update that moved it** opens that update's run.
+  - **Where it stands, in words**: who put it in its lane and when (from the roadmap's log: a proposal applied whole is the person's who applied
+    it; for an item in Now the log no longer names, who placed it), whether it is pinned, what holds it and when it starts. Where
+    the project's council has roadmap in its mandate, it says that the council advises, or records what it would choose, and that a
+    person settles each request here, also where the [council decides](council.md#let-it-decide) others.
+  - **Every link, and who says so**: the forge or the flow, for each. **Where its parts are read** names each part with its lane.
+  - **Every change to it**: the log keeps its newest 50 rows; a pin is in the audit file alone.
 A viewer reads references, lanes, statuses and pi-dispatch's facts, never a title or the flow's reasons, and no form, and where
 an operator reads "you" the page says "a person"; a console that takes no changes draws no form either.
 
@@ -478,25 +478,27 @@ A project's Roadmap opens with its rows by goal, unless you (or an agent, the As
 timeline the project's default with **Open it on the timeline first** under it. An address that names a view
 (`?view=lanes` or `?view=timeline`) opens that one.
 
-**Projects, Timeline** (`/projects/timeline`) puts every project's roadmap on one such chart, drawn the same way by the
-server: a band a project, each central list's band under them with its items drawn again as their projects' bars, and one
-Done (14 days) band at the foot with every project's most recently closed 50 (the first 12 drawn, all 50 in its table, each
-named by its project). An arrow crosses projects: a roadmap's flow may name another project's item in `dependsOn`, and the
-forge's blocked-by link from another project's open item blocks the item too. An item with no forecast is placed in its own
-project's order, so it may be drawn starting before another project's item it waits on ends. The chart draws at most 12
-items a band and 96 in all, the rest in its table, and the line under it always says what it leaves out: a bar that runs on
-past the weeks drawn is cut at their edge, and an item wholly outside them is in the table. The project filter (`?project=`) and **Only what is blocked or parked**
-(`?only=stuck`, which keeps the items with their council, whose runs are parked too) narrow it, and its range is **2 weeks** or **To the end** (**To the goal** where a goal is drawn). Each goal is a diamond under the last of its projects'
-bands, with the bars and links of its path outlined.
+**Projects, Timeline** (`/projects/timeline`, the WorkTimelineCalm card since #1720) answers when what is done over all projects, and what it waits for.
 
-Under it, **Needs you, and what each holds up** lists every item a person is waited on for (a run's question, approval or To
-do, a resident's question about it, the flow's wait for you), with everything that waits on it, followed down every arrow and
-across projects, the one that holds up most first, and **Decide**, which opens where it is answered: its task's page, or the
-resident's question. The items with their council stand under it, in no count and with no Decide, each with what it holds up and
-the way to its council. **Blocked** lists what the forge says is blocked by an open item, by what, and how long the person up its
-chain has waited, or that what blocks it is with its council. **The path to a goal** says, for each [goal](goals.md) with a day of its own, the earliest first, its slack and the items it still needs
-([a goal and its day](#a-goal-and-its-day)); a row of Needs you that is on such a path says so.
-
+- **Every project** has its tasks over the weeks, by title: at most four of a project and 16 in all, those that need you or lead to a goal first.
+  A project's "2 more" draws that project alone, with up to 12 of its tasks (`?project=`). A bar is solid until now and dashed after it; an estimate, where the
+  flow gave no forecast yet, has a look of its own. What a task waits for stands behind its bar in words. Up to three goals with a day stand on top.
+  The range is **2 weeks** or **To the end** (**To the goal** where a goal is drawn). On a phone the title stands above its bar.
+- **Your answer moves these** lists what a person is waited on for (a run's question, approval or To do, a resident's question
+  about it, the flow's wait for you), by what it asks and with a link to where it is answered. Each says what it holds up, followed down every arrow and
+  across projects, and for how long; the one that holds up most stands first.
+  What is with its council stands under it as one line, in no count: no person has to decide it yet. Where what waits could not be read, that is said.
+- **Will the goals make it?** has each [goal](goals.md) with a day of its own, the earliest first, with its slack, or what keeps that unknown
+  ([a goal and its day](#a-goal-and-its-day)). Where a task waits for a person and a goal's last day hangs on it now, it says that each day of waiting takes one from that goal. A longer task beside it, or a day of
+  room after it, and waiting costs the goal nothing yet, so nothing is said.
+- **The rest of it**, a line each. **Every link between tasks** is the whole on one chart like the one above: a band a project, each central list's band under them with its items drawn again as their projects' bars, and one
+  Done (14 days) band at the foot. An arrow crosses projects: a roadmap's flow may name another project's item in `dependsOn`, and the
+  forge's blocked-by link from another project's open item blocks the item too. An item with no forecast is placed in its own
+  project's order, so it may be drawn starting before another project's item it waits on ends. The chart draws at most 12
+  items a band and 96 in all, the rest in its table, and the line under it always says what it leaves out: a bar that runs on
+  past the weeks drawn is cut at their edge, and an item wholly outside them is in the table. **Only what is blocked or parked**
+  (`?only=stuck`, which keeps the items with their council, whose runs are parked too) narrows it. Under it stand the path to each goal and the same as tables.
+  Then the central lists in time, what was done in 14 days (every project's most recently closed 50), and one project alone.
 ### What was done
 
 Each read of a project's items, the one before a roadmap job and the half-hourly one that looks for closed items, also
@@ -631,26 +633,24 @@ tab; it never reads the issue back, so a hand edit there changes nothing. The is
 ### An update's own page
 
 Last update, under How this roadmap is kept, opens the newest update at `/projects/<id>/roadmap/update`, drawn as the
-WorkRoadmapRun card draws it (#1363):
+WorkRoadmapRunCalm card draws it (#1720):
 
-- **Each change, its reason and result**: a line a change, where it moved from, the flow's reason (an operator's) and
-  what came of it: applied, waits for you (a request, or in advise mode the whole plan), or refused, past the moves one
-  update may make ("a 4th move") or because the item is pinned. An advise update has Apply the proposal and Keep as is
-  under it, the tab's own actions; a keep update's requests are answered under the tab's Waiting for you. A refused
-  update says its reason instead.
-- **What it read**: the roadmap it named, the goals, the open items and their lanes from the forge's read, the forge's
-  links, what it may change alone, and what happened since the update before it (what closed on the forge, and the
-  changes others made). Folded, the keys of `/job/roadmap.json`.
-- **The checks**, made by worker code in the judge's order: a plan in the contract's shape, every item open, its basis the
-  roadmap in force, inside its limits (with what the run spent of what it held), nothing into Now without a person (or, with that switch on, nothing into Now past its limit),
-  pinned items stay, and the pinned issue as the flow reports it. A refused update fails the check its reason names, and
-  the ones after it were not judged. Folded, what a plan may hold and every word an update and a change can record.
-- **The roadmap in its other states**: every state a roadmap can be in, as a tile: no roadmap yet, off, advise, an update
-  failed, the pinned issue not written, a console that takes no changes, an update running, clamped, a stale plan, no
-  plan, drive held by a spent share of the budget split, an item closed on the forge, and as a viewer. A state the
-  roadmap is in now carries its mark and its act: Add a goal, Review and apply, Update now, Open the update.
-
-Update now stands at its head beside Open the roadmap. pi-dispatch keeps no update's snapshot or plan after its job: the
+- **Needs you** leads where the update asks something: a move into Now, new goals, or in advise mode the whole plan. Each has its
+  own answers there, **Apply** and **Keep as is**, the tab's own actions. At most two stand open; the others are on the tab.
+- **What it changed**: a line a change, the lane it left and the lane it came to, the flow's reason (an operator's), and
+  what was not done with why: past the moves one update may make ("it would be the 4th move, and 3 is the most") or because the item is
+  pinned. The first five stand there. A refused update says its reason instead.
+- **Checked before it moved anything**, by worker code and never by a model: every item exists and is open, its moves are inside their
+  limits (with what the run spent of what it held), nothing into Now without a person (or, with that switch on, nothing into Now past its limit),
+  and pinned items stay. A refused update shows the check that stopped it.
+- **What it read**: the goals and the roadmap, how many open items, and how many links.
+- **The rest of it**, a line each: **Update now**, what the flow may change alone, the update's run, the pinned issue as the flow
+  reports it, every change, every check in the judge's order (the ones after a failed one were not judged), what it read
+  whole with what happened since the update before it (what closed on the forge, and the changes others made), the keys of `/job/roadmap.json`,
+  what a plan may hold with every word an update and a change can record, and each state the roadmap is in now with its act: no roadmap yet, off, advise, an update
+  failed or running, the pinned issue not written, clamped, a stale plan, no
+  plan, drive held by a spent share of the budget split, or an item closed on the forge.
+Open the roadmap stands at its head. pi-dispatch keeps no update's snapshot or plan after its job: the
 page draws the newest update from the roadmap's store (its last outcome, the log row it wrote, the proposal it left, the
 roadmap in force and the last read's facts) and its run record. An older update is its run's page, and the tab's What
 changed. A viewer reads the same page with no reason, no goals' text and no action.
@@ -665,26 +665,26 @@ its own, and jobs and residents edit it as below. The Assistant reads every list
 with no project named) and moves, pins and unpins a list's items at once (`dispatch_list_move`, `dispatch_list_pin`,
 `dispatch_list_unpin`, [fleet-chat.md](fleet-chat.md)); declaring, changing and deleting a list stay a person's.
 
-- **The Lists tab.** The one the address names (`?id=launch`, else the first) drawn whole as its board: its name, its
-  projects and its Now limit, then Now, Next, Later and Not planned side by side, each item by its project and its short
-  reference, a mark where a run of it waits on you, and its other marks under it (blocked on the forge, pinned, its open
-  pull request, a pull request), but no title: a list's items are its projects' facts, which keep no issue text. Under
-  the lanes, folded, Not on the list holds the open items of its projects that no lane holds, each with Add to Now, Next
-  and Later: a new list starts with empty lanes, so its items come from there; and About this list says its id, Now
-  limit and goals (an operator's to read), with Delete the list. Under the board every declared list stands in a table
-  with its projects and how full its Now is, and Add a list. Beside them, What changed is the list's own log, each line
-  with who made it and when, and Who may move its items says whether its projects' jobs and always-on automations may,
-  with Change, which opens the list's form under it. Opening the tab writes nothing: a project that left `projects.json` is left
+- **The Lists tab** (the WorkListsCalm card since #1720). The one the address names (`?id=launch`, else the first) with the other lists beside its name:
+  Now, Next, Later and Not planned side by side, each task by its title with its project,
+  a mark where a run of it waits on you, and its other marks (after which task, pinned, a pull request, not open any more). A lane shows its
+  first four and opens the rest. A list holds references alone, so a title comes from where pi-dispatch keeps the titles of the
+  tasks it worked on, for an operator; a task it never worked on, and every task for a viewer or an agent's token, stands by its short reference. Under
+  the lanes, What changed is the list's own log, each line
+  with who made it and when, and Who may move its tasks says whether its projects' jobs and always-on automations may, how many may stand in Now, and which projects it spans,
+  with Change, which opens the list's form. The rest of it has Not on the list, the open items of its projects that no lane holds, each with Add to Now, Next
+  and Later: a new list starts with empty lanes, so its items come from there; every list as a table, with its projects and how full its Now is;
+  and About this list, its id and goals (an operator's to read), with Delete the list. Add a list stands in the page's head. Opening the tab writes nothing: a project that left `projects.json` is left
   out and noted, and the note is stored by the next confirm on that list.
 - **Moving on a list's board.** As on a project's board: drag an item to another lane or to a place in its own (several,
   picked with Cmd or Ctrl), or use its Move menu behind the item's round button (the way on a phone, where there is no
   drag), or a Not on the list button. Each move applies at once, the board is drawn again in place, and the line above it says what moved with an
-  Undo that puts each item back; a move past the list's Now limit shows its preview first. Pin and Unpin, and adding,
+  Undo that puts each item back; a move past the list's Now limit shows its preview first. What changed has an Undo too, at the newest change of an item that still stands where it was put. Pin and Unpin, and adding,
   changing and deleting a list, preview and confirm. A viewer, and a console that takes no changes, see the same lanes
   and no control.
 - **On the Timeline.** Each list is a band of its own under the projects, marked as a list, its items of Now, Next and
   Later drawn as their projects' bars (the same dates and marks), in the list's order, with the arrows between them, each
-  saying its project and its lane on the list. A table under the chart, folded, names each list's items; an item that is
+  saying its project and its lane on the list. The lists in time are a line under The rest of it, and a table there names each list's items; an item that is
   not on its project's Now, Next or Later (or whose project's roadmap is off) has no bar, and the table says so.
 
 - **Declared by a person.** On the Lists tab, or through the console's actions (`/api/act/list-add/...`,

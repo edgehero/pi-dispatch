@@ -13,6 +13,7 @@ import { drawProjectPage, everythingOver, PAGES_NOW, projectDeps } from "./helpe
 import { LISTS_NOW, drawLists, listsData } from "./helpers/list-goldens.mjs";
 import { drawNeeds, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { ROADMAP_DRAW } from "./helpers/roadmap-goldens.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 import { TIMELINE_DRAW } from "./helpers/timeline-goldens.mjs";
 import { projectViewCard } from "../src/console/project-view-draw.mjs";
 import { VIEW_SPECS, viewDeps, viewOf } from "./helpers/project-view-goldens.mjs";
@@ -161,35 +162,34 @@ test("a job for a machine that is gone is in line and no request, on Needs you a
   }
 });
 
-test("the timeline draws an item with its council in a grey bar of its own, counts it nowhere as a person's, and says what it holds up", async () => {
-  for (const [role, asks] of [["operator", "with its council: gh-2f6a asks"], ["viewer", "with its council"]]) {
+test("the timeline draws a task with its council in a grey bar of its own and counts it nowhere as a person's", async () => {
+  for (const role of ["operator", "viewer"]) {
     const page = await TIMELINE_DRAW[`projects-timeline-council.${role}`]();
-    const chart = panel(page, "p-wtl-chart");
-    assert.match(chart, /<rect class="gt-b gt-b--council[ "]/, role);
-    assert.ok(chart.includes(`>${asks}<`), role);
-    assert.match(textOf(chart), /with its council first/, "the legend");
-    assert.match(textOf(chart), /An item with its council is no person's yet, so its bar is grey\./);
-    const parked = panel(page, "p-wtl-parked");
-    assert.match(parked, new RegExp(`<span class="wf-card__sub">${role === "operator" ? 3 : 2}</span>`), "it is in no count");
-    const row = parked.slice(parked.indexOf("api#131"));
-    assert.match(textOf(row), /^api#131: with its council holds up api#140, billing#270, and the path to [^.]+\. No person has to decide it yet\. Its council$/);
-    assert.match(row, /href="\/parked#p-wtc-all"/);
-    assert.doesNotMatch(row, /Decide</);
-    assert.match(textOf(panel(page, "p-wtl-blocked")), /api#140 by api#131, with its council/);
-    assert.match(textOf(panel(page, "p-wtl-path")), /api#131 \(with its council\)/);
-    assert.doesNotMatch(textOf(panel(page, "p-wtl-path")), /api#131 \(needs/);
+    const rest = panel(page, "p-wtlc-rest"), you = textOf(panel(page, "p-wtlc-you"));
+    assert.match(rest, /<rect class="gt-b gt-b--council[ "]/, role);
+    assert.ok(rest.includes(`>${role === "operator" ? "with its council: gh-2f6a asks" : "with its council"}<`), role);
+    assert.match(textOf(rest), /with its council first/, "the legend");
+    assert.match(textOf(rest), /An item with its council is no person's yet, so its bar is grey\./);
+    assert.match(textOf(rest), /api#131 \(with its council\)/, "and on the path of the goal it is on");
+    assert.doesNotMatch(textOf(rest), /api#131 \(needs/);
+    // Among what an answer moves it is no line, and it is said that one is with its council.
+    assert.match(you, /1 task is with its council first, and holds up 2 tasks\. Its council ?$/, role);
+    assert.doesNotMatch(you, /api#131|Export limit/, role);
+    assert.match(panel(page, "p-wtlc-you"), /href="\/parked#p-wtc-all"/);
+    const label = role === "operator" ? "Export limit: per key or per account" : "api#131";
+    const bar = new RegExp(`aria-label="${label}: ([^"]+)"`).exec(panelOf(page, "p-wtlc-chart"))[1];
+    assert.match(bar, /with its council/);
+    assert.doesNotMatch(bar, /needs/, "its bar in the chart is no person's either");
   }
 });
 
 test("a council nobody could read hides no request: on the timeline it is a person's, first of all that hold something up", async () => {
   const page = await TIMELINE_DRAW["projects-timeline-council-unread.operator"]();
-  const parked = panel(page, "p-wtl-parked");
-  assert.match(parked, /<span class="wf-card__sub">4<\/span>/);
-  assert.match(textOf(parked), /4 api#131: waits for your answer holds up api#140, billing#270, and the path to Billing launch Decide/);
-  assert.match(textOf(panel(page, "p-wtl-blocked")), /api#140 by api#131, waiting 9 days/);
-  assert.match(textOf(panel(page, "p-wtl-path")), /api#131 \(needs you\)/);
+  const you = textOf(panel(page, "p-wtlc-you"));
+  assert.match(you, /Your answer moves these \? Should the export limit be per key or per account\? holds up 2 tasks and Billing launch, for 9 days api/);
+  assert.match(textOf(panel(page, "p-wtlc-rest")), /api#131 \(needs you\)/);
   assert.doesNotMatch(page.slice(page.indexOf("<main")), /gt-b--council|with its council: /);
-  assert.match(textOf(parked), /Whether a council looked at these could not be read\./);
+  assert.match(you, /Whether a council looked at these could not be read\./);
 });
 
 test("a project's Roadmap tab says With the council on the item, and in what waits only that nobody has to decide it", async () => {
@@ -208,11 +208,11 @@ test("a project's Roadmap tab says With the council on the item, and in what wai
 test("a central list and a project's view call it the same, and none says that it waits for you", async () => {
   const data = listsData();
   const parked = data.snapshot.parked.map((p) => ({ ...p, council: queued(LISTS_NOW) }));
-  const list = panel(await drawLists({ data: { ...data, snapshot: { ...data.snapshot, parked } } }), "p-wl-board");
+  const list = panel(await drawLists({ data: { ...data, snapshot: { ...data.snapshot, parked } } }), "p-wlc-board");
   const item = (html) => { const at = html.indexOf('title="github:acme/web#12"'); return html.slice(at, html.indexOf("</li>", at)); };
   assert.match(textOf(item(list)), /with its council/);
   assert.doesNotMatch(item(list), /mk--ask/);
-  assert.doesNotMatch(textOf(item(panel(await drawLists({ data }), "p-wl-board"))), /with its council/);
+  assert.doesNotMatch(textOf(item(panel(await drawLists({ data }), "p-wlc-board"))), /with its council/);
 
   const table = async (council) => {
     const asks = [{ kind: "github", target: "acme/web#520", jobId: "gh-v", project: "web", answered: false, reason: "awaiting-input", question: { state: "open" }, parkedAt: PAGES_NOW - 60_000, ...(council ? { council: queued(PAGES_NOW) } : {}) }];
@@ -271,9 +271,9 @@ test("a request on a task's pull request is the task's: a person's request there
     const item = textOf(tab.slice(at, tab.indexOf("</li>", at)));
     assert.match(item, /Needs you|Needs a person/, `${role}: the tab's badge`);
     assert.doesNotMatch(item, /[Ww]ith (?:the|its) council/, role);
-    const line = textOf(panel(await pageOver("projects-timeline", s, { role }), "p-wtl-parked"));
-    assert.match(line, role === "operator" ? /api#131: waits for your answer/ : /api#131: waits for a person/, `${role}: the timeline`);
-    assert.doesNotMatch(line, /with its council|No person has to decide it yet/, role);
+    const line = textOf(panel(await pageOver("projects-timeline", s, { role }), "p-wtlc-you"));
+    assert.match(line, role === "operator" ? /Export limit: per API key or per account\? waits for your answer/ : /api#131 waits for a person/, `${role}: the timeline`);
+    assert.doesNotMatch(line, /with its council/, role);
     const goal = textOf(panel(await pageOver("project-home", s, { role, query: "id=api" }), "p-wprc-goal"));
     assert.match(goal, new RegExp(`waits for ${you}`), `${role}: the goal's task`);
     assert.doesNotMatch(goal, /its council/, role);
@@ -301,11 +301,11 @@ test("an agent's token reads what is blocked and held up as a viewer does, and w
   assert.equal(list, seen.replace("web Web app ", "web "));
   assert.match(list, /A goal, 25 Oct/);
   assert.equal(await read("agent", "projects", "p-wpc-rest"), await read("viewer", "projects", "p-wpc-rest"));
-  assert.equal(await read("agent", "projects-timeline", "p-wtl-blocked"), await read("viewer", "projects-timeline", "p-wtl-blocked"));
+  assert.equal(await read("agent", "projects-timeline", "p-wtlc-chart"), await read("viewer", "projects-timeline", "p-wtlc-chart"));
   const overview = await read("agent", "project-home", "p-wprc-goal", "id=api");
   assert.equal(overview, await read("viewer", "project-home", "p-wprc-goal", "id=api"));
   assert.match(overview, /A goal by 25 Oct, 13 days of slack api#131 waits for a person api#158 in review api#163 in line/);
-  assert.equal(await read("agent", "projects-timeline", "p-wtl-parked"), await read("viewer", "projects-timeline", "p-wtl-parked"));
+  assert.equal(await read("agent", "projects-timeline", "p-wtlc-you"), await read("viewer", "projects-timeline", "p-wtlc-you"));
 });
 
 test("an agent's own page says the operator's numbers, and that an older machine may hold an approval", async () => {

@@ -1,7 +1,7 @@
 {
   "card": "WorkRoadmapCalm",
   "pr": 1674,
-  "words": "ddf8ca8a11d7e29a3284e92d06bf39a69dab8e335966169ffc95457551a35180",
+  "words": "ebb4f4f31c8154d7fb315f7cd3fe17ede33fe8dde7f1d82d1f9ae626a0fba601",
   "elements": [
     {"el":"p-wrc-road","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-goals.mjs#roadmapRoad","golden":["project-roadmap.operator","project-roadmap.viewer","panels/roadmap-by-goal.operator","panels/roadmap-by-goal.viewer"],"shows":"The roadmap by goal"},
     {"el":"p-wrc-tip","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-goals.mjs#roadmapTipPanel","golden":["panels/roadmap-by-goal.operator"],"shows":["pi suggests","Move it","Not now"],"reason":"one of the moves the roadmap's flow asked for, so where it asked none the panel is empty; a viewer has none"},

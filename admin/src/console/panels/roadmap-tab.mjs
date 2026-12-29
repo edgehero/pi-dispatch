@@ -76,7 +76,7 @@ const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(i
 /** The parts above, for the roadmap's other pages (an update's, `roadmap-update.mjs`), so each draws the card's parts one way. */
 export const ROADMAP_PARTS = Object.freeze({ card, say, note, tile, props, fold, nextRow });
 
-/** Issue #1363: an item's own page, under its project's roadmap (the WorkRoadmapItem card), which each item the tab draws links to. */
+/** Issue #1363: an item's own page, under its project's roadmap (the WorkRoadmapItemCalm card), which each item the tab draws links to. */
 export const roadmapItemHref = (id, ref) => hrefOf("project-roadmap-item", { id, item: ref });
 
 /** A reference as the tab draws it: short where the project's members let it be, whole in its title. */
@@ -494,7 +494,7 @@ const doneUnreadOf = (facts) => (Array.isArray(facts?.repos) ? facts.repos.filte
 // ---- what waits for you ----------------------------------------------------------------------------------------------------
 
 /** The council the waiting request `n` was put to, its last; null where none was, or none can have been. */
-const councilAt = (m, n) => (n === null ? null : m.councils?.rows?.[n] ?? null);
+export const councilAt = (m, n) => (n === null ? null : m.councils?.rows?.[n] ?? null);
 const ANSWERS = Object.freeze({ apply: "Apply", keep: "Keep as is" });
 const COUNCIL_UNREAD = "A council was asked about it, and what it came to could not be read: a newer release wrote its record, or the record is damaged.";
 
@@ -867,7 +867,7 @@ export function roadmapKeep(view) {
   const r = m.settings ?? ROADMAP_DEFAULTS;
   const mode = KEEP_MODES_BY[r.mode] ?? KEEP_MODES_BY.off;
   const alone = Array.isArray(r.alone) ? r.alone : [];
-  // Issue #1363: Last update opens the update's own page (the WorkRoadmapRun card), wherever an update has been recorded.
+  // Issue #1363: Last update opens the update's own page (the WorkRoadmapRunCalm card), wherever an update has been recorded.
   const end = m.last === null && lastUpdateRun(m) === null ? null : html`<a class="link" href="${hrefOf("project-roadmap-update", { id: m.id })}">Last update</a>`;
   const runs = [["Runs", runsWords(m)], ["Flow", flowWords(m)], ["Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back"]];
   const never = fold("Never, in any mode", "what no update does", html`<ul class="wf-next">${ROADMAP_NEVER.map((words) => html`<li>${ui.icon("shield", { size: "sm" })}<span>${words}</span></li>`)}</ul>`);
