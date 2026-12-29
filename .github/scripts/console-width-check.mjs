@@ -3,7 +3,7 @@
  * The operator console at phone width, its one shell from phone to wide desktop, under its real Content-Security-Policy,
  * in a real browser (issue #737).
  *
- *   node .github/scripts/console-width-check.mjs [--require] [--shots <dir>]
+ *   node .github/scripts/console-width-check.mjs [--require] [--shots <dir>] [--part <n>/<of>]
  *   node .github/scripts/console-width-check.mjs --verify-zip <file> [--platform linux64|mac-arm64]
  *   node .github/scripts/console-width-check.mjs --check-pin [--platform linux64|mac-arm64]
  *
@@ -126,6 +126,11 @@
  * time has a line of its own; a run that reached the browser prints one `::notice::` with its total against `RUN_MS`
  * and a `::warning::` above `BUDGET_WARN` of it (`budgetLines`); and a run the deadline cuts first says each lane's
  * part, count and run in hand.
+ *
+ * IN PARTS (issue #1768): `--part 1/2` makes half of the golden runs and half of the shell runs, `--part 2/2` the other half, so CI runs
+ * the two on two runners side by side (`partRuns`). Every lane of every part calibrates against both negative controls, and every part
+ * makes the run without scripts, so no part can pass blind. The interactive checks are the first part's. Without `--part` one run
+ * makes them all.
  *
  * NO CHROME (none at `CHROME`, `google-chrome` or `chromium` on PATH, or the macOS app): exit 0 "skipped", or exit 1
  * with `--require`, which CI passes. `--shots <dir>` also writes a full-page PNG per golden run and a window-sized one
@@ -335,6 +340,7 @@ const STEP_MS = 20_000;
 // since issue #1453: two runs of about the same pages on 2026-12-14 took 18.5 and 22.8 of the earlier 24, so the runner
 // decides a quarter of it, and New task, the council and follow-ups add pages. Forty-four since issue #1366: on
 // 2026-12-27 one commit's two runs of 2,669 pages took 34 minutes and more than 36, the second cut off with no page failed.
+// Since issue #1768 CI makes the runs in two parts, each inside this deadline: one run of 2,977 pages took 42 minutes on 2026-12-29.
 export const RUN_MS = 44 * 60_000;
 /**
  * Separate processes and origins let their frame waits overlap without sharing focus, streams or request ownership.
@@ -351,11 +357,12 @@ export const BUDGET_WARN = 0.7;
 /** The longest the run waits, on its way out, for what it printed to reach the reader (`exitWhenDrained`). */
 export const DRAIN_MS = 10_000;
 
-const USAGE = `usage: node .github/scripts/console-width-check.mjs [--require] [--shots <dir>]
+const USAGE = `usage: node .github/scripts/console-width-check.mjs [--require] [--shots <dir>] [--part <n>/<of>]
        node .github/scripts/console-width-check.mjs --verify-zip <file> [--platform ${CFT_PLATFORMS.join("|")}]
        node .github/scripts/console-width-check.mjs --check-pin [--platform ${CFT_PLATFORMS.join("|")}]
   --require     fail (exit 1) when no Chrome is found, instead of skipping
   --shots       also write a PNG of every page, role and theme, and of every shell run, into <dir>
+  --part        make only part <n> of the runs dealt over <of> parts, 1/2 and 2/2 together being all of them
   --verify-zip  check a downloaded Chrome for Testing zip against .github/chrome-for-testing.json's sha256
   --check-pin   check .github/chrome-for-testing.json and print the platform's download url, derived from its version
                 (for both, the platform defaults to this machine's)
@@ -370,7 +377,7 @@ export class NoLoadEvent extends Refusal {}
 
 /** The options, or `{ help }`, or `{ error }` (a sentence for the operator, never a stack). */
 export function parseArgs(argv) {
-	const opts = { require: false, shots: null, verifyZip: null, checkPin: false, platform: null };
+	const opts = { require: false, shots: null, verifyZip: null, checkPin: false, platform: null, part: null };
 	const value = (i, flag) => {
 		const v = argv[i + 1];
 		if (v === undefined || v === "" || v.startsWith("--")) return { error: `${flag} takes a value` };
@@ -381,14 +388,19 @@ export function parseArgs(argv) {
 		if (a === "--help" || a === "-h") return { help: true };
 		if (a === "--require") opts.require = true;
 		else if (a === "--check-pin") opts.checkPin = true;
-		else if (a === "--shots" || a === "--verify-zip" || a === "--platform") {
+		else if (a === "--shots" || a === "--verify-zip" || a === "--platform" || a === "--part") {
 			const got = value(i, a);
 			if (got.error) return got;
-			opts[{ "--shots": "shots", "--verify-zip": "verifyZip", "--platform": "platform" }[a]] = got.v;
+			opts[{ "--shots": "shots", "--verify-zip": "verifyZip", "--platform": "platform", "--part": "part" }[a]] = got.v;
 			i++;
 		} else return { error: `unexpected argument: ${a}` };
 	}
-	const measuring = opts.require || opts.shots !== null;
+	if (opts.part !== null) {
+		const [, number, of] = /^([1-9]\d?)\/([1-9]\d?)$/.exec(opts.part) ?? [];
+		if (number === undefined || Number(number) > Number(of)) return { error: `--part is <n>/<of>, as in 1/2: not ${opts.part}` };
+		opts.part = { number: Number(number), of: Number(of) };
+	}
+	const measuring = opts.require || opts.shots !== null || opts.part !== null;
 	if (opts.verifyZip !== null && (measuring || opts.checkPin)) return { error: "--verify-zip runs alone" };
 	if (opts.checkPin && measuring) return { error: "--check-pin runs alone" };
 	if (opts.platform !== null && opts.verifyZip === null && !opts.checkPin) return { error: "--platform goes with --verify-zip or --check-pin" };
@@ -2061,22 +2073,35 @@ export function unsettledLines(keys) {
 	return [`::warning::${keys.length} run${keys.length === 1 ? "" : "s"} did not settle within ${SETTLE_CAP_MS / 1000} s and ${keys.length === 1 ? "was" : "were"} measured as ${keys.length === 1 ? "it" : "they"} stood, a live page with the pill the server drew: ${named}${more}`];
 }
 
-/** Partition the complete existing schedules, retaining their order and every run field inside each lane. */
-export function browserLanePlans(docs, sweep = []) {
-	const pages = planRuns(docs);
-	const shell = planShellRuns(sweep);
+/** The part a run without `--part` makes: all of it. */
+export const WHOLE = Object.freeze({ number: 1, of: 1 });
+
+/**
+ * The runs of `runs` that belong to `part`: dealt out in turn, so the parts are as long as each other and make up the whole list, each run
+ * once. A page in `WIDTH_PENDING` keeps all its runs in the first part, which alone judges that list: a page that overflows in one
+ * part's runs and fits in the other's would read as fixed there.
+ */
+export function partRuns(runs, part, pending = WIDTH_PENDING) {
+	let dealt = 0;
+	return runs.filter((run) => (pending.includes(run.doc.page) ? 1 : (dealt++ % part.of) + 1) === part.number);
+}
+
+/** Partition the complete existing schedules, or one part of them, retaining their order and every run field inside each lane. */
+export function browserLanePlans(docs, sweep = [], part = WHOLE) {
+	const pages = partRuns(planRuns(docs), part);
+	const shell = partRuns(planShellRuns(sweep), part);
 	return Array.from({ length: BROWSER_LANES }, (_, index) => ({
 		id: index + 1,
 		pages: pages.filter((_, run) => run % BROWSER_LANES === index),
 		shell: shell.filter((_, run) => run % BROWSER_LANES === index),
 		noScript: index === 0 ? noScriptRun(sweep) : null,
-		extras: index === 0,
+		extras: index === 0 && part.number === 1,
 	}));
 }
 
 /** Each lane owns a complete server and browser. Await every cleanup even when one refuses before returning results. */
 export async function checkPages(args, { checkLane = checkPageLane } = {}) {
-	const plans = browserLanePlans(args.docs, args.shellDocs);
+	const plans = browserLanePlans(args.docs, args.shellDocs, args.part);
 	const outcomes = await Promise.allSettled(plans.map(async (lanePlan) => {
 		const work = join(args.work, `lane-${lanePlan.id}`);
 		const shots = args.shots ? join(args.shots, `lane-${lanePlan.id}`) : null;
@@ -2528,9 +2553,9 @@ export async function loadModules() {
 /**
  * The check from the Chrome lookup to the exit code, with its world passed in: `find` (`findChrome`'s answer),
  * `modules` (`loadModules`'), `fixtures` (the goldens' directory), `check` (`checkPages` with the browser's own
- * arguments bound), `ci`, `log` and `started`. Returns the exit code; a refusal throws.
+ * arguments bound), `ci`, `log`, `started` and `pending` (the pages that may overflow). Returns the exit code; a refusal throws.
  */
-export async function runCheck(opts, { find, modules, fixtures = FIXTURES, check, ci, log, started = Date.now() }) {
+export async function runCheck(opts, { find, modules, fixtures = FIXTURES, check, ci, log, started = Date.now(), pending = WIDTH_PENDING }) {
 	const choice = chromeChoice(find(), opts.require);
 	if (choice.refusal) throw new Refusal(choice.refusal);
 	if (choice.skip) {
@@ -2551,7 +2576,10 @@ export async function runCheck(opts, { find, modules, fixtures = FIXTURES, check
 	const controls = [controlDoc(liveStates, m.shell.LIVE_STATES.retry), phoneControlDoc(liveStates)];
 	setup.push(...liveStateProblems(liveStates));
 	if (noScriptRun(sweep) === null) setup.push(`the shell sweep has no ${NO_SCRIPT.doc} to load without its script`);
+	const part = opts.part ?? WHOLE;
+	if (part.of > 1) log(`part ${part.number} of ${part.of}: the runs named below are this part's, and only all ${part.of} parts together measure every page`);
 	const outcome = await check({
+		part,
 		docs,
 		shellDocs: sweep,
 		controls,
@@ -2570,7 +2598,7 @@ export async function runCheck(opts, { find, modules, fixtures = FIXTURES, check
 		const r = (outcome.controls ?? []).find((x) => x.lane === lane && x.run?.key === c.id);
 		return { name: lane === 1 ? c.name : `${c.name} (lane ${lane})`, what: c.what, width: c.width, want: c.expected, got: r ? r.failures : null, notes: r?.notes ?? [] };
 	}));
-	const s = summarize({ setup, product: outcome.product, pin: m.pin, ci, results: outcome.results, shell: outcome.shell, controls: measuredControls, pages: [...new Set(docs.map((d) => d.page))], seconds: ((Date.now() - started) / 1000).toFixed(1) });
+	const s = summarize({ setup, product: outcome.product, pin: m.pin, ci, results: outcome.results, shell: outcome.shell, controls: measuredControls, pending: part.number === 1 ? pending : [], pages: [...new Set(docs.map((d) => d.page))], seconds: ((Date.now() - started) / 1000).toFixed(1) });
 	for (const line of s.lines) log(line);
 	return s.code;
 }
@@ -2664,7 +2692,8 @@ async function main(opts) {
 	try {
 		const code = await runCheck(opts, { find: () => findChrome(), modules, check, ci, log: (line) => console.log(line), started });
 		const chrome = findChrome()?.path;
-		if (code === 0 && chrome) {
+		// Interactive checks of their own, once: the first part's, as the lanes' are (`browserLanePlans`).
+		if (code === 0 && chrome && (opts.part ?? WHOLE).number === 1) {
 			const from = Date.now();
 			console.log("Timeline interaction check: " + JSON.stringify(await checkTimelineBrowser({ chrome, sandbox: !ci })));
 			console.log(`timing: timeline check ${((Date.now() - from) / 1000).toFixed(1)} s`);

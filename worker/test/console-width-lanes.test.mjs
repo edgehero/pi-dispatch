@@ -35,6 +35,16 @@ test("the lane partitions together preserve every original golden and shell case
 	}
 	assert.deepEqual(plans.flatMap((plan) => plan.noScript ? [plan.noScript] : []), [noScriptRun(sweep)]);
 	assert.equal(plans.filter((plan) => plan.extras).length, 1);
+	// Issue #1768: CI makes the runs in two parts on two runners. Their lanes together are the one run's, each case once and evenly dealt.
+	const parts = [1, 2].map((number) => browserLanePlans(docs, sweep, { number, of: 2 }));
+	for (const [field, original] of [["pages", planRuns(docs)], ["shell", planShellRuns(sweep)]]) {
+		const keys = parts.flat().flatMap((plan) => plan[field].map((run) => run.key));
+		assert.deepEqual([...keys].sort(), original.map((run) => run.key).sort(), `${field}: the two parts are the whole, each case once`);
+		const sizes = parts.flat().map((plan) => plan[field].length);
+		assert.ok(Math.max(...sizes) - Math.min(...sizes) <= 1, `${field}: dealt out evenly (${sizes.join(", ")})`);
+	}
+	assert.deepEqual(parts.map((lanes) => lanes.filter((plan) => plan.noScript).length), [1, 1], "every part makes the run without scripts");
+	assert.deepEqual(parts.map((lanes) => lanes.filter((plan) => plan.extras).length), [1, 0], "the interactive checks are the first part's");
 });
 
 const docs = [{ id: "overview.operator", page: "overview", path: "/overview", html: "overview" }];

@@ -35,6 +35,7 @@ import {
 	PIN_FILE,
 	PROBE_WIDTH,
 	RUN_ID_LENGTH,
+	WHOLE,
 	RUN_MS,
 	NAV_MS,
 	Refusal,
@@ -85,6 +86,7 @@ import {
 	oneRowProblems,
 	parkedCounts,
 	parkedReadProblems,
+	partRuns,
 	parseArgs,
 	partOf,
 	phoneControlCss,
@@ -133,13 +135,17 @@ const repo = fileURLToPath(new URL("../../", import.meta.url));
 const at = (path) => import(new URL(`../../${path}`, import.meta.url).href);
 
 test("arguments: the flags, a value that is never another flag, and --verify-zip and --check-pin alone", () => {
-	const none = { require: false, shots: null, verifyZip: null, checkPin: false, platform: null };
+	const none = { require: false, shots: null, verifyZip: null, checkPin: false, platform: null, part: null };
 	assert.deepEqual(parseArgs([]), none);
 	assert.deepEqual(parseArgs(["--require", "--shots", "out"]), { ...none, require: true, shots: "out" });
 	assert.deepEqual(parseArgs(["--verify-zip", "c.zip", "--platform", "linux64"]), { ...none, verifyZip: "c.zip", platform: "linux64" });
 	assert.deepEqual(parseArgs(["--check-pin"]), { ...none, checkPin: true });
 	assert.deepEqual(parseArgs(["--check-pin", "--platform", "mac-arm64"]), { ...none, checkPin: true, platform: "mac-arm64" });
+	assert.deepEqual(parseArgs(["--require", "--part", "2/2"]), { ...none, require: true, part: { number: 2, of: 2 } });
 	assert.deepEqual(parseArgs(["-h"]), { help: true });
+	for (const bad of ["3/2", "0/2", "1", "1/0", "1/2/3", "a/b", "-1/2"]) assert.equal(parseArgs(["--part", bad]).error, `--part is <n>/<of>, as in 1/2: not ${bad}`);
+	assert.equal(parseArgs(["--part"]).error, "--part takes a value");
+	assert.equal(parseArgs(["--check-pin", "--part", "1/2"]).error, "--check-pin runs alone");
 	assert.equal(parseArgs(["--shots"]).error, "--shots takes a value");
 	assert.equal(parseArgs(["--shots", "--require"]).error, "--shots takes a value", "a flag is never taken as the directory");
 	assert.equal(parseArgs(["--shots", ""]).error, "--shots takes a value");
@@ -1639,7 +1645,7 @@ const repoModules = () => (loaded ??= loadModules());
  * id, in lane 1; `laneControlFailures` the same for each later lane, by lane) says what it failed with, or null for one that never ran, and `noScript` says what the run without scripts
  * failed with (null: it never ran), so what fails is the glue's own.
  */
-async function fakeRun({ require = true, find = () => ({ path: "/opt/chrome" }), fixtures = FIXTURES, product = null, ci = true, controlFailures = {}, laneControlFailures = {}, noScript = [], edit = (m) => m } = {}) {
+async function fakeRun({ require = true, find = () => ({ path: "/opt/chrome" }), fixtures = FIXTURES, product = null, ci = true, controlFailures = {}, laneControlFailures = {}, noScript = [], part = null, pending, edit = (m) => m } = {}) {
 	const modules = edit(await repoModules());
 	product ??= `HeadlessChrome/${modules.pin.version}`;
 	const lines = [];
@@ -1657,7 +1663,7 @@ async function fakeRun({ require = true, find = () => ({ path: "/opt/chrome" }),
 		}));
 		return { product, results, shell, controls };
 	};
-	const code = await runCheck({ require }, { find, modules, fixtures, check, ci, log: (line) => lines.push(line), started: 0 });
+	const code = await runCheck({ require, part }, { find, modules, fixtures, check, ci, log: (line) => lines.push(line), started: 0, pending });
 	return { code, lines, handed };
 }
 
@@ -1751,6 +1757,36 @@ test("the glue: passing controls in the other lanes cannot excuse one lane's mis
 		assert.ok(blind.lines.some((line) => line.startsWith(`::error::the negative control (lane ${lane}) was not failed with:`)));
 	}
 	assert.equal(BROWSER_LANES, 4, "issue #1605: four lanes, inside the same deadline");
+});
+
+test("the glue: a part is handed on to the lanes, says it is not the whole, and only the first judges the list of pages that may overflow (issue #1768)", async () => {
+	const whole = await fakeRun();
+	assert.deepEqual(whole.handed.part, WHOLE);
+	assert.ok(!whole.lines.some((line) => /^part /.test(line)));
+	const second = await fakeRun({ part: { number: 2, of: 2 } });
+	assert.equal(second.code, 0);
+	assert.deepEqual(second.handed.part, { number: 2, of: 2 });
+	assert.match(second.lines[0], /^part 2 of 2: .* only all 2 parts together measure every page$/);
+	const listed = (number) => fakeRun({ part: { number, of: 2 }, pending: ["overview"] });
+	const first = await listed(1);
+	assert.equal(first.code, 1, "the list still only shrinks");
+	assert.ok(first.lines.some((line) => /^::error::overview now fits at 375 px in every run: remove it/.test(line)));
+	assert.equal((await listed(2)).code, 0, "and the second part, which has none of that page's runs, says nothing of it");
+	// Every part makes the run without scripts, so one that lost it fails whichever it is.
+	assert.equal((await fakeRun({ part: { number: 2, of: 2 }, noScript: null })).code, 1);
+});
+
+test("the parts of a run make up the whole list, each run once, and a page that may overflow stays in the first (issue #1768)", () => {
+	const runs = Array.from({ length: 11 }, (_, i) => ({ key: `r${i}`, doc: { page: i % 3 === 0 ? "wide" : `p${i}` } }));
+	for (const of of [1, 2, 3]) {
+		const parts = Array.from({ length: of }, (_, i) => partRuns(runs, { number: i + 1, of }, []));
+		assert.deepEqual(parts.flat().map((r) => r.key).sort(), runs.map((r) => r.key).sort());
+		assert.ok(Math.max(...parts.map((p) => p.length)) - Math.min(...parts.map((p) => p.length)) <= 1);
+	}
+	const [first, second] = [1, 2].map((number) => partRuns(runs, { number, of: 2 }, ["wide"]));
+	assert.equal(first.filter((r) => r.doc.page === "wide").length, 4);
+	assert.equal(second.filter((r) => r.doc.page === "wide").length, 0);
+	assert.equal(first.length + second.length, runs.length);
 });
 
 test("the glue: the run without page scripts never made, or made with its scripts on, fails a run whose every page passed", async () => {
@@ -1896,9 +1932,11 @@ function step(lines, match) {
 	return { index: at, key, keys, run };
 }
 
-test("the workflow: the width step is in the console-browsers job, half of the required check, after the install it needs, red-proof and bounded", () => {
-	const job = jobLines(WORKFLOW, "console-browsers");
-	assert.equal(job[1], "    name: the console holds in a real browser", "one of the two jobs the required check stands on (long-checks.test.mjs)");
+test("the workflow: the width step is in the console-width job, part of the required check, after the install it needs, red-proof and bounded", () => {
+	const job = jobLines(WORKFLOW, "console-width");
+	assert.equal(job[1], "    name: the console fits at every width", "one of the three jobs the required check stands on (long-checks.test.mjs)");
+	const browsers = step(jobLines(WORKFLOW, "console-browsers"), (line) => line === CHROME_STEP);
+	assert.deepEqual([browsers.run, browsers.key("if"), browsers.key("timeout-minutes")], (({ run, key }) => [run, key("if"), key("timeout-minutes")])(step(job, (line) => line === CHROME_STEP)), "both jobs check the same pin in the same order");
 	const install = step(job, (line) => line.includes("- id: install"));
 	assert.equal(install.key("run"), "npm ci --no-audit --no-fund", "`id: install` is the npm ci step");
 	const width = step(job, (line) => line === `      - name: ${STEP_NAME}`);
@@ -1928,16 +1966,16 @@ test("the workflow: the width step is in the console-browsers job, half of the r
 	assert.ok(pinAt >= 0 && curlAt > pinAt, "the pin is checked before anything is downloaded");
 	assert.equal(cmds[curlAt], `curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$zip" "$url"`, "https only, redirects included, from the url the check printed");
 	assert.ok(verifyAt > curlAt && unzipAt > verifyAt, "the zip is checked against its sha256 before it is unzipped");
-	assert.equal(width.key("run"), 'CHROME="$RUNNER_TEMP/cft/chrome-linux64/chrome" node .github/scripts/console-width-check.mjs --require', "with --require so a missing Chrome is red");
+	assert.equal(width.key("run"), 'CHROME="$RUNNER_TEMP/cft/chrome-linux64/chrome" node .github/scripts/console-width-check.mjs --require --part ${{ matrix.part }}/${{ strategy.job-total }}', "with --require so a missing Chrome is red, and one part of the runs (issue #1768)");
 	assert.equal(cmds.length, 5, `nothing else runs in the step: ${JSON.stringify(cmds)}`);
 });
 
 test("the actual agent-controls and answer-draft browser runs after verified Chrome under the required context", () => {
 	const job = jobLines(WORKFLOW, "console-browsers");
-	const width = step(job, line => line === `      - name: ${STEP_NAME}`);
+	const chrome = step(job, line => line === CHROME_STEP);
 	const sandbox = step(job, line => line.includes('Sandbox controls work in the real browser'));
 	const answerer = step(job, line => line.includes('Agent controls and answer drafts work under the real console CSP'));
-	assert.ok(answerer.index > sandbox.index && sandbox.index > width.index, "the actual HTTP/session browser uses the pinned artifact verified by the width lane");
+	assert.ok(answerer.index > sandbox.index && sandbox.index > chrome.index, "the actual HTTP/session browser uses the pinned artifact its own job verified");
 	assert.equal(answerer.key("if"), "(success() || failure()) && steps.install.outcome == 'success'");
 	assert.equal(answerer.key("timeout-minutes"), "5");
 	assert.equal(answerer.key("run"), 'CHROME="$RUNNER_TEMP/cft/chrome-linux64/chrome" node .github/scripts/console-answerer-browser.mjs --require');
@@ -1949,7 +1987,7 @@ test("what the workflow's comment, the docs and the specs say the check does is 
 	const { states, retry } = await shellLive();
 	const [desk, phone] = [controlDoc(states, retry).expected.length, phoneControlDoc(states).expected.length];
 	const prose = (text) => text.replace(/\s+/g, " ");
-	const comment = prose(jobLines(WORKFLOW, "console-browsers").filter((line) => /^\s*#/.test(line)).map((line) => line.replace(/^\s*#\s?/, "")).join(" "));
+	const comment = prose(jobLines(WORKFLOW, "console-width").filter((line) => /^\s*#/.test(line)).map((line) => line.replace(/^\s*#\s?/, "")).join(" "));
 	assert.ok(comment.includes(`at ${listed(PHONE_WIDTHS)} px as a phone and at ${listed(DESKTOP_WIDTHS)} px`), "the workflow's comment names the sweep's widths");
 	assert.ok(comment.includes(`must fail with exactly their ${WORDS[desk]} and ${WORDS[phone]} problems`), "and each control's count");
 	assert.ok(comment.includes(`blind to one of those ${WORDS[desk + phone]} cannot pass`), "and what the two prove together, no more");
