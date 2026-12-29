@@ -27,7 +27,7 @@ import * as ui from "./kit.mjs";
 import { FOLDER_ASK_WORDS, inFolder, startFold } from "./folder-question-part.mjs";
 import { canAct, moneyHtml } from "./panels/common.mjs";
 import { STEP_WORDS, todoAllDone, todoNeedsComputer, todoStepsInner } from "./todo-steps.mjs";
-import { clockHtml, exactTimeHtml, timeHtml } from "./when.mjs";
+import { clockHtml, exactTimeHtml, onClock, timeHtml } from "./when.mjs";
 
 const DAY_MS = 86_400_000;
 const WEEKDAYS = Object.freeze(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
@@ -138,8 +138,9 @@ export function todoStory(question, words = null) {
   const hold = words?.hold ?? question?.todo?.hold ?? null;
   if (hold !== null) {
     const day = todoUntilText(hold.until);
-    out.push([hold.at, hold.kind === "ordered" ? `${who(hold.by)} ordered it${hold.moved ? "" : `, due ${day}`}` : `${who(hold.by)} asked to be reminded${hold.moved ? "" : ` on ${day}`}`, "hourglass"]);
-    if (hold.moved) out.push([hold.moved.at, `${who(hold.moved.by)} moved it to ${day}`, "hourglass"]);
+    const here = (text) => onClock(text, todoClock(hold.until));
+    out.push([hold.at, here(hold.kind === "ordered" ? `${who(hold.by)} ordered it${hold.moved ? "" : `, due ${day}`}` : `${who(hold.by)} asked to be reminded${hold.moved ? "" : ` on ${day}`}`), "hourglass"]);
+    if (hold.moved) out.push([hold.moved.at, here(`${who(hold.moved.by)} moved it to ${day}`), "hourglass"]);
   }
   const back = words?.returned ?? null;
   if (back !== null && Number.isSafeInteger(back.reportedAt)) out.push([back.reportedAt, `${who(back.by)} reported it ${done(back.outcome)}`, "comment"]);

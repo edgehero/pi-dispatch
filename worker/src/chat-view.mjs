@@ -40,7 +40,7 @@
  */
 import { ownWordsIn, parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
 import { requestCommandPlaces } from "./request-contract.mjs";
-import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf, todoWhereText } from "./question-todo.mjs";
+import { isTodo, parseTodoInput, TODO_COMMANDS, todoUntilHere, todoWhereText } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
 export const ENTRY_MAX_BYTES = 64 * 1024;
@@ -691,42 +691,34 @@ export async function questionOf({ client, info, who, timeoutMs = QUESTION_TIMEO
  * earlier step showed, it says which step and what to put in its place. A line wider than `width` is broken here and not by the terminal, each
  * part after the first set further in, and what stands above it says so: selected here, it would be two commands.
  */
-/** Until when one is held, as this terminal's own clock says it: a day, or the time of a day somebody asked for. */
-function todoUntilHere(at) {
-	if (at % 86_400_000 === 0) return todoDayOf(at);
-	const d = new Date(at), two = (n) => String(n).padStart(2, "0");
-	return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
-}
 const BROKEN_IN = "    ";
-/** How many columns a terminal gives one character: two for a wide letter or a picture, none for a mark on the letter before it. */
-const WIDE_RE = /[\p{Emoji_Presentation}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{Script=Yi}\u3000-\u303e\u30fc\uff01-\uff60\uffe0-\uffe6]/u;
-const columnsOf = (ch) => (/[\p{M}\p{Cf}]/u.test(ch) ? 0 : WIDE_RE.test(ch) && !/[\uff61-\uffdc]/u.test(ch) ? 2 : 1);
-const widthOf = (line) => [...line].reduce((n, ch) => n + columnsOf(ch), 0);
+/** One character as a person sees it, with the marks on it. */
+const SEEN = new Intl.Segmenter("en", { granularity: "grapheme" });
 /** `line` in parts that fit: the first `first` columns wide, each after it `rest`, and at least one character in each. */
-function partsOf(line, first, rest) {
+function partsOf(line, first, rest, measure) {
 	const out = [];
 	let part = "", used = 0, room = first;
-	for (const ch of line) {
-		const wide = columnsOf(ch);
+	for (const { segment } of SEEN.segment(line)) {
+		const wide = measure(segment);
 		if (part !== "" && used + wide > room) {
 			out.push(part);
 			[part, used, room] = ["", 0, rest];
 		}
-		part += ch;
+		part += segment;
 		used += wide;
 	}
 	return [...out, part];
 }
-function commandLines(command, width) {
+function commandLines(command, width, measure) {
 	const lines = command.split("\n");
-	const widest = Math.max(...lines.map(widthOf));
+	const widest = Math.max(...lines.map(measure));
 	if (widest <= width) return ["", command, ""];
 	const room = Math.max(1, width - BROKEN_IN.length);
-	const broken = lines.flatMap((line) => partsOf(line, width, room).map((part, i) => (i === 0 ? part : `${BROKEN_IN}${part}`)));
+	const broken = lines.flatMap((line) => partsOf(line, width, room, measure).map((part, i) => (i === 0 ? part : `${BROKEN_IN}${part}`)));
 	return [`   Do not copy it here: this window is too narrow, so a line goes on below itself, set in. Make it ${widest + 2} columns wide, or copy it on the task's page.`, "", ...broken, ""];
 }
 
-function stepLines(step, i, steps, width = Number.POSITIVE_INFINITY) {
+function stepLines(step, i, steps, width, measure) {
 	const n = i + 1;
 	const over = typeof step.over === "string" ? step.over : "it is over already";
 	const mark = step.skip !== undefined ? "-" : step.done === true ? "x" : " ";
@@ -738,7 +730,7 @@ function stepLines(step, i, steps, width = Number.POSITIVE_INFINITY) {
 	if (typeof step.command === "string") {
 		const shown = new Map(steps.slice(0, i).flatMap((s, k) => (s.value !== undefined ? [[s.value.name, { n: k + 1, label: s.value.label }]] : [])));
 		for (const name of new Set(requestCommandPlaces(step.command, [...shown.keys()]).map((place) => place.name))) out.push(`   Put what step ${shown.get(name).n} showed (${shown.get(name).label}) in place of {${name}}, inside single quotes.`);
-		out.push(...commandLines(step.command, width));
+		out.push(...commandLines(step.command, width, measure));
 		if (step.lost === "command") out.push("   It looked like it held a key, so pi-dispatch never kept that part. It would not work like this.");
 		else if (step.source === "pi") out.push("   pi wrote this. No file of the project has it, so read it before you run it.");
 		else if (step.source !== undefined) out.push(`   The same as ${step.source.path}, ${step.source.from === step.source.to ? `line ${step.source.from}` : `lines ${step.source.from} to ${step.source.to}`}`);
@@ -759,9 +751,9 @@ function stepLines(step, i, steps, width = Number.POSITIVE_INFINITY) {
 /**
  * Issue #1470: a To do's words as the reply view draws them, from an operator's run document (`info.todo`): what is asked, each
  * step with its number and its tick, the day, the cost and that it is an estimate, whom it is for, what pi wants back
- * and does next, the hold it is under, and a report whose run did not start. Empty for a role that is handed none. `width` is the columns there are.
+ * and does next, the hold it is under, and a report whose run did not start. Empty for a role that is handed none. `width` is the columns there are, and `measure` how many of them a text takes.
  */
-export function todoLines(todo, { width = Number.POSITIVE_INFINITY } = {}) {
+export function todoLines(todo, { width = Number.POSITIVE_INFINITY, measure = (text) => [...text].length } = {}) {
 	if (todo === null || typeof todo !== "object") return "";
 	const steps = Array.isArray(todo.steps) ? todo.steps : [];
 	const hold = todo.hold ?? null;
@@ -770,7 +762,7 @@ export function todoLines(todo, { width = Number.POSITIVE_INFINITY } = {}) {
 	const wanted = todo.report !== null && typeof todo.report === "object" ? Object.entries(todo.report).map(([part, name]) => (typeof name === "string" ? name : `a ${part}`)) : [];
 	return [
 		...(typeof todo.text === "string" && todo.text !== "" ? [todo.text] : []),
-		...(steps.length > 0 ? ["", ...steps.flatMap((step, i) => stepLines(step, i, steps, width))] : []),
+		...(steps.length > 0 ? ["", ...steps.flatMap((step, i) => stepLines(step, i, steps, width, measure))] : []),
 		...(todo.neededBy ? ["", `Needed by ${todo.neededBy.date}: ${todo.neededBy.why}`] : []),
 		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi never buys or books; pi-dispatch pays none of it and counts none of it.`] : []),
 		...(typeof todo.for === "string" ? [`For ${todo.for}`] : []),
@@ -836,7 +828,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 					const now = await client.run({ id: jobId ?? info?.run?.id }).catch(() => null);
 					const fresh = now?.status === 200 ? now.json : null;
 					if (fresh?.todo) last = fresh.todo.returned ?? null;
-					if (fresh?.todo) screen.addBlock("the To do now", (width) => todoLines({ ...fresh.todo, text: null }, { width }).trim());
+					if (fresh?.todo) screen.addBlock("the To do now", (width) => todoLines({ ...fresh.todo, text: null }, { width, measure: pi.visibleWidth }).trim());
 					return screen.setNotice(`${got.unchanged ? lines[0] ?? "Nothing was changed" : got.result?.change?.summary ?? "done"}. It is still open: report it once it is done.`, "accent");
 				}
 			}
@@ -895,7 +887,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	screen.setStatus(statusText(info));
 	const approval = info?.run?.reason === "awaiting-approval" ? info.run.approval : null;
 	if (approval) screen.addBlock("approval gate", `${approval.action}\n${approval.action === "budget-raise" ? "Worker-enforced: the declared cap remains subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}`);
-	if (todo) screen.addBlock("a To do for a person", todoLines(info.todo) ? (width) => todoLines(info.todo, { width }) : "Its words could not be read: they are on its issue or pull request, and for an operator alone.");
+	if (todo) screen.addBlock("a To do for a person", todoLines(info.todo) ? (width) => todoLines(info.todo, { width, measure: pi.visibleWidth }) : "Its words could not be read: they are on its issue or pull request, and for an operator alone.");
 	else if (set) screen.addBlock(set.length === 1 ? "the run asked" : `the run asked ${set.length} questions`, setLines(set, given));
 	else if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
 	else screen.addBlock("the run asked", question?.pointer ?? "The question could not be read.");

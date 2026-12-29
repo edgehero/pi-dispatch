@@ -271,7 +271,7 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
     ].filter((part) => part !== null);
     if (step.value !== undefined) shown.set(step.value.name, { n, label: step.value.label });
     // What a step holds folds away once it is ticked, and on a phone where it needs a computer: the script closes that one there.
-    const fold = body.length === 0 ? null : html`<details class="do-d"${step.done && !waited(step, i) ? null : html` open`} data-do-fold="${String(n)}"><summary>${STEP_WORDS.folds[kind] ?? STEP_WORDS.folds.place}</summary><div class="do-b">${body}</div></details>`;
+    const fold = body.length === 0 ? null : html`<details class="do-d"${step.done && !waited(step, i) ? null : html` open`} data-do-fold="${String(n)}"${step.done && waited(step, i) ? html` data-do-waited` : null}><summary>${STEP_WORDS.folds[kind] ?? STEP_WORDS.folds.place}</summary><div class="do-b">${body}</div></details>`;
     return html`<li class="do-s${step.done ? " do-s--done" : ""}${kind === "computer" ? " do-s--pc" : ""}${skipped ? " do-s--no" : ""}">${head}${where}${fold}</li>`;
   };
   return html`<ol class="do" aria-label="Steps, ${said}">${steps.map(row)}</ol><p class="do-p" data-todo-said${todoAllDone(todo) ? html` data-todo-all` : null}>${said}${full ? ` · ${author ?? "the agent"}` : null}</p>${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;

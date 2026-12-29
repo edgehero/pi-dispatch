@@ -138,7 +138,7 @@ export const NEED_WHY = Object.freeze({
 
 /** What a viewer reads of a request in place of its words; `needViewerText` says its council's outcome first where it has one (#1240). */
 export const NEED_VIEWER_TEXT = "A person decides this. Only an operator sees the rest.";
-export const needViewerText = (item) => (typeof item.said === "string" ? `${item.said} Only an operator sees the rest.` : NEED_VIEWER_TEXT);
+export const needViewerText = (item) => (item.said === undefined || item.said === null ? NEED_VIEWER_TEXT : html`${item.said} Only an operator sees the rest.`);
 
 /** What an operator reads on a console that takes no change, in place of an item's choices (the card's read-only row). */
 export const NEED_READ_ONLY_TEXT = "This console is read-only: the choices are made on one that takes changes.";

@@ -4061,7 +4061,7 @@ ${FIT_JS}
         if (was !== undefined) folds[f].open = was;
         else if (phone && row.classList.contains("do-s--pc")) {
           // A box that a later step still waits for stays in sight.
-          var asked = row.classList.contains("do-s--done") ? folds[f].querySelector("[data-do-value]") : null;
+          var asked = folds[f].hasAttribute("data-do-waited") ? folds[f].querySelector("[data-do-value]") : null;
           folds[f].open = asked !== null && String(asked.value).trim() === "";
         }
       }

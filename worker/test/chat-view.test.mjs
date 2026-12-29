@@ -819,7 +819,7 @@ test("issue #1743: where the window is too narrow for a command it says so and h
 
 test("issue #1743: a wide letter takes two columns of the window, so a command of them is broken and said to be where a narrow one fits", () => {
 	const command = `echo "${"漢".repeat(15)}"`;
-	const lines = (width) => todoLines({ steps: [{ text: "Say it", where: { kind: "computer", name: "Terminal" }, command, done: false }] }, { width }).split("\n");
+	const lines = (width) => todoLines({ steps: [{ text: "Say it", where: { kind: "computer", name: "Terminal" }, command, done: false }] }, { width, measure: pi.visibleWidth }).split("\n");
 	assert.ok(lines(37).includes(command));
 	const narrow = lines(36), at = narrow.findIndex((line) => line.startsWith("echo"));
 	assert.ok(narrow[at - 2].includes("39 columns wide"), narrow[at - 2]);

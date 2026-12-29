@@ -46,6 +46,13 @@ export function todoDayMs(day) {
 /** An instant's calendar day, `YYYY-MM-DD` in UTC. */
 export const todoDayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
+/** Until when one is held, as a terminal's own clock says it (issue #1743): a day, or the time of a day somebody asked for. */
+export function todoUntilHere(at) {
+	if (at % DAY_MS === 0) return todoDayOf(at);
+	const d = new Date(at), two = (n) => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
 /**
  * One text a person wrote for a To do, cleaned as every console answer is and bounded: the text, "" for none, or null where
  * it is no text, is too long, (`line`) does not stay on one line, or holds what its writer cannot have seen: pi reads all of

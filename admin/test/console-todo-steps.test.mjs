@@ -172,6 +172,8 @@ test("on a phone a command is folded, and a ticked step whose box a later comman
   const w = await page(record(STEPS, { ticks: [{ step: 2, at: TASKS_NOW, by: "ops" }] }), { phone: true });
   const open = (n) => w.step(n).querySelector("details[data-do-fold]").open === true;
   assert.deepEqual([open(1), open(2), open(3)], [false, true, false]);
+  const after = await page(record(STEPS, { ticks: [2, 3].map((step) => ({ step, at: TASKS_NOW, by: "ops" })) }), { phone: true });
+  assert.equal(after.step(2).querySelector("details[data-do-fold]").open === true, false, "no command waits for it any more");
 });
 
 test("a value goes with the box that asked for it: steps written anew that ask for something else by the same name start empty", async () => {

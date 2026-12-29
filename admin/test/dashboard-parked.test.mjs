@@ -359,13 +359,18 @@ test("the real deps carry the reader's runById: a local record by id, and a refu
 // Issue #1470: a To do is nobody's answer, and one a person holds until a day waits on nobody, so neither is counted as waiting.
 test("a To do is counted and drawn by its own name, a held one with its day and no wait, and its hint names the way to report it", async () => {
   const todo = (id, hold) => ({ target: `acme/ops#${id}`, kind: "github", jobId: `gh-todo-${id}`, parkedAt: AT - 7_200_000, ageMs: 7_200_000, answered: false, chainCount: 0, question: { id: "7".repeat(64), state: "open", mode: "fresh", cue: "action", options: "todo", todo: { steps: 2, ticked: 1, ...(hold ? { hold } : {}) } } });
-  const held = { kind: "ordered", until: AT + 86_400_000, at: AT - 1000 };
+  const day = Date.parse("2026-07-22T00:00:00Z"), at = day + 40_000_000, d = new Date(at), two = (n) => String(n).padStart(2, "0");
+  const held = { kind: "ordered", until: day, at: AT - 1000 };
   const comp = dash({ ...SNAPSHOT, parked: [todo(16), todo(17, held), todo(18, { ...held, until: AT })] });
   await flush();
   const list = text(comp);
   assert.match(list, /2 To dos · 1 held · k view/, "and no answer is waited for; one whose day came asks again");
   assert.match(list, /acme\/ops#16 · github · waiting 2h0m · chain 0 · To do/);
   assert.match(list, /acme\/ops#17 · github · To do, held until 2026-07-22 · chain 0/);
+  // Issue #1743: a time of a day is this terminal's own.
+  const timed = dash({ ...SNAPSHOT, parked: [todo(17, { ...held, until: at })] });
+  await flush();
+  assert.ok(text(timed).includes(`held until ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())} · chain 0`), text(timed));
   assert.match(list, /acme\/ops#18 · github · waiting 2h0m · chain 0 · To do/);
   comp.handleInput("k");
   const view = text(comp);
