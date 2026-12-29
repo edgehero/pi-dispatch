@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "6de126737b5c6fafb44c3f65073894e23c86606cd61d37dce3acd75417e46ce0";
+export const PULSE_CSS_SHA256 = "4af84c0c11470f0bd68d0257c26b5f70ab0a4d6626a3c3131c26b65593ce3369";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2550,6 +2550,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .ways > li:has(> .ways__d[open]) { grid-column: 1 / -1; border-top: 1px solid var(--line); }  /* an open line has the whole width, under its own row */
 .ways > li:first-child:has(> .ways__d[open]) { border-top: 0; }
 .ways__b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 0 18px 28px; font-size: 14px; line-height: 21px; }
+.ways__b .btn { max-width: 100%; height: auto; min-height: 38px; padding-block: 4px; white-space: normal; }  /* a long button breaks where a line is narrow, and stays as high as any where it is not */
+.ways__b .btn--sm { min-height: 30px; }
 .ways__b .link > .code { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }  /* a run's name stays whole on a line of its own, and breaks only where it is longer than one */
 .hm { position: relative; }
 .hm:not([open]) > .hm__b { display: none; }  /* a shut one would still be laid out, and widen the page */
