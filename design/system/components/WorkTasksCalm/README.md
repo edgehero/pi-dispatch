@@ -15,6 +15,7 @@ Tasks, calm: what needs you, with the first request in full, and the board under
 - **On the board, by goal**: one bar for each goal in the colours of the lanes.
 - **One row of tabs**: Board, Needs you, List, Timeline. Today there are two rows, and both have a Board.
 - **A task opens beside the board** with its steps and its three buttons, and Open the task for the rest.
+- **Something to do** has its steps with the place, the page of the shop and the small steps of the work by hand (#1743, WorkTodo).
 - **Its other states** stand under the page on this card, never on it.
 
 **Panels.** `p-wtc-you`, `p-wtc-board`, `p-wtc-goals`, `p-wtc-all`, `p-wtc-one`, `p-wtc-states`.

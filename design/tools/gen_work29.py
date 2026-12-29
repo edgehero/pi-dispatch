@@ -49,7 +49,7 @@ def machine_calm():
                                ("rerun", "Upgrade to 5.9.0", "it runs 5.6.1"), ("beat", "Health probes", "error-rate"), ("edit", "Rename or retire", "")])
     # under the line: the same parts, opened
     full = old_("p-who-jobs", "p-whc-list", "Open the list opens this")
-    fix = wcard("Its network proxy is down since 14:02, opened", props([("Since", "14:02"), ("Refused so far", "billing#260. It is not tried again by itself"), ("What the doctor saw", f'no answer on {code("127.0.0.1:3128")}'), ("On build3 itself", code("npx pi-dispatch egress-proxy"))]) +
+    fix = wcard("Its network proxy is down since 14:02, opened", props([("Since", "14:02"), ("Refused so far", "billing#260. It is not tried again by itself"), ("What the doctor saw", f'no answer on {code("127.0.0.1:3128")}')])  + do_([step_("Or start it on build3 itself", ("terminal", "On build3, in Terminal"), cmd_("npx pi-dispatch egress-proxy"), tick=False)]) +
                 acts(btn("Start the proxy", "primary", "play")) + note("A restart of the proxy cuts the connections of running jobs."), id_="p-whc-proxy")
     restart = old_("p-who-restart", "p-whc-restart", "Restart opens this")
     pause = old_("p-who-pause", "p-whc-pause", "Pause its own queue opens this")
@@ -62,7 +62,7 @@ def machine_calm():
         (gmark("line"), f'{ptag("billing")} Usage metering for exports<small>It was at work. It goes on by itself from 14:19, once build3 is back.</small>', btn("Start again on mini1", "ghost", "rerun")),
         (gmark("line"), f'{ptag("billing")} Invoices as PDF<small>In line for build3 alone. It waits.</small>', ""),
         (gmark("work"), f'{ptag("api")} Retry exports on HTTP 429<small>In line for any machine. mini1 took it over.</small>', "")]) +
-        '<h3 class="wf-h3">What to try, on build3 itself</h3>' + steps_([("play", "Is it on?", "and on the network"), ("beat", "Look at its worker", code("pi-dispatch service status")), ("rerun", "Start it again", code("pi-dispatch service restart")), ("done", "It says so here", "within a minute")]) +
+        '<h3 class="wf-h3">What to try, on build3 itself</h3>' + do_([step_("See that it is on, and on your network", ("box", "At build3"), hand=True, tick=False), step_("Look at its worker", ("terminal", "On build3, in Terminal"), cmd_("pi-dispatch service status"), "It says whether it runs, and which file starts it.", tick=False), step_("Start it again", ("terminal", "On build3, in Terminal"), cmd_("pi-dispatch service restart"), "This page says so within a minute.", tick=False)], count=False) +
         acts(btn("Look again", "", "rerun"), btn("Move Invoices as PDF", "ghost", "chev-r"), btn("It is gone for good", "ghost", "cancel")) + note("It is gone for good opens Retire: what is still bound to it, and what becomes of each."), id_="p-whc-away")
     back = wcard("Once it is back", '<p class="pg-say">build3 is back since 15:02</p><p class="ask1__t">It was away for 42 minutes. Its 2 tasks go on, Usage metering from 14:19. One minute of work is done again.</p>' + acts(btn("Open Usage metering", "", "chev-r"), btn("Run doctor", "ghost", "doctor")), id_="p-whc-back")
     msg = wcard("The message on your phone", phm([("build3 does not answer", "1 task stopped, 1 waits for it.", "14:30"), ("build3 is back", "Both go on.", "15:02")]) + note("Another machine sends it, 10 minutes after the last sign of life, and only where work waits. It opens this page. With one machine nobody is left to send it."), id_="p-whc-msg")
@@ -94,6 +94,7 @@ README29 = {
                        "- **Run doctor** and **Pause its own queue** stand on top, as today. **Settings** is WorkHostSettings.\n"
                        "- **On a phone** the slots stand under each other, and the order stays.\n"
                        "- **When it does not answer (#1734)** the page opens on that: since when, what was on it with what becomes of each, and what to try on the machine itself. A run that has a checkpoint waits for this machine and goes on by itself, since only this machine holds it. A job for any machine goes to another one. **Once it is back** the page says how long it was away and what goes on. Another machine sends a message for both, only where work waits.\n"
+                       "- **A command to run on the machine** stands there whole, with Copy and where to run it (#1743).\n"
                        "- **Its other parts and states** stand under the page on this card, never on it.",
                        ["p-whc-look", "p-whc-jobs", "p-whc-room", "p-whc-disk", "p-whc-week", "p-whc-rest", "p-whc-list", "p-whc-proxy", "p-whc-more", "p-whc-restart", "p-whc-help", "p-whc-room-open", "p-whc-week-open", "p-whc-labels", "p-whc-probes", "p-whc-doctor", "p-whc-kept", "p-whc-disk-open", "p-whc-venues", "p-whc-pause", "p-whc-run", "p-whc-states"],
                        "What the page of a machine has today (WorkHost). Nothing new is read.",
@@ -103,7 +104,7 @@ CARDS29 = [("WorkHostCalm", 5200, 1440, "System > Fleet > a machine, calm: what 
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS29:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + CSS29 + PHM_CSS)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + CSS29 + PHM_CSS + DO_CSS)
         if name in README29:
             readme(name, README29[name])
     print("work first, a machine, calm, written")

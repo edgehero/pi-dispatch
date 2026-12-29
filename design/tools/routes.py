@@ -1,10 +1,11 @@
-"""Ten things a person does with pi-dispatch, from the first step to the last, as a walk through the calm pages (#1675, #1724).
+"""Eleven things a person does with pi-dispatch, from the first step to the last, as a walk through the calm pages (#1675, #1724, #1734, #1743).
 
 reach.py asks whether a function of an old page is on the new one, page by page. The owner asked on 28 Dec to walk through the design as
 he would use it. That found what no page shows by itself: a message that opened a list of ten, a new goal that offered no tasks, a
 planned task that only GitHub could start, a repaired proxy that said nothing of the task it had refused, spending that went up without
 a word on why, and a change of which nobody saw the effect. The second five are for the days that go less well: nothing is set up yet, a
-machine stops, a subscription is full or signed out, a protected file has to change, and somebody looks along who may change nothing.
+machine stops, a subscription is full or signed out, a protected file has to change, and somebody looks along who may change nothing. The last one is of 29 Dec:
+what only a person can do said in which file to look, and not what to do.
 
 So a route is a list of steps. Each is a card, what a person has to see there, and what they press to go on. PAGE is the page as it
 opens. PART is a part of the card that stands on the page only then: what a press opens, or a state. Both have to be on the card, and
@@ -107,6 +108,13 @@ ROUTES = {
         ("A page that is not for lee says so", "WorkViewerCalm", PART, r"this page is for ops and sam", "Go to Home"),
         ("I end it", "WorkAccessCalm", PAGE, r"lee.*looks along", "Revoke"),
         ("What that does, before it happens", "WorkAccessCalm", PART, r"let lee no longer in\?.*signed out at once", "Let lee no longer in"),
+    ],
+    "Something only I can do, until pi goes on": [
+        ("The message says that it needs my computer", "WorkTaskCalm", PART, r"web has something for you to do.*on your computer", None),
+        ("The first step: the whole command, where to run it, and what I see then", "WorkTaskCalm", PART, r"let the live test sign in.*in terminal.*gh secret set.*at the end you see", "Copy"),
+        ("The second step opens the page itself", "WorkTaskCalm", PART, r"see that both names stand there.*on github\.com", "Open the secrets of acme/web"),
+        ("Both are ticked, and Done is picked", "WorkTaskCalm", PART, r"once both steps are ticked.*2 of 2 done", "Tell pi"),
+        ("pi looks if it is there, and goes on", "WorkTaskCalm", PART, r"pi looks, and goes on.*both names are there", "Tell me when it is done"),
     ],
 }
 JS = """(sel) => { const root = document.querySelector(sel); if (!root) return null; const say = (e) => [e.getAttribute('aria-label') || '', ...(e.innerText || '').split('\\n')];
