@@ -26,11 +26,12 @@ const madeBy = (p) => p.tasks.filter((t) => typeof t.ref === "string");
 /**
  * The goals of plans that no record stands for yet, and the tasks of every plan with the goal they are for, its own or the one it was made for (`aim`): kept from now on, since a plan goes
  * 30 days after it ended. A goal of projects.json that a plan was made for, or helps, gets its record too: under another name in the file it would be gone, and the plan's tasks or its link with it.
+ * One with two days there gets none: a record holds one day, and only a person's change, whose preview says it, lets both go.
  * A plan's word that names another goal than the plan does is one an earlier release kept, which read no `aim`.
  */
 function adopted(read) {
 	const pointed = new Set(read.plans.flatMap((p) => (p.aim !== undefined ? (madeBy(p).length > 0 ? [p.aim] : []) : p.helps !== undefined && read.goals.has(planGoalId(p.id)) ? [p.helps] : [])));
-	const goals = [...read.goals.values()].filter((g) => g.from === "plan" || (g.from === "file" && pointed.has(g.id))).map((g) => storedGoalOf(g)).filter((g) => g !== null);
+	const goals = [...read.goals.values()].filter((g) => g.from === "plan" || (g.from === "file" && g.days === undefined && pointed.has(g.id))).map((g) => storedGoalOf(g)).filter((g) => g !== null);
 	const set = new Map(read.plans.flatMap((p) => {
 		const goal = p.aim ?? planGoalId(p.id);
 		if (!read.goals.has(goal)) return [];
