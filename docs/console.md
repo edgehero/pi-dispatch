@@ -950,7 +950,7 @@ opens the page it pointed at.
 | `/` | Home ([Home](#home)): a greeting and a line that says what needs you; where the work is, the six lanes of the work in flight with one line of health under them; what ran and what is next, the run timeline as one row per project over the last 3 hours (`?window=1h` or `24h` for another); what needs you, the most urgent first; what pi is working on; what pi did today with the automations that run all the time; the pins; the last 7 days' spend; and what comes next. A deployment that has never run a job sees what stands before its first job first, Home's panels under it ([First run](#first-run)). With the timeline's query (`?rows=`, `?zoom=`, `?project=`, `?anchor=`) it answers 308 to `/timeline`, the query kept. |
 | `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?q=<words>` [searches them](#the-search), `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. `?do=` opens a [To do's](#a-to-do-on-its-task) form with a choice picked (`ordered`, `done`, `cannot`), or asks for a day (`remind`, `day`). A viewer reads its references, counts, steps and times. |
-| `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its automation and its options, with a preview and a Confirm, over the board; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, and `?goal=1` is the goal tab, which waits for #1310. |
+| `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its goal, its automation and its options, with a preview and a Confirm; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, of a task or of a goal's tasks, and `?goal=1` is the tab of [a goal, as several tasks](#a-goal-as-several-tasks). |
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | Set up pi-dispatch: what is ready and what is not, each with its button, the services, a model, a first automation, a viewer and the GitHub App ([First run](#first-run)). |
@@ -2359,22 +2359,23 @@ viewer reads where the follow-ups stand, with no pull request's number and no bu
 
 ### New task
 
-New task, at `/tasks/new`, adds a task and starts pi on it (issue #1358, the WorkNewTask card). It opens over the board from
-the sidebar's **New task**, the **N** key on any page (not while you type), **New task** on the board, the **New** tab on a
-phone and Home's composer. An operator's alone, on a console that takes changes.
+New task, at `/tasks/new`, adds a task and starts pi on it (issues #1358 and #1707, the WorkNewTaskCalm card). It is a page of its own, opened from
+the sidebar's **New task**, the **N** key on any page (not while you type), **New task** on Tasks, and the line on Home. An operator's alone, on a
+console that takes changes.
 
-- **In your words**: what should happen. **Draft it, up to $0.05** lets pi write the task from it ([below](#a-draft-by-pi)), or
-  you write the task yourself, which is free.
-- **The task**: its title, where it is kept (an issue on the project's forge), the automation that picks it up with its
-  label, its skill and its limit, what today has left, and Done when, one line for each thing that is then true.
-- **Options for this one task**: the model (`provider/model`), the turns at most (a number, or **No limit** beside it,
+- **What should pi do?** One field for your own words, with the project beside it, and its repository where it has more than one. Under it stand
+  a few words to start from. **Draft it, up to $0.05** lets pi write the task ([below](#a-draft-by-pi)). Writing it yourself is free.
+- **The task**: a title, and Done when, one line for each thing that is then true. A title is enough.
+- **What happens**, step by step: the issue with its label, which automation starts and when, as the machines are now, the pull request, and who
+  merges it, which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps follow the form: with
+  **Let pi start right away** off nothing starts and no cost is named, and with an option of the task's own merging stays yours.
+- **Under the steps, a line for each thing that is set**: who does it, the [goal](goals.md) it is for, what it costs at most and what today has left, and the
+  options below. A line opens under itself, and what you set there is for this one task. The goal that fits is filled in, and you can pick another or none.
+- **The options for this one task**: the model (`provider/model`), the turns at most (a number, or **No limit** beside it,
   [no limit](triggers.md#no-limit)), the skill and the image. An empty one is the automation's own. A model needs a known
   price and an image a pinned name. With any of its own, a task gets no follow-ups and its merge is yours. No limit lifts this
   task's own turn limit and no other: its dollar limit, the idle limit and Stop still stop it (#1456).
-- **What happens when you create it**, step by step: when it starts, as the machines are now, and who merges its pull request,
-  which is you unless the automation lets pi, or pi-dispatch by a [merge grant](merge-grant.md), do it. The steps change as
-  you fill the form: with **Let pi start right away** off nothing starts and no cost is named, and with an option of the
-  task's own merging stays yours.
+- **The bar at the foot** has Let pi start right away, Cancel, Only open the issue and Create task. On a wide window it stays in sight.
 
 An automation is named by its skill and its row, "frontend-fix (Trigger 2)".
 
@@ -2383,8 +2384,8 @@ who it is recorded as. The preview's button asks a machine for it, and the page 
 open and in line with a link to the task and the issue, or why not. **Only open the issue** makes the issue with no label
 and no run. How it is made exactly once, and what an unknown answer means, is in [work items](work.md#one-press-one-run).
 
-What you write is kept in this browser tab until the issue is there: Close, Escape, a reload and a change of project or
-automation keep it, **Cancel** and signing out drop it (Escape closes an open preview first), and another person who signs in on the tab does not see it. It is in no address.
+What you write is kept in this browser tab until the issue is there: another page, a reload and a change of project or automation keep it, **Cancel** and
+signing out drop it, and another person who signs in on the tab does not see it. It is in no address. Escape closes an open preview, and never leaves the page.
 
 An automation edited or removed after the page was drawn refuses the preview, and one edited after the confirm starts
 nothing: the worker holds the automation to the one you saw. `?project=<id>`, `?repository=<forge:owner/name>` and `?automation=<row>` choose what the
@@ -2392,17 +2393,20 @@ form starts with, and `?ask=<id>` shows what became of one, for a day.
 
 #### A goal, as several tasks
 
-New task's second tab, `/tasks/new?goal=1` (issue #1310, the WorkGoal card): the goal in your words, up to 600 characters, for
-one project with a roadmap, a date it is for if it has one, and 1 to 8 tasks in order. Each has a title (120 characters), one of
-the project's repositories, the earlier tasks it needs first, and its text (4,000 characters), folded but for the first, to read and
-change before anything is made. **Up**, **Down** and **Take out** change the order, and what each needs follows it by its number;
+New task's second tab, `/tasks/new?goal=1` (issues #1310 and #1707, the WorkGoalTasksCalm card): what should be true at the end, in up to 600 characters, for
+one project with a roadmap, with a day if it has one, and 1 to 8 tasks. Each has a title (120 characters), one of the project's repositories, the earlier
+tasks it needs first, and its text (4,000 characters). A task is one line, and opens under itself to read and change it. **Read all 4 texts** opens them one by one:
+read them before you make anything. **Up** and **Down** on the line and **Take out** in it change the order, and what each needs follows it by its number;
 **Add a task** adds one at the end. `?project=<id>` opens it on a project, and `?tasks=<n>` with that many rows.
 
+- **The drawing** over the lines says in which order they run, from what needs what: tasks under each other run at the same time. Where pi's draft says how long each
+  takes, it ends at the goal's day and says what is left over, or how late it would be. Those days are pi's guess. Nothing is refused for them.
 - **Where its tasks go**: the first ones into Now while it has room, up to the project's Now limit, the rest into Next, in
-  order, after what is there. Each row says Now or Next as the order changes.
-- **Draft its tasks with the Assistant** opens the Assistant with your words. Its card holds the same plan and has a Confirm of
-  its own, bound to the very plan on the card ([Assistant](fleet-chat.md)). There is no paid draft: writing them by hand is free.
-- **What happens when you create them**: the issues opened and linked, placed as your own moves, and the later ones going into Now
+  order, after what is there. Each line says Now or Next as the order changes.
+- **Draft its tasks, up to $0.05** lets pi write them, as [a small job with a cap of its own](work.md#let-pi-draft-a-goals-tasks). They come together, into this form, for you
+  to change. **Write them yourself** is free. The [Assistant](fleet-chat.md) can make the same plan too: its card has a Confirm of its own, bound to the very plan on the card.
+- **For the goal**: these tasks can be for a [goal](goals.md) you have already, and then belong to it. Otherwise this is a goal of its own, and you may say which other one it helps.
+- **What happens**: the issues opened and linked, placed as your own moves, and the later ones going into Now
   by themselves as others close; that nothing starts by itself where the project's drive is in shadow or off, or that drive starts
   each where its real starts are on; and the automation that works on them, with its review, its follow-ups and who merges, which
   are its own and have no switch here.
@@ -2427,7 +2431,7 @@ says what a plan does on the roadmap.
 
 #### On a folder
 
-A project's folders are in the same form: as the project's only place, or beside its repositories in the list. pi-dispatch keeps the task
+A project's folders are on the same page: as the project's only place, or beside its repositories in the list. pi-dispatch keeps the task
 itself, and the run works on a copy ([a task with no forge](work.md#a-task-with-no-forge)). The form says which machine has the folder,
 offers the skills there that may be started from here, and names the files that are not committed: the ones **Copy its uncommitted work
 in too** brings along, and the ones that stay out (secrets by their name, files git was told not to look at, links, repositories inside). Exactly what
@@ -3885,6 +3889,7 @@ banner and without reading the page again, so it drops nothing you are typing. E
 |---|---|---|
 | Home | Retry | A failed job in Needs you, as on Fleet (below). |
 | New task | Draft it, Stop the draft | Asks pi to write a task from your words ([a draft by pi](#a-draft-by-pi)), for at most the amount the button says; it opens and starts nothing. Stop ends one, for nothing where it had not begun. No Undo: what a draft used is spent. A person's action, which no tool reaches. |
+| New task | Draft its tasks, Stop the draft | Asks pi for the tasks that lead to a goal ([a goal, as several tasks](#a-goal-as-several-tasks)), for at most the amount the button says; it opens and starts nothing. Stop and Undo are as on the line above. |
 | New task | Create task, Only open the issue | Opens an issue on a project's forge and starts the automation you picked on it, or opens it alone ([New task](#new-task)). Create task costs what its run costs, up to the limit the preview shows; opening the issue alone is free. No Undo: the issue stays on the forge, and its run can be cancelled. A person's action, which no tool reaches. |
 | System | Cancel | A job in In line that never started ([below](#cancelling-a-queued-job)). |
 | System | Pause, Resume | One host's queue, in Machines' fold, or with Pause everything and Resume everything the whole fleet, as on Fleet (below). |

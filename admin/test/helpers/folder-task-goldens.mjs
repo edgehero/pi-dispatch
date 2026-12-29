@@ -5,7 +5,7 @@ import { TASKS_NOW, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 import { drawTask, recordOf, taskFleet } from "./task-page-goldens.mjs";
 import { ORDERED, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 
-// A task pi-dispatch keeps itself (issue #1358, the WorkNewTask card's `p-wn-applied`), on its own page in every state it draws. Each task is a
+// A task pi-dispatch keeps itself (issue #1358, the WorkNewTaskCalm card's `p-wntc-applied`), on its own page in every state it draws. Each task is a
 // stored one that reads back, on the board's own sample day.
 
 const MIN = 60_000;

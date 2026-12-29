@@ -1,5 +1,5 @@
 /**
- * A goal as several tasks (issue #1310, the WorkGoal card, `REQ-NEW-TASK` "A goal", `INT-ROADMAP-STATE` "Plans"): what a person
+ * A goal as several tasks (issue #1310, the WorkGoalTasksCalm card, `REQ-NEW-TASK` "A goal", `INT-ROADMAP-STATE` "Plans"): what a person
  * may ask for, the plan record as it is stored, where each task goes on the roadmap and the text each issue opens with. A leaf
  * the console bundles: no forge client here. The host's side, which opens the issues, links and places them and keeps the goal
  * moving, is goal-plan-taker.mjs.
@@ -21,6 +21,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { TOKEN_NAME_RE } from "./console-tokens.mjs";
+import { isGoalId } from "./goal-id.mjs";
 import { isProjectId } from "./project-id.mjs";
 import { holdsTokenShape } from "./redact-secrets.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
@@ -120,13 +121,8 @@ export function planDateOf(value) {
 	return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? m[0] : null;
 }
 
-/**
- * A goal as a person wrote it, held to what a plan takes: `{ goal, by, tasks }` (each task `{ n, title, member, needs, text }`,
- * `needs` the earlier tasks' numbers, in order) or `{ refusal }`, a sentence that names the task and the field and never echoes
- * a word. `members` the project's repositories on a forge (a folder takes no issue). Its words hold no character nobody sees
- * and nothing that looks like a key, since every run on the issues reads them (issue #1242) and the forge keeps them.
- */
-export function goalOf({ goal, by = null, tasks }, { members }) {
+/** A goal's own words and its day, held to the same rules without its tasks: `{ goal, by }` or `{ refusal }`. What pi drafts tasks for (plan-draft.mjs) is judged by it before a word leaves. */
+export function goalWordsOf({ goal, by = null }) {
 	const words = typeof goal === "string" ? goal.replace(/\r\n?/g, "\n").trim() : null;
 	if (words === null || words === "") return { refusal: "say the goal in a sentence or a few" };
 	if (chars(words) > PLAN_GOAL_MAX) return { refusal: `the goal holds ${chars(words)} characters; it may hold ${PLAN_GOAL_MAX}` };
@@ -136,6 +132,18 @@ export function goalOf({ goal, by = null, tasks }, { members }) {
 	if (holdsTokenShape(words)) return { refusal: "the goal holds what looks like a key, so nothing was made: take it out" };
 	const date = by === null || by === undefined || by === "" ? null : planDateOf(by);
 	if (by !== null && by !== undefined && by !== "" && date === null) return { refusal: "By must be a date, as 2027-01-15, or nothing" };
+	return { goal: words, by: date };
+}
+
+/**
+ * A goal as a person wrote it, held to what a plan takes: `{ goal, by, tasks }` (each task `{ n, title, member, needs, text }`,
+ * `needs` the earlier tasks' numbers, in order) or `{ refusal }`, a sentence that names the task and the field and never echoes
+ * a word. `members` the project's repositories on a forge (a folder takes no issue). Its words hold no character nobody sees
+ * and nothing that looks like a key, since every run on the issues reads them (issue #1242) and the forge keeps them.
+ */
+export function goalOf({ goal, by = null, tasks }, { members }) {
+	const said = goalWordsOf({ goal, by });
+	if (said.refusal) return said;
 	if (!Array.isArray(tasks) || tasks.length === 0) return { refusal: "a goal has at least one task" };
 	if (tasks.length > PLAN_TASKS_MAX) return { refusal: `a goal has at most ${PLAN_TASKS_MAX} tasks; this one has ${tasks.length}` };
 	const forge = new Set((Array.isArray(members) ? members : []).filter((m) => memberRepo(m) !== null));
@@ -161,7 +169,7 @@ export function goalOf({ goal, by = null, tasks }, { members }) {
 		if (!Array.isArray(needs) || needs.some((x) => !Number.isSafeInteger(x) || x < 1 || x >= n) || new Set(needs).size !== needs.length) return { refusal: `${name} may need only tasks before it, each once` };
 		out.push({ n, title, member: t.member, needs: [...needs].sort((a, b) => a - b), text });
 	}
-	return { goal: words, by: date, tasks: out };
+	return { goal: said.goal, by: said.by, tasks: out };
 }
 
 // ---- where each task goes, and what its text says ------------------------------------------------------------------------------
@@ -215,7 +223,7 @@ export function issueTextOf(task, tasks) {
 // ---- the record --------------------------------------------------------------------------------------------------------------
 
 /** What makes two goals the same plan: the project and the words of the goal and of every task, in order. */
-export const planDigest = ({ project, goal, by = null, tasks }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text])])).digest("hex");
+export const planDigest = ({ project, goal, by = null, tasks, aim = null, helps = null }) => createHash("sha256").update(JSON.stringify([project, goal, by ?? null, tasks.map((t) => [t.title, t.member, t.needs, t.text]), ...(aim === null && helps === null ? [] : [aim, helps])])).digest("hex");
 /**
  * A plan's id: its digest's, for each `PLAN_SAME_MS` that begins at `at`, so the same goal confirmed twice in that time (a second
  * tab, a form sent again) names the plan the first made and makes nothing again (`makePlans.add` finds it there).
@@ -224,11 +232,13 @@ export const planIdOf = (digest, at) => createHash("sha256").update(`${digest}:$
 
 /**
  * A new plan's record, as the console's confirm writes it: `asked`, with the person's words for each task. `who` the token that
- * confirmed it (`by`) and through which surface (`via`).
+ * confirmed it (`by`) and through which surface (`via`). A plan is a goal of its own (`goals.mjs` `planGoalsOf`), which may help another
+ * (`helps`), unless it was made for a goal there is already: then its tasks are that one's (`aim`), and it is none (issue #1707). A release
+ * from before either reads the plan and says nothing of them.
  */
-export function askedPlan({ id, project, goal, by, tasks, who, at, digest = undefined }) {
+export function askedPlan({ id, project, goal, by, tasks, who, at, digest = undefined, aim = null, helps = null }) {
 	return {
-		v: 1, id, project, goal, by: by ?? null, ...(digest !== undefined && { digest }),
+		v: 1, id, project, goal, by: by ?? null, ...(digest !== undefined && { digest }), ...(aim !== null ? { aim } : helps !== null && { helps }),
 		who: { by: who.by, via: who.via ?? "new-task" },
 		at: iso(at), until: iso(at + PLAN_MOVING_MS), state: "asked",
 		tasks: tasks.map((t) => ({ n: t.n, member: t.member, needs: t.needs, state: "asked", title: t.title, text: t.text })),
@@ -276,6 +286,7 @@ export function planOf(text) {
 	if (typeof p.goal !== "string" || chars(p.goal) > PLAN_GOAL_MAX || /\p{Cc}/u.test(p.goal.replace(/[\n\t]/g, "")) || holdsTokenShape(p.goal) || !isIso(p.at) || !isIso(p.until)) return null;
 	if (p.digest !== undefined && !/^[a-f0-9]{64}$/.test(p.digest)) return null;
 	if (p.by !== null && planDateOf(p.by) === null) return null;
+	if ([p.aim, p.helps].some((id) => id !== undefined && !isGoalId(id))) return null;
 	if (!plain(p.who) || !TOKEN_NAME_RE.test(p.who.by ?? "") || !PLAN_VIA.includes(p.who.via)) return null;
 	if (!Array.isArray(p.tasks) || p.tasks.length === 0 || p.tasks.length > PLAN_TASKS_MAX || p.tasks.some((t, i) => taskOf(t, i, PLAN_ENDED.includes(p.state)) === null)) return null;
 	if (!Array.isArray(p.moved) || p.moved.length > PLAN_MOVED_MAX || p.moved.some((m) => !plain(m) || !ROADMAP_REF_RE.test(m.ref ?? "") || !isIso(m.at) || (m.why !== undefined && !PLAN_MOVE_WHY.includes(m.why)))) return null;

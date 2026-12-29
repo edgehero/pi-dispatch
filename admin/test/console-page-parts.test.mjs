@@ -334,6 +334,7 @@ const CHIP_TABLES = new Map([]);
  * and not behind a ?. A sentence of a refusal or of a failed read stays where the refusal is (the owner's decision of 9 Dec).
  */
 const LONG_SUBS = [
+  [/^pi reads only these words and the code of \S{60,}, with \S+\. pi takes no words that hold a key\.$/, "the name of a person's own repository"],
   [/^The last setup(?:, of \S+ \(id \d+\),)? ended: /, "why the last GitHub App setup ended, and what to do: a refusal's sentence"],
   [/^\S+'s worker publishes no seal key, so no secret is sent to it from here: /, "a refusal's sentence: why the App's key is not sent to that machine, and what to do there"],
   // Issue #1359: where what its jobs get is switched, on an automation's Edit tab, each machine's last doctor run by name and time.
@@ -349,7 +350,6 @@ const LONG_SUBS = [
   [/^The triggers file does not load\. pi-dispatch doctor on this host \(/, "doctor's own named check of the file, quoted whole on a row's No such row card, which History now draws where it drew Before you change it (#1359 row 4)"],
   [/^Put them back makes the folder what it was before the Apply, /, "what a press does to a person's own files, beside that press"],
   [/^Without the first, pi starts from the folder's last commit\./, "what each of two boxes does to a person's own files, beside them"],
-  [/^pi reads only these words and acme\/a-repository-whose-name-goes-on-/, "a repository's name as long as a forge allows"],
   [/^The steps s{40,} declares, read from /, "a skill's name as long as one may be, which the golden spells with one letter, and its file"],
   [/^Put the public URL of this deployment's pi-dispatch-receiver, /, "what a person has to type; #1365 redraws the page"],
   [/^Preparing, pinning, ending a shell and saving terminal targets require JavaScript /, "what does not work here and what does; #1360 redraws the page"],
@@ -357,11 +357,9 @@ const LONG_SUBS = [
   [/^From the records of its runs in the last 7 days\. A host’s pi, packages and overlay are from its newest run /, "the WorkProjectSettingsCalm card's words under what its runs load: which runs say it, and why hosts can differ"],
   [/ is measured every \d+ minutes?(?:,| and ).* A target that is off keeps one issue open where a rule reads it, /, "the WorkProjectSettingsCalm card's words under the targets: how often each source is measured, that no model is, and what an off target does"],
   [/^The host registry was read in part: this size is judged against the hosts whose rows answered, /, "a read that is short says so beside the size it was judged for, with the hosts that did not answer"],
-  // Issue #1310: the WorkGoal card's own lines, each beside what it is about.
-  [/^(?:Or write|Write) them yourself, beside this: that is free\. /, "the WorkGoal card's words beside the goal: writing its tasks is free, and what the Assistant does with them"],
-  [/^The first ones go into Now while it has room, up to /, "the WorkGoal card's words under where its tasks go: whose say-so each move is, beside the Confirm that gives it"],
-  [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoal card's words while a plan's issues are made: why a second press makes nothing twice"],
-  [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoal card's words beside Close plan: what it does not undo"],
+  // Issue #1310: the WorkGoalTasksCalm card's own lines, each beside what it is about.
+  [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoalTasksCalm card's words while a plan's issues are made: why a second press makes nothing twice"],
+  [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoalTasksCalm card's words beside Close plan: what it does not undo"],
   // Issue #1363: the WorkTimeline card's own line under its legend.
   [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimeline card's words under its legend: what an amber arrow and a list's band are"],
   // Issue #1310: the WorkRun card's own line under The review.
@@ -422,7 +420,7 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-wo-list", "p-wk-answers", "p-wn-next", "p-wj-failed", "p-wsk-list", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
+  tr: ["p-wo-list", "p-wk-answers", "p-wntc-steps", "p-wj-failed", "p-wsk-list", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
   li: ["p-wec-meet", "p-wec-never", "p-wf-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;

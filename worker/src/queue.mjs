@@ -31,7 +31,7 @@ import { isTodo, normalizeTodoReport } from "./question-todo.mjs";
 import { JOB_DATA_FIELD_VERSIONS, JOB_DATA_VERSION_FIELD, withJobDataVersion } from "./job-data-version.mjs";
 import { FORGE_JOB_RETENTION_S, LOCAL_JOB_KEPT_COMPLETED_S, LOCAL_JOB_KEPT_FAILED_S, WATCH_JOB_KEPT_S, finishedJobKept } from "./retention.mjs";
 import { fixDraftJobId, isFixDraftId } from "./fix-draft-ref.mjs";
-import { goalsDraftJobId, isTaskDraftId, partsDraftJobId, taskDraftJobId } from "./task-draft-ref.mjs";
+import { goalsDraftJobId, isTaskDraftId, partsDraftJobId, planDraftJobId, taskDraftJobId } from "./task-draft-ref.mjs";
 import { folderTaskOfJob } from "./local-item.mjs";
 import { outcomeStepJobId } from "./outcome-record.mjs";
 
@@ -256,6 +256,14 @@ export async function enqueueGoalsDraftJob(queue, { id }) {
 	if (!isTaskDraftId(id)) throw new Error("invalid goals draft reference");
 	const jobId = goalsDraftJobId(id);
 	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id, goals: true } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
+	return jobId;
+}
+
+/** The tasks pi drafts for a goal (issue #1707, plan-draft-runtime.mjs): the same job about several tasks at once, under an id of its own. */
+export async function enqueuePlanDraftJob(queue, { id }) {
+	if (!isTaskDraftId(id)) throw new Error("invalid plan draft reference");
+	const jobId = planDraftJobId(id);
+	await queue.add("task-draft", stampJobData({ kind: "task-draft", taskDraft: { id, plan: true } }), { jobId, attempts: 1, removeOnComplete: { age: FORGE_JOB_RETENTION_S }, removeOnFail: { age: FORGE_JOB_RETENTION_S } });
 	return jobId;
 }
 

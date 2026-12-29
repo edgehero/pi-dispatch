@@ -275,14 +275,17 @@ test("a page that draws the board reads the titles of the tasks it names, and ha
   const you = world.snapshot.work.cards.you;
   const last = you.find((card) => card.item === "github:acme/billing#260");
   you.push(...Array.from({ length: 6 }, (_, i) => ({ ...last, item: `github:acme/billing#${900 + i}`, since: NOW - (6 - i) * 1000 })));
-  for (const page of ["tasks", "task-new"]) {
-    const read = [];
-    const { html } = await drawWith(page, "", { world, fleet: { workTitles: async (items) => { read.push(...items); return { titles: {}, openedBy: {} }; } } });
-    // Every task the page names has had its title asked for, and none past what a lane and the list beside it draw.
-    const named = new Set([...html.matchAll(/\b(api|web|docs|billing|ops)#(\d+)/g)].map((m) => `github:acme/${m[1]}#${m[2]}`));
-    assert.deepEqual([...named].filter((item) => !read.includes(item)), [], page);
-    assert.ok([...new Set(read)].filter((item) => !named.has(item)).length <= 6, `${page}: ${[...new Set(read)].filter((item) => !named.has(item))}`);
-  }
+  const read = [];
+  const fleet = { workTitles: async (items) => { read.push(...items); return { titles: {}, openedBy: {} }; } };
+  const { html } = await drawWith("tasks", "", { world, fleet });
+  // Every task the page names has had its title asked for, and none past what a lane and the list beside it draw.
+  const named = new Set([...html.matchAll(/\b(api|web|docs|billing|ops)#(\d+)/g)].map((m) => `github:acme/${m[1]}#${m[2]}`));
+  assert.deepEqual([...named].filter((item) => !read.includes(item)), []);
+  assert.ok([...new Set(read)].filter((item) => !named.has(item)).length <= 6, String([...new Set(read)].filter((item) => !named.has(item))));
+  // New task draws no board (#1707), so it asks for none of them.
+  read.length = 0;
+  await drawWith("task-new", "", { world, fleet });
+  assert.deepEqual(read, []);
 });
 
 test("a task waits for its council alone where the council has every request open on it, also one its card was read too early for", () => {

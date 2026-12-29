@@ -749,6 +749,7 @@ const PURPOSE_STARTERS = Object.freeze({
 /** The same, for the runs whose record names no purpose and whose id does: the ids are the worker's own (`enqueueWorkflowStepJob`, `enqueueWatchJob`, `executeCanary`). */
 const ID_STARTERS = Object.freeze([
   [/^parts-draft-[0-9a-f]{16}$/, "pi-dispatch: parts proposed for a project"],
+  [/^plan-draft-[0-9a-f]{16}$/, "pi-dispatch: a goal's tasks, drafted for a person"],
   [/^goals-draft-[0-9a-f]{16}$/, "pi-dispatch: a look at the goals"],
   [/^dispatcher-step-[0-9a-f]{32}-[0-9]+-[0-9]+$/, "pi-dispatch: a step of a dispatcher's workflow"],
   [/^watch-(?:dispatch|action)-[0-9a-f]{64}$/, "a watch rule, for something it found"],

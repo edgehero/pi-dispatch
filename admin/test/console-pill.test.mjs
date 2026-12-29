@@ -148,8 +148,9 @@ test("Tasks is Not live where its Needs you names a read that failed, and stays 
     const well = await drawn("tasks", "", consoleOn({ redis: healthy(HOST), records: [RUN] }), role);
     assert.deepEqual([well.pill, well.marked, Object.hasOwn(well.data, "needsUnread")], [false, false, false], role);
   }
-  // New task stands over the same board, with no filter of its own; and the stream judges its one load for every role by the same mark.
-  assert.equal((await drawn("task-new", "project=web", down(), "operator")).pill, true);
+  // New task is a page of its own that names none of it (issue #1707); and the stream judges its one load for every role by the same mark.
+  const fresh = await drawn("task-new", "project=web", down(), "operator");
+  assert.deepEqual([fresh.words.includes(line), fresh.pill], [false, false]);
   assert.equal(dataUnread(await loadPageData("tasks", {}, down(), { live: true }), "tasks", "viewer"), true);
 });
 

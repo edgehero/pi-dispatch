@@ -40,7 +40,7 @@ test("start gives the runtime this host's projects, its triggers file, a token t
 	assert.ok(start.includes("giveGoal: makeGiveGoal({ read: readGoalsNow, store: auditedGoals, now }),"));
 	assert.ok(!/mint|[tT]oken/.test(round + goals));
 	assert.match(start, /extraClosers\.push\(makeGoalsLookClock\(\{ \.\.\.goalsRound, terms: \(\) => \{ const \{ provider, model \} = getSettings\(\); return \{ provider, model \}; \}, enqueue: \(id\) => enqueueGoalsDraftJob\(runtimeQueue, \{ id \}\) \}\)\.start\(\)\);/);
-	assert.match(start, /taskDrafts = draftsBySubject\(\{ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals \}\);/);
+	assert.match(start, /taskDrafts = draftsBySubject\(\{ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals, plans: draftedPlans \}\);/);
 	assert.match(start, /const readTokenFor = [^]{0,400}permissions: \{ contents: "read", metadata: "read" \}/);
 	assert.equal([...start.matchAll(/\n\t{3,4}taskDrafts,\n/g)].length, 2, "handed to the pickup and to the preparer");
 	assert.equal([...start.matchAll(/\|\| isDraftJob\(job\)\) return(?: true)?;/g)].length, 2);

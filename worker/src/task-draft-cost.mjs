@@ -57,6 +57,16 @@ export function partsDraftRequestBytes({ project = "", repositories, taken = [] 
 	return PARTS_DRAFT_FIXED_BYTES + (repositories.length - 1) * PARTS_DRAFT_REPOSITORY_BYTES + [project, ...repositories].reduce((n, text) => n + said(text), 0) + (taken.length === 0 ? 0 : taken.reduce((n, name) => n + said(name) + 2, 70));
 }
 
+/** The same of the job that drafts the tasks of a goal (issue #1707): its rules, its form and the least view of one repository, and what each other repository adds. */
+export const PLAN_DRAFT_FIXED_BYTES = 3300;
+export const PLAN_DRAFT_REPOSITORY_BYTES = 275;
+/** The bytes of the request that asks for a goal's tasks, at the least view of its repositories: `repositories` their names, `goal` the person's words, or a few sentences where nobody has written any yet. */
+export function planDraftRequestBytes({ project = "", repositories, goal = TASK_DRAFT_TYPICAL_WORDS }) {
+	const said = (text) => bytes(JSON.stringify(text)) - 2;
+	const fence = (goal.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
+	return PLAN_DRAFT_FIXED_BYTES + (repositories.length - 1) * PLAN_DRAFT_REPOSITORY_BYTES + [project, goal, ...repositories].reduce((n, text) => n + said(text), 0) + 2 * fence;
+}
+
 /** The runner's `GOALS_DRAFT_MAX_TOKENS`: a list of changes is longer than one task. */
 export const GOALS_DRAFT_MAX_TOKENS = 4096;
 /** The same of a look at the goals (issue #1674): its rules, its forms and the least view of the lists, all of them long. */

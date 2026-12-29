@@ -1,5 +1,5 @@
 /**
- * Create a task (issue #1358, the WorkNewTask card): `task-create`, an entry of the console's one action table, previewed and
+ * Create a task (issue #1358, the WorkNewTaskCalm card): `task-create`, an entry of the console's one action table, previewed and
  * confirmed through its one pipeline (`actions.mjs`), each confirm audited before the ask is kept for a worker.
  *
  * A THIRD KIND OF OPERATOR START (`CONST-TRIGGER-AUTHOR-GATE`, "AN OPERATOR START"). It names a project, one of its
@@ -59,6 +59,20 @@ function runLine(plan, ctx) {
   return line(`Its run: ${parts.map((p) => p.text).join("")}`, html`Its run: ${parts.map((p) => p.bar)}`);
 }
 
+/**
+ * Issue #1674: the goal a new task is for, by its name as it is now: `{ name }`, null where it needs none (`goal` null), undefined where nothing was said,
+ * or a refusal, `{ refusal, status? }`. Shared by a task on a forge and one on a folder.
+ */
+export async function goalNamed(goal, ctx) {
+  if (typeof goal !== "string") return goal;
+  const got = await ctx.a.goals?.over?.((read) => ({ goal: read.goals.get(goal) ?? null }), { fresh: true });
+  if (got === undefined || got.unreadable) return { refusal: "the goals could not be read, so whether this one is still there is not known. Nothing was made", status: 503, state: "valkey" };
+  if (got.goal === null || isEnded(got.goal)) return { refusal: "the goal you picked is not there any more: reload the page and pick another. Nothing was made" };
+  return { name: got.goal.name };
+}
+/** The same as the preview's line, none where nothing was said of a goal. */
+export const goalLines = (goal) => (goal === undefined ? [] : [goal === null ? line("It needs no goal") : line(`It belongs to the goal ${escapeInterpreted(goal.name)}`, html`It belongs to the goal <b>${goal.name}</b>`)]);
+
 export const NEW_TASK_ACTIONS = [
   {
     name: "task-create",
@@ -86,14 +100,8 @@ export const NEW_TASK_ACTIONS = [
       const same = await ctx.a.newTask.sameAs(ask);
       if (same?.unreadable) return { refusal: "the deployment's Valkey did not answer, so whether this task was asked for already is not known. Nothing was made", status: 503, state: "valkey" };
       if (same?.id) return { refusal: ALREADY(same.id), refusalHtml: html`You asked for this same task a moment ago, so it is not made again: <a class="link" href="${`/tasks/new?ask=${same.id}`}">see what became of it</a>, or change its words.` };
-      // Issue #1674: the goal it is for, by its name as it is now.
-      let forGoal = null;
-      if (typeof ask.goal === "string") {
-        const got = await ctx.a.goals?.over?.((read) => ({ goal: read.goals.get(ask.goal) ?? null }), { fresh: true });
-        if (got === undefined || got.unreadable) return { refusal: "the goals could not be read, so whether this one is still there is not known. Nothing was made", status: 503, state: "valkey" };
-        if (got.goal === null || isEnded(got.goal)) return { refusal: "the goal you picked is not there any more: reload the page and pick another. Nothing was made" };
-        forGoal = got.goal.name;
-      }
+      const forGoal = await goalNamed(ask.goal, ctx);
+      if (forGoal?.refusal) return forGoal;
       const reserve = starts ? ctx.a.rm.estimateReserve?.({ ...plan.entry.run, kind: place.kind }, ctx.reserveInputs()) ?? null : null;
       if (reserve?.invalid) return { refusal: `${reserve.invalid}. Nothing was made` };
       const own = Object.keys(plan.options).length > 0;
@@ -103,7 +111,7 @@ export const NEW_TASK_ACTIONS = [
         line(words.body === null ? "No text" : `Text: as below, ${bytes(words.body)} bytes, as you wrote it`),
         line(`Opened on ${place.repo} with pi-dispatch's own ${forge} account, and recorded as yours`),
         ...(place.kind === "azure" ? [line(ITEM_MAKE_AZURE_UNTESTED)] : []),
-        ...(ask.goal === undefined ? [] : [forGoal === null ? line("It needs no goal") : line(`It belongs to the goal ${escapeInterpreted(forGoal)}`, html`It belongs to the goal <b>${forGoal}</b>`)]),
+        ...goalLines(forGoal),
         ...(starts ? [
           line(`Then ${automationName(plan.automation)} is put in line on it, as ${plan.automation.labels.length === 1 ? `the label ${plan.automation.labels[0]}` : `the labels ${plan.automation.labels.join(" and ")}`} would, and the label goes on last`),
           runLine(plan, ctx),

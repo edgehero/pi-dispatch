@@ -140,11 +140,11 @@ export function planGoalName(words) {
 	const sentence = /^(.{1,120}?[.!?])(?:\s|$)/su.exec(line)?.[1].replace(/\.$/, "") ?? line;
 	return sentence.length <= GOAL_NAME_MAX ? sentence : `${[...sentence].slice(0, 100).join("").trimEnd()}…`;
 }
-/** The goals of `plans` (stored plans of any project, as `planOf` reads them): one for each that opened its issues, or is opening them. */
-export const planGoalsOf = (plans) => plans.filter((p) => p !== null && !["asked", "expired"].includes(p.state)).flatMap((p) => {
+/** The goals of `plans` (stored plans of any project, as `planOf` reads them): one for each that opened its issues, or is opening them, and was not made for a goal there is (`aim`). */
+export const planGoalsOf = (plans) => plans.filter((p) => p !== null && !["asked", "expired"].includes(p.state) && p.aim === undefined).flatMap((p) => {
 	const name = planGoalName(p.goal);
 	return goalNameProblem(name) !== null ? [] : [{
-		v: GOAL_VERSION, id: planGoalId(p.id), name, ...(p.goal.trim() !== name && { why: p.goal }), ...(p.by !== null && { day: p.by }), helps: [], projects: [p.project], parts: [],
+		v: GOAL_VERSION, id: planGoalId(p.id), name, ...(p.goal.trim() !== name && { why: p.goal }), ...(p.by !== null && { day: p.by }), helps: p.helps === undefined ? [] : [p.helps], projects: [p.project], parts: [],
 		made: { at: Date.parse(p.at), by: p.who.by, role: "person" }, from: "plan",
 	}];
 });
@@ -285,7 +285,7 @@ export const TASK_GOAL_BY = Object.freeze(["set", "plan", "label", "part"]);
  */
 export function makeTaskGoals({ goals, set = new Map(), plans = [], projects = [] }) {
 	const all = [...goals.values()];
-	const byPlan = new Map(plans.filter((p) => p !== null).flatMap((p) => p.tasks.filter((t) => typeof t.ref === "string").map((t) => [lower(t.ref), planGoalId(p.id)])));
+	const byPlan = new Map(plans.filter((p) => p !== null).flatMap((p) => p.tasks.filter((t) => typeof t.ref === "string").map((t) => [lower(t.ref), p.aim ?? planGoalId(p.id)])));
 	const byLabel = new Map();
 	for (const g of all) if (g.label !== undefined) byLabel.set(workLabelOf(g.label), [...(byLabel.get(workLabelOf(g.label)) ?? []), g]);
 	const parts = all.flatMap((goal) => goal.parts.map((p) => ({ goal, project: p.project, part: partsOf(projects.find((x) => x.id === p.project)).find((x) => x.id === p.part) }))).filter((p) => p.part !== undefined);

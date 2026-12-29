@@ -182,7 +182,9 @@
   "/projects/web/council#p-wco-request": "/projects/web/council#p-wcoc-out",
   "/projects/web/council#p-wco-run": "/projects/web/council#p-wcoc-rest",
   "/projects/web/council#p-wco-states": "/projects/web/council#p-wcoc-out",
-  "/projects/web/council#p-wco-votes": "/projects/web/council#p-wcoc-votes"
+  "/projects/web/council#p-wco-votes": "/projects/web/council#p-wcoc-votes",
+  "/tasks/new#p-wn-next": "/tasks/new#p-wntc-steps",
+  "/tasks/new#p-wn-pi": "/tasks/new#p-wntc-drafts"
  },
  "kept": {
   "/parked/rules": ["p-error", "p-wt-rule", "p-wt-standing"],
@@ -216,7 +218,7 @@
   "/automation/starters/triage": ["p-wau-apply", "p-wau-back", "p-wau-files", "p-wau-parts", "p-wau-readme", "p-wau-upgrade"],
   "/automation/starters": ["p-wau-applied", "p-wau-gallery", "p-wau-outside", "p-wau-proposal"],
   "/tasks/github%3Aacme%2Fweb%2312": ["p-wt-head"],
-  "/tasks/new": ["p-error", "p-wn-next", "p-wn-pi"],
+  "/tasks/new": ["p-error"],
   "/timeline": ["p-wrt-chart"],
   "/automation/triggers/3": ["p-wa1-applies", "p-wa1-chain", "p-wa1-delivered", "p-wa1-follow", "p-wa1-held", "p-wa1-hold", "p-wa1-merge", "p-wa1-off", "p-wa1-unserved", "p-wa1-you"],
   "/automation/triggers/new": ["p-error", "p-wae-labels", "p-wae-learn", "p-wae-parts", "p-wae-paste", "p-wae-preview", "p-wae-reach", "p-wae-sentence", "p-wae-sentence-off", "p-wae-watch"],

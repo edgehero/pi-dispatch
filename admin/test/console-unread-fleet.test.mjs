@@ -369,9 +369,8 @@ const MARKS = Object.freeze({
     ["whether a draft stands", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, answerer: { state: "unavailable", rows: [] } }],
     ["its request's words", { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, requestTexts: { unreachable: true } }],
   ],
-  // Issue #1358: the board behind New task, and what its dialog offers or says became of one.
+  // Issue #1358: what New task offers or says became of one. Issue #1707: it is a page of its own, with no board behind it.
   "task-new": [
-    ["the board's lanes", { snapshot: { ...SNAP, work: { read: "partial", lanes: {}, items: [], cards: {} } } }],
     ["the projects", { newTask: { projects: null } }],
     ["the triggers file", { newTask: { projects: [], triggersUnread: true } }],
     ["the places, of a read that failed", { newTask: null }],

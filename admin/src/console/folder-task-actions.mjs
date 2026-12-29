@@ -1,5 +1,5 @@
 /**
- * A task with no forge (issue #1358, the WorkNewTask card): `folder-task-create`, `folder-task-again`, `folder-task-apply`,
+ * A task with no forge (issue #1358, the WorkNewTaskCalm card): `folder-task-create`, `folder-task-again`, `folder-task-apply`,
  * `folder-task-put-back` and `folder-task-drop`, entries of the console's one action table, previewed and confirmed through its one pipeline (`actions.mjs`).
  *
  * WHO STARTS AND WHO APPLIES. A signed-in operator who read the preview, and nobody else: policy `person`, no agent token, no tool and no
@@ -17,7 +17,8 @@ import { projectsRead } from "../new-task-view.mjs";
 import { turnsText } from "../no-limit-words.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
-import { modelKnown, modelOf } from "./new-task-actions.mjs";
+import { applyIt, taskChange, whoOf } from "./goals-actions.mjs";
+import { goalLines, goalNamed, modelKnown, modelOf } from "./new-task-actions.mjs";
 import { byOf } from "./roadmap-actions.mjs";
 
 const bytes = (text) => Buffer.byteLength(text, "utf8");
@@ -105,6 +106,16 @@ const pauseLine = (hours) => line(hours === null ? "Where pi asks something, its
 
 const COPY = (uncommitted) => `It works on a copy of the folder, from its last commit${uncommitted ? ", with the work there that is not committed" : ""}. The folder itself is not changed`;
 
+/** Issue #1707: gives the task its goal once it has a reference, as `goal-task` would. Whether it is kept. */
+async function giveGoal(item, goal, ctx) {
+  if (!ctx.a.goals?.plan) return false;
+  const id = goal ?? "none";
+  const got = await ctx.a.goals.plan(taskChange(item, id).build, whoOf(ctx));
+  if (got.payload === undefined) return got.unchanged !== undefined;
+  const done = await applyIt("goal-task")({ target: goal ?? item, payload: { change: got.payload, row: { ref: item, for: goal } } }, ctx);
+  return done.ok === true;
+}
+
 export const FOLDER_TASK_ACTIONS = [
   {
     name: "folder-task-create",
@@ -115,7 +126,7 @@ export const FOLDER_TASK_ACTIONS = [
     needs: Object.freeze(["rm", "paths", "folderTasks"]),
     preview: planned(async (body, ctx) => {
       const read = ctx.a.rm.readProjects?.({ projectsPath: ctx.a.paths?.projectsFile ?? null, ...(ctx.fs ? { fs: ctx.fs } : {}) });
-      const { fields, folder } = planFolderTask(body, { projects: projectsRead(read) });
+      const { fields, folder, goal } = planFolderTask(body, { projects: projectsRead(read) });
       const same = await ctx.a.folderTasks.sameAs(fields);
       if (same.unreadable) return UNREAD;
       if (same.item) return { refusal: `you made this same task a moment ago, as ${localShort(same.item)}: open it, or change its words`, refusalHtml: html`You made this same task a moment ago: <a class="link" href="${`/tasks/${encodeURIComponent(same.item)}`}">${localShort(same.item)}</a>. Open it, or change its words.` };
@@ -126,18 +137,21 @@ export const FOLDER_TASK_ACTIONS = [
       if (stays !== null) return { refusal: `${stays}. Nothing was made` };
       const cost = costOf(fields, ctx);
       if (cost.refusal) return cost;
+      const forGoal = await goalNamed(goal, ctx);
+      if (forGoal?.refusal) return forGoal;
       const lines = [
         line(`Title: ${fields.title}`, html`Title: <b>${fields.title}</b>`),
         line(fields.body === undefined ? "No text" : `Text: as below, ${bytes(fields.body)} bytes, as you wrote it`),
         line(`Kept in pi-dispatch, as the next number of ${fields.project}. No forge is asked anything`),
         line(`${look.error ? "No machine that has the folder answered just now: it waits for one" : `${look.host} takes it`} within ${FOLDER_TASK_ASK_MS / 60_000} minutes, or nothing starts`),
+        ...goalLines(forGoal),
         runLines(fields, ctx),
         line(COPY(fields.uncommitted)),
         ...(fields.uncommitted === true ? workLines(look) : []),
         pauseLine(fields.pauseHours ?? null),
         line("What it changed waits in In review until a person applies it to the folder, or drops it"),
       ];
-      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) } }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
+      return { ...said({ summary: `Make a task of ${fields.project} on the folder ${folder.name}, and start pi on it`, lines }), target: fields.project, payload: { fields: { ...fields, ...(fields.uncommitted === true && { work: look.work.digest }) }, ...(goal !== undefined && { goal }) }, reserve: cost.reserve, holds: [{ data: { ...fields.options, kind: "local", folder: folder.folder, flow: fields.flow }, reserve: cost.reserve }], ...(fields.body !== undefined && { diff: textHtml(fields.body) }) };
     }),
     async apply(entry, ctx) {
       const out = await ctx.a.folderTasks.add({ ...entry.payload.fields, by: byOf(ctx) });
@@ -145,7 +159,9 @@ export const FOLDER_TASK_ACTIONS = [
       if (out.outcome === "same") return { invalid: `this same task was made a moment ago, as ${localShort(out.item)}` };
       if (out.outcome === "full") return { invalid: `${FOLDER_TASKS_OPEN_MAX} tasks are open already: apply or drop some first. Nothing was made` };
       if (out.outcome === "project-full") return { invalid: `${FOLDER_TASKS_PROJECT_MAX} tasks of ${entry.payload.fields.project} are open already: apply or drop some first. Nothing was made` };
-      return { ok: true, folderTask: out.item };
+      // The task stands by itself: a goal that could not be kept is said, and never takes it back.
+      const kept = entry.payload.goal === undefined ? true : await giveGoal(out.item, entry.payload.goal, ctx);
+      return { ok: true, folderTask: out.item, ...(kept ? {} : { note: "its goal could not be kept: give it one on its own page" }) };
     },
   },
   {
@@ -284,7 +300,7 @@ export const FOLDER_TASK_ACTIONS = [
 /** Their write rules; `paidLabel` is the table's own, so a paid confirm names its cost as every other one does. */
 export const folderTaskWriteRules = (paidLabel) => ({
   "folder-task-create": {
-    fields: ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours"],
+    fields: ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     danger: false,
     undo: () => "Cancel its run on its task, or drop the task. The folder is not changed by it.",
     inverse: () => null,

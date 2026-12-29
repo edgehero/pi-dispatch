@@ -1,5 +1,5 @@
 /**
- * A goal as several tasks, as the console reads and plans it (issue #1310, the WorkGoal card, `REQ-NEW-TASK` "A goal"): which
+ * A goal as several tasks, as the console reads and plans it (issue #1310, the WorkGoalTasksCalm card, `REQ-NEW-TASK` "A goal"): which
  * projects take one, the automation that would work on its issues, the form's fields and what a confirm asks of the host that
  * keeps the project's roadmap. Everything here is config the operator wrote (projects.json, the triggers file, the env), the
  * roadmap's own read and the plan records: no forge is reached from the console, and nothing is written but the plan, which is
@@ -13,14 +13,18 @@ import { labelsThatStart, taskMergeOf } from "@edgehero/pi-dispatch/new-task";
 import { ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { asWritten, isOff } from "@edgehero/pi-dispatch/triggers";
+import { GOAL_LEVELS_MAX, GOAL_SUBGOALS_MAX, isEnded, isGoalId, linksProblem, planGoalId, planGoalName } from "@edgehero/pi-dispatch/goals";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { FORGE_WORDS, automationName, readTaskTriggers } from "./new-task-view.mjs";
+import { escapeInterpreted } from "./panel.mjs";
 
 /** The form's fields, flat, so the console's one form reader sends them: the goal, its project and date, then each task's. */
 export const GOAL_TASK_FIELDS = Object.freeze(["title", "repository", "text"]);
 export const GOAL_FIELDS = Object.freeze([
   "project", "goal", "by",
+  // Issue #1707: the goal its tasks are for, where there is one already, or the one that this new goal helps.
+  "aim", "helps",
   ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => GOAL_TASK_FIELDS.map((f) => `${f}${i + 1}`)).flat(),
   // `needs3-1`: task 3 needs task 1. A box for each earlier task.
   ...Array.from({ length: PLAN_TASKS_MAX }, (_, i) => Array.from({ length: i }, (_, j) => `needs${i + 1}-${j + 1}`)).flat(),
@@ -47,10 +51,10 @@ export function goalBodyOf(body) {
     for (let k = 1; k < n; k += 1) if (b[`needs${n}-${k}`] === true || b[`needs${n}-${k}`] === "on") needs.push(k);
     tasks.push({ title: typeof b[`title${n}`] === "string" ? b[`title${n}`] : "", member: typeof b[`repository${n}`] === "string" ? b[`repository${n}`] : "", needs, text: typeof b[`text${n}`] === "string" ? b[`text${n}`] : "" });
   }
-  return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks };
+  return { project: typeof b.project === "string" ? b.project : null, goal: b.goal, by: typeof b.by === "string" && b.by !== "" ? b.by : null, tasks, ...(given(b.aim) && { aim: b.aim }), ...(given(b.helps) && b.helps !== "none" && { helps: b.helps }) };
 }
 
-/** A plan's goal and tasks as the form's flat body: what the fleet chat's card binds and New task's form is filled with. */
+/** A plan's goal and tasks as the form's flat body: what the fleet chat's card binds and nothing else. */
 export function goalFlatOf({ project, goal, by = null, tasks }) {
   const out = { project, goal, ...(by ? { by } : {}) };
   tasks.forEach((t, i) => {
@@ -199,32 +203,32 @@ export { automationName };
 
 /**
  * What the goal's form is drawn from, by the files as they are now: `{ projects, project, members, keeper, keeperIndex, automation,
- * grant, chat }`. `projects` every project with a repository on a forge (a goal opens issues); `project` the one the address
+ * grant }`. `projects` every project with a repository on a forge (a goal opens issues); `project` the one the address
  * names, or the only one there is, else null; `keeper` why no machine would take one (`goalKeeperOf`); `grant` whether a merge grant
- * would leave every task to a person. `projects` null where projects.json could not be read. `chat` whether the fleet chat is set up.
+ * would leave every task to a person. `projects` null where projects.json could not be read.
  */
-export function goalPlaces({ projects, entries, env = {}, query = {}, chat = false }) {
+export function goalPlaces({ projects, entries, env = {}, query = {} }) {
   if (!Array.isArray(projects)) return null;
   const rows = projects.filter((p) => typeof p?.id === "string" && forgeMembersOf(p).length > 0);
   const named = typeof query.project === "string" ? projects.find((p) => p?.id === query.project) ?? null : rows.length === 1 ? rows[0] : null;
-  if (named === null) return { projects: rows, project: null, chat };
+  if (named === null) return { projects: rows, project: null };
   const members = forgeMembersOf(named);
   const keeper = goalKeeperOf(named, entries);
   const keeperIndex = Array.isArray(entries) ? entries.findIndex((t) => asWritten(t)?.on?.type === "cron" && asWritten(t)?.run?.roadmap?.project === named.id) : -1;
   const automation = goalAutomationOf(named, entries);
   return {
-    projects: rows, project: { id: named.id, roadmap: named.roadmap ?? null }, members, keeper, keeperIndex: keeperIndex < 0 ? null : keeperIndex, automation,
-    grant: grantRefuses(automation, members, env), chat,
+    projects: rows, project: { id: named.id, roadmap: named.roadmap ?? null, ...(named.progress !== undefined && { progress: named.progress }) }, members, keeper, keeperIndex: keeperIndex < 0 ? null : keeperIndex, automation,
+    grant: grantRefuses(automation, members, env),
   };
 }
 
-/** The refusals a goal meets, each in the card's words (`p-wg-refused`). Each ends with what was made: nothing. */
+/** The refusals a goal meets, each in the card's words (`p-wgn-refused`). Each ends with what was made: nothing. */
 export const GOAL_REFUSALS = Object.freeze({
   off: (p) => `${p} has no roadmap, so there is no Now or Next to place tasks in. Turn one on in its Settings, or add one task at a time. Nothing was made`,
   none: (p) => `no automation keeps ${p}'s roadmap (a schedule with run.roadmap for it), and the machine that runs one opens a goal's issues, so no machine can. Add one first. Nothing was made`,
   "switched-off": (p) => `the machine that runs a project's roadmap automation opens its issues. On ${p} that automation is off, so no machine can. Turn it on first. Nothing was made`,
   unread: (p) => `the triggers file could not be read, so which machine keeps ${p}'s roadmap is not known. Nothing was made`,
-  grant: (a) => `${a} holds a merge grant, which merges only where the person who opened the issue may write to the repository. pi-dispatch opens these issues as a GitHub App, which may not, so each would be left as author-not-writer. Nothing was made. With a token's account that may write, nothing is refused`,
+  grant: (a) => `${a} holds a merge grant, which merges only where the person who opened the issue may write to the repository. pi-dispatch opens these issues as a GitHub App, which may not, so it would leave each of them to you. Nothing was made. With a token's account that may write, nothing is refused`,
 });
 
 const projectsOf = (ctx) => {
@@ -248,6 +252,26 @@ const linkWhy = (kinds, tasks) => {
 };
 
 /**
+ * The goal a plan is for (`aim`) or helps (`helps`), as the goals are now: `{ aim, helps, line }`, or `{ refusal, status? }`. One that helps another is held
+ * to the rules of which goals may help which, as any goal is, before anything is made.
+ */
+async function goalsOfPlan({ aim = null, helps = null }, goal, entry, ctx) {
+  const id = aim ?? helps;
+  if (id === null) return { aim, helps, line: null };
+  if (!isGoalId(id)) return { refusal: "the goal must be one of Goals, by its id; nothing was made" };
+  const got = await ctx.a.goals?.over?.((read) => {
+    const it = read.goals.get(id) ?? null;
+    if (it === null || isEnded(it)) return { none: true };
+    const mine = { id: planGoalId("0".repeat(16)), name: planGoalName(goal.goal), helps: [id], projects: [entry.id], parts: [] };
+    return { name: it.name, problem: aim !== null ? null : linksProblem(new Map([...read.goals, [mine.id, mine]]), [mine.id]) };
+  }, { fresh: true });
+  if (got === undefined || got.unreadable) return { refusal: "the goals could not be read, so whether this one is still there is not known; nothing was made", status: 503, state: "valkey" };
+  if (got.none) return { refusal: "the goal you picked is not there any more: reload the page and pick another. Nothing was made" };
+  if (got.problem) return { refusal: `${got.problem.why === "many" ? `${escapeInterpreted(got.name)} has ${GOAL_SUBGOALS_MAX} goals under it already, the most one has` : `${escapeInterpreted(got.name)} stands ${GOAL_LEVELS_MAX} levels deep already, the most there are`}: pick another. Nothing was made` };
+  return { aim, helps: aim === null ? helps : null, line: aim === null ? `It is a goal of its own, which helps ${escapeInterpreted(got.name)}` : `They belong to the goal ${escapeInterpreted(got.name)}, and no new goal is made` };
+}
+
+/**
  * What a goal comes to, judged now (the preview and the fleet chat's card take the same): `{ project, entry, goal, automation,
  * lanes, now, drive, lines, note, most }` or `{ refusal, status? }`.
  */
@@ -260,6 +284,8 @@ export async function planGoal(body, ctx) {
   if (entry === undefined) return { refusal: "pick one of the projects this deployment has; nothing was made" };
   const goal = goalOfProject(parsed, entry);
   if (goal.refusal) return { refusal: `${goal.refusal}; nothing was made` };
+  const linked_ = await goalsOfPlan(parsed, goal, entry, ctx);
+  if (linked_.refusal) return linked_;
   const entries = entriesOf(ctx);
   const keeper = goalKeeperOf(entry, entries);
   if (keeper !== null) return { refusal: GOAL_REFUSALS[keeper](entry.id) };
@@ -289,6 +315,7 @@ export async function planGoal(body, ctx) {
     drive
       ? `Drive starts ${inNow.length === 0 ? "each" : tasksWord(inNow)} by itself, one at each update of the roadmap, with ${automationName(automation)}. No label is added`
       : `Starts nothing and adds no label. ${automation === null ? `No automation here starts on a label, so each issue says that none takes it yet` : `${p}'s drive is ${entry.roadmap?.mode === "drive" ? "in shadow" : "not on"}: start one with its label, ${label}. If a person turns its real starts on later, drive starts what stands in Now, these too, each once what it needs has closed`}`,
+    ...(linked_.line === null ? [] : [linked_.line]),
     `${p}'s own goals, on its Roadmap, stay as they are`,
     "Audited as plan-create, one row an issue, with your name",
     `A machine that keeps ${p}'s roadmap takes it within 15 minutes, or nothing is made`,
@@ -300,11 +327,11 @@ export async function planGoal(body, ctx) {
     : most === null
       ? `No dollar amount limits them: ${automation?.capMicros === null ? "its runs have no limit of their own" : "a run's limit is all there is"}, and each run's turn limit and its idle limit still end it. A start lost to a crash may cost that again. Nothing is held before a run starts. To stop it: Switch real starts off, or Close plan for the ones not in Now yet.`
       : `Each run holds 1 job slot and up to $${moneyWords(each)} when it starts. With its follow-ups and reviews one task may cost up to $${moneyWords(most)}: $${moneyWords(most * goal.tasks.length)} for the ${goal.tasks.length}. A start lost to a crash may cost that again. Nothing is held before a run starts. To stop it: Switch real starts off, or Close plan for the ones not in Now yet.`;
-  return { project: entry, goal, automation, lanes, now, drive, lines, note, most: most === null ? null : most * goal.tasks.length, forges: [...kinds] };
+  return { project: entry, goal: { ...goal, aim: linked_.aim, helps: linked_.helps }, automation, lanes, now, drive, lines, note, most: most === null ? null : most * goal.tasks.length, forges: [...kinds] };
 }
 
 /**
- * The fleet chat's card of a goal (issue #1310, WorkGoal's `p-wg-chat`), from what `planGoal` judged: each task with its repository,
+ * The fleet chat's card of a goal (issue #1310, WorkGoalTasksCalm's `p-wgn-chat`), from what `planGoal` judged: each task with its repository,
  * where it goes and what it needs, its text under it, then what its Confirm does, as the preview says it. At most 12 rows: the eight
  * tasks and four of what it does.
  */

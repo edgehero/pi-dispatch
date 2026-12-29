@@ -23,6 +23,7 @@ import { GOAL_CHANGES_MAX, GOAL_MADE_MAX, GOAL_REASON_MAX, GOAL_SWITCHES, aboutO
 import { doneByGoal, standing } from "./goal-read.mjs";
 import { goalOrder, tasksWithoutGoal } from "./goal-state.mjs";
 import { goalRecordOf, isEnded, isGoalId } from "./goals.mjs";
+import { LOCAL_ITEM_RE } from "./local-item.mjs";
 import { modelIdProblem, providerIdProblem } from "./model-ref.mjs";
 import { TASK_DRAFT_CAP_MAX_MICROS } from "./task-draft-cap.mjs";
 import { isTaskDraftId } from "./task-draft-ref.mjs";
@@ -73,11 +74,13 @@ const dayText = (day) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 /** The goals that go on, the ones that come first first. One that is reached is over for pi: another task for it would take that back. */
 const goingOn = (read, now) => goalOrder(read.goals, now.goals).filter((id) => !isEnded(read.goals.get(id)) && now.goals.get(id).state !== "reached");
+/** The open tasks without a goal that a look is about: not those on a folder, whose words no look reads. */
+const looseTasks = (now) => tasksWithoutGoal(now).filter((t) => !LOCAL_ITEM_RE.test(t.ref));
 /** `{ goals, free }` of a read: a digest of what every goal says that goes on, and the open tasks without one, in small letters. */
 export function goalsAsk(read) {
 	const now = standing(read);
 	const ids = goingOn(read, now);
-	return { count: ids.length, goals: digest([...ids].sort().map((id) => [id, wordsOfGoal(read.goals.get(id))])), free: tasksWithoutGoal(now).map((t) => lower(t.ref)).sort() };
+	return { count: ids.length, goals: digest([...ids].sort().map((id) => [id, wordsOfGoal(read.goals.get(id))])), free: looseTasks(now).map((t) => lower(t.ref)).sort() };
 }
 /** What makes two asks the same one: the same goals, the same tasks without one, and the same words about the same proposal. */
 export const goalsDraftDigest = ({ on, words = null, before = null }) => digest([on, words, before]);
@@ -112,7 +115,7 @@ export function goalsInput(read, { titles, seen = [], words = null, before = [],
 	const goalKey = new Map(ids.map((id, i) => [id, `g${i + 1}`]));
 	const titled = (ref) => lineOf(titles.get(lower(ref)), GOALS_LIMITS.titleChars, redact);
 	const old = new Set(seen);
-	const free = tasksWithoutGoal(now).map((t) => ({ ...t, goal: null })).sort((a, b) => Number(old.has(lower(a.ref))) - Number(old.has(lower(b.ref))));
+	const free = looseTasks(now).map((t) => ({ ...t, goal: null })).sort((a, b) => Number(old.has(lower(a.ref))) - Number(old.has(lower(b.ref))));
 	const given = ids.flatMap((id) => now.goals.get(id).own.map((t) => ({ ref: t.ref, project: t.project, goal: id })));
 	const tasks = [...free, ...given].map((t) => ({ ...t, title: titled(t.ref) })).filter((t) => t.title !== null).slice(0, GOALS_LIMITS.tasks);
 	const taskKey = new Map(tasks.map((t, i) => [lower(t.ref), `t${i + 1}`]));

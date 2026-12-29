@@ -90,6 +90,18 @@ test("a stored plan reads back only in its own shape; one this release does not 
 	assert.equal(tidiedPlan(p, T0 + PLAN_ASK_MS), p);
 });
 
+test("issue #1707: a plan keeps the goal its tasks are for or the one it helps, never both, and the same words for another goal are another plan", () => {
+	const { tasks } = goalOf({ goal: "G", tasks: [task("One")] }, { members: MEMBERS });
+	const plan = (more) => askedPlan({ id: "a".repeat(16), project: "api", goal: "G", by: null, tasks, who: { by: "ops" }, at: T0, ...more });
+	const [g, h] = ["g00000000000a", "p0123456789abcdef"];
+	assert.deepEqual([plan({ aim: g }).aim, plan({ helps: h }).helps, "helps" in plan({ aim: g, helps: h }), "aim" in plan({})], [g, h, false, false]);
+	for (const more of [{ aim: g }, { helps: h }]) assert.deepEqual(planOf(JSON.stringify(plan(more))), plan(more));
+	for (const bad of ["x", 7, null, ""]) assert.equal(planOf(JSON.stringify({ ...plan({}), aim: bad })), null, String(bad));
+	const digest = (more) => planDigest({ project: "api", goal: "G", tasks, ...more });
+	assert.equal(new Set([digest({}), digest({ aim: g }), digest({ helps: g }), digest({ aim: h })]).size, 4);
+	assert.equal(digest({ aim: null, helps: null }), digest({}), "a plan for no goal is named as it was before");
+});
+
 /** The plans hash and its one script, in memory, as SWAP_SCRIPT answers: 1 swapped, 0 not as read, -1 full. */
 function memoryPlans() {
 	const h = new Map();
