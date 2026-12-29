@@ -201,8 +201,11 @@ test("the project view: a history or a registry that was not read makes its coun
   assert.equal(projectViewForAgent(whole).spend.incomplete, false);
 });
 
+/** The pages of a project that say how many runs were counted: its Settings, its money, its repositories and its Runs (issue #1709). */
+const SETTINGS = Object.freeze(["project", "project-money", "project-repositories", "project-runs"]);
+
 test("a project's Settings, and its spend on its Overview: no \"No retained run\" and no bare count over a history that was not read whole; a whole read keeps both", async () => {
-  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); const page = (await renderPage("project", { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })).html; const view = { role: "operator", now: NOW, query: { id: "billing" }, data: { projectView } }; return wordsOf(`${page} ${overviewDelivered(view)}`); };
+  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); const page = (await Promise.all(SETTINGS.map((name) => renderPage(name, { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })))).map((got) => got.html).join(" "); const view = { role: "operator", now: NOW, query: { id: "billing" }, data: { projectView } }; return wordsOf(`${page} ${overviewDelivered(view)}`); };
   const empty = (p) => { p.recent = []; p.totalRuns = 0; p.triggers = []; p.triggersKnown = true; p.runs24h = { ...p.runs24h, total: 0, counts: Object.fromEntries(Object.keys(p.runs24h.counts).map((k) => [k, 0])), worst: null }; p.spend = { ...p.spend, envelope: false, settledMicros: 0, usedMicros: 0, heldMicros: 0 }; p.loads = projectLoadsOf([], { historyIncomplete: p.historyIncomplete === true }); };
   const unread = await draw((p) => { p.historyIncomplete = true; p.spend.floor = true; empty(p); p.spend.floor = true; });
   for (const said of ["no retained runs", "No retained run here was attributed", "Nothing to read", "Either none ran"]) assert.ok(!unread.includes(said), said);
@@ -343,23 +346,23 @@ test("the run banner counts the runs it queued as a floor over an incomplete chi
 });
 
 test("a project's Settings: the members' counts, the split and its refusals follow what was read", async () => {
-  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); return wordsOf((await renderPage("project", { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })).html); };
+  const draw = async (change) => { const projectView = consoleProjectFixture(NOW); change(projectView); return wordsOf((await Promise.all(SETTINGS.map((name) => renderPage(name, { query: { id: "billing" }, session: OPERATOR, data: { now: NOW, projectView }, theme: null })))).map((got) => got.html).join(" ")); };
   const bare = (p) => { p.members = p.members.map((m) => ({ ...m, count: 0, last: null })); };
   const unread = await draw((p) => { p.historyIncomplete = true; bare(p); p.allocation = { ...p.allocation, split: null, problem: "The allocation could not be read." }; });
-  assert.equal(unread.split("at least 0 no run in what could be read").length - 1, 2, "each member");
-  assert.ok(!unread.includes("no run in view") && !/ a repository on Git(?:Hub|Lab) 0 /.test(unread));
-  assert.match(unread, /Split not known: the allocation could not be read/);
+  assert.equal(unread.split("no run in what could be read at least 0 runs this week").length - 1, 2, "each member");
+  assert.ok(!unread.includes("no run in view") && !/ on Git(?:Hub|Lab), [^,]*? 0 runs this week/.test(unread.replaceAll("at least 0 runs", "")));
+  assert.match(unread, /Split not known The allocation could not be read\./);
   assert.match(unread, /Refused by the split at least 0 in this week, among retained runs/);
   assert.ok(!unread.includes("No split has been published."));
   const read = await draw((p) => { bare(p); p.allocation = { ...p.allocation, split: null }; });
-  assert.equal(read.match(/ a repository on Git(?:Hub|Lab) 0 no run in view/g).length, 2);
+  assert.equal(read.match(/ on Git(?:Hub|Lab), no run in view 0 runs this week/g).length, 2);
   assert.match(read, /Refused by the split 0 in this week, among retained runs Split No split has been published\./);
   // A member whose runs cannot be told apart has no number to mark, and found runs are marked with their link kept.
   const some = await draw((p) => { p.historyIncomplete = true; p.members[1] = { ...p.members[1], count: null, last: null, caveat: "cannot be told apart" }; });
-  assert.match(some, /at least 18 gh-e9a0/);
-  assert.match(some, / unknown cannot be told apart/);
-  const golden = wordsOf(await CONFIGURATION_DRAW["project-history-unread.operator"]());
-  assert.ok(!golden.includes("no run in view") && / a repository on GitHub at least 0 /.test(golden));
+  assert.match(some, /at least 18 runs this week/);
+  assert.match(some, /cannot be told apart runs not known/);
+  const golden = wordsOf(await CONFIGURATION_DRAW["project-history-unread-repositories.operator"]());
+  assert.ok(!golden.includes("no run in view") && / on GitHub, no run in what could be read at least 0 runs this week/.test(golden));
 });
 
 test("the project view hands what its runs load the one history flag, a missing snapshot included", async () => {

@@ -169,6 +169,13 @@ export const SHOTS = Object.freeze([
   ["updates", "updates", ""],
   ["devices", "devices", ""],
   ["project", "project", "id=billing"],
+  ["project-council", "project-council", "id=billing"],
+  ["project-answers", "project-answers", "id=billing"],
+  ["project-health", "project-health", "id=billing"],
+  ["project-money", "project-money", "id=billing"],
+  ["project-kinds", "project-kinds", "id=billing"],
+  ["project-secrets", "project-secrets", "id=billing"],
+  ["project-repositories", "project-repositories", "id=billing"],
   // Issue #1259: the Projects section (every project; billing's Overview and its runs) and Automation's All.
   ["projects", "projects", ""],
   // Issue #1708: New project, a page of its own.

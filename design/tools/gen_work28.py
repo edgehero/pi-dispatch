@@ -39,8 +39,7 @@ def pools_calm():
     pools = wcard("Pools", pools_list(), id_="p-wpls-pools", help_="Pool", sub="who draws now", end=btn("New pool", "", "plus"))
     roles = wcard("Who does what", says([(sm("flag"), "Planner", "claude-opus-5-5, then claude-sonnet-5-5", "agents in api"), (sm("search"), "Explorer", "claude-haiku-5-5", "agents in api and web"), (sm("bolt"), "Docs nightly", "deepseek-v3.2", "no pool")]),
                   id_="p-wpls-roles", end='<a class="link" href="#">Change</a>')
-    plans = wcard("Used of each plan and key", meterrow("Claude Max, 7 days", "resets Mon", .61, "61%", "100%") + meterrow("Claude Max, 5 hours", "resets 17:10", .38, "38%", "100%") + meterrow("Google AI Ultra", "resets 1 Jan", .44, "44%", "100%") +
-                  meterrow("OpenRouter key", "resets 1 Jan", .368, "$18.40", "$50.00"), id_="p-wpls-plans", end='<a class="link" href="#">Connections</a>')
+    plans = wcard("How full each plan is", plans_(wide=True), id_="p-wpls-plans", end='<a class="link" href="#">Connections</a>')
     new = wcard("New pool, opened", '<div class="pk-f">' + text_("Name", "Heavy") + "</div>" + '<p class="pk-l">For</p>' + seg_(["Every project", "One project"], "Every project", "For") + '<p class="pk-l">Start from</p>' + seg_(["Nothing", "A copy of a pool", "An automation"], "A copy of a pool", "Start from") +
                 '<ul class="setl">' + weight_row("claude-sonnet-5-5", 2, "50%, on Claude Max") + weight_row("gpt-6.2-sol", 2, "50%, on ChatGPT Pro") + "</ul>" + acts(btn("Preview the pool", "primary", "eye"), btn("Add a model", "", "plus")) +
                 note("Nothing uses it until an automation picks it."), id_="p-wpls-new")
@@ -62,7 +61,7 @@ def pools_calm():
         state_tile("fix", "The file can&#39;t be read", "The last pools that were valid stay in use, and the page says since when.", btn("Open the file", "")),
         state_tile(None, "Machines differ", "A model that a machine can&#39;t run leaves the draw on that machine only.", ""),
         state_tile(None, "As a viewer", "Every pool, mix and name. No button, and no suggestion to open.", "")), id_="p-wpls-states")
-    return calm("System", "Models", "", cols2_(look, tips) + pools + cols2_(roles, plans) + ways("p-wpls-rest", [("bolt", "Pools of one automation", "0"), ("layers", "Every model", "10"), ("pie", "Compare in full", "first pass, sent back, time"), ("play", "Try a model first", "it replays runs you kept"), ("shield", "Check the models", "one small paid call to each"), ("clock", "Models that retire", "warns 90 days before")]), crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
+    return calm("System", "Models", "", cols2_(look, tips) + pools + plans + roles + ways("p-wpls-rest", [("bolt", "Pools of one automation", "0"), ("layers", "Every model", "10"), ("pie", "Compare in full", "first pass, sent back, time"), ("play", "Try a model first", "it replays runs you kept"), ("shield", "Check the models", "one small paid call to each"), ("clock", "Models that retire", "warns 90 days before")]), crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
                 below=cols2_(new + many, more + help_) + states)
 
 
@@ -159,6 +158,7 @@ README28 = {
                     "- **New pool** starts empty, from another pool, or from the pool of an automation. Nothing uses it until an automation picks it.\n"
                     "- **pi suggests** a copy for one automation where a model does worse there than elsewhere, a shared pool for an automation on one paid model, and one pool where two automations have the same. It opens the change filled in, and writes nothing.\n"
                     "- **Who does what** has the roles and the automations on one model. They draw nothing.\n"
+                    "- **How full each plan is** (#1746) is WorkPlanUse: a bar for each number that a provider gave, with the time it was read, and words for ChatGPT, which gives none.\n"
                     "- **The models of a pool** are not on this page. Each pool would take a table of its own, and three of them filled two screens.",
                     ["p-wpls-look", "p-wpls-tips", "p-wpls-pools", "p-wpls-roles", "p-wpls-plans", "p-wpls-new", "p-wpls-many", "p-wpls-more", "p-wpls-help", "p-wpls-states"], "`modelPools` in the triggers file, by project; the automations that name each; which models can run now, as Models reads them today; and what each model merged for each automation (#1313).",
                     "The owner asked on 27 Dec for pools that many automations can use, and for a design that holds many of them. A list does: a pool more is a line more. A panel for each, as WorkModelsCalm draws them while a pool belongs to one automation, does not.\n\n" + BOUND, NB + " It took the place of WorkModelsCalm. What the old page had in full is one click away, on WorkModels."),
@@ -189,7 +189,7 @@ CARDS28 = [("WorkPools", 2600, 1440, "Spend > Models with shared pools: every po
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS28:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + POOL_CSS + CSS27 + CSS28)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + POOL_CSS + CSS27 + CSS28 + (PLU_CSS if name == "WorkPools" else ""))
         if name in README28:
             readme(name, README28[name])
     print("work first, shared pools, written")

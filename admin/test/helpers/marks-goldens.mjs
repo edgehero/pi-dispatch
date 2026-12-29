@@ -49,7 +49,7 @@ async function draw(page, qs, state, role = "operator") {
 export const MARKS_DRAW = Object.freeze({
   // #1037: the waiting jobs over a set of queues that may be short, on each reader of them.
   "overview-waiting-short.operator": () => draw("overview", "", "queuesShort"),
-  "project-waiting-short.operator": () => draw("project", "id=web", "queuesShort"),
+  "project-waiting-short.operator": () => draw("project-runs", "id=web", "queuesShort"),
   // Issue #1359: an automation's jobs in line are on its History tab.
   "trigger-waiting-short.operator": () => draw("trigger-history", "index=1", "queuesShort"),
   "models-waiting-short.viewer": () => draw("models-all", "", "queuesShortForge", "viewer"),

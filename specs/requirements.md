@@ -3357,7 +3357,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     row says that it is not known, and neither an Allow for an automation nor a proposal is drawn.
   - How many hosts a question lost because a part of one may be a secret (`held.hosts`) is said beside the hosts it asks for, on its request and in Needs
     you, and never which.
-  - An automation's own list on its Edit tab (`p-wae-reach`), a project's on its Settings (`p-wps-network`), a run's refused hosts on its page
+  - An automation's own list on its Edit tab (`p-wae-reach`), a project's on its Settings, Secrets and network (`p-wpsc-secret`), a run's refused hosts on its page
     (`p-wr-hosts`) and the hosts a question asks for above its answer.
   - Where Valkey does not answer, or the page's deadline cuts the read (`REFUSED_READ_MS`), the refused hosts are said as not read and the lists, which are files,
     still show. A page that could not read the deployment offers no change to a list and says so, as every page that changes a file. A run's page is Not live
@@ -3387,8 +3387,26 @@ writes retain their existing interactive confirmation. This adds no unattended p
   five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
   `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
   `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the WorkSystem ledger.
-- **AMENDED 2026-12-24 (#1363, #1316, #1416), a project's Settings from its card.** `/projects/<id>/settings` shall be drawn as the
-  WorkProjectSettings card: Council, Health targets, What tasks were for, Job size, What its runs load, Runs and triggers here;
+- **AMENDED 2026-12-28 (#1709, part of #1675), a project's Settings, its council and a council's run, one question a page.** `/projects/<id>/settings` shall
+  be drawn as the WorkProjectSettingsCalm card: what pi may do here and what it may spend, a line for everything else with how it stands, and first, only where
+  something does, what needs a look (`p-wpsc-look`): a size its runs suggest or runs killed for memory, a health target that could not be measured,
+  machines that load something else, and a council that is on and can't start. Where one of those reads failed the line shall say that it is not known; no line there shall mean that nothing was found by a whole read.
+  - **Each section has an address**: `/projects/<id>/settings/council` (the WorkProjectCouncilCalm card), `/answers`, `/health`, `/money`, `/kinds`,
+    `/secrets` and `/repositories`, viewer pages, not live, with the list of them beside the one that is open and the way back alone on a phone. Each reads the
+    project and what only it draws beside it, and shall fail alone. What an agent's copy does not hold (the council, the kinds) is no way in its list, and that page says so. The facts, rules and bounds of the bullet of 2026-12-24 below hold on the section that took each panel, and what a viewer,
+    an agent's token and a read-only console may read or press is as it was. Why nothing can be changed shall be said once a page.
+  - What its runs load and Runs and triggers here (`p-wps-loads`, `p-wps-runs`) are on the project's tab Runs, under its table.
+  - **The council's settings** shall lead with how far it may go, the four modes side by side with what each means, then its shadow record as the newest ten requests
+    marked one by one; each member and each group of settings opens from a line. It is still one form with one preview, one validator and one Undo (`REQ-PROJECT-COUNCIL`).
+  - **A council's run** (`/projects/<id>/council?run=<id>`) shall be drawn as the WorkCouncilCalm card: first what came of it with Answer, or what stopped it with the one thing to do, then what each member
+    said, why it came to a person and what they knew; the request in full, every vote, the seven conditions, every outcome word and the job each stand behind one press. Nothing the page said before is gone.
+  - A link to a panel of the page before by its anchor shall open the section that took its part, on whichever page that is (`OLD_PROJECT_ANCHORS`), and one of a council's run its panel (`OLD_PANEL_ANCHORS`).
+  - At most 330 words and seven panels before anything is opened, with the chat closed, and no page scrolls sideways at 1440, 1280 or 390, with 30 members, 20 targets, 12 hosts and names at their bounds. The words of a
+    request and of what each member said do not count for a council run's height (the design system's "A calm page", 7).
+  Acceptance: `admin/test/console-project-settings.test.mjs`, `console-council.test.mjs`, `console-addresses.test.mjs`, the goldens `project-settings*`, `project-section-*`, `project-council*`,
+  `project-runs-*` and `council-*`, and the three cards' ledgers.
+- **AMENDED 2026-12-24 (#1363, #1316, #1416), a project's Settings from its card** (since 2026-12-28 the bullet above says which page each part stands on). `/projects/<id>/settings` shall be drawn as the
+  then WorkProjectSettings card: Council, Health targets, What tasks were for, Job size, What its runs load, Runs and triggers here;
   beside them Defaults this project opts out of, Settled for the whole project, Network, Members, Share of the budget, Limits, Secrets
   and Delete (`p-wps-*`). It replaces the ProjectDetail and ProjectLoads cards' page, whose facts (g7) says; its window spend and newest runs are the Overview's
   alone. Each panel shall fail alone: a source that could not be read is said in its panel, and is never shown as zero, as
@@ -3662,7 +3680,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   of one set in its own order, more than 8 of them and an answer over 280 characters folded; nothing where nothing is settled, and that it could not be read
   where it could not. A question asked again shall say **What changed** first among its facts, or under its question in a set, as pi's
   words. Submit of a set shall say that its answers stay settled, and it and a single question shall hold the box that keeps them for the whole project, never ticked. How many answers of the project hold here too stands
-  under the task's own, and the project's Settings list them (`p-wps-settled`, the WorkProjectSettings card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
+  under the task's own, and the project's Settings list them (`p-wpsc-kept`, and whole on `p-wpsc-kept-open`, the WorkProjectSettingsCalm card) (the panel goldens `task-settled*`, `task-asked-again*`, `task-set-changed*`, `project-settled*`).
 - **AMENDED 2026-12-22 (#1566), a set of questions on its task** (`REQ-QUESTION-LIFECYCLE`, the WorkQuestions card,
   `admin/src/console/question-set-part.mjs`). Home, Needs you and the board name it by how many questions it holds and quote the first,
   the rest by name; the panel beside the board leads to its task, whose page alone draws its form (its run's page too, where a run is
@@ -4149,7 +4167,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   said and never drawn as a zero. Tests: `admin/test/console-answerer.test.mjs`.
 - **AMENDED 2026-12-14 (#1240), a project's council**: `/projects/<id>/council` (viewer, live) shall list the project's latest
   councils, newest first and 30 at most, each with what it came to, what the person then chose and its cost, how often its
-  present council and the person agreed, and what is not listed. With `?run=<id>`, an address that stays while the record is kept, it shall be the WorkCouncil card: what it does now or
+  present council and the person agreed, and what is not listed. With `?run=<id>`, an address that stays while the record is kept, it shall be the WorkCouncilCalm card (#1709; until 2026-12-28 WorkCouncil): what it does now or
   what stopped it, with the one thing to do about it; the request as it was judged, its choices with their keys, its class and why it has
   none; each vote in each round with its reason; the seven conditions, each with its fact; what its members read and what was
   held back from them; every outcome word with what it means; and its job with its cost and caps. One of another project, one past its
@@ -4160,7 +4178,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - A council's run is never told as work on the item it looked at: Home says that a council looked at it, did not run, failed or was stopped.
   - A task's story says when its council began to vote and what came of it, and Under the hood leads to it.
   - Tests: `admin/test/console-council.test.mjs`, `admin/test/console-council-requests.test.mjs`, the `council-*`, `needs-council*`,
-    `task-council-*`, `overview-council*`, `tasks-council*` and `run-*council*` panel goldens, the WorkCouncil ledger.
+    `task-council-*`, `overview-council*`, `tasks-council*` and `run-*council*` panel goldens, the WorkCouncilCalm ledger.
 - **AMENDED 2026-12-11 (#1356), Needs you's items**: the overview's Needs you shall draw each thing that needs a person
   as the Needs you item (the WorkNeedsYou card): mark, project, reference, kind, priority (Blocking or High), how long it
   has waited, a title, the text it says first, Why you, pi suggests or What to do, Blocks, More from pi folded and its
@@ -5835,8 +5853,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     panel, never to an `agent` token or a viewer invitation. AMENDED 2026-11-14 (#882): a sign-in with a link or a code the host made is remembered at
     once wherever the box would be drawn, and is never offered it; one the store could not remember is told so on its next page, as a ticked box is. At
     the cap of 32 such a sign-in forgets the person's least recently used browser in its place, where a ticked box at the cap is told to remove one.
-  - (g7) **One project** (`/projects/<id>/settings`, page `project`, viewer, not live; #751; drawn from the WorkProjectSettings card since #1363, whose bullet above wins
-    where the two differ). The page validates PROJECT_ID_RE. An unknown id in a successfully read file yields the dedicated no-project 404; an unread file
+  - (g7) **One project** (`/projects/<id>/settings`, page `project`, viewer, not live; #751; drawn from the WorkProjectSettingsCalm card since #1709, whose bullet above wins
+    where the two differ, as #1363's does). The page validates PROJECT_ID_RE. An unknown id in a successfully read file yields the dedicated no-project 404; an unread file
     yields an unavailable state. Configuration stays current, with its back link and Runs filtered to the id.
     Three cards give window spend/share with held separate (never counted twice), 24-hour outcomes/in-line/worst
     reason, and memory/CPUs with per-field project/env/default source and oversized flag. When combined spend is known
@@ -7194,7 +7212,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   it read with it (`mergeGrant.digest` of `dispatch_triggers`), over what every reader sees of that grant and never a secret reference: a call without one is
   refused, and so is one after the rows moved.
   It is refused where a project the grant serves holds `optOut: ["merge-shadow"]`, and where the projects file is there and
-  cannot be read. `project-merge-shadow` (`project`, `on`) writes that switch and `merge-floor-add` (`path`) adds one path to
+  cannot be read. `project-merge-shadow` (`project`, `on`) writes that switch (AMENDED 2026-12-28, #1709: off applies at once with its Undo, `atOnce`, as the opt-outs of follow-ups and of drafted fixes do, and so does
+  `project-custom-views`, since each only takes something from pi; on waits for a Confirm. The model relay's is never at once: off is the wider one, and its preview says so) and `merge-floor-add` (`path`) adds one path to
   `mergeFloor`: both a person's alone, neither paid nor destructive, neither askable from a kept page. The floor's has no
   Undo: a path leaves the floor by hand.
 - **AMENDED 2026-12-26 (#1319), a grant's parts.** `trigger-run-set` takes `together` (true or false) beside the key `mergeGrant` and never beside a value: it
@@ -9011,7 +9030,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   offers, and for a size admission would refuse), in the panel's
   PROJECTS view (the call wrapped, never cut and never broken inside a JSON string, with a line saying to join it), in
   the `dispatch_limit_edit` confirm when a size field of a project row is edited, and on the operator console's
-  Settings page of a project (Job size, `p-wps-size`; `REQ-OPERATOR-CONSOLE-SCREENS`), which draws each run's peak memory over time against its size.
+  Settings page of a project (Money and size, `p-wpsc-money`; `REQ-OPERATOR-CONSOLE-SCREENS`), which draws each run's peak memory over time against its size.
   Capacity retains each live host's budget and use. A suggestion is NEVER
   applied by anything but that call, confirmed by the operator. **The call is offered exactly when admission would
   accept the suggested job** (the suggested size per dimension, else the current one), one rule on every surface:
@@ -10273,7 +10292,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   person is asked, the queues, the triggers file.
 - **No model-callable tool** writes `run.followUp`, the opt-out, or any of a person's asks.
 - **A person sets them on the console (AMENDED 2026-12-13, #1309)**, in the WorkAutomation, WorkAutomationEdit and
-  WorkProjectSettings cards' words. A label trigger's page shall say what its follow-ups are by the worker's own rule
+  WorkProjectSettingsCalm cards' words. A label trigger's page shall say what its follow-ups are by the worker's own rule
   (`followUpPolicyOf`): the mode that holds, the causes, the rounds, what each may cost (the smallest of its own cap, the trigger's
   and the deployment's, and whose it is, "not known" where the deployment's could not be read and "no limit" where there is none), what
   one item may cost, the four reasons they stop in the worker's words (`FOLLOW_UP_STOP_WORDS`), and over 30 days how many were
@@ -17324,6 +17343,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings as the WorkProjectSettingsCalm card with an address for each section, the council's settings as WorkProjectCouncilCalm, a council's run as WorkCouncilCalm, and what its runs load on the tab Runs. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a project's merge shadow and custom views are turned off at once. UNCHANGED, checked: `REQ-PROJECT-COUNCIL` (one form, one validator, one judgement of what narrows), `REQ-CONSOLE-SECURITY` (who reads and presses what), `REQ-FOLLOW-UPS`, `REQ-SETTLED-ANSWERS`. |
 | 2026-12-28 (#1688, days left of a part of the work) | **`REQ-GOALS` AMENDED**, NEW bullet: a read that left open items out makes the slack not known. |
 | 2026-12-28 (#1674, pi organises the goals) | **`REQ-GOALS` AMENDED**, NEW bullets: what pi may change and what never, when it looks and what that costs, a proposal kept in part and taken back whole, and the goal of a new task. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: six actions of pi's look, one of them a chat card. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_goals_organise`. **`REQ-NEW-TASK` AMENDED**: a task may name its goal. **`CONST-BUDGET-BEFORE-TOKENS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY` and `CONST-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: a look's cap is held before it starts, a title is data and what comes back can only name what was sent, a look has one attempt, and nothing of it starts a run. |
 | 2026-12-28 (#1674, the Roadmap by goal) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: a project's Roadmap as the WorkRoadmapCalm card, its timeline a tab, and Needs you by goals first. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a move's preview names the goals it changes, and NEW `goal-place`. **`REQ-GOALS` AMENDED**: what a move does. **`REQ-ROADMAPS` AMENDED**: the tab as one page is superseded in part, and an update may name a move's goal. |

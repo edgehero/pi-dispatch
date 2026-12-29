@@ -80,9 +80,9 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRunLive: 1360,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
-  // Issue #1363: a project's Settings, the
-  // WorkProjectSettings card, which took the ProjectDetail (#751) and ProjectLoads (#800) cards.
-  WorkProjectSettings: 1363,
+  // Issue #1709, part of #1675: a project's Settings with a page for each section, its council's settings, and a council's run. They took
+  // the WorkProjectSettings (#1363) and WorkCouncil (#1240) cards, and account for every part of them.
+  WorkProjectSettingsCalm: 1709, WorkProjectCouncilCalm: 1709, WorkCouncilCalm: 1709,
   // Issue #1708: Projects, a project's Overview, Progress, Knowledge and Skills, which took the place of the cards of #1363, #1668, #1317 and #1355.
   WorkProjectsCalm: 1708, WorkProjectCalm: 1708, WorkProgressCalm: 1708, WorkKnowledgeCalm: 1708, WorkSkillsCalm: 1708,
   // Issue #1674: the goals over time and on the map, and one goal's own page.
@@ -106,8 +106,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkMcpSignIn: 1264,
   // Issues #1605 and #1606: the logins and the credit a plan includes, on Connections and an automation's Edit tab; the rest is the round's next part.
   WorkLogins: 1605, WorkPlanCredit: 1606,
-  // Issue #1240: a project's council and its latest ones.
-  WorkCouncil: 1240,
   // Issue #1674: the Roadmap tab by goal, the WorkRoadmapCalm card, which took the place of the card of #1363 and accounts for its other parts.
   WorkRoadmapCalm: 1674,
   // Issue #1363: one roadmap item's page, the WorkRoadmapItem card.

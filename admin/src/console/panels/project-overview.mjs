@@ -100,7 +100,6 @@ const agentOf = (view) => view?.role === "agent";
 const declaredOf = (view) => (Array.isArray(view?.data?.snapshot?.projects?.projects) ? view.data.snapshot.projects.projects.find((p) => p?.id === idOf(view)) ?? null : null);
 /** Which automations start work here, and which one keeps its roadmap (`projectStartsOf`): the load's, else read from the page's own snapshot. */
 const startsOf = (view) => (view?.data?.projectStarts !== undefined ? view.data.projectStarts : projectStartsOf(view?.data?.snapshot ?? null, idOf(view)));
-const settingsAt = (view, panel) => `${hrefOf("project", { id: idOf(view) })}#${panel}`;
 const link = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
 const start = (href, label, icon = null) => html`<div class="tk__acts">${ui.btn({ href, kind: ["sm"], icon, label })}</div>`;
 const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
@@ -397,7 +396,7 @@ const targetsOf = (view) => { const got = view.data?.healthByProject ?? null; re
 /** Each target against its bound, off ones first, and what a repair would have started. */
 function healthWay(view) {
   const got = view.data?.healthByProject ?? null;
-  const at = settingsAt(view, "p-wps-health");
+  const at = hrefOf("project-health", { id: idOf(view) });
   const way = (icon, small, body) => ({ icon, title: "Health", small, body, id: HEALTH_ID });
   if (got === null || got.state !== "read") return way(markHtml("failed"), "could not be read", line(W.healthUnread));
   const p = got.projects[idOf(view)] ?? null;
@@ -446,7 +445,7 @@ function noteHtml(view, n, act) {
 function councilWay(view) {
   const id = idOf(view);
   const p = declaredOf(view);
-  const at = settingsAt(view, "p-wps-council");
+  const at = hrefOf("project-council", { id: idOf(view) });
   const way = (small, body) => ({ icon: "fleet", title: "Council", small, body, id: "its-council" });
   if (view.data?.snapshot === null || view.data?.snapshot === undefined || p === null) return way("not known", line(W.unread));
   const c = p.council ?? null;

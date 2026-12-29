@@ -207,7 +207,7 @@ export function knowledgeKept(view) {
       small: joined([short(e.answer), typeof e.by === "string" ? html`${clockHtml(e.at, view.now)} by ${e.by}` : clockHtml(e.at, view.now), stands ? "a standing answer too" : null]),
     };
   };
-  return card({ title, sub: W.keptSub, body: html`${foldRows([...got.answers].reverse().map(row), ROWS_SHOWN, (some) => ui.lineList(some, { say: true }))}${act ? html`<p class="wf-sys__l">Open one to make it a standing answer. ${link(`${hrefOf("project", { id })}#p-wps-settled`, "Let pi ask one again")}</p>` : null}` });
+  return card({ title, sub: W.keptSub, body: html`${foldRows([...got.answers].reverse().map(row), ROWS_SHOWN, (some) => ui.lineList(some, { say: true }))}${act ? html`<p class="wf-sys__l">Open one to make it a standing answer. ${link(`${hrefOf("project-answers", { id })}#p-wpsc-kept-open`, "Let pi ask one again")}</p>` : null}` });
 }
 
 /** What each member of its council reads with every request, written in Settings and read here: a row of The rest of it, or null for no such project. */
@@ -217,7 +217,7 @@ function councilWay(view) {
   const row = { icon: "shield", title: W.council, id: COUNCIL };
   const c = p.council ?? null;
   if (c === null) return { ...row, small: "no council", body: line(W.councilNone) };
-  const at = `${hrefOf("project", { id: idOf(view) })}#p-wps-council`;
+  const at = hrefOf("project-council", { id: idOf(view) });
   const notes = typeof c.notes === "string" && c.notes !== "" ? c.notes : null;
   const has = notes !== null || c.hasNotes === true;
   const way = changesOffered(view) ? link(at, has ? "Change them in Settings" : "Write them in Settings") : null;

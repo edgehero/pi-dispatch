@@ -15,7 +15,9 @@ own page: 330 is what those take on the fullest page (325). And he said that tex
 request in full ([data-full]) counts for neither words nor height.
 
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one, and features.py whether what was
-built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks ten things a person does, step by step."""
+built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks twelve things a person does, step by step.
+
+A step of a To do says where it is done and holds its command or its page (#1743)."""
 import html, re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
@@ -34,6 +36,40 @@ CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) r
 # on a To do nothing is picked at first. A title that is left out stands in the h1, on the task itself.
 ASK_JS = """() => [...document.querySelectorAll('[data-calm] .rq, .offpage .rq')].map((r) => { const h = r.querySelector('.rq-h'), q = r.querySelector('.rq-q'); return {
   mark: !!h.querySelector('.mk'), todo: !!h.querySelector('.mk--todo') || !!r.querySelector('.rq-2 .btn[disabled]'), project: !!h.querySelector('.wf-ptag, .rq-at'), title: (q || document.querySelector('h1')).innerText.trim(), picked: !!r.querySelector('.op--on') }; })"""
+
+
+# A step of a To do (#1743, the owner on 29 Dec: it names a file, and that is hard to find): it says where, and it holds the thing itself. That is a command
+# with Copy, a button that opens the page, or work by hand. Its one line never sends a person to a file or to the issue.
+STEP_JS = """() => [...document.querySelectorAll('.do-s')].map((s) => ({ what: s.querySelector('.do-t b').innerText.trim(), where: !!s.querySelector('.do-w')?.innerText.trim(),
+  has: !!s.querySelector('.do-c .btn, .do-m .btn, .tk__acts .btn') || s.matches('.do-s--hand, .do-s--done') || /^Show the command/.test(s.querySelector('.cl-more')?.innerText || ''), }))
+  .concat([...document.querySelectorAll('[data-calm] .rq .mk--todo, .offpage .rq .mk--todo')].filter((m) => m.closest('.rq-h') && !m.closest('.rq').querySelector('.do')).map(() => ({ what: 'a To do without steps', where: true, has: false })))"""
+FILE = re.compile(r"[\w-]+/[\w./-]+\.\w{1,5}\b|\b[\w-]+\.(md|ts|js|mjs|json|ya?ml|sh|py|env)\b|\b(this|the) (issue|ticket|comment|readme|docs|documentation)\b", re.I)
+
+
+def steps(pg):
+    out = []
+    for s in pg.evaluate(STEP_JS):
+        if not s["where"]: out.append(f"a step that does not say where: {s['what'][:40]!r}")
+        if not s["has"]: out.append(f"a step without its command or its page: {s['what'][:40]!r}")
+        if FILE.search(s["what"]): out.append(f"a step that points to another place: {s['what'][:40]!r}")
+    return out
+
+
+PLAN_JS = """() => [...document.querySelectorAll('[data-plan]')].map((l) => ({ who: l.dataset.plan, text: l.innerText.replace(/\\s+/g, ' '), around: (l.closest('[data-panel]') || l).innerText,
+  bars: [...l.querySelectorAll('[role=meter]')].map((m) => [m.getAttribute('aria-label'), +m.getAttribute('aria-valuenow')]) }))"""
+
+
+def plans(pg):
+    """Design rule 22 (#1746): a bar is a number that the provider gave, with its time, and a plan reads the same on every page."""
+    from planuse import GOOGLE_MONTH
+    out = []
+    for p in pg.evaluate(PLAN_JS):
+        bars = [b for b in p["bars"] if not b[0].startswith("Its credit")]
+        if p["who"] == "chatgpt" and (bars or re.search(r"\d+%|has room", p["text"])): out.append(f"a ChatGPT plan with a number or a green word: {p['text'][:50]!r}")
+        if p["who"] == "chatgpt" and "no number" not in p["text"]: out.append("a ChatGPT plan that does not say that OpenAI gives no number")
+        if bars and not re.search(r"\bread \d\d:\d\d", p["around"]): out.append(f"a bar of a plan without the time it was read: {p['text'][:50]!r}")
+        if p["who"] == "google" and any(b[0].lower().startswith("month") and b[1] != GOOGLE_MONTH for b in bars): out.append("Google AI Ultra reads another number here")
+    return out
 
 
 def asks(pg, titles):
@@ -75,7 +111,7 @@ def main():
                     sw = pg.evaluate("document.documentElement.scrollWidth")
                     sh = pg.evaluate("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")
                     calm = pg.evaluate(CALM_JS)
-                    asks_ = asks(pg, titles)
+                    asks_ = asks(pg, titles) + steps(pg) + plans(pg)
                     pg.close()
                     if calm and theme == "light":
                         words, panels, end = calm

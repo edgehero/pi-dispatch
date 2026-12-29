@@ -914,7 +914,7 @@ automation's page and a run's page.
 
 **On after the upgrade**, on Runs > Outcomes ([a week](outcomes.md#what-a-week-came-to), [what it learned](outcomes.md#what-it-learned)).
 
-- **Say what your tasks are for**, in each project's Settings, under What tasks were for. Until then every task is "not sorted". The rules
+- **Say what your tasks are for**, in each project's Settings, under Kinds of work. Until then every task is "not sorted". The rules
   put `projects.json` at version 7, which an earlier release refuses. So upgrade every machine first.
 - **Give each worker the plans' file.** The worker that counts a week reads `PI_SUBSCRIPTIONS_FILE`, or `subscriptions.json` in its folder. Without it, use of
   a plan counts as paid.
@@ -2373,7 +2373,7 @@ Release numbers come from the git tags.
 | `projects:plan-drafts*` in Valkey | NEW: the tasks pi drafted for a goal, for a day ([what it holds](backup.md)). An earlier release reads none of it. |
 | Job data | A draft of a goal's tasks (`taskDraft.plan`) is version 32, which an earlier worker holds (`newer-release`) without spending. No other job moves. |
 | Job image | NEW capability `planDraft`, which only that draft needs. |
-| A plan (`roadmap:<p>:plans`) | NEW, optional: `aim`, the goal its tasks are for, or `helps`, the goal it helps. An earlier release reads the plan and leaves them out, so it takes the plan for a goal of its own. Once the worker is on this release the tasks are for the right goal again; what the earlier one kept as a goal stays on Goals with no task, for you to end. |
+| A plan (`roadmap:<p>:plans`) | NEW, optional: `aim`, the goal its tasks are for, or `helps`, the goal it helps. An earlier release reads the plan and leaves them out, so it takes the plan for a goal of its own. Once the worker is on this release the tasks are for the right goal again; what the earlier one kept as a goal stays on Goals, with the tasks that were finished meanwhile, for you to end. |
 | Audit log | NEW rows `plan-draft` and `plan-draft-stop`. |
 | Job data, triggers file, `projects.json`, settings | Nothing. |
 | Rolling back | Nothing to do. Bookmarks of `/parked?pick=` and `/tasks?goal=` open the page without the request or the filter. |

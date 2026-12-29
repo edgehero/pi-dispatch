@@ -15,18 +15,18 @@ const AGREE = [["per-key", "refuse", "launch"], ["per-key", "refuse", "launch"],
 
 test("a set's page says each member's vote on each question, the reasons under its question, and which question the set fell short on", async () => {
   const html = await COUNCIL_SET_DRAW["council-set.operator"]();
-  const votes = said(html, "p-wco-votes");
+  const votes = said(html, "p-wcoc-votes");
   for (const words of ["Member Limit At the limit Start Cost", "maintainer gpt-5.2 Per API key likely Queue the export likely With the billing launch likely $0.024", "round 1: Per account, likely", "Question 2, At the limit risk: Refuse and say when the council · likely A queue hides that the limit was reached.", "Question 3, Start"]) assert.ok(votes.includes(words), `${words} in ${votes}`);
-  assert.ok(said(html, "p-wco-count").includes("Not all agree question 1: 3 of 3 chose Per API key; question 2: 2 of 3 chose Refuse and say when; the maintainer chose Queue the export; question 3: 3 of 3 chose With the billing launch"));
-  assert.ok(said(html, "p-wco-count").includes("Inside the mandate each question it voted on is a convention; api's council may decide those"));
-  assert.ok(said(html, "p-wco-request").includes("The request 3 questions, 1 block, 1 detail"));
+  assert.ok(said(html, "p-wcoc-why").includes("Not all agree question 1: 3 of 3 chose Per API key; question 2: 2 of 3 chose Refuse and say when; the maintainer chose Queue the export; question 3: 3 of 3 chose With the billing launch"));
+  assert.ok(said(html, "p-wcoc-why").includes("Inside the mandate each question it voted on is a convention; api's council may decide those"));
+  assert.ok(said(html, "p-wcoc-out").includes("The request 3 questions, 1 block, 1 detail"));
 });
 
 test("a question no member is asked about is named with why, and it is why the whole set is a person's", async () => {
   const html = await COUNCIL_SET_DRAW["council-set-words.operator"]();
-  assert.ok(said(html, "p-wco-votes").includes("Question 3, Name: no member was asked. It has no named choices, so the whole set is yours."));
-  assert.ok(said(html, "p-wco-count").includes("On the floor question 3: it has no named choices"));
-  assert.ok(said(html, "p-wco-request").includes("Question 3, Name not classed: it has no named choices"));
+  assert.ok(said(html, "p-wcoc-votes").includes("Question 3, Name: no member was asked. It has no named choices, so the whole set is yours."));
+  assert.ok(said(html, "p-wcoc-why").includes("On the floor question 3: it has no named choices"));
+  assert.ok(said(html, "p-wcoc-out").includes("Question 3, Name not classed: it has no named choices"));
   const [reads] = [String(councilWhy(SET_WORDS_ONE().record, { now: COUNCIL_NOW }))];
   assert.equal(reads, "api's council may not decide it: question 3: it has no named choices");
 });
@@ -39,7 +39,7 @@ test("anyone else reads a set's votes by their keys and its questions by their p
     for (const word of ["per-key", "queue", "launch", "Question 1"]) assert.ok(!agent.includes(word), word);
     assert.ok(!/"(?:questions|votes|choices)":\[/.test(JSON.stringify(agentCouncil(got.record))), "an agent's copy counts the questions and holds none");
   }
-  assert.ok(said(await COUNCIL_SET_DRAW["council-set.viewer"](), "p-wco-votes").includes("Question 1 Question 2 Question 3 risk claude-opus-5-5 per-key refuse launch"));
+  assert.ok(said(await COUNCIL_SET_DRAW["council-set.viewer"](), "p-wcoc-votes").includes("Question 1 Question 2 Question 3 risk claude-opus-5-5 per-key refuse launch"));
 });
 
 test("what the council said stands beside each question as words, picks nothing and changes no suggestion; a set a member flagged shows none of it", async () => {
@@ -76,7 +76,7 @@ test("a person's answer to a set is one row of the shadow record: which question
   const one = answeredSet(SET_WOULD(), ["per-key", "queue", "launch"]);
   assert.deepEqual([setAnswerText(one.record), setAnswerText(answeredSet(SET_WOULD(), ["per-key", "refuse", "launch"]).record), setAnswerText(answeredSet(SET_WOULD(), [null, null, null], { agreed: false }).record), setAnswerText(answeredSet(SET_WOULD(), ["per-key", null, null], { asks: true, agreed: null }).record)],
     ["answered otherwise on question 2", "answered every question as it would have", "answered in their own words", "asked pi something back first"]);
-  assert.ok(said(await COUNCIL_SET_DRAW["council-set-missed.operator"](), "p-wco-count").includes("A person answered otherwise on question 2"));
+  assert.ok(said(await COUNCIL_SET_DRAW["council-set-missed.operator"](), "p-wcoc-out").includes("A person answered otherwise on question 2"));
   const got = await countCouncilRecord({ records: [one.record], unreadable: 0, decisions: [], held: null, now: COUNCIL_NOW, council: { setup: one.record.setup, mandate: one.record.mandate }, readText: async () => one.text });
   assert.deepEqual([got.tally.would, got.tally.agreed, got.tally.misses[0]?.would, got.tally.misses[0]?.chose], [1, 0, "1: Per API key; 2: Refuse and say when; 3: With the billing launch", "1: Per API key; 2: Queue the export; 3: With the billing launch"]);
   assert.equal(COUNCIL_SET.length, 3);

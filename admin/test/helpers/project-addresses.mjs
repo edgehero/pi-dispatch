@@ -7,19 +7,22 @@
  * through the server, both as an operator and as a viewer.
  */
 
+import { OLD_PROJECT_ANCHORS } from "../../src/console/addresses.mjs";
+
 /** The old pages' panels, each the id an anchor named it by, with the panel that took its part. */
 export const OLD_PROJECT_PANELS = Object.freeze({
   projects: Object.freeze({ "p-projects-list": "p-wpc-list", "p-projects-stuck": "p-wpc-soon", "p-roadmap-now": "p-wpc-list" }),
   "project-home": Object.freeze({ "p-project-board": "p-wprc-goal", "p-project-now": "p-wprc-goal", "p-project-goals": "p-wprc-goal", "p-project-waiting": "p-wprc-you", "p-project-spend": "p-wprc-done", "p-project-runs": "p-wprc-rest", "p-project-settings-sum": "p-wprc-rest" }),
-  // What a project spent and its newest runs stand on its Overview: its Settings has its share and its last 24 hours.
-  project: Object.freeze({
-    ...Object.fromEntries(["council", "loads", "members", "defaults", "settled", "limits", "bundle", "delete", "size", "runs", "alloc"].map((id) => [`p-proj-${id}`, `p-wps-${id}`])),
-    "p-proj-spend": "p-wps-alloc", "p-proj-sizing": "p-wps-size", "p-proj-recent": "p-wps-runs", "p-proj-triggers": "p-wps-runs",
-  }),
 });
 
-/** The one panel a viewer's page left empty before issue #1363, and leaves empty now: Delete is an operator's. */
-export const OPERATORS_PANELS = Object.freeze(["p-wps-delete"]);
+/**
+ * Issue #1709: a council's run leads with what came of it, and what stood in panels of its own is behind a link of one of
+ * these. The parts of a project's Settings went to a page each: `OLD_PROJECT_ANCHORS` (addresses.mjs) names the page too.
+ */
+export const OLD_COUNCIL_PANELS = Object.freeze({ "p-wco-states": "p-wcoc-out", "p-wco-request": "p-wcoc-out", "p-wco-head": "p-wcoc-out", "p-wco-votes": "p-wcoc-votes", "p-wco-count": "p-wcoc-why", "p-wco-knew": "p-wcoc-knew", "p-wco-records": "p-wcoc-rest", "p-wco-run": "p-wcoc-rest" });
+
+/** The one panel a viewer's page leaves empty: what a council's members read is an operator's, as it was before issue #1709. */
+export const OPERATORS_PANELS = Object.freeze(["p-wcoc-knew"]);
 
 const RUN = "a".repeat(64);
 
@@ -36,11 +39,11 @@ export const PROJECT_ADDRESSES_BEFORE_1363 = Object.freeze([
   ["/projects/billing/skills?skill=fix", "project-skills", { id: "billing", skill: "fix" }],
   ["/projects/billing/council", "council", { id: "billing" }],
   [`/projects/billing/council?run=${RUN}`, "council", { id: "billing", run: RUN }],
-  [`/projects/billing/council?run=${RUN}#p-wco-votes`, "council", { id: "billing", run: RUN }],
+  ...Object.keys(OLD_COUNCIL_PANELS).map((id) => [`/projects/billing/council?run=${RUN}#${id}`, "council", { id: "billing", run: RUN }]),
   ["/projects/billing/settings", "project", { id: "billing" }],
   // Before issue #1259 a project had one page, under Configuration.
   ["/config/project?id=billing", "project", { id: "billing" }],
   ...Object.keys(OLD_PROJECT_PANELS.projects).map((id) => [`/projects#${id}`, "projects", {}]),
   ...Object.keys(OLD_PROJECT_PANELS["project-home"]).map((id) => [`/projects/billing#${id}`, "project-home", { id: "billing" }]),
-  ...Object.keys(OLD_PROJECT_PANELS.project).flatMap((id) => [`/projects/billing/settings#${id}`, `/config/project?id=billing#${id}`].map((address) => [address, "project", { id: "billing" }])),
+  ...Object.keys(OLD_PROJECT_ANCHORS).flatMap((id) => [`/projects/billing/settings#${id}`, `/config/project?id=billing#${id}`].map((address) => [address, "project", { id: "billing" }])),
 ]);

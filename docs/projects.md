@@ -65,7 +65,7 @@ and the worker logs `projects_reload_invalid`.
 - `taskKinds`: optional, what this project's tasks are for, at most 50 rules, each `{ "kind": "product", "label": "customer" }` or
   `{ "kind": "upkeep", "automation": "Update dependencies" }`. `kind` is `product`, `upkeep` or `self` (the pipeline itself). The first that fits
   decides, and [the week](outcomes.md#what-a-week-came-to) counts by it. An automation is named by its name, or by its id. The file then needs
-  version 7. It is **What tasks were for** in the project's Settings, a person's to change.
+  version 7. It is **Kinds of work** in the project's Settings, a person's to change.
 - `progress`: optional, [what the project does, in parts](progress.md), and which labels say that a task is repair:
 
   ```json

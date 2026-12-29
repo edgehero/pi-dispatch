@@ -7,12 +7,12 @@ from playwright.sync_api import sync_playwright
 
 from paths import COMPONENTS as ROOT
 GROUPS = {
-    "Start here": ["WorkMap", "WorkShell", "WorkConfirmCalm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHomeCalm", "WorkTasksCalm", "WorkTaskCalm", "WorkSetupCalm", "WorkFirstRunCalm", "WorkRunTimelineCalm", "WorkRunTimeline", "WorkChain", "WorkQuestionsCalm", "WorkQuestions", "WorkApproveChangeCalm", "WorkApproveChange", "WorkFaultCalm", "WorkFault", "WorkNewTaskCalm", "WorkGoalTasksCalm", "WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkEventCheckCalm", "WorkFlowsMapCalm", "WorkResidentEditCalm", "WorkCouncilCalm", "WorkHostRetireCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkSandboxesCalm", "WorkConnectionsCalm", "WorkAssistantCalm", "WorkHostAddCalm", "WorkUpgradeCalm", "WorkHostSettingsCalm", "WorkResidentCalm", "WorkResidentMessagesCalm", "WorkResidentHistoryCalm", "WorkSystemCalm", "WorkSettingsCalm", "WorkFleetCalm", "WorkRunsCalm", "WorkRunLiveCalm", "WorkAutomationHistoryCalm", "WorkKnowledgeCalm", "WorkZeroTouchCalm", "WorkNetworkCalm", "WorkWatchCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
-    "Projects": ["WorkGoals", "WorkGoalPage", "WorkGoalDone", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProgressCalm", "WorkAfterMergeCalm", "WorkAfterMerge", "WorkRoadmapItemCalm", "WorkRoadmapItem", "WorkRoadmapRunCalm", "WorkRoadmapRun", "WorkTimelineCalm", "WorkTimeline", "WorkListsCalm", "WorkLists", "WorkViewsCalm", "WorkViews", "WorkSkillsCalm", "WorkCouncil", "WorkProjectSettingsCalm", "WorkProjectCouncilCalm", "WorkProjectSettings"],
+    "Start here": ["WorkMap", "WorkShell", "WorkConfirmCalm", "WorkLive", "WorkNeedsYou", "WorkTodo", "WorkIssues", "ConceptMap", "SampleStory"],
+    "Work": ["WorkHomeCalm", "WorkTasksCalm", "WorkTaskCalm", "WorkTodoCalm", "WorkSetupCalm", "WorkFirstRunCalm", "WorkRunTimelineCalm", "WorkRunTimeline", "WorkChain", "WorkQuestionsCalm", "WorkQuestions", "WorkApproveChangeCalm", "WorkApproveChange", "WorkFaultCalm", "WorkFault", "WorkNewTaskCalm", "WorkGoalTasksCalm", "WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkEventCheckCalm", "WorkFlowsMapCalm", "WorkResidentEditCalm", "WorkCouncilCalm", "WorkHostRetireCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkSandboxesCalm", "WorkConnectionsCalm", "WorkAssistantCalm", "WorkHostAddCalm", "WorkUpgradeCalm", "WorkHostSettingsCalm", "WorkResidentCalm", "WorkResidentMessagesCalm", "WorkResidentHistoryCalm", "WorkSystemCalm", "WorkSettingsCalm", "WorkFleetCalm", "WorkRunsCalm", "WorkRunLiveCalm", "WorkAutomationHistoryCalm", "WorkKnowledgeCalm", "WorkZeroTouchCalm", "WorkNetworkCalm", "WorkWatchCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
+    "Projects": ["WorkGoals", "WorkGoalPage", "WorkGoalDone", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProgressCalm", "WorkAfterMergeCalm", "WorkAfterMerge", "WorkRoadmapItemCalm", "WorkRoadmapItem", "WorkRoadmapRunCalm", "WorkRoadmapRun", "WorkTimelineCalm", "WorkTimeline", "WorkListsCalm", "WorkLists", "WorkViewsCalm", "WorkViews", "WorkSkillsCalm", "WorkProjectSettingsCalm", "WorkProjectCouncilCalm"],
     "Automations": ["WorkAutomationsCalm", "WorkAutomationCalm", "WorkAutomationEditCalm", "WorkQuietHours", "WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMergingCalm", "WorkMerging", "WorkAutomationHistory", "WorkAutomationNewCalm", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRunCalm", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomesCalm", "WorkOutcomes", "WorkWeek", "WorkZeroTouch", "WorkKeptPagesCalm", "WorkKeptPages", "WorkKeptPageCalm", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkNetwork", "WorkHostCalm", "WorkHost", "WorkDiskCalm", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendDetail", "WorkPlanCredit", "WorkSpendViews", "WorkSpendSplit", "WorkSpendCapacityCalm", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkPoolMix", "WorkPools", "WorkPool", "WorkPoolPick", "WorkModelsCalm", "WorkModels", "WorkModelsEditCalm", "WorkModelsEdit"],
-    "Settings": ["WorkSettings", "WorkDefaultsCalm", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkLoginsCalm", "WorkLogins", "WorkMcpSignInCalm", "WorkMcpSignIn", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkSecurity", "WorkAuditLogCalm", "WorkAuditLog", "WorkCredentialsCalm", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
+    "Settings": ["WorkSettings", "WorkDefaultsCalm", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkLoginsCalm", "WorkPlanUse", "WorkLogins", "WorkMcpSignInCalm", "WorkMcpSignIn", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkSecurity", "WorkAuditLogCalm", "WorkAuditLog", "WorkCredentialsCalm", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
     "Sandbox gateway": ["SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates"],
     "Components": ["Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -25,12 +25,11 @@ WORD = {BUILT: ("ok", "done", "Built"), PLANNED: ("running", "clock", "Planned")
         DECIDE: ("attention", "attention", "Needs a decision")}
 BUILD_1352 = {  # #1352's build issues, each with the cards it builds
     1356: ["WorkShell", "WorkLive", "WorkNeedsYou", "WorkRunTimeline", "WorkMap"],
-    1357: ["WorkCouncil"],
     1359: ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     1360: ["WorkSystem", "WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkKeptPages", "WorkKeptPage", "WorkSandboxes"],
     1361: ["WorkFleet", "WorkJobs", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
     1362: ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkSecurity", "WorkSignIn"],
-    1363: ["WorkProjectSettings", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
+    1363: ["WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
     1364: ["WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges"],
     1365: ["WorkFirstRun", "WorkSetup"],
 }
@@ -56,7 +55,6 @@ STATUS = {
     "WorkSpendBreakdown": (BUILT, "Built by #1361, part of #1352: every table, the plans and their form, and what if for one skill."),
     "WorkLive": (BUILT, "Built by #1356, part of #1352: every page's writes and live states, in the one shell."),
     "WorkNeedsYou": (BUILT, "Built by #1356, part of #1352: the Needs you item, drawn in Home's Needs you, its images by #1405; the board and a task's page show its other two sizes with #1357; a To do by #1470, on an issue and a pull request; which of the three it is by #1573."),
-    "WorkProjectSettings": (BUILT, "Built by #1363, part of #1352: a project's Settings, with its council (#1242, #1241), its health targets as forms (#1316), job size with its chart, what its runs load, members, limits, secrets and Delete. What its tasks were for is a list of rules (#1572). The model relay's switch by #1311. Draft a fix by #1314. Its network lists are changed on Fleet > Network (#1416)."),
     "WorkAutomations": (BUILT, "Built by #1359, part of #1352: every kind in one list, each in one sentence, what waits on each (#1462), what never takes effect (#1325), the week and the starters with Applied, Upgrade, Roll back and Undo and each starter's own page with Apply a starter and its upgrade (#1324)."),
     "WorkAutomationEdit": (BUILT, "Built by #1359, part of #1352: New automation for each kind and an automation's Edit tab, every part a line that opens in place, one preview and one Confirm, its refusals under their fields, and No limit with what still stops a run (#1456), and a watch and a learning automation as forms. Its chain's review of its own by #1310. Machine labels by #1321. May reach by #1416."),
     "WorkWatchLearn": (BUILT, "Built by #1359, part of #1352: Watch, a rule's board, and every dispatcher, one in shadow and one in steps with Pause, Resume and Cancel. Change and Add open the watch and learning forms. What a step may start, what it started and what it suggests came with #1268."),
@@ -72,7 +70,6 @@ STATUS = {
     "WorkShell": (BUILT, "Built by #1356, part of #1352: the one shell every page is drawn in, its sidebar, top bar and head; its status marks and the ? of a card head by #1325; the projects, the health dot and the one search by #1449."),
     "WorkMap": (BUILT, "Built by #1356, part of #1352: every page's address, the old addresses that move to it, and Fewer words."),
     "WorkRunTimeline": (BUILT, "Built by #1356, part of #1352: the run timeline as a page of its own, from Home."),
-    "WorkCouncil": (BUILT, "Built by #1240, part of #1352: a project's council and its latest ones, with Decide now, and by #1241: what it settles by itself, a set of questions among it (#1566)."),
     "WorkFleet": (BUILT, "Built by #1361, part of #1352: the machines with what is wrong with each and its one action, four filters, and what waits with why. What is being changed of the fleet itself, and how a retirement ended."),
     "WorkJobs": (BUILT, "Built by #1361, part of #1352: Fleet > Jobs at /fleet/jobs, with a held job's time or check changed in place. So is what a sandbox that waits for an answer holds (#1567)."),
     "WorkVenues": (BUILT, "Built by #1361, part of #1352: Fleet > Venues at /fleet/venues, the four venues compared and one in full."),
@@ -102,15 +99,15 @@ STATUS = {
     "WorkGoalDone": (PLANNED, "#1723. A goal whose work is done: when it was completed, whether it holds, and when it is proven, with its subgoals."),
     "WorkRoadmapCalm": (PLANNED, "#1723: goals above their subgoals, both days of each, and which goal a task is for. The rest is built (#1674)."),
     "WorkHomeCalm": (PLANNED, "#1724: the night, on Today in the morning; and a goal that is completed or proven, by #1723. The rest is built (#1706)."),
-    "WorkTasksCalm": (BUILT, "Built by #1706, part of #1675: what needs you, with the first request in full, and the board under it, on /tasks and /parked."),
-    "WorkTaskCalm": (PLANNED, "#1724, #1699, #1734: Start it and Tell me when it is done, the time it takes from here, and a task that waits for something that is not you. The rest is built (#1706)."),
+    "WorkTasksCalm": (PLANNED, "#1743, #1745: the steps of a To do, and I don't agree with it. The rest is built (#1706): what needs you, with the first request in full, and the board under it, on /tasks and /parked."),
+    "WorkTaskCalm": (PLANNED, "#1724, #1699, #1734, #1743, #1745: the steps of a To do, and I don't agree with it; Start it and Tell me when it is done, the time it takes from here, and a task that waits for something that is not you. The rest is built (#1706)."),
     "WorkAutomationsCalm": (PLANNED, "#1675. What needs a look, what starts pi, which pools it draws from (#1683), and the next 7 days. It replaces WorkAutomations once it is built."),
     "WorkAutomationCalm": (PLANNED, "#1675. Does it do its job, which models do it (#1683), when it may run and its limits, its steps and its latest tasks. It replaces the Overview of WorkAutomation once it is built."),
     "WorkAutomationEditCalm": (PLANNED, "#1675. Every setting an automation can have, a line each with its value, and when it may run. It replaces the Edit tab of WorkAutomationEdit once it is built."),
     "WorkQuietHours": (PLANNED, "#1693. When something may run: quiet hours for an automation, a project or everything, and a pause until a time. Settings has windows for a repository, a folder or everything today."),
     "WorkRunCalm": (PLANNED, "#1675. What came out, how it looks, what pi did and what it took. It replaces WorkRun once it is built."),
-    "WorkProjectSettingsCalm": (PLANNED, "#1675. What needs a look, what pi may do here, what it may spend, and what it does not ask again. It replaces WorkProjectSettings once it is built."),
-    "WorkProjectCouncilCalm": (PLANNED, "#1675. How far a project's council may go, how often it chose as you did, who is in it, and what it may decide. It takes the council's panel of WorkProjectSettings once it is built."),
+    "WorkProjectSettingsCalm": (BUILT, "Built by #1709, part of #1675: a project's Settings, a page for each section, and what its runs load on its tab Runs. It took the place of the card of #1363."),
+    "WorkProjectCouncilCalm": (BUILT, "Built by #1709, part of #1675: how far a project's council may go, its record, its members, what it may decide, your notes and its limits (#1240, #1241, #1242)."),
     "WorkHostCalm": (PLANNED, "#1675. Can it work, and what is on it: what is wrong, its slots, its room, its disk and its week. It replaces WorkHost once it is built."),
     "WorkOutcomesCalm": (PLANNED, "#1675. What became of the work, whether it gets better, what to change and what it was for. It replaces WorkOutcomes once it is built."),
     "WorkGoalTasksCalm": (PLANNED, "#1698, #1723, #1724: a task that looks like one you have, Plan its tasks on a goal's page, and Start it. The rest is built (#1707)."),
@@ -136,6 +133,9 @@ STATUS = {
     "WorkKeptPagesCalm": (PLANNED, "#1675. Runs, Kept pages: what pi made and kept, with a small picture of each. It replaces WorkKeptPages once it is built."),
     "WorkKeptPageCalm": (PLANNED, "#1675. One kept page: the page itself, whose it is, and what is kept with it. It replaces WorkKeptPage once it is built."),
     "WorkSecretsCalm": (PLANNED, "#1675. Settings, Secrets: what can't be read, who uses which, and where a value is. It replaces the section Secrets of WorkSecurity once it is built."),
+    "WorkTodoCalm": (PLANNED, "#1745. A To do on its task, and what you can do when you don't agree: let pi read a site, another way, or not at all."),
+    "WorkPlanUse": (PLANNED, "#1746. How full each plan is: the number its provider gave with its time, and words for ChatGPT, which gives none."),
+    "WorkTodo": (PLANNED, "#1743. The steps of a To do: each says where, and holds its command with Copy or a button that opens the page."),
     "WorkViewerCalm": (PLANNED, "#1734. Home, Tasks and a task for someone who may look and not change anything, and the link they come in by."),
     "WorkAccessCalm": (PLANNED, "#1675. Settings, Access: who can get in, and what each may do. It replaces the section Access of WorkSecurity once it is built."),
     "WorkUpdatesCalm": (PLANNED, "#1675. Settings, Updates: what is newer, and the next step for each. It replaces the section Updates of WorkSecurity once it is built."),
@@ -167,7 +167,7 @@ STATUS = {
     "WorkEventCheckCalm": (PLANNED, "#1675. Automations, Check an event: what starts, and what would stop it. It replaces WorkEventCheck once it is built."),
     "WorkFlowsMapCalm": (PLANNED, "#1675. Automations, Map: what starts what, and what is not there. It replaces WorkFlowsMap once it is built."),
     "WorkResidentEditCalm": (PLANNED, "#1675. An always-on automation's Edit: every setting a line with its value. It replaces WorkResidentEdit once it is built."),
-    "WorkCouncilCalm": (PLANNED, "#1675. A council's run: what came of it, what each one said, and why it came to you. It replaces WorkCouncil once it is built."),
+    "WorkCouncilCalm": (BUILT, "Built by #1709, part of #1675: a council's run and the project's latest ones, with Decide now, and what it settles by itself (#1241), a set of questions among it (#1566)."),
     "WorkHostRetireCalm": (PLANNED, "#1675. Rename or retire a machine: what holds it, and what happens. It replaces WorkHostRetire once it is built."),
     "WorkLoginsCalm": (PLANNED, "#1675. Connections, Subscriptions: which login has room, and which work is on it. It replaces WorkLogins once it is built."),
     "WorkMcpSignInCalm": (PLANNED, "#1675. Connections, MCP servers: which need a sign-in, and which jobs get them. It replaces WorkMcpSignIn once it is built."),
@@ -176,7 +176,7 @@ STATUS = {
     "WorkCredentialsCalm": (PLANNED, "#1675. Settings, What jobs hold: what a job could give away, and what ends with it. It replaces WorkCredentials once it is built."),
     "WorkMergingCalm": (PLANNED, "#1675. An automation's Merging: what pi may merge, and whether it chose as you did. It replaces WorkMerging once it is built."),
     "WorkNewTaskCalm": (PLANNED, "#1693, #1697, #1698: its quiet hours, pictures with your words, and a task that looks like one you have. The rest is built (#1707)."),
-    "WorkPools": (BUILT, "Built by #1683, in the one layout of #1352: Models at /spend/models, every pool a line, with who draws now and which automations use it."),
+    "WorkPools": (PLANNED, "#1746: How full each plan is. The rest is built (#1683): Models at /spend/models, every pool a line, with who draws now and which automations use it."),
     "WorkPool": (BUILT, "Built by #1683, in the one layout of #1352: one shared pool at /spend/models/pool: its mix, the automations that draw from it, and what each model does for each of them."),
     "WorkPoolPick": (BUILT, "Built by #1683, in the one layout of #1352: a shared pool on an automation, on its Edit tab: choosing one, several in one automation, and where it is only named."),
     "WorkPoolMix": (BUILT, "Built by #1683, part of #1675: the mix of a model pool, drawn: the share you gave each model, who draws now, and how much runs on plans and on OpenRouter."),
@@ -298,7 +298,7 @@ if TABLE_START not in text:
     text = text[:m.start()] + f"{TABLE_START}\n{TABLE_END}\n" + text[m.end():]
 a, b = text.index(TABLE_START) + len(TABLE_START), text.index(TABLE_END)
 readme.write_text(text[:a] + "\n" + groups_table() + "\n" + text[b:])
-# the ten routes, from routes.py, which check.py walks
+# the twelve routes, from routes.py, which check.py walks
 import routes
 text = readme.read_text()
 a, b = text.index("<!-- routes:start") , text.index("<!-- routes:end -->")

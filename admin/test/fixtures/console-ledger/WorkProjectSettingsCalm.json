@@ -1,0 +1,984 @@
+{
+  "card": "WorkProjectSettingsCalm",
+  "pr": 1709,
+  "words": "2457dfeeeeac12e753786259bb1211eb4feeedf750191d41578f3358c806d0a0",
+  "elements": [
+    {
+      "el": "p-wpsc-look",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings-home.mjs#settingsLook",
+      "golden": [
+        "panels/project-settings.operator",
+        "panels/project-settings-no-size.operator"
+      ],
+      "shows": [
+        "Needs a look"
+      ],
+      "reason": "an operator's page has a button on each; it is not there when nothing needs a look"
+    },
+    {
+      "el": "p-wpsc-may",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings-home.mjs#settingsMay",
+      "golden": [
+        "panels/project-settings.operator",
+        "panels/project-settings.viewer"
+      ],
+      "shows": [
+        "What pi may do here"
+      ]
+    },
+    {
+      "el": "p-wpsc-spend",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings-home.mjs#settingsSpend",
+      "golden": [
+        "panels/project-settings.operator",
+        "panels/project-settings.viewer"
+      ],
+      "shows": [
+        "What it may spend",
+        "Paid this week",
+        "One job gets"
+      ]
+    },
+    {
+      "el": "p-wpsc-kept",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings-home.mjs#settingsKept",
+      "golden": [
+        "panels/project-settings.operator",
+        "panels/project-settings.viewer"
+      ],
+      "shows": [
+        "What pi does not ask again"
+      ]
+    },
+    {
+      "el": "p-wpsc-rest",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings-home.mjs#settingsRest",
+      "golden": [
+        "panels/project-settings.operator",
+        "panels/project-settings.viewer"
+      ],
+      "shows": [
+        "The other settings",
+        "Quiet hours"
+      ]
+    },
+    {
+      "el": "p-wpsc-kept-open",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-sections.mjs#projectAnswers",
+      "golden": [
+        "panels/project-section-answers.operator",
+        "panels/project-section-answers.viewer"
+      ],
+      "shows": [
+        "What pi does not ask again"
+      ]
+    },
+    {
+      "el": "p-wpsc-health",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-health.mjs#projectHealth",
+      "golden": [
+        "panels/project-section-health.operator",
+        "panels/project-section-health.viewer"
+      ],
+      "shows": [
+        "Health targets"
+      ]
+    },
+    {
+      "el": "p-wpsc-kinds",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-sections.mjs#projectKinds",
+      "golden": [
+        "panels/project-section-kinds.operator",
+        "panels/project-section-kinds.viewer"
+      ],
+      "shows": [
+        "Kinds of work",
+        "customer",
+        "Repair main",
+        "The pipeline itself"
+      ]
+    },
+    {
+      "el": "p-wpsc-money",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-sections.mjs#projectMoney",
+      "golden": [
+        "panels/project-section-money.operator",
+        "panels/project-section-money.viewer"
+      ],
+      "shows": [
+        "wps-given",
+        "wps-suggested",
+        "wps-peak"
+      ],
+      "reason": "the logins of the project stand under it, the WorkLogins card's own panel"
+    },
+    {
+      "el": "p-wpsc-secret",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-sections.mjs#projectSecrets",
+      "golden": [
+        "panels/project-section-secrets.operator",
+        "panels/project-section-secrets.viewer"
+      ],
+      "shows": [
+        "Secrets and network"
+      ]
+    },
+    {
+      "el": "p-wpsc-repos",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-sections.mjs#projectRepositories",
+      "golden": [
+        "panels/project-section-repositories.operator",
+        "panels/project-section-repositories.viewer"
+      ],
+      "shows": [
+        "Repositories"
+      ]
+    },
+    {
+      "el": "p-wpsc-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wps-state",
+      "source": "admin/src/console/panels/project-settings.mjs#projectState",
+      "golden": [
+        "panels/project-settings-unread.operator"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of, and why nothing can be changed once at the top"
+    },
+    {
+      "el": "p-wps-loads",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings.mjs#projectLoads",
+      "golden": [
+        "panels/project-runs-reports.operator",
+        "panels/project-runs-reports.viewer"
+      ],
+      "shows": [
+        "What its runs load",
+        "24 runs in the last 7 days"
+      ]
+    },
+    {
+      "el": "p-wps-runs",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings.mjs#projectRunsHere",
+      "golden": [
+        "panels/project-runs-reports.operator",
+        "panels/project-runs-reports.viewer"
+      ],
+      "shows": [
+        "Runs and triggers here",
+        "8 completed, 1 refused, 1 cancelled"
+      ]
+    },
+    {
+      "el": "p-wps-loads-incomplete",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wps-loads",
+      "source": "admin/src/console/panels/project-settings.mjs#projectLoads",
+      "golden": [
+        "panels/project-loads-incomplete.operator"
+      ],
+      "reason": "a state of What its runs load"
+    },
+    {
+      "el": "p-wps-loads-same",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wps-loads",
+      "source": "admin/src/console/panels/project-settings.mjs#projectLoads",
+      "golden": [
+        "panels/project-loads-same.operator"
+      ],
+      "reason": "a state of What its runs load"
+    },
+    {
+      "el": "p-wps-loads-none",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wps-loads",
+      "source": "admin/src/console/panels/project-settings.mjs#projectLoads",
+      "golden": [
+        "panels/project-loads-none.operator"
+      ],
+      "reason": "a state of What its runs load"
+    },
+    {
+      "el": "p-wps-nav",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/project-sections.mjs#projectSectionNav",
+      "golden": [
+        "panels/project-section-money.operator",
+        "panels/project-section-money.viewer"
+      ],
+      "shows": [
+        "Settings of billing",
+        "aria-current=\"page\""
+      ],
+      "reason": "the list of sections beside each one, which the card draws on the council's page alone; on a phone it is one link back"
+    },
+    {
+      "el": "Its crumbs, Projects / api / Settings, and under its name the project's tag and its repositories",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/project-settings.mjs#projectSettingsHeadline",
+      "golden": [
+        "project.operator",
+        "panels/project-settings.operator"
+      ],
+      "shows": [
+        "<span aria-current=\"page\">Settings</span>",
+        "acme/billing"
+      ],
+      "reason": "past three members it says how many more; the crumbs are the shell's, by the project's id, as its Skills and Roadmap have them"
+    },
+    {
+      "el": "A project's tabs, Settings current",
+      "kind": "readme",
+      "status": "real",
+      "source": "admin/src/console/panels/section-tabs.mjs#projectTabs",
+      "golden": [
+        "project.operator"
+      ],
+      "shows": [
+        "aria-label=\"Project views\"",
+        "href=\"/projects/billing/settings\" aria-current=\"page\""
+      ]
+    },
+    {
+      "el": "What pi may do here: follow-ups, Draft a fix, custom views, merging back to shadow and the model relay, a switch each with what it does",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-may",
+      "source": "admin/src/console/panels/project-settings-home.mjs#PROJECT_SWITCHES",
+      "golden": [
+        "panels/project-opted-out.operator"
+      ],
+      "shows": [
+        "Follow-ups",
+        "pi fixes its own failed checks and conflicts",
+        "aria-checked=\"false\"",
+        "The model relay",
+        "a job holds no model key where its machine has the relay",
+        "Draft a fix",
+        "pi drafts a sentence for an automation, and you add it",
+        "Merging back to shadow",
+        "the Assistant may do it. Turning merging on stays yours",
+        "Custom views"
+      ],
+      "reason": "the model relay (#1311), follow-ups, Merging back to shadow (#1315), Custom views (#1329) and Draft a fix (#1314) are a switch each"
+    },
+    {
+      "el": "What pi does not ask again: the answers kept for the whole project, each with its question; Let pi ask again takes one off after one preview",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-kept-open",
+      "source": "admin/src/console/panels/project-sections.mjs#projectAnswers",
+      "golden": [
+        "panels/project-settled-preview.operator"
+      ],
+      "shows": [
+        "Let pi ask again in project billing",
+        "keeps it"
+      ]
+    },
+    {
+      "el": "Turning a switch off applies at once, with an Undo; one that lets pi do more opens a preview",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-may",
+      "source": "admin/src/console/project-follow-ups.mjs#projectFollowUpsAction",
+      "golden": [
+        "panels/project-follow-ups-preview.operator"
+      ],
+      "shows": [
+        "data-at-once"
+      ],
+      "reason": "the model relay is the other way round: off is what lets a job hold the key, so off opens the preview"
+    },
+    {
+      "el": "A viewer, and a read-only console, read whether each is on, with no switch",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-may",
+      "source": "admin/src/console/kit.mjs#switchHtml",
+      "golden": [
+        "panels/project-opted-out.viewer"
+      ],
+      "shows": [
+        "aria-label=\"Follow-ups: off\""
+      ]
+    },
+    {
+      "el": "Applied at once: the page read again with its banner in view, saying what the preview would have, with Undo",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/council-words.mjs#councilBannerLines",
+      "golden": [
+        "panels/project-council-at-once.operator"
+      ],
+      "shows": [
+        "Changed billing&#39;s council",
+        "A day&#39;s cap goes from $3.00 to $2.00: this narrows it.",
+        "Undo"
+      ]
+    },
+    {
+      "el": "The top line says what differs",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "golden": [
+        "panels/project-loads.operator"
+      ],
+      "shows": [
+        "Runs differ by host: build3 also loads git-guard from its overlay.",
+        "Open build3"
+      ]
+    },
+    {
+      "el": "One line per kind, every claim counting recorded runs",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "golden": [
+        "panels/project-loads.operator"
+      ],
+      "shows": [
+        "pi 1.5.0 in",
+        "all 21 recorded runs",
+        "anthropic / claude-sonnet-5-5",
+        "from each host’s newest run able to show them, and git-guard on build3; 3 did not load or were not recorded",
+        "fix from acme/billing’s .pi/skills; review from the overlay",
+        "no recorded run names a server",
+        "no record says a run lacked its flow or an extension, or was stopped by an MCP server",
+        "3 of 24 runs",
+        "was refused before its container started",
+        "runner did not say what it loaded",
+        "an older release wrote"
+      ]
+    },
+    {
+      "el": "By host: a table of each host's runs, how many are recorded, the extensions they loaded and the flow",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "golden": [
+        "panels/project-loads.operator"
+      ],
+      "shows": [
+        "What its runs load, by host",
+        "git-guard",
+        "(overlay)"
+      ]
+    },
+    {
+      "el": "While most runs have no record: how few it read and why",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "golden": [
+        "panels/project-loads-incomplete.operator"
+      ],
+      "shows": [
+        "15 did not load or were not recorded: 12 from an older release, 2 refused, 1 whose runner did not say.",
+        "from its newest run able to show them; 15 did not load or were not recorded",
+        "nothing in the 9 recorded",
+        "a run with no record cannot say"
+      ]
+    },
+    {
+      "el": "When no host differs: one green line naming the hosts",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "golden": [
+        "panels/project-loads-same.operator"
+      ],
+      "shows": [
+        "Runs load the same on each host: mini1 and mini2.",
+        "every recorded run",
+        "from each host’s newest run able to show them"
+      ]
+    },
+    {
+      "el": "When nothing has a record: one muted line, with no rows to read",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.projectNone",
+      "golden": [
+        "panels/project-loads-none.operator"
+      ],
+      "shows": [
+        "Nothing to read: no run of this project recorded what it loaded in the last 7 days.",
+        "Either none ran, or an older release wrote their records."
+      ]
+    },
+    {
+      "el": "A viewer reads the same words, and the top line has no Open build3",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "golden": [
+        "panels/project-loads.viewer"
+      ],
+      "shows": [
+        "Runs differ by host: build3 also loads git-guard from its overlay."
+      ]
+    },
+    {
+      "el": "From the records of its runs in the last 7 days",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/loaded-words.mjs#projectLoadsOf",
+      "sentence": "admin/src/loaded-words.mjs#LOADED_WORDS.projectFoot",
+      "golden": [
+        "panels/project-loads.operator"
+      ],
+      "shows": [
+        "From the records of its runs in the last 7 days. A host’s pi, packages and overlay are from its newest run able to show each"
+      ]
+    },
+    {
+      "el": "Health targets (#1316): each target with its repository or probe, its limit and what it is now",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#projectHealth",
+      "golden": [
+        "panels/project-section-health.operator",
+        "panels/project-settings-health-last-preview.operator",
+        "panels/project-section-health.viewer"
+      ],
+      "shows": [
+        "Open with the label bug",
+        "at most 10",
+        "off since",
+        "filed as",
+        "billing#271",
+        "CI red on the default branch",
+        "0 hours",
+        "at least 80"
+      ]
+    },
+    {
+      "el": "A target that could not be measured says so with the reason, and is never counted as met",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#HEALTH_REASON_WORDS",
+      "golden": [
+        "panels/project-section-health.operator",
+        "panels/project-settings-health-last-preview.operator",
+        "panels/project-section-health.viewer"
+      ],
+      "shows": [
+        "Not known",
+        "its script took too long",
+        "1 not known"
+      ]
+    },
+    {
+      "el": "The targets could not be read: said, and none is shown as met",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#PROJECT_HEALTH_WORDS",
+      "golden": [
+        "project-health.operator"
+      ],
+      "shows": [
+        "could not be read"
+      ]
+    },
+    {
+      "el": "No target yet",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#PROJECT_HEALTH_WORDS",
+      "golden": [
+        "panels/project-section-health-new.operator"
+      ],
+      "shows": [
+        "None yet.",
+        "Add a target"
+      ]
+    },
+    {
+      "el": "Change targets opens a form a target, one to add a target to a source, and one for a new source; each is previewed",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#projectHealth",
+      "golden": [
+        "panels/project-section-health-long-names.operator",
+        "panels/project-section-health-many.operator"
+      ],
+      "shows": [
+        "Change targets",
+        "What it measures",
+        "Closes once met for",
+        "Preview the change",
+        "Remove this target"
+      ]
+    },
+    {
+      "el": "The preview of a target's change, with the file's lines, and of its removal",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/file-form-actions.mjs#FILE_FORM_ACTIONS",
+      "golden": [
+        "panels/project-settings-health-preview.operator",
+        "panels/project-settings-health-remove-preview.operator"
+      ],
+      "shows": [
+        "health-set"
+      ],
+      "reason": "the action the Watch page has; its audit word and its bar are the same"
+    },
+    {
+      "el": "Taking away a source's last target names the automation left with nothing to repair",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#projectHealth",
+      "golden": [
+        "panels/project-settings-health-last-preview.operator"
+      ],
+      "shows": [
+        "Repair billing is left with nothing to repair"
+      ]
+    },
+    {
+      "el": "Twenty targets: one that is off, or not known, is never folded away",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#projectHealth",
+      "golden": [
+        "panels/project-section-health-many.operator"
+      ],
+      "shows": [
+        "13 met, 4 off, 3 not known",
+        "more targets"
+      ],
+      "reason": "those that are off or not known stand first"
+    },
+    {
+      "el": "Job size: the size given and where it is from, the size suggested, each run's peak with the size it ran with, and the verdict for memory and for CPUs",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-size.mjs#projectSizingChart",
+      "golden": [
+        "panels/project-flow-sizes.operator",
+        "panels/project-no-envelope.operator",
+        "panels/project-flow-sizes.viewer"
+      ],
+      "shows": [
+        "from the project row",
+        "peak of one run",
+        "size given: 8 GiB",
+        "suggested: 4 GiB",
+        "Memory: suggest 4.0 GiB.",
+        "CPUs: suggest 2 CPUs."
+      ]
+    },
+    {
+      "el": "No size to suggest: Suggested says why, and is the size it has only where memory and CPUs both fit",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-size.mjs#sizeInFull",
+      "golden": [
+        "panels/project-section-money-no-size.operator"
+      ],
+      "shows": [
+        "more memory than this host offers, and not enough runs yet for its CPUs"
+      ]
+    },
+    {
+      "el": "An automation with a size of its own: Given says it is the others', and its flow has a line with its size, what its runs suggest and the way to its automation",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-sections.mjs#projectMoney",
+      "golden": [
+        "panels/project-flow-sizes.operator"
+      ],
+      "shows": [
+        "unless its automation sets its own",
+        "Flow review:",
+        "6 GiB and 4 CPUs a job, set on its automation",
+        "Change its automation"
+      ]
+    },
+    {
+      "el": "An automation that runs a command, or that is off with jobs still in line, has a line of its own with its size",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-sections.mjs#projectMoney",
+      "golden": [
+        "panels/project-flow-sizes.operator",
+        "panels/project-flow-sizes.viewer"
+      ],
+      "shows": [
+        "Trigger #7:",
+        "12 GiB and 4 CPUs a job, set on it. It runs a command.",
+        "It starts no job now, and one of its jobs still in line gets this size."
+      ]
+    },
+    {
+      "el": "A run killed for memory in red",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-size.mjs#projectSizingChart",
+      "golden": [
+        "panels/project-oom.operator"
+      ],
+      "shows": [
+        "killed for memory"
+      ]
+    },
+    {
+      "el": "Preview the size by its numbers, and the same change as a call with Copy",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-size.mjs#sizePress",
+      "golden": [
+        "panels/project-flow-sizes.operator",
+        "panels/project-no-envelope.operator"
+      ],
+      "shows": [
+        "Preview 4 GiB and 2 CPUs",
+        "The same change as a call",
+        "dispatch_limit_edit",
+        "Copy"
+      ],
+      "reason": "the call is an operator's on a console that takes changes, where the press is"
+    },
+    {
+      "el": "A machine whose row did not answer is named as not read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-size.mjs#PROJECT_SIZING_PART",
+      "golden": [
+        "panels/project-section-money-host-unread.operator"
+      ],
+      "shows": [
+        "build7"
+      ],
+      "reason": "so is it in Network: what it refuses may be missing there"
+    },
+    {
+      "el": "The skills its runs used in 7 days",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-loads",
+      "source": "admin/src/console/panels/project-settings.mjs#projectLoads",
+      "golden": [
+        "panels/project-runs-reports.operator"
+      ],
+      "shows": [
+        "Used",
+        "fix-forge",
+        "in 15 runs",
+        "of the 21 runs that say which skills they used"
+      ],
+      "reason": "an operator's"
+    },
+    {
+      "el": "Runs and triggers here: the last 24 hours, the worst run by name, and the triggers that ran here",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wps-runs",
+      "source": "admin/src/console/panels/project-settings.mjs#projectRunsHere",
+      "golden": [
+        "panels/project-loads-incomplete.operator",
+        "panels/project-loads-long-names.operator",
+        "panels/project-loads.viewer"
+      ],
+      "shows": [
+        "All its runs",
+        "In line",
+        "Worst:",
+        "gh-e9a0",
+        "Trigger that ran here",
+        "/automation/triggers/3"
+      ]
+    },
+    {
+      "el": "The history could not be read whole: each count is a floor",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wps-runs",
+      "source": "admin/src/console/panels/project-settings.mjs#projectRunsHere",
+      "golden": [
+        "panels/project-history-unread.operator"
+      ],
+      "shows": [
+        "at least 0",
+        "no run in what could be read"
+      ]
+    },
+    {
+      "el": "Network (#1416): what the project allows and blocks beyond everyone's list, and what was refused in the last 7 days; Change opens its list on Fleet > Network",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-secret",
+      "source": "admin/src/project-network.mjs#projectNetworkOf",
+      "golden": [
+        "panels/project-section-secrets-host-unread.operator",
+        "panels/project-section-secrets.operator"
+      ],
+      "shows": [
+        "It may reach",
+        "registry.npmjs.org",
+        "telemetry.vendor.io",
+        "fonts.gstatic.com",
+        "Change the network"
+      ]
+    },
+    {
+      "el": "A viewer reads how many hosts, never which",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-secret",
+      "source": "admin/src/project-network.mjs#projectNetworkOf",
+      "golden": [
+        "panels/project-section-secrets.viewer"
+      ],
+      "shows": [
+        "2 hosts",
+        "1 host"
+      ]
+    },
+    {
+      "el": "Members: Edit opens the members and the name people read, each previewed with the lines of the projects file it changes",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-repos",
+      "source": "admin/src/console/panels/project-sections.mjs#projectRepositories",
+      "golden": [
+        "panels/project-members-editable.operator",
+        "panels/project-section-repositories-long-names.operator"
+      ],
+      "shows": [
+        "One a line: a repository with its forge, or an absolute folder.",
+        "Name people read",
+        "Preview the edit",
+        "Preview the name"
+      ]
+    },
+    {
+      "el": "The preview of a member added and of a name",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-repos",
+      "source": "admin/src/console/panels/project-sections.mjs#projectRepositories",
+      "golden": [
+        "panels/project-settings-members-preview.operator",
+        "panels/project-settings-name-preview.operator"
+      ],
+      "shows": [
+        "Edit project billing"
+      ]
+    },
+    {
+      "el": "The edit's refusal is said before any press",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-repos",
+      "source": "admin/src/console/panels/project-sections.mjs#projectRepositories",
+      "golden": [
+        "panels/project-delete-allowed.operator",
+        "panels/project-delete-bundle.operator"
+      ],
+      "shows": [
+        "Members cannot be edited while secret bundle billing names billing."
+      ]
+    },
+    {
+      "el": "Thirty members: the first ten, the rest folded",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-repos",
+      "source": "admin/src/console/panels/project-sections.mjs#projectRepositories",
+      "golden": [
+        "panels/project-section-repositories-many.operator"
+      ],
+      "shows": [
+        "20 more members"
+      ]
+    },
+    {
+      "el": "Share of the budget: weight, floor, share, the split in force with who applied it and until when, and what it refused",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-sections.mjs#projectMoney",
+      "golden": [
+        "panels/project-flow-sizes.operator",
+        "panels/project-fractional-memory.operator",
+        "panels/project-flow-sizes.viewer"
+      ],
+      "shows": [
+        "3 of 7",
+        "$10.00 a week",
+        "0 in this week, among retained runs",
+        "by portfolio-job, applied"
+      ]
+    },
+    {
+      "el": "Limits: jobs, dollars, at once, memory and CPUs, and what a local folder means for them",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-money",
+      "source": "admin/src/console/panels/project-sections.mjs#projectMoney",
+      "golden": [
+        "panels/project-flow-sizes.operator",
+        "panels/project-fractional-memory.operator",
+        "panels/project-flow-sizes.viewer"
+      ],
+      "shows": [
+        "a local folder still runs one job at a time",
+        "Every limit"
+      ]
+    },
+    {
+      "el": "Secrets, names only: the bundle, its resolver and format, what the newest run got, opt-outs and fork reviews",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-secret",
+      "source": "admin/src/console/panels/project-sections.mjs#projectSecrets",
+      "golden": [
+        "panels/project-bundle-bound.operator",
+        "panels/project-section-secrets-host-unread.operator",
+        "panels/project-section-secrets.viewer"
+      ],
+      "shows": [
+        "vault-bundle",
+        "dotenv",
+        "SENTRY_DSN",
+        "trigger 4",
+        "Fork reviews"
+      ]
+    },
+    {
+      "el": "Delete with everything that refuses it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpsc-repos",
+      "source": "admin/src/console/panels/project-sections.mjs#projectRepositories",
+      "golden": [
+        "panels/project-delete-bundle.operator",
+        "panels/project-delete-floor.operator"
+      ],
+      "shows": [
+        "All that names it now: scoped limits row 3, the secret bundle billing and an envelope floor."
+      ]
+    },
+    {
+      "el": "Nothing names it: Delete, confirmed",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-repos",
+      "source": "admin/src/console/panels/project-sections.mjs#projectRepositories",
+      "golden": [
+        "panels/project-delete-allowed.operator",
+        "panels/project-section-repositories-new.operator"
+      ],
+      "shows": [
+        "Delete billing",
+        "Records already written keep its id."
+      ]
+    },
+    {
+      "el": "A viewer reads facts and counts: no form, no Delete, no council notes, no Open build3",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-kept-open",
+      "source": "admin/src/console/panels/project-sections.mjs#projectAnswers",
+      "golden": [
+        "panels/project-section-answers.viewer"
+      ],
+      "shows": [
+        "An operator reads what was asked and answered."
+      ]
+    },
+    {
+      "el": "A read-only console: the same facts, and no form",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wpsc-health",
+      "source": "admin/src/console/panels/project-health.mjs#projectHealth",
+      "golden": [
+        "panels/project-section-health.operator",
+        "panels/project-settings-health-last-preview.operator",
+        "panels/project-section-health.viewer"
+      ],
+      "shows": [
+        "2 met, 1 off, 1 not known"
+      ]
+    },
+    {
+      "el": "projects.json, the scoped limits, the allocation plan, the secret bundle, each run's peak memory, and what each run's record says it loaded",
+      "kind": "provides",
+      "status": "real",
+      "source": "admin/src/project-view.mjs#readProjectView"
+    },
+    {
+      "el": "The requests refused by the egress log",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/project-network.mjs#projectNetworkOf"
+    },
+    {
+      "el": "The December story: exports across api, web and billing, its titles, votes and amounts",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample data; the goldens draw billing, and its council, from records of their own"
+    }
+  ]
+}

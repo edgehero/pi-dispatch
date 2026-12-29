@@ -365,7 +365,7 @@ for _t in T["you"]:
 
 
 # What the council said of a request (#1240): its run, its tally, and each member's role, model, vote in each round, how
-# sure, whether it had enough context, cost and reason. WorkCouncil draws the whole run; a request in full (its task)
+# sure, whether it had enough context, cost and reason. WorkCouncilCalm draws the whole run; a request in full (its task)
 # folds the votes and reasons under Council. Home's row says only why it came to you.
 COUNCIL = {
     "api#131": dict(run="gh-c41e", tally="2 Per API key, 1 Per account", members=[
@@ -1083,7 +1083,7 @@ def flow_strip(id_="p-wh-flow"):
     return f"""<section class="wf-card fl" id="{id_}" data-panel aria-label="Where the work is">
   <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">15 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
   <div class="fl__row">{"".join(cells)}</div>
-  <p class="fl__h tone-attention"><span class="dot"></span><span><b>3 problems:</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 paid today · Google AI Ultra 44% of its month</span><a class="link" href="#">System</a></p>
+  <p class="fl__h tone-attention"><span class="dot"></span><span><b>3 problems:</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 paid today · Google AI Ultra: monthly allowance available</span><a class="link" href="#">System</a></p>
   <p class="fl__h tone-attention"><span class="dot"></span><span><b>1 health target is off:</b> <a class="link" href="#">api</a>, open issues, for 2h.</span></p>
 </section>"""
 
@@ -2132,12 +2132,19 @@ MAP_PAGES = [
     ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmapCalm"),
     ("Roadmap item", "/projects/:id/roadmap/:item", [], "Projects &gt; a project &gt; Roadmap &gt; an item", "WorkRoadmapItem"),
     ("Roadmap update", "/projects/:id/roadmap/update", [], "Projects &gt; a project &gt; Roadmap &gt; Last update", "WorkRoadmapRun"),
-    ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
+    ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettingsCalm"),
+    ("Council", "/projects/:id/settings/council", [], "Projects &gt; a project &gt; Settings &gt; Council", "WorkProjectCouncilCalm"),
+    ("Answers", "/projects/:id/settings/answers", [], "Projects &gt; a project &gt; Settings &gt; Answers", "WorkProjectSettingsCalm"),
+    ("Health targets", "/projects/:id/settings/health", [], "Projects &gt; a project &gt; Settings &gt; Health targets", "WorkProjectSettingsCalm"),
+    ("Money and size", "/projects/:id/settings/money", [], "Projects &gt; a project &gt; Settings &gt; Money and size", "WorkProjectSettingsCalm, WorkLogins"),
+    ("Kinds of work", "/projects/:id/settings/kinds", [], "Projects &gt; a project &gt; Settings &gt; Kinds of work", "WorkProjectSettingsCalm"),
+    ("Secrets and network", "/projects/:id/settings/secrets", [], "Projects &gt; a project &gt; Settings &gt; Secrets and network", "WorkProjectSettingsCalm"),
+    ("Repositories", "/projects/:id/settings/repositories", [], "Projects &gt; a project &gt; Settings &gt; Repositories", "WorkProjectSettingsCalm"),
     ("Skills", "/projects/:id/skills", [], "Projects &gt; a project &gt; Skills", "WorkSkillsCalm"),
     ("Knowledge", "/projects/:id/knowledge", [], "Projects &gt; a project &gt; Knowledge", "WorkKnowledgeCalm"),
     ("Progress", "/projects/:id/progress", [], "Projects &gt; a project &gt; Progress", "WorkProgressCalm"),
     ("Views", "/projects/:id/views", [], "Projects &gt; a project &gt; Views", "WorkViews"),
-    ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncil"),
+    ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncilCalm"),
     ("Automations", "/automation", ["/automation/triggers", "/triggers"], "Automations &gt; All", "WorkAutomations"),
     ("Automation", "/automation/triggers/:index", ["/config/trigger"], "Automations &gt; an automation", "WorkAutomation"),
     ("Automation", "/automation/triggers/:index/tasks", [], "Automations &gt; an automation &gt; Tasks", "WorkAutomation"),

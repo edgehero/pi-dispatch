@@ -1,5 +1,5 @@
 /**
- * A project's councils as the console reads them (issue #1240, the WorkCouncil card): the one reader of `council:*`
+ * A project's councils as the console reads them (issue #1240, the WorkCouncilCalm card): the one reader of `council:*`
  * (`INT-COUNCIL-RECORD`), for a council's own page, its project's list, the requests that wait and what `/api/state` and an agent
  * are told of them. Read only; the worker writes the records (`takeCouncilOver`, which a person's Decide now calls, is the
  * worker's own function).

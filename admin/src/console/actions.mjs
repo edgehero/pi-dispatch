@@ -1352,6 +1352,17 @@ function atOnceWhenNarrows(action) {
     },
   };
 }
+/**
+ * Issue #1709: a project's switch in What pi may do here, off for good at the press with its Undo (`atOnce`), as its follow-ups and drafted
+ * fixes are: off only takes something away from pi. On lets pi do more, so it waits for a person's Confirm.
+ */
+const atOnceWhenOff = (action) => ({
+  ...action,
+  async preview(body, ctx) {
+    const out = await action.preview(body, ctx);
+    return out?.plan ? { ...out, extra: { ...out.extra, atOnce: out.plan.on === false } } : out;
+  },
+});
 
 /** The roadmap settings form's checkboxes and what each lets the flow do alone. Into Now and out of it are one (issue #1363). */
 const ROADMAP_ALONE_BOXES = Object.freeze({ "alone-reorder": ["reorder"], "alone-next-later": ["next-later"], "alone-add-later": ["add-later"], "alone-now": ROADMAP_ALONE_NOW, "alone-drop": ["drop"] });
@@ -1650,7 +1661,7 @@ const configActions = [
   // Issue #1309: a project's opt-out of follow-ups, a person's switch in its Settings (project-follow-ups.mjs).
   projectFollowUpsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1315: whether an agent may put its merge grants back in shadow, a person's switch in the same panel.
-  fileAction({
+  atOnceWhenOff(fileAction({
     name: "project-merge-shadow", kind: "project-edit",
     build: (body, ctx) => {
       const id = str(body, "project", { required: true, max: 64 });
@@ -1659,11 +1670,11 @@ const configActions = [
     },
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
-  }),
+  })),
   // Issue #1314: and of drafted fixes (project-fix-drafts.mjs).
   projectFixDraftsAction({ fileAction, write: writeProjectsOf, text: str, BadRequest }),
   // Issue #1311: whether its jobs hold a token for the model relay or the model key itself, a person's switch in the same panel.
-  // Off is the wider one, and its preview says so: from then on the key is in every job of the project.
+  // Off is the wider one, so it is never applied at once and its preview says so: from then on the key is in every job of the project.
   dangerWhen((out) => out.plan.on === false, fileAction({
     name: "project-model-relay", kind: "project-edit",
     build: (body, ctx) => {
@@ -1675,7 +1686,7 @@ const configActions = [
     write: writeProjectsOf,
   })),
   // Issue #1329: whether a page somebody drew may show as its view, with its numbers: a person's switch in the same panel.
-  fileAction({
+  atOnceWhenOff(fileAction({
     name: "project-custom-views", kind: "project-edit",
     build: (body, ctx) => {
       const id = str(body, "project", { required: true, max: 64 });
@@ -1684,7 +1695,7 @@ const configActions = [
     },
     target: (ctx) => ctx.a.paths.projectsFile,
     write: writeProjectsOf,
-  }),
+  })),
   // Issue #1572: what a label or an automation says a project's tasks were for, one rule at a time, `none` taking it out.
   fileAction({
     name: "project-task-kinds", kind: "project-edit",

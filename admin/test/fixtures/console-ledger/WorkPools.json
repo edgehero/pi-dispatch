@@ -1,7 +1,7 @@
 {
   "card": "WorkPools",
   "pr": 1683,
-  "words": "afb1b5a6479610ce77905092c1e5eff5fe115ef1d8505e175a6e89ef661caa33",
+  "words": "e598605b6b7b4b30099f350c2a1e2082a3d848a9f1ccfe5a17f177533852ce8b",
   "elements": [
     {"el":"p-wpls-look","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsLook","golden":["panels/pools-populated.operator","panels/pools-populated.viewer"],"shows":["Needs a look","needs signing in again"]},
     {"el":"p-wpls-tips","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsTips","golden":["panels/pools-populated.operator"],"shows":["pi suggests","Give Fix api issues a Strong of its own","Open the copy"]},
@@ -20,6 +20,7 @@
     {"el":"A file that does not load is said, and no pool is drawn from it.","kind":"state","status":"new","panel":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-unreadable.operator"],"shows":"The triggers file does not load"},
     {"el":"Cooldowns nobody could read leave the shares as a person set them.","kind":"state","status":"new","panel":"p-wpls-pools","source":"admin/src/console/panels/pools.mjs#poolsList","golden":["panels/pools-cooldowns-unread.operator"],"shows":["as you set them","86% on plans, 14% on"]},
     {"el":"The shared pools by project, the automations that name each, and which models can run now.","kind":"provides","status":"new","panel":"p-wpls-pools","source":"admin/src/models-view.mjs#modelsViewOf","golden":["panels/pools-populated.operator"],"shows":"Reviewers"},
+    {"el":"How full each plan is: the time each number was read, the limit of one family of models by its name, the month of Google AI Ultra, and for ChatGPT its runs from here with the way to its own page","kind":"readme","status":"illustrative","reason":"#1746 builds it: as built the panel is Used of each plan and key, with the two limits of a Claude plan and the key, and one line for the plans that do not say"},
     {"el":"pi suggests a shared pool with a plan in it for an automation on one paid model.","kind":"readme","status":"illustrative","reason":"not built: no number says it is better, since the two never did the same work; pi suggests a copy, a change and one pool for two automations that have the same"},
     {"el":"The December story: Strong, Light and Reviewers over api, web and billing.","kind":"sample","status":"illustrative","reason":"the cards' shared sample data; the console draws its own deployment"}
   ]

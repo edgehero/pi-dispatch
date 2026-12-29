@@ -131,7 +131,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(docked);
 			}
-			if (url.pathname === "/projects/billing/settings") {
+			if (url.pathname === "/projects/billing/settings/council") {
 				res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
 				return res.end(settings);
 			}
@@ -445,16 +445,16 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`document.querySelector(".wf").classList.contains("page--chat-shown") && document.querySelector("#fc-dock textarea").value.includes("decision notes")`, "the drawer with the question");
 		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
 		await until(`document.activeElement === document.getElementById("asks-pi")`, "the keyboard back on what asked");
-		// The widest form of the console beside the open chat (issue #1242): a model's box keeps room for its name at each desktop width, and
-		// the project's two columns come back where both fit.
-		for (const [width, columns] of [[1280, 1], [1440, 1], [1680, 1], [1920, 2]]) {
+		// The widest form of the console beside the open chat (issue #1242), its council's page (issue #1709) with a member opened: a model's box
+		// keeps room for its name at each desktop width, and the page has two columns where both fit: at 1280 the dock is a rail that takes no room.
+		for (const [width, columns] of [[1280, 2], [1440, 1], [1680, 1], [1920, 2]]) {
 			await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the settings at ${width}`);
 			loaded.catch(() => {});
-			await tab.send("Page.navigate", { url: `${server.origin}/projects/billing/settings` });
+			await tab.send("Page.navigate", { url: `${server.origin}/projects/billing/settings/council` });
 			await loaded;
 			await new Promise((resolve) => setTimeout(resolve, 300));
-			const form = await evaluate(`(() => { const box = document.querySelector('input[name="model-1"]').getBoundingClientRect(); const [a, b] = [...document.querySelectorAll(".project-layout > .wf-stack")].map((el) => el.getBoundingClientRect()); const root = document.documentElement; return { box: Math.round(box.width), columns: b.top >= a.bottom ? 1 : 2, over: root.scrollWidth - root.clientWidth }; })()`);
+			const form = await evaluate(`(() => { const model = document.querySelector('input[name="model-1"]'); model.closest("details").open = true; const box = model.getBoundingClientRect(); const [a, b] = [...document.querySelector(".snp__r > .wf-cols").children].map((el) => el.getBoundingClientRect()); const root = document.documentElement; return { box: Math.round(box.width), columns: b.top >= a.bottom ? 1 : 2, over: root.scrollWidth - root.clientWidth }; })()`);
 			assert.ok(form.box >= 200 && form.columns === columns && form.over <= 0, `the council's form beside the chat at ${width}: ${JSON.stringify(form)}`);
 		}
 		const seenDock = await evaluate("window.__seen");

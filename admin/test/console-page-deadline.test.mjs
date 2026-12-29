@@ -406,6 +406,8 @@ const CASES = [
   // Issue #1359: its other views, each reading its own part beside the snapshot and its files.
   { page: "resident-messages", qs: "name=triage" }, { page: "resident-history", qs: "name=triage" }, { page: "resident-edit", qs: "name=triage" }, { page: "resident-new", qs: "" },
   { page: "config" }, { page: "settings-notifications" }, { page: "settings-integrations" }, { page: "settings-credentials" }, { page: "settings-backup" }, { page: "secrets" }, { page: "connections" }, { page: "updates" }, { page: "devices", starts: { connections: [0] } }, { page: "project", qs: "id=web" },
+  // Issue #1709: each group of a project's settings on a page of its own.
+  { page: "project-council", qs: "id=web" }, { page: "project-answers", qs: "id=web" }, { page: "project-health", qs: "id=web" }, { page: "project-money", qs: "id=web" }, { page: "project-kinds", qs: "id=web" }, { page: "project-secrets", qs: "id=web" }, { page: "project-repositories", qs: "id=web" },
   // Issue #1674: the goals, and one goal.
   { page: "goals" }, { page: "goal", qs: "id=g0123456789ab" },
   // Issue #1259: the Projects section and Automation's All.

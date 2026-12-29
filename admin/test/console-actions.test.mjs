@@ -1187,7 +1187,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["change-take-back", { target: "gh-p", payload: { plan: { jobId: "gh-p", pr: 184 } } }, twice("Ask pi to propose it again."), null, "Take it back", "Asked for: a worker takes it back from #184 now, and its task shows the commit"],
     ["approval-end", { target: "gh-p", payload: { plan: { jobId: "gh-p", target: "acme/web#415" } } }, twice(U.approvalEnded), null, "End this request", "Ended the request of web#415 (gh-p)"],
     ["council-decide-on", { payload: { kept: { project: "api", writes: true } } }, ["Back to shadow, at once and without a Confirm", "Put it back in shadow"], { action: "council-decide-off", body: { project: "api" } }, "Let the council decide", "api's council decides"],
-    ["council-decide-off", { payload: { kept: { project: "api", writes: true } } }, twice("Let it decide again on the project's page, once it meets the bar"), null, "Back to shadow", "api's council is back in shadow: every request comes to you"],
+    ["council-decide-off", { payload: { kept: { project: "api", writes: true } } }, twice("Let it decide again under Council in the project's Settings, once it meets the bar"), null, "Back to shadow", "api's council is back in shadow: every request comes to you"],
     ["council-take-over", { target: "council-1", payload: { plan: { item: "github:acme/api#131", runId: "gh-2f6a", project: "api" } } }, twice(U.councilTaken), null, "Decide now", "You decide api#131 (gh-2f6a) now, in place of api's council"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "steer" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send", "Sent a steer to running job gh-s"],
     ["steer", { payload: { plan: { id, jobId: "gh-s", mode: "followUp" } } }, twice(`Withdraw message ${id} before the agent reads it`), { action: "steer-withdraw", body: { jobId: "gh-s", id } }, "Send follow-up", "Sent a follow-up to running job gh-s"],
@@ -14974,7 +14974,7 @@ test("issue #1241: a change that makes another council of one that decides puts 
   const off = await k.both("council-settings", { project: "web", mode: "advise" });
   assert.equal(off.confirm.status, 200);
   assert.equal(off.confirm.json().change?.inverse ?? k.sessions.flashes.at(-1)?.inverse ?? null, null);
-  assert.match(off.preview.undo?.bar ?? off.preview.undo ?? off.preview.html, /Let it decide again on the project's page|Let it decide again on the project&#39;s page/);
+  assert.match(off.preview.undo?.bar ?? off.preview.undo ?? off.preview.html, /Let it decide again under Council in the project(?:'|&#39;)s Settings/);
 });
 
 test("issue #1242: an agent token narrows a council and does nothing else with one, and is told no word of a person's; no kept page asks for any of it", async () => {

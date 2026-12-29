@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { goalOrder, heldUp, tasksWithoutGoal } from "../src/goal-state.mjs";
 import { DAY_MS, costOf, standing } from "../src/goal-read.mjs";
 import { changeOf, turnOf, turnSays } from "../src/goal-turn.mjs";
-import { fileGoalId, planGoalId } from "../src/goals.mjs";
+import { fileGoalId, goalOfProject, planGoalId } from "../src/goals.mjs";
 import { goalEventOf } from "../src/goal-story.mjs";
 import { NOW, day, id, ref, goal, OPS, PROJECTS, PLAN, readOf } from "./helpers/goal-read-fixture.mjs";
 
@@ -486,6 +486,10 @@ test("the tasks of a plan made for a goal there is stay that goal's once the pla
 	const over = (points) => { const at = turnOf(readOf({ tasks, plans: [{ ...PLAN, ...points }], projects: named("Pay by card") })); return [at.write.goals.map((g) => g.id).sort(), turnOf(goneFrom(at, { projects: named("Pay with a card") }))]; };
 	const [aimed, afterAim] = over({ aim: fid });
 	assert.deepEqual([aimed, afterAim.after.tasks.get(ref(20)).goal], [[fid], fid]);
+	const twice = ["2027-01-10", "2027-01-30"].map((date, i) => ({ ...PROJECTS[0], id: ["api", "web"][i], members: [`github:acme/${["api", "web"][i]}`], goal: { name: "Pay by card", date } }));
+	const both = turnOf(readOf({ tasks, plans: [{ ...PLAN, aim: fid }], projects: twice }));
+	assert.deepEqual([both.write.goals, both.after.goals.get(fid).slack.word, both.after.tasks.get(ref(20)).goal], [[], "dates", fid], "one with two days gets no record by itself: it would lose both");
+	assert.deepEqual(["api", "web"].map((p) => goalOfProject(both.read.goals, p, { projects: twice })?.day), ["2027-01-10", "2027-01-30"]);
 	const [helped, afterHelp] = over({ helps: fid });
 	assert.deepEqual([helped, afterHelp.after.goals.get(fid).subgoals], [[fid, planGoalId(PLAN.id)].sort(), [planGoalId(PLAN.id)]]);
 	assert.deepEqual(turnOf(readOf({ plans: [{ ...PLAN, aim: fid, tasks: [{ n: 1, state: "taken" }] }], projects: named("Pay by card") })).write.goals, [], "a plan with no task yet points at nothing");

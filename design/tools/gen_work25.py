@@ -172,7 +172,7 @@ def task_calm():
     stop = wcard("Stop this task opens this", say("<b>It waits for you now, and nothing runs.</b> What should happen to it?") + acts(btn("Withdraw the question", ""), btn("Close this task", "", "cancel")) + note("While pi is at work it offers Cancel the attempt, which keeps the task open, or Close this task. Each has an Undo until pi goes on."), id_="p-wkc-stop")
     after = wcard("After you send it", steps_([("done", "Council split", ""), ("done", "Per API key", "by ops, 15:41"), ("now", "pi goes on", "in line"), ("to", "Review", ""), ("to", "Merge", "yours")]) + acts(btn("Tell me when it is done", "", "comment"), btn("Undo", "ghost", "rerun")) + lines([(mark("decide"), "Next: raise a limit to $8.00?", f'{ptag("web")}9 more', "")]) +
                  note("Undo works until pi goes on. Finished work sends no message, unless you ask for it here."), id_="p-wkc-after")
-    msg = wcard("The message on your phone", phm([("api asks you a question", "It holds up 2 goals.", "15:13"), ("api: your task is done", "You asked to hear of it.", "18:52")]) +
+    msg = wcard("The message on your phone", phm([("web has something for you to do", "2 steps, on your computer.", "15:06"), ("api asks you a question", "It holds up 2 goals.", "15:13"), ("api: your task is done", "You asked to hear of it.", "18:52")]) +
                 note("It names the project and how much waits, never the question itself. It opens this request, not the list. The second one opens the result."), id_="p-wkc-msg")
     planned = wcard("Before it starts", f'<p class="ask1__w">{ptag("api")}Customers can schedule an export</p><p class="pg-say">Keep an export schedule for each account</p><p class="ask1__t">It stands in Now, and nothing runs yet.</p>' + acts(btn("Start it", "primary", "play"), btn("Change it", "", "edit")) +
                     f'<p class="ask1__t"><b>Start it opens its preview:</b> Fix api issues takes it, with models from Strong, for at most $5.00. The issue gets the label {code("pi:fix")}.</p>', id_="p-wkc-start")
@@ -195,6 +195,10 @@ def task_calm():
         (sm("rerun"), "One last round<small>These 3 findings only, and one review of them.</small>", btn("One more", "")), (sm("chain"), "Make it smaller<small>pi keeps the part that is ready, and shows the split first.</small>", btn("Make it smaller", "answer")),
         (sm("pr"), "Merge it now<small>The findings become issues of their own.</small>", btn("Merge it now", "")), (sm("edit"), "Set the finish line yourself<small>Your words become Done means.</small>", btn("Write it", ""))]) + note("It asks this once. After it the task merges or closes.") + acts(btn("Close this task", "ghost", "cancel")), id_="p-wkc-how")
     kept = wcard("What is settled opens this", says_([("done", "Do exports of an expired key count?", "No. Answered by ops on 6 Oct")]) + note("No run and no review of this task can ask it again, unless it names what changed.") + acts(btn("Let pi ask again", "")), id_="p-wkc-settled")
+    todo = f'<section class="wf-card" id="p-wkc-todo" data-panel><div class="wf-card__h"><h2>When you have to do something</h2></div>{request("secrets")}</section>'
+    ticked = wcard("Once both steps are ticked", do_([S_CMD("ops, 15:41"), S_PAGE("ops, 15:42")]) + '<ul class="ops do-o"><li><label class="op op--on"><span class="op__r" aria-hidden="true"></span><span><b>Done</b><small>pi looks if both names are there, never the values, and starts the test. At most $1.00.</small></span></label></li></ul>' + acts(btn("Tell pi", "answer", "comment", sm=False)), id_="p-wkc-ticked", sub="Done is picked by itself")
+    looked = wcard("pi looks, and goes on", steps_([("done", "You did it", "15:42"), ("done", "Both names are there", "pi looked"), ("now", "The night test runs", "4 minutes"), ("to", "The task is done", "")]) + acts(btn("Tell me when it is done", "", "comment")) +
+                   '<p class="ask1__t"><b>If one is not there,</b> pi asks once more, with the step for that one alone.</p>', id_="p-wkc-looked")
     protect = f'<section class="wf-card" id="p-wkc-change" data-panel><div class="wf-card__h"><h2>When it asks to change a protected file</h2></div>{request("ci")}</section>'
     states = wcard("In every state", tile_row(
         state_tile("fix", "It waits for a fault", "Every job on mini1 stops for the same fault. It keeps its place, uses no round, and goes on by itself.", btn("Open the fault", "")),
@@ -207,7 +211,7 @@ def task_calm():
         state_tile(None, "Nobody wrote Done means", "The issue&#39;s own list counts. Without one, pi writes it before it changes anything.", btn("Write it", "")),
         state_tile("run", "pi is at work", "Your answer makes place for what pi does now, step by step, and Message pi.", ""),
         state_tile("decide", "An approval", "The choices are Approve $8.00 and Decline, with what each run may cost under them.", ""),
-        state_tile("todo", "Something to do", "The steps to tick off, what it costs, and Done. A photo can go with it.", btn("Done…", "", "done") + btn("Remind me on another day", "ghost", "clock")),
+        state_tile("todo", "Something to do", "Also something to buy, with what it costs, or to do by hand. A photo can go with it.", btn("Done…", "", "done") + btn("Remind me on another day", "ghost", "clock")),
         state_tile("fix", "It failed", "One sentence why, and the one button that helps.", btn("Try again", "", "rerun")),
         state_tile("ready", "It waits for a merge", "The pull request leads, with its checks and its review.", btn("Merge on GitHub", "", "pr")),
         state_tile("ready", "Done", "What changed, when it was merged, what it cost.", ""),
@@ -217,7 +221,7 @@ def task_calm():
         state_tile(None, "The council still has it", "Its votes so far, and a button that asks you now.", btn("Decide now", "")),
         state_tile(None, "No goal", "The goals leave It holds up, and one line offers to pick a goal.", btn("Pick a goal", "", "flag")),
         state_tile(None, "As a viewer", "Its state, how long and its project. No question and no answer.", "")), id_="p-wkc-states")
-    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + done_ + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=cols2_(msg + planned, after) + cols2_(plan, out) + mach + goes + cols2_(end_ + kept, how + stop) + protect + states)
+    return calm("Tasks", "Export limit: per API key or per account?", f'{ptag("api")} Exports are stable', ask + done_ + way_ + rest, crumbs=("Tasks",), end=btn("Message pi", "", "comment", sm=False) + btn("Stop this task", "", "cancel", sm=False), below=cols2_(msg + planned, after) + todo + cols2_(ticked, looked) + cols2_(plan, out) + mach + goes + cols2_(end_ + kept, how + stop) + protect + states)
 
 
 # ---------------------------------------------------------------- Automations
@@ -397,7 +401,8 @@ README25 = {
                         "- **On the board, by goal**: one bar for each goal in the colours of the lanes.\n"
                         "- **One row of tabs**: Board, Needs you, List, Timeline. Today there are two rows, and both have a Board.\n"
                         "- **A task opens beside the board** with its steps and its three buttons, and Open the task for the rest.\n"
-                        "- **Its other states** stand under the page on this card, never on it.",
+                        "- **Something to do** has its steps with the place, the page of the shop and the small steps of the work by hand (#1743, WorkTodo).\n"
+                       "- **Its other states** stand under the page on this card, never on it.",
                         ["p-wtc-you", "p-wtc-board", "p-wtc-goals", "p-wtc-all", "p-wtc-one", "p-wtc-states"], "What Tasks has today, with each task's goal (#1674).",
                         "The lane Needs you was over four times as high as Working, so most of the page was one lane. Its cards also said the kind twice, the evidence, the run, the cost and what an answer does. The first calm drawing took the lane away and left bare questions. The owner found that too little to decide by: he asked for the lane and for its text. Then a request had two sentences here and the rest on its task, and he missed the details, the images and the story where something is important: when it needs his full attention, more text is right. So one request stands in full, and small ones are a button.\n\n"
                         "**What left the page**: what the council settled is a line in the tab Needs you that opens the council's page. How a request reaches you is behind the ?.\n\n" + BUILT_BOUND, BTSC),
@@ -414,6 +419,7 @@ README25 = {
                        "- **So far** beside it: how long pi worked, how long it waited for you, and what pi read, with what it found there. Transcript opens the run.\n"
                        "- **The rest of it** is a line each: its automation, its runs, everything that happened, what was checked, its cost with the model and the machine, the answers pi may draft (`/parked/rules`), answering from your own pi, and passing it to someone. Everything that happened has each event with its source, for who looks for a fault.\n"
                        "- **When it waits for something that is not you (#1734)** the page opens on that, in one sentence: for a plan, with the time it goes on by itself; for a sign-in, with the button for it; for its machine, with what is kept there. Waiting costs nothing. Another model and another machine each open a preview with what that may cost.\n"
+                       "- **When you have to do something (#1743)** each step can be done from where it stands: where it is, the whole command with Copy or the button that opens the page, and what you see then (WorkTodo). Once all are ticked Done is picked. pi looks if it is there, says so, and goes on.\n"
                        "- **Its other states** stand under the page on this card: a change to a protected file (#1571), a fault it waits for (#1580), an automation that went (#1542), at work, an approval, something to do, a draft of pi's, how it ends, with the council, failed, waits for a merge, done.",
                        ["p-wkc-ask", "p-wkc-done", "p-wkc-way", "p-wkc-rest", "p-wkc-goes", "p-wkc-end", "p-wkc-settled", "p-wkc-how", "p-wkc-stop", "p-wkc-after", "p-wkc-change", "p-wkc-states"], "What a task's page has today, with its goal and what the goal helps (#1674). The story is the task's own events, each in a sentence. The steps, Done means, the rounds and the settled answers are kept with the task's record today. New is the time from here (#1699).",
                        "About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences. The first calm drawing folded the pictures and kept the story behind a line. The owner missed both: on the page of one task there is room for them.\n\n" + BUILT_BOUND, BTKC),
@@ -466,7 +472,7 @@ CARDS25 = [
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS25:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + (POOL_CSS + HOURS_CSS if "Automation" in name else REQ_CSS + (OWN_CSS if name == "WorkTaskCalm" else "") if "Task" in name else "") + CSS25 + (PHM_CSS if name == "WorkTaskCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + (POOL_CSS + HOURS_CSS if "Automation" in name else REQ_CSS + (OWN_CSS if name == "WorkTaskCalm" else "") if "Task" in name else "") + CSS25 + (PHM_CSS + DO_CSS if name == "WorkTaskCalm" else DO_CSS if name == "WorkTasksCalm" else ""))
         if name in README25:
             readme(name, README25[name])
     print("work first, the pages of every day, calm, written")

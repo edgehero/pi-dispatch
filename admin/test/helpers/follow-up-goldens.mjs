@@ -6,7 +6,7 @@ import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 import { triggerGolden } from "./trigger-goldens.mjs";
 
 // Issue #1309 part 3's pages: an automation's follow-ups as the WorkAutomation and WorkAutomationEdit cards draw them, in every
-// mode and for every role; a project's opt-out (WorkProjectSettings); a project's board in short on its Overview (WorkProjectCalm).
+// mode and for every role; a project's opt-out (WorkProjectSettingsCalm); a project's board in short on its Overview (WorkProjectCalm).
 
 /** The card's trigger: fixes what gets the label, keeps its session, $2.00 a run, $6.00 a task. */
 export const FOLLOW_ENTRY = Object.freeze({ on: { type: "label", any: ["pi:fix"] }, run: { kind: "github", flow: "fix", resume: true, maxCostUsd: "2.00", followUp: { maxItemUsd: "6.00" } } });
