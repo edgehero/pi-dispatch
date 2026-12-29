@@ -12,6 +12,7 @@ import { executeFixDraft, readFixDraft } from "./src/fix-draft.mjs";
 import { executeGoalsDraft, readGoalsDraft } from "./src/goals-draft.mjs";
 import { executePartsDraft, readPartsDraft } from "./src/parts-draft.mjs";
 import { executePlanDraft, readPlanDraft } from "./src/plan-draft.mjs";
+import { executeStepsDraft, readStepsDraft } from "./src/steps-draft.mjs";
 import { executeTaskDraft, readTaskDraft } from "./src/task-draft.mjs";
 import { existsSync } from "node:fs";
 import { readWatchDecision, executeWatchDecision } from "./src/watch-decision.mjs";
@@ -386,6 +387,10 @@ async function main() {
 	const planDraftInput = readPlanDraft();
 	if (planDraftInput && (watchReadOnly || watchDecisionInput || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || mergeReview || mayMerge || cfg.maxCostMicros === null)) throw configError("a draft of a goal's tasks requires its own mode and a cost cap", TASK_DRAFT_INVALID);
 	if (planDraftInput) assertWatchCompatible(cfg);
+	// Issue #1743: and so are the steps pi writes anew for a request.
+	const stepsDraftInput = readStepsDraft();
+	if (stepsDraftInput && (watchReadOnly || watchDecisionInput || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput || mergeReview || mayMerge || cfg.maxCostMicros === null)) throw configError("writing a request's steps requires its own mode and a cost cap", TASK_DRAFT_INVALID);
+	if (stepsDraftInput) assertWatchCompatible(cfg);
 	if (watchDecisionInput && (!watchReadOnly || cfg.maxCostMicros === null)) throw configError("watch decisions require a read-only marker and a cost cap", "watch-config-invalid");
 	const watchToolsConfig = watchReadOnly && !watchDecisionInput ? readWatchTools() : null;
 	// Issue #789: a workflow dispatcher's step. The host's reviewed waits beside the read-only investigation marker arm
@@ -394,7 +399,7 @@ async function main() {
 	try { workflowInput = readWorkflowFile(JOB_DIR); } catch { throw configError("invalid workflow file", "watch-config-invalid"); }
 	if (workflowInput && (!watchReadOnly || watchDecisionInput || cfg.maxCostMicros === null)) throw configError("a workflow step requires the read-only marker and a cost cap", "watch-config-invalid");
 	const roleInputs = readRoleInputs();
-	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput) assertWatchCompatible(cfg, { roles: roleInputs });
+	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput || stepsDraftInput) assertWatchCompatible(cfg, { roles: roleInputs });
 	// Issue #704 part 3: a project secret bundle's plain variables on a gateway venue, from the job's own directory into
 	// this process's environment (pi's), before any runtime or request exists. Same moment, same exit code: a flag
 	// without a usable file refuses before spend rather than running the job without a variable it was given.
@@ -421,7 +426,7 @@ async function main() {
 	// Read first, since the job's MCP adds the names an exclusion may carry (codemode, a server's tools).
 	const mcpDocument = readJobMcp();
 	const mcpTokens = takeMcpTokens(mcpDocument);
-	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput) assertWatchCompatible(cfg, { roles: roleInputs, mcp: mcpDocument });
+	if (watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput || stepsDraftInput) assertWatchCompatible(cfg, { roles: roleInputs, mcp: mcpDocument });
 	if (cfg.excludeTools.length > 0) assertExcludeToolsKnown(cfg.excludeTools, [...excludableToolNames(), ...mcpExcludableNames(mcpDocument)]);
 
 	// A command job's prompt is rebuilt from PI_COMMAND rather than read from disk: one in-container
@@ -505,7 +510,7 @@ async function main() {
 	const { sessionManager, resumed: sessionResumed, reason: sessionReason } = cfg.fork
 		? openForkSessionManager({ sessionFile: cfg.sessionFile, cwd: WORKSPACE, fork: cfg.fork })
 		: openSessionManager({ sessionFile: cfg.sessionFile, cwd: WORKSPACE, log });
-	if ((watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput) && sessionResumed) throw configError("restricted jobs require a fresh session", "watch-config-invalid");
+	if ((watchReadOnly || questionGroupingInput || answerDraftInput || modelPoolCheckInput || councilInput || taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput || stepsDraftInput) && sessionResumed) throw configError("restricted jobs require a fresh session", "watch-config-invalid");
 	applyApprovalDecision(sessionManager, approvalDecisionFromEvent(cfg.approvalDecision, { jobDir: JOB_DIR }));
 	const rootSessionId = sessionManager.getSessionId();
 	// Issue #645: a recovery attempt resumes the checkpoint the worker staged, or it does not run. An empty or quarantined
@@ -608,7 +613,7 @@ async function main() {
 	// Issue #1136: a resident's guard carries the two bounds its segment settles by (`unansweredBoundMicros`,
 	// `inflightBoundMicros`), its own and, through guardFields, its children's; `unresolved` is the meter's own count of
 	// calls in flight, which every one of them must hold a ticket for. A job's line stays as it was.
-	const policyGuard = createPolicyGuard({ maxCostMicros: cfg.maxCostMicros, allowedModels: cfg.allowedModels, log, external: () => childWatch.external(), externalInflight: () => childWatch.externalInflight(), claim: (waited) => childWatch.claim(waited), outsideWaiting: () => childWatch.outsideWaiting(), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: () => credentialRefresher?.apply(), notional, allowanceMicros: cfg.subscriptionAllowanceMicros, settledNotional: () => meter.notionalMicros(), bounds: resident !== null ? { unresolved: () => meter.state.unresolved } : null, council: councilInput !== null, taskDraft: taskDraftInput !== null || fixDraftInput !== null || partsDraftInput !== null || goalsDraftInput !== null || planDraftInput !== null });
+	const policyGuard = createPolicyGuard({ maxCostMicros: cfg.maxCostMicros, allowedModels: cfg.allowedModels, log, external: () => childWatch.external(), externalInflight: () => childWatch.externalInflight(), claim: (waited) => childWatch.claim(waited), outsideWaiting: () => childWatch.outsideWaiting(), subscriptionAdmission, subscriptions: subscriptionEntries, refreshCredentials: () => credentialRefresher?.apply(), notional, allowanceMicros: cfg.subscriptionAllowanceMicros, settledNotional: () => meter.notionalMicros(), bounds: resident !== null ? { unresolved: () => meter.state.unresolved } : null, council: councilInput !== null, taskDraft: taskDraftInput !== null || fixDraftInput !== null || partsDraftInput !== null || goalsDraftInput !== null || planDraftInput !== null || stepsDraftInput !== null });
 	// The job's first refusal (issue #985): a child's, when its refusal is what stopped the job (childWatch.refusal), else
 	// this guard's own, each a rule with its own numbers.
 	const jobRefusal = () => childWatch.refusal() ?? (policyGuard?.refusedWhy() ? { why: policyGuard.refusedWhy(), numbers: policyGuard.refusal() } : null);
@@ -704,8 +709,8 @@ async function main() {
 		return outcome.code;
 	}
 
-	if (taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput) {
-		// Issue #1668: a proposal of a project's parts by the same steps, (issue #1674) a look at the goals and (issue #1707) the tasks of a goal.
+	if (taskDraftInput || fixDraftInput || partsDraftInput || goalsDraftInput || planDraftInput || stepsDraftInput) {
+		// Issue #1668: a proposal of a project's parts by the same steps, (issue #1674) a look at the goals (issue #1707) the tasks of a goal and (issue #1743) a request's steps.
 		// Issue #1314: a drafted fix by the same steps.
 		// Issue #1358: a draft's own calls own this container as a council's do. Only a draft that came out whole has a digest on the line.
 		loaded.record("none");
@@ -713,7 +718,7 @@ async function main() {
 		let result;
 		try {
 			const spent = () => { const s = policyGuard.spend(); return s.spentMicros + s.inflightMicros; };
-			result = await (fixDraftInput ? executeFixDraft : partsDraftInput ? executePartsDraft : goalsDraftInput ? executeGoalsDraft : planDraftInput ? executePlanDraft : executeTaskDraft)({ input: fixDraftInput ?? partsDraftInput ?? goalsDraftInput ?? planDraftInput ?? taskDraftInput, runtime: modelRuntime, provider: cfg.provider, model: cfg.model, capMicros: cfg.maxCostMicros, billed: !notional.has(cfg.provider), spent, stopped: () => meter.state.stopReason, exceeded: () => policyGuard.snapshot().boundExceeded > 0, note: (digest) => exitWriter.note({ answerDraftDigest: digest }), log });
+			result = await (fixDraftInput ? executeFixDraft : partsDraftInput ? executePartsDraft : goalsDraftInput ? executeGoalsDraft : planDraftInput ? executePlanDraft : stepsDraftInput ? executeStepsDraft : executeTaskDraft)({ input: fixDraftInput ?? partsDraftInput ?? goalsDraftInput ?? planDraftInput ?? stepsDraftInput ?? taskDraftInput, runtime: modelRuntime, provider: cfg.provider, model: cfg.model, capMicros: cfg.maxCostMicros, billed: !notional.has(cfg.provider), spent, stopped: () => meter.state.stopReason, exceeded: () => policyGuard.snapshot().boundExceeded > 0, note: (digest) => exitWriter.note({ answerDraftDigest: digest }), log });
 		} finally { usageMeter.uninstall(); failureObserver.uninstall(); subscriptionCredentials?.uninstall(); subscriptionRegistration?.uninstall(); }
 		const terminal = result.stop === "unanswered" && ["error", "aborted"].includes(result.terminal?.stopReason) ? result.terminal : null;
 		const outcome = meterStopAtExit() ?? (result.refused || result.stop === "cost" ? { code: EXIT_POLICY, reason: result.refused ?? COST_CAP } : terminal ? classifyStopReason(terminal, isRetryable, failureObserver.measured(terminal)) : { code: 0, reason: "stop" });

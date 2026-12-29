@@ -326,6 +326,8 @@ import { makePartsDrafts } from "./parts-draft.mjs";
 import { draftsBySubject, makePartsDraftRuntime } from "./parts-draft-runtime.mjs";
 import { makePlanDrafts } from "./plan-draft.mjs";
 import { makePlanDraftRuntime } from "./plan-draft-runtime.mjs";
+import { makeStepsDrafts } from "./steps-draft.mjs";
+import { makeStepsDraftRuntime } from "./steps-draft-runtime.mjs";
 import { makeGoalsDrafts, makeGoalsPi } from "./goals-draft.mjs";
 import { makeGoalsLookClock } from "./goals-draft-clock.mjs";
 import { makeGoalsDraftRuntime } from "./goals-draft-runtime.mjs";
@@ -2991,7 +2993,21 @@ export async function startWorker(
 		remoteUrlFor: cloneUrlFor,
 		redact: publishRedactor(secretValuesIn(env)),
 	});
-	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals, plans: draftedPlans });
+	// Issue #1743: and a To do's steps, from the files they name and the text of its issue. The question store is made further down.
+	const draftedSteps = makeStepsDraftRuntime({
+		drafts: makeStepsDrafts({ redis }), host: config.workerName ?? "worker", capMicros: config.stepsDraftCapMicros, log,
+		questions: { read: (id) => questionStore.read(id), restep: (given) => questionStore.restep(given) },
+		projects: () => projects.current,
+		mint: (repo, kind) => readTokenFor(repo, kind, "a request's steps"),
+		remoteUrlFor: cloneUrlFor,
+		requestFor: async (kind, repo) => {
+			if (!Object.hasOwn(gateForges, kind)) throw new Error("no credential for this forge");
+			return (await gateForges[kind].reads(repo)).request;
+		},
+		sourcesOf: async ({ kind, repo, commit, commands }) => readRepositoryCommands({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a command's source"), commit, commands, env, log }),
+		redact: publishRedactor(secretValuesIn(env)),
+	});
+	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals, plans: draftedPlans, steps: draftedSteps });
 	// Issue #1314: a drafted fix, from a question group's kept questions. No token is made for it, on this host or in its container.
 	fixDrafts = makeFixDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
 		drafts: makeFixDrafts({ redis }), groups: questionGroupStore, host: config.workerName ?? "worker", log,
@@ -5098,7 +5114,7 @@ export async function startWorker(
 	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: (opened = []) => {
 		startQuestionSweep();
 		// Issue #1326: its name stands where a job's id does.
-		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, jobId: q.name, id: q.id, generation: q.generation });
+		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, steps: q.steps, where: q.where, jobId: q.name, id: q.id, generation: q.generation });
 	}, now, log }) : null;
 	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
 	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });

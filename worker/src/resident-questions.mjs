@@ -42,11 +42,12 @@ import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { todoPlaceOf } from "./needs-person-events.mjs";
 import { residentQuestionId } from "./question-record.mjs";
 import { residentRequestForge } from "./resident-page.mjs";
 import { scrubRequest } from "./request-fields.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { requestStepPoints } from "./request-contract.mjs";
+import { requestStepDo, requestStepPoints } from "./request-contract.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoHoldStands } from "./question-todo.mjs";
 import { residentPaths } from "./residents.mjs";
 
@@ -211,7 +212,9 @@ function residentTodoAnswerOf(record, bounded) {
 	const ticked = marks.filter((t) => t?.skip === undefined).map((t) => t?.step).filter((step) => Number.isSafeInteger(step)).sort((x, y) => x - y);
 	const hold = record.hold;
 	const ordered = hold && hold.kind === "ordered" && todoHoldStands(record) && Number.isSafeInteger(hold.until) ? { day: todoDayOf(hold.until), ...(typeof hold.note === "string" && hold.note !== "" ? { note: hold.note } : {}) } : null;
-	return { report, ticked, ...(over !== undefined ? { over } : {}), ...(ordered !== null ? { ordered } : {}) };
+	// Issue #1743: steps pi wrote anew are not the page's own, and the numbers are of these. What each says to do, never its command: the resident wrote none of it.
+	const steps = record.restepped && Array.isArray(record.todo?.steps) ? record.todo.steps.map(requestStepDo) : null;
+	return { report, ticked, ...(over !== undefined ? { over } : {}), ...(steps !== null ? { steps } : {}), ...(ordered !== null ? { ordered } : {}) };
 }
 
 /** The file of an answered record: `{ id, text }` (its bytes, one JSON line), or null where `residentAnswerOf` has none. */
@@ -341,7 +344,7 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, on
 						const points = requestStepPoints(step);
 						if (points !== null) log("resident_todo_points", { name, key: q.key, step: i + 1, names: points.kind });
 					}
-					opened.push({ name, id: out.record.id, generation: out.record.generation, cue: q.cue, options: q.options, priority: request?.priority ?? null });
+					opened.push({ name, id: out.record.id, generation: out.record.generation, cue: q.cue, options: q.options, priority: request?.priority ?? null, ...todoPlaceOf(request) });
 				} else if (out.role === "re-asked") {
 					counts.asked++;
 					asked = true;

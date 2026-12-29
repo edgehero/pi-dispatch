@@ -332,6 +332,7 @@ const KEY_FAMILIES = new Map([
 	// Issue #1314: the fixes pi drafted.
 	// Issue #1668: the parts pi proposed.
 	["projects:plan-drafts*", [["worker/src/plan-draft.mjs", 'PLAN_DRAFTS_KEY = "projects:plan-drafts"']]],
+	["questions:steps-drafts*", [["worker/src/steps-draft.mjs", 'STEPS_DRAFTS_KEY = "questions:steps-drafts"']]],
 	["projects:part-drafts*", [["worker/src/parts-draft.mjs", 'PARTS_DRAFTS_KEY = "projects:part-drafts"']]],
 	["zero-touch:drafts*", [["worker/src/fix-draft.mjs", 'FIX_DRAFTS_KEY = "zero-touch:drafts"']]],
 	["skills:*", [["worker/src/skill-asks.mjs", 'SKILL_ASKS_KEY = "skills:asks"'], ["worker/src/skill-asks.mjs", "`skills:repo:"], ["worker/src/skill-asks.mjs", "`skills:host:"]]],

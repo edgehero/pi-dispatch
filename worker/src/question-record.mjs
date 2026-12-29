@@ -502,6 +502,9 @@ export function askStands(record, generation) {
 	return to === record.generation && Number.isSafeInteger(from) && generation >= from && generation < record.generation;
 }
 
+/** Whether a step's number, as somebody read it at `generation`, is still that step's (issue #1743): not once pi wrote the steps anew since. */
+export const stepsStand = (record, generation) => askStands(record, generation) && !(isObject(record.restepped) && generation < record.restepped.generation);
+
 /** Whether a step is one the record keeps: a line, or an object that says what to do and where (issue #1743), whose every part the contract judged as it was asked. */
 const stepAsked = (step) => (typeof step === "string" ? step !== "" : isObject(step) && typeof step.do === "string" && step.do !== "" && isObject(step.where) && REQUEST_STEP_KINDS.includes(step.where.kind));
 
@@ -693,7 +696,7 @@ if op == 'publish' then
  if r.version < needed then r.version = needed end
  for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
- if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil; redis.call('DEL', photos .. r.id)
+ if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil; r.restepped = nil; redis.call('DEL', photos .. r.id)
  else
   local from = type(r.same) == 'table' and r.same.to == r.generation - 1 and r.same.from or r.generation - 1
   r.same = {from = from, to = r.generation}
@@ -1024,6 +1027,7 @@ elseif op == 'photo' then
 elseif op == 'tick' then
  local why = todoRefused(r)
  if why then return {'refused', why} end
+ if type(r.restepped) == 'table' and p.generation < r.restepped.generation then return {'refused', 'question-stale'} end
  local count = type(r.todo) == 'table' and type(r.todo.steps) == 'table' and #r.todo.steps or 0
  local marks = {}
  for _, t in ipairs(type(r.ticks) == 'table' and r.ticks or {}) do marks[t.step] = t end
@@ -1045,6 +1049,26 @@ elseif op == 'tick' then
  save(KEYS[1], r, false)
  -- Which of them this move changed, for its own undo: a step somebody else ticked before is theirs.
  return {'ok', cjson.encode(r), table.concat(changed, ',')}
+elseif op == 'restep' then
+ local why = todoRefused(r)
+ if why then return {'refused', why} end
+ if r.generation ~= p.generation then return {'refused', 'question-stale'} end
+ if type(r.todo) ~= 'table' or type(r.todo.steps) ~= 'table' then return {'refused', 'question-step-invalid'} end
+ -- Issue #1743: the steps pi wrote anew. A tick goes with its step, and one of a step that is no more goes with that. The request is the
+ -- same one (\`same\`), so a report or a day given on a page drawn before still counts. Only a tick does not: other steps have those numbers now.
+ local marks = {}
+ for _, t in ipairs(type(r.ticks) == 'table' and r.ticks or {}) do marks[t.step] = t end
+ local to, kept = {}, {}
+ for i, old in ipairs(p.from) do if old > 0 then to[old] = i end end
+ for i, old in ipairs(p.from) do
+  local t = marks[old]
+  if t and (t.skip == nil or to[t.skip]) then t.step = i; if t.skip then t.skip = to[t.skip] end; table.insert(kept, t) end
+ end
+ r.todo.steps = p.steps; r.ticks = #kept > 0 and kept or nil
+ r.same = {from = type(r.same) == 'table' and r.same.to == r.generation and r.same.from or r.generation, to = r.generation + 1}
+ r.generation = r.generation + 1; r.restepped = {at = at, generation = r.generation}
+ if r.version < p.needed then r.version = p.needed end
+ save(KEYS[1], r, false)
 elseif op == 'hold' then
  local why = todoRefused(r)
  if why then return {'refused', why} end
@@ -1480,6 +1504,14 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			// Issue #1166: a resident's question takes `by` (the console token's name) and no continuation, and queues
 			// nothing; the script refuses a fresh record without a continuation and a resident's from anyone but an operator.
 			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}), ...(base !== null ? { base: normalizedAnswerBase(base) } : {}) });
+		},
+		/**
+		 * Issue #1743: `steps` in place of an open To do's own, as steps-draft-runtime.mjs made and cleaned them, `from` the number each had
+		 * before, or null for a new one. Its ticks go with their steps, and the generation moves. `question-stale` for any other generation.
+		 */
+		restep: ({ id, generation, steps, from } = {}) => {
+			if (!Number.isSafeInteger(generation) || !todoAsked({ steps }) || !Array.isArray(steps) || !Array.isArray(from) || from.length !== steps.length || !from.every((n) => n === null || (Number.isSafeInteger(n) && n >= 1 && n <= REQUEST_TODO_STEPS_MAX))) return Promise.resolve({ refused: "question-step-invalid" });
+			return move("restep", id, { generation, steps, from: from.map((n) => n ?? 0), needed: questionRecordVersionFor({ options: QUESTION_TODO_OPTIONS, todo: { steps } }) });
 		},
 		/**
 		 * Issue #1475: keep `photo` (`readTodoPhoto`'s, todo-photo.mjs) for an open To do that asks for one, in place of the one before it,

@@ -305,6 +305,44 @@ export function requestAsksForWork(line) {
 	return ASKED_RE.test(text) || ORDERED_RE.test(text);
 }
 
+/** A step as an asker writes one, without what a worker said of it (`lost`, `source`) and without the files of its message, which only the run that kept them can name. */
+export function requestStepAsked(step) {
+	if (!isObject(step)) return step;
+	const out = Object.fromEntries(REQUEST_STEP_KEYS.filter((key) => step[key] !== undefined).map((key) => [key, step[key]]));
+	if (isObject(out.message)) out.message = Object.fromEntries(Object.entries(out.message).filter(([key]) => key !== "files"));
+	return out;
+}
+
+/**
+ * A To do's `steps` with new ones in place of the `wanted` (their numbers from 1), `said` the new ones as a model wrote them, `[{ for, step }]`:
+ * `{ steps, from, problems }`, `from` the number each step had, or null for a new one. Each wanted step gets one or more, each an object that holds
+ * the thing itself, and the list as a whole is held to every bound of a request's (`steps-draft.mjs`, both halves of it).
+ */
+export function requestStepsWith(steps, wanted, said) {
+	const problems = [];
+	const fresh = new Map(wanted.map((n) => [n, []]));
+	if (!Array.isArray(said) || said.length === 0 || !said.every((row) => isObject(row) && !unknownKeys(row, ["for", "step"]) && fresh.has(row.for))) return { steps: [], from: [], problems: [`Each step says for which it is: ${wanted.join(", ")}.`] };
+	for (const row of said) fresh.get(row.for).push(row.step);
+	const out = [];
+	const from = [];
+	steps.forEach((step, i) => {
+		const next = fresh.get(i + 1);
+		if (next === undefined) { out.push(requestStepAsked(step)); from.push(i + 1); return; }
+		if (next.length === 0) problems.push(`Step ${i + 1} got no new one.`);
+		for (const one of next) {
+			const at = out.length + 1;
+			if (!isObject(one)) problems.push(`The new step ${at} is an object.`);
+			else if (!requestStepHolds(one)) problems.push(`The new step ${at} holds nothing to do: put the whole command, the page, the message or the small steps in it.`);
+			else if (isObject(one.message) && one.message.files !== undefined) problems.push(`The new step ${at} names a file for its message, and there is none to send.`);
+			out.push(isObject(one) ? pickStep(one) : one);
+			from.push(null);
+		}
+	});
+	if (out.length > REQUEST_TODO_STEPS_MAX) problems.push(`There may be ${REQUEST_TODO_STEPS_MAX} steps together, and these are ${out.length}.`);
+	if (problems.length === 0) problems.push(...todoProblems({ steps: out }, { wire: true }));
+	return { steps: out, from, problems };
+}
+
 /** Where `{name}` stands in a command, `[{ name, at, quoted }]`, `quoted` where a shell reads it inside quotes. A `${name}` is the shell's own. */
 export function requestCommandPlaces(command, names) {
 	const out = [];

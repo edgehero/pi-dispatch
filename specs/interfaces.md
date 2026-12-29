@@ -2028,6 +2028,8 @@ refactor apart.
 - **AMENDED 2026-12-26 (#1475)**: `PI_REQUEST_PHOTO`, `1`, written where `PI_REQUEST_TODO` is and only there, but never for a resident; absent otherwise. It offers `photo` in a To do's `report`. A flag of its own for `PI_REQUEST_SUMMARY`'s reason, reserved and
   non-secret on the same terms, refused by the runner without `PI_REQUEST_TODO`. The run that goes on with a report that names a photo finds it as `/job/todo-photo.jpg`, `.png` or `.webp`, `0444`, and event.json's `question.report.photo` is that path. A model that takes no
   images is told by pi's read tool that it cannot see it, and a photo that is gone is said as gone.
+- **AMENDED 2026-12-29 (#1743)**: `PI_REQUEST_STEPS`, `1`, written where `PI_REQUEST_TODO` is and only there; absent otherwise. It offers a step of a To do as an object (`INT-REQUEST-FIELDS-CONTRACT`). A flag of its own for `PI_REQUEST_SUMMARY`'s reason, reserved and
+  non-secret on the same terms, refused by the runner without `PI_REQUEST_TODO`. Without it a step is a line, and the runner gives none back for naming a file.
 - **AMENDED 2026-12-26 (#1474)**: on a task on a folder `PI_REQUEST_FIELDS` is `{ kind: "local", base: null, repo: <project> }`, and a link is judged as on no forge. Written only where the image declares `folderQuestions`, since an older runner refuses the kind as a configuration failure.
 
 - **AMENDED 2026-12-23 (#1568)**: `PI_DONE_MEANS`, `1`, on a forge job on an issue whose finish line nobody wrote (`REQ-FINISH-LINE`), beside a
@@ -2794,7 +2796,9 @@ refactor apart.
 - **`PI_RESIDENT_PAGE_VERSION` (AMENDED 2026-12-20, #1462)**: beside `PI_RESIDENT_QUESTIONS=1`, the newest version of its living
   page its worker reads (`RESIDENT_PAGE_VERSION`, `2`), so the resident's own code knows a To do is taken ("Its questions"
   below). An earlier worker sets none, which a resident reads as `1`. Written by the worker for the resident's code; the runner
-  neither reads nor refuses it, so an image of any release runs with it.
+  neither reads nor refuses it, so an image of any release runs with it. AMENDED 2026-12-29 (#1743): it is `3`. A page of version 3 is one of version 2 whose To do may have a step that is an object, with no `files` in its message;
+  on a page of an earlier version such a step refuses the page. A line that only names a file is taken, with `resident_todo_points` in the worker's log (`{ name, key, step, names }`, `names` a closed word), since nobody is there to give it back to.
+  The answer's file gains `over`, the step it was over at, and `steps`, what each step says to do, where they were written anew (`INT-STEPS-DRAFTS`).
 
 - **A subscription session (AMENDED 2026-12-05, #1218)**: the env map gains, for a model side on a subscription, the
   snapshot's token variables (bare `-e`), `PI_SUBSCRIPTION_AUTH` (the job path's closed metadata, `subscriptionAuthValue`),
@@ -18617,10 +18621,11 @@ onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.te
 How it is run, stopped, resolved and gated is `INT-ON-FAILURE-HOOK-CONTRACT`'s, by the same code (`runHookScript`); what follows is
 its own.
 
-- **Argv**: `<jobId> <event> <cue> <host> [priority]`. `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
+- **Argv**: `<jobId> <event> <cue> <host> [priority [steps where]]` (the last two AMENDED 2026-12-29, #1743). `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
   (worker/src/needs-person-events.mjs); an event or a cue outside it runs nothing. `priority` is `blocking`, `high`, `normal` or `low`, and
   the fifth element exists only where the request has one. `jobId` is the asking job's id, a resident's name for `resident-question`, a
-  fault's id for `fault`, the After a merge automation's id for `main`. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
+  fault's id for `fault`, the After a merge automation's id for `main`. `steps` and `where` are there for a `todo` whose steps name a place: their count, and the kind they share or
+  `several` (`NEEDS_PLACES`); the fifth element is `normal` then where the request has no priority. The comment that opens such a To do says the same place in a fixed sentence (`TODO_WHERE_COMMENTS`), and never a step's words. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
 
   | `event` | Told by | `cue` |
   |---|---|---|
@@ -22873,6 +22878,11 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
   `/approve`, `/decline`, an unlisted key or a command typed wrong runs as the
   ordinary comment job it is. The console's answer job carries `/choose <key>` or the words as its comment, bound the same way at the
   generation it names (else `question-superseded`).
+- **A step that is an object (AMENDED 2026-12-29, issue #1743)**: a To do with one, a job's or a resident's, is `version: 6` (`questionRecordVersionFor`; `QUESTION_RECORD_VERSION` is 6), since an earlier build takes a step for a line. One of lines alone keeps the version it had.
+  - **Over already**: `tick` with `over`, for one step, marks the steps after it `{ step, at, by, skip }`, `skip` the step it was over at: nobody did those. Taking the tick back takes theirs with it. Two asks are the same (`sameAsk`) whatever `source` their commands have.
+  - **Steps written anew**: `restep` (`steps`, `from` the number each had, 0 for a new one), on an open To do at the generation named, puts other steps in place of its own. The generation goes up by one and `same` spans the two, so a report, a hold or a withdraw from a page drawn before still counts; a
+    tick goes with its step. `restepped`, `{ at, generation }`, stands for it, and a `tick` of an earlier generation is `question-stale`, since other steps have those numbers now. A later publish of what the agent asked first is another ask, and replaces them.
+  - **A reminder may be a time of a day** and no longer a day alone: a step for a computer waits for the evening. What pi reads of it is unchanged: nothing.
 - **A resident's question (AMENDED 2026-12-01, issue #1166)**: its subject is a resident and a key
   (`questionResidentOf`; its id `residentQuestionId`, sha256 of `["resident", name, key]`, a tuple of three where an
   item's has six; its subject set `questionSubjectKey`, `run:question:item:` and sha256 of `["resident", name]`), in the
@@ -23387,6 +23397,16 @@ project's council was asked about.
   ("a To do is not offered here: ask a question."). `scrubRequest` cleans every text of it and leaves out a step the scrub emptied;
   the longest To do beside the longest other fields stays within the question record's 196,608 bytes. Tests:
   `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`, `worker/test/request-fields.test.mjs`.
+- **A step that holds the thing itself (NEW 2026-12-29, #1743)**: a step of `todo` is a line, or an object of `REQUEST_STEP_KEYS`: `{ do, where: { kind, name }, command?, open?: { url, label }, message?: { to, subject?, text, files? }, parts?, value?: { name, label }, over?, deletes?, changes?, then? }`.
+  - **By kind** (`REQUEST_STEP_KINDS`): `computer` has a `command`, at most 30 lines and 4,000 characters; `page` has `open`, an https address with no user and no password; `message` has `message`, its `text` at most 6,000 and at most 4 `files` of `/artifacts`; `place` has
+    `parts`, `open` or neither. A part of another kind is refused, and so is an unknown key. All texts of all steps together hold at most `REQUEST_TODO_STEPS_TOTAL` (12,000) characters.
+  - **Given back**: the runner refuses the call for a step that names an address, a file, a folder, an item or another text and holds nothing to do (`requestStepPoints`), for a question that asks for work under options that hold words, for a command with a character nobody
+    sees, and for a `{name}` that no earlier step's `value` gives. One answer names every problem.
+  - **What the worker makes of it** (`scrubRequest`, which no agent's words reach): `lost` (`command`, `open` or `message`) for a part a secret stood in, which has no Copy and no button; `source`, `{ path, from, to, commit }` where the lines of a command stand in a file of the commit
+    the run began with, read from the forge or the person's own folder and never from the run's copy, and `pi` where that was looked for and not found, absent where it could not be read; and a message's files as `{ file, size }`, or `{ file, held }` with why it is not shown.
+  - **Readers** take a step in either form through `todoStepOf`. A part this release does not know refuses the record, so its version (6, `INT-QUESTION-STATE-CONTRACT`) goes up with it. A viewer and an agent's token read the count alone.
+  - **Between a console and its page**: a filled-in value goes into the commands after it in the browser alone, in single quotes for the shell, and is in no request, address, storage or log. Tests: `image/runner/test/request-fields.test.mjs`, `worker/test/request-contract.test.mjs`,
+    `worker/test/request-fields.test.mjs`, `admin/test/console-todo-steps.test.mjs`.
 - **A question's `changed` (NEW 2026-12-23, #1568)**: what changed since a person settled it, one line of at most `REQUEST_CHANGED_MAX` (280),
   on a question or on one of a set, never beside a set, on a To do or on an approval. The runner offers it only where its worker wrote
   `PI_REQUEST_SETTLED`, and otherwise refuses it ("changed is not offered here: leave it out."). With the flag, a call on a question that is settled
@@ -23912,6 +23932,29 @@ kept asking, for a week. `worker/src/fix-draft.mjs` over the store of `INT-TASK-
   confirm would refuse, is no draft.
 - **It opens no issue.** The console's `plan-create` does, a person's confirm of the form as they left it (`INT-ROADMAP-STATE`). Policy of `plan-draft` and `plan-draft-stop`: a person's alone.
 - **Traces to**: `REQ-NEW-TASK`, `DES-NEW-TASK`, `INT-TASK-DRAFTS`, `INT-PARTS-DRAFTS`
+
+## INT-STEPS-DRAFTS
+
+**console → worker → runner, and back (issue #1743, `REQ-QUESTION-LIFECYCLE`, `DES-TASK-DRAFT`).** The steps of an open To do as pi writes them anew, for a day. `worker/src/steps-draft.mjs` over the store of `INT-TASK-DRAFTS`
+(`draft-store.mjs`), whose scripts and rules of who may write what are these too.
+
+- **Which steps** (`stepsWanted`): each that is still to do and is a line that only names another place, or lost a part to the redactor. A To do that stands in no repository of a project (`stepsDraftMember`) has no button.
+- **Keys**: `questions:steps-drafts`, a HASH of draft id to JSON, `:same:<sha256>` (the question and its generation) and `:day:<yyyy-mm-dd>`. Each goes a day after it was asked for; at most 64 kept, 4 not ended and 20 a day.
+- **A draft**, version 1: `{ v, id, at, by, state, same, question, generation, member, provider, model, capMicros, host?, startedAt?, endedAt?, why?, reason?, costMicros? }`. It never holds a step: those go into the request's own record (`restep`, `INT-QUESTION-STATE-CONTRACT`), `drafted` once
+  they are there. Every reader rebuilds it (`storedStepsDraft`).
+- **States and times** as a draft of a task's: `pending` past 10 minutes is `expired`, `running` past 15 minutes is `lost`. `why` of a `failed` one is of `STEPS_DRAFT_WHY`.
+- **The job** is a draft of a task about another subject: `{ kind: "task-draft", taskDraft: { id, steps: true }, dataVersion: 33 }`, id `steps-draft-<id>`, one attempt, so every rule for that kind is this one's. Resolved at pickup into
+  a local job with no folder, on the deployment's model, `maxCostUsd` the lower of the record's cap and `stepsDraftCap` (`PI_TASK_DRAFT_COST_USD`, or $0.20 where it is not set), 5 minutes, one turn, `packages: false`, counted as a job on the request's repository. It ends `task-draft-not-needed` when its
+  record is not `pending` or the request was answered, asked again or has its steps (`why` `changed`), `task-draft-repository-unread` when nothing a step names could be read, and `job-image-steps-draft-unsupported` on an image without `stepsDraft` and `exitAuth`, each with nothing reserved.
+- **What the worker reads**: at most 3 files the steps name, of 65,536 bytes each, at the newest commit of the default branch, by a read token and git without a checkout (`readRepositoryHead`); and the item, 32,768 bytes, where a step points at it. A name is looked up among the files of that commit: one that two
+  files have is neither, and a link is no file.
+- **To the runner**: an empty `/workspace`, read only; an empty `/job/prompt.md`; `/job/steps-draft.json`, `{ version: 1, request: { text, summary, details }, steps, wanted, files: [{ path, text }], item: { title, text } | null }`, whose presence is the mode. All of it went through this worker's redactor. The container
+  has no forge token and no Valkey login.
+- **The runner's calls** (`executeStepsDraft`): one, and one more where the answer could not be used, with no tool and no session, each weighed before it is made (`taskDraftCostBound`). Every text stands in a fence longer than any run of backticks in it.
+- **From the runner**: `/outbox/steps-draft.json` `{"version":1,"steps":[{"for","step"}]}`, its SHA-256 in the signed exit line's `answerDraftDigest`. `requestStepsWith` puts them in place under the rules of an agent's own steps, each with the thing itself in it and none that points; the worker cleans them as
+  `scrubRequest` does, looks up each command's `source` anew, and writes them with `restep` at the generation that was asked about.
+- **Who**: `steps-draft`, paid, and `steps-draft-stop` are a person's alone. A viewer and an agent's token read nothing of it. An ask that ended with nothing is bought again only with `again`, by a person who saw it end.
+- **Traces to**: `REQ-QUESTION-LIFECYCLE`, `DES-TASK-DRAFT`, `INT-TASK-DRAFTS`, `INT-REQUEST-FIELDS-CONTRACT`, `INT-QUESTION-STATE-CONTRACT`
 
 ## INT-ZERO-TOUCH-FIXES
 
@@ -26278,4 +26321,5 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-28 (#1706, what pi read, and who has a request) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a question's `read`, 1 to 8 files with what pi found there. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_READ`. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `needs:passed` beside its keys. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `request-pass`. The job data's version is UNCHANGED, checked: nothing of either is on a job. |
 | 2026-12-28 (#1706, the time a run worked) | **`INT-WORK-RECORD` AMENDED**: `startedAt`, `workedMs` and `pausedMs` on a run of the record, each absent where it is not known. |
 | 2026-12-29 (#1707, pi drafts a goal's tasks) | **NEW `INT-PLAN-DRAFTS`**: `projects:plan-drafts`, a draft's fields, states and times, its job at data version 32, what the runner gets and gives back. **`INT-ROADMAP-STATE` AMENDED**: a plan's `aim` and `helps`. |
+| 2026-12-29 (#1743, a To do's step holds the thing itself) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a step that is an object, what is given back, and what the worker makes of it. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: record version 6, `skip` on a tick, the move `restep`, a reminder at a time of a day. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_STEPS`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: page version 3, `over` and `steps` in an answer's file. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `steps` and `where`, additive. **NEW `INT-STEPS-DRAFTS`**: `questions:steps-drafts*` and its job at data version 33. |
 | 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |

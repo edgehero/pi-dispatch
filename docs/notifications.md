@@ -176,7 +176,7 @@ PI_ON_NEEDS_PERSON=/opt/pi/needs-you.sh
 The worker runs this script once each time something starts to wait for a person:
 
 ```
-/opt/pi/needs-you.sh <jobId> <event> <cue> <host> [priority]
+/opt/pi/needs-you.sh <jobId> <event> <cue> <host> [priority [steps where]]
 ```
 
 | `event` | When | `cue` | First argument |
@@ -189,6 +189,8 @@ The worker runs this script once each time something starts to wait for a person
 | `main` | main stays broken after a merge and pi stops fixing it by itself, or it opened the pull request that takes a merge out ([after a merge](triggers.md#after-a-merge)) | `question`, or `take-out` for that pull request | the automation's id |
 
 - **`priority`** is there only when the request has one: `blocking`, `high`, `normal` or `low`. Your script decides what to do with it.
+- **`steps` and `where`** are there only for a To do whose steps say where they are done: how many there are, and `computer`, `page`, `message`,
+  `place`, or `several` where they are not all in one place. A priority always stands before them then. So your message can say "2 steps, on your computer".
 - **Ids and fixed words only.** No question, title or answer is ever an argument. Your message says that something waits, and the
   [Needs you page](console.md#needs-you) says what.
 - **Once for each request**, also with several machines. A set of questions is one. A run that asks again later is a new one.
@@ -215,6 +217,7 @@ case "$2" in
   failed|policy) text="Job $1 ended $2 ($3) on ${4:-this host}"; page="/run?id=$1" ;;
   *)             text="$2 waits for you ($3) on ${4:-this host}"; page="/parked" ;;
 esac
+case "$7" in computer) text="$text: $6 on your computer" ;; page) text="$text: $6 on a web page" ;; message) text="$text: $6 to send" ;; ?*) text="$text: $6 to do" ;; esac
 case "$5" in blocking) priority=1 ;; low) priority=-1 ;; *) priority=0 ;; esac
 exec curl -fsS --max-time 8 https://api.pushover.net/1/messages.json \
   --form-string "token=$PUSHOVER_TOKEN" --form-string "user=$PUSHOVER_USER" \
