@@ -87,7 +87,9 @@ doctor, in the same words:
 - **What a line says.** *Can run* with what is left; *little room* when less is left than one job cap of that trigger;
   *cannot run* when the budget is spent or OpenRouter refused the key; *Not checked* for a provider with no free read,
   or for a candidate whose key comes from the trigger's `run.secrets`, which a job resolves at its start and doctor does
-  not; and the time a line was read, once it is older than two of its host's doctor runs.
+  not, and which no run has used yet; and the time a line was read, once it is older than two of its host's doctor runs.
+- **A run is a check too.** A model that ran is never called Not checked: its newest run says *Worked*, or *Its provider failed its last run*, with the time. A newer
+  check that found it cannot run speaks for it instead, and a run of over 30 days ago says nothing.
 - **A candidate that cannot run** leads Models as a banner naming the rows whose runs would draw it, and is a failing
   doctor line (`models.key-read`) with the fix: raise the budget, or take the candidate out of the pool.
 

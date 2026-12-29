@@ -25534,7 +25534,7 @@ A new versioned CAS record, `INT-MODEL-SELECTION-STATE`, binds queue, occurrence
   has a check line on the Models page (`p-wm2-pools`) and in doctor, the same words from one function
   (`poolCheckLine`, worker/src/model-pool-checks.mjs). Where the provider answers a free read of the key's budget
   (OpenRouter's, `INT-OPENROUTER-KEY-READ`), doctor makes it on every run with the worker's own key; any other
-  candidate is Not checked. A candidate whose key comes from `run.secrets` is not read by doctor and says so. Little
+  candidate is Not checked, unless it ran: since 2026-12-29 (#1746) its newest run is its check (`lastRunsOf`). A candidate whose key comes from `run.secrets` is not read by doctor and says so. Little
   room is less left than the job cap a run of that trigger holds. A line older than two of its host's doctor
   intervals says when it was read. Any candidate can also take a PAID check a person starts, from Models or with
   `pi-dispatch doctor --check-pools --cap-usd <amount>`: one call of 16 output tokens per candidate, the way a job of
@@ -25863,6 +25863,27 @@ is `answer-draft-refused`. Not at load: a reference the catalog does not list ma
 refusal at load would stop the whole triggers file. Rejected: a sidecar file beside the draft (outside the receipt, and
 an answer draft runs an agent that could write one); a new key in the draft or group record (an older console would
 read the row as invalid).
+
+## DES-PLAN-USE-SHOWN
+
+- **Decision (2026-12-29, #1746)**: how full a plan is, is kept and drawn apart from what admission judges (`REQ-PLAN-USE-SHOWN`).
+  - **A store of its own** (`worker/src/plan-use.mjs`, `INT-PLAN-USE-KEY`). The machine that keeps a login takes its number over from the quota
+    evidence (Claude) or reads it (Google), beside its published status and never in the way of it. **Rejected**: Google's number in the quota
+    evidence. A month misread as full would then have stopped every job on the plan, over an answer nobody here could confirm (`OQ-064`). **Rejected**: a
+    key for each machine. The number of a machine that is off could not be found again without its row in the registry.
+  - **One function says what may be said** (`planUseView`), and one part draws it (`admin/src/console/panels/plan-use.mjs`); the terminal's words are
+    from the same function (`planUseText`). Old, gone, away and signed out are decided there, so no two pages can differ.
+  - **Reading starts from a page**: opening one says that somebody looks, and the login's machine reads, at most once in five minutes for a login.
+    **Rejected**: each console asking the provider, since only the login's machine has its credential, and two consoles would ask twice. **Rejected**: a read
+    each few minutes with nobody looking, which asks a provider for nothing.
+  - **What pi-dispatch did on a plan is a count, and no part of the plan.** The provider's own share is unknown to it: other apps use the plan too. The
+    runs are counted from the machine's own run files, since a login's jobs all run there.
+  - **A limit's name is display.** `statusForModel` matches a limit by its stored `id`, which did not change; a name is cleaned of what nobody sees, bounded,
+    and refused where it is an address or a token.
+  - **The end of a pilot stands in one place with its source** (`PLAN_PILOTS`), a date a person moves. Nothing reads a provider's page for it.
+- **Consequences**: a new number is one `tick` of the login's machine and one draw of the page away. A page that stays open asks again when it is
+  drawn again. The parts of Google's use for each model are shown as Google gives them; whether they add up to the whole is not known.
+- **Traces**: `REQ-PLAN-USE-SHOWN`, `INT-PLAN-USE-KEY`, `INT-SUBSCRIPTION-QUOTA-KEY`, `DES-HOST-OWNED-SUBSCRIPTION-AUTH`.
 
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
@@ -29183,6 +29204,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-29 (#1746, how full each plan is) | **NEW `DES-PLAN-USE-SHOWN`**: a store apart from the quota evidence, one function and one part for every page, a read that a page asks for, and why Google's number holds no job. **The random pool's check line AMENDED**: a run is a check. **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` and `DES-MODEL-FAILOVER` UNCHANGED, checked**: Google's refusals alone still close its plan. |
 | 2026-12-28 (#1722, five pages of Settings, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Five pages of Settings, calm": one table of words for the audit log, an address for the defaults, and who was last here read from the log. |
 | 2026-12-28 (#1674, pi organises the goals) | **`DES-GOALS` AMENDED**, NEW bullets: why a look is a draft's job, what it may do alone and why, what makes a proposal out of date, why a failed look waits, and why a new task's goal is found by rules. |
 | 2026-12-28 (#1674, the Roadmap by goal) | **`DES-GOALS` AMENDED**: a move writes its forecasts, asks only where a goal feels it, and a drop on a row is one action. **`DES-ROADMAPS` AMENDED**: a project's timeline is a tab of its own. |

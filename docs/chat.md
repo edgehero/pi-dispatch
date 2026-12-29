@@ -89,6 +89,7 @@ tool calls and results folded to eight lines), a status line asked for again eve
 | Enter | sends the message as a **steer**: the agent reads it after its current tool calls |
 | `/later <text>` | sends a **follow-up**: read once the agent would otherwise stop |
 | `/withdraw <id>` | takes a message back (guaranteed while it is queued, best effort once written) |
+| `/plans` | says how full each plan is, with the numbers and times the pages have; the run reads nothing of it |
 | `//text` | sends a message that begins with a slash (`/text`) |
 | Shift+Enter | a new line in the message |
 | Esc | moves between the message box and the transcript |
