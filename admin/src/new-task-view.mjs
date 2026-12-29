@@ -7,6 +7,7 @@
  * (`@edgehero/pi-dispatch/new-task`, whose rules these are). Everything here is config the operator wrote: projects.json's
  * members and the triggers file's label triggers.
  */
+import { isOver } from "@edgehero/pi-dispatch/goal-steps";
 import { isEnded, isGoalId } from "@edgehero/pi-dispatch/goals";
 import { partsOf } from "@edgehero/pi-dispatch/project-parts";
 import { workLabelOf } from "@edgehero/pi-dispatch/work-record";
@@ -201,7 +202,7 @@ export function planNewTask(body, { projects, triggers }) {
  * label, goes on the task, else of the one goal that names the project alone, or null where none or two fit. No model is asked: pi gives it one later where this says none.
  */
 export function goalsForNew(goals, { project, labels = [] }) {
-  const open = (Array.isArray(goals) ? goals : []).filter((g) => !isEnded(g) && g.state !== "reached");
+  const open = (Array.isArray(goals) ? goals : []).filter((g) => !isEnded(g) && !isOver(g.state));
   const on = new Set(labels.map(workLabelOf));
   const named = (label) => typeof label === "string" && on.has(workLabelOf(label));
   const parts = new Map(partsOf(project).map((p) => [p.id, p.label]));

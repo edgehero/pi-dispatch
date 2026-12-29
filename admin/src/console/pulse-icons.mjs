@@ -14,7 +14,7 @@
  *     and `info` 2): an HTML parser keeps the FIRST of a repeated attribute, so the cards render 1.8, and 1.8 is kept.
  * Geometry (`d`, `cx`, `r`, `x`, `rx` and the rest) is the cards' text, untouched. `pattern#hatch` (a held slot's
  * stripes, `.hatch-bg`/`.hatch-ln` in the stylesheet) and `marker#arrow` (a dependency line's head, `.arrowhead`) are
- * the cards' too.
+ * the cards' too. `proven`, two checks, is the goals' cards' own (issue #1723, `CHECKS` in design/tools/progress.py): `done` is one check.
  *
  * WHY INLINE, ON EVERY PAGE. A `fill="url(#hatch)"` or `marker-end="url(#arrow)"` resolves inside its own document, so
  * the pattern and the marker must be on the page; the console's pages are `no-store`, so a served sprite would save
@@ -49,6 +49,7 @@ export const SPRITE = html`<svg class="sprite" aria-hidden="true" focusable="fal
 <symbol id="i-queue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 20 8l-8 4-8-4z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></symbol>
 <symbol id="i-rerun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19.5 4.5V8H16"/></symbol>
 <symbol id="i-done" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5 10 17l8.5-9.5"/></symbol>
+<symbol id="i-proven" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12.8 6.8 17l8-9M11 16.2l.8.8 9.7-10"/></symbol>
 <symbol id="i-failed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7 7 17"/></symbol>
 <symbol id="i-refused" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.5"/><path d="M6.8 17.2 17.2 6.8"/></symbol>
 <symbol id="i-attention" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 21 19.5H3z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.9" r="1.1" fill="currentColor" stroke="none"/></symbol>

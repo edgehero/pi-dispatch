@@ -8,7 +8,9 @@ import { decisionsShown } from "../../src/roadmap-view.mjs";
 import { makeGoalsDraftService } from "../../src/goals-draft-view.mjs";
 import { goalRead, goalsDeps } from "./goal-reads.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps } from "./project-page-goldens.mjs";
+import { mainCheckOver, makeStates } from "./main-check-states.mjs";
 import { PROGRESS_OF } from "./progress-world.mjs";
+import { BROKEN } from "./project-progress-goldens.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 export const ago = (days, hours = 0) => PAGES_NOW - days * DAY - hours * HOUR;
@@ -48,13 +50,14 @@ const ROADMAPS = Object.freeze({
 });
 const role = (by) => ({ by, role: "person", at: ago(20) });
 const SET = Object.freeze({ ...Object.fromEntries([131, 158, 163, 170].map((n) => [gh("api", n), { goal: ID.exports, ...role("sam") }])), [gh("api", 159)]: { goal: null, ...role("sam") }, [gh("web", 520)]: { goal: ID.fast, ...role("sam") }, [gh("billing", 261)]: { goal: ID.vat, ...role("sam") }, [gh("billing", 270)]: { goal: ID.invoices, ...role("sam") } });
-const part = (state, days) => ({ state, since: ago(days) });
-const PARTS = Object.freeze({ "api/exports": part("works", 40), "api/rate-limits": part("building", 12), "billing/invoices": part("building", 30), "web/checkout": part("proven", 2), "web/sign-in": part("proven", 51) });
-const kept = (state, since, spans, more = {}) => ({ v: 1, at: ago(0, 1), state, since, slack: 0, began: true, day: null, spans, parts: {}, holds: [], path: {}, own: {}, lates: false, ...more });
+/** A part: what it is and since when, since when it works without a break, and the last test of main that passed for it (`partHolds`). */
+const part = (state, days, works = null, passed = null) => ({ state, since: ago(days), works: works === null ? null : ago(works), passed: passed === null ? null : ago(passed) });
+const PARTS = Object.freeze({ "api/exports": part("works", 40, 40, 1), "api/rate-limits": part("building", 12), "billing/invoices": part("building", 30), "web/checkout": part("works", 2, 2, 1), "web/sign-in": part("proven", 51, 58, 1) });
+const kept = (state, since, spans, more = {}) => ({ v: 2, at: ago(0, 1), state, since, steps: null, slack: 0, began: true, day: null, spans, parts: {}, holds: [], path: {}, own: {}, lates: false, ...more });
 const KEPT = Object.freeze({
   [ID.launch]: kept("waits", ago(0, 5), [["work", ago(66)], ["waits", ago(0, 5)]]), [ID.self]: kept("waits", ago(0, 5), [["work", ago(66)], ["waits", ago(0, 5)]]), [ID.exports]: kept("waits", ago(0, 5), [["none", ago(50)], ["work", ago(44)], ["waits", ago(0, 5)]]),
-  [ID.invoices]: kept("work", ago(30), [["work", ago(30)]]), [ID.vat]: kept("work", ago(9), [["none", ago(16)], ["work", ago(9)]]), [ID.checkout]: kept("reached", ago(2), [["work", ago(58)], ["reached", ago(30)], ["late", ago(22)], ["work", ago(15)], ["reached", ago(2)]]),
-  [ID.signin]: kept("reached", ago(51), [["work", ago(65)], ["reached", ago(51)]]), [ID.fast]: kept("late", ago(1), [["work", ago(37)], ["late", ago(1)]]), [ID.answers]: kept("none", ago(20), [["none", ago(20)]], { began: false }),
+  [ID.invoices]: kept("work", ago(30), [["work", ago(30)]]), [ID.vat]: kept("work", ago(9), [["none", ago(16)], ["work", ago(9)]]), [ID.checkout]: kept("completed", ago(2), [["work", ago(58)], ["completed", ago(30)], ["late", ago(22)], ["work", ago(15)], ["completed", ago(2)]], { steps: { completed: { at: ago(2), on: "web/checkout" }, from: ago(2), tested: ago(1), proven: null } }),
+  [ID.signin]: kept("proven", ago(51), [["work", ago(60)], ["completed", ago(58)], ["proven", ago(51)]], { steps: { completed: { at: ago(58), on: "web/sign-in" }, from: ago(58), tested: ago(55), proven: { at: ago(51) } } }), [ID.fast]: kept("late", ago(1), [["work", ago(37)], ["late", ago(1)]]), [ID.answers]: kept("none", ago(20), [["none", ago(20)]], { began: false }),
 });
 const ASKS = Object.freeze([
   { id: "q".repeat(8), kind: "question", item: gh("api", 131), at: ago(0, 5), line: "How many rows may one export hold?" }, { id: "a".repeat(8), kind: "approval", item: gh("api", 170), at: ago(1), line: "Pull request #171 changes the export format." },
@@ -63,12 +66,12 @@ const DONE = Object.freeze(Object.fromEntries([[120, "exports", 1_400_000, 122],
 export const SAMPLE = Object.freeze({ now: PAGES_NOW, projects: PROJECTS, roadmaps: ROADMAPS, goals: GOALS, set: SET, parts: PARTS, kept: KEPT, holds: ASKS, done: DONE, work: { [gh("api", 131)]: { runs: 2, spentMicros: 1_100_000 }, [gh("web", 520)]: { runs: 3, spentMicros: 700_000 }, [gh("billing", 261)]: { runs: 1, spentMicros: 300_000 } } });
 export const EVENTS = Object.freeze([
   { at: ago(0, 5), goal: ID.exports, k: "waits", ref: gh("api", 131), line: "How many rows may one export hold?" }, { at: ago(1), goal: ID.fast, k: "late", ref: gh("web", 520), slack: [2, -4] },
-  { at: ago(2), goal: ID.checkout, k: "reached", on: "web/checkout", pulls: [gh("web", 314)], above: [{ goal: ID.launch, slack: [14, 20], count: [2, 4] }] },
+  { at: ago(1, 1), goal: ID.checkout, k: "tested", on: "web/checkout" }, { at: ago(2), goal: ID.checkout, k: "completed", on: "web/checkout", pulls: [gh("web", 314)], above: [{ goal: ID.launch, slack: [14, 20], count: [2, 4] }] },
   { at: ago(3), goal: ID.exports, k: "slack", ref: gh("api", 158), slack: [8, 6] }, { at: ago(5), goal: ID.exports, k: "day", by: "sam", role: "person", from: dayOn(12), to: dayOn(16), slack: [1, 8], above: [{ goal: ID.launch, slack: [20, 16] }] },
   { at: ago(9), goal: ID.vat, k: "made", by: "sam", role: "person", above: [{ goal: ID.invoices, count: [0, 1] }] }, { at: ago(9, 1), goal: ID.old, k: "ended", by: "alice", role: "person" }, { at: ago(11), goal: ID.exports, k: "done", ref: gh("api", 124), pulls: [gh("api", 125)] },
-  { at: ago(15), goal: ID.checkout, k: "intime", ref: gh("web", 310), slack: [-2, 6] }, { at: ago(22), goal: ID.checkout, k: "back", on: "web/checkout", slack: ["reached", -2], above: [{ goal: ID.launch, count: [1, 4], slack: [21, 11] }] },
-  { at: ago(26), goal: ID.exports, k: "waited", ref: gh("api", 124), ms: 26 * HOUR, line: "May an export run twice?" }, { at: ago(30), goal: ID.checkout, k: "reached", on: "web/checkout", above: [{ goal: ID.launch, count: [2, 4] }] },
-  { at: ago(51), goal: ID.signin, k: "reached", by: "sam", role: "person" }, { at: ago(60), goal: ID.exports, k: "helps", on: ID.launch, by: "sam", role: "person" }, { at: ago(60), goal: ID.exports, k: "made", by: "sam", role: "person" },
+  { at: ago(15), goal: ID.checkout, k: "intime", ref: gh("web", 310), slack: [-2, 6] }, { at: ago(22), goal: ID.checkout, k: "back", on: "web/checkout", slack: ["completed", -2], above: [{ goal: ID.launch, count: [1, 4], slack: [21, 11] }] },
+  { at: ago(26), goal: ID.exports, k: "waited", ref: gh("api", 124), ms: 26 * HOUR, line: "May an export run twice?" }, { at: ago(30), goal: ID.checkout, k: "completed", on: "web/checkout", above: [{ goal: ID.launch, count: [2, 4] }] },
+  { at: ago(51), goal: ID.signin, k: "proven", on: "web/sign-in", above: [{ goal: ID.launch, proven: [1, 4] }] }, { at: ago(58), goal: ID.signin, k: "completed", on: "web/sign-in", above: [{ goal: ID.launch, count: [1, 4] }] }, { at: ago(60), goal: ID.exports, k: "helps", on: ID.launch, by: "sam", role: "person" }, { at: ago(60), goal: ID.exports, k: "made", by: "sam", role: "person" },
 ]);
 export const SLACK = Object.freeze({ [ID.exports]: [[44, 12], [36, 9], [28, 9], [20, 4], [12, 1], [5, 8], [3, 6], [0, 6]].map(([back, slack]) => ({ day: dayOn(-back), slack })) });
 export const TITLES = Object.freeze({
@@ -96,18 +99,36 @@ export const DECIDE = Object.freeze([
   { id: "D2", question: "Do we keep the old importer's files?", why: "They take 40 GB.", choices: [{ label: "Yes" }, { label: "No" }], unblocks: [gh("billing", 300)] },
   { id: "D3", question: "Which date do we name in the mail?", why: "The mail goes out ten days before.", choices: [{ label: "15 January" }, { label: "No date yet" }], unblocks: [] },
 ]);
+const WEB_TESTS = { index: 9, type: "after_merge", id: "web-works", name: "After a merge on web", forge: "github", repository: "acme/web", paths: ["src/**"], flow: "smoke", main: { proof: "skill", hold: true, fix: "pi:fix", status: false } };
+const mainAt = makeStates({ now: PAGES_NOW, repo: "acme/web", id: "web-works" });
+export const MAIN = Object.freeze({ works: mainAt.works(), fails: mainAt.failsWith(mainAt.fixAt()) });
 /** The console over the sample: `more` in place of what the sample has, `told` other things that happened, `decide` what billing's roadmap asks. */
 export async function goalDepsOf(more = {}, told = {}, decide = null) {
   const sample = { ...SAMPLE, ...more };
+  // `weeks` how web's parts went, `main` what a worker keeps of web's main, tested after each merge; without it nothing tests main anywhere.
+  const { pi = {}, main = null, weeks = null, ...said } = told;
   const record = decide === null ? null : askedNow(decisionsOf(null), decide, { at: ago(0, 7), jobId: "repeat:roadmap-billing:1" });
-  const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES, ...(record !== null && { decisions: { rows: [{ project: "billing", open: decide.length, since: ago(0, 7) }] } }) });
+  const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES, ...(main !== null && { triggers: [WEB_TESTS] }), ...(weeks !== null && { parts: { lines: { web: weeks } } }), ...(record !== null && { decisions: { rows: [{ project: "billing", open: decide.length, since: ago(0, 7) }] } }) });
   if (record !== null) deps.roadmap = { ...deps.roadmap, decisions: async (ids) => ({ rows: ids.map((project) => ({ project, ...decisionsShown(record, { items: [] }) })) }) };
-  const { pi = {}, ...said } = told;
-  return { ...deps, goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi) };
+  return { ...deps, ...(main !== null && { mainCheck: mainCheckOver({ "web-works": main }) }), goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi) };
 }
 export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, decide = null, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, told, decide)), ...rest }); }
 const draw = (name, opts) => async () => { const got = await drawGoals(name, opts); if (got.status !== (opts?.status ?? 200)) throw new Error(`HTTP ${got.status}`); return got.html; };
 const both = (state, name, opts) => ({ [`${state}.operator`]: draw(name, opts), [`${state}.viewer`]: draw(name, { ...opts, role: "viewer" }) });
+/** What else a goal can be once its work is done, or as it is about to be (issue #1723): the goal it is of, what differs of the sample, and what happened. */
+const sam = (days) => ({ at: ago(days), by: "sam", role: "person" });
+const own = (name, more) => ({ goals: GOALS.map((g) => (g.id === ID[name] ? { ...g, ...more } : g)) });
+const keptAs = (name, state, days, steps) => ({ kept: { ...KEPT, [ID[name]]: kept(state, ago(days), [["work", ago(58)], [state, ago(days)]], { steps }) } });
+export const ENDS = Object.freeze({
+  // Its seven days went by and no test passed in them.
+  untested: [ID.checkout, { parts: { ...PARTS, "web/checkout": part("works", 9, 9, 12) }, ...keptAs("checkout", "completed", 9, { completed: { at: ago(9), on: "web/checkout" }, from: ago(9), tested: null, proven: null }) }, { events: [{ at: ago(9), goal: ID.checkout, k: "completed", on: "web/checkout" }] }],
+  said: [ID.answers, { ...own("answers", { reached: sam(2) }), ...keptAs("answers", "completed", 2, { completed: sam(2), from: null, tested: null, proven: null }) }, { events: [{ goal: ID.answers, k: "completed", ...sam(2) }] }],
+  asks: [ID.answers, { ...own("answers", { projects: ["docs"] }), set: { ...SET, [gh("docs", 77)]: { goal: null, ...role("sam") } }, done: Object.fromEntries([70, 71, 72].map((n, i) => [gh("docs", n), { goal: ID.answers, project: "docs", at: ago(3 + i), micros: 400_000 }])) }, { events: [] }],
+  // A part of it broke yesterday, two days after its work was done.
+  broke: [ID.checkout, { parts: { ...PARTS, "web/checkout": part("broke", 1) }, ...keptAs("checkout", "work", 1, null) }, { events: [{ at: ago(1), goal: ID.checkout, k: "back", on: "web/checkout", slack: ["completed", 26] }, { at: ago(3), goal: ID.checkout, k: "completed", on: "web/checkout" }], main: MAIN.fails, weeks: BROKEN.web }],
+  // One with subgoals, of which one is proven: a task that was given to it since does not take it back.
+  over: [ID.launch, { goals: GOALS.map((g) => (g.id === ID.checkout || g.id === ID.signin || g.id === ID.launch ? g : { ...g, helps: g.helps.filter((id) => id !== ID.launch) })), ...keptAs("launch", "completed", 2, { completed: { at: ago(2), on: ID.checkout }, from: ago(2), tested: ago(1), proven: null }) }, { events: [{ at: ago(2), goal: ID.launch, k: "completed", on: ID.checkout }, { at: ago(26), goal: ID.launch, k: "waited", ref: gh("web", 310), ms: 26 * HOUR, line: "Which card?" }], main: MAIN.works }],
+});
 const EMPTY = { goals: [], kept: {}, done: {}, set: {} };
 const down = async () => ({ ...(await goalDepsOf()), goals: { shown: async () => ({ unreadable: "timeout" }), news: async () => ({ unreadable: "timeout" }) } });
 
@@ -123,9 +144,10 @@ export const GOALS_DRAW = Object.freeze({
   "goals-pi-looks.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "running", startedAt: new Date(ago(0)).toISOString(), at: new Date(ago(0)).toISOString() })] } } }),
   "goals-pi-failed.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "failed", why: "model", costMicros: 0 })] } } }), "goals-pi-short.operator": draw("goals", { query: "form=pi", told: { pi: { terms: { needsMicros: 900_000 } } } }),
   "goals-unread.operator": async () => (await drawGoals("goals", { deps: await down() })).html, "goals-newer.operator": draw("goals", { sample: { unread: ["g0000000000ff"] }, told: { events: [] } }), "goals-read-only.operator": draw("goals", { readOnly: true }),
-  ...both("goal", "goal", { query: `id=${ID.exports}` }), "goal-top.operator": draw("goal", { query: `id=${ID.launch}` }), "goal-reached.operator": draw("goal", { query: `id=${ID.checkout}` }), "goal-late.operator": draw("goal", { query: `id=${ID.fast}` }),
+  ...both("goal", "goal", { query: `id=${ID.exports}` }), "goal-top.operator": draw("goal", { query: `id=${ID.launch}` }), ...both("goal-completed", "goal", { query: `id=${ID.checkout}`, told: { main: MAIN.works } }), "goal-proven.operator": draw("goal", { query: `id=${ID.signin}` }), ...Object.fromEntries(Object.entries(ENDS).map(([name, [id, sample, told]]) => [`goal-${name}.operator`, draw("goal", { query: `id=${id}`, sample, told })])),
+  "goal-late.operator": draw("goal", { query: `id=${ID.fast}` }),
   ...both("goal-decide", "goal", { query: `id=${ID.launch}`, decide: DECIDE }),
-  "goal-ended.operator": draw("goal", { query: `id=${ID.old}&form=end` }), "goal-no-day.operator": draw("goal", { query: `id=${ID.answers}&form=reached` }),
+  "goal-ended.operator": draw("goal", { query: `id=${ID.old}&form=end` }), "goal-no-day.operator": draw("goal", { query: `id=${ID.answers}` }), "goal-say.operator": draw("goal", { query: `id=${ID.answers}&form=reached` }),
   ...Object.fromEntries(["change", "help", "task", "end"].map((form) => [`goal-${form}.operator`, draw("goal", { query: `id=${ID.exports}&form=${form}` })])),
   "goal-gone.operator": draw("goal", { query: "id=g00000000beef", status: 404 }),
 });
