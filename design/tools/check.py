@@ -15,7 +15,7 @@ own page: 330 is what those take on the fullest page (325). And he said that tex
 request in full ([data-full]) counts for neither words nor height.
 
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one, and features.py whether what was
-built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks eleven things a person does, step by step.
+built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks twelve things a person does, step by step.
 
 A step of a To do says where it is done and holds its command or its page (#1743)."""
 import html, re, sys, pathlib
@@ -39,11 +39,11 @@ ASK_JS = """() => [...document.querySelectorAll('[data-calm] .rq, .offpage .rq')
 
 
 # A step of a To do (#1743, the owner on 29 Dec: it names a file, and that is hard to find): it says where, and it holds the thing itself. That is a command
-# with Copy, a button that opens the page, or work by hand. Its one line never sends a person to a file.
+# with Copy, a button that opens the page, or work by hand. Its one line never sends a person to a file or to the issue.
 STEP_JS = """() => [...document.querySelectorAll('.do-s')].map((s) => ({ what: s.querySelector('.do-t b').innerText.trim(), where: !!s.querySelector('.do-w')?.innerText.trim(),
-  has: !!s.querySelector('.do-c .btn, .tk__acts .btn') || s.matches('.do-s--hand, .do-s--done') || /^Show the command/.test(s.querySelector('.cl-more')?.innerText || ''), }))
+  has: !!s.querySelector('.do-c .btn, .do-m .btn, .tk__acts .btn') || s.matches('.do-s--hand, .do-s--done') || /^Show the command/.test(s.querySelector('.cl-more')?.innerText || ''), }))
   .concat([...document.querySelectorAll('[data-calm] .rq .mk--todo, .offpage .rq .mk--todo')].filter((m) => m.closest('.rq-h') && !m.closest('.rq').querySelector('.do')).map(() => ({ what: 'a To do without steps', where: true, has: false })))"""
-FILE = re.compile(r"[\w-]+/[\w./-]+\.\w{1,5}\b|\b[\w-]+\.(md|ts|js|mjs|json|ya?ml|sh|py|env)\b")
+FILE = re.compile(r"[\w-]+/[\w./-]+\.\w{1,5}\b|\b[\w-]+\.(md|ts|js|mjs|json|ya?ml|sh|py|env)\b|\b(this|the) (issue|ticket|comment|readme|docs|documentation)\b", re.I)
 
 
 def steps(pg):
@@ -51,7 +51,7 @@ def steps(pg):
     for s in pg.evaluate(STEP_JS):
         if not s["where"]: out.append(f"a step that does not say where: {s['what'][:40]!r}")
         if not s["has"]: out.append(f"a step without its command or its page: {s['what'][:40]!r}")
-        if FILE.search(s["what"]): out.append(f"a step that names a file: {s['what'][:40]!r}")
+        if FILE.search(s["what"]): out.append(f"a step that points to another place: {s['what'][:40]!r}")
     return out
 
 

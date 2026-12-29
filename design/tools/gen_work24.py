@@ -102,6 +102,7 @@ ASKS = {
     "ops": ("fix", "", "21m", "ops-desk is in a crash loop", "It failed 5 times in 10 minutes, so it stopped at 15:18. It starts again when you resume it.", "", [("Resume", "play")]),
     "claude": ("fix", "", "8m", "Sign in to claude-team again", "3 jobs wait for it. Only a person can sign in.", "", [("Open Connections", "chev-r")]),
     "secrets": ("todo", "web", "33m", "Let the live test sign in", "On your computer, 2 steps. GitHub needs it to sign in to the test shop, and pi may not read it.", "", [("See the 2 steps", "eye"), ("Remind me…", "clock")]),
+    "carrier": ("todo", "web", "18m", "Ask the carrier for its delivery days", "pi could not open their site, so it asks you to send a mail. You can also let it read the site.", "", [("Let pi read the site", "globe"), ("See the mail", "eye")]),
     "limits": ("ask", "api", "26m", "What does the export limit count?", "The first of 3 questions. pi can build it per key and per account.", "<b>pi suggests Per API key.</b> The limiter and billing already count by key.", [("Answer 3", "comment")]),
     "start": ("ask", "api", "26m", "When does the limit start?", "The last of 3 questions. The issue says nothing about a day.", "", [("Answer", "comment")]),
     "end": ("decide", "web", "8m", "How should this task end?", "The reviewer found the same 3 things twice, so pi stopped by itself.", "<b>pi suggests Make it smaller.</b> The part that is ready can merge.", [("Make it smaller", ""), ("One last round", "rerun")]),

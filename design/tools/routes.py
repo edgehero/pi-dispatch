@@ -1,11 +1,11 @@
-"""Eleven things a person does with pi-dispatch, from the first step to the last, as a walk through the calm pages (#1675, #1724, #1734, #1743).
+"""Twelve things a person does with pi-dispatch, from the first step to the last, as a walk through the calm pages (#1675, #1724, #1734, #1743, #1745).
 
 reach.py asks whether a function of an old page is on the new one, page by page. The owner asked on 28 Dec to walk through the design as
 he would use it. That found what no page shows by itself: a message that opened a list of ten, a new goal that offered no tasks, a
 planned task that only GitHub could start, a repaired proxy that said nothing of the task it had refused, spending that went up without
 a word on why, and a change of which nobody saw the effect. The second five are for the days that go less well: nothing is set up yet, a
-machine stops, a subscription is full or signed out, a protected file has to change, and somebody looks along who may change nothing. The last one is of 29 Dec:
-what only a person can do said in which file to look, and not what to do.
+machine stops, a subscription is full or signed out, a protected file has to change, and somebody looks along who may change nothing. The last two are of 29 Dec:
+what only a person can do said in which file to look, and there was no way to say that pi can do it itself.
 
 So a route is a list of steps. Each is a card, what a person has to see there, and what they press to go on. PAGE is the page as it
 opens. PART is a part of the card that stands on the page only then: what a press opens, or a state. Both have to be on the card, and
@@ -115,6 +115,13 @@ ROUTES = {
         ("The second step opens the page itself", "WorkTaskCalm", PART, r"see that both names stand there.*on github\.com", "Open the secrets of acme/web"),
         ("Both are ticked, and Done is picked", "WorkTaskCalm", PART, r"once both steps are ticked.*2 of 2 done", "Tell pi"),
         ("pi looks if it is there, and goes on", "WorkTaskCalm", PART, r"pi looks, and goes on.*both names are there", "Tell me when it is done"),
+    ],
+    "I don't agree with what pi asks, until it does it itself": [
+        ("What pi tried, the site that was closed to it, and the mail that is ready", "WorkTodoCalm", PAGE, r"could not open parcels\.example.*let pi read parcels\.example.*i don.t agree", "Open in your mail"),
+        ("What pi should do instead, and where each reason leads", "WorkTodoCalm", PART, r"what should pi do\?.*look it up itself.*leave it out", "See what happens"),
+        ("What opens, for whom, and what the next run may cost", "WorkTodoCalm", PART, r"let pi read parcels\.example\?.*for whom.*at most \$1\.00", "Allow it, and let pi go on"),
+        ("pi goes on, and I sent nothing", "WorkTodoCalm", PART, r"then pi goes on, without you.*it found the days", "Tell me when it is done"),
+        ("The next run looks before it asks", "WorkTodoCalm", PART, r"and it stays that way.*ask for the site", "Take it back"),
     ],
 }
 JS = """(sel) => { const root = document.querySelector(sel); if (!root) return null; const say = (e) => [e.getAttribute('aria-label') || '', ...(e.innerText || '').split('\\n')];

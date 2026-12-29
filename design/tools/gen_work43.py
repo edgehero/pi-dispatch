@@ -10,10 +10,15 @@ Q = lambda n, t, w: f'<li><i>{n}</i><span><b>{t}</b><small>{w}</small></span></l
 
 
 def todo_page():
-    kinds = wcard("Three kinds of step", '<div class="td-3">' + "".join(f"<div>{do_([s])}</div>" for s in (S_CMD(), S_PAGE(), step_("Swap the batteries", ("box", "At the UPS, beside mini1"), '<ol class="rq-ol"><li>Open the front panel: one screw at the bottom.</li><li>Pull the tray out by its tab.</li><li>Put the new ones in, red lead first.</li></ol><p class="do-f"><a class="link" href="#" target="_blank" rel="noopener">The UPS manual, page 14</a></p>', "The UPS no longer says RB.", hand=True))) + "</div>",
-                  id_="p-wtd-kinds", sub="run a command, open a page, use your hands")
-    has = wcard("What stands with every step", '<ol class="td-q">' + Q(1, "What to do", "It begins with a verb, in one line.") + Q(2, "Where", "On your computer, on which page, or at which thing. So you know from your phone if you can do it now.") + Q(3, "The thing itself", "The whole command with Copy, or the button that opens the exact page. Never only the name of a file.") +
-                Q(4, "What it changes", "In words: 2 secrets of acme/web.") + Q(5, "What you see when it worked", "The words or the names to look for.") + Q(6, "Where a command comes from", "The same as in a file on main, with its lines. Or pi wrote it, and then it says so.") + "</ol>", id_="p-wtd-has")
+    kinds = wcard("Kinds of step", '<div class="td-3">' + "".join(f"<div>{do_([s])}</div>" for s in (S_CMD(), step_("Send this mail", ("comment", "From your own mail"), CARRIER_MAIL, "Paste what they write with Done."), S_PAGE(), step_("Swap the batteries", ("box", "At the UPS, beside mini1"), '<ol class="rq-ol"><li>Open the front panel: one screw at the bottom.</li><li>Pull the tray out by its tab.</li><li>Put the new ones in, red lead first.</li></ol><p class="do-f"><a class="link" href="#" target="_blank" rel="noopener">The UPS manual, page 14</a></p>', "The UPS no longer says RB.", hand=True))) + "</div>",
+                  id_="p-wtd-kinds", sub="run a command, send a message, open a page, use your hands")
+    role = "<mark>shop-test-api-4f21</mark>"
+    chain_ = wcard("Steps that build on each other", do_([
+        step_("Find the name of the role", TERM, cmd_("aws iam list-roles --query \"Roles[?contains(RoleName,'shop-test-api')].RoleName\" --output text") + value_("The name you see", "shop-test-api-4f21")),
+        step_("See if the old right is still there", TERM, cmd_(f"aws iam list-role-policies --role-name {role}"), "Look for <code>old-table-access</code>. Is it not in the list? Then it is gone already.") .replace("</li>", acts(btn("It is not there", "", "minus")) + "</li>"),
+        step_("Delete that one right", TERM, warn_("This deletes one right on the test stack. It can&#39;t be taken back.") + cmd_(f"aws iam delete-role-policy --role-name {role} --policy-name old-table-access"), "It says nothing when it worked. Do step 2 again to see that it is gone.")]), id_="p-wtd-chain", sub="what you fill in once stands in the next commands")
+    has = wcard("What stands with every step", '<ol class="td-q">' + Q(1, "What to do", "It begins with a verb, in one line.") + Q(2, "Where", "On your computer, on which page, or at which thing. So you know from your phone if you can do it now.") + Q(3, "The thing itself", "The whole command with Copy, the whole message, or the button that opens the exact page. Never only the name of a file, and never the words in this issue.") +
+                Q(4, "What it changes", "In words: 2 secrets of acme/web. What deletes or can&#39;t be taken back says so above the command.") + Q(5, "What you see when it worked", "The words or the names to look for.") + Q(6, "Where a command comes from", "The same as in a file on main, with its lines. Or pi wrote it, and then it says so.") + "</ol>", id_="p-wtd-has")
     own = wcard("When pi wrote the command itself", do_([step_("Free the space that old images take", ("terminal", "On mini2, in Terminal"), cmd_("docker image prune --all --filter until=720h") + f'<p class="do-f do-f--own">{sm("info")}pi wrote this. No file on main has it, so read it before you run it.</p>', "It removes images older than 30 days that no container uses. It asks before it starts, and says at the end how much came free.", tick=False)]), id_="p-wtd-own")
     phone = wcard("On your phone", do_([step_("Copy the 2 values from 1Password to GitHub", ("terminal", "Needs your computer, in Terminal"), f'<a class="cl-more" href="#">Show the command</a>', tick=False), S_PAGE()], count=False) + acts(btn("Remind me at 19:00", "", "clock"), btn("Another time", "ghost")) + note("A step for a page works here. The one for Terminal waits, and stands on the same page on your computer."), id_="p-wtd-phone")
     less = wcard("When pi only names a file", '<p class="pg-say">Run the command from docs/live-test.md</p><p class="ask1__t">pi can no longer send this: the step goes back to it, and it writes the command or the page. An older request may still have one, and so may an always-on automation. Then the page helps:</p>' +
@@ -26,15 +31,17 @@ def todo_page():
         state_tile("fix", "Its file changed since", "docs/live-test.md has other lines now. Both stand there, and the new one leads.", btn("See both", "")),
         state_tile(None, "Ticked", "The step keeps its line, with who did it and when. Its command folds away.", ""),
         state_tile("todo", "All of them ticked", "Done is picked by itself. You still press Tell pi.", ""),
-        state_tile(None, "It is done already", "pi looks before it asks. What it can see is done has no step.", ""),
+        state_tile(None, "pi can do a step itself", "It does, before it asks. A To do has only the steps that pi can&#39;t do.", ""),
+        state_tile(None, "You don&#39;t agree", "I don&#39;t agree is an answer of every To do, with where each reason leads (#1745).", ""),
+        state_tile(None, "A value is not filled in yet", "The next command shows its place, and its Copy waits.", ""),
         state_tile(None, "In your terminal", "pi-dispatch chat shows the same steps, with the command on lines of its own.", ""),
         state_tile(None, "As a viewer", "A To do waits for ops or sam. No step and no command.", "")), id_="p-wtd-states")
-    body = kinds + cols2_(has, own + gone) + cols2_(phone, less) + states
+    body = kinds + chain_ + cols2_(has, own + gone) + cols2_(phone, less) + states
     return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'
 
 
 CSS43 = """
-.td-3 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.td-3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px 36px; align-items: start; }
 .td-q { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .td-q li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; } .td-q i { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); font-size: 13px; font-style: normal; font-weight: 700; } .td-q b { font-size: 15px; line-height: 22px; } .td-q small { display: block; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
 .do .do-f--own { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); } .do-f--own .ic { flex: none; margin-top: 2px; } .do-c--off b { font-weight: 700; } .do-c--off { padding-bottom: 14px; }
 @media (max-width: 860px) { .td-3 { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
@@ -45,15 +52,17 @@ README43 = {
                    "- **What to do** is one line that begins with a verb, with a box to tick.\n"
                    "- **Where** stands under it with its glyph: a computer and its Terminal, a page, or a thing in the room. A phone shows the same words, so a person sees at once if it can be done there.\n"
                    "- **The thing itself** is in the step. A command stands there whole, as text, with every line of it, and Copy takes exactly what is seen. A page has a button that opens the place itself, such as the secrets of one repository or a line of a file, never a home page. Work by hand has its small steps and the page of the manual.\n"
-                   "- **What it changes, and what you see when it worked** stand under the command.\n"
+                   "- **A message is ready to send**: to whom, its subject, all of its text and its files. It opens in the person's own mail, and pi never sends one.\n"
+                   "- **Steps can build on each other.** What a step shows is filled in once, and stands marked in the commands after it. A step that may be over already has a button for that.\n"
+                   "- **What it changes, and what you see when it worked** stand under the command. What deletes, or can't be taken back, says so above it.\n"
                    "- **Where a command comes from**: a file on main that has the same lines, with a link to them. Otherwise it says that pi wrote it. pi-dispatch compares the two, and pi can't say so itself.\n"
-                   "- **The name of a file is no step.** The tool gives such a step back to pi. For an older request the page makes a button of the name, and Ask pi for the steps asks for the rest.\n"
+                   "- **The name of a file is no step**, and neither is in this issue. The tool gives such a step back to pi. For an older request the page makes a button of the name, and Ask pi for the steps asks for the rest.\n"
                    "- **A secret never stands in a command.** Where one was, it is taken out, and there is no Copy.\n"
                    "- **On a phone** the steps come before the answer.\n"
                    "- **When all steps are ticked** Done is picked, and the person still sends it.",
-                   ["p-wtd-kinds", "p-wtd-has", "p-wtd-own", "p-wtd-gone", "p-wtd-phone", "p-wtd-less", "p-wtd-states"],
+                   ["p-wtd-kinds", "p-wtd-chain", "p-wtd-has", "p-wtd-own", "p-wtd-gone", "p-wtd-phone", "p-wtd-less", "p-wtd-states"],
                    "A To do has up to 8 steps of plain text (`docs/questions.md`, A To do). New are the place, the command, the page and what you see then, for each step, and the refusal of a step that only names a file (#1743).",
-                   "WorkTaskCalm has one in full, with what comes after Done. WorkTasksCalm has one with something to buy, and WorkResidentCalm one of an always-on automation. WorkHostCalm uses the same steps, without boxes, for what to try on a machine. The build stops on a step without a place, and on one that has no command, no page and is no work by hand.", TDN),
+                   "WorkTodoCalm has one with a message, and what a person can do when they don't agree. WorkTaskCalm has one in full, with what comes after Done. WorkTasksCalm has one with something to buy, and WorkResidentCalm one of an always-on automation. WorkHostCalm uses the same steps, without boxes, for what to try on a machine. The build stops on a step without a place, and on one that has no command, no page and is no work by hand.", TDN),
 }
 
 if __name__ == "__main__":
