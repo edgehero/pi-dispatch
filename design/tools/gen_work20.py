@@ -192,7 +192,7 @@ README20 = {
                          "Each connection's own credit (amount, monthly or yearly renewal, the key's name, who may use it), what pi-dispatch's own jobs spent and set aside this cycle, and why a job waits (#1606). The provider offers no read of what is left. The page says whether the key is stored; the name of its slot shows to an operator, in the preview.",
                          "That credit is paid for already, and unused it is gone at the end of the cycle.\n\n"
                          "**pi-dispatch can't see what other tools spend from it, and can't stop a bill at the provider.** The card says both where a person sets it up.\n\n"
-                         "**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. As built every plan in the list goes first.", PCRD),
+                         "**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. Paid extra usage goes last, after the next login, since it is money on the bill. As built paid extra usage and every plan in the list go before the credit.", PCRD),
 }
 
 CARDS20 = [

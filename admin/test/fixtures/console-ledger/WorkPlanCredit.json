@@ -1,7 +1,7 @@
 {
   "card": "WorkPlanCredit",
   "pr": 1606,
-  "words": "900c390e6aec8d355bf323e7703482840dd6c50e7fb262d9f44f0e247302a048",
+  "words": "8b0178ea3a3795054094425527899570447973d3cbceb90baf391f5973d07277",
   "elements": [
     {"el":"p-wpc-spend","kind":"panel","status":"new","source":"admin/src/console/panels/spend-credit.mjs#spendCredit","golden":["panels/spend-credit.operator"],"shows":["Included credit, one for each login","Nothing here is added up"],"reason":"the three numbers stand in Spend's own top row, so this panel holds each login's credit and what it paid"},
     {"el":"p-wpc-order","kind":"panel","status":"new","source":"admin/src/console/panels/spend-credit.mjs#spendOrder","golden":["panels/spend-credit.operator"],"shows":["decided for each job before it starts","on the same model","and work goes on."],"reason":"drawn from each login's own state now, one line of three steps for each, not as four made-up cases"},
