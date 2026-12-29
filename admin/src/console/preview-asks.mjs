@@ -29,40 +29,47 @@ const answerVerb = ({ t }) => /^(Approve|Decline|Choose|Ask)\b/.exec(t)?.[0] ?? 
 /** A file's entry with its source: the question names the first, and a line says that the other comes or goes with it. */
 const firstOf = ({ t }) => t.replace(/, and (add|delete|change) .*$/, "");
 const setAsk = ask(firstOf, firstOf, (a) => [/, and add /.test(a.t) ? ["eye", "What it watches is added with it", ""] : /, and delete /.test(a.t) ? ["eye", "What it watched goes with it", ""] : null, a.has(/ measured no more\./) ? ["eye", a.pick(/^(.+? (?:is|are) measured no more)\./m), "an issue that is open for it stays"] : null, ...fileSet(a)], ({ t, undoable }) => (undoable ? [/^Add/.test(t) ? "Undo takes it out again" : "Undo puts it back", ""] : null));
-/** The lines of a council's planner that are no change: what is true of it, what it costs, and what ends with it. */
-const COUNCIL_FACTS = /^(?:No council starts|It may decide nothing|It has no decision model,|One council costs|Once they start|What .+ may cost|Five questions|Its shadow record|(?:A|The) council that waits|The \d+ councils|For requests|Kept in|Audited|It counts|Nothing )/;
-/** What a council that is turned on does, by its mode. */
+/** The lines of a council's planner that are no change of a setting: what is true of it, what it costs, what ends with it, and its mode, which has a line of its own. */
+const COUNCIL_FACTS = /^(?:No council starts|It may decide nothing|It has no decision model,|One council costs|Once they start|What .+ may cost|Five questions|It stops deciding|Its shadow record|(?:A|The) council that waits|The \d+ councils|For requests|Kept in|Audited|It counts|Nothing |The council is off|From \w+ to \w+\b|(?:In|It starts, in) \w+: )/;
+/** What a council does in a mode, for one that is turned on or goes to another. */
 const COUNCIL_DOES = Object.freeze({ shadow: ["It only keeps what it would choose", "in shadow: you decide, as now"], advise: ["It marks the choice it would take", "you decide"], decide: ["It settles by itself what it may", "the rest comes to you"] });
-/** What a council's change is, in its planner's own lines: what lets it decide more first, then how many more there are. */
+/** What else a council's change is, in its planner's own lines: what lets it decide more first, then how many more there are. */
 const councilSays = ({ out }) => {
-  const lines = (out.summary ?? []).slice(1).map(String).filter((line) => !COUNCIL_FACTS.test(line));
+  const lines = (out.summary ?? []).slice(1).map(String).filter((line) => !COUNCIL_FACTS.test(line) && !/ is no decision model this console knows/.test(line));
   const wide = lines.filter((line) => /this widens/.test(line));
   const said = [...wide, ...lines.filter((line) => !wide.includes(line))].map((line) => line.replace(/(?:: |\. ).*$/s, "").replace(/\.$/, ""));
   return said.length === 0 ? null : [wide.length > 0 ? "shield" : "config", said[0], said.length > 2 ? `and ${said.length - 1} more changes` : said[1] ?? ""];
 };
+const COUNCIL_ENDS = /^(?:(?:A|The) council|The \d+ councils) that (?:waits?|votes?)\b/m;
+/** What a council's change does, the heaviest first, since a preview has room for three: none starts, it decides no more, what else changes, what ends, what it costs. */
 const councilAsk = ask(null, ({ t }) => (/^Give/.test(t) ? t : "Change the council"), (a) => {
   const idle = a.pick(/^No council starts yet: (.+?)\. Until then/m);
-  const does = COUNCIL_DOES[a.pick(/^(?:In|It starts, in) (\w+): /m)];
-  const [most, day] = [a.pick(/^A council's cap is (\$[\d.,]+)/m), a.pick(/^A day's cap is (\$[\d.,]+)/m)];
-  const ends = a.has(/^(?:(?:A|The) council|The \d+ councils) that (?:waits?|votes?)\b/m);
-  const again = a.has(/shadow record.* starts again/i);
+  const [stops, off, ends, again] = [a.has(/^It stops deciding/m), a.has(/^The council is off/m), a.has(COUNCIL_ENDS), a.has(/shadow record.* starts again/i)];
+  const [starts, moves] = [COUNCIL_DOES[a.pick(/^(?:In|It starts, in) (\w+): /m)], COUNCIL_DOES[a.pick(/^From \w+ to (\w+)\b/m)]];
+  const halfway = a.has(/can stop halfway as failed/);
+  const [most, day] = [a.pick(/^(?:One council|Once they start, one) costs at most (\$[\d.,]*\d)/m), a.pick(/^A day's cap is (\$[\d.,]*\d)/m)];
+  const first = /^Give/.test(a.t);
   return [
     idle ? ["attention", "No council starts yet", idle] : null,
-    ...(does ? [["eye", ...does], most ? ["spend", `One council costs at most ${most}`, day ? `at most ${day} a day` : ""] : null] : [councilSays(a)]),
-    again ? ["attention", "Its record in shadow starts again", ends ? "and a council that votes now ends" : ""] : ends ? ["attention", "A council that votes now ends", "its request comes to you"] : null,
-    idle ? null : ["comment", "It counts for requests asked from now on", ""],
+    stops ? ["attention", "It stops deciding, and is in shadow again", ends ? "a council that votes now ends" : again ? "its record there starts again" : "until you let it decide again"] : null,
+    off ? ["cancel", "The council is off", "every request comes straight to you"] : null,
+    starts ? ["eye", ...starts] : moves && !stops ? ["eye", ...moves] : null,
+    first ? null : councilSays(a),
+    stops ? null : again ? ["attention", "Its record in shadow starts again", ends ? "and a council that votes now ends" : ""] : ends ? ["attention", "A council that votes now ends", "its request comes to you"] : null,
+    most && (starts || halfway) ? ["spend", `One council costs at most ${most}`, halfway ? "it may stop halfway, and what it used is spent" : day ? `at most ${day} a day` : ""] : null,
+    idle || off ? null : ["comment", "It counts for requests asked from now on", ""],
   ];
-}, null);
+}, ({ has }) => (has(/^It stops deciding/m) || (has(/^The council is off/m) && has(/^From decide/m)) ? ["Undo sets the rest back", "it decides again only when you let it"] : null));
 const POOL_VERBS = Object.freeze({ change: "Change", add: "Add", remove: "Remove", delete: "Delete" });
 const boardAsk = (say, back = null) => ask(null, null, say, back);
 const knows = (q, go, say) => ask(q, go, [say, ["comment", "Later runs of the project read it", ""]], ["No Undo here", "change it in the project's Knowledge"]);
 const draftStop = (q, go) => ask(q, go, ({ has }) => [has(/has not begun/) ? ["done", "It has not begun, so nothing is spent", ""] : ["spend", "What it used until then is spent", ""]], ["No Undo", "ask again whenever you like"]);
 const setup = (q, go, say, back = null) => ask(q, go, say, back);
-/** A project's old name and its new one, from the entry as it was, which its preview says first. */
-const renamed = (said, plan) => {
-  let was = null;
-  try { was = JSON.parse(/^project [\w-]+:\s+(\{.*\})$/m.exec(said)?.[1] ?? "null")?.name ?? null; } catch { /* an entry too long to say whole: its diff has it */ }
-  return was === null || typeof plan.after?.name !== "string" || was === plan.after.name ? null : ["edit", `Its name was ${was}`, ""];
+/** A project's old name, or that it gets its first or loses the one it had, from the entry as it was. */
+const renamed = ({ before, after }) => {
+  const [was, now] = [before?.name ?? null, after?.name ?? null];
+  if (before === undefined || after === undefined || before === null || after === null || was === now) return null;
+  return ["edit", was === null ? "It gets a name of its own" : `Its name was ${was}`, now === null ? `it is shown as ${after.id}` : ""];
 };
 /** The repositories that a project gets or loses, as its planner says them: several of them on one line. */
 const joins = (said) => {
@@ -70,6 +77,16 @@ const joins = (said) => {
   const [more, less] = [of(/^(\S+(?:, \S+)*) joins? the project\b/gm), of(/^(\S+(?:, \S+)*) leaves? the project\b/gm)];
   return more.length + less.length === 0 ? null : ["folder", more.length > 0 ? `It gets ${more.length === 1 ? more[0] : plural(more.length, "repository", "repositories")}` : `It loses ${less.length === 1 ? less[0] : plural(less.length, "repository", "repositories")}`, more.length > 0 && less.length > 0 ? `and loses ${less.join(", ")}` : ""];
 };
+/** What comes or goes with a repository of a project: what its budget counts, who pays, and which hosts it reaches, the heaviest first. */
+const movesWith = ({ has }) => [
+  has(/what it blocks is open to them again/) ? ["attention", "What the project blocks is open to it", "for the runs at work now too"] : has(/^The jobs of .+ lose /m) ? ["shield", "It loses the project's allowed hosts", "the runs at work now too"] : null,
+  has(/which widens what (?:it|they) may spend/) ? ["spend", "The project's budget holds it no more", "so it may spend more"] : null,
+  has(/^The next jobs of .+ no longer run on /m) ? ["spend", "The project's logins pay for it no more", "its machine's own do"] : null,
+  has(/^The jobs of .+ get /m) ? ["shield", "It gets the project's hosts", "the runs at work now too"] : null,
+  has(/^The next jobs of .+ run on .+'s logins: /m) ? ["spend", "The project's logins pay for it", "from its next job on"] : null,
+].filter(Boolean);
+/** `lines`, or as many as `room` holds, the last of them saying how many more Every detail has. */
+const within = (lines, room = 3) => (lines.length <= room ? lines : [...lines.slice(0, room - 1), [...lines[room - 1].slice(0, 2), `and ${lines.length - room} more, under Every detail`]]);
 const interrupt = (a) => (a.has(/interrupt/i) ? ["attention", "A run at work may be cut off", ""] : null);
 const waitsThere = (a) => (a.has(/sandbox(es)? waits? there/) ? ["comment", "A question waits there for an answer", ""] : null);
 
@@ -244,7 +261,10 @@ export const PREVIEW_ASKS = Object.freeze({
 
   // ---- projects
   "project-add": ask(({ plan }) => `Add the project ${plan.added?.name ?? plan.added?.id ?? ""}`.trim(), "Add the project", [["folder", "Its repositories count for it from now on", ""], NOTHING_RUNS]),
-  "project-edit": ask(({ plan, t }) => (plan.after?.id ? `Change the project ${plan.after.name ?? plan.after.id}` : t), "Change the project", ({ has, said, plan }) => [joins(said), renamed(said, plan), ["folder", "New runs count by it", "old ones stay as they are"], has(/follow-ups are on again/i) ? ["rerun", "pi goes on by itself again there", "when a change goes red"] : null]),
+  "project-edit": ask(({ plan, t }) => (plan.after?.id ? `Change the project ${plan.after.name ?? plan.after.id}` : t), "Change the project", (a) => {
+    const weighs = [joins(a.said), ...movesWith(a), a.has(/follow-ups are on again/i) ? ["rerun", "pi goes on by itself again there", "when a change goes red"] : null, renamed(a.plan)].filter(Boolean);
+    return [...within(weighs), ["folder", "New runs count by it", "old ones stay as they are"]];
+  }),
   "project-delete": ask(({ plan }) => `Delete the project ${plan.deleted ?? ""}`.trim(), "Delete the project", ({ has }) => [["issue", "Its repositories, tasks and runs stay", ""], has(/Follow-ups are on again/) ? ["rerun", "pi goes on by itself again there", "the project had switched that off"] : null], NO_COPY),
   "project-bundle-set": ask(({ p }) => `Give the jobs of ${p.project} its secrets`, "Give its secrets", ({ has }) => [["key", "Every job of the project can use them", has(/from a fork/) ? "a change from a fork too" : ""]], null, { wide: true }),
   "project-bundle-unset": ask(({ p }) => `Take the secrets away from the jobs of ${p.project}`, "Take the secrets away", [["key", "Its next jobs start without them", ""], ["done", "The secrets themselves stay where they are", ""]]),

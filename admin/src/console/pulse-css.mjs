@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "060b27ab82a3c4baee7ec1f6407c2176f381fd10a78937bf51455d00158cf819";
+export const PULSE_CSS_SHA256 = "8ff1676303b452759d71911408a095b7abc4731adaf1ff93f328bf442b11d78d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2806,6 +2806,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq .wf-props { grid-template-columns: minmax(0, 1fr); }  /* its folds stand side by side, so a fact's column would be too narrow for a date */
 .rq .wac-facts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 12px; }
 .rq--one .rq-b { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 989px) and (max-width: 1060px) { .rq-b { grid-template-columns: minmax(0, 1fr); } }  /* beside the menu two columns are too narrow here for a date or a long word */
 .vt { display: grid; gap: 14px; margin: 4px 0 0; padding: 0; list-style: none; }
 .vt li { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 20px; }
 .vt i { flex: none; }
