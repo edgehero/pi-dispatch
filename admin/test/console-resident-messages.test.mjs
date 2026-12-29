@@ -18,7 +18,7 @@ import { RESIDENT_ACTIONS, RESIDENT_MESSAGE_REFUSAL_WORDS } from "../src/console
 import { makeResidentsService } from "../src/residents-view.mjs";
 import { TOOL_ACTIONS } from "../src/tool-actions.mjs";
 
-// Issue #1266: a resident's Messages on its console page (`p-lp-messages`), its two actions (`resident-message`,
+// Issue #1266: a resident's Messages on its console page (the WorkResidentMessagesCalm card), its two actions (`resident-message`,
 // `resident-message-withdraw`), who reads what of them, and the seed its goldens are drawn from.
 
 const url = process.env.VALKEY_TEST_URL;
@@ -60,7 +60,10 @@ const seed = readResidentMessagesSeed();
 /** Every seeded record's words, and the people who sent them: none of them may reach a viewer's page. */
 const WORDS = Object.values(seed.records).map((r) => r.text).filter((t) => t !== "");
 const PEOPLE = [...new Set(Object.values(seed.records).filter((r) => r.from.kind === "person").map((r) => r.from.by))];
-const panelOf = (doc, id = "p-wrs2-messages") => /<section id="([^"]+)" data-panel>[^]*?<\/section>/g[Symbol.matchAll](doc).find((m) => m[1] === id)?.[0] ?? "";
+/** Its Messages tab's panels, all of them, or one by its id. */
+const panelOf = (doc, id = null) => [...doc.matchAll(/<section id="([^"]+)" data-panel>[^]*?<\/section>/g)].filter((m) => (id === null ? m[1].startsWith("p-wrmc-") : m[1] === id)).map((m) => m[0]).join("\n");
+/** The same of the panels a live tick sends. */
+const drawnOf = (panels) => panels.filter((p) => p.id.startsWith("p-wrmc-")).map((p) => p.html).join("\n");
 /** A sentence as the page's markup escapes it. */
 const esc = (s) => String(html`${s}`);
 
@@ -68,13 +71,14 @@ test("a viewer's page holds no message's words, no person's name and no box, onl
   const op = await drawMessages();
   for (const words of WORDS) assert.ok(op.includes(esc(words)), `an operator reads: ${words}`);
   assert.match(panelOf(op), /data-action="resident-message"/);
-  assert.match(panelOf(op), /data-action="resident-message-withdraw"/);
+  assert.match(panelOf(op, "p-wrmc-talk"), /data-action="resident-message-withdraw"/, "in the talk");
+  assert.match(panelOf(op, "p-wrmc-all"), /data-action="resident-message-withdraw"/, "and in the thread behind it");
   const viewer = await drawMessages({ role: "viewer" });
   for (const words of WORDS) for (const piece of words.split(/[ :.,?]+/).filter((w) => w.length > 9)) assert.ok(!viewer.includes(piece), `a viewer's page holds no word of a message: ${piece}`);
   // "nightly" and "flaky-test" are words of two messages and of nothing else on the page.
   for (const word of ["nightly tidy", "flaky-test", "weekly sort report", "failing endpoint"]) assert.ok(!viewer.includes(word), word);
   const panel = panelOf(viewer);
-  for (const by of PEOPLE) assert.ok(!new RegExp(`<b>${by}</b>`).test(panel), `no person's name: ${by}`);
+  for (const by of PEOPLE) assert.ok(!new RegExp(`(?:<b>|<small>|<span>)${by}(?:</b>|, )`).test(panel), `no person's name: ${by}`);
   assert.doesNotMatch(panel, /<form|<textarea|lp-m-/, "no box, no Withdraw, no anchor that names a message");
   assert.ok(panel.includes(esc(MESSAGES_VIEWER_TEXT)));
   assert.match(panel, /2 wait for an answer/, "the count, as an operator reads it");
@@ -91,16 +95,16 @@ test("a live tick's load is an operator's, drawn for every role: a viewer's pane
   const data = await loadPageData("resident-messages", query, deps, { live: true });
   assert.equal(data.residentThread.words, true, "the shared load keeps the words");
   const panels = await pagePanels("resident-messages", { query, session: { name: "vic", role: "viewer" }, data, readOnly: false });
-  const panel = panels.find((p) => p.id === "p-wrs2-messages").html;
+  const panel = drawnOf(panels);
   for (const words of WORDS) assert.ok(!panel.includes(words.slice(0, 20)), `drawn for a viewer, no word: ${words}`);
-  for (const by of PEOPLE) assert.ok(!panel.includes(`<b>${by}</b>`), by);
+  for (const by of PEOPLE) assert.ok(!panel.includes(`<b>${by}</b>`) && !panel.includes(`>${by}, `), by);
   // The refused record's word and why, an operator's, as the first render of a viewer's page draws it: refused alone.
   assert.match(panel, /Refused: nothing was delivered\./);
   for (const word of Object.keys(MESSAGE_REFUSED_WORDS)) assert.ok(!panel.includes(`<span class="code">${word}</span>`), `no refused word for a viewer: ${word}`);
   assert.ok(!panel.includes(esc(MESSAGE_REFUSED_WORDS["not-declared"]({ from: { kind: "resident" } }))));
   const first = await loadPageData("resident-messages", query, deps, { role: "viewer" });
-  assert.equal(panel, (await pagePanels("resident-messages", { query, session: { name: "vic", role: "viewer" }, data: first, readOnly: false })).find((p) => p.id === "p-wrs2-messages").html, "a live tick draws a viewer's panel as its first render does");
-  const forOperator = (await pagePanels("resident-messages", { query, session: { name: "ops", role: "operator" }, data, readOnly: false })).find((p) => p.id === "p-wrs2-messages").html;
+  assert.equal(panel, drawnOf(await pagePanels("resident-messages", { query, session: { name: "vic", role: "viewer" }, data: first, readOnly: false })), "a live tick draws a viewer's panel as its first render does");
+  const forOperator = drawnOf(await pagePanels("resident-messages", { query, session: { name: "ops", role: "operator" }, data, readOnly: false }));
   assert.ok(forOperator.includes("Check acme/web#88 before the nightly tidy."));
   assert.ok(forOperator.includes(`Refused: ${esc(MESSAGE_REFUSED_WORDS["not-declared"]({ from: { kind: "resident" } }))}. Nothing was delivered (<span class="code">not-declared</span>).`), "an operator reads why");
 });
@@ -130,13 +134,13 @@ test("an entry the page could not read (the triggers file unreadable, or not loa
   await loadPageData("resident-messages", query, deps, { role: "operator" });
   const unknown = await messagesPageDeps({ thread: (name) => (asked++, seededThread(name)), local: { block: "read", known: false } });
   await loadPageData("resident-messages", unknown.query, unknown.deps, { role: "operator" });
-  // Issue #1359: its Overview and History read no thread at all.
+  // Issue #1359: its History reads no thread at all, and its Overview only where its entry takes messages (issue #1712).
   for (const page of ["resident", "resident-history"]) await loadPageData(page, query, deps, { role: "operator" });
   assert.equal(asked, 0);
 });
 
 test("Withdraw stays on a person's open message wherever the box is not drawn but its action is allowed: people turned off, its state not known, a worker of an earlier release; never read-only, never a viewer's (#1266)", async () => {
-  const withdraws = (doc) => (panelOf(doc).match(/data-action="resident-message-withdraw"/g) ?? []).length;
+  const withdraws = (doc) => (panelOf(doc, "p-wrmc-all").match(/data-action="resident-message-withdraw"/g) ?? []).length;
   const box = (doc) => /data-action="resident-message"/.test(panelOf(doc));
   const peopleOff = { ...MESSAGES_FILE, residents: { ...MESSAGES_FILE.residents, triage: { ...MESSAGES_FILE.residents.triage, messages: { to: ["labeler"], from: ["labeler"] } } } };
   const unknownState = { residents: MESSAGES_OLDER_READ.residents.map((r) => ({ ...r, status: null, lease: null, segments: [] })), unreadable: "ETIMEDOUT" };
@@ -170,15 +174,15 @@ test("an agent's load reads its thread as counts and states and its page draws M
   assert.equal(asked, 1, "read for an agent token, as counts");
   assert.deepEqual(Object.keys(agent.residentThread).sort(), ["counts", "state", "total", "waits"]);
   assert.ok(!JSON.stringify(agent.residentThread).includes("nightly") && !PEOPLE.some((by) => JSON.stringify(agent.residentThread).includes(by)), "no word and no name in its load");
-  const drawn = (await pagePanels("resident-messages", { query, session: { name: "automation", role: "agent" }, data: agent, readOnly: false })).find((p) => p.id === "p-wrs2-messages")?.html ?? "";
-  assert.match(drawn, /2 wait for an answer/);
-  assert.match(drawn, /<b>10 messages<\/b><small>2 queued, 3 delivered, 1 answered, 1 refused, 2 withdrawn, 1 expired<\/small>/, "its counts by state");
+  const drawn = drawnOf(await pagePanels("resident-messages", { query, session: { name: "automation", role: "agent" }, data: agent, readOnly: false }));
+  assert.match(drawn, /2 not answered/);
+  assert.match(drawn, /10 messages: 2 queued, 3 delivered, 1 answered, 1 refused, 2 withdrawn, 1 expired\./, "its counts by state");
   for (const words of WORDS) assert.ok(!drawn.includes(words.slice(0, 20)), `no word: ${words}`);
   for (const by of PEOPLE) assert.ok(!drawn.includes(by), `no name: ${by}`);
   assert.doesNotMatch(drawn, /<form|<textarea|lp-m-/);
   // A live tick's load is an operator's: an agent's panel drawn from it counts the records and draws no word either.
   const tick = await loadPageData("resident-messages", query, deps, { live: true });
-  const fromTick = (await pagePanels("resident-messages", { query, session: { name: "automation", role: "agent" }, data: tick, readOnly: false })).find((p) => p.id === "p-wrs2-messages").html;
+  const fromTick = drawnOf(await pagePanels("resident-messages", { query, session: { name: "automation", role: "agent" }, data: tick, readOnly: false }));
   assert.equal(fromTick, drawn, "the same counts and states");
   const chat = await loadPageData("resident-messages", query, deps, { role: "operator", chat: true });
   assert.equal(chat.residentThread.words, false);
@@ -198,7 +202,7 @@ test("Message it: an operator's, on a console that takes changes, only where the
   assert.ok(has(await overview()), "an operator, people may message it, its worker delivers");
   assert.ok(has(await drawMessages({ page: "resident-history" })), "on History too");
   assert.ok(!has(op), "not on the tab that holds the box");
-  assert.match(panelOf(op), /<form class="act" data-action="resident-message"[^]*<textarea id="lp-message-text" class="wf-compose__t wf-box"/, "and the box it links to");
+  assert.match(panelOf(op), /<form class="act" data-action="resident-message"[^]*<textarea id="lp-message-text" class="textarea"/, "and the box it links to");
   assert.ok(!has(await overview({ readOnly: true })), "a read-only console");
   assert.ok(!has(await overview({ role: "viewer" })), "a viewer");
   const older = await drawMessages({ read: MESSAGES_OLDER_READ });
@@ -215,8 +219,7 @@ test("Message it: an operator's, on a console that takes changes, only where the
 test("the panel's states: not known is never none, none yet, no people (no box, its pair still drawn), and an entry without messages draws none (#1266)", async () => {
   const unknown = panelOf(await drawMessages({ thread: async () => ({ error: "ETIMEDOUT" }) }));
   assert.ok(unknown.includes(esc(MESSAGES_UNKNOWN_TEXT)));
-  assert.match(unknown, /not known<\/span>/);
-  assert.doesNotMatch(unknown, /none waits|No message yet/);
+    assert.doesNotMatch(unknown, /none waits|No message yet/);
   const none = panelOf(await drawMessages({ thread: async () => ({ ok: true, records: [], unreadable: 0 }) }));
   assert.match(none, /No message yet\./);
   assert.match(none, /none waits for an answer/);
@@ -227,7 +230,7 @@ test("the panel's states: not known is never none, none yet, no people (no box, 
   assert.match(off, /From triage/);
   // No `messages` in its entry: the tab says so, and its Overview has no Message it.
   const { PAGES_FILE } = await import("./helpers/residents-goldens.mjs");
-  assert.match(panelOf(await drawMessages({ file: PAGES_FILE })), /Its entry declares no messages: a person adds them on Edit/);
+  assert.match(panelOf(await drawMessages({ file: PAGES_FILE })), /Nobody may message it: its entry has no messages\. A person switches them on, on Edit\./);
   assert.doesNotMatch(await RESIDENTS_DRAW["resident-page.operator"](), /Message it/, "and no Message it");
 });
 
@@ -284,16 +287,17 @@ test("live: the resident page reads its thread again on a tick and a new message
     hub.subscribe({ res, sessionId: "s1", session: { name: "ops", role: "operator" }, page: "resident-messages", query });
     await hub.tick();
     const panelsOf = (text) => [...text.matchAll(/event: panel\ndata: (.+)\n\n/g)].map(([, d]) => JSON.parse(d));
-    const first = panelsOf(chunks.splice(0).join("")).find((p) => p.id === "p-wrs2-messages");
-    assert.match(first.html, /No message yet\./);
+    const first = panelsOf(chunks.splice(0).join("")).filter((p) => p.id.startsWith("p-wrmc-"));
+    assert.match(first.find((p) => p.id === "p-wrmc-all").html, /No message yet\./);
+    assert.match(first.find((p) => p.id === "p-wrmc-talk").html, /Nobody wrote to it yet\./);
     const pushed = await store.push({ to: name, by: "rob", text: "live-canary-4c7a reached the open page" });
     cleanups.push([`resident:msg:${pushed.record.id}`]);
     t += 2000;
     await hub.tick();
     const moved = panelsOf(chunks.splice(0).join(""));
-    assert.deepEqual(moved.map((p) => p.id), ["p-wrs2-messages"], "only the panel that changed is pushed");
-    assert.ok(moved[0].html.includes("live-canary-4c7a reached the open page"));
-    assert.match(moved[0].html, /1 waits for an answer/);
+    assert.deepEqual(moved.map((p) => p.id), ["p-wrmc-talk", "p-wrmc-all"], "only the two panels that changed are pushed");
+    for (const panel of moved) assert.ok(panel.html.includes("live-canary-4c7a reached the open page"), panel.id);
+    assert.match(moved[1].html, /1 waits for an answer/);
     t += 2000;
     await hub.tick();
     assert.deepEqual(panelsOf(chunks.splice(0).join("")), [], "nothing moved: nothing pushed");
@@ -310,7 +314,7 @@ test("words past the panel's share are cut with a link to the message whole, and
   const thread = async () => ({ ok: true, records, unreadable: 0 });
   const { deps, query } = await messagesPageDeps({ thread });
   const draw = async (q) => String((await renderPage("resident-messages", { query: q, session: { name: "ops", role: "operator" }, data: await loadPageData("resident-messages", q, deps, { role: "operator" }), readOnly: false, theme: null, maxStreams: 4 })).html);
-  const page = panelOf(await draw(query));
+  const page = panelOf(await draw(query), "p-wrmc-all");
   const whole = records.filter((m) => page.includes(m.text)).length;
   assert.ok(whole > 0 && whole < 20 && whole * 8000 <= RESIDENT_WORDS_BUDGET, `${whole} drawn whole within the share`);
   const last = records.at(-1);

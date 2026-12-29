@@ -76,7 +76,7 @@ export function catalogNotes(refs, { held = [], candidates = [], scopeWide = [],
     const what = how === "candidate" ? "a role passes it over for its next candidate" : how === "scope" ? `every job in this role's scope is refused (${SUBSCRIPTION_MODEL_NOT_OFFERED}), since a role's model joins each job's allowed list` : `a job or resident naming it is refused (${SUBSCRIPTION_MODEL_NOT_OFFERED})`;
     // The sign-in's and its catalog's names are the adapter's (issue #1397: a Google AI Ultra sign-in, the plan's models).
     const words = SUBSCRIPTION_CATALOG_WORDS[adapter];
-    // Issue #1359 (the WorkResidentEdit card): an always-on automation's preview names it, the refusal its start would give, and that
+    // Issue #1359 (the WorkResidentEditCalm card): an always-on automation's preview names it, the refusal its start would give, and that
     // its Confirm still works, since the machine it runs on may hold a key for the model in place of a sign-in.
     if (resident !== null && how === "named") lines.push(`${resident} would be refused as ${SUBSCRIPTION_MODEL_NOT_OFFERED} on this console's host: ${raw} is not offered by the ${words.sign} sign-in ${split.provider} is bound to there (${words.catalog}). It offers ${offeredModelsText(adapter)}. The preview says this, and Confirm still works: another machine may use a key for it.`);
     else lines.push(`${raw} is not offered by the ${words.sign} sign-in ${split.provider} is bound to on this console's host (${words.catalog}): there, ${what}. It offers ${offeredModelsText(adapter)}.`);

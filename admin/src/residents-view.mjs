@@ -29,6 +29,8 @@ import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { RESIDENT_MESSAGES_KEPT, makeResidentMessages, residentMessagesOrderKey } from "@edgehero/pi-dispatch/resident-messages";
 import { queueErrorsOf } from "./words.mjs";
 
+/** How many of its newest feed lines and audit rows a page reads: what it did today is counted from them, so a full answer is a floor (`residentToday`). */
+export const RESIDENT_PAGE_ROWS = 200;
 /** The bound on each Valkey command of a page's read of the residents, and on the whole read beside the snapshot's own. */
 export const RESIDENTS_COMMAND_MS = 1_000;
 export const RESIDENTS_READ_MS = 2_000;
@@ -648,7 +650,7 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
 }
 
 /**
- * Issue #1266: a resident's message thread as its Messages tab carries it (`p-wrs2-messages`, #1359), PURE over the store's `thread`
+ * Issue #1266: a resident's message thread as its Messages tab carries it (`p-wrmc-all`, #1359), PURE over the store's `thread`
  * answer: `{ state: "unknown" }` where Valkey did not answer (never none), else `{ state: "read", records, unreadable,
  * words }`, newest first. `words` true keeps each record's text and the session name of the person who sent it, an
  * operator's page's alone; otherwise (a viewer, and an operator's page read for the fleet chat) a record keeps its
@@ -924,7 +926,7 @@ export function residentEntryFormDigest(text, name) {
 }
 
 /**
- * Issue #1359 (the WorkResidentEdit card): an entry's fields as its form draws them, for an operator's Edit tab: every field as
+ * Issue #1359 (the WorkResidentEditCalm card): an entry's fields as its form draws them, for an operator's Edit tab: every field as
  * the file holds it, but `secrets` and `secretFiles` by their names alone, since a reference is never shown back and is written
  * again to change it. Null where the file holds no such entry.
  */
@@ -948,7 +950,7 @@ export function residentEntryText(text, name) {
     return null;
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  // Issue #1359 (the WorkResident card's More): a path shows its last folder, and a secret that one is there, never which.
+  // Issue #1359 (an always-on automation's History): a path shows its last folder, and a secret that one is there, never which.
   const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
   const shownOf = (key, value) => {
     if ((key === "secrets" || key === "secretFiles") && plain(value)) return Object.fromEntries(Object.keys(value).map((k) => [k, SECRET_SHOWN]));
@@ -1057,13 +1059,13 @@ export function readResidentLocal({ name, triggersPath, logsDir, residentsDir, a
       }
     }
     try {
-      out.feed = typeof residentsDir === "string" && residentsDir !== "" ? feedRead(residentsDir, name, { limit: 50, fs }) : { lines: null, unreadable: "unset" };
+      out.feed = typeof residentsDir === "string" && residentsDir !== "" ? feedRead(residentsDir, name, { limit: RESIDENT_PAGE_ROWS, fs }) : { lines: null, unreadable: "unset" };
     } catch (error) {
       out.feed = { lines: null, unreadable: codeOf(error) };
     }
     if (operator) {
       try {
-        out.audit = typeof logsDir === "string" && logsDir !== "" ? auditRead(logsDir, name, { limit: 50, fs, now: () => now }) : { rows: null, unreadable: "unset" };
+        out.audit = typeof logsDir === "string" && logsDir !== "" ? auditRead(logsDir, name, { limit: RESIDENT_PAGE_ROWS, fs, now: () => now }) : { rows: null, unreadable: "unset" };
       } catch (error) {
         out.audit = { rows: null, unreadable: codeOf(error) };
       }

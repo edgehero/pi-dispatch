@@ -170,8 +170,8 @@ A flow is a short text file of instructions in your project, such as `.pi/skills
 [`examples/`](examples/) folder has one to copy.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-28">
-  <img src="docs/images/console/console-run-live.png?v=2026-12-28" alt="A running job in the console: the phases of its plan with the one it is on, what pi does now line by line, the message sent to it, the lines it changed so far, and what it uses">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-29">
+  <img src="docs/images/console/console-run-live.png?v=2026-12-29" alt="A running job in the console: the phases of its plan with the one it is on, what pi does now line by line, the message sent to it, the lines it changed so far, and what it uses">
 </picture>
 
 ### 2. Near the loop: it comes to you when it needs you
@@ -351,8 +351,8 @@ it, and starts nothing that costs money. The switch that stops new work everywhe
 ([residents](docs/residents.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-resident-dark.png?v=2026-12-21">
-  <img src="docs/images/console/console-resident.png?v=2026-12-21" alt="An always-on automation's page: one line on how long it has run and what it spent today, two questions waiting on you (one with a button for each choice, one to approve or decline), then its own page in its words, with its numbers and the issues it sorted, beside what it did, what it spent this week, the files it keeps and what it gets">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-resident-dark.png?v=2026-12-29">
+  <img src="docs/images/console/console-resident.png?v=2026-12-29" alt="An always-on automation's page: its day is spent, with Raise its day; the two questions that wait for you, one with its choices and one to approve or decline; then what it does today as a drawing, with a run that ended coming in, and one message to another automation and two questions to you going out">
 </picture>
 
 **Models and fallbacks:** name a job for what it needs (a planner, an editor) and choose the model per project, with fallbacks in
@@ -903,8 +903,8 @@ The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.m
 of every write, and Settings. Each write shows a short preview first, and its button says what it does and the most it may cost.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-28">
-  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-28" alt="The preview of a message to a run: pi reads it before its next step, the run's own limit pays, Withdraw takes it back until pi has read it, and one Send button">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-29">
+  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-29" alt="The preview of a message to a run: pi reads it before its next step, the run's own limit pays, Withdraw takes it back until pi has read it, and one Send button">
 </picture>
 
 <picture>

@@ -1258,7 +1258,7 @@ async function logPreview(answer, label) {
   const triggersPath = join(tempDir("panel-goldens-log-"), "triggers.json");
   nodeFs.writeFileSync(triggersPath, `${JSON.stringify(RESIDENTS_PAIR_FILE, null, 2)}\n`);
   const out = await actionWorld({ hostRequests: askingHost(answer), paths: { triggersPath } }).preview("resident-log-read", { host: "build3", name: "triage" });
-  return openSlotAfter(await RESIDENTS_DRAW["resident-history-elsewhere.operator"](), "p-wrs2-log", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
+  return openSlotAfter(await RESIDENTS_DRAW["resident-history-elsewhere.operator"](), "p-wrhc-log", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
 }
 const LOG_PLAN = Object.freeze({ name: "triage", segments: [{ segment: 42, size: 217_088 }, { segment: 41, size: 3_984_588 }, { segment: 40, size: 1_153_434 }], more: 0, current: 42, shown: null });
 const ELSEWHERE_CONFIRM = Object.freeze({
@@ -1539,7 +1539,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
     const answer = await fileFormWorld().preview("answer-rule-set", { id: FF_ANSWER.id, expectedDigest: fileFormValueDigest(FF_ANSWER), rule: { ...FF_ANSWER, maxCostUsd: "0.10" } });
     return openSlotAfter(await renderAnswererState("rules", "operator", { now: NOW }), "p-wt-rule", { inner: answerHtml(answer, 200, "an answer rule's cap raised"), here: ["div", "Preview the change"], fold: "Change the rule" });
   },
-  // Issue #1359, the WorkResidentEdit card: its Edit tab's change beside the form, a day at most and a host it may reach, the host
+  // Issue #1359, the WorkResidentEditCalm card: its Edit tab's change beside the form, a day at most and a host it may reach, the host
   // a widening on its own line; a value the loader refuses, in the planner's words; a model its sign-in does not offer, said and
   // still confirmable; and adding one from nothing, its preview under the form, and the name the page holds refused.
   "resident-edit-preview.operator": async () => {
@@ -1556,7 +1556,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "resident-add-preview.operator": async () => {
     const answer = await fileFormWorld().preview("resident-add", { name: "release-notes", purpose: "Keep the release notes up to date", models: ["openrouter/deepseek/deepseek-v3.2"], command: "/release-notes", dayHoldUsd: "2.00", pages: { questions: true }, folder: "/srv/pi/residents/release-notes" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wre-add", { inner: answerHtml(answer, 200, "adding one from nothing") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wrec-add", { inner: answerHtml(answer, 200, "adding one from nothing") });
   },
   // Resume from the list's Needs a look, and Restart at its page's head: what each preview says before its Confirm.
   // Resume from Needs a look: triage, which the list draws stopped by a crash loop its worker on build3 stored two minutes ago,
@@ -1569,7 +1569,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
       read: async () => ({ residents: [{ name: "triage", spend: { day: new Date(NOW).toISOString().slice(0, 10), settledMicros: 2_040_000, heldMicros: 0, spent: false } }] }),
     };
     const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "triage" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["residents-needs.operator"]()), "p-wre-look", { inner: answerHtml(answer, 200, "Resume from Needs a look") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["residents-needs.operator"]()), "p-wrec-look", { inner: answerHtml(answer, 200, "Resume from Needs a look") });
   },
   "resident-restart-preview.operator": async () => {
     const residents = {
@@ -1579,25 +1579,25 @@ const FILE_FORM_CONFIRM = Object.freeze({
       read: async () => ({ residents: [{ name: "labeler", status: { state: "running", at: new Date(NOW - 4000).toISOString() } }] }),
     };
     const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-restart", { name: "labeler" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-edit-writer.operator"]()), "p-wre-form", { inner: answerHtml(answer, 200, "Restart at its head") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-edit-writer.operator"]()), "p-wrec-form", { inner: answerHtml(answer, 200, "Restart at its head") });
   },
   "resident-add-new-refused.operator": async () => {
     const answer = await fileFormWorld().preview("resident-add", { name: "new", purpose: "Keep the release notes up to date", models: ["openrouter/deepseek/deepseek-v3.2"], command: "/release-notes", dayHoldUsd: "2.00" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wre-add", { inner: answerHtml(answer, 400, "the name new") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wrec-add", { inner: answerHtml(answer, 400, "the name new") });
   },
   // Issue #1359: Delete of a pair, one preview and one Confirm that also takes it out of each entry that names it, with an Undo
   // that puts every entry back; one that stands alone; and a plain delete of a pair's, refused in the planner's words.
   "resident-delete-pair-preview.operator": async () => {
     const answer = await pairWorld().preview("resident-delete", { name: "triage", unpair: true });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history.operator"]()), "p-wrs2-delete", { inner: answerHtml(answer, 200, "a pair's delete") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history.operator"]()), "p-wrhc-delete", { inner: answerHtml(answer, 200, "a pair's delete") });
   },
   "resident-delete-alone-preview.operator": async () => {
     const answer = await pairWorld().preview("resident-delete", { name: "archivist" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history-alone.operator"]()), "p-wrs2-delete", { inner: answerHtml(answer, 200, "a delete alone") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history-alone.operator"]()), "p-wrhc-delete", { inner: answerHtml(answer, 200, "a delete alone") });
   },
   "resident-delete-refused.operator": async () => {
     const answer = await pairWorld().preview("resident-delete", { name: "triage" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history.operator"]()), "p-wrs2-delete", { inner: answerHtml(answer, 409, "a plain delete of a pair's") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-history.operator"]()), "p-wrhc-delete", { inner: answerHtml(answer, 409, "a plain delete of a pair's") });
   },
   "spend-rebase-preview.operator": async () => {
     const file = `89abcdef${"0".repeat(56)}`;

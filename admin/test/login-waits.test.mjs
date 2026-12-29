@@ -206,12 +206,12 @@ test("the login of an always-on automation is a choice of its one form: counted 
     const w = runConsoleScript(CONSOLE_SCRIPT, String(await drawResident("resident-edit", world)), { url: "/automation/residents/triage/edit" });
     const form = w.document.querySelector('form[data-structured="resident-entry"]');
     const box = form.querySelector('[data-entry="logins.anthropic"]');
-    return { w, form, box, bar: form.querySelector("[data-entry-bar]"), pick: (value) => { box.value = value; box.dispatchEvent(new Event("input", { bubbles: true })); } };
+    return { w, form, box, bar: form.querySelector("[data-setting-bar]"), pick: (value) => { box.value = value; box.dispatchEvent(new Event("input", { bubbles: true })); } };
   };
   const first = await edit(residentWorld());
   assert.equal(first.bar.hidden, true, "a choice drawn is no change");
   first.pick("claude-own");
-  assert.match(textOf(first.bar), /1 change, not written yet: whose plan pays\./);
+  assert.match(textOf(first.bar), /1 change\. Signed in as: .* to Claude, own/);
   first.w.submit(first.form);
   assert.deepEqual(first.w.fetch.calls.at(-1).body.logins, { anthropic: "claude-own" });
   const back = await edit(residentWorld({ chosen: "claude-own" }));
@@ -224,8 +224,8 @@ test("the login of an always-on automation is a choice of its one form: counted 
 test("it is offered only where there is a choice, and says a login its machine does not have", async () => {
   const one = residentWorld(), { status } = loginsFixture(NOW, (s) => { s.connections = s.connections.filter((c) => c.id === "claude-team"); s.hosts = { mini1: { bound: s.hosts.mini1.bound, logins: { "claude-team": s.hosts.mini1.logins["claude-team"] } } }; });
   assert.ok(!String(await drawResident("resident-edit", { ...one, over: { subscriptionAuth: status } })).includes('data-entry="logins.'), "one login: the form as it was");
-  assert.match(panel(String(await LOGIN_WAITS_DRAW["resident-edit-login-away.operator"]()), "p-wre-form"), /mini1, its machine, does not have claude-own: its models do not start there/);
-  assert.doesNotMatch(panel(String(await LOGIN_WAITS_DRAW["resident-edit-login-chosen.operator"]()), "p-wre-form"), /does not have/);
+  assert.match(panel(String(await LOGIN_WAITS_DRAW["resident-edit-login-away.operator"]()), "p-wrec-form"), /mini1, its machine, does not have claude-own: its models do not start there/);
+  assert.doesNotMatch(panel(String(await LOGIN_WAITS_DRAW["resident-edit-login-chosen.operator"]()), "p-wrec-form"), /does not have/);
 });
 
 // ---- who reads what ----------------------------------------------------------------------------------------------------------

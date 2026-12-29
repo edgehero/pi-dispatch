@@ -27,7 +27,7 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-setup", golden: "panels/setup-starting.operator", height: 1240 },
 	{ name: "console-spend", golden: "panels/spend-populated.operator", height: 1100 },
 	{ name: "console-fleet", golden: "fleet.operator", height: 1000 },
-	{ name: "console-resident", golden: "panels/resident-page.operator", height: 1640 },
+	{ name: "console-resident", golden: "panels/resident-page.operator", height: 1352 },
 	{ name: "console-residents", golden: "panels/residents-question.operator" },
 	{ name: "console-trigger", golden: "panels/automation-steady.operator", height: 1320 },
 	{ name: "console-trigger-change", golden: "panels/trigger-gets-preview.operator", selector: "#confirm-slot" },

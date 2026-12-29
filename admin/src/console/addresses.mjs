@@ -80,11 +80,11 @@ export const PAGE_PATHS = Object.freeze({
   "watch-board": "/automation/watch/board",
   dispatchers: "/automation/dispatchers",
   residents: "/automation/residents",
-  // Issue #1359: New always-on automation (the WorkResidentEdit card), a fixed path matched before a resident's, so the name
+  // Issue #1359: New always-on automation (the WorkResidentEditCalm card), a fixed path matched before a resident's, so the name
   // `new` is this page's, and the planner refuses it for an always-on automation (`resident-plans.mjs`).
   "resident-new": "/automation/residents/new",
   resident: "/automation/residents/:name",
-  // Issue #1359: an always-on automation's other tabs (the WorkResident card): its messages, its history and its entry.
+  // Issue #1359: an always-on automation's other tabs: its messages, its history and its entry.
   "resident-messages": "/automation/residents/:name/messages",
   "resident-history": "/automation/residents/:name/history",
   "resident-edit": "/automation/residents/:name/edit",
@@ -462,6 +462,28 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wnet-reach": "p-wnc-rule",
   "p-wnet-inbound": "p-wnc-inbound",
   "p-wnet-states": "p-wnc-states",
+  // Issue #1712: an always-on automation's Overview, Messages and History, drawn calm.
+  "p-wrs2-status": ["p-wrsc-ask", "p-wrsc-week"],
+  "p-wrs2-you": ["p-wrsc-ask", "p-wrsc-answered"],
+  "p-wrs2-page": ["p-wrsc-whole", "p-wrsc-page"],
+  "p-wrs2-feed": "p-wrsc-week",
+  "p-wrs2-spend": "p-wrsc-week",
+  "p-wrs2-pages": "p-wrsc-kept",
+  "p-wrs2-gets": "p-wrsc-getsall",
+  "p-wrs2-messages": ["p-wrmc-all", "p-wrmc-talk"],
+  "p-wrs2-reads": ["p-wrmc-texts", "p-wrmc-read"],
+  "p-wrs2-trail": "p-wrmc-told",
+  "p-wrs2-segments": "p-wrhc-all",
+  "p-wrs2-log": "p-wrhc-log",
+  "p-wrs2-more": ["p-wrhc-more", "p-wrhc-feed"],
+  "p-wrs2-delete": "p-wrhc-delete",
+  // Its Edit, and New always-on automation and the Always on list, whose panels the same card holds.
+  "p-wre-form": "p-wrec-form",
+  "p-wre-change": "p-wrec-change",
+  "p-wre-add": "p-wrec-add",
+  "p-wre-summary": "p-wrec-sum",
+  "p-wre-list": "p-wrec-list",
+  "p-wre-look": "p-wrec-look",
   // Issue #1713: Runs, Kept pages and a kept page, drawn calm.
   "p-wkl-list": "p-wklc-xtable",
   "p-wkl-hosts": "p-wklc-xhosts",

@@ -542,7 +542,7 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident.viewer": () => draw("resident", { role: "viewer" }),
   "resident-writer.operator": () => draw("resident", { name: "labeler" }),
   // A console on another host: the feed copy and the audit rows are on the resident's host, and are named, not read.
-  "resident-elsewhere.operator": () => draw("resident", { selfHost: "mini1" }),
+  "resident-elsewhere.operator": () => draw("resident", { selfHost: "mini1", machineAudit: AUDIT_ELSEWHERE }),
   // A running segment that holds its key: the rest of the day hold is held for it, never drawn as spent.
   "resident-keyed.operator": () => draw("resident", { read: KEYED_READ }),
   "resident-subscribed.operator": () => draw("resident", { read: SUBSCRIBED_READ }),
@@ -670,7 +670,7 @@ export const RESIDENTS_DRAW = Object.freeze({
   // What its worker read for it: this hour's count against its 30, and, an operator's, each item from its machine's audit.
   "resident-reads.operator": () => draw("resident-messages", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), forgeReads: async () => ({ count: 4 }) }),
   "resident-reads.viewer": () => draw("resident-messages", { role: "viewer", file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), forgeReads: async () => ({ count: 4 }) }),
-  // Issue #1359, the WorkResidentEdit card: its Edit tab, every field of its entry in eight groups; a writer's, whose second group is
+  // Issue #1359, the WorkResidentEditCalm card: its Edit tab, every field of its entry in eight groups; a writer's, whose second group is
   // its forge; one on a read-only console; and New always-on automation, from nothing, with what is filled in opened, and a desk.
   "resident-edit.operator": () => draw("resident-edit", { file: MESSAGES_FILE, read: withPage(RESIDENTS_READ) }),
   "resident-edit-writer.operator": () => draw("resident-edit", { name: "labeler", file: MESSAGES_FILE, read: withPage(RESIDENTS_READ) }),

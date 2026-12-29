@@ -86,8 +86,9 @@ test("each layout of each source shows a role no word its source's own page keep
   for (const role of ["operator", "viewer"]) {
     const drawn = String(projectViewCard(its, await viewOf(role, [its.spec], { deps: exampleDeps, live: true }), {}));
     const page = String(await RESIDENTS_DRAW[`resident-page.${role}`]());
-    for (const w of words) assert.equal(drawn.includes(w), page.includes(w), `${role}: ${w}`);
-    assert.equal(words.some((w) => drawn.includes(w)), role === "operator");
+    // Each says the words in marks of its own (the card sets the summary's first sentence bold), so the words alone are compared.
+    for (const w of words) assert.equal(text(drawn).includes(w), text(page).includes(w), `${role}: ${w}`);
+    assert.equal(words.some((w) => text(drawn).includes(w)), role === "operator");
   }
   // The rows themselves are the same for every role: a viewer reads each one by its reference.
   const [op, viewer, agent] = await Promise.all(["operator", "viewer", "agent"].map((r) => viewOf(r, specs, { deps })));

@@ -1040,11 +1040,14 @@ export const CONSOLE_SCRIPT = `"use strict";
   }
   // Issue #1714: a calm page draws a part behind one of its lines while the address names it, or something inside it. An update
   // replaces what is inside, and the browser then has no target any more: the part is marked, so that it stays open until the
-  // address names something else. Without the script the stylesheet alone opens it.
+  // address names something else. Without the script the stylesheet alone opens it. One the server opened, by the page's query, is open
+  // while the address names no other part, so that Back leads to it again.
+  var partOfAddress = document.querySelector("[data-part-open]");
   function openNamedPart() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
     var part = id ? document.getElementById(id) : null;
     while (part && !(part.parentNode && / rg-part /.test(" " + String(part.parentNode.className) + " "))) part = part.parentNode;
+    part = part || partOfAddress;
     var open = document.querySelectorAll("[data-part-open]");
     for (var i = 0; i < open.length; i++) if (open[i] !== part) open[i].removeAttribute("data-part-open");
     if (part) part.setAttribute("data-part-open", "");
@@ -2625,6 +2628,21 @@ ${FIT_JS}
     var named = typeof field === "string" && field !== "" ? [field.toLowerCase()] : null;
     // A form that takes only the field its planner names (\`data-field-exact\`, an automation's Edit tab and New automation): a
     // refusal's words can name another row's run.flow, or a word like flow in passing, and are said in the slot alone.
+    // A refusal that says a part of a field ("reads.folders must be a list") is said at that part, where the form has a place for it: the first
+    // address in the words, since a second one is another entry's. A part without its own place is said at its field.
+    var parts = /(?:^|[^a-z0-9_.])([a-z]+[.][a-z]+)/g;
+    var part;
+    var hasParts = slots.some(function (s) { return s.getAttribute("data-field-error").indexOf(".") > 0; });
+    while (hasParts && typeof message === "string" && (part = parts.exec(message.toLowerCase())) !== null) {
+      var whole = part[1];
+      var above = whole.slice(0, whole.indexOf("."));
+      if (named !== null && named[0] !== above) continue;
+      var place = null;
+      for (var pi = 0; pi < slots.length; pi++) { var at = slots[pi].getAttribute("data-field-error").toLowerCase(); if (at === whole) place = whole; else if (at === above && place === null) place = above; }
+      if (place === null) continue;
+      if (place === whole || named === null) named = [place];
+      break;
+    }
     var targets = named !== null ? named : form.hasAttribute("data-field-exact") ? [] : mentioned.length > 0 ? mentioned : tokens;
     for (var i = 0; i < slots.length; i++) {
       var key = slots[i].getAttribute("data-field-error");
@@ -3009,7 +3027,7 @@ ${FIT_JS}
     if (said) said.textContent = dayWords(el.value);
     if (way) waySaid(way);
   });
-  // ---- an always-on automation's entry (issue #1359, WorkResidentEdit) ----
+  // ---- an always-on automation's entry (issue #1359, WorkResidentEditCalm) ----
   // Each control names its field (data-entry, "field" or "field.part") and how it is read (data-entry-type). An Edit form sends the
   // fields whose controls moved since the page drew them, each whole from every part it has, and unsets one left empty; New sends
   // every field given (data-entry-all). A secret's names are drawn, never its reference: a field written again replaces it.
@@ -3088,32 +3106,9 @@ ${FIT_JS}
     if (unset.length > 0) out.unset = unset;
     return out;
   }
-  // The bar's count and words, and each group's Changed mark, from the server's own words on each control (\`data-entry-word\`).
-  function entryRefresh(form) {
-    var controls = entryControls(form), words = [];
-    for (var i = 0; i < controls.length; i++) {
-      if (!entryMoved(controls[i])) continue;
-      var w = controls[i].getAttribute("data-entry-word");
-      if (w && words.indexOf(w) < 0) words.push(w);
-    }
-    var groups = form.querySelectorAll("[data-entry-part]");
-    for (var g = 0; g < groups.length; g++) {
-      var mark = groups[g].querySelector("[data-entry-changed]"), inside = groups[g].querySelectorAll("[data-entry]"), changed = false;
-      for (var c = 0; c < inside.length; c++) if (entryMoved(inside[c])) changed = true;
-      if (mark) mark.hidden = !changed;
-    }
-    var bar = form.querySelector("[data-entry-bar]");
-    if (!bar) return;
-    bar.hidden = words.length === 0;
-    var count = bar.querySelector("[data-entry-count]");
-    if (count) count.textContent = String(count.getAttribute(words.length === 1 ? "data-one" : "data-many")).replace("{n}", String(words.length));
-    var said = bar.querySelector("[data-entry-words]");
-    if (said) said.textContent = words.length > 0 ? words.join(", ") + "." : "";
-  }
   function entryMovedEvent(ev) {
     var form = ev.target && typeof ev.target.closest === "function" ? ev.target.closest(ENTRY_FORM) : null;
     if (!form) return;
-    entryRefresh(form);
     // A preview is of the form as it stood: one moved since would write what the page no longer shows.
     if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
   }
@@ -3122,11 +3117,10 @@ ${FIT_JS}
   document.addEventListener("reset", function (ev) {
     var form = ev.target;
     if (!form || typeof form.matches !== "function" || !form.matches(ENTRY_FORM)) return;
-    later(function () { entryRefresh(form); }, 0);
     if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
   });
   // An address that names a setting's line (#wae-paid, issue #1712) opens the line, also when it was followed on the page itself; so
-  // does one that names a part of New automation (#1359).
+  // does one that names a part of an automation's Edit tab or of New automation (#1359).
   function openNamedLine() {
     var id = typeof location === "object" && location && typeof location.hash === "string" ? location.hash.slice(1) : "";
     var el = id !== "" && /^[a-z0-9-]{1,64}$/.test(id) && typeof document.getElementById === "function" ? document.getElementById(id) : null;
@@ -3621,7 +3615,7 @@ ${FIT_JS}
     if (structured === "question-set") { out.answers = setAnswers(form); return out; }
     if (structured === "resolver") { delete out.kind; if (form.getAttribute("data-action") === "secret-profile-add") delete out.format; return out; }
     if (structured === "trigger") { if (out.once === false) delete out.once; return { trigger: out }; }
-    // Issue #1359: an always-on automation's entry as its form (WorkResidentEdit), each moved field whole, an emptied one unset.
+    // Issue #1359: an always-on automation's entry as its form (WorkResidentEditCalm), each moved field whole, an emptied one unset.
     if (structured === "resident-entry") return entryBody(form, out);
     // Issue #1316: one health probe, joined to the machine's others as the one value of PI_HEALTH_PROBES.
     if (structured === "probe") return { host: out.host, key: out.key, value: (out.rest ? out.rest + "," : "") + (out.name || "").trim() + ":" + (out.path || "").trim(), seen: out.seen || "" };

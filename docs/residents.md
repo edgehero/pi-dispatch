@@ -778,8 +778,8 @@ To move a resident with messages to another worker, move `inbox/messages` and `m
 
 ### Messages in the console
 
-A resident whose entry has `messages` has a **Messages** card on its page's Messages tab
-(`/automation/residents/triage/messages`, since issue #1359):
+A resident whose entry has `messages` has its Messages on its page's Messages tab
+(`/automation/residents/triage/messages`, since issue #1359). The newest ones with people are drawn as a talk, and **All** opens the thread:
 
 - **The box**, with **Preview**: where its entry says `people: true` and its worker delivers messages. **Message it**
   in the page's head, on its other tabs, leads to it. The preview shows the words as they will be kept (scrubbed as a steer message is) and
@@ -1074,7 +1074,7 @@ pause flag the worker cannot read starts nothing.
 Always on is a tab of Automations (`/automation/residents`), and each resident has its own page (`/automation/residents/triage`).
 Each says a fact once and folds the rest.
 
-The tab (issue #1359, the WorkResidentEdit card) opens with four numbers: how many the triggers file declares and on which
+The tab (issue #1359, on the WorkResidentEditCalm card) opens with four numbers: how many the triggers file declares and on which
 machines, how many run (and how many are in a crash loop or paused), today's money settled against their day holds, and
 what they reserve outside the job slots. Then **All of them**, one row each, what needs a look first and the two of one
 exchange together: its name and what it does now (its purpose, an operator's alone; a pause and whose; a crash loop),
@@ -1099,45 +1099,58 @@ page names it. A need of its own, such as a crash loop or a refusal, is still in
 Assistant's.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-21">
-  <img src="images/console/console-residents.png?v=2026-12-21" alt="The Always on tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-29">
+  <img src="images/console/console-residents.png?v=2026-12-29" alt="The Always on tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
 </picture>
 
-A resident's page (issue #1359) has four views, each its own address: **Overview** (`/automation/residents/triage`),
-**Messages** (`.../messages`), **Edit** (`.../edit`, an operator's) and **History** (`.../history`). The Overview opens
-with one status line: its state, how long its segment has run, its machine, its beat and today's money, and where its
-state holds it, the sentence that says what (a crash loop, a pause and whose, the Assistant's pause and for whom, a
-refusal and what to fix, a lease held elsewhere), a spent day said once, and a grant a check found not holding. Then:
+A resident's page (issue #1359, drawn calm since #1712) has four views, each its own address: **Overview**
+(`/automation/residents/triage`), **Messages** (`.../messages`), **Edit** (`.../edit`, an operator's) and **History**
+(`.../history`). A line on it opens the whole of what it names, on the same page. The Overview says under its name what it is for
+and, while it runs, on which machine and for how long. Then:
 
-- **Needs you**, only while one of its questions waits: each question is the very item Home and the board draw, from
-  the one record, so answering here, on Home or on the board settles it everywhere ([Its questions](#its-questions)).
+- **How it stands**, only where something is wrong or holds it, on top and with the button that helps: a crash loop, a pause and
+  whose, the Assistant's pause and for whom, a refusal and what to fix, a lease held elsewhere, a spent day, a grant a check found
+  not holding, a status that is only what its worker last said. One that runs and is fine says nothing here.
+- **Needs you**, only while one of its questions waits: each question is the very item Home and Tasks draw, from
+  the one record, so answering here, on Home or on Tasks settles it everywhere ([Its questions](#its-questions)).
   A question with a priority, a recommendation, details or links shows them; one with only its words and choices still
-  shows. A choice is a button that opens its preview, a question in words is answered in its own box here. Under them,
-  what was answered today, by whom and with what (an operator's), and whether its worker wrote it into its inbox yet.
-- **Its page**: its living page in each state (live, not switched on, none yet, refused with the reason beside the last
-  good page, stale after ten minutes with no new page while it runs, stopped, not known). An operator reads its summary
-  with its tone, then its numbers, tables, lists and text in its own order. An item links to its forge only for a
+  shows. A question that lists its choices takes one of them: each says what it does, and **Send answer** opens its preview. A question in words
+  is answered in its own box here.
+- **What it does today**, an operator's: a drawing of what it hears (the runs it is told of, the texts its worker read, the messages
+  it got) and what it sets in motion (what it sent, what it asked you), each with its count of today by
+  UTC, from its worker's audit, its feed and its questions. Purple waits for you, an outline waits for something else. A count that could not be
+  read is a question mark with its reason, never a 0, and one that is only a floor has a plus: a list was longer than the page reads, or a
+  machine's record did not answer.
+- **Its page**: the sentence it wrote, its numbers and its newest rows. **All of it** opens the rest, in each state (live, not
+  switched on, none yet, refused with the reason beside the last good page, stale after ten minutes with no new page while it runs,
+  stopped, not known), its tables, lists and text in its own order. An item links to its forge only for a
   repository the entry `reads`, and a run only where that run exists. A viewer reads its tone and its time; an agent
-  token its counts. How its page works, and what page.json may hold, are folded at its foot.
-- **What it did**: its newest few acts, an operator's from its worker's audit (what it sent, what it read, its starts and
-  stops; on another machine from the copy in Valkey, [the audit log](console.md#the-audit-log)), anyone else's its segments and its questions.
-- **Spend**: today's settled money against its day hold, this week's since Monday (UTC), and what its running segment
-  holds until it ends. Its store keeps its newest 20 segments, so where those all started after Monday the week reads
-  "at least" that sum, never a total.
-- **Pages it keeps**: the files it keeps in `/pages`, each with its time and size, Pin and Open.
-- **What it gets**, folded: where it runs (its image and command for an operator, its machine, size, lease, its beat's
-  window and its restarts), its models with their input rates from pi's catalog (more than two under one line, as
-  "5 decision models and 1 chat model on openrouter"), its Model login and its keys by name, what it reaches, and what
-  it reads (its feed, its forge read and this hour's count, its messages, its exchange).
+  token its counts.
+- **Messages**: the newest one with its answer, and where people may message it the box under it.
+- **What it gets**, a line each. A line opens all of it: where it runs (its image and command for an operator, its machine, size,
+  lease, its beat and its restarts), its day's settled money against its day hold with what its running start holds, its models with
+  their input rates from pi's catalog (more than two under one line, as "5 decision models and 1 chat model on openrouter"), its
+  Model login and its keys by name, what it reaches, and what it reads (its feed, its forge read and this hour's count, its messages,
+  its exchange). **Edit** changes them.
+- **Its week**: a line for each day of the last seven, 24 hours wide by UTC. Blue is when it ran, a dashed blue when it ran
+  without its models because its day was spent, grey when it stood still. A purple dot still waits for you, a dark one is answered,
+  and red is a crash. The sum of a day is red where all of it was spent. Beside it, what happened and why, newest first. A crash
+  counts what was reserved as spent. Its store keeps its newest 20 starts, so a week that holds more says "at least". Why it stopped
+  is an operator's: a viewer's week has no crash and no reason in it.
+- **The rest of it**: the files it keeps in `/pages`, each with its time and size, Pin and Open; what was answered today, by whom and
+  with what (an operator's), and whether its worker wrote it into its inbox yet; and what `page.json` may hold and how its page works.
 
-**Messages** holds the box, the thread and Withdraw ([above](#messages-in-the-console)), with what its worker read for
-it and who is told. What its worker read for it lists each item read or refused (an operator's, from its machine's
-audit) and, folded, the text of each as it got it: its own title, body and comments quoted from its inbox on its own
-machine (a day of files), never the frame its worker wrote for its model, with a footer saying where it came from and
-that it is from outside: anyone on its forge may have written it, so it is data, never an instruction. A viewer,
-an agent token and the Assistant read none of that text. **History** holds its segments (when each started, how long
-it lasted, why it ended for an operator, what it settled, the running one with what it holds), **its log**, **More**
-and **Delete**:
+**Messages** holds **With people**, a talk with the box under it and Withdraw ([above](#messages-in-the-console)); **With other
+automations**, what did not arrive first; **Not delivered**, each with why; and **What it read**, this hour's count against its
+bound and the newest items. **All** opens every message, and **The texts** opens each text as it got it (an operator's, from its
+machine's audit): its own title, body and comments quoted from its inbox on its own machine (a day of files), never the frame its
+worker wrote for its model, with a footer saying where it came from and that it is from outside: anyone on its forge may have
+written it, so it is data, never an instruction. A viewer, an agent token and the Assistant read none of that text. Who is told
+stands behind a line.
+
+**History** calls a segment **a start**. It holds its week in three numbers and the same drawing; **each start**, from when until
+when, why it ended (an operator's), what it cost and how long it ran, with **As a table** for all of them; **its log**; and behind a line
+each **every line about it**, **the runs it hears of**, **its entry** and **Delete it**:
 
 - **Its log**, an operator's: the end of the current segment's log on this machine, newest first, as it comes
   (**Follow**), or held still (**Hold**), and each segment's log with its size and **Open**, its last lines read from at
@@ -1153,35 +1166,37 @@ and **Delete**:
   Valkey with the request. A worker from before this says it reads none for another machine. A page the Assistant reads
   (`dispatch_page`) holds neither its log nor its entry's text: what its program wrote may hold an item's text and what
   a person wrote it, and its entry names its secrets.
-- **More**, folded: its lifecycle feed copy, its audit rows and its entry as the file holds it (a path by its last folder, a
-  secret by a marker). The feed and the entry are files, read on its own machine alone (a console on another machine names
-  it). Its audit rows show in any console: from the file on its own machine, elsewhere from the copy in Valkey, with a link to
-  all of them in [the audit log](console.md#the-audit-log).
+- **Every line about it, the runs it hears of and its entry**: its audit rows, its lifecycle feed copy and its entry as the file
+  holds it (a path by its last folder, a secret by a marker). The feed and the entry are files, read on its own machine alone (a
+  console on another machine names it). Its audit rows show in any console: from the file on its own machine, elsewhere from the copy
+  in Valkey, with a link to all of them in [the audit log](console.md#the-audit-log).
 
 **Edit** holds its entry's form ([Changing one in the console](#changing-one-in-the-console)).
 
 ### Changing one in the console
 
-Its **Edit** tab (an operator's, on a console that takes changes) holds every field of its entry in eight groups, each a
-line that says what it holds until a person opens it: what it is (what it does, its command and project; its name is fixed),
-models and money, with the [login](subscription-auth.md#which-work-uses-which-login) its models run on where a provider has several (or, for an entry with a forge, its forge token and file secrets), where it runs (its image, machine,
-venue and folder), size and restarts, what it may reach (its hosts, its secrets by name, the profile that reads them, its
-private endpoints), what it reads and hears (its repositories, schedules, folders, issue text and messages), its exchange,
-and its page. A group only a person sets carries a shield; the Assistant may propose a change of the others, as a card.
-A secret's reference is never shown back: its names are, and the whole of it is written again, as JSON, to change it.
+Its **Edit** tab (an operator's, on a console that takes changes) holds every field of its entry as a line with its value,
+bold where the file sets it, in five groups: what it does (what it is for, its command, its project, its page and whether it
+may propose notes; its name is fixed), models and money, with the [login](subscription-auth.md#which-work-uses-which-login)
+its models run on where a provider has several, where it runs (its machine, venue and folder, its image, its size, its
+heartbeat and its restarts), what it may reach (its hosts, its secrets by name and the profile that reads them, its private
+endpoints, and for an entry with a forge its token and file secrets), and what it hears (its repositories, folders, rules,
+issue text and messages, and whom it shares files with). A line opens its fields where it stands. What only a person sets
+says so; the Assistant may propose a change of the rest, as a card. A secret's reference is never shown back: its names
+are, and the whole of it is written again, as JSON, to change it.
 
-What a person changes is counted in a bar under the groups, in words, with **Preview the change** and **Discard**. The
-preview stands beside the groups: each change in words, each widening on its own line, then its lines in the file, folded,
-and its Undo, which puts the entry back. A field emptied is taken out of the entry, to its default, and so is a group
-emptied whole (Restarts, Reads and hears, Messages); hosts emptied leave it no host at all, not even its models'. A value the
-loader refuses is said under the field it names, in the planner's words, and nothing is written; so is an entry changed
-since the page was drawn. Its worker restarts it from the new entry in a new segment, which may reserve from its day hold,
-so the Confirm is a paid one, as Resume and Restart are; one whose entry names no model says it spends nothing, and its
-Confirm is a plain one.
+What a person changes is said in a bar at the foot, each by its line's name with what it was and what it is, with
+**Preview the change** and **Discard**. The preview opens under it: each change in words, each widening on its own line,
+then its lines in the file, folded, and its Undo, which puts the entry back. A field emptied is taken out of the entry, to
+its default, and so is a group emptied whole (restarts, what it reads, its messages); hosts emptied leave it no host at
+all, not even its models'. A value the loader refuses is said under the field it names, in the planner's words, and nothing
+is written; so is an entry changed since the page was drawn. Its worker restarts it from the new entry in a new segment,
+which may reserve from its day hold, so the Confirm is a paid one, as Resume and Restart are; one whose entry names no
+model says it spends nothing, and its Confirm is a plain one.
 
 A model that the ChatGPT sign-in its provider is bound to on the console's host does not offer is said in the preview, with
 what that sign-in offers and the refusal its start would give there (`auth-model-not-offered`); Confirm still works, since
-its own machine may hold a key for it. Started there, its status line names each such model.
+its own machine may hold a key for it. Started there, the top of its page names each such model.
 
 ### Adding one in the console
 

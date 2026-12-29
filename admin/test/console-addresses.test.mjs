@@ -236,7 +236,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...new Set([...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), ...Object.values(OLD_PANELS_1713).flatMap(Object.keys), "p-question", "zt-counting", "p-wco-list", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))])].sort(), "and those of #1360, of #1713, of #1714 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...new Set([...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), ...Object.values(OLD_PANELS_1713).flatMap(Object.keys), ...Object.values(OLD_PANELS_1712).flatMap(Object.keys), "p-question", "zt-counting", "p-wco-list", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))])].sort(), "and those of #1360, of #1712, of #1713, of #1714 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -358,6 +358,16 @@ const OLD_PANELS_1713 = Object.freeze({
   sandboxes: { "p-wsb-one": "p-wsbc-one", "p-wsb-kept": "p-wsbc-all", "p-wsb-fresh": "p-wsbc-fresh", "p-wsb-open": "p-wsbc-now", "p-wsb-paused": "p-wsbc-paused", "p-wsb-how": "p-wsbc-how" },
 });
 
+/** The panels an always-on automation's Overview, Messages, Edit and History, New always-on automation and Always on drew before issue #1712, each with the one that took its part. */
+const OLD_PANELS_1712 = Object.freeze({
+  resident: { "p-wrs2-status": "p-wrsc-ask", "p-wrs2-you": "p-wrsc-ask", "p-wrs2-page": "p-wrsc-whole", "p-wrs2-feed": "p-wrsc-week", "p-wrs2-spend": "p-wrsc-week", "p-wrs2-pages": "p-wrsc-kept", "p-wrs2-gets": "p-wrsc-getsall" },
+  "resident-messages": { "p-wrs2-messages": "p-wrmc-all", "p-wrs2-reads": "p-wrmc-texts", "p-wrs2-trail": "p-wrmc-told" },
+  "resident-history": { "p-wrs2-segments": "p-wrhc-all", "p-wrs2-log": "p-wrhc-log", "p-wrs2-more": "p-wrhc-more", "p-wrs2-delete": "p-wrhc-delete" },
+  "resident-edit": { "p-wre-form": "p-wrec-form", "p-wre-change": "p-wrec-change" },
+  "resident-new": { "p-wre-add": "p-wrec-add" },
+  residents: { "p-wre-summary": "p-wrec-sum", "p-wre-list": "p-wrec-list", "p-wre-look": "p-wrec-look" },
+});
+
 /** The panels a run's page still has and leaves empty while the run is in line, where each drew a line of its own before issue #1360. */
 const IN_LINE_PANELS = Object.freeze(["p-chat", "p-transcript", "p-workspace"]);
 
@@ -395,16 +405,16 @@ test("issue #1360: a run's old panel anchors land on what took their part on the
   for (const id of ["p-artifacts", "p-workspace", "p-actions"]) assert.equal(lands(ended, id), `#${id}`);
 });
 
-test("issues #1713 and #1714: each panel these pages drew before lands on what took its part, for an operator and a viewer", async () => {
+test("issues #1712, #1713 and #1714: each panel these pages drew before lands on what took its part, for an operator and a viewer", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
-  for (const [name, moved] of [...Object.entries(OLD_PANELS_1714), ...Object.entries(OLD_PANELS_1713)]) {
+  for (const [name, moved] of [...Object.entries(OLD_PANELS_1714), ...Object.entries(OLD_PANELS_1713), ...Object.entries(OLD_PANELS_1712)]) {
     const page = drawnWhole(name);
     for (const [id, now] of Object.entries(moved)) {
       assert.equal([OLD_PANEL_ANCHORS[id]].flat()[0], now, id);
       assert.ok(STORED.panels.get(name).has(now), `${name}: ${now} is drawn`);
       assert.ok(!STORED.panels.get(name).has(id), `${name}: and nothing of ${id}`);
-      assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `${hrefOf(name)}#${id}` }).location.hash, `#${now}`, `${name}: ${id}`);
+      assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `${hrefOf(name, NEEDS[name])}#${id}` }).location.hash, `#${now}`, `${name}: ${id}`);
     }
   }
 });

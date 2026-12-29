@@ -209,7 +209,7 @@ export function residentAction(r, view, { small = true, head = false } = {}) {
   const kill = killSwitchOver(view?.data?.snapshot, r.host);
   if ((kill.held?.length ?? 0) > 0 || (!r.paused && r.state === "paused" && r.reason === "kill-switch")) return ui.btn({ kind: [...kind, "ghost"], label: "Open Fleet", href: "/fleet", icon: "fleet" });
   if (r.paused) return ui.actForm({ action: "resident-resume", hidden: [["name", r.name]], label: "Resume", kind: [...kind, "paid"], icon: "play" });
-  // Issue #1359: at its own page's head Pause is a plain button beside Message it and Restart (the WorkResident card).
+  // Issue #1359: at its own page's head Pause is a plain button beside Message it and Restart.
   // Issue #1359: a pause applies at once with its Undo (`atOnce`); the server's preview says so, and the script confirms it.
   return ui.actForm({ action: "resident-pause", hidden: [["name", r.name]], label: "Pause", kind: head ? kind : [...kind, "ghost"], icon: "pause", atOnce: true });
 }
@@ -386,7 +386,7 @@ export const PAGE_TONE_VIEWER = Object.freeze({ ok: "Its page says all is well."
 
 // ---- one resident's page -------------------------------------------------------------------------------------------------
 
-// Issue #1359: an always-on automation's own page is the WorkResident card's, in `resident-page.mjs`; this module keeps the
+// Issue #1359: an always-on automation's own page is in `resident-page.mjs` and `resident-calm.mjs` (#1712); this module keeps the
 // list and the words both share.
 
 // ---- the Built pages' additions (issue #1136) ------------------------------------------------------------------------

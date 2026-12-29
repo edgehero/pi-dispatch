@@ -1,9 +1,9 @@
 /**
- * An always-on automation's forms and the list of all of them (issue #1359, the WorkResidentEdit card; `REQ-RESIDENT-SERVICES`,
+ * An always-on automation's forms and the list of all of them (issue #1359, calm since #1712, the WorkResidentEditCalm card; `REQ-RESIDENT-SERVICES`,
  * `INT-RESIDENTS-BLOCK`): its Edit tab, New always-on automation and the Always on list, each at its own address.
  *
- *   Edit   `/automation/residents/<name>/edit`  its entry in eight groups, only the one a person opens drawn open, and beside them
- *                                               the change, in words, with each widening on its own line, before one Confirm
+ *   Edit   `/automation/residents/<name>/edit`  its entry, a line for each setting with its value, which opens its fields; and one bar
+ *                                               that says what changed, before the preview and its one Confirm
  *   New    `/automation/residents/new`          adding one from nothing: six things a person says, and what is filled in for them
  *   List   `/automation/residents`              the numbers, each one with what it does now, its machine, its day and its one
  *                                               action, the two of a pair together, and Needs a look
@@ -32,6 +32,8 @@ import { RESIDENTS_ONLY_CHAT_TEXT, listedResidentsOf, residentAction, residentNe
 import { RESIDENT_ENTRY_NOT_FOR_CHAT_TEXT } from "./resident-page.mjs";
 import { planProviderName } from "../../logins-view.mjs";
 import { residentLoginRows } from "./automation-login.mjs";
+import { wfCard } from "./frame.mjs";
+import { SETTING_FORM, settingBar, settingEdits, settingField, settingSaid } from "./setting-edit.mjs";
 
 const usd = (micros) => `$${formatMicros(micros)}`;
 const list = (x) => (Array.isArray(x) ? x : []);
@@ -48,32 +50,24 @@ const localOf = (view) => view.data?.residentLocal ?? null;
 
 /** The form's own words, for the ledger and the tests. */
 export const RESIDENT_EDIT_WORDS = Object.freeze({
-  shield: "a person only",
-  open: "only what you change is open",
-  formTip: "Every field of its entry. A person changes each here, after a preview; the Assistant may propose those without the shield. A wrong value is refused before anything is written.",
-  barOne: "1 change, not written yet:",
-  barMany: "{n} changes, not written yet:",
+  person: "Only a person changes this.",
   noScript: "Changing an entry needs JavaScript: each change is counted and previewed here before it is written.",
-  changeHere: "Preview the change: it stands here, each change in words and each widening on its own line, then its lines in the file, before one Confirm.",
-  spentDay: "it runs without its keys until 00:00 UTC",
+  then: "It restarts.",
+  spentDay: "it goes on without its keys until 00:00 UTC",
   secretNever: "A secret is never shown back: write them again, as JSON, to change them. An entry with models takes no forge token and no file secrets.",
-  imageDigest: "An image by its digest only. Its folder keeps its memory across restarts.",
+  imageDigest: "By its digest only. Its folder keeps its memory across restarts.",
   pair: "Its partner's entry must name it back with the two folders swapped, so a change here to one side alone is refused.",
-  writer: "A token and a model key never stand in one entry, so Models and money is not drawn.",
+  writer: "A token and a model key never stand in one entry, so this one has no models.",
   assistant: "The Assistant's own entry is switched on and changed in Settings, never here.",
 });
 
-/** The field each group of the card holds, in its order (`RESIDENT_ENTRY_FIELDS` but the name, a starter's mark and the Assistant's switch). */
+/** The fields each group of lines holds, in the card's order (`RESIDENT_ENTRY_FIELDS` but the name, a starter's mark and the Assistant's switch). */
 export const RESIDENT_EDIT_GROUPS = Object.freeze([
-  ["what", "What it is", ["purpose", "command", "project", "proposeNotes"]],
-  ["models", "Models, money", ["models", "dayHoldUsd"]],
-  ["writer", "Writes to a forge", ["forge", "secretFiles"]],
-  ["where", "Where it runs", ["image", "worker", "venue", "folder"]],
-  ["size", "Size, restarts", ["memory", "cpus", "heartbeat", "restart"]],
-  ["reach", "May reach", ["egress", "secrets", "secretsProfile", "privateEndpoints"]],
-  ["reads", "Reads, hears", ["reads", "forgeRead", "messages"]],
-  ["exchange", "Exchange", ["exchange"]],
-  ["page", "Its page", ["pages"]],
+  ["what", "What it does", ["purpose", "command", "project", "proposeNotes", "pages"]],
+  ["money", "Models and money", ["models", "logins", "dayHoldUsd"]],
+  ["where", "Where it runs", ["image", "worker", "venue", "folder", "memory", "cpus", "heartbeat", "restart"]],
+  ["reach", "What it may reach", ["egress", "secrets", "secretsProfile", "privateEndpoints", "forge", "secretFiles"]],
+  ["hears", "What it hears", ["reads", "forgeRead", "messages", "exchange"]],
 ].map(([key, title, fields]) => Object.freeze({ key, title, fields: Object.freeze(fields) })));
 
 // ---- the controls -----------------------------------------------------------------------------------------------------------
@@ -93,8 +87,6 @@ function box({ field, type = "text", value = "", label, word, wide = false, shor
 /** A switch of the entry, sent as a whole with the form (`label.wf-sw`). */
 const sw = ({ field, on, label, word, type = "bool" }) => html`<label class="wf-sw"><input type="checkbox" aria-label="${label}" data-entry="${field}" data-entry-type="${type}"${wordOf(word)}${on ? html` checked` : null}></label>`;
 
-/** A value shown in a field's place, with the words of why it is not changed here. */
-const fixed = (value, why) => html`<span class="code">${value}</span><small class="ae-why">${why}</small>`;
 const why = (words) => html`<small class="ae-why">${words}</small>`;
 const words = (value) => list(value).join(", ");
 
@@ -111,146 +103,117 @@ function memoryWords(value) {
   }
 }
 
-/** One group as the card draws it: a line with what it holds until it is opened, a shield where only a person sets it. */
-function part({ key, icon, title, says, shield = false, body }) {
-  const who = shield ? html` <span class="ae-who">${ui.icon("shield", { size: "sm" })}${RESIDENT_EDIT_WORDS.shield}</span>` : null;
-  return html`<details class="ae-part" data-entry-part="${key}"><summary>${ui.icon(icon)}<b>${title}</b><span>${says}${who}</span><span class="badge tone-attention" data-entry-changed hidden>${ui.icon("attention", { size: "sm" })}Changed</span><span class="link" data-entry-toggle data-open="Close" data-closed="Change">Change</span></summary><div class="ae-part__b">${body}</div></details>`;
+const named = (names, none = "none") => (names.length === 0 ? none : names.length > 3 ? String(names.length) : names.join(", "));
+/** A text said on a line: whole while it is short, and else how long it is, since a line is never cut. */
+const brief = (text) => (text.length <= 80 ? text : `${text.split(/\s+/).length} words`);
+const spanOf = (seconds) => (seconds % 60 === 0 ? plural(seconds / 60, "minute") : plural(seconds, "second"));
+const repoName = (ref) => ref.slice(ref.lastIndexOf("/") + 1);
+
+/** A box of the entry, `field` or `field.part`, its value as the file holds it, `said` how the line and the bar say it. */
+function input({ field, type = "text", value = "", label = null, placeholder = null, rows = null, said = {} }) {
+  const shown = value === null || value === undefined ? "" : String(value);
+  const attrs = html` data-entry="${field}" data-entry-type="${type}"${label === null ? null : html` aria-label="${label}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${settingSaid(said)}`;
+  return rows === null ? html`<input class="input" type="text"${attrs} value="${shown}">` : html`<textarea class="textarea" rows="${String(rows)}"${attrs}>${shown}</textarea>`;
+}
+/** A switch of the entry. */
+const tick = ({ field, on, label, type = "bool", said = {} }) => html`<label class="field__check"><input type="checkbox" data-entry="${field}" data-entry-type="${type}" aria-label="${label}"${settingSaid(said)}${on ? html` checked` : null}>${label}</label>`;
+const two = (...fields) => html`<div class="ew-f">${fields}</div>`;
+
+/** The lines of `name`'s entry `e` (the file's fields, `residentEntryFormOf`), by group: `{ what: [row], ... }` as `settingEdits` draws them. */
+function linesOf(name, e, view) {
+  const writer = e.forge !== undefined && e.models === undefined;
+  const models = list(e.models), reads = e.reads ?? {}, messages = e.messages ?? {}, restart = e.restart ?? {}, exchange = e.exchange ?? null, pages = e.pages ?? null;
+  const holdUsd = typeof e.dayHoldUsd === "string" || Number.isFinite(e.dayHoldUsd) ? String(e.dayHoldUsd) : null;
+  const beat = e.heartbeat === false ? "none" : Number.isSafeInteger(e.heartbeat?.missedAfterSeconds) ? String(e.heartbeat.missedAfterSeconds) : "";
+  const row = (id, title, value, own, ...fields) => ({ id: `p-wrec-${id}`, name: title, value, own, fields: fields.length === 0 ? null : fields });
+  const person = html`<small class="field__hint">${RESIDENT_EDIT_WORDS.person}</small>`;
+  const login = models.length === 0 ? null : residentLoginRows(view, e, (provider, c) => html`<select class="select" aria-label="${planProviderName(provider)} login" data-entry="logins.${provider}" data-entry-type="text">${c.options.map((o) => html`<option value="${o.value}"${o.value === c.id ? html` selected` : null}>${o.label}</option>`)}</select>`);
+  const venues = html`<div class="field"><span class="field__label">${VENUE_LABEL}</span><div class="seg" role="radiogroup" aria-label="${VENUE_LABEL}">${["local", "podman"].map((venue) => html`<label><input type="radio" name="wre-venue-${name}" value="${venue}" data-entry="venue" data-entry-type="text"${(e.venue ?? "local") === venue ? html` checked` : null}>${venue}</label>`)}</div>${errSlot("venue")}</div>`;
+  const loginRows = login === null ? null : login.rows.map(([k, v]) => html`<div class="field"><span class="field__label">${k}</span>${v}</div>`);
+  return {
+    what: [
+      row("name", "Name", name, false),
+      row("purpose", "Is for", typeof e.purpose === "string" ? brief(e.purpose) : "nothing said", typeof e.purpose === "string", settingField({ label: "What it does", control: input({ field: "purpose", value: e.purpose, rows: 3 }), error: "purpose" })),
+      row("command", "Runs", e.command ?? "no command", true, settingField({ label: "Command", control: input({ field: "command", value: e.command }), error: "command" })),
+      row("project", "For", e.project ?? "no project", typeof e.project === "string", settingField({ label: "Project", control: input({ field: "project", value: e.project, placeholder: "no project" }), error: "project" })),
+      row("pages", "Keeps a page", pages === null ? "no" : `yes${pages.questions === true ? ", and may ask you" : ""}`, pages !== null,
+        html`${tick({ field: "pages", type: "present", on: pages !== null, label: "Keeps a page" })}${errSlot("pages")}`, tick({ field: "pages.questions", on: pages?.questions === true, label: "May ask you" }), html`<small class="field__hint">Switched off, its open questions are taken back.</small>`,
+        two(settingField({ label: "Files at most", control: input({ field: "pages.maxFiles", type: "int", value: pages?.maxFiles, placeholder: "the machine's" }) }), settingField({ label: "One file at most", unit: "MiB", control: input({ field: "pages.maxFileMb", type: "int", value: pages?.maxFileMb, placeholder: "the machine's", said: { as: "% MiB" } }) }))),
+      row("notes", "May propose notes", e.proposeNotes === true ? "yes" : "no", e.proposeNotes === true, html`${tick({ field: "proposeNotes", on: e.proposeNotes === true, label: "May propose notes" })}<small class="field__hint">About its project, 3 a day at most. A person adopts one or not.</small>${errSlot("proposeNotes")}`),
+    ],
+    money: writer ? [row("models", "Models", "none, it writes to a forge", false, note(RESIDENT_EDIT_WORDS.writer))] : [
+      row("models", "Models", models.length === 0 ? "none" : models.length > 3 ? String(models.length) : models.map(repoName).join(", "), models.length > 0, settingField({ label: "Models, each with its provider", control: input({ field: "models", type: "list", value: words(models), rows: 2 }), error: "models" })),
+      login === null ? null : row("login", "Signed in as", login.says === null ? "the same login as everyone" : login.says.replace(/^on /, ""), login.says !== null, ...(loginRows ?? []), html`${errSlot("logins")}${note(login.note)}`),
+      row("hold", "A day at most", holdUsd === null ? "none, it calls no model" : `$${holdUsd}`, holdUsd !== null, settingField({ label: "Dollars a day", control: input({ field: "dayHoldUsd", value: holdUsd, placeholder: "2.00", said: { as: "$%", none: "nothing filled in" } }), hint: "With a model it needs one.", error: "dayHoldUsd" })),
+      row("spent", "Once it is spent", RESIDENT_EDIT_WORDS.spentDay, false),
+    ],
+    where: [
+      row("machine", "Machine", `${e.worker ?? "none"}, ${e.venue ?? "local"}`, true, two(settingField({ label: "Machine", control: input({ field: "worker", value: e.worker }), error: "worker" }), venues), settingField({ label: "Folder", control: input({ field: "folder", value: e.folder }), error: "folder" }), person),
+      row("image", "Image", "by its digest", true, settingField({ label: "Image", control: input({ field: "image", value: e.image, rows: 3, said: { hidden: true } }), hint: RESIDENT_EDIT_WORDS.imageDigest, error: "image" }), person),
+      row("size", "Size", `${memoryWords(e.memory ?? DEFAULTS.memory)}, ${e.cpus ?? DEFAULTS.cpus} cores`, e.memory !== undefined || e.cpus !== undefined, two(settingField({ label: "Memory", control: input({ field: "memory", value: e.memory, placeholder: DEFAULTS.memory }), error: "memory" }), settingField({ label: "Cores", control: input({ field: "cpus", value: e.cpus, placeholder: DEFAULTS.cpus }), error: "cpus" }))),
+      row("beat", "No beat for", beat === "none" ? "it is not watched" : `${spanOf(Number(beat === "" ? DEFAULTS.heartbeat : beat))} is missed`, beat !== "", settingField({ label: "Missed after", unit: "seconds", control: input({ field: "heartbeat", type: "beat", value: beat, placeholder: DEFAULTS.heartbeat }), hint: "Write none for a service that gives no beat.", error: "heartbeat" })),
+      row("stops", "Stops after", `${plural(restart.maxRestarts ?? Number(DEFAULTS.maxRestarts), "restart")} in ${restart.withinMinutes ?? DEFAULTS.withinMinutes}m`, e.restart !== undefined, two(settingField({ label: "Restarts at most", control: input({ field: "restart.maxRestarts", type: "int", value: restart.maxRestarts, placeholder: DEFAULTS.maxRestarts }), error: "restart" }), settingField({ label: "Within", unit: "minutes", control: input({ field: "restart.withinMinutes", type: "int", value: restart.withinMinutes, placeholder: DEFAULTS.withinMinutes, said: { as: "%m" } }) }))),
+    ],
+    reach: [
+      row("hosts", "Hosts", named(list(e.egress)), list(e.egress).length > 0, settingField({ label: "Hosts", control: input({ field: "egress", type: "list", value: words(e.egress), rows: 2, placeholder: "none: it reaches no host, not even its models'" }), error: "egress" })),
+      writer ? null : row("keys", "Keys", list(e.secrets).length === 0 ? "none" : `${list(e.secrets).length}, by name`, list(e.secrets).length > 0, list(e.secrets).length === 0 ? null : html`<p class="code">${words(e.secrets)}</p>`, settingField({ label: "Written again, as JSON", control: input({ field: "secrets", type: "json", said: { hidden: true } }), hint: RESIDENT_EDIT_WORDS.secretNever, error: "secrets" }), settingField({ label: "Read with this profile", control: input({ field: "secretsProfile", value: e.secretsProfile, placeholder: "the machine's own" }), error: "secretsProfile" })),
+      row("private", "Private endpoints", named(list(e.privateEndpoints)), list(e.privateEndpoints).length > 0, settingField({ label: "Private endpoints", control: input({ field: "privateEndpoints", type: "list", value: words(e.privateEndpoints), placeholder: "none" }), error: "privateEndpoints" })),
+      writer
+        ? row("forge", "Writes to a forge", e.forge?.host ?? "github.com", true, html`${settingField({ label: "Forge token, a renewable profile by its name", control: input({ field: "forge.profile", value: e.forge?.profile }), error: "forge" })}<input type="hidden" data-entry="forge.host" data-entry-type="text" value="${e.forge?.host ?? "github.com"}">`, list(e.secretFiles).length === 0 ? null : html`<p class="code">${words(e.secretFiles)}</p>`, settingField({ label: "File secrets, written again", control: input({ field: "secretFiles", type: "json", said: { hidden: true } }), error: "secretFiles" }))
+        : row("forge", "Writes to a forge", "no", false),
+    ],
+    hears: [
+      row("repos", "Repositories", named(list(reads.repos).map(repoName)), list(reads.repos).length > 0, settingField({ label: "Repositories", control: input({ field: "reads.repos", type: "list", value: words(reads.repos), rows: 2, placeholder: "none" }), error: "reads" })),
+      row("folders", "Folders", named(list(reads.folders)), list(reads.folders).length > 0, settingField({ label: "Folders", control: input({ field: "reads.folders", type: "list", value: words(reads.folders), placeholder: "none" }), error: "reads.folders" })),
+      row("rules", "Rules it follows", named(list(reads.triggers)), list(reads.triggers).length > 0, settingField({ label: "Schedules and watch rules, by name", control: input({ field: "reads.triggers", type: "list", value: words(reads.triggers), placeholder: "none" }), hint: "Jobs of a forge are followed by their repository.", error: "reads.triggers" })),
+      row("issues", "Text of an issue", e.forgeRead === true ? "read for it" : "not read", e.forgeRead === true, html`${tick({ field: "forgeRead", on: e.forgeRead === true, label: "Read issues for it", said: { on: "read for it", off: "not read" } })}<small class="field__hint">Its worker reads the text, and marks it as from outside.</small>${errSlot("forgeRead")}`),
+      row("from", "Messages from", named([...(messages.people === true ? ["people"] : []), ...list(messages.from)], "nobody"), messages.people === true || list(messages.from).length > 0, html`${tick({ field: "messages.people", on: messages.people === true, label: "From people" })}${errSlot("messages")}`, settingField({ label: "From always-on automations", control: input({ field: "messages.from", type: "list", value: words(messages.from), placeholder: "none" }) })),
+      row("to", "May message", named(list(messages.to), "nobody"), list(messages.to).length > 0, settingField({ label: "To always-on automations", control: input({ field: "messages.to", type: "list", value: words(messages.to), placeholder: "none" }), error: "messages.to" })),
+      row("shares", "Shares files with", exchange?.with ?? "nobody", exchange !== null, settingField({ label: "With", control: input({ field: "exchange.with", value: exchange?.with, placeholder: "nobody" }), error: "exchange" }), two(settingField({ label: "It writes in", control: input({ field: "exchange.out", value: exchange?.out }) }), settingField({ label: "It reads from", control: input({ field: "exchange.in", value: exchange?.in }) })), note(RESIDENT_EDIT_WORDS.pair)),
+    ],
+  };
 }
 
-/** The groups of `name`'s entry `e` (the file's fields, `residentEntryFormOf`), in the card's order; a writer's second is its forge. */
-function parts(name, e, view) {
-  const writer = e.forge !== undefined && e.models === undefined;
-  const models = list(e.models);
-  const holdUsd = typeof e.dayHoldUsd === "string" || Number.isFinite(e.dayHoldUsd) ? String(e.dayHoldUsd) : null;
-  const restart = e.restart ?? {};
-  const reads = e.reads ?? {};
-  const messages = e.messages ?? {};
-  const exchange = e.exchange ?? null;
-  const pages = e.pages ?? null;
-  const beat = e.heartbeat === false ? "none" : Number.isSafeInteger(e.heartbeat?.missedAfterSeconds) ? String(e.heartbeat.missedAfterSeconds) : "";
-  const out = [];
-  out.push(part({
-    key: "what", icon: "edit", title: "What it is", says: `${name}, ${e.command ?? "no command"}${typeof e.project === "string" ? `, in ${e.project}` : ""}`,
-    body: html`<div class="field"><span class="field__l">What it does</span>${box({ field: "purpose", value: e.purpose, label: "What it does", word: "what it does", wide: true, rows: 2 })}${errSlot("purpose")}</div>${props([
-      ["Name", fixed(name, "fixed: it names its folder and its record")],
-      ["Command", html`${box({ field: "command", value: e.command, label: "Command", word: "its command" })}${errSlot("command")}`],
-      ["Project", html`${box({ field: "project", value: e.project, label: "Project", word: "its project", placeholder: "none" })}${errSlot("project")}`],
-      ["Notes", html`${sw({ field: "proposeNotes", on: e.proposeNotes === true, label: "May propose notes", word: "whether it may propose notes" })}${why("about its project, at most 3 a day: a person adopts one or not")}${errSlot("proposeNotes")}`],
-    ])}`,
-  }));
-  if (writer) {
-    out.push(part({
-      key: "writer", icon: "key", title: "Writes to a forge", says: `with ${e.forge?.profile ?? "a profile"} on ${e.forge?.host ?? "github.com"}`, shield: true,
-      body: html`${props([
-        ["Forge token", html`${box({ field: "forge.profile", value: e.forge?.profile, label: "Forge profile", word: "its forge token" })}<input type="hidden" data-entry="forge.host" data-entry-type="text" value="${e.forge?.host ?? "github.com"}">${why("a renewable secret profile, by name")}${errSlot("forge")}`],
-        ["On", html`<span class="code">${e.forge?.host ?? "github.com"}</span>`],
-        ["File secrets", html`${list(e.secretFiles).length > 0 ? html`<span class="code">${words(e.secretFiles)}</span>` : "none"}${box({ field: "secretFiles", type: "json", label: "File secrets, written again", word: "its file secrets", placeholder: "write them again to change them" })}${errSlot("secretFiles")}`],
-      ])}${note(RESIDENT_EDIT_WORDS.writer)}`,
-    }));
-  } else {
-    // Issue #1605: whose plan pays, on the one form as every other field of the entry: drawn only where there is a choice, or one was made.
-    const login = models.length === 0 ? null : residentLoginRows(view, e, (provider, c) => html`<select class="select" aria-label="${planProviderName(provider)} login" data-entry="logins.${provider}" data-entry-type="text"${wordOf("whose plan pays")}>${c.options.map((o) => html`<option value="${o.value}"${o.value === c.id ? html` selected` : null}>${o.label}</option>`)}</select>`);
-    out.push(part({
-      key: "models", icon: "spend", title: "Models, money", says: `${plural(models.length, "model")}${holdUsd === null ? "" : `, $${holdUsd} a day`}${login?.says ? `, ${login.says}` : ""}`,
-      body: html`<div class="field"><span class="field__l">Models, each with its provider</span>${box({ field: "models", type: "list", value: words(models), label: "Models, each with its provider", word: "its models", wide: true })}${errSlot("models")}</div>${props([
-        ["A day at most, in dollars", html`${box({ field: "dayHoldUsd", value: holdUsd, label: "Day hold", word: "a day at most", short: true })}${errSlot("dayHoldUsd")}`],
-        ["Once it is spent", RESIDENT_EDIT_WORDS.spentDay],
-      ])}${login === null ? null : html`${login.rows.length === 0 ? null : html`<h4 class="wf-h4">Its login</h4>${props(login.rows)}`}${errSlot("logins")}${note(login.note)}`}`,
-    }));
-  }
-  out.push(part({
-    key: "where", icon: "box", title: "Where it runs", says: `${e.worker ?? "no machine"}, ${e.venue ?? "local"}, by its image's digest`, shield: true,
-    body: html`<div class="field"><span class="field__l">Image</span>${box({ field: "image", value: e.image, label: "Image", word: "its image", wide: true, rows: 3 })}${errSlot("image")}</div>${props([
-      ["Machine", html`${box({ field: "worker", value: e.worker, label: "Worker", word: "its machine" })}${errSlot("worker")}`],
-      [VENUE_LABEL, html`<div class="seg" role="radiogroup" aria-label="${VENUE_LABEL}">${["local", "podman"].map((venue) => html`<label><input type="radio" name="wre-venue-${name}" value="${venue}" data-entry="venue" data-entry-type="text"${wordOf("its venue")}${(e.venue ?? "local") === venue ? html` checked` : null}>${venue}</label>`)}</div>${errSlot("venue")}`],
-      ["Folder", html`${box({ field: "folder", value: e.folder, label: "Folder", word: "its folder" })}${errSlot("folder")}`],
-    ])}${note(RESIDENT_EDIT_WORDS.imageDigest)}`,
-  }));
-  out.push(part({
-    key: "size", icon: "fit", title: "Size, restarts", says: `${memoryWords(e.memory ?? DEFAULTS.memory)}, ${e.cpus ?? DEFAULTS.cpus} cores; stops past ${restart.maxRestarts ?? DEFAULTS.maxRestarts} restarts in ${restart.withinMinutes ?? DEFAULTS.withinMinutes}m`,
-    body: props([
-      ["Memory", html`${box({ field: "memory", value: e.memory, label: "Memory", word: "its memory", placeholder: DEFAULTS.memory })}${errSlot("memory")}`],
-      ["CPUs", html`${box({ field: "cpus", value: e.cpus, label: "CPUs", word: "its CPUs", placeholder: DEFAULTS.cpus })}${errSlot("cpus")}`],
-      ["No beat for", html`${box({ field: "heartbeat", type: "beat", value: beat, label: "Heartbeat, in seconds, or none", word: "its heartbeat", short: true, placeholder: DEFAULTS.heartbeat })} seconds counts as missed${why("none for a service that declares no beat")}${errSlot("heartbeat")}`],
-      ["Restarts at most", html`${box({ field: "restart.maxRestarts", type: "int", value: restart.maxRestarts, label: "Restarts", word: "its restarts", short: true, placeholder: DEFAULTS.maxRestarts })}${errSlot("restart")}`],
-      ["Within", html`${box({ field: "restart.withinMinutes", type: "int", value: restart.withinMinutes, label: "Window, in minutes", word: "its restart window", short: true, placeholder: DEFAULTS.withinMinutes })} minutes, or it stops`],
-    ]),
-  }));
-  out.push(part({
-    key: "reach", icon: "globe", title: "May reach", says: `${list(e.egress).length === 0 ? "no host" : plural(list(e.egress).length, "host")}${writer ? "" : `, ${plural(list(e.secrets).length, "key")} by name`}`, shield: true,
-    body: html`<div class="field"><span class="field__l">Hosts</span>${box({ field: "egress", type: "list", value: words(e.egress), label: "Hosts", word: "a host it may reach", wide: true, rows: 1, placeholder: "none: it reaches no host, not even its models'" })}${errSlot("egress")}</div>${writer ? null : html`<div class="field"><span class="field__l">Secrets, by name</span>${list(e.secrets).length > 0 ? html`<span class="code">${words(e.secrets)}</span>` : html`<span>none</span>`}${box({ field: "secrets", type: "json", label: "Secrets, written again", word: "its secrets", wide: true, placeholder: "write them again to change them" })}${errSlot("secrets")}</div>`}${props([
-      writer ? null : ["Read with", html`${box({ field: "secretsProfile", value: e.secretsProfile, label: "Secrets profile", word: "its secrets profile", placeholder: "the host's own" })}${errSlot("secretsProfile")}`],
-      ["Private endpoints", html`${box({ field: "privateEndpoints", type: "list", value: words(e.privateEndpoints), label: "Private endpoints", word: "a private endpoint", placeholder: "none" })}${errSlot("privateEndpoints")}`],
-    ])}${note(RESIDENT_EDIT_WORDS.secretNever)}`,
-  }));
-  const hears = [list(reads.repos).length > 0 ? plural(list(reads.repos).length, "repository", "repositories") : null, e.forgeRead === true ? "their issues" : null, messages.people === true ? "people" : null, ...new Set([...list(messages.to), ...list(messages.from)])].filter(Boolean);
-  out.push(part({
-    key: "reads", icon: "eye", title: "Reads, hears", says: hears.length === 0 ? "nothing" : andList(hears), shield: true,
-    body: html`<div class="field"><span class="field__l">Repositories</span>${box({ field: "reads.repos", type: "list", value: words(reads.repos), label: "Repositories", word: "a repository it reads", wide: true, rows: 1, placeholder: "none" })}${errSlot("reads")}</div>${props([
-      ["Schedules and watch rules", html`${box({ field: "reads.triggers", type: "list", value: words(reads.triggers), label: "Triggers", word: "a schedule or rule it reads", placeholder: "none, by name" })}${why("a forge automation's jobs are followed by their repository")}`],
-      ["Folders", box({ field: "reads.folders", type: "list", value: words(reads.folders), label: "Folders", word: "a folder it reads", placeholder: "none" })],
-      ["Issue text", html`${sw({ field: "forgeRead", on: e.forgeRead === true, label: "Forge read", word: "issue text" })}${why("its worker reads it for it, marked as from outside")}${errSlot("forgeRead")}`],
-      ["Messages", html`<div class="ae-tools" role="group" aria-label="Messages from people"><label class="ae-tool"><input type="checkbox" data-entry="messages.people" data-entry-type="bool"${wordOf("messages from people")}${messages.people === true ? html` checked` : null}>from people</label></div>${errSlot("messages")}`],
-      ["May message", box({ field: "messages.to", type: "list", value: words(messages.to), label: "Messages to", word: "whom it may message", placeholder: "none" })],
-      ["May be messaged by", box({ field: "messages.from", type: "list", value: words(messages.from), label: "Messages from", word: "who may message it", placeholder: "none" })],
-    ])}`,
-  }));
-  out.push(part({
-    key: "exchange", icon: "chain", title: "Exchange", says: exchange === null ? "none" : `with ${exchange.with}, a folder each way`, shield: true,
-    body: html`${props([
-      ["With", html`${box({ field: "exchange.with", value: exchange?.with, label: "Exchange with", word: "its exchange", placeholder: "none" })}${errSlot("exchange")}`],
-      ["It writes", box({ field: "exchange.out", value: exchange?.out, label: "Exchange out", word: "its exchange" })],
-      ["It reads", box({ field: "exchange.in", value: exchange?.in, label: "Exchange in", word: "its exchange" })],
-    ])}${note(RESIDENT_EDIT_WORDS.pair)}`,
-  }));
-  const pagesSaid = pages === null ? "off" : `on${pages.questions === true ? ", with questions" : ""}${Number.isSafeInteger(pages.maxFiles) ? `; ${pages.maxFiles} files` : ""}${Number.isSafeInteger(pages.maxFileMb) ? ` of ${pages.maxFileMb} MiB` : ""}`;
-  out.push(part({
-    key: "page", icon: "issue", title: "Its page", says: pagesSaid,
-    body: html`${props([
-      ["Keeps a page", html`${sw({ field: "pages", type: "present", on: pages !== null, label: "Keeps a page", word: "its page" })}${why("and files in /pages")}${errSlot("pages")}`],
-      ["May ask questions", html`${sw({ field: "pages.questions", on: pages?.questions === true, label: "May ask questions", word: "its questions" })}${why("off withdraws the open ones")}`],
-      ["Files at most", box({ field: "pages.maxFiles", type: "int", value: pages?.maxFiles, label: "Files at most", word: "its files", short: true, placeholder: "the host's" })],
-      ["One file at most", html`${box({ field: "pages.maxFileMb", type: "int", value: pages?.maxFileMb, label: "One file at most", word: "its file size", short: true, placeholder: "the host's" })} MiB`],
-    ])}`,
-  }));
-  return out;
+/** The groups as the card stands them: two columns, each group a card of lines, with who changes it where only a person does. */
+function groupsOf(name, entry, view) {
+  const lines = linesOf(name, entry, view);
+  const card = (key) => { const { title } = RESIDENT_EDIT_GROUPS.find((g) => g.key === key); return html`<section id="p-wrec-${key}">${wfCard({ title, sub: ["reach", "hears"].includes(key) ? "only a person changes this" : null, body: settingEdits(lines[key], { label: title }) })}</section>`; };
+  return html`<div class="nt nt--even"><div class="nt-l">${["what", "money", "where"].map(card)}</div><div class="nt-l">${["reach", "hears"].map(card)}</div></div>`;
 }
 
 // ---- its Edit tab -----------------------------------------------------------------------------------------------------------
 
-/** The id of the place the Edit tab's preview opens in, beside the form (`data-slot-to`, the script's `slotAnchor`). */
+/** The id of the place the Edit tab's preview opens in, under the bar (`data-slot-to`, the script's `slotAnchor`). */
 export const RESIDENT_CHANGE_AT = "wre-change-at";
 
 /**
- * Change <name> (`p-wre-form`): every field of its entry in eight groups, each a line with what it holds until it is opened, a
- * shield on what only a person sets, and a bar that counts what is changed and not written yet, with Preview and Discard. It
- * carries the digest of the entry the page drew (`expectedDigest`), so an entry changed since is refused at the preview. An
- * operator's, on a console that takes changes; the Assistant's own entry is Settings'.
+ * Its Edit tab (`p-wrec-form`): every field of its entry as a line with its value, in five groups; a press on a line opens its fields, and the bar at
+ * the foot says what changed, with Discard and one Preview. It carries the digest of the entry the page drew (`expectedDigest`), so an entry
+ * changed since is refused at the preview. An operator's; on a console that takes no change the lines open to read. The Assistant's own entry is
+ * Settings'.
  */
 export function residentEditForm(view) {
   const name = view.query?.name;
   const local = localOf(view);
-  const help = tip("Its entry", RESIDENT_EDIT_WORDS.formTip, "docs/residents.md#changing-one-in-the-console");
+  const only = (words, tone) => wfCard({ title: `Change ${name}`, body: say(words, tone) });
   // The page read for the Assistant holds no entry (`pages.mjs`): its secrets' names are an operator's.
-  if (local?.forChat === true) return cardHtml({ title: `Change ${name}`, help, body: say(RESIDENT_ENTRY_NOT_FOR_CHAT_TEXT) });
+  if (local?.forChat === true) return only(RESIDENT_ENTRY_NOT_FOR_CHAT_TEXT);
   const entry = local?.entryForm ?? null;
-  if (local === null || local.block !== "read") return cardHtml({ title: `Change ${name}`, help, body: say("Its entry could not be read from the triggers file, so it cannot be changed here now. The next refresh tries again.", "attention") });
-  if (entry === null || typeof local.entryDigest !== "string") return cardHtml({ title: `Change ${name}`, help, body: say(`The triggers file holds no entry named ${name}.`, "attention") });
-  if (entry.console === true) return cardHtml({ title: `Change ${name}`, help, body: say(RESIDENT_EDIT_WORDS.assistant) });
-  const groups = parts(name, entry, view);
-  if (!changesOffered(view)) return cardHtml({ title: `Change ${name}`, help, sub: "as the file holds it", body: html`<div class="ae-parts">${groups}</div>${say(canAct(view) ? "This console takes no change now: the deployment's files could not be read." : "This console is read-only.", "attention")}` });
-  const bar = html`<div class="ae-bar" role="status" data-entry-bar hidden>${ui.icon("edit")}<span><b data-entry-count data-one="${RESIDENT_EDIT_WORDS.barOne}" data-many="${RESIDENT_EDIT_WORDS.barMany}"></b> <span data-entry-words></span></span>${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview the change" })}<button class="btn btn--sm btn--ghost" type="reset">Discard</button></div>`;
-  const form = html`<form class="act" data-action="resident-edit" data-structured="resident-entry" data-slot-to="${RESIDENT_CHANGE_AT}" autocomplete="off"><fieldset data-config-controls disabled><input type="hidden" name="name" value="${name}"><input type="hidden" name="expectedDigest" value="${local.entryDigest}"><div class="ae-parts">${groups}</div>${bar}</fieldset><noscript>${note(RESIDENT_EDIT_WORDS.noScript)}</noscript></form>`;
-  return cardHtml({ title: `Change ${name}`, help, sub: RESIDENT_EDIT_WORDS.open, body: form });
+  if (local === null || local.block !== "read") return only("Its entry could not be read from the triggers file, so it cannot be changed here now. The next refresh tries again.", "attention");
+  if (entry === null || typeof local.entryDigest !== "string") return only(`The triggers file holds no entry named ${name}.`, "attention");
+  if (entry.console === true) return only(RESIDENT_EDIT_WORDS.assistant);
+  const groups = groupsOf(name, entry, view);
+  if (!changesOffered(view)) return html`${canAct(view) ? say("This console takes no change now: the deployment's files could not be read.", "attention") : null}<fieldset class="set-ro" disabled>${groups}</fieldset>`;
+  return html`<form class="act" data-action="resident-edit" data-structured="resident-entry" data-slot-to="${RESIDENT_CHANGE_AT}" autocomplete="off"${SETTING_FORM}><fieldset data-config-controls disabled><input type="hidden" name="name" value="${name}"><input type="hidden" name="expectedDigest" value="${local.entryDigest}">${groups}${settingBar({ then: RESIDENT_EDIT_WORDS.then, foot: true, id: "p-wrec-foot" })}</fieldset><noscript>${note(RESIDENT_EDIT_WORDS.noScript)}</noscript></form>`;
 }
 
 /**
- * The change (`p-wre-change`): where its preview opens, beside the form (the WorkResidentEdit card's right column): each change in
- * words, each widening on its own line, its lines in the file folded, and its one Confirm, which the slot draws.
+ * The change (`p-wrec-change`): where its preview opens, under the bar: each change in words, each widening on its own line, its lines in the
+ * file folded, and its one Confirm, which the slot draws. Nothing until then.
  */
 export function residentChange(view) {
   if (!changesOffered(view) || localOf(view)?.forChat === true || localOf(view)?.entryForm == null) return null;
-  return cardHtml({ title: "The change", sub: "one Confirm", body: html`${note(RESIDENT_EDIT_WORDS.changeHere)}<div id="${RESIDENT_CHANGE_AT}"></div>` });
+  return html`<div id="${RESIDENT_CHANGE_AT}"></div>`;
 }
 
 // ---- New always-on automation ---------------------------------------------------------------------------------------------
@@ -266,7 +229,7 @@ export const RESIDENT_ADD_FILLED = Object.freeze([
 ]);
 
 /**
- * Add an always-on automation (`p-wre-add`): from nothing, six things a person says and six filled in for them, each of which can be
+ * Add an always-on automation (`p-wrec-add`): from nothing, six things a person says and six filled in for them, each of which can be
  * changed (`?fill=1`); or a desk from a starter (`?from=starter`), which Starters applies. Preview it posts `resident-add`.
  */
 export function residentAdd(view) {
@@ -314,7 +277,7 @@ function noListText(rs, view) {
 export const RESIDENTS_EMPTY_TEXT = "No always-on automations: the triggers file declares none. A person adds one here, or a desk from a starter.";
 
 /**
- * The numbers (`p-wre-summary`): how many and on which machines, how many run (and how many are in a crash loop or paused), what
+ * The numbers (`p-wrec-sum`): how many and on which machines, how many run (and how many are in a crash loop or paused), what
  * they settled today of their day holds, and what they reserve outside the job slots, from the machines' own words.
  */
 export function residentsStats(view) {
@@ -365,7 +328,7 @@ function dayOf(r) {
 }
 
 /**
- * All of them (`p-wre-list`): what needs a look first, then the rest in the file's order, the two of a pair side by side; each with
+ * All of them (`p-wrec-list`): what needs a look first, then the rest in the file's order, the two of a pair side by side; each with
  * what it does now, its machine, its day and its one action (a viewer's without one).
  */
 export function residentsTable(view) {
@@ -417,7 +380,7 @@ function lookLine(n, view) {
 export const RESIDENTS_LOOK_NONE_TEXT = "Nothing: none is in a crash loop, refused, stopped, without its grant, asking you something or past its day.";
 
 /**
- * Needs a look (`p-wre-look`): crash loops first, then refusals, an exit 2, a grant that does not hold, a shared worker name,
+ * Needs a look (`p-wrec-look`): crash loops first, then refusals, an exit 2, a grant that does not hold, a shared worker name,
  * questions and a spent day (`residentNeeds`' order), and then the ones a person paused; with Resume for the first that a
  * person resumes, and Open for the first that is answered on its page.
  */
