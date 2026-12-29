@@ -63,7 +63,8 @@ const REDACTED_RE = /\[redacted\]/;
 const codeOf = (text) => String(text).split(/`([^`\n]+)`/).map((bit, i) => (i % 2 === 1 ? html`<code>${bit}</code>` : bit));
 /** Text with the redactor's mark in a person's words. */
 const secretsOf = (text) => String(text).split(REDACTED_RE).map((bit, i) => (i === 0 ? bit : html`<b>${STEP_WORDS.secret}</b>${bit}`));
-const sentence = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? "" : "."}`;
+/** The agent's words as a sentence. One that begins with a name (acme/web, docs/a.md, gh_token) keeps it as it is written. */
+const sentence = (text) => `${/^[a-z]+(?![\w./:@-])/.test(text) ? `${text.charAt(0).toUpperCase()}${text.slice(1)}` : text}${/[.!?]$/.test(text) ? "" : "."}`;
 const size = (bytes) => (!Number.isFinite(bytes) ? "" : bytes >= 1024 ** 2 ? `, ${(bytes / 1024 ** 2).toFixed(1)} MB` : bytes >= 1024 ? `, ${Math.round(bytes / 1024)} KB` : `, ${bytes} bytes`);
 
 /** An https address as the browser writes it back, or null for one no button may lead to. */

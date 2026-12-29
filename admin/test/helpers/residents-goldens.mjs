@@ -328,7 +328,7 @@ const TODO_BLOCK = Object.freeze({
 const TODO_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, version: 2, blocks: [...EXAMPLE.page.blocks, TODO_BLOCK] })), { questions: true }).page;
 const TODO_QUESTIONS = residentPageQuestions(TODO_PAGE);
 /** Issue #1743: the same To do on a page of version 3, whose first step holds its page; the second only names a file, as an older one may. */
-const STEPS_BLOCK = Object.freeze({ ...TODO_BLOCK, request: { ...TODO_BLOCK.request, todo: { ...TODO_BLOCK.request.todo, steps: [
+const STEPS_BLOCK = Object.freeze({ ...TODO_BLOCK, item: "github:acme/web#31", request: { ...TODO_BLOCK.request, todo: { ...TODO_BLOCK.request.todo, steps: [
   { do: "Add acme/web to the App's repositories", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/organizations/acme/settings/installations", label: "Open acme's installed Apps" }, changes: "what acme-labeler may read", then: "acme/web stands in the list." },
   "Run the command from docs/labeler.md",
 ] } } });
@@ -346,7 +346,7 @@ export const RESIDENT_TODO_ID = residentQuestionId("triage", TODO_BLOCK.key);
 const withPage = (read, page = LIVE_HEAD, over = {}) => Object.freeze({ ...read, residents: read.residents.map((r) => (r.name === "triage" ? { ...r, page, ...over } : r)) });
 
 /** The page's deps over the canned inputs `draw` names, and its parsed query: for a drawing, and for a test's own load. */
-async function depsFor(page, { question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, machineAudit = null, log = null, message = null, params = null, todoDo = null, asks = null, loginText = null } = {}) {
+async function depsFor(page, { stepsDrafts = null, question = null, name = "triage", read = RESIDENTS_READ, selfHost = "build3", file = RESIDENTS_FILE, fleet = null, snap = null, over = {}, egressLost = false, livingPage = null, kept = null, pins = null, fleetChat = null, thread = null, local = null, forgeReads = null, segment = null, machineAudit = null, log = null, message = null, params = null, todoDo = null, asks = null, loginText = null } = {}) {
   const w = world(file, { egressLost, kept });
   const residents = await readResidentsView({ triggersPath: w.triggersPath, redis: {}, now: NOW, read: async () => read });
   // Issue #1359: its open questions are the very rows Home and the board read (`readParkedRuns`' resident rows), with their
@@ -376,6 +376,8 @@ async function depsFor(page, { question = null, name = "triage", read = RESIDENT
     ...(asks === null ? {} : { elsewhereAsks: async () => asks }),
     // Issue #1605: what a person called each login, which an operator's form shows.
     ...(loginText === null ? {} : { loginText }),
+    // Issue #1743: what became of asking pi for the steps of a To do.
+    ...(stepsDrafts === null ? {} : { stepsDrafts }),
   };
   return { deps, query: parsed.query };
 }
@@ -687,7 +689,7 @@ export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1462: triage asks for a To do on its page (version 2), drawn in Needs you as a task's is, with its steps and its form; its
   // first step ticked and Done pressed on a row, which opens the form with Done picked; and reported, in its inbox since.
   "resident-page-todo.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(), TODO_PAGE), kept: 10 }),
-  "resident-page-todo-steps.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, new Map(residentPageQuestions(STEPS_PAGE).map((q) => [q.key, record(q)])), STEPS_PAGE), kept: 10 }),
+  "resident-page-todo-steps.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, new Map(residentPageQuestions(STEPS_PAGE).map((q) => [q.key, record(q)])), STEPS_PAGE), kept: 10, stepsDrafts: { terms: () => ({ capMicros: 200_000 }), latest: async () => ({ draft: null }) } }),
   "resident-page-todo-ticked.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_TICKED), TODO_PAGE), kept: 10, question: RESIDENT_TODO_ID, todoDo: "done" }),
   "resident-page-todo-reported.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_REPORTED), TODO_PAGE), kept: 10 }),
   // Issue #1263: a resident whose worker reads items for it: What it gets names its repositories (an operator's) and the
