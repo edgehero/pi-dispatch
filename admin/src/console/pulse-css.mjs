@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "573b3563a7c35094bf16adc16b089d384bd8026d707e6ddbb3464eefce879c5d";
+export const PULSE_CSS_SHA256 = "fdb9330777c89c8ee11e07dd3af188d2e7276a74fddef0e70bc12189be9796fa";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3461,5 +3461,7 @@ a.pn__n:hover { text-decoration: underline; }
   .do-w .do-w__p { display: inline; }
   .do-rm { display: block; margin-top: 14px; }
   .do-s--pc:not(.do-s--done):has(.do-d:not([open])) .do-t input { display: none; }  /* it waits for a computer, so there is nothing to tick here until its command is looked at */
+  .do-s--pc:not(.do-s--done):has(.do-d:not([open])) { padding-left: 0; }  /* and then all of it stands at the side, not its name alone */
+  .do .do-s--pc:not(.do-s--done):has(.do-d:not([open])) .do-t { margin-left: 0; }
 }
 `;

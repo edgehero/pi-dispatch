@@ -3445,4 +3445,6 @@ a.pn__n:hover { text-decoration: underline; }
   .do-w .do-w__p { display: inline; }
   .do-rm { display: block; margin-top: 14px; }
   .do-s--pc:not(.do-s--done):has(.do-d:not([open])) .do-t input { display: none; }  /* it waits for a computer, so there is nothing to tick here until its command is looked at */
+  .do-s--pc:not(.do-s--done):has(.do-d:not([open])) { padding-left: 0; }  /* and then all of it stands at the side, not its name alone */
+  .do .do-s--pc:not(.do-s--done):has(.do-d:not([open])) .do-t { margin-left: 0; }
 }
