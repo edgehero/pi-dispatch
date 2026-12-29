@@ -1,6 +1,6 @@
 A task, calm: what it asks you, in full, and everything that happened until now.
 
-**Planned (#1675).** Not built. It takes the place of WorkTask once it is, on the same address, and that card goes.
+**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, but for this. **Planned (#1724)**: Start it, Tell me when it is done, and the next request after Send. **Planned (#1699)**: the time it takes from here. **Planned (#1734)**: the page of a task that waits for something that is not you. It took the place of WorkTask. As built, How should this end? and a protected change stand in the place of the request, each with its own buttons, and the answer rule has its own page at `/parked/rules`.
 
 **How a person uses it.**
 - **Before, and after (#1724)**: a message names the project and how many goals it holds up, and opens this request itself. After Send the page says what happens now, offers Tell me when it is done for this one task, and shows the next request. Done names its goal and how many tasks that still needs. A task that is planned has Start it, behind a preview with its automation and the most it may cost.
@@ -24,6 +24,6 @@ A task, calm: what it asks you, in full, and everything that happened until now.
 
 **Why it works this way.** About 200 words stood before the first choice, and the question came back in most of them. A person needs what it is about, the choices, what waits, why pi suggests one, and what people said. Each stands here once, in full sentences. The first calm drawing folded the pictures and kept the story behind a line. The owner missed both: on the page of one task there is room for them.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

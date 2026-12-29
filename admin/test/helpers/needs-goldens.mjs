@@ -4,7 +4,7 @@ import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { CHECKS, FOLLOWED, MOVED, NEEDY, TASKS_NOW, TASK_IMAGES, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 
-// Tasks > Needs you (issue #1357, the WorkRequests card) in the states no seeded deployment holds at once: the card's own
+// Tasks > Needs you (issue #1357, the WorkTasksCalm card) in the states no seeded deployment holds at once: the card's own
 // nine rows as an operator, a viewer and an agent read them; the waits only a person can clear and what the lanes raise; one
 // kind alone; nothing; what cannot be answered and what is being answered; a request of an older runner; drafts; more than a
 // page with the longest names and words; a console that takes no change; and a read in part, failed words and none at all.
@@ -48,7 +48,7 @@ export async function needsSnapshot(over = {}) {
 const endOf = (snapshot, id) => { const p = snapshot.parked.find((row) => row.approval?.requestId === id); return p === undefined ? null : p.parkedAt + 7 * 24 * HOUR; };
 export function needsFleet(snapshot, { checks = CHECKS, texts = undefined, over = {} } = {}) {
   const fleet = tasksFleet(snapshot, texts === undefined ? {} : { texts });
-  return { ...fleet, parkedAnswerCheck: async (id) => (Object.hasOwn(checks, id) ? checks[id] : { ok: true }), approvalEnds: async (ids) => ({ ends: Object.fromEntries(ids.map((id) => [id, endOf(snapshot, id)])) }), ...over };
+  return { ...fleet, parkedAnswerCheck: async (id) => (Object.hasOwn(checks, id) ? checks[id] : { ok: true }), ...over };
 }
 
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
@@ -58,7 +58,7 @@ export async function needsData({ snapshot = null, role = "operator", readOnly =
   const parsed = parsePageQuery("parked", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await needsSnapshot());
-  const deps = { fleet: fleet ?? needsFleet(s), now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" }, roadmap, ...(answerer === null ? {} : { answerer }), ...(loginText === null ? {} : { loginText }) };
+  const deps = { fleet: fleet ?? needsFleet(s), now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" }, roadmap: roadmap === null ? null : { decisions: async (ids) => ({ rows: ids.map((project) => ({ project, open: [], decided: [] })) }), ...roadmap }, ...(answerer === null ? {} : { answerer }), ...(loginText === null ? {} : { loginText }) };
   return { query: parsed.query, data: await loadPageData("parked", parsed.query, deps, live ? { live: true, readOnly } : { role, readOnly, ...(chat ? { chat: true } : {}) }) };
 }
 
@@ -145,7 +145,7 @@ export const NEEDS_DRAW = Object.freeze({
   "needs-stuck.operator": async () => { const s = await stuckSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: STUCK_CHECKS, texts: { [QID(7)]: { text: "Is the new column nullable?", request: {} }, [QID(12)]: { text: "Which theme is the default?", request: {} }, [QID(15)]: { text: "Who reviews the guide?", request: {} } } }) }); },
   "needs-images.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: TASK_IMAGES }) }); },
   "needs-moved.operator": async () => { const s = await needsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: { ...CHECKS, "gh-7b21": MOVED } }) }); },
-  "needs-run-gone.operator": async () => { const s = await goneSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: goneChecks(s), over: { approvalEnds: async (ids) => ({ ends: Object.fromEntries(ids.map((id) => [id, null])) }) } }) }); },
+  "needs-run-gone.operator": async () => { const s = await goneSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: goneChecks(s) }) }); },
   "needs-run-gone.viewer": async () => drawNeeds({ snapshot: await goneSnapshot(), role: "viewer" }),
   "needs-older-runner.operator": async () => { const { question, ...legacy } = asked(8); const s = await alone([legacy]); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: {} }) }); },
   "needs-drafts.operator": async () => { const s = await draftsSnapshot(); return drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: draftTexts }), answerer: draftsFor("operator") }); },

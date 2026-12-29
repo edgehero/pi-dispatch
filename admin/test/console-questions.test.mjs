@@ -9,7 +9,7 @@ import { DOLLAR_RECORDS_TTL_MS, OPEN_RESIDENT_QUESTIONS_MAX, QUESTION_READ_AFTER
 import { QUESTION_RECORD_VERSION } from "@edgehero/pi-dispatch/question-record";
 import { RESIDENT_PAGE_QUESTIONS_MAX } from "../../worker/src/resident-page.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
-import { needsList } from "../src/console/panels/needs.mjs";
+import { needsPanel } from "../src/console/panels/needs.mjs";
 import { chatFactsOf } from "../src/console/run-api.mjs";
 import { residentAsks } from "../src/residents-view.mjs";
 import { writeFileSync } from "node:fs";
@@ -85,14 +85,14 @@ test("Runs by project: the asking run keeps its green completed pill, and the qu
   assert.deepEqual(archive.map((i) => i.kind), ["ok"]);
 });
 
-test("Needs you: a purple row with the cue's words, the item and Answer to its task for an operator, and the headline counts it", () => {
+test("Needs you on Home: the first request with the cue's words, its item, and Answer to its task for an operator", () => {
   const parked = readParkedRuns({ runs: [run("gh-ask")], now: T0, unansweredOnly: true, questions: store([record()]) }).map((p) => ({ ...p, answering: false }));
   const snapshot = { parked, parkedUnreachable: null, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
   const draw = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } }));
   const operator = draw("operator");
   assert.match(operator, /Awaiting owner decision/);
-  assert.match(operator, /<a class="ny__ref" title="acme\/web#1360" href="\/tasks\/github%3Aacme%2Fweb%231360">/, "the item, which leads to its task");
-  assert.match(operator, /<div class="ny__acts"><a class="btn btn--sm" href="\/tasks\/github%3Aacme%2Fweb%231360"><svg[^]*?<\/svg>Answer<\/a><\/div>/, "Answer goes where the question is answered");
+  assert.match(operator, /<p class="ask1__q">Awaiting owner decision, web#1360<\/p>/, "the item it is on");
+  assert.match(operator, /<a class="btn btn--sm" href="\/tasks\/github%3Aacme%2Fweb%231360">(?:<svg[^]*?<\/svg>)?Answer<\/a>/, "Answer goes where the question is answered");
   assert.ok(!operator.includes("owner-only"), "no model text");
   const viewer = draw("viewer");
   assert.ok(!viewer.includes("Awaiting owner decision") && !viewer.includes('href="/run?id=gh-ask"'), "a viewer reads its kind, no words and no control");
@@ -210,9 +210,9 @@ test("open questions past the console's read bound are counted and said on Home 
   assert.equal(named.more, 1, "one a run named was read, so only one is not shown");
   const snapshot = { parked: [], parkedUnreachable: null, parkedQuestionsMore: 3, failed: { rows: [], more: 0 }, doctor: { rows: [] }, hostBudgets: [], queue: {}, failures24h: 0, refusals24h: { count: 0 } };
   const view = { page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: T0, pages: PAGES, data: { now: T0, snapshot } };
-  const parked = String(needsList(view));
+  const parked = String(needsPanel(view));
   assert.match(parked, /3 more open questions are not shown: the console reads the newest 200 open questions skills asked and the newest 100 residents asked\. Answer some, or withdraw a skill&#39;s, and the rest appear; a resident&#39;s question goes when the resident takes it off its page\./);
-  assert.ok(!parked.includes("Nothing needs you") && parked.includes('<span class="wf-card__sub">at least 3 requests</span>'), "not the empty state, and a count that is a floor");
+  assert.ok(!parked.includes("Nothing needs you") && /at least 3|Nothing that could be read waits/.test(parked), "not the empty state, and a count that is a floor");
   const needs = String(homeYou({ ...view, page: "overview" }));
   assert.match(needs, /3 more open questions are not shown/);
   assert.ok(!needs.includes("All clear"));
@@ -258,9 +258,7 @@ test("the console's day counts for a question come from the record store's const
   const { readFileSync } = await import("node:fs");
   const { QUESTION_EXPIRY_MS } = await import("@edgehero/pi-dispatch/question-record");
   const { FORGE_JOB_RETENTION_DAYS } = await import("@edgehero/pi-dispatch/retention");
-  const { NEED_STATES } = await import("../src/console/panels/needs.mjs");
   const days = QUESTION_EXPIRY_MS / 86_400_000;
-  assert.ok(NEED_STATES.some(([, title, text]) => title === "Expired" && text.includes(`A question closes after ${days} days`)));
   assert.ok(QUESTION_STATE_WORDS.expired.includes(`${days} days`));
   assert.ok(QUESTION_STATE_WORDS.unknown.includes(`${FORGE_JOB_RETENTION_DAYS} days`));
   for (const file of ["../src/console/panels/parked.mjs", "../src/console/panels/needs.mjs", "../src/console/panels/run-actions.mjs"]) {
@@ -367,9 +365,9 @@ test("issue #1166: a resident's open question is a row of its own on Home and in
   assert.equal(rows.length, 2, "beside the skill's question");
   assert.equal(JSON.stringify(rows).includes("acme/api#140"), false, "its item is the resident's words too");
   assert.equal(questionViewOf({ ...residentRaw(), choiceKeys: undefined }).resident, "triage");
-  const needs = String(homeYou({ role: "viewer", now: T0, pages: PAGES, data: { snapshot: { parked: rows, failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } } } }));
-  assert.match(needs, /<a class="ny__ref" title="triage" href="\/automation\/residents\/triage">triage<\/a><span class="ny__kind">Always on asks<\/span>/, "its reference leads to its page");
-  assert.ok(!needs.includes("ny__acts"), "a viewer's request item has no control (the card's viewer row)");
+  const needs = String(homeYou({ page: "overview", query: {}, role: "viewer", now: T0, pages: PAGES, data: { snapshot: { parked: rows, failed: { rows: [], more: 0 }, doctor: { hosts: [] }, hostBudgets: [], queue: {}, residents: { state: "none", rows: [] } } } }));
+  assert.match(needs, />Always on asks, triage</, "named by its automation");
+  assert.ok(!/>Answer<|data-action/.test(needs), "a viewer has no control");
   assert.ok(!needs.includes("Awaiting decision"), "a viewer reads its kind, never its cue's words");
 });
 

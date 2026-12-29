@@ -6,7 +6,8 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { noStepLine, readProgress } from "../src/read-model.mjs";
 import { runLiveProgress } from "../src/console/panels/run-live.mjs";
 import { runResources } from "../src/console/panels/run.mjs";
-import { sayOf, taskPanel, tasksBoard } from "../src/console/panels/tasks.mjs";
+import { sayOf, tasksBoard } from "../src/console/panels/tasks.mjs";
+import { taskBeside } from "../src/console/panels/tasks-calm.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { LIVE_WORLDS, livePanels } from "./helpers/run-live-goldens.mjs";
 
@@ -65,7 +66,7 @@ test("issue #1634: the task says it on its card, in its row and in its panel, un
     const said = sayOf(card, view(data, role));
     assert.equal(String(said.under), LINE, `${role}: its row`);
     assert.ok(String(said.prog).includes(LINE), `${role}: its card`);
-    assert.ok(String(taskPanel({ ...view(data, role), query: { open: card.item } })).includes(LINE), `${role}: its panel`);
+    assert.ok(String(taskBeside({ ...view(data, role), query: { open: card.item } })).includes(LINE), `${role}: its panel`);
   }
   const phased = { ...progress, phase: { index: 1, done: null, total: null }, phases: ["Read", "Fix"] };
   assert.equal(String(sayOf(card, view({ ...data, taskProgress: { "gh-1": phased } })).under), `phase 2 of 2. ${LINE}`);

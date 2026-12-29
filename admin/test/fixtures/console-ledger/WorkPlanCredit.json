@@ -1,7 +1,7 @@
 {
   "card": "WorkPlanCredit",
   "pr": 1606,
-  "words": "1eb602b2ab37286ae93a916e1f8fa26768a0c2b9df99014b4fc1ecd5bf29f5d8",
+  "words": "457b2fc98f58d23dc3b017cf33c2ceb12fbd909a650d9a2431b742fe9c5b6748",
   "elements": [
     {"el":"p-wpc-spend","kind":"panel","status":"new","source":"admin/src/console/panels/spend-credit.mjs#spendCredit","golden":["panels/spend-credit.operator"],"shows":["Included credit, one for each login","Nothing here is added up"],"reason":"the three numbers stand in Spend's own top row, so this panel holds each login's credit and what it paid"},
     {"el":"p-wpc-order","kind":"panel","status":"new","source":"admin/src/console/panels/spend-credit.mjs#spendOrder","golden":["panels/spend-credit.operator"],"shows":["decided for each job before it starts","on the same model","and work goes on."],"reason":"drawn from each login's own state now, one line of three steps for each, not as four made-up cases"},
@@ -19,7 +19,7 @@
     {"el":"When it closes, and until when","kind":"readme","status":"new","panel":"p-wpc-each","source":"admin/src/console/panels/plan-credit-parts.mjs#creditLine","golden":["panels/connections-credit-closed.operator"],"shows":["used up, the provider says, at $91.20 by our count","refused just now, opens at"]},
     {"el":"What it can't pay","kind":"readme","status":"new","panel":"p-wj-held","source":"admin/src/console/panels/plan-credit-parts.mjs#creditWhyOf","golden":["panels/jobs-logins.viewer"],"shows":["The job may call a model of another provider","This kind of work never spends","A model of this job has no price"]},
     {"el":"On an automation it is one switch, not without dollars a run","kind":"readme","status":"new","panel":"p-wae-it","source":"admin/src/console/panels/automation-login.mjs#automationLoginPart","golden":["panels/automation-edit-credit-no-limit.operator"],"shows":["set dollars a run first"]},
-    {"el":"A run names the credit, and a job in line says why it waits","kind":"readme","status":"new","panel":"p-wb-board","source":"admin/src/console/panels/tasks.mjs#waitLine","golden":["panels/tasks-logins.operator"],"shows":["Less is left of the included credit than this run may spend: $1.20.","The included credit is used up until its next cycle"]},
+    {"el":"A run names the credit, and a job in line says why it waits","kind":"readme","status":"new","panel":"p-wtc-board","source":"admin/src/console/panels/tasks.mjs#waitLine","golden":["panels/tasks-logins.operator"],"shows":["Less is left of the included credit than this run may spend: $1.20.","The included credit is used up until its next cycle"]},
     {"el":"Each connection's own credit, and what our jobs spent and set aside this cycle","kind":"provides","status":"new","panel":"p-wpc-each","source":"admin/src/console/panels/plan-credit-parts.mjs#creditLine","golden":["panels/connections-logins.operator"],"shows":["$61.90 left"]},
     {"el":"Whether the key is stored; its slot is an operator's","kind":"provides","status":"new","panel":"p-wpc-each","source":"admin/src/console/panels/plan-credit.mjs#creditForEach","golden":["panels/connections-logins.operator"],"shows":["PI_PLAN_CREDIT_KEY_CLAUDE_TEAM"]},
     {"el":"Not set up","kind":"state","status":"new","panel":"p-wpc-each","source":"admin/src/console/panels/plan-credit.mjs#creditForEach","golden":["panels/connections-credit-none.operator"],"shows":["Not set up: with its plan full, a job spends no credit."]},

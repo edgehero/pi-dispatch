@@ -1,5 +1,5 @@
 /**
- * A change to a protected file on the console (issue #1571, `REQ-PROTECTED-CHANGE`; the WorkTask card's `p-wac-ask`, `-preview` and `-done`):
+ * A change to a protected file on the console (issue #1571, `REQ-PROTECTED-CHANGE`; the WorkTaskCalm card's `p-wac-ask`, `-preview` and `-done`):
  * what a person reads before they approve one, the two steps they take, and what stands on the branch after it.
  *
  * WHAT A PERSON SEES IS WHAT IS APPLIED. The rows are git's own difference of the file on the branch and the file it becomes, which the worker
@@ -25,6 +25,8 @@ export const CHANGE_WORDS = Object.freeze({
   see: "See the change",
   before: "Nothing is applied before you confirm.",
   approve: "Approve and apply",
+  approveDoes: "Exactly these lines go on its pull request, in your name. If the file changes first, you see it again.",
+  send: "Send",
   only: "Only these lines. If the file changes first, you see it again.",
   unseen: "Approve and apply stands here once all of it is shown.",
   other: "Ask for something else",
@@ -88,12 +90,29 @@ function lastHtml(change, view) {
 
 /**
  * Everything under the question of request `p`: its facts, its lines and the ways to answer. `at(over)` is its task's page with that in its
- * query, `check` the planner's word on whether an answer can be sent from here, `id` the fields' id.
+ * query, `check` the planner's word on whether an answer can be sent from here, `id` the fields' id. With `drew.bare` (the calm request,
+ * issue #1706) its facts and lines go to `drew.found`, beside the answer, and the three ways are one form: Approve and apply posts its own
+ * action with the request and the digest of the lines on the page, and the other two the answer they always were.
  */
-export function changeWays(p, change, view, { id, at, check = null }) {
+export function changeWays(p, change, view, { id, at, check = null, drew = null }) {
   if (change === null || change === undefined) return html`<p class="ny__s">${CHANGE_WORDS.unknown}</p>`;
   const lines = changeLines(change, { whole: view.query?.lines === "all", href: at({ lines: "all" }) });
   const top = html`${lastHtml(change, view)}${changeFacts(change, { project: p.project ?? null })}${lines.body}`;
+  if (drew?.bare) {
+    drew.found = top;
+    if (!canAct(view)) return null;
+    if (typeof check?.refusal === "string") return html`<p class="ny__s">${check.refusal}</p>`;
+    const says = [["jobId", p.jobId]];
+    return ui.requestForm({
+      id, submit: CHANGE_WORDS.send,
+      options: [
+        ...(lines.folded ? [] : [{ value: "approve", send: null, action: "change-approve", hidden: [["requestId", p.approval.requestId], ["digest", change.digest]], label: CHANGE_WORDS.approve, effect: CHANGE_WORDS.approveDoes }]),
+        { value: "_words", send: null, hidden: says, label: CHANGE_WORDS.other, effect: CHANGE_WORDS.otherDoes }, { value: "decline", send: "decision", hidden: says, label: "Decline", effect: CHANGE_WORDS.declineDoes },
+      ],
+      words: [{ with: "_words", label: CHANGE_WORDS.otherWords, placeholder: "Use the image our other workflows use", rows: 2 }, { with: "decline", label: CHANGE_WORDS.declineWords, placeholder: "Why not?", rows: 2 }],
+      after: lines.folded ? CHANGE_WORDS.unseen : null,
+    });
+  }
   if (!canAct(view)) return top;
   const approve = lines.folded ? html`<span class="ny__after">${CHANGE_WORDS.unseen}</span>` : html`${ui.actForm({ action: "change-approve", hidden: [["requestId", p.approval.requestId], ["digest", change.digest]], label: CHANGE_WORDS.approve, kind: ["sm", "answer"], icon: "done" })}<span class="ny__after">${CHANGE_WORDS.only}</span>`;
   const refused = typeof check?.refusal === "string" ? html`<p class="ny__s">${check.refusal}</p>` : null;

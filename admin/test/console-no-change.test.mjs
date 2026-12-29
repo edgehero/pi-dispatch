@@ -232,10 +232,12 @@ test("Fire now is offered only where its check read what it rests on: the schedu
  * here: a form that is not on it fails the walk below, and so does an entry no page draws in any state.
  */
 const KILL_SWITCH = "the kill switch: stopping and starting the fleet or one queue is what an operator needs most when the page cannot read it";
-const TASKS_SEARCH = '<form class="wf-tools__f" action="/tasks" method="get" role="search" aria-label="Search tasks">';
+const TASKS_SEARCH = "data-narrow-by";
+const BEHIND_SEARCH = '<form class="wf-tools__f" action="/tasks" method="get" role="search" aria-label="Search tasks">';
 const ADD_NAME = '<form method="get" action="/fleet/add">';
 const DRAWN_UNREAD = new Map([
   [TASKS_SEARCH, "the search on Tasks (issue #1449): a GET that filters the board and changes nothing"],
+  [BEHIND_SEARCH, "the same search on the board behind New task (issue #1449): a GET that filters it and changes nothing"],
   [ADD_NAME, "the name on Add a machine (issue #1361): a GET that puts it in the address and prints the step to type there; it changes nothing"],
   ["data-trigger-check", "the event check on /triggers: it reads the triggers file and changes nothing"],
   ["data-triggers-file-check", "Check a whole triggers file on Check an event (issue #1359): it judges a pasted file in memory and writes nothing"],
@@ -265,7 +267,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
   for (const form of ["automation-delete", "trigger-environment-edit", "automation-add", "project-edit", "project-delete", "model-role-edit", "task-create", "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
-  assert.deepEqual([...DRAWN_UNREAD.keys()], [TASKS_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
+  assert.deepEqual([...DRAWN_UNREAD.keys()], [TASKS_SEARCH, BEHIND_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 
@@ -276,9 +278,9 @@ test("the two pages the rule had missed: the answer rules' standing answer form,
   assert.equal(deploymentUnread({ data: parked.data }), true);
   assert.ok(parked.words.includes("Standing answers") && !formsOf(parked.whole).includes("standing-answer-add"), "the card, and no form");
   assert.equal(parked.words.split(noChangeText({ data: parked.data })).length - 1, 1, "said where the form would be");
-  // Needs you (issue #1357) writes no file, so it says nothing of one, and draws no form over what it could not read.
+  // Needs you (issue #1357) writes no file, so it says nothing of one, and draws no form but its search over what it could not read.
   const needs = await drawn("parked", "", on(DOWN()), "operator");
-  assert.ok(!needs.words.includes("offers no change") && formsOf(withoutShellSearch(needs.whole)).length === 0);
+  assert.ok(!needs.words.includes("offers no change") && formsOf(withoutShellSearch(needs.whole)).every((form) => form === TASKS_SEARCH));
   // Where the deployment was read and an answer rule draws the card, its form is there.
   const ruled = { triggers: [TRIGGERS.triggers[0]], answerRules: [{ id: "web", projects: ["web"], flow: "answer" }] };
   const withRules = await drawn("answer-rules", "", consoleOn({ redis: healthy(HOST), records: [STARTED], triggers: ruled }), "operator");

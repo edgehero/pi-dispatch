@@ -1624,7 +1624,9 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// the container add why the wall clock stayed and what the backstop saw. Null, like `capacity`, before admission.
 		let jobLimitsNow = null;
 		let limitsRecord = null;
-		const recordAfterGate = (args) => recordRun({ ...args, project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}) });
+		// Issue #1706: how long this job waited for a person in its own sandbox, for the work record: that is not time it worked.
+		let pausedMs = 0;
+		const recordAfterGate = (args) => recordRun({ ...args, ...(pausedMs > 0 ? { pausedMs } : {}), project, size, capacity, earlier, maxTurns: pickupMaxTurns, limits: limitsRecord, ...(startedNow ? { startedNow } : {}) });
 
 		// The MATCHED ROW's scope keys both the in-process slot and the fleet lease (issue #498), the same string
 		// `budgetCapsFor` hashes below and the boot sweeper hashes from the file: a qualified `github:acme/web` row holds
@@ -2869,7 +2871,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				let placedThen = placedNow({ sure: true });
 				return {
 					why: hostBudget && leaveSlot !== null ? null : "host",
-					run: { holds, store: deps.questionPauses.store, board: deps.questionPauses.board, hours: pauseRule.hours, memMiB: size.memMiB, project, jobId: job.id, queue: job.queueName ?? QUEUE, runId: runIdOf(job), host: hostName || null, startedAt, signal, now, log: deps?.log ?? (() => {}) },
+					run: { holds, store: deps.questionPauses.store, board: deps.questionPauses.board, hours: pauseRule.hours, memMiB: size.memMiB, project, jobId: job.id, queue: job.queueName ?? QUEUE, runId: runIdOf(job), host: hostName || null, startedAt, waited: (ms) => (pausedMs += ms), signal, now, log: deps?.log ?? (() => {}) },
 					async mayStart() {
 						const at = now();
 						if (wakesHeld()) return { wait: true, hold: "restart" };

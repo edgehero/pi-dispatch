@@ -1,7 +1,7 @@
 {
   "card": "WorkSystem",
   "pr": 1360,
-  "words": "e16d6688aff59a06cd080ed53dd636be08ce082667f733a8e3c3dab517718594",
+  "words": "675f0ecf169d123e0caae9ea34bcac1811f0922d9c4e137425578774dda4d4d1",
   "elements": [
     {"el":"p-ws-state","kind":"panel","status":"new","source":"admin/src/console/panels/system.mjs#systemState","golden":["system.operator","system.viewer"],"shows":"Running, with 1 problem."},
     {"el":"p-ws-problems","kind":"panel","status":"new","source":"admin/src/console/panels/system.mjs#systemProblems","golden":["system.operator","system.viewer"],"shows":"<h2>Needs a look</h2>"},

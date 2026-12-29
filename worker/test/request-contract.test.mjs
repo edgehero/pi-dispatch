@@ -238,7 +238,7 @@ test("a wire form read back is judged again, and a question's effects must name 
 	const choices = [{ key: "a", label: "A" }, { key: "b", label: "B" }];
 	assert.deepEqual(requestWireProblems({ priority: "low", effects: { a: "Does A." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ effects: { c: "Does C." } }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request.effects names a choice the question does not offer."]);
-	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, changed, todo, questions, egressHosts, priority, blocks, effects, recommendation, details, links }."]);
+	assert.deepEqual(requestWireProblems({ choices }, { kind: "question", options: "choice", choices, forge: GITHUB }), ["request is { summary, changed, todo, questions, egressHosts, read, priority, blocks, effects, recommendation, details, links }."]);
 	// Issue #1356: a question's summary rides its wire form, judged as the tool judged it; an approval's is its tool's own
 	// argument, so its wire form refuses one. A worker of an earlier release refused this key, which is why only a worker
 	// that writes PI_REQUEST_SUMMARY is ever sent it (the runner's request-fields test holds that gate).
@@ -395,4 +395,24 @@ test("a host a question may ask for is a host an allow list takes, by the lists'
 		"10.0.0.7", "0x7f.1", "1.2130706433", "[::1]", "::1", "fe80::1", "a.example.com:443", "https://a.example.com", "a.example.com/x", "u@a.example.com", "*.example.com", "a b.example.com", "b\u00fccher.example", "a.example.com\n", "localhost", "x.localhost", ".localhost",
 		"host.docker.internal", ".docker.internal", ".internal", "x.host.docker.internal", "gateway.docker.internal", "host.containers.internal", ".containers.internal", `${"a".repeat(63)}.example`, `${"a".repeat(64)}.example`, `${"a.".repeat(126)}ab`, `${"a.".repeat(127)}ab`, null, 7, {}, []];
 	for (const name of names) assert.equal(requestHostProblem(name) === null, egressNameProblem(name) === null, JSON.stringify(name));
+});
+
+test("what a question rests on is a short list of files, each with what was found there (issue #1706)", () => {
+	const read = [{ path: "logs/refused-1212.csv", found: "214 by one key" }, { path: "web/src/limits.md", found: "Says per customer." }];
+	assert.deepEqual([worker.REQUEST_READ_MAX, worker.REQUEST_READ_PATH_MAX, worker.REQUEST_READ_FOUND_MAX], [8, 200, 80]);
+	assert.deepEqual(question({ read }), []);
+	assert.deepEqual(question({ read, questions: SET }), [], "beside a set too");
+	assert.deepEqual(question({ read }, "todo"), ["read comes with a question, and only with one."]);
+	assert.deepEqual(approval({ read }), ["read comes with a question, and only with one."]);
+	assert.deepEqual(question({ read: "logs" }), ["read is a list."]);
+	assert.deepEqual(question({ read: Array.from({ length: 9 }, () => read[0]) }), ["read holds at most 8."]);
+	assert.deepEqual(question({ read: [{ ...read[0], line: 4 }, "logs/a.csv"] }), ["read[0] is { path, found }.", "read[1] is { path, found }."]);
+	assert.deepEqual(question({ read: [{ path: "p".repeat(201), found: "f".repeat(81) }] }), ["read[0].path is longer than 200 characters.", "read[0].found is longer than 80 characters."]);
+	assert.deepEqual(question({ read: [{ path: "a\nb", found: " " }, { found: "x" }] }), ["read[0].path is one line, with no control characters.", "read[0].found is empty.", "read[1].path is missing."]);
+	assert.deepEqual(pickRequestFields({ read: [{ path: " logs/a.csv ", found: " 3 lines " }] }, { kind: "question" }), { read: [{ path: "logs/a.csv", found: "3 lines" }] });
+	assert.equal(pickRequestFields({ read: [] }, { kind: "question" }), null, "an empty list counts as not sent");
+	assert.equal(pickRequestFields({ read }, { kind: "approval" }), null);
+	assert.deepEqual(requestWireProblems({ read }, { kind: "question", options: "free-text", forge: GITHUB }), []);
+	assert.deepEqual(requestWireProblems({ read: [] }, { kind: "question", options: "free-text", forge: GITHUB }), ["request.read is empty."]);
+	assert.doesNotMatch(JSON.stringify(requestCounts({ read })), /read|logs/, "the run record says nothing of it");
 });

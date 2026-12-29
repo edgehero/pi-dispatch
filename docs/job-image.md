@@ -483,6 +483,8 @@ refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. 
 only when its worker also writes `PI_REQUEST_SETTLED` (`1`, refused without `PI_REQUEST_FIELDS`). It reads the list from `settled` in
 `/job/event.json`; an older runner ignores both. [Hosts a question asks to reach](questions.md#hosts-it-asks-to-reach) (issue #1416)
 need none either: the runner offers `egressHosts` on `await_human_input` only when its worker also writes `PI_REQUEST_EGRESS` (`1`, refused
+without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. [What a question rests on](questions.md#what-it-read) (issue #1706)
+needs none either: the runner offers `read` on `await_human_input` only when its worker also writes `PI_REQUEST_READ` (`1`, refused
 without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
 
 The lines a task is [done by](work.md#when-a-task-is-done) (issue #1568) need none either: the runner offers its tool `done_means` only when

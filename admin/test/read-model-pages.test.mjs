@@ -1550,23 +1550,6 @@ test("createFleetReader: the one number is kept a few seconds for the pages that
   assert.equal(await said(), 0);
 });
 
-test("createFleetReader: approvalEnds is each approval's own end, off its request: the time, null for none, nothing for one that is gone, and unreachable where the store is (issue #1357)", async () => {
-  const base = { version: 1, runId: "gh-1", kind: "github", repo: "acme/web", target: { type: "issue", number: 6 }, action: "budget-raise", toolCallId: "call-1", configDigest: "d".repeat(64), sessionKey: "session-1", host: "host-1", createdAt: AT, state: "pending", identity: "x" };
-  const id = (c) => c.repeat(64);
-  const stored = { [id("a")]: { ...base, requestId: id("a"), expiresAt: AT + 7 * 86_400_000 }, [id("b")]: { ...base, requestId: id("b") } };
-  const asked = [];
-  let down = false;
-  const redis = { ...emptyRedis(), eval: async () => { throw new Error("no write"); }, async get(key) { asked.push(key); if (down) throw new Error("Command timed out"); const got = stored[key.replace("run:approval:request:", "")]; return got ? JSON.stringify(got) : null; } };
-  const logsDir = tempDir("pd-1357-ends-");
-  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath: join(logsDir, "none.json") }, { countNeedsFn: countNeeds, makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [] }), discoverHostQueuesFn: async () => [], nowFn: () => AT });
-  assert.deepEqual(await reader.approvalEnds([id("a"), id("b"), id("c"), "not-an-id", null]), { ends: { [id("a")]: AT + 7 * 86_400_000, [id("b")]: null } });
-  assert.deepEqual(asked, [id("a"), id("b"), id("c")].map((x) => `run:approval:request:${x}`), "one read of each id, and no other key");
-  assert.deepEqual(await reader.approvalEnds([]), { ends: {} });
-  down = true;
-  const lost = await reader.approvalEnds([id("a")]);
-  assert.deepEqual(lost, { unreachable: true });
-});
-
 test("createFleetReader: concurrent counts and snapshots share ONE wide-window read, at first and when the cache runs out; a read that fails is not handed out again (issue #737)", async () => {
   const logsDir = tempDir("pd-737-wide-shared-");
   writeLocal(logsDir, rec("gh-p1", AT - 3 * MIN, { target: "acme/web#2", reason: "awaiting-input" }));
@@ -1843,7 +1826,6 @@ test("createFleetReader: the day's runs, today's settled spend per UTC hour and 
   writeLocal(logsDir, rec("gh-r10", AT + 6 * MIN, { outcome: "policy", reason: "soft-hold", dollars: null })); // a soft hold dated ahead of the clock
   const snap = await fleetOf(logsDir, emptyRedis()).snapshot();
   assert.deepEqual(snap.runsDay.runs.map((r) => r.jobId), ["gh-r3", "gh-r1", "gh-r2", "gh-r8", "gh-r9", "council-1", "gh-r4", "gh-r7"], "the last 24 hours, newest first");
-  assert.deepEqual(snap.runsDay.runs.filter((r) => Object.hasOwn(r, "ofCouncil")).map((r) => [r.jobId, r.ofCouncil]), [["council-1", true]], "a council's run says that it was one, and no other run says anything");
   assert.deepEqual(snap.runsDay.runs.find((r) => r.jobId === "gh-r2"), { jobId: "gh-r2", kind: "github", target: "acme/web#1", project: null, host: "hosta", outcome: "failed", reason: "container-lost", startedAt: AT - 91 * MIN, endedAt: AT - 90 * MIN, parentJobId: "gh-r0" });
   assert.equal(snap.runsDay.runs.find((r) => r.jobId === "gh-r1").project, "shop");
   const bad = snap.runsDay.runs.find((r) => r.jobId === "gh-r8");

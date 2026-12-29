@@ -36,7 +36,8 @@ import {
   queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
   WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { homePlansLine, wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
+import { homePlansLine } from "./home.mjs";
 import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_DOCTOR_UNREAD_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT,
   JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, LAST_SEEN_WORDS, NOT_BEATING_WORDS, NO_DOCTOR_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT,

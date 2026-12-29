@@ -1,5 +1,5 @@
 """Work first (#1352): a protected change, and the week's result, 22 Dec. Home's decisions and the three kinds, once a card
-here, stand in WorkHome, WorkRequests, WorkNeedsYou and WorkRoadmapCalm since #1573 built them.
+here, stand in WorkHomeCalm, WorkTasksCalm, WorkNeedsYou and WorkRoadmapCalm since #1573 built them.
 
 Cards:
 - WorkApproveChange (#1571): a change to a protected file: what it is for, what it can reach, its lines, and Approve and apply.

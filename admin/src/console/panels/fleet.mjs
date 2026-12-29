@@ -26,7 +26,7 @@ import {
   registryReadInPart, restartNeededOf, rowLastSeen, upgradeAskedLine, upgradeButton, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
 import { act, acts, doctorOf, fleetUnreadText, heldByWords, hostHref, itemOf, jobAct, list, note, operatorOf, runLink, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
-import { ptagHtml } from "./home.mjs";
+import { ptagHtml } from "./frame.mjs";
 import { fleetTrouble, pauseState, twoValkeys } from "./jobs.mjs";
 import { upgradeLine } from "./fleet-upgrade.mjs";
 import { RETIRE_OFF_WORDS } from "../machine-actions.mjs";

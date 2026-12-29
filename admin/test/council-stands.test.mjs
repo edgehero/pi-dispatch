@@ -170,12 +170,12 @@ test("while the council has the request its page offers Decide now, and answerin
 test("a task whose council a person took over, and a viewer's facts of it, say that and run no clock", async () => {
   const world = await councilWorld({ over: { "gh-5401": { taken: { at: Date.UTC(2026, 11, 13, 15, 38, 0) } } } });
   const item = "item=github%3Aacme%2Fweb%23540";
-  for (const [role, words] of [["operator", "Council the council · a person took it over"], ["viewer", "a person took it over"]]) {
+  for (const [role, words] of [["operator", "Council 3 members, 2 rounds: a person took it over"], ["viewer", "a person took it over"]]) {
     const html = text((await drawWith("task", item, { world, role })).html);
     assert.ok(html.includes(words), `${role}: ${words}`);
     assert.doesNotMatch(html, /votes now|votes on it now|0s of 5m/, role);
   }
-  assert.ok(text((await drawWith("task", item, { world })).html).includes("A person took it over. The votes that come in stay as advice."));
+  assert.ok(text((await drawWith("task", item, { world })).html).includes("A person took it over from web's council."));
 });
 
 test("the fold and the table of who has voted say what came of a council that counts no votes: taken over before it began, stopped, or its worker gone", async () => {

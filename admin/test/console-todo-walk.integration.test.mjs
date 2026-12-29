@@ -25,6 +25,7 @@ import * as RM from "../src/read-model.mjs";
 import * as WP from "../src/write-plans.mjs";
 import { wordsOf } from "./helpers/real-console.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { panelInner } from "./helpers/panel-of.mjs";
 
 /**
  * Issue #1470, the whole path of a To do, once: a run asks for one, a person does everything about it in the console, and the run
@@ -172,7 +173,7 @@ async function world(t) {
 }
 const waitsFor = async (w) => (await w.queue.getJobs(["waiting", "delayed", "prioritized"], 0, 100)).filter((job) => job?.data?.repo === w.repo);
 /** A page's one panel as words: what a person reads of it. */
-const panel = (page, id) => wordsOf(new RegExp(`id="${id}" data-panel>([^]*?)</section>`).exec(page)?.[1] ?? "");
+const panel = (page, id) => wordsOf(panelInner(page, id));
 
 test("a To do, from the run that asks to the run that goes on: ticked, ordered for 45 days, back on its day, done", { skip, timeout: 60_000 }, async (t) => {
   const w = await world(t);
@@ -185,10 +186,10 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
 
   // It asks a person, everywhere, and nothing is picked.
   const first = await w.get(w.taskAt());
-  for (const said of ["Needs you", "The UPS battery is worn out", "0 of 3 done", "Tue 13 Oct: until then mini1 has 4 minutes on battery", "about €38 for both, paid by you", "Ordered, not in yet", "pi writes the date on mini1's page", "with a limit of $1.00"]) assert.ok(panel(first, "p-wt-ask").includes(said), `${said}: ${panel(first, "p-wt-ask")}`);
+  for (const said of ["Needs you", "The UPS battery is worn out", "0 of 3 done", "Tue 13 Oct: until then mini1 has 4 minutes on battery", "about €38 for both, paid by you", "Ordered, not in yet", "pi writes the date on mini1's page", "with a limit of $1.00"]) assert.ok(panel(first, "p-wkc-ask").includes(said), `${said}: ${panel(first, "p-wkc-ask")}`);
   assert.ok(!/type="radio"[^>]* checked/.test(first) && /type="radio"[^>]* required/.test(first));
-  assert.match(panel(await w.get("/"), "p-wh-you"), /Done…/);
-  assert.match(panel(await w.get("/parked"), "p-wrq-needs"), /To do: 0 of 3 steps done, needed by Tue 13 Oct/);
+  assert.match(panel(await w.get("/"), "p-whc-you"), /The UPS battery is worn out.*Details/);
+  assert.match(panel(await w.get("/parked"), "p-wtc-you"), /The UPS battery is worn out\..* docs [^,]+, by Tue 13 Oct .*0 of 3 done/);
 
   // Ticked: at once, kept with who and when, and taken back by the same press.
   const ticked = await w.act("todo-tick", { ...at, steps: 1, done: true });
@@ -198,7 +199,7 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   await w.act("todo-tick", { ...at, steps: 2, done: false }, "sam");
   assert.deepEqual((await w.store.read(at.questionId)).record.ticks.map((t) => [t.step, t.by]), [[1, "ops"]]);
   const after1 = await w.get(w.taskAt());
-  assert.match(panel(after1, "p-wt-ask"), /Buy 2 batteries ticked by ops, (?:now|\d+s ago)/);
+  assert.match(panel(after1, "p-wkc-ask"), /Buy 2 batteries ticked by ops, (?:now|\d+s ago)/);
   // A press of what somebody else made meanwhile is answered with the steps as they stand, and writes nothing.
   const same = (await w.preview("todo-tick", { ...at, steps: 1, done: true }, "sam")).json();
   assert.deepEqual([same.unchanged, same.ticket, /ticked by/.test(wordsOf(same.stepsHtml?.full ?? ""))], [true, undefined, true], JSON.stringify(same));
@@ -210,21 +211,21 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   assert.equal(ordered.confirm.ok, true, JSON.stringify(ordered.confirm));
   assert.deepEqual(await waitsFor(w), []);
   const held = await w.get(w.taskAt());
-  assert.match(panel(held, "p-wt-ask"), /^ ?In line .*Ordered by ops, now ?\. It asks again on Sun 22 Nov: Did it arrive\?.*Note by ops: order BX-2207.*It came early Another day Take it back/);
-  assert.ok(!panel(await w.get("/parked"), "p-wrq-needs").includes(w.ref));
-  assert.ok(!panel(await w.get("/"), "p-wh-you").includes(w.ref));
-  assert.match(panel(await w.get("/tasks"), "p-wb-board"), /In line 1 .*Ordered by ops: it asks again on Sun 22 Nov no slot held steps 1 of 3/);
+  assert.match(panel(held, "p-wkc-ask"), /^ ?In line .*Ordered by ops, now ?\. It asks again on Sun 22 Nov: Did it arrive\?.*Note by ops: order BX-2207.*It came early Another day Take it back/);
+  assert.ok(!panel(await w.get("/parked"), "p-wtc-you").includes("UPS battery"));
+  assert.ok(!panel(await w.get("/"), "p-whc-you").includes("UPS battery"));
+  assert.match(panel(await w.get("/tasks"), "p-wtc-board"), /In line 1 .*Ordered by ops: it asks again on Sun 22 Nov/);
 
   // Another day keeps the note and who ordered it, and says who moved it.
   await w.act("todo-hold", { ...at, hold: "ordered", day: "2026-11-23" }, "sam");
-  assert.match(panel(await w.get(w.taskAt()), "p-wt-ask"), /Ordered by ops, now ?, and moved to Mon 23 Nov by sam\. It asks again on Mon 23 Nov: Did it arrive\?.*Note by ops: order BX-2207/);
+  assert.match(panel(await w.get(w.taskAt()), "p-wkc-ask"), /Ordered by ops, now ?, and moved to Mon 23 Nov by sam\. It asks again on Mon 23 Nov: Did it arrive\?.*Note by ops: order BX-2207/);
   await w.act("todo-hold", { ...at, hold: "ordered", day }, "sam");
 
   // On its day it is back by itself, with nothing written for it.
   w.clock.at = Date.parse(`${day}T06:00:00Z`);
   const back = await w.get(w.taskAt());
-  assert.match(panel(back, "p-wt-ask"), /Did it arrive\? Ordered by ops, 8 Oct[^,]*, for Sun 22 Nov\./);
-  assert.match(panel(await w.get("/parked"), "p-wrq-needs"), /Did it arrive\?/);
+  assert.match(panel(back, "p-wkc-ask"), /Did it arrive\? Ordered by ops, 8 Oct[^,]*, for Sun 22 Nov\./);
+  assert.match(panel(await w.get("/parked"), "p-wtc-you"), /Did it arrive\?/);
 
   // Done: the preview says what pi gets, what starts and what never reaches the forge; then its run waits in line.
   const report = { ...at, outcome: "done", reference: "BX-2207", date: "2026-11-22", note: "21 minutes on the test." };
@@ -234,7 +235,7 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   const bar = wordsOf(done.preview.html);
   for (const said of ["Reference: BX-2207", "Note: 21 minutes on the test.", "a new run of the flow that asked", "model openrouter/qwen/qwen3-coder", "$1.00", "never into that comment"]) assert.ok(bar.includes(said), `${said}: ${bar}`);
   const [job] = await waitsFor(w);
-  const reported = panel(await w.get(w.taskAt()), "p-wt-ask");
+  const reported = panel(await w.get(w.taskAt()), "p-wkc-ask");
   assert.match(reported, /Its report .*Reported .*#93 as done Sent by sam\. .* is in line\. Audit row \d+ ?\. Until it starts, Withdraw takes the report back, and the To do asks again\. .*BX-2207 Date Sun 22 Nov Note 21 minutes on the test\./);
 
   // One report at a time: a preview that was open, a second person's and another day each say who reported it, and no job is added.
@@ -243,9 +244,9 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   for (const [name, body] of [["todo-report", report], ["todo-hold", { ...at, hold: "ordered", day: "2026-11-30" }]]) assert.match((await w.preview(name, body)).json().error, /sam reported this To do already/, name);
   assert.equal((await waitsFor(w)).length, 1);
   // Nobody is asked any more, and every list says what became of it, as does the run that asked.
-  assert.match(panel(await w.get("/parked"), "p-wrq-needs"), /^ ?Needs you, most urgent first 0 Nothing needs you .*#93 ?: reported by sam: its run is in line\./);
-  assert.match(panel(await w.get("/"), "p-wh-you"), /1 To do was reported: its run is in line/);
-  assert.match(panel(await w.get("/tasks"), "p-wb-board"), /In line 1 .*Reported by sam: its run is in line/);
+  assert.match(panel(await w.get("/parked"), "p-wtc-you"), /Nothing needs you/);
+  assert.match(panel(await w.get("/"), "p-whc-you"), /Nothing needs you/);
+  assert.match(panel(await w.get("/tasks"), "p-wtc-board"), /In line 1 .*Reported by sam: its run is in line/);
   assert.match(wordsOf(await w.get(`/run?id=${encodeURIComponent(asked.job.id)}`)), /Its report .*as done Sent by sam/);
 
   // Withdrawn while it waits, and sent again.
@@ -253,7 +254,7 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   assert.equal(withdrawn.confirm.ok, true, JSON.stringify(withdrawn.confirm));
   assert.match(withdrawn.preview.summary.join(" "), /^Take back your report on .*#93 It says: Done .*BX-2207.* The To do asks again, with its ticks as they are/);
   assert.deepEqual(await waitsFor(w), []);
-  assert.match(panel(await w.get(w.taskAt()), "p-wt-ask"), /Needs you .*Did it arrive\?/);
+  assert.match(panel(await w.get(w.taskAt()), "p-wkc-ask"), /Needs you .*Did it arrive\?/);
   await w.act("todo-report", report, "sam");
 
   // The worker takes the report, says who reported it and no more, and the run goes on with all of it.
@@ -289,7 +290,7 @@ test("a To do that cannot be done, and a report whose run is refused before it s
   // It needs its words, and takes no number with them.
   assert.match((await w.preview("todo-report", { ...at, outcome: "cannot" })).json().error, /say why it cannot be done/);
   await w.act("todo-report", cannot);
-  assert.match(panel(await w.get(w.taskAt()), "p-wt-ask"), /as something that cannot be done/);
+  assert.match(panel(await w.get(w.taskAt()), "p-wkc-ask"), /as something that cannot be done/);
   await w.pickUp();
   // The day's cap is spent: the run is refused before its container, and the To do asks again with the report kept.
   w.setExit({});
@@ -302,9 +303,9 @@ test("a To do that cannot be done, and a report whose run is refused before it s
   assert.equal(w.ran.length, before, "no container started");
   assert.equal(w.comments.at(-1), TODO_GIVEN_BACK_COMMENT);
   const back = await w.get(w.taskAt());
-  assert.match(panel(back, "p-wt-ask"), /The run of a report did not start Reported by ops as something that cannot be done, [^.:]+\. Note: “ ?The shop has none until spring\. ?” .*The report is kept: send it again once that is settled\. Send it again/);
-  assert.match(panel(await w.get("/parked"), "p-wrq-needs"), /Reported by ops, [^:]+: its run did not start\..*Send it again…/);
-  assert.match(panel(await w.get("/"), "p-wh-you"), /Reported by ops, [^:]+: its run did not start\..*Send it again…/);
+  assert.match(panel(back, "p-wkc-ask"), /The run of a report did not start Reported by ops as something that cannot be done, [^.:]+\. Note: “ ?The shop has none until spring\. ?” .*The report is kept: send it again once that is settled\. Send it again/);
+  assert.match(panel(await w.get("/parked"), "p-wtc-you"), /its report's run did not start .*Reported by ops, [^:]+: its run did not start\..*Send it again/);
+  assert.match(panel(await w.get("/"), "p-whc-you"), /Its report's run did not start .*Details/);
   // Send it again posts the report as it was, which the page holds whole.
   const form = /<form class="act" data-action="todo-report"[^]*?<\/form>/.exec(back)[0];
   const field = (name) => new RegExp(`name="${name}" value="([^"]*)"`).exec(form)?.[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'");
@@ -325,7 +326,7 @@ test("nobody needs it any more: withdrawn, and a reminder that is taken back", {
   const at = await w.at();
   await w.act("todo-hold", { ...at, hold: "remind", day: "2026-10-12", note: "" }, "sam");
   const held = await w.get(w.taskAt());
-  assert.match(panel(held, "p-wt-ask"), /Reminded later Asked by sam, now ?\. It asks again on Mon 12 Oct\..*Done… Another day Show it now/);
+  assert.match(panel(held, "p-wkc-ask"), /Reminded later Asked by sam, now ?\. It asks again on Mon 12 Oct\..*Done… Another day Show it now/);
   // A viewer and an agent read the day and the counts; no name, word or control.
   for (const who of ["vic", "bot"]) {
     const page = await w.get(w.taskAt(), who);
@@ -334,10 +335,10 @@ test("nobody needs it any more: withdrawn, and a reminder that is taken back", {
     for (const name of ["todo-tick", "todo-hold", "todo-release", "todo-report"]) assert.equal((await w.preview(name, { ...at, steps: 1, hold: "remind", day: "2026-10-12", outcome: "done" }, who)).status, 403, `${who}: ${name}`);
   }
   await w.act("todo-release", at);
-  assert.match(panel(await w.get("/parked"), "p-wrq-needs"), new RegExp(w.ref));
+  assert.match(panel(await w.get("/parked"), "p-wtc-you"), /The UPS battery is worn out/);
   const gone = await w.act("question-withdraw", at);
   assert.equal(gone.confirm.ok, true);
-  assert.ok(!panel(await w.get("/parked"), "p-wrq-needs").includes(w.ref));
+  assert.ok(!panel(await w.get("/parked"), "p-wtc-you").includes("UPS battery"));
   assert.deepEqual(await waitsFor(w), []);
   assert.match((await w.preview("todo-hold", { ...at, hold: "ordered", day: "2026-10-12" })).json().error, /no longer open \(withdrawn\)/);
 });

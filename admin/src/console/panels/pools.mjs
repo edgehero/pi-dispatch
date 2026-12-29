@@ -96,7 +96,7 @@ export function poolsList(view) {
 
 const SIGN_IN = /signing in|signed out|sign-in|Signed out|disconnected/i;
 /** One line of the calm lists: a mark, a title, what it means, and the one button that opens the way out. */
-const lookLine = ({ glyph, href, title, words, button = null }) => html`<li><a href="${href}">${glyph}<span>${title}<small>${words}</small></span></a>${button === null ? null : ui.btn({ label: button.label, href: button.href ?? href, kind: "sm" })}</li>`;
+const lookLine = ({ glyph, href, title, words, button = null }) => ({ mark: glyph, title, small: words, href, button: button === null ? null : ui.btn({ label: button.label, href: button.href ?? href, kind: "sm" }) });
 const waitsOf = (m) => list(m.waiting).length;
 export function poolsLook(view) {
   const m = modelsOf(view);
@@ -129,7 +129,7 @@ export function poolsLook(view) {
   for (const p of list(m.proposals).filter((one) => one.kind === "retirement" && !one.stale)) items.push({ glyph: ui.icon("info", { size: "sm" }), title: `${shortOf([p.model])(p.model)} retires`, words: `The role ${p.role}${p.scope === "default" || !p.scope ? "" : ` in ${p.scope}`} uses it.${p.candidate ? ` ${p.candidate} is newer.` : ""}`, href: `${editHref({ role: p.role })}#p-wme-canary`, button: can ? { label: "Replace it" } : null });
   if (items.length === 0) return card("Needs a look", say(waits > 0 ? html`Every model of every pool can run now. ${plural(waits, "job")} wait on a model.` : list(m.sharedPools).length + list(m.randomPools).length === 0 ? "Nothing now." : "Nothing now. Every pool can draw all of its models."));
   const shown = items.slice(0, 3);
-  return card("Needs a look", html`<ul class="cl cl--act cl--say" data-ask>${shown.map(lookLine)}</ul>${items.length > shown.length ? note(html`${items.length - shown.length} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-states">Models in full</a>.`) : null}`);
+  return card("Needs a look", html`<div data-ask>${ui.lineList(shown.map(lookLine), { say: true })}</div>${items.length > shown.length ? note(html`${items.length - shown.length} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-states">Models in full</a>.`) : null}`);
 }
 
 // ---- what pi suggests ---------------------------------------------------------------------------------------------------------------
@@ -160,7 +160,7 @@ export function poolTips(view, only = null) {
   return out;
 }
 const commasText = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0]);
-export const tipLines = (tips) => html`<ul class="cl cl--act cl--say" data-ask>${tips.map((tip) => lookLine({ ...tip, glyph: ui.icon("spend", { size: "sm" }) }))}</ul>`;
+export const tipLines = (tips) => html`<div data-ask>${ui.lineList(tips.map((tip) => lookLine({ ...tip, glyph: "spend" })), { say: true })}</div>`;
 export function poolsTips(view) {
   if (!readyOf(view)) return html``;
   const tips = poolTips(view), c = modelsOf(view).comparison ?? null;
@@ -176,13 +176,13 @@ export function poolsRoles(view) {
   if (!readyOf(view)) return html``;
   const m = modelsOf(view), roles = list(m.roles), rows = list(view.data?.snapshot?.triggers?.triggers);
   const refs = (r) => [r.model, ...list(r.candidates).slice(1).map((c) => c.ref ?? c), ...list(r.fallbackModels).map((c) => c.ref ?? c)];
-  const lines = roles.map((r) => { const name = shortOf(refs(r)), users = [...new Set(list(r.triggers).map((t) => poolName(view, t.index)))]; return html`<li><a href="${editHref({ role: r.role, scope: r.scope })}#p-wme-role">${ui.icon("flag", { size: "sm" })}<span>${r.role}${r.scope === "default" ? null : html` <span class="wf-ptag">${r.scope}</span>`}<small>${refs(r).map(name).join(", then ")}</small></span><small>${users.length === 0 ? "no automation" : plural(users.length, "automation")}</small></a></li>`; });
+  const lines = roles.map((r) => { const name = shortOf(refs(r)), users = [...new Set(list(r.triggers).map((t) => poolName(view, t.index)))]; return { mark: "flag", title: html`${r.role}${r.scope === "default" ? null : html` <span class="wf-ptag">${r.scope}</span>`}`, small: refs(r).map(name).join(", then "), href: `${editHref({ role: r.role, scope: r.scope })}#p-wme-role`, end: html`<small>${users.length === 0 ? "no automation" : plural(users.length, "automation")}</small>` }; });
   // An automation on one model of its own: no pool, no role.
   const single = rows.filter((t) => t.runKind !== "command" && typeof t.model === "string" && !t.model.startsWith("role:") && !t.modelSelection);
-  for (const t of single) lines.push(html`<li><a href="${hrefOf("trigger", { index: t.index })}">${ui.icon("bolt", { size: "sm" })}<span>${poolName(view, t.index)}<small>${shortOf([t.model])(t.model)}</small></span><small>no pool</small></a></li>`);
+  for (const t of single) lines.push({ mark: "bolt", title: poolName(view, t.index), small: shortOf([t.model])(t.model), href: hrefOf("trigger", { index: t.index }), end: html`<small>no pool</small>` });
   const end = html`<a class="link" href="${editHref(roles.length === 0 ? { add: "1" } : null)}#p-wme-role">${editOffered(view) ? "Change" : "Look"}</a>`;
   const shown = lines.slice(0, 5);
-  return card("Who does what", lines.length === 0 ? say("No role is set, and no automation names one model.") : html`<ul class="cl cl--say">${shown}</ul>${lines.length > shown.length ? note(html`${lines.length - shown.length} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-roles">Models in full</a>.`) : null}`, { end });
+  return card("Who does what", lines.length === 0 ? say("No role is set, and no automation names one model.") : html`${ui.lineList(shown, { say: true })}${lines.length > shown.length ? note(html`${lines.length - shown.length} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-roles">Models in full</a>.`) : null}`, { end });
 }
 const PLAN_WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "7 days", monthly: "a month", other: "another limit" });
 export function poolsPlans(view) {
@@ -207,7 +207,7 @@ export function poolsRest(view) {
   if (!readyOf(view)) return html``;
   const m = modelsOf(view), full = (id) => `${hrefOf("models-all")}#${id}`, own = poolsOf(view).filter((p) => !p.shared).length;
   const ways = [["bolt", "Pools of one automation", String(own), full("p-wm2-pools")], ["layers", "Every model", String(list(m.models).length), full("p-wm2-use")], ["pie", "Compare in full", "first pass, sent back, time", full("p-wm2-compare")], ["play", "Try a model first", "it replays runs you kept", `${editHref()}#p-wme-canary`], ["shield", "Check the models", "one small paid call to each", full("p-wm2-pools")], ["clock", "Models that retire", "what doctor asks the providers", `${editHref()}#p-wme-watch`], ["clock", "What cools down and waits", String(list(m.cooldowns).length + waitsOf(m)), full("p-wm2-cool")], ["key", "Plans and the key in full", "included credit too", full("p-wm2-plans")]];
-  return card("The rest of it", html`<ul class="ways">${ways.map(([glyph, title, words, href]) => html`<li><a href="${href}">${ui.icon(glyph, { size: "sm" })}<span><b>${title}</b><small>${words}</small></span></a></li>`)}</ul>`);
+  return card(ui.REST_TITLE, ui.ways(ways.map(([icon, title, small, href]) => ({ icon, title, small, href }))));
 }
 
 export const POOLS_PANELS = Object.freeze([["p-wpls-look", poolsLook], ["p-wpls-tips", poolsTips], ["p-wpls-pools", poolsList], ["p-wpls-roles", poolsRoles], ["p-wpls-plans", poolsPlans], ["p-wpls-rest", poolsRest]]);

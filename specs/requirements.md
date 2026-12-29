@@ -2610,7 +2610,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   before private dependencies. CSP and exclusion of deployment secrets from the console environment are
   UNCHANGED, checked. No future acceptance is claimed satisfied by this prerequisite specs PR.
 
-- **AMENDED 2026-10-31 (#766, #772)**: `agent` is a distinct role, never an operator rank. It reads the viewer projection with operator/job prose removed, bundle names replaced by counts, and failed reasons restricted to catalog tokens (AMENDED 2026-12-25, #1363: a reason that is none of them is left out and `reasonHeld: true` stands beside it, so a page says that an agent's token is not shown the reason, never that the record names none). Its API writes require a single-use session/action ticket and an `unattended` transition. Host, Origin, fetch-site, JSON, read-only, session-person and revocation guards still apply. `confirm` and `person` actions refuse by name and policy reason before private dependencies are read. Operator-only reads include classifications, rule/standing-answer text, citations and drafts; only the operator run pages receive question/draft bodies, including live refreshes. Agent caches and event groups are separate from operator/viewer caches.
+- **AMENDED 2026-10-31 (#766, #772)**: `agent` is a distinct role, never an operator rank. It reads the viewer projection with operator/job prose removed, bundle names replaced by counts, and failed reasons restricted to catalog tokens (AMENDED 2026-12-25, #1363: a reason that is none of them is left out and `reasonHeld: true` stands beside it, so a page says that an agent's token is not shown the reason, never that the record names none). Its API writes require a single-use session/action ticket and an `unattended` transition. Host, Origin, fetch-site, JSON, read-only, session-person and revocation guards still apply. `confirm` and `person` actions refuse by name and policy reason before private dependencies are read. Operator-only reads include classifications, rule/standing-answer text, citations and drafts; only the operator run pages receive question/draft bodies, including live refreshes (AMENDED 2026-12-28, #1706: a draft's body also reaches an operator on the question's own task page and in the one request that is open in Needs you, `/tasks` and `/parked`; no line of a list holds it, and no other role, the fleet chat's copy included, is sent it). Agent caches and event groups are separate from operator/viewer caches.
 
 - **Extension (#771)**: The sole additional outbound scheme is a canonical `pi-dispatch-open://` link built from a checked `open` or `attach` verb, sandbox ID and host. No credential, command or path is carried. Only operators receive these links, sandbox commands, preparation results or shell observations, including direct pages, APIs and event streams. Existing CSP and every write guard are UNCHANGED, checked.
 
@@ -3292,13 +3292,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **An ended run** says in Outcome what it did to its branch, whether it was merged as the run left it, what followed the merge and that it changed CI or review files. An empty field is "not read yet" while a look is still to come and "not known" after. A run nobody followed says why. A completed run that left its branch as it was shall read "Completed, no
     change" on its page and in every list of runs; where its record was not read it reads "Completed".
     AMENDED 2026-12-25: the Timeline's list is one of them. A run that changed something and then stopped to ask a person shows the same rows after its request, and its state keeps its own words. A folder's run says that it opens no pull request.
-  - **Runs** (7 days, `p-wrs-delivered`), **Home** (merges by day, `p-wh-week`) and **an automation** (30 days, `p-wa1-delivered`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
+  - **Runs** (7 days, `p-wrs-delivered`), **Home** (merges by day, `p-whc-week`) and **an automation** (30 days, `p-wa1-delivered`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
   - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
   - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
 
 - **AMENDED 2026-12-27 (#1668), a project's Progress**: `/projects/<id>/progress`, the tab after Overview, drawn as the WorkProgress card draws it, viewer-readable: where the parts stand (`p-wpg-now`), each part's state over 10 weeks or a year (`p-wpg-weeks`, `?range=year`), one week in full
   (`p-wpg-week`, `?week=<Monday>`), and for an operator the parts and their forms (`p-wpg-parts`, `?open=`), the picture of a week (`p-wpg-pic`), and when a part moves (`p-wpg-when`). A week opens by its address, without a script. In short it stands on the project's Overview (`p-wp-progress`),
-  on each card of Projects and on Home (`p-wh-progress`), all with one count. What each role reads is `REQ-PROJECT-PROGRESS`'. Acceptance: `admin/test/console-project-progress.test.mjs`, the goldens `project-progress*`, `overview-progress*` and `home-parts*`.
+  and on each card of Projects, all with one count (AMENDED 2026-12-28, #1706: no longer on Home). What each role reads is `REQ-PROJECT-PROGRESS`'. Acceptance: `admin/test/console-project-progress.test.mjs`, the goldens `project-progress*`, `overview-progress*` and `home-parts*`.
 - **AMENDED 2026-12-26 (#1362, #1293), Settings, signing in and the error pages from their cards.** Settings shall be one page of
   nine sections with their list beside the one that is open (in a row above it on a phone): General (`/settings`), Notifications
   (`/settings/notifications`), Integrations (`/settings/integrations`), Connections (`/settings/connections`), Secrets
@@ -3651,7 +3651,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   marked suggested, each explained beside the picked one, with Close this task beside Send answer. A way that is not offered shall say why. The board, Needs you and Home hold one item that leads there, and no second way to answer. What a person chose shall be said in every
   state after it, and what the last round left stands in Needs you with the pull request and Close this task, and no question. A viewer reads the rounds and how many things are left, with no pull request's number, no finding and no
   control (`admin/test/console-task-end.test.mjs`). The Edit tab's Follow-ups and New automation's chain take the rounds a task gets, 1 to 5.
-- **AMENDED 2026-12-23 (#1568), where a task is** (`REQ-TASK-ROUNDS`, the WorkChain card). The task's page shall start with five steps, Build, Test, Review, You and Merge, in place of
+- **AMENDED 2026-12-23 (#1568), where a task is** (`REQ-TASK-ROUNDS`, the WorkChain card). The task's page shall have, under When is it done? (since 2026-12-28, #1706; first at its top), five steps, Build, Test, Review, You and Merge, in place of
   the line about its lane, for every task of a forge something is known of and for none on a folder. Each says where it stands: done, now, a person's, sent it back, later, or not needed; at most one is now or a person's.
   One pure function shall judge them from the card's facts, the work record, the merge gate's word and what waits (`admin/src/task-chain.mjs`, a table of cases in `admin/test/task-chain.test.mjs`).
   A step shall never read as done on what was not read. A question shall stand at Build, an approval at You, and a test only a person can do at Review. You shall be not needed unless a person must decide something.
@@ -3718,15 +3718,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
     report refused at the preview and at the confirm, and gone on with;
     one that cannot be done; one withdrawn, through the real server, planner, Valkey and the worker's pickup), the goldens of `todo-acts-goldens.mjs`.
 
-- **AMENDED 2026-12-24 (#1573), three kinds of what needs a person, and a goal's decisions first** (the WorkHome, WorkRequests, WorkRoadmap and WorkProject cards).
+- **AMENDED 2026-12-24 (#1573), three kinds of what needs a person, and a goal's decisions first** (the WorkHomeCalm, WorkTasksCalm, WorkRoadmap and WorkProject cards).
   - Everything that needs a person shall be exactly one of three: **Decide** (a question, an approval, a raise of a limit, a roadmap's request, a merge left to a person, How should this task end?, a workflow that stopped for a person), **Do** (a To do, a failed job, a setup
     problem, a sign-in, a machine, checks or a conflict nothing goes back for) or **Approve a change** (a change to a protected file). One rule says which (`needGroupOf`), and a kind that names none fails a test.
-  - Home and Needs you shall show the three as tabs, each a link with its number (`?kind=decide`, `do` or `change`), and open the first that holds something unless the address names one. The marks and the order inside a kind stay as they were. A card on
-    the board, a line of Tasks as a list and a task's own page shall say the kind in words.
+  - AMENDED 2026-12-28 (#1706): Needs you shall say the kind of the request that is open, and a line of Tasks as a list says its own. The tabs by kind are gone: the list has two parts by what a row takes, Your
+    attention and One press (the bullet "the calm Home, Tasks and a task").
   - The three numbers shall add up to the one number (`needsCountOf`), which the sidebar, search, Home, Needs you, the board, `/api/state`, the fleet chat and an agent's copy say alike.
   - A task whose review misses only a test the pipeline can run shall need nobody: it stands in line or in review, and one line under the list says how many such tasks there are and that they are not in the count. One that nothing goes back for by itself is said apart (`waitsForTest`).
-  - The decisions the projects' goals wait for (`REQ-GOAL-DECISIONS`) shall stand on Home above Needs you, each goal its own card, the goal whose decision holds up the most first, four of a goal's decisions in sight and the rest under Show more, at most three goals and the others by a link. Home's sentence shall say
-    them first and count them apart ("billing's goal waits for 6 decisions. Also needs you: ..."). While one is open, or that is not known, no page says All clear, and Needs you says that they stand on Home. They are not in the one number.
+  - AMENDED 2026-12-28 (#1706): the decisions the projects' goals wait for (`REQ-GOAL-DECISIONS`) shall be a line for each project in Needs you, on Home and Tasks, the goal whose decision holds up the most first. Open, it is decided
+    there; and the same decisions stand on the page of each goal they hold up (`p-wgp-ask`). While one is open, or that is not known, no page says All clear. They are not in the one number.
   - The project's Roadmap shall list what is open and what was decided, with who, when and Undo, and What changed names one an update asks no more. The project's Overview says how many its goal waits for.
   - Tests: `admin/test/console-needs-kinds.test.mjs`, `admin/test/console-goal-decisions.test.mjs`, the goldens of `needs-goldens.mjs` and `decision-goldens.mjs`.
 
@@ -3918,8 +3918,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   line, and on a page drawn once when it was drawn with Reload). A section's other pages shall be views under the head
   until each page's own issue redraws it. On a phone (760 px or less) the sidebar shall be a row of the mark and the
   person's avatar, the top line the live pill's slot alone (none where the page has no live pill), and a tab bar at the
-  window's foot shall hold Home, Tasks, Ask pi where there is one, and System (Runs); until the System page and Home
-  carry the other sections, the person menu shall list every section there. Until #1449 the top line's search said, before it
+  window's foot shall hold Home, Goals, Tasks, Ask pi where there is one, and Menu, which opens the sections without a tab
+  there, with or without the script (AMENDED 2026-12-28, #1706; until then Home, Tasks and System, and the person menu listed every section). Until #1449 the top line's search said, before it
   sent, the rule the runs page's search holds a word to; now it takes any words, up to 200 characters. The pill bar, its Search button, its More menu and the title bar are gone: where an earlier
   clause names them it now reads the sidebar's items, the top line's search, no More menu, and the head. Each page's
   breakpoints shall hold the content width they were measured at beside the sidebar (`shell-geometry.mjs`), up to 988
@@ -3980,72 +3980,43 @@ writes retain their existing interactive confirmation. This adds no unattended p
   skill, a stopped worker and a Valkey that does not answer, each has a test: `worker/test/repository-skills.test.mjs`,
   `worker/test/skill-listing.test.mjs`, `worker/test/skill-asks.integration.test.mjs`,
   `admin/test/console-skills.test.mjs`, the WorkSkills ledger (`admin/test/console-ledger.test.mjs`).
-- **AMENDED 2026-12-12 (#1356), Home**: `/` shall be Home, the WorkHome card, titled Home, its heading a greeting by the
-  console's clock (UTC) and the signed-in name. Given the fixture deployment it draws, after the first run's three, nine
-  panels (ten since #1476) in the card's order: Where the work is (`p-wh-flow`: the six lanes of `REQ-WORK-ITEMS` with each lane's count,
-  a line and up to three references, and one line of health: the machines' problems Needs you counts, the hosts' busy
-  slots and today's spend against its cap), What ran, and what is next (`p-wh-runs`, ADDED 2026-12-16, #1476, the owner's
-  request of 15 Dec: the run timeline as a summary under the strip, one row per project from the Timeline page's own model
-  and reads, each run a thin bar of its kind with a dotted tail to now for one that waits for a person and a short dashed
-  mark right of now for one in line, 1h, 3h (Home's own) and 24h in its head as Home's own `window` (`/?window=1h`: a
-  timeline's `zoom` on Home opens the Timeline page, #1356) and Timeline opening the full chart at the same window, a
-  sentence that counts the window, the rows past the cap apart, and for an operator names the two jobs in line due first,
-  an operator's bar naming its run on hover and opening it, a viewer's with no words and no link, and what was not read
-  said by the Timeline page's own rule), What should pi do next (`p-wh-new`, AMENDED 2026-12-13: the composer of #1358, which takes a sentence and its project
-  to New task, an operator's on a console that takes changes), Needs you (`p-wh-you`), pi is working on (`p-wh-work`: each running job's project,
-  reference, step, age and limit, the hold its run reserved, and "spent: shown when the run ends"), pi suggests
-  (`p-wh-suggest`, an operator's: since 2026-12-26 the question runs asked most this week, with where its drafted fix stands (#1314), then up to three
-  of what the learning automations suggest, #1268), Pinned (`p-wh-pins`; AMENDED 2026-12-26: a pin whose machine said that the file is gone says No longer kept, with no frame and no link; a
-  person's own load starts that look and never waits for it, and a live tick asks no other machine), What pi did
-  (`p-wh-activity`: today's runs as sentences, AMENDED 2026-12-26: and among them each start, each stop, with its reason for an operator alone, and each open question of
-  the always-on automations, then Always on and an operator's agent writes today), Last 7 days
-  (`p-wh-week`: each of the last 7 UTC days' settled spend, Spend's own read; Today, `?week=today`, the day's spend by
-  UTC hour; AMENDED 2026-12-24: the pull requests merged each day as bars, over the day's spend) and Coming up (`p-wh-next`: the jobs in line, each roadmap's first Next and
-  each project's Now with each item's lane; AMENDED 2026-12-27, #1645: and the open plan (`INT-ROADMAP-STATE`, `roadmap:<p>:plans`) with the nearest date over every project, its
-  words, date, counts, slack and first task that is not done for an operator, its project and counts for every other reader; no such plan is no line, and plans that did not read
-  are said, never taken for none). AMENDED 2026-12-26 (#1365): on a first run Home is its three steps and these
-  panels are empty, but for where the work is, once some is under way. Needs you
-  keeps the overview's reads, items, notes and All clear rule, without its two numbers (the line under the heading
-  counts both; AMENDED 2026-12-15, #1462: and reads the words of the always-on automations' questions among its rows); Spend today is Last 7 days' Today and the health line; Residents, Pinned, each project's Now and the
-  agent's writes are in What pi did, Pinned and Coming up. What the clauses of (a) pin of the overview's panels holds
-  of the panel of Home that took each over. A read behind a panel that failed is said there and marks the pill; a
-  panel whose source is not built yet keeps its title and shows one tile naming the issue, with no button. AMENDED
-  2026-12-14 (#1461): the strip's Needs you counts tasks, an item an always-on automation's question names among them
-  (`REQ-WORK-ITEMS`), and where the Needs you list holds more that stands on no task of it (a failed job, a machine, a
-  question that names no item), its line says how many, "and 2 requests without a task", "at least" where a read behind the one
-  number was not made. Tests:
-  `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`,
-  the WorkHome ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-resident-asks.test.mjs`, and since #1476
-  `admin/test/console-home-runs.test.mjs`.
-- **AMENDED 2026-12-13 (#1357), Tasks**: `/tasks` (viewer, live) shall be the WorkBoard card: every task in flight, an
-  issue or a pull request, in the six lanes of `REQ-WORK-ITEMS`, each lane with its count and a line on what it means.
-  - **A card** shall show its project, its reference, for an operator its title, one line on what is so now, how long it
-    has been in its lane and what it cost. In line says why it waits in Home's words (`explainWait`), with Start now on a
-    dated or checked wait and the page that clears a wait only a person can clear. Working says what pi does, its step (a
-    skill's declared step, else the phase pi named) and its run's limit; its spend shows when the run ends. A follow-up
-    (`REQ-FOLLOW-UPS`) shall say itself: running, what it fixes and which try it is ("Fixing 2 failed checks on PR #167",
-    "follow-up 1 of 3"); waiting, what it goes back for and what it waits for; and in Needs you why none goes back (stopped,
-    in shadow, or none can go). To every role, from closed words and counts, never a check's name. Needs you is
-    the Needs you item at card size (at most 2 choices, the rest in the open task), a last run that could not start for the
-    setup (the catalogue's sentence, and its run's page), or a merge its gate left, a failed check or a conflict, with its
-    page on the forge. A card whose question is answered or unread since its lane was shall say that, never another need. A
-    choice's preview shall open above the lanes, its card ringed. In review says its checks and review; Ready to merge links to the forge, where
-    a person merges (`CONST-MERGE-NEVER-AUTOMATIC`); Done is folded and has what ended last first.
+- **AMENDED 2026-12-28 (#1706), Home, and what every calm page keeps to** (the WorkHomeCalm card; the WorkHome card and its panels are gone). `/` shall be Home, titled Home, its heading a greeting by the
+  console's clock (UTC) and the signed-in name.
+  - **One sentence** under it (`homeHeadline`): a machine that does not answer first; else the dated goal that is late or ends first, its slack, and what it needs from the reader; else what needs a person. All clear is said only over a whole read.
+  - **Eight panels** after the first run's three, in this order: What should pi do next (`p-whc-next`, an operator's on a console that takes changes: one sentence, taken to New task), Needs you (`p-whc-you`: the first request with at most three
+    choices, Something else and Details, then two lines and the rest as a number, out of the same list and order as Tasks'), Goals (`p-whc-goals`: two with their subgoals, then the others as lines), Where the work is (`p-whc-work`: the lanes of
+    `REQ-WORK-ITEMS` as numbers, Needs you there being the one number, each opening the board at that lane), Today (`p-whc-today`: the run timeline as a summary, one row for each project, `/?window=1h`, `3h` or `24h`), Pinned (`p-whc-pins`: five at
+    most, who pinned each and for how long on hover), pi suggests (`p-whc-tips`, an operator's: the first with its reason, two as lines) and Last 7 days (`p-whc-week`: merges as bars and what each day paid).
+  - **What is fine says nothing.** Under the lanes stands only what is wrong and has no other place: a red default branch, a health target that is off, a fault mended in the last day. Pinned and pi suggests are absent where there is nothing.
+  - **What left Home keeps a place**: the plans and a project's parts its Overview, the always-on automations Automations, what runs now the lane Working, the agents' writes the audit log, machines and limits System. The old addresses of its panels
+    lead there (`OLD_PANEL_ANCHORS`).
+  - A read behind a panel that failed is said there and marks the pill. A viewer reads the same panels without titles, words, suggestions or forms.
+  - **The limits of every calm page**, over whatever data it draws: 330 words, 7 panels, 2,000 px high at 1440 px and 2,900 px at 390 px. A request in full (`data-ask`) is not counted in the words and a list opened whole (`data-full`) in neither. What
+    does not fit is a line that opens or a page of its own, never left out.
+  Tests: `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`, the WorkHomeCalm ledger (`admin/test/console-ledger.test.mjs`),
+  `admin/test/console-resident-asks.test.mjs`, `admin/test/console-home-runs.test.mjs`, `admin/test/console-pins.test.mjs`.
+- **AMENDED 2026-12-28 (#1706), Tasks** (the WorkTasksCalm card; first landed 2026-12-13 as #1357's board): `/tasks` (viewer, live) shall be what needs a person, with the first request open, over every task in flight, an
+  issue or a pull request, in the lanes of `REQ-WORK-ITEMS`: In line, Working, In review and Ready to merge, with Done flat under them. The lane Needs you is the list over the board and is drawn once.
+  - **A card** shall be one press that opens its task: its project, one line on what is so now, for an operator its title and else its reference, its goal and how far it is; its reference is on hover.
+    In line says why it waits (`explainWait`), with Start now on a
+    dated or checked wait and the page that clears a wait only a person can clear. Working says what pi does and its step (a
+    skill's declared step, else the phase pi named). A follow-up
+    (`REQ-FOLLOW-UPS`) shall say itself: running, what it fixes and which try it is; waiting, what it goes back for and what it waits for; and in Needs you why none goes back (stopped,
+    in shadow, or none can go). To every role, from closed words and counts, never a check's name. A task raised by the board alone (a last run that could not start for the
+    setup, a merge its gate left, a failed check or a conflict) is a row of Needs you. A row whose question is answered or unread since its lane was shall say that, never another need. In review says its checks and review;
+    Ready to merge links to the forge, where
+    a person merges (`CONST-MERGE-NEVER-AUTOMATIC`); Done has what ended last first.
+  - **By goal**: a filter for one goal with all that helps it, all goals or no goal, over the board, the list and Needs you alike; and for an operator On the board, by goal (`p-wtc-goals`), a bar for each of at most five goals and one for the tasks with none.
+  - **The search narrows while the reader types**, by number or title, with no reload and without the words leaving the page's own address; an answer that comes after a newer one is dropped. Without the script it is a form.
   - **Bounds**: a lane draws 10 cards, 40 with Show all (`?all=<lane>`), and says how many more there are. A title, a limit,
-    a progress and a request's words are read for the cards drawn and the task open, and no others. A request's images
-    (AMENDED 2026-12-13, #1405) are counted on its card and drawn in the task open beside the board alone, so that task's
-    run is the one whose kept files are asked after.
-  - **Beside the lanes**: the questions of residents stand under Needs you in their own words, outside its count, and one
-    line says how many other things need a person, with Home. AMENDED 2026-12-14 (#1461): only those that name no item; one
-    whose block names an item on a forge is that item's card in Needs you, with a work record or none, its words an
-    operator's (a viewer and an agent's copy read its reference, kind and time), and its task, opened, draws it whole with
-    the way to answer it on its automation's page.
-  - **Views and filters** are links, kept in the address: Board, List (`?view=list`), Timeline (`/projects/timeline`),
-    project, and everyone, pi or people (a pull request the job's identity did not open).
-  - **One task beside the board** (`?open=<item>`, `p-wb-panel`), with no script: what happens now, in
-    its card's own line; for a task in Needs you its item in full, with every choice, or what its run or pull request
-    needs, and for one that is ready its link to the forge; its facts, its follow-ups among them, the steps of its run, Message pi (the run's chat, where the run takes a message now) and Cancel or Start now through their existing
-    previews, the newest 8 lines of its story, and under the hood its run, machine, model and session. An item that is on
+    a progress and a request's words are read for the cards and rows drawn and the one that is open, and no others. A request's images
+    (#1405) are drawn in the request that is open alone, so its run is the one whose kept files are asked after.
+  - **A resident's question** that names an item on a forge is that item's row, with a work record or none, its words an operator's (a viewer and an agent's copy read its reference, kind and time) (#1461); one that names none is a row of its own.
+  - **Views and filters** are links, kept in the address: one row of tabs with Board, Needs you (`/parked`), List (`?view=list`) and Timeline (`/projects/timeline`),
+    project, goal, and on the board and the list everyone, pi or people (a pull request the job's identity did not open).
+  - **One task beside the board** (`?open=<item>`, `p-wtc-one`), with no script: what happens now, in
+    its card's own line; the steps of its run; the newest 5 lines of its story; and its buttons: Message pi (the run's chat, where the run takes a message now), Cancel or Start now through their existing
+    previews or its link to the forge, and Open the task, whose page has all the rest. A task that needs a person opens in Needs you instead. An item that is on
     no lane says so, with its record where it has one.
   - **The reader's place**: a live update shall leave the lanes and the page where the reader scrolled them, a focus on the
     lanes where it was and the open task's folds as the reader left them; opened on a task, the board shall show its lane.
@@ -4068,14 +4039,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
     never an empty board; both hold the pill at Not live, and so does a read the Needs you lane says failed, on the board that draws that
     line and on no other view (#1583); and on Home and Needs you so does a job that waits on a subscription whose state was not
     read, which both name (#1585). No task in flight and no task under a filter are said apart.
-  - Home's lanes shall open the board at that lane, and pi is working on links to it. New task (#1358) is in the page's
-    head and at the foot of In line, an operator's. A change in two repositories as one card (#1319) is not drawn until built. Tests: `admin/test/console-tasks.test.mjs`,
+  - Home's lanes shall open the board at that lane. New task (#1358) is in the page's
+    head, an operator's. Tests: `admin/test/console-tasks.test.mjs`,
     `admin/test/follow-up-words.test.mjs`, `admin/test/console-pages.test.mjs`, the `tasks-*` panel goldens, `admin/test/console-page-deadline.test.mjs`, the
-    WorkBoard ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-client-states.test.mjs` (the swap and the
-    slot), `.github/scripts/console-tasks-browser.mjs` (both in a real browser).
-- **AMENDED 2026-12-13 (#1357), Needs you**: `/parked` (viewer, live) shall be the WorkRequests card, Tasks' second page, at
-  the address the Parked inbox had: everything a person can clear, in one list.
-  - **What is listed**: every Needs you item Home draws five of, in its order (`needsYouOrder`: since 2026-12-28 (#1674) what holds up the most goals, then the least slack; then Blocking, then High, then the
+    WorkTasksCalm ledger (`admin/test/console-ledger.test.mjs`), `admin/test/console-client-states.test.mjs` (the swap, the slot and the search), `.github/scripts/console-tasks-browser.mjs` (both in a real browser).
+- **AMENDED 2026-12-28 (#1706), Needs you** (the WorkTasksCalm card; first landed 2026-12-13, #1357): `/parked` (viewer, live) shall be Tasks' tab Needs you, at
+  the address the Parked inbox had: everything a person can clear, in one list beside the request that is open. Over the board stand the first of the same list, in the same order.
+  - **What is listed**: every Needs you item, in one order for every page (`needsYouOrder`: since 2026-12-28 (#1674) what holds up the most goals, then the least slack; then Blocking, then High, then the
     longest waiting; AMENDED 2026-12-14, #1461: a resident's question has waited since it opened under its key, which a
     rewording, asked again, does not move, in that order, its Asked time and its age; and so has a flow's question that a
     later run asks again under its key, while the run that asked it last stays the one its row names, beside the time it asked, and the one its checks read): questions, approvals, a resident's questions in its words, waiting roadmaps, failed jobs, failing
@@ -4083,38 +4053,31 @@ writes retain their existing interactive confirmation. This adds no unattended p
     nobody asking (a setup refusal, failed checks, a conflict, a merge left to a person). One thing is one row: a failed job
     whose task the setup refused is the job's, saying why. A waiting roadmap shall count as one, here, in Home's headline and
     in Tasks' badge.
-  - **A row** shall have its mark, its reference (which opens its task, or what it is about), what it says, its priority, what
-    it blocks, how long it has waited and one way on: a question's Answer opens its task; Approve and Decline are in the row,
-    Approve naming the limit a raise sets where the planner's check read it (`answerLimitsOf`) and no amount otherwise; Decide
-    opens the roadmap. A request's words are cut at 160 characters and whole on its task, and no row says they could not be
-    read beside them. One button of the list is solid. A preview opens above the rows, the row that asked ringed, its Confirm
-    in the window. An approval with named choices of its own says they are on its task. A row on an item links it on its
-    forge, for every role, with the whole reference where two of the list's repositories share a short name. A failing
-    doctor's row says when it was checked, the time it is listed by. Every button of a row is inside the list's card from
-    1181 px up: the side cards stand beside the list where both fit (1438 px) and under it below.
-  - **Bounds**: 20 rows to a page (`?part=`), the count always of all of them; the words, the checks and a resident's question
-    are read for the rows one page draws and the one request the facts are about.
-  - **Checked by pi-dispatch** shall be of the most urgent question or approval: who asked, what waits behind it on its item,
-    what an answer holds (nothing where none can be given here), when it ends by itself (a question's record, an approval's
-    own request: never what its trigger says now) and what was held back of its words; what was not read, or is not in an
-    agent's copy, is said to be not known. **How a request reaches you** and the
-    sixteen states are drawn. Where a council looked at the request, its members, rounds, time and cost are one of the facts.
+  - **Two parts**: Your attention has what a person has to think about or go and do, and One press what one button settles (`PRESS_KINDS`: a failed job, a doctor, a sign-in, a used subscription or credit, a wait that could not be read, a resident,
+    a fault), with that button in its line. A goal that waits for a decision has a part of its own, and so has what a council still votes on; neither is in the count.
+  - **A row** shall have its mark, what it asks (its words an operator's, cut at 110 characters), its project, how long it has waited, who it was passed to and what it holds up: goals first, else tasks. It opens the request (`?pick=`, a digest that names no
+    request), and the most urgent is open where the address names none. A press on a row of One press opens nothing.
+  - **The open request is whole** (`needCalmHtml`, the one drawing Tasks and a task's page share): what it is about, what pi found with its pictures, one form with every way to answer, why pi suggests it or what each member of its council said, what it
+    holds up and what happened. No part of it is folded, on a phone all after the reason is one line that opens. A row on an item links it on its forge, for every role, with the whole reference where two of the list's repositories share a short name.
+    An approval that names a limit has it from the planner's check (`answerLimitsOf`) and no amount otherwise. A preview opens above the list, its Confirm in the window.
+  - **Bounds**: on the tab 20 rows to a page (`?part=`), over the board 7 of Your attention and 4 of One press, and the count always of all of them; the words, the checks and a resident's question
+    are read for the rows one page draws and the one that is open.
+  - **What pi-dispatch checked** of a request is under The rest of it on its task: who asked, what waits behind it, what an answer holds, when it ends by itself (a question's record, an approval's
+    own request: never what its trigger says now) and what was held back of its words; what was not read, or is not in an agent's copy, is said to be not known.
+  - **What was answered and waits for its run** is named under the list with who answered and, for an operator, its Undo while no worker took it.
   - **With the council (2026-12-14, #1240)** shall list the requests a project's council has now (`REQ-PROJECT-COUNCIL`), the most
     urgent ten with the rest counted: the votes so far, which lead to the council's own page, and Decide now for an operator on a
-    console that takes changes. None is a row of the list above, on Home or in the badge. With no council in the projects file the
-    panel says so, and to an operator how to turn one on. **Settled by the council, 7 days** shall list what the councils settled or in shadow would have, the
-    newest ten with the rest counted, by project, each with the way to its own page: the choice with its votes, the council's page,
-    what a person chose, and how often that same council and the person agreed. Where the projects file does not load this is not
-    known, and the panel says nothing else. Of one that a council settled by itself (AMENDED 2026-12-22, #1241) the row says that no person was asked, with the run that went on, or how a person said no and whether
-    that run is known to have stopped; under the rows stands the fixed comment of the newest one, and above them each council that went back to shadow by itself in those 7 days, with why, while its file still says `decide`. Records that were not read leave every request in the list, and each panel says so; a record of a later release or a
+    console that takes changes. None is a row of the list above, on Home or in the badge; the tab has them under the list, and over the board three stand as Not yours yet. **Settled by the council** (AMENDED 2026-12-28, #1706) shall have a line
+    for each project: how many its council settled in 7 days, how many of them in shadow, and how many a person said no to. It leads to the council's page, which has each with its votes, its run, what a person chose and how
+    often they agreed. Each council that went back to shadow by itself in those 7 days stands above them, with why, while its file still says `decide` (#1241). Where the projects file does not load this is not
+    known. Records that were not read leave every request in the list, and the page says so; a record of a later release or a
     damaged one is counted as not shown.
   - **What was not read is said**: each failed read by name, the lanes among them; the count is then "at least", or "not known"
     where nothing was read, and an empty list says nothing needs you only over a whole read. A projects file that cannot be
     read, or does not load, leaves the waiting roadmaps unread, here, on Home and in the badge, since which projects keep one
-    is in it; and the read asks every project that keeps one, however many. A question a run answers now is
-    off the list and named under it with that run; the questions past the reader's bound are counted.
+    is in it; and the read asks every project that keeps one, however many. The questions past the reader's bound are counted.
   - **Every way to answer** a request shall be on its task, on its own page (the bullet "a task's page", where each reference and
-    Answer lead since the same day) and open beside the board, under the request: an answer in words, a
+    Answer lead) and in the request that is open on Tasks: an answer in words, a
     question's choices, an approval's choices, a decline with its reason, a question back, Withdraw, and a rule's draft with
     its sources, class and probabilities; or, where the console cannot take an answer, the planner's sentence whole and its
     item on the forge. Every request open on the task is there, found by the item where the lanes were not read. A resident's
@@ -4125,28 +4088,25 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - `/parked/rules` keeps its address (the bullet "the answer rules' page").
     Tests: `admin/test/console-needs.test.mjs`, `admin/test/console-parked.test.mjs` (the ways to answer),
     `admin/test/console-answerer.test.mjs`, `admin/test/console-unread.test.mjs`, the `needs-*` and `tasks-*` panel goldens, the
-    WorkRequests ledger (`admin/test/console-ledger.test.mjs`), `.github/scripts/console-tasks-browser.mjs`,
+    WorkTasksCalm ledger (`admin/test/console-ledger.test.mjs`), `.github/scripts/console-tasks-browser.mjs`,
     `.github/scripts/console-answerer-browser.mjs` (a drafted question on the list, its task and the rules' page).
   - **Which request an answer is for**: the preview of every answer shall open with the item ("Approve web#415's raise to
     $8.00"), then quote what pi asked with the whole reference and its forge, or say those alone where its words were not read,
     and name the run that goes on; the banner after it shall name the same; for a resident's question, the resident. Tests: `admin/test/console-actions.test.mjs`.
-- **AMENDED 2026-12-13 (#1357, #1239, #1355), a task's page**: `/tasks/<item>` (viewer, live, the item as one encoded part of
-  the path) shall be the WorkTask card: the page where everything of one task is, and where a person answers pi.
+- **AMENDED 2026-12-28 (#1706), a task's page** (the WorkTaskCalm card; first landed 2026-12-13, #1357, #1239, #1355): `/tasks/<item>` (viewer, live, the item as one encoded part of
+  the path) shall be the page where everything of one task is, and where a person answers pi: what it asks (`p-wkc-ask`), When is it done? (`p-wkc-done`), What happened (`p-wkc-way`) and The rest of it (`p-wkc-rest`), a line for each other thing.
   - **Found by the item**: the request, the lane facts and the work record are each looked up by it, so the page stands
     before a first run ended, while the lanes were not read, and after the task left the board. A cron or local run is on
     no task and has no such page. An item nobody started, a record that could not be read and a task nothing happens on now
     are said as three things.
-  - **The head**: the title and who opened it (an operator's; else the reference alone), the project, the reference, how
-    long pi has been on it,
-    Open on its forge, and Message pi while its run takes a message.
-  - **The request in full** (`panels/request.mjs` `requestFull`, the one function the run page draws too): the ask with who
-    asked, In short, Why you, the gate and what it allows, what pi suggests and what would change its mind, what it blocks
-    and what it spent of its limit; one form with every way to answer (`requestForm`): each choice with its effect,
+  - **The head**: the question while it asks one, else the task's title (an operator's; else the reference alone), with the project, the goal and how far it is; Message pi while its run takes a message; and Stop this task, which offers what can be
+    stopped of it now: withdraw the question, cancel the attempt, or take it out of line.
+  - **The request in full** (`requestParts` of `panels/request.mjs`, drawn by `needCalmHtml`; the run page keeps `requestFull`): the ask with who
+    asked, what pi found, what pi suggests and what would change its mind, and what it holds up; one form with every way to answer (`requestForm`): each choice with its effect,
     something else in the person's own words, Approve with the limit it gives, Decline with a reason if they give one, a
-    question back, and Withdraw the question (`question-withdraw`); then, folded, the details, the links, the council where one
-    looked at it (each member's last vote, how sure it was and why, and the way to the council's page; #1240, 2026-12-14), what pi-dispatch checked, what an approval cannot do and the terminal route. Only pi's suggestion is picked
-    before the person picks, or in its place the choice a council in advise mode advises, whose mark says so. A box for words shows while its row is picked. In full, each part the agent wrote says so (In
-    short, pi suggests, Blocks, the effect of each of its choices), as its folds do (#1239). Each posts what the existing actions take (`parked-answer`, `question-answer`,
+    question back; the council where one
+    looked at it (each member's last vote, how sure it was and why, and the way to the council's page; #1240, 2026-12-14). What pi-dispatch checked and the terminal route are under The rest of it. Only pi's suggestion is picked
+    before the person picks, or in its place the choice a council in advise mode advises, whose mark says so. A box for words shows while its row is picked. Each posts what the existing actions take (`parked-answer`, `question-answer`,
     `question-withdraw`, `answer-draft-drop`); the preview opens right under the form and
     quotes the ask, on one line.
   - **The form follows the planner's check** (`parkedAnswerCheck`): a refusal draws its sentence, where to answer instead,
@@ -4170,8 +4130,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     it too. All of it is an operator's; every role reads who answered from a draft, and when. One given through the fleet chat
     names who confirmed it, to an operator; one given on the forge names the run that takes it. The banner after Confirm is not drawn beside it, and on any page it loses its Withdraw once
     the worker has the answer.
-  - **How an answer travels** shall be told of the request on the page: an approval's steps, and a question's asked without a
-    conversation, where they differ from a kept conversation's, and none for a request that cannot be answered here.
+  - **How a protected change travels** shall be told step by step, under The rest of it on the page of a task that has one.
   - **Its other states** are lines over the request, each only while it holds: a draft on its way or why none was made, a
     conflict while it waits, its issue closed while pi works (with Cancel the attempt) or before it started
     (`REQ-WORK-ITEMS`), where its follow-ups stand (`REQ-FOLLOW-UPS`), the task its pull request belongs to, and each read
@@ -4179,14 +4138,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **While pi works**: "Step 3 of 5: Change the code", the declared steps as done, now and not reached with the file and
     commit they came from, for every role (`REQ-RUN-PROGRESS` (i)); the phases pi named where the skill declares none, their
     names an operator's. While it waits in line, the wait's own words and its Start now or Cancel.
-  - Its story, its facts, This work (the run page's own, `workBody`) and Under the hood; while a request waits, who writes
-    and reads each part of one, what pi may send with the contract's bounds and refusals, where each part goes, and the six
-    steps an answer travels.
-  - Home's and the board's Needs you, the board's panel (Open page), pi is working on and the run page (Open its task) lead
-    here. Tests: `admin/test/console-task-page.test.mjs`, the `task-*` panel goldens, the WorkTask ledger,
+  - **What happened** is one story, oldest first, with who answered; beside it how long pi worked on the task and how long it waited for a person (`workedAndWaited`, off its kept runs and its answers), and for an operator **What pi read**: the files its
+    request names with what pi found in each (`INT-RUNNER-REQUEST`'s `read`), then the paths its transcript has, by path alone. Neither is in the run record, a log or another role's page.
+  - **Pass it to someone** (`request-pass`, #1706): an operator may put the name of another operator of the tokens file beside a request that waits. It shall give no rights, tell nobody and write nothing to the forge; the name shows on the request's row for
+    operators alone, any operator can still answer, and its Undo puts the name of before back. A pass over one made since the preview is refused, and it is not there where nobody else could answer.
+  - Home's and Tasks' Needs you, the task beside the board (Open the task) and the run page (Open its task) lead
+    here. Tests: `admin/test/console-task-page.test.mjs`, `admin/test/request-pass.test.mjs`, the `task-*` panel goldens, the WorkTaskCalm ledger,
     `admin/test/console-page-deadline.test.mjs`, `admin/test/console-chat.test.mjs`, `admin/test/approval.test.mjs`.
-- **AMENDED 2026-12-13 (#1357), the answer rules' page**: `/parked/rules` (operator) shall be the WorkTask card's answer rule
-  and standing answers: for each rule what it drafts and what its job may cost, 30 days of answers sent, edited, dropped
+- **AMENDED 2026-12-13 (#1357), the answer rules' page**: `/parked/rules` (operator) shall be the answer rules'
+  and standing answers' own page: for each rule what it drafts and what its job may cost, 30 days of answers sent, edited, dropped
   and passed on with their cost, how much it may do (Send without me locked, `OQ-051`), what it may draft and never drafts,
   the answers sent from a draft today and the rule as its file holds it; and each standing answer with how often it was
   cited. Each change is a person's form with its preview (`answer-rule-set`, `standing-answer-add`): the other level, one
@@ -6719,6 +6679,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-24 (#1573), a goal's decision** (`decision-answer`, fields `project`, `decision`, `digest`, `choice` and `text`; `decision-undo`, fields `project`, `decision` and `at`). A person's alone (`REQ-GOAL-DECISIONS`): for no agent token, no tool, no chat card and no page a job wrote. Each is free, previewed and
   confirmed. An answer is a choice by its number or 1 to 1,400 characters of the person's own, never both; one read before the roadmap asked it otherwise, one somebody decided since, and one of a project whose roadmap is off are refused and nothing is written. Its Undo is offered once it is done.
   The audit row names the project, never the question or the answer (`admin/test/console-actions.test.mjs`).
+- **AMENDED 2026-12-28 (#1706), pass a request to someone** (`request-pass`, fields `id` and `to`). A person's alone: for no agent token, no tool, no chat card and no page a job wrote. Free, previewed and confirmed. `to` is an operator of the tokens file or empty, which takes the
+  name away; a request that waits for nobody any more, a name that cannot sign in as an operator and a pass over one made since the preview are refused, and nothing is written. Its Undo puts the name of before back. The audit row names the request, never a word of it (`admin/test/request-pass.test.mjs`).
 - **AMENDED 2026-12-23 (#1571), a change to a protected file** (`change-approve`, fields `requestId` and `digest`; `change-take-back`, fields `kind`, `repo`, `branch`, `requestId` and `commit`): puts the change on its pull request's branch as
   one commit, and takes it off again as one more (`REQ-PROTECTED-CHANGE`). A person's alone, for no tool, no chat card and no page a job wrote. The form names what was drawn: another digest is refused with a word to reload. Both queue a step the
   worker does, and say so rather than that it was done; `parked-answer` refuses to approve such a request and still declines it or answers in words (`admin/test/protected-change-jobs.integration.test.mjs`,
@@ -6819,7 +6781,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-13 (#1357), an answer says what is true, and can be taken back.** `answer-withdraw` (fields `jobId` and
   `queue`, a person's alone, free, not destructive, no Undo of its own) is `REQ-ANSWER-WITHDRAW`'s. The preview of
-  `parked-answer` and of `question-answer` shall say, in the WorkTask card's words, what is posted and where and that it is
+  `parked-answer` and of `question-answer` shall say what is posted and where and that it is
   posted once the run passes its checks, that the run goes on in its session (or that a new one starts), the limit the one
   run holds, for an approval that what was spent stays spent and which limits the raise stays inside, that a decline, a
   question back or a choice approves nothing, and that the answer can be withdrawn until the run starts. Their Undo is
@@ -6846,8 +6808,18 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and its reserve, the confirm "Create task for up to $X"; opening the issue alone is free and says so. The confirm keeps an ask
   and answers with its id; what became of it is the page's, since the console reaches no forge (`REQ-NEW-TASK`). It has no Undo.
   A re-run of a task's run takes its automation's flow, never the skill the person chose for that one task.
+- **AMENDED 2026-12-28 (#1706), a preview asks one question.** The preview of every action shall have for its title a
+  question, and under it at most four lines: what happens, that it lets a job do more where it does, the most it may pay,
+  and last whether there is an Undo. Its button shall say what the question says, with the most it may pay, and nothing
+  else. Everything a preview said before (the title, the lines, the diff, the reserve, who may do it, the Undo sentence and
+  the audit name) shall stand whole under Every detail, shut when the bar opens; who asked for it, where a page or the
+  Assistant did, and the page of a view a person adopts shall stand in sight. A new action without such words shall fail a
+  test, and so shall words that promise an Undo there is none of, or deny one there is. The question may hold a task's title
+  for an operator alone; an agent's answer holds none of these words of a planner. `summary`, `confirmLabel`, `undo`, the
+  ticket and its expiry are UNCHANGED, checked. Tests: `admin/test/console-preview-ask.test.mjs`, and the last test of
+  `admin/test/console-actions.test.mjs` ("every action's preview was held to the copy rules") over a real preview of every action.
 - **AMENDED 2026-12-11 (#1356), the bar says the audit name.** Every preview bar shall end its list with the name the
-  audit log will give the write, and say that the row carries the name of whoever confirms (the WorkConfirm card:
+  audit log will give the write, and say that the row carries the name of whoever confirms (on the bar until 2026-12-28, #1706, and since then under Every detail:
   "Audited as failed-retry, with your name."; an action over many jobs "Audited as failed-retry-all, one row a job, with
   your name."). The name is the action's `kind`, as `audited-write.mjs` writes it (`auditedAsText`). An action whose own
   lines already say where it is audited (a roadmap or list action names its own log too) keeps its own line, and the bar
@@ -10324,7 +10296,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   that runs now, shall be said in the banner, since such a press shows no preview. Every role reads the settings and the sums. An
   agent reads the settings in its copy of a trigger and from `dispatch_triggers`, right and whole (the mode, the causes, the limits:
   no secret); its page draws no card of them. A setting the loader refuses shall be said as not loaded, never shown as the default.
-- **On a task (LANDED 2026-12-14, #1309)**, on its card, in Needs you and on its page, in the WorkTask and WorkNeedsYou cards' words: going
+- **On a task (LANDED 2026-12-14, #1309)**, on its card, in Needs you and on its page, in the WorkNeedsYou card's words: going
   back to pi and which round, one more asked for, stopped and why, in shadow with the way to turn them on, or why none can go; every
   role, where these sentences name a viewer no pull request, whose number its task's facts show as they did. One past the rounds is
   "once more, as a person asked", or the last round (#1568), never a round of the automation's, and a task that had the most runs one ever gets says that and not its
@@ -12610,8 +12582,8 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 - **Status**: **IMPLEMENTED** (2026-10-31, issue #772), bounded answer drafting with person-confirmed sending. The
   design is `DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN`; the card is
-  `design/system/components/WorkTask` (AMENDED 2026-12-13, #1357: the draft on the question's task, the rule's page and the
-  standing answers; the old Parked cards are gone). Both `classify` and `draft` modes below are supported. A send that no person confirms is not admitted by `CONST-TRIGGER-AUTHOR-GATE`
+  `design/system/components/WorkTaskCalm` (AMENDED 2026-12-28, #1706: the draft on the question's task; the rule's page and the
+  standing answers have no card of their own). Both `classify` and `draft` modes below are supported. A send that no person confirms is not admitted by `CONST-TRIGGER-AUTHOR-GATE`
   as it stands, and is recorded as a question, `OQ-051`, not as a requirement.
 - **Statement**: An operator may write an **answer rule** in the triggers file. When a run of one of its projects parks
   (`REQ-AWAIT-INPUT`), the worker then starts a **draft job**: an ordinary job, through every gate and reserve a job
@@ -12662,10 +12634,10 @@ What a person answered on a task stays settled for its later runs and reviews (i
   cap and the deployment's windows. A pass costs its classification. Nothing waits in a container while the person
   decides.
 - **Where it shows.**
-  - Needs you says of a question that an answer is drafted, on its way, or why none was made; its open task shows the sources
+  - Needs you says of a question that an answer is drafted, on its way, or why none was made (AMENDED 2026-12-28, #1706: its line that one is drafted, and the open request all three); its open task shows the sources
     by name, the class and probabilities, and links to the draft job's run (AMENDED 2026-12-13, #1357; the Parked page's
     until then). `/parked/rules` has the rules, today's answers sent from a draft and the standing answers.
-  - The bounded private question/draft store supplies the operator run pages; the draft job writes no captured text log or canonical parent transcript. The prefilled answer form is on the parked run’s page, for an operator only. `REQ-CONSOLE-SECURITY` (l) admits that form.
+  - The bounded private question/draft store supplies the operator run pages (AMENDED 2026-12-28, #1706: and, for the draft alone, an operator's task page and the request that is open in Needs you, never its line in the list); the draft job writes no captured text log or canonical parent transcript. The prefilled answer form is on the parked run’s page, for an operator only. `REQ-CONSOLE-SECURITY` (l) admits that form.
   - A viewer sees that a question waits, that a draft exists, and who answered.
 - **Why**: Many parked questions were already answered somewhere: a convention in the repository, an earlier reply,
   a decision written down. A draft with its sources turns each of them into a check that takes seconds, without moving
@@ -17286,11 +17258,12 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   them, so the list stands; an empty list clears it. One that breaks a rule is refused whole, as for any other part of it. They are kept in every mode, advise too, since they move nothing.
 - **Which stands first**: the one that unblocks the most items that are still open by the last read, then the one asked longest ago, then the update's own order. Where that read was cut or a repository was not read, nothing counts as closed by it.
 - **Decided only in the words that were answered** (`sameWords`): an answer stands for its question and its choices in their order, each with its effect. White space and letter case may differ and nothing else; the id, why it is asked, what is suggested and what it unblocks are no part of them. In other words, or with other choices,
-  whatever its id, it is open, counts, and stands on Home and the Roadmap with what was decided under that id beside it: the answer, by whom, when, and how it was asked then. In the same words it is asked again only where the update names the fact that changed (`changed`), and not again for the fact it was decided under.
+  whatever its id, it is open, counts, and stands in Needs you, on its goals' pages and on the Roadmap with what was decided under that id beside it: the answer, by whom, when, and how it was asked then. In the same words it is asked again only where the update names the fact that changed (`changed`), and not again for the fact it was decided under.
   Nor is a decision that only got another id new: it waits as long as it did, and What changed does not call it gone.
 - **No job reads an answer under another question**: a run compares questions by their letters and digits alone, so where an open decision differs from an answered one in its choices or its marks alone, neither the project's settled list nor the next update's snapshot tells a job that answer until a person decides again. The page says so in its row.
   Where the record cannot be read, no job is told a goal's answer from that list (`settled_unread`, `goal-decisions`): one left out costs a question more, and one under another question misleads.
-- **Who answers**: a signed-in operator, on Home or on the project's Roadmap, through a preview and a Confirm (`decision-answer`, `REQ-OPERATOR-CONSOLE-ACTIONS`), naming the digest of what they saw. No council (`COUNCIL_NEVER`), answer rule, job, tool, agent token, page a job made, fleet
+- **Where it stands (AMENDED 2026-12-28, #1706)**: in Needs you, on Home and Tasks, as one line for each project whose goal waits, which opens the decisions with their choices; on the page of each goal that they hold up (`decisionsOfGoal`: what a decision unblocks is that goal's); and on the project's Roadmap. Every place posts the same action.
+- **Who answers**: a signed-in operator, in Needs you, on a goal's page or on the project's Roadmap, through a preview and a Confirm (`decision-answer`, `REQ-OPERATOR-CONSOLE-ACTIONS`), naming the digest of what they saw. No council (`COUNCIL_NEVER`), answer rule, job, tool, agent token, page a job made, fleet
   chat, forge comment or viewer can, and a read-only console offers nothing. A suggestion is a choice picked in the form and counts for nothing until a person presses Decide. A question written back is refused: nothing would answer it.
 - **What an answer does**: it is kept with the person's name and the time; it joins what is settled for the project (`REQ-SETTLED-ANSWERS`, source `goal`), so every later run, follow-up and merge review gets it; and the next update's snapshot holds it, with a day and no name.
   It starts no run, spends nothing, moves nothing on the roadmap and leaves the roadmap's id as it was. The preview names every answer of the project it takes the place of. It is not written into the repository's own document: the roadmap flow reads it and may.
@@ -17302,7 +17275,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 - **Not here**: a decision asked by anything but a roadmap update, an answer from a forge or the chat, a day by which one must fall, and writing the answer into the document.
 - **Rationale**: on the maintainer's deployment 11 decisions of a launch stood in one project's document. Every update moved the lanes round them and no page said that they waited, while Needs you filled with requests no launch depended on.
 - **Traces to**: `REQ-ROADMAPS`, `REQ-SETTLED-ANSWERS`, `REQ-PROJECT-COUNCIL`, `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-CONSOLE-SECURITY`, `INT-ROADMAP-CONTRACT`, `INT-ROADMAP-STATE`, `INT-WORK-RECORD`, `CONST-ISSUE-TEXT-IS-DATA`, `DES-ROADMAPS`
-- **Acceptance**: Given an update with two decisions, Home shows both above Needs you, the one that unblocks more first, and says how many apart from what else needs a person. Given an answer, that one is gone from Home, a later job of the project has it in `settled`, and the next update's snapshot
+- **Acceptance**: Given an update with two decisions, Needs you has one line that says the goal waits for 2, and open it shows both, the one that unblocks more first; the number of what needs a person leaves them out. Given an answer, that one is gone there and on the goal's page, a later job of the project has it in `settled`, and the next update's snapshot
   holds it. Given an update that puts an open question, or a new one, under the id of a decided one, or words a decided one otherwise, it is open and counted, and no job has the old answer under it. Given a viewer, an agent or a read-only console, nothing can be answered and no word of a decision is in what a viewer or an agent is sent. Tests: `worker/test/roadmap-decisions.test.mjs`, `worker/test/roadmap-store.integration.test.mjs`, `worker/test/roadmap-collect.test.mjs`,
   `admin/test/console-goal-decisions.test.mjs`, `admin/test/console-actions.test.mjs`.
 
@@ -18266,3 +18239,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`REQ-PROJECT-PROGRESS` AMENDED**: a paid proposal a person asks for, changes and confirms. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `REQ-PROJECT-PROGRESS`**. **`REQ-MAIN-AFTER-MERGE` AMENDED**: a test of main says a word of each part of its project. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a project's Progress tab, and its parts in short on its Overview, Projects and Home. **`REQ-WEEK-RESULT` UNCHANGED, checked**: repair stands beside its counts and moves none. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Models is a calm page, a shared pool has a page of its own, and an automation says where its model comes from. |
+| 2026-12-28 (#1706, the phone's tab bar) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "the one shell": a phone's bar is Home, Goals, Tasks, Ask pi and Menu, and Menu has the sections without a tab. |
+| 2026-12-28 (#1706, a preview asks one question) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a preview asks one question": a question, at most four lines, a button that says it again with the most it may pay, always whether there is an Undo, and the rest under Every detail, for every action. |
+| 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home, Tasks, Needs you and a task's page REWRITTEN from the WorkHomeCalm, WorkTasksCalm and WorkTaskCalm cards, with the limits every calm page keeps to; a filter by goal, a search that narrows as one types, One press beside Your attention, time worked and waited, what pi read, and passing a request to someone. A goal's decisions are answered in Needs you and on the goal's page (`REQ-GOAL-DECISIONS`). |
+| 2026-12-28 (#1706, where a draft's words are read) | **`REQ-CONSOLE-SECURITY` AMENDED** and the answer rule's "Where it shows" with it: an operator reads a drafted answer on the question's task and in the request that is open in Needs you too. Every other role, the fleet chat and every line of a list hold none of it, as before. |
+| 2026-12-28 (#1706, where a goal's decision is answered, and passing a request on) | **`REQ-GOAL-DECISIONS` AMENDED**: in Needs you, on a goal's page and on the Roadmap. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `request-pass`. |

@@ -2,7 +2,7 @@
 
 Three cards. WorkPools is Spend > Models once pools have a name: every pool a line. WorkPool is the page of one: its mix, who draws
 from it, and what each model does for each of them. WorkPoolPick is what an automation shows of it: choosing a pool, one for its work
-and another for its review. The sample is the story's own: Strong and Light are the pools that WorkAutomations, WorkBoard and WorkTask
+and another for its review. The sample is the story's own: Strong and Light are the pools that WorkAutomations, WorkTasksCalm and WorkTaskCalm
 already name, and the automations are the ones they give them to."""
 from gen_work27 import *
 from gen_work_spend import seg as seg_

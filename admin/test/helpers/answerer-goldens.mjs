@@ -71,8 +71,9 @@ const { NOW } = await import("../../../launch/fixture-deployment.mjs");
 export const ANSWERER_DRAW = Object.fromEntries([...states.map(state => [`answerer-${state}.operator`, () => renderAnswererState(state, "operator", { now: NOW })]), ["answerer-no-snapshot.operator", () => renderAnswererState("no-snapshot", "operator", { now: NOW })], ["answerer-readonly.operator", () => renderAnswererState("rules", "operator", { now: NOW, readOnly: true })]]);
 export const ANSWERER_PANEL_STATES = Object.freeze(Object.keys(ANSWERER_DRAW));
 
-export const AGENT_OVERVIEW_DRAW = Object.fromEntries(["populated", "partial", "unavailable"].map(state => [`agent-writes-${state}.operator`, async () => {
+/** Issue #1706: what agents wrote today is a fact of the audit page, Home's until its calm card. */
+export const AGENT_WRITES_DRAW = Object.fromEntries(["populated", "partial", "unavailable"].map(state => [`agent-writes-${state}.operator`, async () => {
   const { renderPage } = await import("../../src/console/pages.mjs");
   const { FLEET_CARD_SNAPSHOT } = await import("./fleet-goldens.mjs");
-  return String((await renderPage("overview", { session: { role: "operator", name: "ops" }, query: {}, data: { now: NOW, snapshot: FLEET_CARD_SNAPSHOT(), agentWrites: { host: "mini1", count: state === "unavailable" ? null : 3, partial: state !== "populated", unavailable: state === "unavailable" } } })).html);
+  return String((await renderPage("audit", { session: { role: "operator", name: "ops" }, query: {}, data: { now: NOW, snapshot: FLEET_CARD_SNAPSHOT(), audit: { rows: [], next: null, chain: { state: "ok", through: null, from: null, damaged: null, suspect: null, checkedAt: NOW, unknown: 0 } }, agentWrites: { host: "mini1", count: state === "unavailable" ? null : 3, partial: state !== "populated", unavailable: state === "unavailable" } } })).html);
 }]));

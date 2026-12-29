@@ -35,7 +35,7 @@ export const NO_LIMIT_WORDS = Object.freeze({
   agent: "An agent's proposal of it waits for a person",
 });
 
-/** A paid Confirm's words for a job whose automation lifted its own dollar cap (the WorkConfirm card's No limit, `reserveText`). */
+/** A paid Confirm's words for a job whose automation lifted its own dollar cap (the WorkConfirmCalm card's No limit, `reserveText`). */
 export const NO_LIMIT_CONFIRM = Object.freeze({
   lifts: "Its automation has No limit, which lifts only its own dollar cap and turn limit.",
   rest: "a plan's window, the idle limit, the stall and time limits where they are set, and Stop.",

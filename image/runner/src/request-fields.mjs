@@ -9,7 +9,7 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_READ_FOUND_MAX, REQUEST_READ_MAX, REQUEST_READ_PATH_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
@@ -24,9 +24,9 @@ const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
  * (PI_REQUEST_QUESTIONS), first of all, since it is how a run asks everything it needs at once. Issue #1568: `changed` when
  * `settled` is offered (PI_REQUEST_SETTLED), on a question and on one of a set. Issue #1416: `egressHosts` when `egress` is offered
  * (PI_REQUEST_EGRESS). Issue #1475: a To do's report asks for a photo when `photo` is offered (PI_REQUEST_PHOTO). Issue #1474: `local` is
- * the project of a task on a folder, whose tasks a block then names, or null.
+ * the project of a task on a folder, whose tasks a block then names, or null. Issue #1706: `read` when `read` is offered (PI_REQUEST_READ).
  */
-export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false }) {
 	const approval = kind === "approval";
 	const named = photo === true ? "reference, date and photo, each true or what it is called, such as the order number, the day they went in or the label on the old battery" : "reference and date, each true or what it is called, such as the order number or the day they went in";
 	const shown = images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {};
@@ -76,6 +76,9 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 			: {}),
 		...(egress === true && !approval
 			? { egressHosts: { type: "array", description: `With options free-text only, hosts this job was refused and cannot go on without, 1 to ${REQUEST_EGRESS_HOSTS_MAX}: each a host name alone (registry.example.com), or with a leading dot the names under it too. Never a scheme, port, path or address.`, items: text } }
+			: {}),
+		...(read === true && !approval
+			? { read: { type: "array", description: `With a question, the files it rests on, at most ${REQUEST_READ_MAX}: each a path (${REQUEST_READ_PATH_MAX} characters at most) and what you found there in found, a few words on one line (${REQUEST_READ_FOUND_MAX} at most), such as counts by key.`, items: { type: "object", properties: { path: text, found: text } } } }
 			: {}),
 		priority: { type: "string", description: `How urgent the request is: ${REQUEST_PRIORITIES.join(", ")}. Normal when left out.` },
 		blocks: {
@@ -165,6 +168,9 @@ export const REQUEST_EGRESS_WORDS = [
 	"nothing, and neither does a reply to your comment: a person opens a host in the operator console, so say that in the comment. An answer that opened them starts with Allowed, and it may take 30 seconds",
 	"to reach this job, so try a refused request once more. After any other answer the host is still shut: go on without it.",
 ].join(" ");
+
+/** The words await_human_input adds when the files a question rests on are offered (issue #1706). A test pins them, word for word. */
+export const REQUEST_READ_WORDS = "Name in read the files your question rests on, each with what you found there: a person sees them beside it.";
 
 /**
  * The words both tools add when a detail's images are offered too (issue #1405). The last sentence is for the agent that

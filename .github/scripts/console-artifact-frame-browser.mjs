@@ -47,7 +47,7 @@ import { ARTIFACT_SCRIPTS_CSP, getArtifactFrame } from "../../admin/src/console/
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { CONSOLE_CSS } from "../../admin/src/console/style.mjs";
 import { CONSOLE_SCRIPT } from "../../admin/src/console/script.mjs";
-import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
+import { barLike } from "../../admin/test/helpers/preview-bar.mjs";
 import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
 import { ARTIFACT_DRAW } from "../../admin/test/helpers/artifact-goldens.mjs";
 
@@ -163,7 +163,7 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 			if (url.pathname === "/api/act/setting-set/preview" && req.method === "POST") {
 				asks.push(req.headers[ASKED_BY_HEADER] ?? null);
 				res.writeHead(200, { "content-type": "application/json" });
-				return res.end(JSON.stringify({ ticket: "tk-1", action: "setting-set", html: String(previewBarHtml({ title: "Set maxTurns to 40", lines: ["Asked by decisions.html"], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Set it" })) }));
+				return res.end(JSON.stringify({ ticket: "tk-1", action: "setting-set", html: String(barLike({ title: "Set maxTurns to 40", lines: ["Asked by decisions.html"], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Set it" })) }));
 			}
 			if (url.pathname === "/api/act/setting-set/confirm" && req.method === "POST") {
 				confirms += 1;
@@ -259,7 +259,8 @@ export async function checkArtifactFrameBrowser({ chrome, sandbox = process.env.
 			for (const end = Date.now() + ms; Date.now() < end; await wait(100)) if (await test()) return;
 			assert.fail(`within ${ms / 1000} s: ${what}`);
 		};
-		const confirmState = () => evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); return b ? (b.disabled ? 'disabled' : 'armed') : 'none'; })()");
+		// The bar that says Previewing has a greyed button too, and stands there before the console has been asked.
+		const confirmState = () => evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); return b && !b.closest('.confirm--busy') ? (b.disabled ? 'disabled' : 'armed') : 'none'; })()");
 		await until(async () => (await confirmState()) !== "none", 5000, "the preview's bar is drawn");
 		assert.equal(await confirmState(), "disabled", "not ready when the bar arrives");
 		assert.match(String(await evaluate("document.querySelector('[data-artifact-dropped]').textContent")), /^2 messages from this page dropped, never acted on/, "the two are counted");

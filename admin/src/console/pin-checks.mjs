@@ -1,5 +1,5 @@
 /**
- * Whether the machine that keeps a pinned file still has it (issue #1356, the WorkHome card's "No longer kept"). The pins
+ * Whether the machine that keeps a pinned file still has it (issue #1356, the WorkHomeCalm card's "No longer kept"). The pins
  * themselves say where a file is and nothing of its state, and only its machine knows, so a page that shows Home starts a
  * look at each pin and draws at once with what earlier looks learned; the live stream draws the answer when it is in.
  *

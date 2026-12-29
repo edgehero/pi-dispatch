@@ -136,7 +136,7 @@ test("a To do has the mark of what only a person can do, wherever it stands, and
   // named below the list, a To do's with its mark.
   const marked = (f) => [...readFileSync(new URL(`panels/${f}.html`, GOLDENS), "utf8").split('id="p-wrq-states"')[0].matchAll(/class="mk mk--todo"[^>]*title="([^"]+)"/g)].map((m) => m[1]);
   const mine = "Yours to do", theirs = "A person&#39;s to do";
-  assert.deepEqual([marked("needs-todo.operator"), marked("needs-todo.viewer"), marked("tasks-todo.operator"), marked("task-todo.operator"), marked("task-todo-held.operator")], [[mine, mine, mine], [theirs, theirs, theirs], [mine], [mine], []]);
+  assert.deepEqual([marked("needs-todo.operator"), marked("needs-todo.viewer"), marked("tasks-todo.operator"), marked("task-todo.operator"), marked("task-todo-held.operator")], [[mine, mine, mine, mine], [theirs, theirs, theirs, theirs], [mine], [mine], []]);
 });
 
 test("a mark names its reader only to one who can act on it: a viewer and an agent read a person (#1325)", () => {
@@ -343,7 +343,6 @@ const LONG_SUBS = [
   [/^Valkey answered this page's read with [A-Z]+, /, "a failed read's sentence: what it was and what ends it"],
   [/^Whether a queue is paused could not be read: /, "a failed read's sentence: which queue, and what a waiting job there waits for"],
   [/^The machine registry was read in part\. /, "a failed read's sentence: which machine is missing, and what ends it"],
-  [/^Agent writes today on .* The read is partial /, "a read that is short says so beside its count"],
   [/^What is not committed in the folder (?:could not be listed|is more than a copy takes)/, "a refusal's sentence: what cannot go along, and what to do"],
   [/^(?:assets\/generated\/a-rather-long-name-of-a-file-\d+\.json(?:, | and )?)+/, "the names of a person's own files"],
   [/^\S+ copied \d+ files? \(.*\) before the Apply that did not go in\./, "where a person's own files are kept"],
@@ -408,7 +407,7 @@ test("over every golden: no row of a list shows three chips, no card's line is l
       }
       if (node.cls.includes("wf-tip")) {
         popovers += 1;
-        if (!["wf-card__h", "card__head"].includes(node.up.cls[0])) tips.push(`${file}: a ? outside a card's head`);
+        if (!["wf-card__h", "card__head", "tln__h", "dm-h"].includes(node.up.cls[0])) tips.push(`${file}: a ? outside a card's head`);
       }
     });
     if (/<details class="wf-tip"[^>]*\sopen/.test(readFileSync(new URL(file, GOLDENS), "utf8"))) tips.push(`${file}: a popover drawn open`);
@@ -427,8 +426,8 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-wo-list", "p-wk-answers", "p-wrq-needs", "p-wn-next", "p-wj-failed", "p-wsk-list", "p-wha-checks", "p-wb-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
-  li: ["p-wh-work", "p-wec-meet", "p-wec-never", "p-wf-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
+  tr: ["p-wo-list", "p-wk-answers", "p-wn-next", "p-wj-failed", "p-wsk-list", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
+  li: ["p-wec-meet", "p-wec-never", "p-wf-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;
 const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<\/main>|$)/g)];

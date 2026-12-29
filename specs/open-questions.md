@@ -2761,7 +2761,7 @@ adversarial passes did.
   text nobody has written yet is bounded by code: the floor, the mandate, the closed acts, and the texts that are in no mandate at all.
 - **Position today**: `REQ-PARKED-ANSWERER` implements draft-only assistance: a draft job classifies and drafts, and a person
   sends through the console's answer action. Two further modes were drawn in the design's first version and are
-  **not** proposed (the `WorkTask` card's answer rule, and `/parked/rules` built from it, show sending without a person as one locked step, "Send without me"):
+  **not** proposed (`/parked/rules` shows sending without a person as one locked step, "Send without me"):
   - sending after a wait unless a person steps in;
   - sending when the model is sure, and telling the person after.
 

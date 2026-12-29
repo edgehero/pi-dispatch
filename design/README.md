@@ -34,6 +34,8 @@ The build runs every generator, then `fix_markers.py`, which sets each card's gr
 
 Screenshots and the harness pages go to `design/.shots/`, which git ignores. `python3 design/tools/shoot.py WorkRunLive WorkRunLive:390` shoots single cards.
 
+When a page is built from a calm card, the card it replaces goes: it gets a line in `TAKEN_OVER` in `tools/paths.py`, and leaves `GROUPS`, `STATUS` and `reach_map.py`. Its generator still draws it, into `design/.parts/`, which git ignores, for the parts the calm card takes from it.
+
 ## The rules the cards keep
 
 - **The console's CSP.** No inline styles, no scripts, no web fonts. SVG positions are attributes. A page's own rules live in its `<style>`.

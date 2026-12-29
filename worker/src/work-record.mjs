@@ -302,7 +302,7 @@ const containerRan = (record) => record.reason !== "container-never-started" && 
  * where the change is. `pullRequest` is the run's item when that is a pull request, which `noteRun` follows to the
  * issue it joined.
  */
-export function workRunOf({ job, record, final, runId, project = null }) {
+export function workRunOf({ job, record, final, runId, project = null, pausedMs = 0 }) {
 	const data = job?.data ?? {};
 	if (record === null || typeof record !== "object") return null;
 	if (WORK_UNFOLLOWED_PURPOSES.includes(record.purpose) || WORK_UNFOLLOWED_PURPOSES.includes(data.purpose)) return null;
@@ -346,10 +346,14 @@ export function workRunOf({ job, record, final, runId, project = null }) {
 			...(typeof record.provider === "string" && typeof record.model === "string" && splitModelEntry(`${record.provider}/${record.model}`) !== null
 				? { provider: record.provider, model: record.model, ...(Array.isArray(record.notionalProviders) && record.notionalProviders.includes(record.provider) ? { notional: true } : {}) }
 				: {}),
-			endedAt: Number.isSafeInteger(record.endedAt) ? record.endedAt : typeof record.endedAt === "string" && Number.isFinite(Date.parse(record.endedAt)) ? Date.parse(record.endedAt) : null,
+			endedAt: msOf(record.endedAt),
+			// Issue #1706: when this attempt began, for how long pi worked on a task. One that started no container worked not at all.
+			...(containerRan(record) && msOf(record.startedAt) !== null ? { startedAt: msOf(record.startedAt), ...(Number.isSafeInteger(pausedMs) && pausedMs > 0 ? { pausedMs } : {}) } : {}),
 		},
 	};
 }
+
+const msOf = (v) => (Number.isSafeInteger(v) ? v : typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null);
 
 /**
  * Which attempt of the run this record is, as the record counts its spend: the attempt number, and for a recovery job
@@ -377,7 +381,8 @@ export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, 
 	const runs = current.runs.map((r) => ({ ...r, attempts: [...r.attempts] }));
 	let entry = runs.find((r) => r.runId === run.runId);
 	if (entry === undefined) {
-		entry = { ...run, settledMicros: 0, attempts: [], final: false };
+		const { pausedMs: _counted, ...rest } = run;
+		entry = { ...rest, settledMicros: 0, attempts: [], final: false };
 		runs.push(entry);
 	}
 	const counted = entry.attempts.includes(attempt);
@@ -387,6 +392,14 @@ export function mergeWorkRun(current, { run, attempt, micros, creditMicros = 0, 
 		entry.attempts.push(attempt);
 		entry.settledMicros += micros;
 		if (creditMicros > 0) entry.creditMicros = (entry.creditMicros ?? 0) + creditMicros;
+		// Issue #1706: the time each attempt worked, counted once as its spend is, and when the first of them began.
+		if (Number.isSafeInteger(run.startedAt) && Number.isSafeInteger(run.endedAt) && run.endedAt > run.startedAt) {
+			// What it waited for a person in its own sandbox (#1567) is no work, and is kept beside it.
+			const paused = Math.min(run.pausedMs ?? 0, run.endedAt - run.startedAt);
+			entry.workedMs = (entry.workedMs ?? 0) + (run.endedAt - run.startedAt - paused);
+			if (paused > 0) entry.pausedMs = (entry.pausedMs ?? 0) + paused;
+		}
+		if (Number.isSafeInteger(run.startedAt)) entry.startedAt = Math.min(entry.startedAt ?? run.startedAt, run.startedAt);
 	}
 	// The latest record of a run says how it stands: a retried attempt's outcome until the final record ends it. A final
 	// run is never reopened by an attempt's record written after it (a lost lock's late copy), but a later attempt that is final too
@@ -1104,9 +1117,9 @@ export function makeReviewedBefore({ store }) {
  * item, final })` runs between the two (issue #1309 part 3): what the run pushed is noted before the look that judges it.
  */
 export function makeWorkRecorder({ store, onRun = null, log = () => {}, now = Date.now }) {
-	return async ({ job, record, final, runId, project = null }) => {
+	return async ({ job, record, final, runId, project = null, pausedMs = 0 }) => {
 		try {
-			const fact = workRunOf({ job, record, final, runId, project });
+			const fact = workRunOf({ job, record, final, runId, project, pausedMs });
 			if (fact === null) return;
 			const answer = await store.noteRun(fact);
 			if (answer !== "ok" && answer !== "unchanged") {

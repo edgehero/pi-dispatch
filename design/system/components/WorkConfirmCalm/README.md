@@ -1,6 +1,6 @@
 The preview before every change, calm: what happens when I press this?
 
-**Planned (#1675).** Not built. It takes the place of WorkConfirm once it is, on the same address, and that card goes.
+**Built (#1706), by the rules of #1675**, before every write of the console. It took the place of WorkConfirm. As built it opens right under what was pressed and not on a page of its own, and who may press the button stands in Every detail.
 
 **How a person uses it.**
 - **Its title is the question**, and its button says the same thing, with the most it may pay.
@@ -17,6 +17,6 @@ The preview before every change, calm: what happens when I press this?
 
 **Why it works this way.** It named the queue, the run and the field, and a person had to know what a dollar window is.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

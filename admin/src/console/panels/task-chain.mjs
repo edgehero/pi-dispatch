@@ -1,5 +1,5 @@
 /**
- * Where a task is, on its own page (issue #1568, the WorkChain card's `p-wtc-chain`): the five steps, one sentence that says why it came
+ * Where a task is, on its own page (issue #1568, the WorkTaskCalm card's `p-wkc-done`): the five steps, one sentence that says why it came
  * back or what it waits for, with what it cost, and the rounds folded. It stands first, in place of the line about its lane; a request it
  * has stands right under it.
  *
@@ -9,7 +9,7 @@
 import { FOLLOW_UP_TRIES } from "@edgehero/pi-dispatch/follow-up";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
-import { followUpDoingText, followUpSpentText, isAsked } from "../../follow-up-words.mjs";
+import { followUpDoingText, isAsked } from "../../follow-up-words.mjs";
 import { CHAIN_NAMES, cameBackText, taskChain, wentWrongText } from "../../task-chain.mjs";
 import { FORGE_LABELS } from "../../words.mjs";
 import { html } from "../html.mjs";
@@ -19,7 +19,7 @@ import { mainStepOf } from "../../main-check-view.mjs";
 import { rejectionStays, reviewOfAutomation, testsSaid } from "../review-part.mjs";
 import { cardQuestions, raisedKindOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { ageText, clockHtml, moneyHtml, plural } from "./common.mjs";
+import { ageText, clockHtml, count, moneyHtml, plural, withCreditHtml } from "./common.mjs";
 import { mainFactsOf } from "./main-check.mjs";
 import { hrefTo } from "./overview.mjs";
 import { TASK_WORDS, activeRow, automationRowFor, currentVerdict, doingWords, endedHtml, itemParts, mergeActs, progressOf, pullRequestOf, stepLead, stepWords, taskStepOf, waitLine } from "./tasks.mjs";
@@ -112,6 +112,8 @@ export function chainInput({ s, item, card, record, requests }, view) {
   const step = taskStepOf(p, view.role === "operator");
   const ask = at.lane === "you" ? askOf(requests, card, view) : null;
   return {
+    // Where the board or what is asked was not read whole, a task on no lane may still wait for a person.
+    unplaced: at.lane === null && (s?.work?.read !== "whole" || Boolean(s?.parkedUnreachable)),
     lane: at.lane, ask, need: at.lane === "you" && ask === null && at.asks.length === 0 ? raisedKindOf(at) : null,
     working: step?.at ? stepWords(step) : null, since: at.since ?? null,
     held: at.lane === "line" && (at.holds ?? []).length > 0 && at.waits.length === 0 ? heldFrom(requests, view) : null, queued: at.waits.length > 0,
@@ -169,10 +171,10 @@ function roundsFold(rounds, kept) {
 }
 
 /**
- * `p-wtc-chain`: the card, or nothing for a task that has no such steps. `task` is the page's own (`taskOf`), so the two cannot differ.
- * `asksEnd` where the request under it draws the rounds itself; `acts` what a person can do with a run that waits or works.
+ * Where the task is, for `p-wkc-done`: `{ sub, body, help, facts }`, or null for a task that has no such steps. `task` is the page's own (`taskOf`),
+ * so the two cannot differ. `asksEnd` where the request over it draws the rounds itself; `facts` its rounds and what it cost, each `[term, value]`.
  */
-export function chainCard(task, view, wfCard, { asksEnd = false, acts = null } = {}) {
+export function chainParts(task, view, { asksEnd = false } = {}) {
   const t = chainInput(task, view);
   if (t === null) return null;
   const { card, record, item } = task;
@@ -188,10 +190,18 @@ export function chainCard(task, view, wfCard, { asksEnd = false, acts = null } =
   const also = why === stands && back !== null && t.lane === "line" && t.round?.ahead !== true && t.end === null ? { lead: back.lead, text: t.round === null ? back.text : null } : null;
   const micros = record?.spentMicros ?? card?.spentMicros ?? null;
   const credit = record?.creditMicros ?? card?.creditMicros ?? 0;
-  const spent = !(micros > 0) && !(credit > 0) ? null : `${followUpSpentText({ limit: card?.followUp?.limit }, micros ?? 0, credit)}${Number.isSafeInteger(card?.followUp?.limit) || t.lane === null || t.lane === "done" ? "" : " so far"}.`;
+  const limit = card?.followUp?.limit;
+  const facts = [
+    ...(t.of === null ? [] : [["Rounds", t.rounds.length > t.of ? `${count(t.of)} of ${count(t.of)}, and ${count(t.rounds.length - t.of)} a person asked for` : `${count(t.rounds.length)} of ${count(t.of)}`]]),
+    ...(!(micros > 0) && !(credit > 0) ? [] : [["Cost, at list price", html`<span>${withCreditHtml(micros ?? 0, credit)}${Number.isSafeInteger(limit) ? html` of ${moneyHtml(limit)}` : null}</span>`]]),
+  ];
   const kept = view.role === "operator" ? view.data?.boardFindings?.byItem?.[item] ?? [] : [];
   const pr = card === null ? null : pullRequestOf(card, view);
   // What holds it goes on from the sentence, with its own full stop between (`waitMoreHtml`).
   const lead = why === null ? null : why.more ? why.lead : typeof why.lead === "string" ? why.lead.replace(/([^.?!…])$/u, "$1.") : html`${why.lead}.`;
-  return wfCard(CHAIN_WORDS.title, view.role === "operator" && pr !== null ? pr.label : null, html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${why === null && spent === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why?.more ? html`${why.more}.` : null}${why?.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}${spent === null ? null : ` ${spent}`}</p>`}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : acts}`, steps.length > 5 ? CHAIN_HELP_MAIN : CHAIN_HELP);
+  const text = why === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why.more ? html`${why.more}.` : null}${why.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}</p>`;
+  return {
+    sub: view.role === "operator" && pr !== null ? (pr.href === null ? pr.label : ui.outLink({ href: pr.href, label: pr.label })) : null, facts, help: steps.length > 5 ? CHAIN_HELP_MAIN : CHAIN_HELP,
+    body: html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${text}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : null}`,
+  };
 }

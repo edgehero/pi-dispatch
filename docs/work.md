@@ -232,7 +232,7 @@ label starts several runs side by side. A job image from before this release get
 (issue #1358). It needs a project in `projects.json` with a repository on a forge, and to start anything a label trigger
 for that repository. A roadmap is not needed.
 
-The console reaches no forge. On **Confirm** it keeps what you asked for in Valkey for 5 minutes, and a worker that holds the
+The console reaches no forge. When you press the preview's button it keeps what you asked for in Valkey for 5 minutes, and a worker that holds the
 project and the forge's credential takes it. When no worker takes it in time, nothing is made and the page says so. The
 worker then, in this order:
 

@@ -93,6 +93,10 @@ import {
 	pinProblems,
 	pinUrl,
 	planRuns,
+	CALM,
+	CALM_MORE,
+	CALM_WIDTH,
+	calmProblems,
 	planShellRuns,
 	ratchetVerdict,
 	readGoldens,
@@ -838,6 +842,23 @@ test("forced themes carry exactly the head page() draws for the theme: data-them
 	assert.throws(() => planRuns([{ id: "login" }]), /no golden overview\.operator\.html/);
 });
 
+test("a calm page is held to its words, cards and length at a phone's width and a desktop's, and only the named ones may be longer (issue #1675)", () => {
+	const calm = { id: "panels.tasks-list.operator", page: "tasks", html: '<main id="main" class="wf-main calm" tabindex="-1">' };
+	const docs = [{ id: FORCED_DOC, page: "overview", html: '<main id="main" class="wf-main" tabindex="-1">' }, calm, { ...calm, id: "panels.project-x.operator", page: "project" }];
+	const widths = planRuns(docs).filter((r) => r.doc === calm).map((r) => [r.width ?? VIEWPORT.width, r.expect]);
+	assert.deepEqual(widths, [[CALM_WIDTH, "light"], [VIEWPORT.width, "light"], [VIEWPORT.width, "dark"]]);
+	const keys = planRuns(docs).map((r) => r.key);
+	assert.equal(new Set(keys).size, keys.length, "a page every width is drawn of is not drawn twice at one");
+	assert.deepEqual(calmProblems(null), []);
+	assert.deepEqual(calmProblems({ words: CALM.words, panels: CALM.panels, end: CALM.wide }), []);
+	assert.equal(calmProblems({ words: CALM.words + 1, panels: CALM.panels + 1, end: CALM.wide + 1 }).length, 3);
+	assert.deepEqual(calmProblems({ words: 1, panels: 1, end: CALM.phone }, { mobile: true }), [], "a phone's page may be longer");
+	assert.equal(calmProblems({ words: 1, panels: 1, end: CALM.phone + 1 }, { mobile: true }).length, 1);
+	assert.deepEqual(calmProblems({ words: 400, panels: 3, end: 900 }, { id: calm.id }), [], "the List has a line for each task");
+	assert.equal(calmProblems({ words: 400, panels: 3, end: 2500 }, { id: calm.id }).length, 1, "and is held to the rest");
+	for (const id of Object.keys(CALM_MORE)) assert.ok(existsSync(new URL(`../../admin/test/fixtures/console/${id.replace(".", "/")}.html`, import.meta.url)), `${id} is a page that is there`);
+});
+
 test("configuration details and every canned exceptional state get full-content widths in both themes, independent of the shell sweep", () => {
 	const docs = [{ id: FORCED_DOC, page: "overview" }];
 	for (const page of CONFIG_DETAIL_PAGES) for (const role of ["operator", "viewer"]) {
@@ -934,7 +955,8 @@ test("the sweep's widths and the one-row width are the one shell's own breakpoin
 test("the bar's numbers are the bundle's: its phone breakpoint and its focus ring", async () => {
 	const { PULSE_CSS } = await at("admin/src/console/pulse-css.mjs");
 	const { SHELL_LAYOUT } = await at("admin/src/console/page-css.mjs");
-	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${SHELL_LAYOUT.rowsMax}px)`, `@media (max-width: ${PHONE_MAX}px)`, "@media (max-width: 420px)"].sort(), "the phone breakpoint, PHONE_MAX, the one shell's narrow sidebar, where Network's rows become blocks, and where a choice in Settings wraps");
+	const { PAGE_PHONE_MAX } = await at("admin/src/console/shell-geometry.mjs");
+	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${SHELL_LAYOUT.rowsMax}px)`, `@media (max-width: ${PHONE_MAX}px)`, `@media (max-width: ${PAGE_PHONE_MAX}px)`, "@media (max-width: 420px)"].sort(), "the phone breakpoint, PHONE_MAX, the one shell's narrow sidebar, where Network's rows become blocks, and where a choice in Settings wraps");
 	const { NETWORK_WIDTHS } = await at(".github/scripts/console-network-browser.mjs");
 	for (const delta of [0, 1]) assert.ok(NETWORK_WIDTHS.includes(SHELL_LAYOUT.rowsMax + delta), `Network is measured on both sides of it: ${SHELL_LAYOUT.rowsMax + delta}`);
 	const ring = /(?:^|\})\s*:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/.exec(PULSE_CSS);

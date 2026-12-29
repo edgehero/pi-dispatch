@@ -20,7 +20,7 @@ import { makeHostScrub } from "./egress-refusal-scrub.mjs";
 import { folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_READ_FOUND_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -164,6 +164,11 @@ export function scrubRequest(request, { redact = (text) => text, secrets: values
 		const hosts = request.egressHosts.filter((host) => !changed(host) && !hostScrub(host).hidden);
 		held.hosts = request.egressHosts.length - hosts.length;
 		if (hosts.length > 0) out.egressHosts = hosts;
+	}
+	// Issue #1706: what it read. A path that held a secret names no file any more, so it goes whole; what was found there is cleaned as every text.
+	if (kind !== "approval" && Array.isArray(request.read)) {
+		const read = request.read.filter((file) => !changed(file.path)).map((file) => ({ path: file.path, found: clean(file.found, REQUEST_READ_FOUND_MAX).trim() })).filter((file) => file.found !== "");
+		if (read.length > 0) out.read = read;
 	}
 	if (request.priority !== undefined) out.priority = request.priority;
 	if (Array.isArray(request.blocks)) {

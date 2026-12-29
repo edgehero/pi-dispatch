@@ -18,6 +18,6 @@ Where a task is, on its own page: Build, Test, Review, You, Merge, and why it ca
 
 **Why it works this way.** A task that came back said so in four places: its lane, its story, its runs and its request. One line says where it is and one sentence why.
 
-**It adds no part to the page.** It replaces the lane's line of WorkTask, and #1568 built it there. A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.
+**It adds no part to the page.** #1568 built it on the task's page of then, and since #1706 WorkTaskCalm draws the same steps in When is it done? A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

@@ -44,7 +44,7 @@ import { agentWorkLanes } from "../work-view.mjs";
 import * as ui from "./kit.mjs";
 import { count, costText, dayText, exactTimeHtml, moneyHtml, outcomeCell, runCost, timeHtml, triggerNameAt, utcText } from "./panels/common.mjs";
 import { usd2 } from "../panel.mjs";
-import { HOME_LANES } from "./panels/home.mjs";
+import { HOME_LANES } from "./panels/frame.mjs";
 import { hrefTo, needsItemsOf, needsOf, pageMarks, projectsByJob, runMark, slotOf } from "./panels/overview.mjs";
 import { LEFT_OUT_TEXT } from "./panels/machine-parts.mjs";
 import { NO_REPOSITORY, OUTCOME_STATES } from "./panels/outcome-parts.mjs";

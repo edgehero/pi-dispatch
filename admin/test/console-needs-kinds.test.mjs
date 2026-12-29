@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { parkedForChat } from "../src/chat-reads.mjs";
 import { stateOf } from "../src/console/live.mjs";
-import { NEED_GROUPS, NEED_KINDS, groupedWordOf, needGroupOf, needTab } from "../src/console/needs-you.mjs";
+import { NEED_GROUPS, NEED_KINDS, groupedWordOf, needGroupOf } from "../src/console/needs-you.mjs";
 import { countNeeds, loadPageData, parsePageQuery } from "../src/console/pages.mjs";
 import { needsCountOf, needsItemsOf, needsOf, projectsByJob, waitingOf } from "../src/console/panels/overview.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
@@ -22,8 +22,9 @@ import { todoRecord, todoSnapshot } from "./helpers/todo-acts-goldens.mjs";
 const SOURCE = new URL("../src/", import.meta.url);
 const textOf = (node) => (node?.nodeType === 3 ? node.data ?? node.textContent : [...(node?.childNodes ?? [])].map(textOf).join(" "));
 const text = (html, id) => textOf(parseDocument(html).getElementById(id)).replace(/\s+/g, " ").trim();
-/** The three tabs a page draws: `[[kind, its number, open], …]`. */
-const tabs = (html, page) => [...html.matchAll(new RegExp(`<a href="${page}\\?(?:[a-z0-9=]+&amp;)*kind=(\\w+)"([^>]*)>[^<]+<b>(\\d+)</b></a>`, "g"))].map((m) => [m[1], Number(m[3]), m[2].includes("aria-current")]);
+/** How many lines the queue draws, and the number beside its title. */
+const queueRows = (html) => (html.match(/<a class="qi(?: qi--on)?" href="[^"]*pick=/g) ?? []).length;
+const numberOf = (html) => { const m = /<h2>(?:Needs you|Waits for a person)<\/h2>(?:<details[^]*?<\/details>)?<b>([^<]+)<\/b>/.exec(html); return m === null ? null : Number(m[1].replace(/[^0-9]/g, "")); };
 
 test("every kind there is belongs to exactly one of the three, and one that is named nowhere fails here", () => {
   assert.deepEqual(Object.keys(NEED_GROUPS), ["decide", "do", "change"]);
@@ -47,7 +48,6 @@ test("a To do is done and a change to a protected file approved, whatever kind o
   assert.deepEqual([needGroupOf({ kind: "question", request: todo }), needGroupOf({ kind: "approval", request: CHANGE_ROW }), needGroupOf({ kind: "approval", request: { reason: "awaiting-approval", approval: { action: "budget-raise" } } }), needGroupOf({ kind: "question", request: { question: { options: "choice" } } })], ["do", "change", "decide", "decide"]);
   assert.equal(groupedWordOf({ kind: "question" }), "Decide · Question");
   assert.equal(groupedWordOf({ kind: "approval", request: CHANGE_ROW, word: "Approve a change" }), "Approve a change", "one word is not said twice");
-  assert.deepEqual([needTab({ decide: 0, do: 2, change: 1 }, undefined), needTab({ decide: 0, do: 0, change: 1 }, undefined), needTab({ decide: 0, do: 0, change: 0 }, undefined), needTab({ decide: 3, do: 0, change: 0 }, "change")], ["do", "change", "decide", "change"], "the first that holds something, unless one is asked for");
 });
 
 /** A workflow that stopped for a person, a task whose end somebody said and whose last round left something, and a task on this computer that came to nothing. */
@@ -61,7 +61,7 @@ const endedSnapshot = () => tasksSnapshot({
 const HOLDS = { ended: ["workflow-stopped", "task-ended", "folder-ended"] };
 const WORLDS = { ended: endedSnapshot, story: () => needsSnapshot(), raised: () => raisedSnapshot(), many: () => manySnapshot(), gone: () => goneSnapshot(), reviewed: () => reviewedSnapshot(), change: () => tasksSnapshot({ parked: [CHANGE_ROW] }), todo: () => todoSnapshot(todoRecord()) };
 
-test("one count everywhere: the tabs' numbers add up to it, each is the rows of its tab, and the badge, the kept count, the fleet chat, the state and an agent's copy say the same", async () => {
+test("one count everywhere: the three kinds add up to it, and the list, Home, the badge, the kept count, the fleet chat, the state and an agent's copy say the same", async () => {
   for (const [name, world] of Object.entries(WORLDS)) {
     const s = await world();
     const need = needsOf(s, { now: NEEDS_NOW });
@@ -83,26 +83,28 @@ test("one count everywhere: the tabs' numbers add up to it, each is the rows of 
     for (const role of ["operator", "viewer", "agent"]) {
       const chat = await parkedForChat({}, { pages: { loadPageData, parsePageQuery }, pageDeps: { fleet: needsFleet(s), now: () => NEEDS_NOW, deployment: { folder: "pi-dispatch" } }, fleet: needsFleet(s), readOnly: () => false }, { role, name: role });
       assert.deepEqual(chat.needsYou, { count: got.count, atLeast: got.atLeast, ...got.kinds }, `${name}: the fleet chat, ${role}`);
-      const asked = Object.keys(NEED_GROUPS).find((g) => got.kinds[g] > 0);
       const home = (await drawDecisions({ world: { snapshot: s, roadmap: (await decisionWorld()).roadmap }, role })).html;
       const list = await drawNeeds({ snapshot: s, role });
-      const want = Object.keys(NEED_GROUPS).map((g) => [g, got.kinds[g], g === asked]);
-      assert.deepEqual(tabs(home, "/"), want, `${name}: Home, ${role}`);
-      assert.deepEqual(tabs(list, "/parked"), want, `${name}: Needs you, ${role}`);
+      // Home says it where more than one waits: "All 5 on Tasks" (issue #1706).
+      const all = /<a class="cl-more" href="\/parked">All (?:at least )?(?:([\d,]+) )?on Tasks<\/a>/.exec(home);
+      assert.ok(all !== null && Number((all[1] ?? "1").replace(",", "")) === got.count, `${name}: Home, ${role}: ${all?.[0]}`);
+      assert.equal(numberOf(list), got.count, `${name}: Needs you, ${role}`);
     }
     const copy = (await needsData({ snapshot: s, role: "agent" })).data;
     assert.deepEqual([needsCountOf(needsOf(copy.snapshot, { now: NEEDS_NOW })).kinds, agentReadProjection({ parkedCount: kept }).parkedCount.kinds], [got.kinds, got.kinds], `${name}: an agent's own copy counts alike`);
   }
 });
 
-test("each tab lists its own and says what it holds; a page of a tab keeps the tab, and a kind there is not is refused", async () => {
+test("the queue lists every kind in one order, and an address of before that names a kind opens the first of it; a kind there is not is refused", async () => {
   const s = await needsSnapshot();
-  const rows = async (query) => (/<tbody>([^]*?)<\/tbody>/.exec(await drawNeeds({ snapshot: s, query }))?.[1].match(/<tr/g) ?? []).length;
-  const { kinds } = needsCountOf(needsOf(s, { now: NEEDS_NOW }));
-  assert.deepEqual([await rows("kind=decide"), await rows("kind=do"), await rows("kind=change")], [kinds.decide, kinds.do, 0]);
-  assert.match(text(await drawNeeds({ snapshot: s, query: "kind=change" }), "p-wrq-needs"), /No change to approve\./);
-  assert.match(text((await drawDecisions({ query: "kind=change" })).html, "p-wh-you"), /No change to approve\./);
-  assert.match(await drawNeeds({ snapshot: await manySnapshot() }), /href="\/parked\?kind=decide&amp;part=2"/);
+  const { count, kinds } = needsCountOf(needsOf(s, { now: NEEDS_NOW }));
+  assert.equal(queueRows(await drawNeeds({ snapshot: s })), count);
+  for (const kind of ["decide", "do"].filter((k) => kinds[k] > 0)) {
+    const html = await drawNeeds({ snapshot: s, query: `kind=${kind}` });
+    assert.equal(queueRows(html), count, `${kind}: nothing falls away`);
+    assert.equal((html.match(/<article class="rq/g) ?? []).length, 1, `${kind}: one is open`);
+  }
+  assert.match(await drawNeeds({ snapshot: await manySnapshot() }), /href="\/parked\?part=2"/);
   for (const page of ["overview", "parked"]) {
     for (const bad of ["kind=all", "kind=Decide", "kind=done"]) assert.ok(parsePageQuery(page, new URLSearchParams(bad)).refusal, `${page}?${bad}`);
     assert.equal(parsePageQuery(page, new URLSearchParams("kind=do")).query.kind, "do");
@@ -115,9 +117,8 @@ test("a task whose review misses only a test the pipeline can run asks nobody, a
   const before = needsCountOf(needsOf(s, { now: NEEDS_NOW }));
   assert.deepEqual(s.work.cards.you.map((c) => c.item), [], "none stands with a person");
   assert.equal(before.count, 0);
-  for (const html of [await drawNeeds({ snapshot: s }), (await drawDecisions({ world: { snapshot: s, roadmap: (await decisionWorld()).roadmap } })).html]) {
-    assert.match(textOf(parseDocument(html)), /tasks? waits? for a test/, "said beside it");
-    assert.match(textOf(parseDocument(html)), /not in your count/);
-  }
+  const html = await drawNeeds({ snapshot: s });
+  assert.match(textOf(parseDocument(html)), /tasks? waits? for a test/, "said beside it");
+  assert.match(textOf(parseDocument(html)), /not in your count/);
   assert.ok(!/waits? for a test/.test(await drawNeeds()), "and not where none does");
 });

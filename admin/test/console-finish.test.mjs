@@ -8,25 +8,27 @@ import { TASK_PAGE_WORDS } from "../src/console/panels/task.mjs";
 import { FINISH, FINISH_DRAW, FINISH_ITEM, finishGot } from "./helpers/finish-goldens.mjs";
 import { drawTask, gh, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 // When a task is done (issue #1568, REQ-FINISH-LINE, the WorkQuestions card's Done means): who reads which part of it on the task's
 // page, what each line and each finding beside them says, and what its box posts.
 
-const part = (page) => { const at = page.indexOf('<section id="p-wt-done"'); assert.ok(at >= 0, "the page has p-wt-done"); return page.slice(at, page.indexOf("</section>", at)); };
+// Done means stands under the five steps: from its own title.
+const part = (page) => { const cut = panelOf(page, "p-wkc-done"); assert.ok(cut !== "", "the page has p-wkc-done"); return cut.slice(Math.max(0, cut.indexOf('<h3 class="dm-h">'))); };
 const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
 const doneOf = async (state) => part(await FINISH_DRAW[state]());
 const reading = (got, item = FINISH_ITEM) => (s) => taskFleet(s, { over: { finishLine: { read: async (asked) => { assert.equal(asked, item); return got; } } } });
 
 test("an operator reads each line as the last review left it, who wrote them, what became an issue of its own, and a box over the lines as they stand", async () => {
   const html = await doneOf("task-finish.operator");
-  assert.match(text(html), /^Done means \? .*Anything else it finds becomes an issue of its own, .* 3 lines 2 of 3 were true at its last review, .* A key gets 60 exports a minute .* not true yet Found later, now an issue of its own Exports of an expired key count too: api#179 \. pi wrote them from the issue/);
-  const rows = [.../<ul class="wq-done">([^]*?)<\/ul>/.exec(html)[1].matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
-  assert.deepEqual(rows.map((r) => [r.includes('aria-label="true"'), r.includes("not true yet")]), [[true, false], [true, false], [false, true]], "the mark is said in words too");
+  assert.match(text(html), /^Done means 2 of 3 true \? .*Anything else it finds becomes an issue of its own, .* A key gets 60 exports a minute .* Found later, now an issue of its own Exports of an expired key count too: api#179 \. 2 of 3 were true at its last review, .* pi wrote them from the issue/);
+  const rows = [.../<ul class="dm">([^]*?)<\/ul>/.exec(html)[1].matchAll(/<li(?: class="dm--(\w+)")?>([^]*?)<\/li>/g)].map((m) => [m[1] ?? "to", text(m[2]).split(": ")[0]]);
+  assert.deepEqual(rows, [["yes", "true"], ["yes", "true"], ["to", "not yet"]], "the mark is said in words too");
   assert.match(html, /<a class="link" href="https:\/\/github\.com\/acme\/api\/issues\/179"[^>]*>api#179<\/a>/);
   assert.deepEqual([/data-action="([^"]+)"/.exec(html)[1], /name="item" value="([^"]+)"/.exec(html)[1], /name="was" value="([^"]+)"/.exec(html)[1]], ["finish-set", FINISH_ITEM, finishDigest(FINISH)]);
   assert.equal(/<textarea[^>]*data-sends-empty>([^]*?)<\/textarea>/.exec(html)[1], FINISH.lines.join("\n"), "a line for each line, and an emptied box is sent as one");
   const working = text(await doneOf("task-finish-working.operator"));
-  assert.doesNotMatch(working, /last review|not true yet|Found later/, "no review judged it yet, and none is claimed");
+  assert.doesNotMatch(working, /last review|not yet: |Found later/, "no review judged it yet, and none is claimed");
   assert.match(text(await doneOf("task-finish-all.operator")), /All 3 were true at its last review, .* A person set them, /);
 });
 
@@ -42,7 +44,7 @@ test("each finding beside the lines says where its issue is, and one whose worke
 test("a viewer reads how many and no word of them, a read-only console has no box, and one that could not be read says so", async () => {
   const words = [...FINISH.lines, "expired key", "api#179"];
   const viewer = text(await doneOf("task-finish.viewer"));
-  assert.match(viewer, /^Done means \? .* 3 lines 2 of 3 were true at its last review, .*\. Its runs work to them and its reviews judge by them\. An operator reads them\.$/);
+  assert.match(viewer, /^Done means 2 of 3 true \? .* 2 of 3 were true at its last review, .*\. Its runs work to them and its reviews judge by them\. An operator reads them\. Rounds/);
   assert.ok(words.every((w) => !viewer.includes(w)));
   const readOnly = await doneOf("task-finish-read-only.operator");
   assert.ok(FINISH.lines.every((w) => text(readOnly).includes(w)));

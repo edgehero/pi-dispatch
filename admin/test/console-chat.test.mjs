@@ -11,7 +11,6 @@ import { makeLiveHub, stateOf } from "../src/console/live.mjs";
 import * as realPages from "../src/console/pages.mjs";
 import { runChat, runInbox } from "../src/console/panels.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
-import { PARKED_ANSWERING } from "../src/console/panels/parked.mjs";
 import { createConsoleServer } from "../src/console/server.mjs";
 import * as sessionsModule from "../src/console/sessions.mjs";
 import * as RM from "../src/read-model.mjs";
@@ -94,10 +93,9 @@ test("Chat panel, reply: the request the run waits on, with the answer form the 
   const form = /<form class="act ny ny--full" data-action="parked-answer"[\s\S]*?<\/form>/.exec(op)?.[0];
   assert.ok(form, "the answer form");
   const parkedPage = openRequest([{ target: "acme/web#12", kind: "github", jobId: "gh-1", parkedAt: T0, ageMs: 0, chainCount: 1, pendingScan: { jobId: null } }], { now: T0, data: { parkedChecks: { "gh-1": { ok: true } } } });
-  const parkedForm = /<form class="act field" data-action="parked-answer"[\s\S]*?<\/form>/.exec(parkedPage)?.[0];
+  const parkedForm = /<form [^>]*data-action="parked-answer"[\s\S]*?<\/form>/.exec(parkedPage)?.[0];
   assert.ok(parkedForm, "the open task's answer form");
-  // Issue #1357: the open task beside the board draws a box of its own, the run page the request's form; both post the one
-  // action with the same named fields, so the script and the planner read either alike.
+  // Both post the one action with the same named fields, so the script and the planner read either alike.
   const named = (f) => [...f.matchAll(/<(input|textarea)\b[^>]*\sname="([^"]+)"[^>]*>/g)].map((m) => `${m[1]} ${m[2]}`).sort();
   assert.deepEqual(named(parkedForm), named(form));
   assert.deepEqual(named(form), ["input jobId", "textarea text"]);
@@ -147,7 +145,7 @@ test("Chat panel and /parked: a park whose answer is queued or running is being 
     { target: "acme/web#15", kind: "github", jobId: "gh-4", parkedAt: T0, ageMs: 0, chainCount: 1, answering: null, pendingScan: { unknown: true, tooMany: true } },
   ];
   const page = rows.map((r) => openRequest([r], { now: T0, data: { parkedChecks: { [r.jobId]: { ok: true } } } })).join("");
-  assert.ok(page.includes(`${PARKED_ANSWERING} <a class="link code" href="/run?id=gh-77">gh-77</a>.`), page);
+  assert.match(page, /Being answered[^]*takes the answer: <a [^>]*href="\/run\?id=gh-77">gh-77<\/a>/);
   assert.ok(page.includes(CHAT_REFUSALS.parkedUnknown.replace(/'/g, "&#39;")), "a scan that could not read the queue whole");
   assert.equal(page.split(CHAT_REFUSALS.parkedTooMany).length - 1, 1, "the honest sentence, on the one card it is true of");
   // Review round 2: a scan that could not tell draws no form, as the Chat panel draws none (the shared verdict).

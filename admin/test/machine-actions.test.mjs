@@ -8,9 +8,13 @@ import { MACHINE_BOUND, hostInputOf, textDigest } from "@edgehero/pi-dispatch/se
 import { MACHINE_ACTIONS, MACHINE_ACTION_OPS, MACHINE_WRITE_RULES, boundLines, machineReasonWords } from "../src/console/machine-actions.mjs";
 import { FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade } from "../src/console/fleet-upgrade-actions.mjs";
 import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
+import { HELD_ELSEWHERE, holding } from "./helpers/ask-rules.mjs";
+
+/** The acts whose words were held to the rules of a preview (issue #1706). */
+const held = new Set();
 
 const D = "a".repeat(64);
-const act = (name) => MACHINE_ACTIONS.find((a) => a.name === name);
+const act = (name) => holding(MACHINE_ACTIONS.find((a) => a.name === name), held);
 const PLANS = {
   rename: { to: "attic", bound: [], automations: 1, receiver: "restart", console: true, manager: "systemd" },
   retire: { jobs: "move", deadlineMin: 30, bound: [{ what: "running", count: 1, names: ["gh-1"] }, { what: "queued", count: 2, names: ["gh-2", "gh-3"] }], proxies: ["docker"], timer: true, receiver: true, console: false, manager: "systemd", failed: 3 },
@@ -160,7 +164,7 @@ test("a live machine is not retired while this console's own triggers file sends
 
 // ---- The fleet upgrade's buttons ------------------------------------------------------------------------------------------------
 
-const fleetAct = (name) => FLEET_UPGRADE_ACTIONS.find((a) => a.name === name);
+const fleetAct = (name) => holding(FLEET_UPGRADE_ACTIONS.find((a) => a.name === name), held);
 function service(over = {}) {
   const s = {
     record: null, started: [], version: "5.8.1", resumed: [],
@@ -394,4 +398,8 @@ test("an endpoint is named as a mistake before it is asked, widens on a line of 
   assert.equal(gone.danger, false);
   assert.match(gone.summary.join("\n"), /An automation granted it is refused before it starts/);
   assert.deepEqual(rule.inverse({ target: "mini1", payload: gone.payload }).body, { host: "mini1", list: "private", id: "dev-board", address: "10.0.0.20:8443" });
+});
+
+test("every act this file is named for had its words held to the rules of a preview (#1706)", () => {
+  assert.deepEqual(HELD_ELSEWHERE["machine-actions.test.mjs"].filter((name) => !held.has(name)), []);
 });

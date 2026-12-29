@@ -7,7 +7,7 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { activeProgressOf, createFleetReader, modelRunRecord, parseProgress, readProgress } from "../src/read-model.mjs";
 import { runDid, runEnded } from "../src/console/panels/run.mjs";
 import { runLiveProgress } from "../src/console/panels/run-live.mjs";
-import { taskPanel } from "../src/console/panels/tasks.mjs";
+import { taskAsk } from "../src/console/panels/task.mjs";
 import { progressFactsOf } from "../src/console/run-api.mjs";
 import { STEP_NOTES_TEXT, STEP_STATE_WORDS, stepLine, stepsFileText, stepStates, stepsUnreadableText, stepsWhyText } from "../src/skill-steps-words.mjs";
 
@@ -240,14 +240,14 @@ test("issue #1357: the Tasks board's read gives each running job's progress with
     assert.ok(gets.includes(stepsKeyFor("gh-1")) && !gets.some((k) => k.includes("gh-1.r2")), gets.join());
     const card = { item: "github:acme/web#520", lane: "work", since: AT, project: "web", type: "issue", pr: null, checks: null, review: null, gate: null, last: null, spentMicros: null, jobs: ["gh-1.r2"], waits: [], asks: [] };
     for (const role of ["operator", "viewer"]) {
-      const panel = String(taskPanel({ ...view({ snapshot: { active: [], parked: [], work: { read: "whole", lanes: {}, cards: { work: [card] } } }, taskProgress: got }, role), query: { open: card.item } }));
-      assert.match(panel, /<b>Change the code<\/b> · step 3 of 5/, role);
+      const panel = String(taskAsk({ ...view({ snapshot: { active: [], parked: [], work: { read: "whole", lanes: {}, cards: { work: [card] } } }, taskProgress: got }, role), query: { item: card.item } }));
+      assert.match(panel, /Change the code/, role);
       assert.deepEqual(steps(panel).map(([state, words]) => [state, words]), [["done", "Read the issue and the code, done"], ["done", "Reproduce it in a browser, done"], ["now", "Change the code, now"], ["next", "Run the browser tests, not reached"], ["next", "Open the pull request, not reached"]], role);
       assert.match(panel, /The steps web&#39;s frontend-fix skill declares in its SKILL\.md, at 9c1e2f4\. pi says which one it is on\./);
     }
     // A skill the host keeps is not the project's: the panel says where it was read, as the run page does.
     const host = { "gh-1.r2": { ...got["gh-1.r2"], skillSteps: { ...got["gh-1.r2"].skillSteps, source: "overlay", commit: undefined } } };
-    const panel = String(taskPanel({ ...view({ snapshot: { active: [], parked: [], work: { read: "whole", lanes: {}, cards: { work: [card] } } }, taskProgress: host }, "viewer"), query: { open: card.item } }));
+    const panel = String(taskAsk({ ...view({ snapshot: { active: [], parked: [], work: { read: "whole", lanes: {}, cards: { work: [card] } } }, taskProgress: host }, "viewer"), query: { item: card.item } }));
     assert.match(panel, /The steps frontend-fix declares, read from frontend-fix\/SKILL\.md in the host&#39;s overlay\. pi says which one it is on\./);
   } finally {
     await reader.dispose();

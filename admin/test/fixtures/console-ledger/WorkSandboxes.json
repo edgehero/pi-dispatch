@@ -1,7 +1,7 @@
 {
   "card": "WorkSandboxes",
   "pr": 1360,
-  "words": "791256dab6d96296a224c75ff1926a4aee9a4bd479646543d525df97b8785358",
+  "words": "441794a1595d319a3a515a4f8530ba65a3b09b813da517473a9f1c011df510f0",
   "elements": [
     {"el":"p-wsb-one","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxOne","golden":["panels/sandboxes-populated.operator"],"shows":"gh-9575 on mini1"},
     {"el":"p-wsb-kept","kind":"panel","status":"new","source":"admin/src/console/panels/sandboxes.mjs#sandboxKept","golden":["panels/sandboxes-populated.operator"],"shows":"Kept workspaces"},

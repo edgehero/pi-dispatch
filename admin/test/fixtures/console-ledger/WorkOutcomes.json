@@ -1,7 +1,7 @@
 {
   "card": "WorkOutcomes",
   "pr": 1361,
-  "words": "2caaaf256d72cc65c0558a621242604832da4a87d8ccf9f6bb447feb8e59a397",
+  "words": "44eb672840e8e49da9f0c8d07c159bf506c5445cf7e854b21118b3a5332362d4",
   "elements": [
     {"el":"p-wo-numbers","kind":"panel","status":"new","source":"admin/src/console/panels/outcomes.mjs#outcomesNumbers","golden":["outcomes.operator","outcomes.viewer","panels/outcomes-populated.operator","panels/outcomes-populated.viewer"],"shows":"What the runs delivered"},
     {"el":"p-wo-states","kind":"panel","status":"new","source":"admin/src/console/panels/outcomes.mjs#outcomesMissing","golden":["outcomes.operator","outcomes.viewer","panels/outcomes-populated.operator","panels/outcomes-populated.viewer"],"shows":"What these numbers miss"},

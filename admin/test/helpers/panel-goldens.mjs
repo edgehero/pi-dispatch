@@ -6,7 +6,7 @@ import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 import { MODELS_DRAW, MODELS_EDIT_DRAW } from "./models-goldens.mjs";
 import { POOLS_DRAW, POOL_RUN_DRAW } from "./pools-goldens.mjs";
-import { ANSWERER_DRAW, AGENT_OVERVIEW_DRAW } from "./answerer-goldens.mjs";
+import { ANSWERER_DRAW, AGENT_WRITES_DRAW } from "./answerer-goldens.mjs";
 import { SANDBOX_DRAW } from "./sandbox-goldens.mjs";
 import { UPDATES_CANARY_RECORD, UPDATES_DRAW, updatesFacts } from "./updates-goldens.mjs";
 import { DEVICES_DRAW } from "./devices-goldens.mjs";
@@ -14,7 +14,7 @@ import { WORKSPACE_DRAW } from "./workspace-goldens.mjs";
 import { RUN_NO_LIMIT_DRAW, LOADED_DRAW } from "./loaded-goldens.mjs";
 import { GETS_CHANGES, GETS_ENTRY, GETS_EXTENSION_OFF, GETS_HOST_ENV, GETS_MCP_JSON, GETS_TOOL_OFF, TRIGGER_GETS_DRAW, asChanged, getsFile, getsHostLoads, triggerGetsPage } from "./trigger-gets-goldens.mjs";
 import { LOADED_SAMPLES } from "./loaded-samples.mjs";
-import { KEPT_DRAW } from "./kept-goldens.mjs";
+import { KEPT_DRAW, drawKept } from "./kept-goldens.mjs";
 import { RUN_ENDED_DRAW } from "./run-ended-goldens.mjs";
 import { RUN_ACTIONS_DRAW } from "./run-actions-goldens.mjs";
 import { RUN_LIVE_DRAW } from "./run-live-goldens.mjs";
@@ -64,7 +64,7 @@ import { CHAT_VIEW_DRAW } from "./chat-proposed-view-goldens.mjs";
 import { PAGES as CONSOLE_PAGES } from "../../src/console/pages.mjs";
 import { drawProjectViewPreview } from "../../src/console/project-view-page.mjs";
 import { CUSTOM_VIEWS, drawViews, PAGES_ON, PROJECT_VIEWS_DRAW, viewsDeps } from "./project-views-page-goldens.mjs";
-import { TASKS_DRAW, drawTasks, followedSnapshot } from "./task-goldens.mjs";
+import { TASKS_DRAW, TASK_GOALS, drawTasks, followedSnapshot, goalDay, tasksSnapshot } from "./task-goldens.mjs";
 import { HEAD, SIG, memoryAsks, stopped } from "./follow-up-asks-fixture.mjs";
 import { FOLLOW_DRAW, FOLLOW_ENTRY, SHADOW_TOTALS, followEntry, followPage } from "./follow-up-goldens.mjs";
 import { NEEDS_DRAW, drawNeeds } from "./needs-goldens.mjs";
@@ -104,7 +104,8 @@ import { CRON_ID_MAX, triggersFileVersionFor } from "@edgehero/pi-dispatch/trigg
 import { NOW, RESIDENTS } from "../../../launch/fixture-deployment.mjs";
 import { SNAPSHOT_TIMEOUT_SENTENCE, actionNamed, confirmAction, previewAction } from "../../src/console/actions.mjs";
 import { makeConfirmTickets } from "../../src/console/confirm.mjs";
-import { CONFIRM_SLOT_ID, confirmSlotHtml, heldNoteHtml, previewBarHtml, refusalHtml } from "../../src/console/confirm-view.mjs";
+import { CONFIRM_SLOT_ID, confirmSlotHtml, heldNoteHtml, refusalHtml } from "../../src/console/confirm-view.mjs";
+import { barLike } from "./preview-bar.mjs";
 import { CONSOLE_SCRIPT } from "../../src/console/script.mjs";
 import { Event, fakeTimers, runConsoleScript } from "./script-dom.mjs";
 import { originRefusal } from "../../src/console/guards.mjs";
@@ -761,7 +762,7 @@ const RESIDENT_QUESTION_WORDS = "New issues about the export page: should I labe
 /** A fleet over `snapshot` whose question read answers triage's words for the ids it is asked, and nothing else. */
 const residentAsksFleet = (snapshot) => ({ snapshot: async () => snapshot, questionChoices: async (ids) => ({ choices: {}, words: ids.includes(RESIDENT_QUESTION_ID) ? { [RESIDENT_QUESTION_ID]: { text: RESIDENT_QUESTION_WORDS, item: null } } : {} }) });
 /**
- * Issue #1495: triage's question as the WorkHome card draws an item, on the task it asks on (acme/api#140, project api):
+ * Issue #1495: triage's question as the WorkHomeCalm card draws an item, on the task it asks on (acme/api#140, project api):
  * its request (In short, High, pi suggests, Blocks, its folds) and its three choices, each a button that opens a preview.
  */
 const RESIDENT_REQUEST = Object.freeze({
@@ -1394,9 +1395,9 @@ const FOLLOW_CONFIRM = Object.freeze({
     return openSlotAfter(String(await FOLLOW_DRAW["project-opted-out.operator"]()), "p-wps-defaults", { inner: answerHtml(answer, 200, "a project's follow-ups turned back on") });
   },
   // Issue #1568: one last round of a task whose rounds ended, over the task's own work record: what it may cost, for what, at which commit.
-  "task-end-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wt-ask", { inner: await taskEndAnswer({ choice: "last" }), here: ["form", "Send answer</button>"] }),
+  "task-end-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wkc-ask", { inner: await taskEndAnswer({ choice: "last" }), here: ["form", "Send answer</button>"] }),
   // And a close, which costs nothing and says what goes.
-  "task-end-close-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wt-ask", { inner: await taskEndAnswer({ choice: "close" }), here: ["form", "Close this task</button>"] }),
+  "task-end-close-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-follow-stopped.operator"]()), "p-wkc-ask", { inner: await taskEndAnswer({ choice: "close" }), here: ["form", "Close this task</button>"] }),
 });
 async function taskEndAnswer(body) {
   const { asks } = memoryAsks(stopped({ item: "github:acme/web#704", spentMicros: 1_860_000, pr: { number: 804, state: "open", head: HEAD, ours: true, draft: false, movedAt: NOW - 3_600_000 }, checks: { state: "failed", unit: "check", passed: 7, failed: 2, pending: 0, names: ["test", "lint"], failing: [{ name: "lint", conclusion: "failure" }, { name: "test", conclusion: "failure" }], fixable: true, signature: SIG } }));
@@ -1438,6 +1439,15 @@ function customViewWorld() {
 const homeSuggests = (opts = {}, dispatchers = startsFixture(NOW).service) => overviewLive(overviewSnapshot(CALM), { ...opts, dispatchers });
 /** Issue #1314: Home where runs keep asking: over the learning automations' suggestions, with pi's draft to read, or none yet and a fix to have drafted. */
 const homeAsks = (drafted) => homeSuggests({ zeroTouch: async () => { const report = zeroTouchFixture(NOW); if (!drafted) for (const g of report.groups) g.draft = null; return report; } });
+const homeFull = async (role = "operator") => drawTasks({
+  page: "overview", role, snapshot: { ...(await tasksSnapshot()), runsDay: overviewSnapshot().runsDay },
+  goals: goalsDeps({
+    ...TASK_GOALS, goals: TASK_GOALS.goals.map((g) => (g.day === undefined ? { ...g, day: goalDay(37) } : g)),
+    // Each task planned from today for nine days, so that a goal has days to spare and says how many.
+    roadmaps: Object.fromEntries(Object.entries(TASK_GOALS.roadmaps).map(([id, r]) => [id, { ...r, current: { roadmap: { ...r.current.roadmap, forecast: Object.fromEntries(r.current.roadmap.lanes.now.map((ref) => [ref, { start: goalDay(0), days: 9 }])) } } }])),
+  }),
+  beside: { insights: () => fleetPayload("spend"), dispatchers: startsFixture(NOW).service, zeroTouch: async () => zeroTouchFixture(NOW), pins: { read: async () => OVERVIEW_PINS } },
+});
 const homeOver = (snapshot, opts) => overviewLive(overviewSnapshot({ ...CALM, work: snapshot.work, parked: snapshot.parked }), opts);
 const FILE_FORM_CONFIRM = Object.freeze({
   "watch-forms.operator": () => watchFormsPage(),
@@ -1781,7 +1791,7 @@ const STEPS_LIVE = () => ({
   progress: { ...LIVE_ARMED.progress, startedAt: NOW - 14 * MIN, phase: { index: 2, done: 2, total: 3 }, phases: DECLARED_STEPS.steps.map((s) => s.name), note: "two of three files changed", skillSteps: { ...DECLARED_STEPS, reached: [0, 1, 2], last: 2 }, stepNotes: [{ step: 0, note: "the exports table and its query" }, { step: 1, note: "exports came back in insertion order" }, { step: 2, note: "two of three files changed" }] },
 });
 const stepsRun = (extra) => runCard({ role: "viewer", rec: record({ jobId: "gh-8d14", target: "acme/web#520", flow: "frontend-fix", turns: 31, maxTurns: 40, progress: { turns: 31, steps: 58, failed: 2, toolMs: 412_000, longestStepMs: 96_000, phasesDeclared: 5, lastPhaseIndex: 4, tools: { read: 21, bash: 18, edit: 14, report_progress: 5 } }, ...extra }) });
-/** The WorkTask card's question on the page of the run that asked it, as an operator's load reads it. */
+/** The WorkTaskCalm card's question on the page of the run that asked it, as an operator's load reads it. */
 const RUN_ASKS = Object.freeze({
   rec: record({ jobId: ASK.jobId, target: "acme/api#131", project: "api", flow: "triage", reason: "awaiting-input", question: { id: ASK.question.id, generation: 1, role: "ask", mode: "resume", cue: "decision" }, request: ASK.request, tokens: { input: 41_200, output: 2_900, total: 44_100, cost: 0.12 }, dollars: { reservedMicros: 1_000_000 }, session: { resumed: false, reason: "absent", bytes: 4096 }, startedAt: new Date(NOW - 37 * MIN).toISOString(), endedAt: new Date(NOW - 26 * MIN).toISOString() }),
   chat: { state: "parked", mode: "reply", jobState: "completed" }, chatAnswer: { ok: true, limitMicros: 1_000_000 },
@@ -1974,7 +1984,7 @@ export const RUN_PANEL_STATES = Object.freeze(Object.keys(RUN_CARD_STATES));
 const DRAW = {
   ...SETUP_DRAW,
   ...ANSWERER_DRAW,
-  ...AGENT_OVERVIEW_DRAW,
+  ...AGENT_WRITES_DRAW,
   ...SANDBOX_DRAW,
   ...UPDATES_DRAW,
   "updates-confirm-canary.operator": async () => {
@@ -2036,11 +2046,11 @@ const DRAW = {
     return once(shown, "<p class=\"confirm__note\" data-artifact-ask-what></p>", String(html`<p class="confirm__note" data-artifact-ask-what>${'question-answer with {"questionId":"5bb1b3e0c985d3d14e4cdb9fdc20b259","generation":1,"decision":"choice","choice":"fix"}'}</p>`), "what the page asked for");
   },
   // Issue #1192: Unpin on triage's own page, pinned by triage: the preview says the page is held against it for 7 days.
-  "overview-pins-unpin.operator": async () => {
+  "kept-pages-unpin.operator": async () => {
     const pins = { read: async () => OVERVIEW_PINS, remove: async () => "removed" };
     const answer = await actionWorld({ pins }).preview("artifact-unpin", { pin: OVERVIEW_PINS.pins[0].id });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    return openSlotAfter(await RESIDENTS_DRAW["overview-pins.operator"](), "p-wh-pins", { inner: answerHtml(answer, 200, "artifact-unpin") });
+    return openSlotAfter(await drawKept({ pins: OVERVIEW_PINS }), "p-wkl-pins", { inner: answerHtml(answer, 200, "artifact-unpin") });
   },
   ...CHAT_DRAW,
   // Issue #1191: Review and confirm on the conversation's card: the console's own preview of labeler's resume, opened
@@ -2106,28 +2116,28 @@ const DRAW = {
   ...TASKS_DRAW, ...TASK_DRAW, ...FOLLOW_DRAW, ...FOLLOW_CONFIRM,
   // The preview of an answer and of an approval on their task's page, right under the request that asked: the console's own
   // previews, which `console-actions.test.mjs` holds to these bytes.
-  "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
-  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide</button>"] }),
+  "task-question-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-question.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.choice, here: ["form", "Send answer"] }),
+  "task-approval-preview.operator": async () => openSlotAfter(String(await TASK_DRAW["task-approval.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.approval, here: ["form", "Decide</button>"] }),
   // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.
   ...TODO_ACTS_DRAW,
-  "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
-  "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
+  "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
+  "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
   // Issue #1566: a set of questions on its task, the board and in Needs you, in every state, and the preview of its answers.
   ...QUESTION_SET_DRAW,
   // And what a council that voted on each of them says, on its own page and beside each question.
   ...COUNCIL_SET_DRAW,
   // Issue #1568: the same with the box under What stays settled ticked, so the answers are kept for the whole project.
-  "task-set-keep-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()).replace('name="keep"', 'name="keep" checked'), "p-wt-ask", { inner: ANSWER_PREVIEWS.keep, here: ["form", "Send 3 answers"] }),
-  "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wt-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
+  "task-set-keep-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()).replace('name="keep"', 'name="keep" checked'), "p-wkc-ask", { inner: ANSWER_PREVIEWS.keep, here: ["form", "Send 3 answers"] }),
+  "task-set-preview.operator": async () => openSlotAfter(String(await QUESTION_SET_DRAW["task-set.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.set, here: ["form", "Send 3 answers"] }),
   // Issue #1568: when a task is done, its finish line, and the preview of changing it; what is settled on a task, a question asked again with what changed, and the preview of letting pi ask one again.
   // Issue #1571: a change to a protected file on its task and in Needs you, and the preview of approving it and of taking it back.
   ...CHANGE_DRAW,
-  "task-change-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-approve", CHANGE_PLAN), here: ["div", "Approve and apply"] }),
-  "task-change-back-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change-done.operator"]()), "p-wt-ask", { inner: await changeAnswer("change-take-back", TAKE_BACK_PLAN), here: ["div", "Take it back"] }),
+  "task-change-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change.operator"]()), "p-wkc-ask", { inner: await changeAnswer("change-approve", CHANGE_PLAN), here: ["form", "Approve and apply"] }),
+  "task-change-back-preview.operator": async () => openSlotAfter(String(await CHANGE_DRAW["task-change-done.operator"]()), "p-wkc-ask", { inner: await changeAnswer("change-take-back", TAKE_BACK_PLAN), here: ["div", "Take it back"] }),
   ...PAUSE_DRAW,
   "task-pause-keep-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { questionPause: { read: async () => ({ pause: paused() }) } }).preview("question-keep", { questionId: PAUSE_Q, generation: 1 });
-    return openSlotAfter(String(await PAUSE_DRAW["task-pause.operator"]()), "p-wt-ask", { inner: answerHtml(answer, 200, "it keeps its place a day more"), here: ["form", "Keep a day longer"] });
+    return openSlotAfter(String(await PAUSE_DRAW["task-pause.operator"]()), "p-wkc-ask", { inner: answerHtml(answer, 200, "it keeps its place a day more"), here: ["form", "Keep a day longer"] });
   },
   ...FINISH_DRAW,
   ...END_DRAW,
@@ -2138,12 +2148,12 @@ const DRAW = {
   "task-finish-preview.operator": async () => {
     const got = finishGot(FINISH);
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { finishLine: { read: async () => got } }).preview("finish-set", { item: FINISH_ITEM, was: got.digest, lines: [...FINISH.lines.slice(0, 2), "The mail to customers went out before it starts"].join("\n") });
-    return openSlotAfter(String(await FINISH_DRAW["task-finish.operator"]()), "p-wt-done", { inner: answerHtml(answer, 200, "the last line changed") });
+    return openSlotAfter(String(await FINISH_DRAW["task-finish.operator"]()), "p-wkc-done", { inner: answerHtml(answer, 200, "the last line changed") });
   },
   ...SETTLED_DRAW,
   "task-settled-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { read: async () => ({ settled: SETTLED }) } }).preview("settled-drop", { item: SETTLED_ITEM, id: SETTLED[1].id });
-    return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wt-settled", { inner: answerHtml(answer, 200, "one answer taken off") });
+    return openSlotAfter(String(await SETTLED_DRAW["task-settled.operator"]()), "p-wkc-rest", { inner: answerHtml(answer, 200, "one answer taken off") });
   },
   "project-settled-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [], { settledAnswers: { project: async () => ({ settled: PROJECT_SETTLED }) } }).preview("settled-project-drop", { project: "billing", id: PROJECT_SETTLED[0].id });
@@ -2186,12 +2196,12 @@ const DRAW = {
   ...NEEDS_DRAW,
   ...DECISIONS_DRAW,
   // Issue #1573: one decided, before it is: what every later run gets, what it takes the place of, and that it starts nothing.
-  "overview-decisions-preview.operator": async () => {
+  "needs-decisions-preview.operator": async () => {
     const { roadmap } = await decisionWorld();
     const settledAnswers = { project: async () => ({ settled: PROJECT_SETTLED }) };
     const rm = { readProjects: () => ({ projects: [{ id: "billing", roadmap: { mode: "keep" } }] }) };
     const answer = await actionWorld({ fleet: { settledAnswers }, roadmap, rm }).preview("decision-answer", { project: "billing", decision: "D1", digest: decisionDigest(ASKED[1]), choice: "1" });
-    return openSlotAfter(String(await DECISIONS_DRAW["overview-decisions.operator"]()), "p-wh-goal", { inner: answerHtml(answer, 200, "a goal's decision"), here: ["form", "Decide</button>"] });
+    return openSlotAfter(String(await DECISIONS_DRAW["needs-decisions.operator"]()), "p-wtc-you", { inner: answerHtml(answer, 200, "a goal's decision"), here: ["form", "Decide</button>"] });
   },
   ...FOLLOW_HOME,
   ...COUNCIL_SETTINGS_DRAW,
@@ -2440,7 +2450,7 @@ const DRAW = {
     const form = w.document.querySelector('form[data-action="host-webhook-secret"]');
     assert.ok(form, "the problem's Generate secret form");
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: String(previewBarHtml({ title: "Generate WEBHOOK_SECRET on mini1", lines: ["Now: not set. After this: set; the value is never shown here but once, after you confirm."], undo: "Generate another through Replace; the forge then needs the new one too.", expiresAt: NOW + 300_000, now: NOW, confirmLabel: "Generate it" })) });
+    await w.fetch.open("/api/act/host-webhook-secret/preview").answer(200, { ok: true, ticket: "gen-ticket", html: String(barLike({ title: "Generate WEBHOOK_SECRET on mini1", lines: ["Now: not set. After this: set; the value is never shown here but once, after you confirm."], undo: "Generate another through Replace; the forge then needs the new one too.", expiresAt: NOW + 300_000, now: NOW, confirmLabel: "Generate it" })) });
     w.document.getElementById(CONFIRM_SLOT_ID).querySelector("[data-confirm]").click();
     await w.fetch.open("/api/act/host-webhook-secret/confirm").answer(200, { ok: true, secretShown: { host: "mini1", key: "WEBHOOK_SECRET", forge: "GitHub", value: "5e".repeat(32) } });
     const slot = w.document.getElementById(CONFIRM_SLOT_ID);
@@ -2521,6 +2531,9 @@ const DRAW = {
   // Issue #1356: Home's Last 7 days on Today, the day's spend against its cap and its UTC hours as the card's bars.
   // Issue #1308: what was merged on each of those days, over what each cost: known whole, since a run nobody followed, and not at all.
   "overview-week-merged.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend") }),
+  // Issue #1706: Home with everything on it at once, the most a calm page holds: a request, goals with a day, the day's runs, pins, a suggestion and the week.
+  "overview-full.operator": async () => homeFull(),
+  "overview-full.viewer": async () => homeFull("viewer"),
   "overview-week-merged-part.viewer": async () => overviewLive(overviewSnapshot(), { session: VIEWER, insights: () => fleetPayload("spend", { delivered: missedDelivered() }) }),
   "overview-week-merged-early.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: missedDelivered(5.5) }) }),
   "overview-week-not-started.operator": async () => overviewLive(overviewSnapshot(), { insights: () => fleetPayload("spend", { delivered: { state: "not-started" } }) }),

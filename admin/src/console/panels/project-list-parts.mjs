@@ -30,7 +30,7 @@ export const withItsCouncil = (status) => statusWordOf(status) === "council";
 
 /** What is said of one, with the way to its votes: the list of Needs you that every request a council has stands in. */
 export const NOT_YET = "No person has to decide it yet.";
-export const itsCouncilLink = () => html`<a class="link" href="${`${hrefOf("parked")}#p-wrq-council`}">Its council</a>`;
+export const itsCouncilLink = () => html`<a class="link" href="${`${hrefOf("parked")}#p-wtc-all`}">Its council</a>`;
 
 /** A project's own tag, in its colour (`projectSlot`); a link where `href` is given. */
 export function projectTag(id, s, href = null) {

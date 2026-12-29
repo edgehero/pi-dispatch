@@ -212,7 +212,7 @@ test("over a registry read in part a row it did not read is not counted, dated o
   const silent = partRows.map((h) => ({ ...h, ttlAgeMs: undefined, beatAt: undefined, staleMs: 600_000 }));
   const quiet = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, workers: 0, fleetDegraded: "1 of 2 host rows not read", registryReadInPart: true }, hostsReadAt: NOW - 1_000, hostBudgets: silent }));
   assert.ok(quiet["p-ws-machines"].includes(`Machines ${NO_BEAT_READ}`) && !quiet["p-ws-machines"].includes("at least 0"), quiet["p-ws-machines"]);
-  assert.ok(quiet["p-wh-you"].includes("The machine registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-wh-you"]);
+  assert.ok(quiet["p-whc-you"].includes("The machine registry was read in part and the queue sees no worker connected, so failing doctors are not counted and whether a worker is online is not known."), quiet["p-whc-you"]);
   const whole = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, queue: { ...base.queue, fleetDegraded: "registry" }, hostsReadAt: NOW - 60_000 }));
   assert.ok(lastSeenCount(whole["p-ws-machines"]) > base.hostBudgets.length, "wholly unread: every row and the head are as last seen");
   assert.doesNotMatch(whole["p-ws-machines"], /mini1 beat \d+s ago/, "and no row is drawn with a beat of now");
@@ -308,7 +308,7 @@ test("the overview's empty timeline says nothing is running only of an active li
   const lost = (await panelsOf("timeline", quiet({ activeUnreachable: true })))["p-wrt-chart"];
   assert.ok(!lost.includes(NONE) && lost.includes("The running jobs could not be read, so runs under way may be missing."), lost);
   // The first run: no lanes over a list that is read and empty; they stand where a job runs, and where whether one does is not known.
-  const first = async (over) => (await panelsOf("overview", { ...firstRun(), active: [], ...over }))["p-wh-flow"];
+  const first = async (over) => (await panelsOf("overview", { ...firstRun(), active: [], ...over }))["p-whc-work"];
   assert.equal(await first({}), "");
   assert.notEqual(await first({ activeUnreachable: true }), "");
   assert.notEqual(await first({ active: [{ jobId: "gh-e802", queue: "pi-jobs", startedAt: NOW - 60_000 }] }), "");
@@ -672,7 +672,7 @@ test("issue #1356: the first run's steps stand for Home's own panels (#1365), an
   const s = { ...firstRun(), active: [] };
   const home = await panelsOf("overview", s);
   assert.ok(home["p-wfr-steps"].length > 0, "the steps");
-  for (const id of ["p-wh-flow", "p-wh-you", "p-wh-work", "p-wh-activity", "p-wh-week", "p-wh-next"]) assert.equal(home[id], "", `Home's ${id} waits for the first task`);
+  for (const id of ["p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-week"]) assert.equal(home[id], "", `Home's ${id} waits for the first task`);
   const system = await panelsOf("system", s);
   for (const id of ["p-ws-state", "p-ws-problems", "p-ws-machines", "p-ws-line", "p-ws-limits", "p-ws-deeper", "p-ws-pause"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);
 });

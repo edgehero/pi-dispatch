@@ -1,5 +1,5 @@
 /**
- * A person's answer to a decision a project's goal waits for (issue #1573, `REQ-GOAL-DECISIONS`, the WorkHome card's "waits for you"), and
+ * A person's answer to a decision a project's goal waits for (issue #1573, `REQ-GOAL-DECISIONS`, the WorkHomeCalm card's "waits for you"), and
  * taking it back: acts of the console's one table, a person's alone (`action-policy.mjs`).
  *
  *   decision-answer   one of the choices, or the person's own words. Every later run and review of the project gets it as a settled answer

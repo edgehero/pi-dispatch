@@ -1,7 +1,7 @@
 /**
  * Runs > Kept pages (issue #1271, the WorkKeptPages card): `/runs/kept-pages`, every page and file a run or an always-on
- * automation kept, newest first, whichever host keeps it. Two panels: `p-wkl-list`, the files with Open, and
- * `p-wkl-hosts`, each host that was to be read and what came of it.
+ * automation kept, newest first, whichever host keeps it. Three panels: `p-wkl-pins`, what Home has pinned,
+ * with Unpin, `p-wkl-list`, the files with Open, and `p-wkl-hosts`, each host that was to be read and what came of it.
  *
  * THE FILES STAY ON THE HOST THAT KEPT THEM, so the list is asked for on each load (`fleet.keptFiles`): this console's
  * own store, and each other host the registry names over its artifacts channel. So a list can be short of a host, and the
@@ -23,10 +23,13 @@ import { artifactPageHref } from "../../artifact-links.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { count, exactTimeHtml, msOf, timeHtml } from "./common.mjs";
-import { wfCard } from "./home.mjs";
+import { ARTIFACT_PINS_MAX } from "@edgehero/pi-dispatch/artifact-pins";
+import { PINS_UNREAD_TEXT, pinStays, pinnedBy, subjectOf } from "./pins.mjs";
+import { canAct, count, exactTimeHtml, msOf, timeHtml } from "./common.mjs";
+import { wfCard } from "./frame.mjs";
 
 export const KEPT_WORDS = Object.freeze({
+  pins: "Pinned on Home",
   title: "Kept pages and files",
   sub: "Every page and file a run or an always-on automation kept, newest first. Each stays on the host that kept it.",
   empty: "Nothing is kept: no run or always-on automation has a file on any host that was read.",
@@ -89,6 +92,24 @@ function emptyWords(k, behind) {
   if (!readWhole(k)) return all ? KEPT_WORDS.emptyPart : KEPT_WORDS.emptyShownPart;
   if (behind) return all ? KEPT_WORDS.emptyBehind : KEPT_WORDS.emptyShownBehind;
   return all ? KEPT_WORDS.empty : KEPT_WORDS.emptyShown;
+}
+
+/**
+ * `p-wkl-pins`, what Home has pinned (issue #1192), the same on every console: each with who pinned it, how long it stays and Unpin, an operator's,
+ * with its preview (issue #1706, Home draws the picture and the name alone). Not there where nothing is pinned.
+ */
+export function keptPins(view) {
+  const read = view.data?.pins;
+  if (read === undefined || read === null) return html``;
+  if (read.unread) return wfCard({ title: KEPT_WORDS.pins, body: html`<p class="wf-sys__l">${PINS_UNREAD_TEXT}</p>` });
+  const pins = Array.isArray(read.pins) ? read.pins : [];
+  if (pins.length === 0) return html``;
+  const rows = pins.map((pin) => {
+    const [, glyph] = kindOf(pin.type);
+    const gone = pin.gone === true;
+    return { mark: glyph, title: html`${pin.name}<small>${pinnedBy(pin)}, ${pin.host}. ${pinStays(pin)}</small>`, href: gone ? null : artifactPageHref(subjectOf(pin), pin.name, pin.host), button: canAct(view) ? ui.actForm({ action: "artifact-unpin", hidden: [["pin", pin.id]], label: "Unpin", kind: ["sm"], icon: "minus" }) : null };
+  });
+  return wfCard({ title: KEPT_WORDS.pins, sub: `${count(pins.length)} of ${ARTIFACT_PINS_MAX}, on every console`, body: ui.lineList(rows, { say: true }) });
 }
 
 /** `p-wkl-list`: the files, newest first, how many hosts they were read from, and Newest and Older. */

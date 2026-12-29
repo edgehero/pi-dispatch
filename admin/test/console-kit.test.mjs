@@ -49,6 +49,36 @@ const out = (frag) => {
 const HOSTILE = `<script>alert("x")</script> & 'q'\u0007`;
 const ESCAPED = "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;q&#39; ";
 
+// ---- a calm page (#1675) ---------------------------------------------------------------------------------------------------
+
+test("lineList draws the lines of a calm card: a mark, a title, its value, and an arrow only where a line opens something", () => {
+  assert.equal(ui.lineList([]), null);
+  assert.equal(ui.lineList([null]), null, "a row this reader does not have is left out");
+  assert.equal(out(ui.lineList([{ mark: "bolt", title: HOSTILE, small: "3 tasks", href: "/tasks" }, { mark: ui.mark("fix"), title: "Nothing to open" }])),
+    `<ul class="cl"><li><a href="/tasks"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"></use></svg><span>${ESCAPED}</span><small>3 tasks</small></a></li><li><a><span class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-attention"></use></svg></span><span>Nothing to open</span></a></li></ul>`);
+  const said = out(ui.lineList([{ mark: "bolt", title: "A", small: "a sentence", href: "/tasks", button: ui.btn({ label: "Look", href: "/tasks", kind: "sm" }) }], { say: true }));
+  assert.ok(said.startsWith(`<ul class="cl cl--act cl--say">`), "a button beside a line asks for its room");
+  assert.ok(said.includes(`<span>A<small>a sentence</small></span></a><a class="btn btn--sm"`), said);
+  assert.throws(() => ui.lineList([{ title: "x", href: "javascript:alert(1)" }]));
+});
+
+test("ways draws The rest of it: a value beside each name, and a reason where there is no way", () => {
+  assert.equal(ui.REST_TITLE, "The rest of it");
+  assert.equal(ui.ways([null]), null);
+  assert.equal(out(ui.ways([{ icon: "folder", title: "By project", small: "4", href: "/projects" }, null, { icon: "shield", title: "End it", small: "an operator does" }])),
+    `<ul class="ways"><li><a href="/projects"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-folder"></use></svg><span><b>By project</b><small>4</small></span></a></li><li><div><svg class="ic ic--sm" aria-hidden="true"><use href="#i-shield"></use></svg><span><b>End it</b><small>an operator does</small></span></div></li></ul>`);
+  assert.throws(() => ui.ways([{ icon: "folder", title: "x", href: "https://example.com" }]));
+});
+
+test("story draws what happened in order, and what is still to come without a time", () => {
+  const got = out(ui.story([{ at: html`<time>15:01</time>`, kind: "bolt", title: "It started", text: "by a label" }, { kind: "done", title: "The tests pass" }, { kind: "you", title: "It asked" }, { kind: "attention", title: HOSTILE, more: html`<p>more</p>` }], { then: ["A pull request"] }));
+  assert.ok(got.startsWith(`<ol class="st-l"><li><time>15:01</time><i class="st-i"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-bolt"></use></svg></i><span><b>It started</b><small>by a label</small></span></li>`), got);
+  assert.ok(got.includes(`<li><time></time><i class="st-i tone-ok st-i--ok">`));
+  assert.ok(got.includes(`<span class="mk mk--ask" aria-hidden="true">?</span>`));
+  assert.ok(got.includes(`<b>${ESCAPED}</b><p>more</p>`));
+  assert.ok(got.endsWith(`<li class="st-to"><time></time><i class="st-i"></i><span><b>A pull request</b></span></li></ol>`));
+});
+
 // ---- the sprite -----------------------------------------------------------------------------------------------------------
 
 /** The five stroke attributes every stroked card element repeats, lifted onto its symbol (see pulse-icons.mjs). */

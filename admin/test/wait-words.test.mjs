@@ -364,8 +364,8 @@ test("Start now and Clear cooldown are the row's own levers where its wait takes
 	for (const why of Object.keys(START_NOW_WHYS)) {
 		const r = row({ why, bucket: DEFER_WHYS[why].bucket, trigger: 1 });
 		assert.deepEqual(waitActionsOf(r), [{ action: "start-now", label: "Start now", fields: [["jobId", "gh-1"], ["queue", "pi-jobs"]] }], why);
-		assert.ok(explainWait(r).levers.some((l) => l.page === "run" && l.query?.id === "gh-1" && l.label === "Start it now"), why);
-		assert.deepEqual(waitForAgent(r).canDo.find((d) => d.label === "Start it now"), { label: "Start it now", page: `${PAGE_PATHS.run}?id=gh-1` }, `${why}: the agent names the page`);
+		assert.ok(explainWait(r).levers.some((l) => l.page === "run" && l.query?.id === "gh-1" && l.label === "Open its run"), why);
+		assert.deepEqual(waitForAgent(r).canDo.find((d) => d.label === "Open its run"), { label: "Open its run", page: `${PAGE_PATHS.run}?id=gh-1` }, `${why}: the agent names the page`);
 	}
 	for (const r of [row({ why: "wait-hold", bucket: "due" }), row({ why: "wait-hold", known: false }), row({ why: "wait-hold", state: "waiting" }), row({ why: "wait-after", bucket: "check" }), row({ why: "host-slot" })]) assert.deepEqual(waitActionsOf(r), [], JSON.stringify(r));
 	const cooling = row({ why: "model-cooldown", bucket: "check", models: [{ ref: "openai/gpt-a", blocker: "window", freeAt: null }, { ref: "anthropic/claude-b", blocker: "cooldown", freeAt: NOW + 60_000 }, { ref: "openai/gpt-c", blocker: "cooldown", freeAt: null }] });

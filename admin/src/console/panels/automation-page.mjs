@@ -306,7 +306,7 @@ export const AUTOMATION_NEEDS_SHOWN = 3;
 
 /**
  * The request ids and runs of the rows `automationYou` draws, for the page's load to read their words and checks for (the
- * reads Home makes for its own rows): judged over a viewer's view, as Home's `homeResidentIds` judges its own.
+ * reads Home makes for its own rows): judged over a viewer's view.
  */
 export function automationRequestIds(snapshot, index, { now, triggerDetail = null } = {}) {
   const t = triggerDetail?.trigger ?? null;

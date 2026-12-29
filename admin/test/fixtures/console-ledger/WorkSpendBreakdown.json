@@ -1,7 +1,7 @@
 {
   "card": "WorkSpendBreakdown",
   "pr": 1361,
-  "words": "d6489e1f150cabd351d9242c6dfca1aea6be6ee4e6b9bddb337dc697a077bdd9",
+  "words": "ef057ae8fcbd4185c7add76c40e8acbc807f9bc5b12ddf6770dfdcd70681c779",
   "elements": [
     {"el":"p-wsv-breakdown","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownTop","golden":["panels/spend-breakdown-fleet.operator"],"shows":["Most","fix"]},
     {"el":"p-daily","kind":"panel","status":"new","source":"admin/src/console/panels/spend-breakdown.mjs#breakdownDaily","golden":["panels/spend-breakdown-fleet.operator"],"shows":["Paid by day","Added up"]},

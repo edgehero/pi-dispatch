@@ -10,7 +10,7 @@ import { notOfferedRefs } from "../src/held-models.mjs";
 import { answerResidentQuestion, changeTodo, planQuestionAnswer, planTodoChange, planTodoReport, RESIDENT_TODO_NO_ANSWER } from "../src/job-actions.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { RESIDENT_CHANGE_AT, RESIDENT_EDIT_GROUPS, residentEditForm } from "../src/console/panels/resident-edit.mjs";
-import { overviewResidentOrder, residentNeeds, stateSentence } from "../src/console/panels/residents.mjs";
+import { residentNeeds, stateSentence } from "../src/console/panels/residents.mjs";
 import { questionViewOf } from "../src/read-model.mjs";
 import { residentAsks, residentAsksText } from "../src/residents-view.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -261,14 +261,12 @@ test("issue #1462: a To do held until a day asks nobody on the list or on Home, 
   assert.equal(asksNone.counts.get("triage") ?? 0, 0, "held until a day that has not come");
   const rows = [{ name: "triage" }];
   assert.deepEqual(residentNeeds(rows, asksNone).filter((n) => n.question), []);
-  assert.deepEqual(overviewResidentOrder(rows, asksNone).map((c) => c.asks), [0]);
   // Its day come, it asks again; and beside a question, each is said as what it is.
   const come = residentAsks({ parked: [rowOf(held)] }, { now: now + 3 * 86_400_000 });
   assert.equal(residentAsksText(come, "triage"), "a To do");
   const both = residentAsks({ parked: [rowOf(todo()), { resident: "triage", answered: false, question: { id: "e".repeat(64), state: "open", options: "approve-decline" } }] }, { now });
   assert.equal(residentAsksText(both, "triage"), "a question and a To do");
   assert.match(residentNeeds(rows, both).find((n) => n.question).said, /^asks a question and a To do on its page/);
-  assert.deepEqual(overviewResidentOrder(rows, both).map((c) => [c.asks, c.todos]), [[2, 1]]);
 });
 
 test("a refused start names each of its models no sign-in's catalog offers", () => {

@@ -32,7 +32,7 @@ import { foldHtml } from "../needs-you.mjs";
 import { PAUSE_WORDS, pauseLineHtml } from "../pause-part.mjs";
 import { shortRef } from "../../words.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
-import { wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
 import { hrefTo } from "./overview.mjs";
 
 export const SANDBOX_WORDS = Object.freeze({

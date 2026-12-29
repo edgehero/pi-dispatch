@@ -16,6 +16,7 @@ Cards:
 
 The sample is the December story the roadmap cards draw: the billing launch on 15 Jan, exports across api, web and
 billing. The shell is drawn here (wshell): pulse's bar stays the built console's until #1352 is decided."""
+from paths import TAKEN_OVER
 import re
 from pulse import *
 from gen_config2 import code
@@ -28,7 +29,8 @@ NEEDS = 10  # everything that waits for a person: the 5 tasks of the lane and th
 
 
 def readme(name, text_):
-    open(f"{ROOT}/{name}/README.md", "w").write(text_.strip() + "\n")
+    if name not in TAKEN_OVER:  # the card that took it over says how the page is used
+        open(f"{ROOT}/{name}/README.md", "w").write(text_.strip() + "\n")
 
 
 # ---------------------------------------------------------------- the shell: a sidebar, as project tools have
@@ -120,12 +122,12 @@ def sidebar(active, needs=NEEDS, health=HEALTH, first_run=False):
 
 
 def tabbar(active):
-    items = [("home", "Home"), ("issue", "Tasks"), ("plus", "New"), ("comment", "Ask pi"), ("fleet", "System")]
+    items = [("home", "Home"), ("flag", "Goals"), ("issue", "Tasks"), ("comment", "Ask pi"), ("more", "Menu")]
+    here = active if active in [name for _, name in items] else "Menu"
     out = []
     for icon, name in items:
-        cur = ' aria-current="page"' if name == active else ""
-        cls = ' class="wf-tab-new"' if name == "New" else ""
-        out.append(f'<a href="#"{cur}{cls}>{ic(icon)}<span>{name}</span></a>')
+        cur = ' aria-current="page"' if name == here else ""
+        out.append(f'<a href="#"{cur}>{ic(icon)}<span>{name}</span></a>')
     return f'<nav class="wf-tabbar" aria-label="Console, on a phone">{"".join(out)}</nav>'
 
 
@@ -2110,16 +2112,16 @@ def firstrun_page():
 # admin/test/console-addresses.test.mjs
 # holds the titles, the addresses and the old addresses to the console, both ways.
 MAP_PAGES = [
-    ("Home", "/", [], "Home", "WorkHome"),
+    ("Home", "/", [], "Home", "WorkHomeCalm"),
     ("Goals", "/goals", [], "Goals", "WorkGoals"),
     ("Goal", "/goals/:id", [], "Goals &gt; one goal", "WorkGoalPage"),
     ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
     ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
-    ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkBoard"),
+    ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkTasksCalm"),
     ("New task", "/tasks/new", [], "Tasks &gt; New task", "WorkNewTask, WorkGoal"),
-    ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTask"),
-    ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkRequests"),
-    ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTask"),
+    ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTaskCalm"),
+    ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkTasksCalm"),
+    ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTaskCalm"),
     ("Projects", "/projects", [], "Projects", "WorkProjects"),
     ("One fault, one request", "/parked/fault", [], "Tasks &gt; Needs you &gt; a fault", "WorkFault"),
     ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
@@ -2193,7 +2195,7 @@ MAP_PAGES = [
     ("Backup", "/settings/backup", [], "System &gt; Settings &gt; Backup", "WorkSettings"),
     ("Assistant", "/chat", [], "Ask pi", "WorkAssistantPage"),
 ]
-# `/parked/rules` is drawn on WorkTask (its Answer rule). `/system` has its card, but the page is built from it in #1360,
+# `/parked/rules` is drawn on WorkTaskCalm (its Answer rule). `/system` has its card, but the page is built from it in #1360,
 # and holds the overview's machinery as it was until then (#1356).
 PLANNED_CARD = {"/system": "#1360"}
 
@@ -2225,8 +2227,8 @@ def map_page():
             ("Done", "merged or closed today; folded")]
     mp = "".join(f'<tr><th scope="row">{a}</th><td>{b}</td></tr>' for a, b in maps)
     lanes_card = wcard("Every state, in six lanes (#1309&#39;s)", f'<table class="wm-tbl"><tbody>{mp}</tbody></table>', id_="p-wm-lanes")
-    nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHome"),
-           ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkRequests, WorkBoard, WorkTask"),
+    nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHomeCalm"),
+           ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkTasksCalm, WorkTaskCalm"),
            ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkWeek, WorkZeroTouch"),
            ("Projects", "Projects", "overview, progress, roadmap, views, knowledge, skills: WorkProject, WorkProgress, WorkRoadmapCalm, WorkViews, WorkKnowledge, WorkSkills"),
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
@@ -2595,5 +2597,5 @@ if __name__ == "__main__":
         if isinstance(out, tuple):
             out, extra = out
         write(name, card_marker(GROUP, h, w, subtitle), title, out, PAGE_CSS + (AS_PANEL_CSS if name == "WorkAssistant" else "") + (pg.PROGRESS_CSS if name == "WorkHome" else "") + extra)
-        readme(name, README[name])
+        readme(name, README.get(name))
     print("work first cards written")

@@ -1,7 +1,7 @@
 {
   "card": "WorkIntegrations",
   "pr": 1362,
-  "words": "3dc395bd9d5f7e0fab03a20d3b07cddac0e46f584fcfde41e4f27baf8c4b7266",
+  "words": "39767fcd0c1e5f8928b1fe32fc96810a5817d6cbd833bda36fcd09ad4b960ec5",
   "elements": [
     {"el":"p-wi2-dialog","kind":"panel","status":"new","source":"admin/src/console/panels/integrations.mjs#integrationDialog","golden":["panels/settings-integrations-add.operator","panels/settings-integrations-manage.operator"],"shows":["sentry"]},
     {"el":"What it adds: what it reads and writes, and no package is installed","kind":"readme","status":"new","panel":"p-wi2-dialog","source":"admin/src/console/panels/integrations.mjs#integrationDialog","golden":["panels/settings-integrations-add.operator"],"shows":["Sentry"]},

@@ -26,12 +26,12 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_EGRESS_UNREAD_TEXT, residentEgressLostText } from "@edgehero/pi-dispatch/resident-view";
-import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsks, residentAsksText, residentLastSaid, residentNeedKinds, residentPageState, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
+import { RESIDENT_KEEPING_STATES, RESIDENT_NEED_KINDS, agentResidents, killSwitchOver, residentAsksText, residentLastSaid, residentNeedKinds, residentPauseWords, residentsForRole, residentsSwitchNote } from "../../residents-view.mjs";
 import { notionalBasisText } from "../../notional-basis.mjs";
 import { notOfferedRefs } from "../../held-models.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { NEXT_REFRESH_TEXT, ageText, canAct, clockHtml, timeHtml, unreadText } from "./common.mjs";
+import { ageText, canAct, clockHtml } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { fleetSectionTabs } from "./section-tabs.mjs";
 import { chatMoneyText } from "../chat-parts.mjs";
@@ -42,7 +42,6 @@ const gib = (mib) => `${Math.round((mib / 1024) * 100) / 100} GiB`;
 const cores = (centi) => `${centi / 100} ${centi === 100 ? "core" : "cores"}`;
 const list = (x) => (Array.isArray(x) ? x : []);
 const msOfIso = (iso) => typeof iso === "string" ? Date.parse(iso) : Number(iso);
-const timeOf = (iso) => timeHtml(msOfIso(iso));
 /** The same after "at" or "since" in a sentence, where an age would not read. */
 const clockOf = (iso) => clockHtml(msOfIso(iso));
 export const residentHref = (name) => hrefOf("resident", { name });
@@ -304,18 +303,8 @@ export function stateSentence(r, view, unsure, { running = true } = {}) {
   }
 }
 
-/** A sentence as a line with its tone's glyph (the design's `lp-line`). */
-const toneLine = (tone, glyph, text, cls = "lp-line") => html`<span class="${cls} tone-${tone}">${ui.icon(glyph, { size: "sm" })}<span>${text}</span></span>`;
-
 /** Issue #1292: a block whose only entry is the fleet chat, which no resident list draws. */
 export const RESIDENTS_ONLY_CHAT_TEXT = "No residents but the Assistant, the console's own helper: its state is in the chat's header and under Settings. A person adds a resident from a starter, or confirms one the Assistant proposes, and changes its entry on its own page.";
-/** Why there is no list to draw, in one sentence, or null where there is one. */
-function noListText(rs, view) {
-  if (rs === null) return unreadText(view, { lead: "The deployment's Valkey could not be read", then: "so what each resident's worker last said is not known", retry: NEXT_REFRESH_TEXT });
-  if (rs.state === "file-unreadable") return "The triggers file could not be read, so which residents it declares is not known.";
-  if (rs.state === "file-invalid") return "The triggers file does not load, so which residents it declares is not known here.";
-  return null;
-}
 
 /** What the hosts' workers say their residents reserve (the registry row's `residentMemMiB`, `residentCpuCenti`, `residentCount`). */
 export function residentReservations(snapshot) {
@@ -392,101 +381,8 @@ export const PAGE_STATE_WORDS = Object.freeze({
   unknown: Object.freeze(["idle", "info", "Not known"]),
 });
 
-/** A page's own tone as its glyph: the glyph a summary line is drawn with. */
-const TONE_GLYPH = Object.freeze({ ok: "done", attention: "attention", failed: "failed", idle: "info" });
-
 /** What a viewer reads of a page's tone, in place of its summary: the resident's own tone, never its words. */
 export const PAGE_TONE_VIEWER = Object.freeze({ ok: "Its page says all is well.", attention: "Its page asks for a look.", failed: "Its page says something failed.", idle: "Its page says it is idle." });
-
-/** A row's page state at the view's instant (`residentPageState`). */
-const pageStateOf = (r, view) => residentPageState(r, { now: view.now });
-
-/**
- * The line of a resident's own page on Home's chip (issue #1167): an operator reads the page's summary with its tone (and its state where it is not
- * live), anyone else its state; null where its entry has no `pages`.
- */
-function cardPageLine(r, view) {
-  if (r.pagesOn !== true && !r.page) return null;
-  const st = pageStateOf(r, view);
-  if (st.state === "off") return null;
-  const [tone, glyph, word] = PAGE_STATE_WORDS[st.state];
-  if (view.role === "operator" && typeof st.summary === "string" && ["live", "stale", "stopped", "refused"].includes(st.state)) {
-    return toneLine(st.tone ?? "idle", TONE_GLYPH[st.tone] ?? "info", html`${st.summary}${st.state === "live" ? null : html` <small class="faint">(its page: ${word.toLowerCase()})</small>`}`);
-  }
-  if (["live", "stale", "stopped", "refused"].includes(st.state) && st.tone) return toneLine(st.tone, TONE_GLYPH[st.tone] ?? "info", html`${PAGE_TONE_VIEWER[st.tone]} <small class="faint">${word}, ${typeof st.updatedAt === "string" ? html`updated ${timeOf(st.updatedAt)}` : "its time not known"}</small>`);
-  return toneLine(tone, glyph, html`Its page: ${word.toLowerCase()}.`);
-}
-
-// ---- the tab's cards: pairs and singles (issue #1167) ----------------------------------------------------------------
-
-// ---- Home's Always on chips (issue #1168, Overview's Residents card until #1356 and #1359) ------------------------------
-
-/** The most chips Home's Always on draws; the rest are counted once, "+N in Always on". */
-export const OVERVIEW_RESIDENTS_MAX = 6;
-
-/** The card's line where Valkey did not answer every read: the chips it could not read say Not known. */
-export const OVERVIEW_RESIDENTS_UNKNOWN_TEXT = "Valkey did not answer every read of the residents, so a resident marked Not known is one whose state is not known.";
-/** The card's line where the parked questions were not read: no count is drawn, and none is 0. */
-export const OVERVIEW_RESIDENTS_UNASKED_TEXT = "The parked questions could not be read, so which resident waits on a person is not known.";
-
-/**
- * The residents in Overview's order (issue #1168): those that wait on a person first (an open question on its page,
- * counted from the parked rows, `residentAsks`), by name; then those with a problem (`residentNeedKinds` judged at
- * `now`, the one rule Needs you and Needs a look keep), in `RESIDENT_NEED_KINDS`' order of each one's first need, as
- * Needs you lists them, then by name; then the rest, by name. `[{ r, asks, problem }]`, `asks` its open questions, 0
- * where it asks none or where the parked rows were not read (a count is never made up). Takes the rows of
- * `residentsForRole` or `agentResidents`, and `unknown`, the read's own mark.
- */
-export function overviewResidentOrder(rows, asks = { read: false, counts: new Map() }, { now = null, unknown = false } = {}) {
-  const rank = (c) => (c.asks > 0 ? 0 : c.kinds.length > 0 ? 1 + RESIDENT_NEED_KINDS.indexOf(c.kinds[0]) : 1 + RESIDENT_NEED_KINDS.length);
-  const byName = (a, b) => (a.r.name < b.r.name ? -1 : a.r.name > b.r.name ? 1 : 0);
-  return list(rows)
-    .map((r) => ({ r, asks: asks.read ? asks.counts.get(r.name) ?? 0 : 0, todos: asks.read ? asks.todos?.get(r.name) ?? 0 : 0, kinds: residentNeedKinds(r, { unknown }, { now }) }))
-    .sort((a, b) => rank(a) - rank(b) || byName(a, b))
-    .map(({ r, asks: n, todos, kinds }) => ({ r, asks: n, todos, problem: kinds.length > 0 }));
-}
-
-/**
- * One resident's chip on Overview (issue #1168), in the tab card's own words: `{ name, tone, word, asks, line, host }`,
- * its state as a tone and a word (what its worker last said, where its status is only that), its open questions, its
- * host, and one line: for an operator its living page's summary where the tab's card shows that alone (it runs, its
- * status holds and its page has a summary to show), else its state's sentence (`stateSentence`). A viewer and an agent
- * read the sentence, never the page's words or the purpose.
- */
-export function overviewResidentChip({ r, asks, todos = 0 }, view, unsure) {
-  const said = residentLastSaid(r, { now: view.now, unknown: unsure });
-  const [tone, glyph, word] = RESIDENT_STATE_WORDS[r.state] ?? RESIDENT_STATE_WORDS.unknown;
-  const st = view.role === "operator" && r.state === "running" && !said && !r.elsewhere ? pageStateOf(r, view) : null;
-  const page = st !== null && typeof st.summary === "string" && ["live", "stale", "refused"].includes(st.state) ? cardPageLine(r, view) : null;
-  const sentence = page === null ? stateSentence(r, view, unsure) : null;
-  const line = page ?? (sentence === null ? null : toneLine(sentence.tone, sentence.icon, sentence.text));
-  // Issue #1356: the same line as words alone, for Home's chip (its page's summary for an operator, else the state's
-  // sentence), so the chip says what the line says without its own mark.
-  const text = page !== null ? html`${st.summary}${st.state === "live" ? null : ` (its page: ${PAGE_STATE_WORDS[st.state][2].toLowerCase()})`}` : sentence === null ? null : sentence.text;
-  return { name: r.name, tone: said ? "attention" : tone, glyph: said ? "clock" : glyph, word: said ? `Last said: ${word}` : word, asks, todos, line, text, host: typeof r.host === "string" ? r.host : null };
-}
-
-/**
- * What Overview's Residents card draws (issue #1168), PURE over the view: null where it is not drawn (no snapshot, or
- * a triggers file that declares no resident); `{ known: false, text }` where which residents there are, or what any of
- * them does, is not known (the triggers file not read or not loading, or Valkey answering no read); else `{ known: true,
- * chips, more, total, hosts, unknown, asksRead }`: the first `OVERVIEW_RESIDENTS_MAX` in `overviewResidentOrder`'s
- * order, how many more there are, the hosts their entries name, whether Valkey left some not known, and whether the
- * parked questions were read.
- */
-export function overviewResidentsView(view) {
-  const rs = listedResidentsOf(view);
-  if (rs === null || rs.state === "none") return null;
-  const why = noListText(rs, view);
-  if (why !== null) return { known: false, text: why };
-  // A block with names reads one row per name; none at all is a read that failed whole (the read model's own catch).
-  if (rs.rows.length === 0) return { known: false, text: "Not known: Valkey did not answer the read of the residents." };
-  const asks = residentAsks(view?.data?.snapshot, { now: view.now });
-  const ordered = overviewResidentOrder(rs.rows, asks, { now: view.now, unknown: rs.unknown });
-  const chips = ordered.slice(0, OVERVIEW_RESIDENTS_MAX).map((c) => overviewResidentChip(c, view, unsureOf(rs, c.r)));
-  const hosts = [...new Set(rs.rows.map((r) => r.host).filter((h) => typeof h === "string"))].sort();
-  return { known: true, chips, more: ordered.length - chips.length, total: ordered.length, hosts, unknown: rs.unknown, asksRead: asks.read };
-}
 
 // ---- one resident's page -------------------------------------------------------------------------------------------------
 

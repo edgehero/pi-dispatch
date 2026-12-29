@@ -1,5 +1,5 @@
 """Progress through time (#1668): the parts of a project, week by week, drawn the same way on its Progress tab (WorkProgress), its
-Overview (WorkProject), Projects (WorkProjects) and Home (WorkHome). The data stands here once, so the four agree."""
+Overview (WorkProject), Projects (WorkProjects) and Home (WorkHomeCalm). The data stands here once, so the four agree."""
 from pulse import ic
 
 # two checks, as a message that was read: completed, and it held

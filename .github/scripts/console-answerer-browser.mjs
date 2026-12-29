@@ -88,10 +88,10 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       const result = await tab.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: rect.width, height: rect.height, scale: 1 } }, 60000);
       writeFileSync(join(shots, `${name}.png`), Buffer.from(result.data, "base64"));
     };
-    // Issue #1357: the inbox is three pages. The list (/parked) names each question and how far its draft is, the question's
-    // task has what was decided and from what, and /parked/rules has the rules, their numbers and the standing answers.
+    // Issue #1706: the list (/parked, and over the board) has each question as a line beside the one that is open, with its draft. The
+    // question's task has how that draft was decided and from what, and /parked/rules the rules, their numbers and the standing answers.
     const TASK = `/tasks?open=${encodeURIComponent("github:acme/web#512")}#task-open`;
-    /** The same task's own page, where every row of the list leads, and with its draft in the answer. */
+    /** The same task's own page, where the open request leads, and with its draft in the answer. */
     const TASK_PAGE = `/tasks/${encodeURIComponent("github:acme/web#512")}`;
     const DRAFT_OPEN = `${TASK_PAGE}?draft=open`;
     const checkPaint = async ({ role, width, theme }) => {
@@ -100,36 +100,43 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       assert.ok(result.width <= width + 1, `${role} ${theme} ${width}: overflow to ${result.width}: ${JSON.stringify(past)}`);
       assert.equal(result.canvas, theme === "light" ? "#edeeec" : "#000000");
       assert.equal(result.fonts, "loaded"); assert.match(result.font, /system-ui|Arial|Segoe UI/); assert.equal(result.css, true); assert.deepEqual(result.csp, []);
-      assert.ok(!result.text.includes(fixture.model.privateDraft.question) && !result.text.includes(fixture.model.privateDraft.draft), "The inbox never holds question/draft bytes");
+      // An operator reads the draft in the one request that is open, where it is sent from (issue #1706); no list holds it, and no other role is sent it.
+      const outside = await evaluate("(()=>{const c=document.body.cloneNode(true);if("+(role === "operator")+")c.querySelectorAll('article.rq').forEach(e=>e.remove());return c.textContent})()");
+      assert.ok(!result.text.includes(fixture.model.privateDraft.question) && !outside.includes(fixture.model.privateDraft.draft), "No page holds the question's bytes, and none a draft outside the open request");
       if (role !== "operator") {
         for (const forbidden of ["CONTRIBUTING", "convention", "confidence", "example/drafter", "category-disallowed"]) assert.ok(!result.text.includes(forbidden), `${role} received ${forbidden}`);
         assert.equal(result.actions.length, 0);
       }
       return result;
     };
+    /** The address of the question a rule passed on, in the list. */
+    let passed = null;
     const checkList = async ({ role, width, theme }) => {
       const result = await checkPaint({ role, width, theme });
-      const list = await evaluate(`(()=>{const panel=document.querySelector('#p-wrq-needs'),card=panel.querySelector('.wf-card'),wrap=panel.querySelector('.wt-wrap').getBoundingClientRect(),row=[...panel.querySelectorAll('tbody tr')].find(e=>e.querySelector('a')?.textContent==='web#512');return{ref:row.querySelector('td:nth-child(2) a').getAttribute('href'),fill:card.getBoundingClientRect().width/panel.getBoundingClientRect().width,row:row.textContent,open:[...row.querySelectorAll('a.btn')].map(a=>[a.textContent,a.getAttribute('href')]),cut:[...panel.querySelectorAll('tbody .btn')].filter(e=>{const r=e.getBoundingClientRect();return r.left<wrap.left-0.5||r.right>wrap.right+0.5}).length};})()`);
+      const list = await evaluate(`(()=>{const shown=e=>e.getClientRects().length>0,panel=document.querySelector('#p-wtc-you .nq'),box=panel.getBoundingClientRect(),main=panel.closest('main'),pad=getComputedStyle(main),row=[...panel.querySelectorAll('.qi')].find(e=>e.textContent.includes('web#512')),open=panel.querySelector('article.rq'),edge=open.getBoundingClientRect();return{on:row.getAttribute('aria-current'),says:row.textContent,open:open.innerText,task:open.querySelector('.rq-all').getAttribute('href'),fill:box.width/(main.clientWidth-parseFloat(pad.paddingLeft)-parseFloat(pad.paddingRight)),ways:[...open.querySelectorAll('a.btn')].filter(shown).map(a=>[a.textContent,a.getAttribute('href')]),clamped:[...open.querySelectorAll('.ny__q p')].some(e=>getComputedStyle(e).webkitLineClamp!=='none'&&getComputedStyle(e).display!=='block'),cut:[...open.querySelectorAll('.btn')].filter(shown).filter(e=>{const r=e.getBoundingClientRect();return r.left<edge.left-0.5||r.right>edge.right+0.5}).length,passed:[...panel.querySelectorAll('.qi')].find(e=>e.textContent.includes('api#131')).getAttribute('href')};})()`);
       assert.ok(list.fill >= 0.99, "The list fills its column, whoever reads it");
-      assert.ok(list.row.includes(role === "operator" ? "Drafted for you" : "A draft is ready"), list.row);
-      assert.equal(list.ref, TASK_PAGE, `${role}: the row leads to the question's task`);
-      assert.deepEqual(list.open, role === "operator" ? [["Open the draft", DRAFT_OPEN]] : []);
-      if (role === "operator") assert.ok(result.text.includes("Not answered for you"), "The question a rule passed on says so");
-      if (width >= 1181) assert.equal(list.cut, 0, `${role} ${theme} ${width}: every button of the list is inside its table`);
+      assert.equal(list.on, "true", "The question that waits longest is the one that is open");
+      assert.ok(list.says.includes("answer drafted"), `${role}: its line says that an answer is drafted: ${list.says}`);
+      assert.ok(list.open.includes(role === "operator" ? "Drafted for you" : "A draft is ready"), list.open);
+      assert.equal(list.task, TASK_PAGE, `${role}: the open request leads to its task`);
+      assert.deepEqual(list.ways, role === "operator" ? [["Open the draft", DRAFT_OPEN], ["Answer myself", `${TASK_PAGE}?draft=own`], ["Don't draft these", "/parked/rules#narrow-known-conventions-convention"]] : []);
+      assert.equal(list.cut, 0, `${role} ${theme} ${width}: every button of the open request is inside it`);
+      assert.equal(list.clamped, false, "The draft is read whole before it is sent");
+      passed = list.passed;
       return result;
     };
     const checkTask = async ({ role, width, theme }) => {
       const result = await checkPaint({ role, width, theme });
-      if (role !== "operator") { assert.ok(result.text.includes("A draft is ready. An operator reads and sends it.")); return result; }
-      await evaluate("[...document.querySelectorAll('.wf-panel summary')].find(e=>e.textContent.includes('What was decided')).parentElement.open=true");
-      const drawn = await evaluate(`(()=>{const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden',panel=document.querySelector('.wf-panel'),inside=e=>{const r=e.getBoundingClientRect();return r.left>=-0.5&&r.right<=innerWidth+0.5},fold=[...panel.querySelectorAll('details')].find(e=>e.textContent.includes('What was decided'));return{text:panel.innerText,probs:[...fold.querySelectorAll('tbody tr')].filter(visible).map(r=>({name:r.cells[1].textContent,p:r.cells[2].textContent,selected:!!r.cells[0].querySelector('svg'),weight:Number(getComputedStyle(r.cells[1].firstElementChild??r.cells[1]).fontWeight)})),acts:[...panel.querySelectorAll('.ny__acts .btn')].filter(visible).map(e=>({label:e.textContent,inside:inside(e)}))};})()`);
+      if (role !== "operator") { assert.match(result.text, /A draft is ready[.\s]*An operator reads and sends it\./); return result; }
+      await evaluate("document.querySelectorAll('#p-wkc-rest details').forEach(e=>{e.open=true})");
+      const drawn = await evaluate(`(()=>{const visible=e=>!!e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden',inside=e=>{const r=e.getBoundingClientRect();return r.left>=-0.5&&r.right<=innerWidth+0.5},rest=document.querySelector('#p-wkc-rest');return{text:document.querySelector('#p-wkc-ask').innerText+rest.innerText,probs:[...rest.querySelectorAll('tbody tr')].filter(visible).map(r=>({name:r.cells[1].textContent,p:r.cells[2].textContent,selected:!!r.cells[0].querySelector('svg'),weight:Number(getComputedStyle(r.cells[1].firstElementChild??r.cells[1]).fontWeight)})),acts:[...document.querySelectorAll('#p-wkc-ask .btn')].filter(visible).map(e=>({label:e.textContent,inside:inside(e)}))};})()`);
       assert.ok(drawn.text.includes("convention, 0.86, and answerable from its sources, 0.91"), "Both decisions are read at every width");
       assert.deepEqual(drawn.probs.map(({ name, p }) => [name, p]), Object.entries(fixture.model.rows[0].probabilities).map(([name, p]) => [name, p.toFixed(2)]), "Every recorded category has its visible label and probability");
       assert.ok(drawn.text.includes("yes 0.91, no 0.09"), "So has the binary option");
       assert.deepEqual(drawn.probs.filter((p) => p.selected).map((p) => p.name), ["convention"], "The chosen class alone is marked");
       assert.ok(drawn.probs[0].weight > drawn.probs[1].weight, "Selected and remaining choices read apart");
       for (const source of fixture.model.privateDraft.sources) assert.ok(drawn.text.includes(source.name), `its source ${source.name}`);
-      for (const label of ["Open the draft", "Don't draft these", "Preview the answer"]) assert.ok(drawn.acts.some((a) => a.label === label && a.inside), `${label} is on the screen at ${width}: ${JSON.stringify(drawn.acts)}`);
+      for (const label of ["Open the draft", "Answer myself", "Drop the draft", "Don't draft these"]) assert.ok(drawn.acts.some((a) => a.label === label && a.inside), `${label} is on the screen at ${width}: ${JSON.stringify(drawn.acts)}`);
       return result;
     };
     const checkRules = async ({ width, theme }) => {
@@ -147,9 +154,14 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
         await navigate("/parked"); paints.push(await checkList({ role, width, theme }));
         if ([390, 800, 1280, 1440].includes(width)) await capture(`answerer-${role}-${theme}-${width}`);
-        await navigate(TASK); paints.push(await checkTask({ role, width, theme }));
+        await navigate(TASK); paints.push(await checkPaint({ role, width, theme }));
+        await navigate(TASK_PAGE); paints.push(await checkTask({ role, width, theme }));
         if ([390, 1440].includes(width)) await capture(`answerer-task-${role}-${theme}-${width}`);
-        if (role === "operator") { await navigate("/parked/rules"); paints.push(await checkRules({ width, theme })); }
+        if (role === "operator") {
+          await navigate(passed);
+          assert.ok(await evaluate("document.querySelector('#p-wtc-you article.rq').innerText.includes('Not answered for you')"), "The question a rule passed on says so");
+          await navigate("/parked/rules"); paints.push(await checkRules({ width, theme }));
+        }
       }
       if (role !== "operator") {
         stage = `${role} private run and rule routes`;
@@ -293,7 +305,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     stage = "unavailable answerer evidence remains an explicit failure";
     fixture.state.unavailable = true; await navigate("/parked");
     assert.ok(await evaluate("document.body.textContent.includes('Answer-rule results could not be read')"));
-    assert.equal(await evaluate("document.querySelector('#p-wrq-needs').textContent.includes('Drafted for you')"), false, "Nothing is said of a draft nobody could read");
+    assert.equal(await evaluate("document.querySelector('#p-wtc-you').textContent.includes('Drafted for you')"), false, "Nothing is said of a draft nobody could read");
     await navigate("/parked/rules"); assert.ok(await evaluate("/answer-rule results could not be read/i.test(document.body.textContent)")); await navigate("/parked");
     await capture("answerer-unavailable"); fixture.state.unavailable = false;
     await fixture.close(); fixture = null;
@@ -322,26 +334,25 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate("/parked"); await checkList({ role: "operator", width, theme });
-      const asked = await labelsIn("#p-wrq-checked .code", ".wf-card", fixture.sourceRunId);
-      held([asked], "the run that asked, on the list's side card");
-      if (width <= PAGE_PHONE_MAX) assert.ok(asked.lines.length > 1, "The unbroken run id actually wraps on a phone");
-      await navigate(TASK); await checkTask({ role: "operator", width, theme });
+      const drafter = await labelsIn("#p-wtc-you article.rq .code", "article.rq", fixture.model.rows[0].draftRunId === "gh-a07c" ? "answer-draft-browser-0" : fixture.model.rows[0].draftRunId);
+      held([drafter], "the run that wrote the draft, in the open request");
+      await navigate(TASK_PAGE); await checkTask({ role: "operator", width, theme });
       const sources = [];
-      for (const source of fixture.model.privateDraft.sources) sources.push(await labelsIn(".wf-panel dd, .wf-panel dd a", ".wf-panel", source.name));
+      for (const source of fixture.model.privateDraft.sources) sources.push(await labelsIn("#p-wkc-ask article.rq *", "article.rq", source.name));
       held(sources, "every source of the draft");
-      assert.equal(await evaluate("[...document.querySelectorAll('.wf-panel a')].find(e=>e.textContent==='Open the draft').getAttribute('href')"), DRAFT_OPEN, "The way to the draft opens it on its task's own page");
+      assert.equal(await evaluate("[...document.querySelectorAll('#p-wkc-ask a')].find(e=>e.textContent==='Open the draft').getAttribute('href')"), DRAFT_OPEN, "The way to the draft opens it on its task's own page");
       longPaints.push({ width, theme });
       if ([375, 800, 1440].includes(width)) await capture(`answerer-long-${theme}-${width}`);
       if (shots && width === 375) {
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 600, deviceScaleFactor: 1, mobile: true });
-        await evaluate("document.querySelector('#task-open').scrollIntoView({block:'start'})");
+        await evaluate("document.querySelector('#p-wkc-ask article.rq').scrollIntoView({block:'start'})");
         const shot = await tab.send("Page.captureScreenshot", { format: "png" });
         writeFileSync(join(shots, `answerer-long-${theme}-375-drafted.png`), Buffer.from(shot.data, "base64"));
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: true });
       }
       if ([375, 800, 1440].includes(width)) {
         await evaluate("document.activeElement?.blur();window.scrollTo(0,0)");
-        const draft = "document.activeElement?.textContent==='Open the draft'&&!!document.activeElement.closest('.wf-panel')";
+        const draft = "document.activeElement?.textContent==='Open the draft'&&!!document.activeElement.closest('#p-wkc-ask')";
         for (let tabCount = 0; tabCount < 60 && !await evaluate(draft); tabCount++) {
           for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
         }
@@ -353,16 +364,17 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         await until(draftLink);
         assert.ok(await evaluate(`document.querySelector('#p-chat').textContent.includes(${JSON.stringify(fixture.model.privateDraft.draft)})`), "The asking run's own page draws the same draft");
         assert.equal(await evaluate("document.querySelector('form[data-action=\"answer-draft-drop\"] [name=runId]').value"), fixture.sourceRunId);
-        // The whole id in its request card, on the run's page and on its task's, whose draft is open with its exact source.
-        const idLines = panel => evaluate(`(()=>{const card=document.querySelector('${panel} .wf-card'),box=card.getBoundingClientRect(),named=[...card.querySelectorAll('*')].filter(e=>e.children.length===0&&e.getClientRects().length&&e.textContent===${JSON.stringify(fixture.sourceRunId)});return{width:document.scrollingElement.scrollWidth,named:named.map(e=>{const range=document.createRange();range.selectNodeContents(e);return [...range.getClientRects()].every(r=>r.width===0||r.left>=box.left-0.5&&r.right<=box.right+0.5)})}})()`);
-        const onRun = await idLines("#p-chat");
+        // The whole id in its request card on the run's page, and under The rest of it on its task's, whose draft is open with its exact source.
+        const idLines = where => evaluate(`(()=>{const card=document.querySelector('${where}'),box=card.getBoundingClientRect(),named=[...card.querySelectorAll('*')].filter(e=>e.children.length===0&&e.getClientRects().length&&e.textContent===${JSON.stringify(fixture.sourceRunId)});return{width:document.scrollingElement.scrollWidth,named:named.map(e=>{const range=document.createRange();range.selectNodeContents(e);return [...range.getClientRects()].every(r=>r.width===0||r.left>=box.left-0.5&&r.right<=box.right+0.5)})}})()`);
+        const onRun = await idLines("#p-chat .wf-card");
         assert.ok(onRun.width <= width + 1, "The destination run page also fits its viewport");
         assert.ok(onRun.named.length > 0 && onRun.named.every(Boolean), "The run page keeps every line of the asking run's id inside its request card");
         await capture(`answerer-long-run-${theme}-${width}`);
         await openDraft();
-        const onTask = await idLines("#p-wt-ask");
+        await evaluate("document.querySelectorAll('#p-wkc-rest details').forEach(e=>{e.open=true})");
+        const onTask = await idLines("#p-wkc-rest > *");
         assert.ok(onTask.width <= width + 1, "The task page with the draft open fits its viewport");
-        assert.ok(onTask.named.length > 0 && onTask.named.every(Boolean), "The task page keeps every line of the asking run's id inside its request card");
+        assert.ok(onTask.named.length > 0 && onTask.named.every(Boolean), "The task page keeps every line of the asking run's id inside The rest of it");
         assert.equal(await evaluate("document.querySelector('form[data-action=\"parked-answer\"] [name=jobId]').value"), fixture.sourceRunId);
         assert.equal(await evaluate(`document.querySelector('${ANSWER}').value`), fixture.model.privateDraft.draft, "The opened draft is this exact source's");
         await capture(`answerer-long-task-${theme}-${width}`);
@@ -383,9 +395,8 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
         await navigate("/parked"); await checkList({ role, width, theme });
-        held([await labelsIn("#p-wrq-checked .code", ".wf-card", fixture.sourceRunId)], `${role}: the run that asked`);
         const publicBody = [await evaluate("document.body.textContent")];
-        await navigate(TASK); await checkTask({ role, width, theme });
+        await navigate(TASK_PAGE); await checkTask({ role, width, theme });
         publicBody.push(await evaluate("document.body.textContent"));
         for (const body of publicBody) for (const text of [fixture.model.privateDraft.question,fixture.model.privateDraft.draft,...fixture.model.privateDraft.sources.map(s=>s.name)]) assert.ok(!body.includes(text), "Public role never receives the private source or standing label");
         await navigate("/parked");
