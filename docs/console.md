@@ -415,7 +415,7 @@ the reason on the sign-in page, also after a restart. Every other rule on this p
   the audit log; a token's box at the limit is not remembered, and the next page says to remove one.
 - **Seeing and undoing it.** The menu under your name says **remembered** beside your role, and puts a ring round your avatar,
   which is what a phone shows. **Remembered browsers**
-  (`/settings/access`, the Access tab of Settings) shows this browser, every remembered browser (a viewer sees their own)
+  (`/settings/access`, the Access tab of Settings: **Browsers that stay signed in**) shows this browser, every remembered browser (a viewer sees their own)
   and, for an operator, **Remove** on each and **Sign everyone out**, each with a preview. Sign everyone out ends every
   session, forgets every remembered browser and stops every sign-in link not opened yet, viewer invitations included;
   every token still works, so you sign in again with yours or with `./pi-dispatch console` on the host. A remembered
@@ -691,12 +691,18 @@ audited, since nothing reached a write.
 **One list for every machine (#1382).** The audit page shows two kinds of rows in one list, newest first: what people and
 agents did through the console and pi, and what the always-on automations of every machine did (what they sent, what they
 read, their starts and stops). **Everything**, **People** and **Always-on** choose between them, and a machine can be picked. Each
-row says who kept it:
+line is a sentence: when, who and what. A refusal, a failure and a crash are red. An issue is named by its repository, since the log holds no title.
+
+**Which line is which** opens the same rows as a table, with the outcome of each, its reason, its write and who kept it:
 
 - **The chain**, with the row's number. These are the rows the rest of this section is about.
 - **A machine**, by its name. Its worker keeps these rows in a file of its own, `PI_LOGS_DIR/residents/audit/YYYY-MM.jsonl`, and
   copies the newest 5,000 of the last 35 days to Valkey (fewer days where `PI_LOG_RETENTION_DAYS` is shorter). The chain does not
   vouch for them: it vouches for its own rows alone.
+
+**Nothing was changed after the fact** says how many lines are unbroken. Where a line can't be trusted the page says so on top, with
+**Show the damaged line**, and marks that line and those after it. **More filters** narrows by person, role, action and outcome, and a line of
+**The rest of it** opens a message from start to end.
 
 A machine that said nothing for five minutes, could not be read, or runs a worker from before this is named above the list, so a list
 without its rows never reads as "it did nothing". One that was retired is said to have left, with when it last sent
@@ -813,7 +819,7 @@ row, as they always could one with a word this console knows ([`SECURITY.md`](..
 that is not a word of that shape is still damage. A console from before this release calls such a row damaged; upgrade
 it.
 
-The filters are a search over targets, reasons and a watch's driver name (at most 64 characters) and four lists: who,
+The filters are a search over who did it, the words of its line, targets, reasons and a watch's driver name (at most 64 characters) and four lists: who,
 the role, the action and the outcome; the search matches in any case. The role list holds the roles a row is written
 with, `agent`, `operator`, `viewer`, `panel`, `shell` and `none`: a token's role is one of the first three (the
 extension's tools write `agent` too), `panel` is the `/dispatch` panel's, `shell` is `pi-dispatch-console`'s on the
@@ -995,11 +1001,12 @@ opens the page it pointed at.
 | `/automation/dispatchers` | Every dispatcher ([Dispatchers](#dispatchers)): their numbers today against their own limits and the deployment's day, a lane each for today, a card each with Pause (and a paid Resume), how to add one, and where they meet: what each reads and the events several took. |
 | `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do; one in steps with what it may start, what it started and what it suggests (#1268); for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
 | `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: its last workflows, how its steps run and what a workflow can be; with `wf`, one workflow's steps as the jobs they were, its waits, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, a paid Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
-| `/settings` | [Settings](#settings), General: this browser's times, three switches, every setting with where its value comes from and Change, the whole `.env` file with what each key does, of this machine or another (`?host=`), and this machine's pause windows and scoped limits. `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form beside the list. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
+| `/settings` | [Settings](#settings), General: this browser's times and three switches. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
+| `/settings/defaults` | [Defaults for every job](#defaults-for-every-job): what a job gets, what all jobs share, when nothing starts and who has a limit of its own, on one machine at a time (`?host=`). `?find=` finds a setting by its name, `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form, and every setting, the whole `.env` file, the pause windows and the scoped limits stand below. |
 | `/settings/notifications` | The script each machine runs when a job fails for good and the one it runs when something waits for you, with their last results, and a form that changes either ([Notifications](notifications.md)). A viewer reads which machines have one. |
 | `/settings/integrations` | The outside tools this release knows, each added in one Confirm (`?add=<tool>` opens one), and what is added already ([MCP servers](mcp.md)). |
 | `/settings/credentials` | [What jobs hold](#what-jobs-hold): the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day. |
-| `/settings/secrets` | Secret profiles and bundles by name, never a value, with a try of each bundle on a machine ([Secrets](#secrets)). |
+| `/settings/secrets` | What can't be read and what that stops, each secret by name with who uses it and when it was last read, never a value, and a try of each bundle on a machine ([Secrets](#secrets)). |
 | `/settings/connections` | The forges and their receivers with a form that connects one, provider keys, model servers and what jobs reach, MCP servers of your own, the subscriptions, packages, a machine's folders and global files, and the import from its own pi ([Connections](#connections)). |
 | `/goals` | Every [goal](goals.md) of every project, as the WorkGoals card draws it (#1674): a row for each with what it was from day to day, its own day and its days of slack, its subgoals under it; what happened to them, and what holds them up. `?view=map` draws which goal helps which. `?show=`, `?project=`, `?news=` and `?all=1` narrow or widen it, `?open=` opens the goals it names, `?form=new` is the form for a new goal, `?form=pi` asks pi for a look and says what it may do alone, and `?form=proposed` opens what it proposes. |
 | `/goals/<id>` | One [goal](goals.md), as the WorkGoalPage card draws it (#1674): what waits for a person, the goals it helps, what it still needs by lane, what happened to it with its days of slack, its parts, and what can be done with it (`?form=`). A viewer reads its days, its state and its counts, never its name. |
@@ -1024,14 +1031,14 @@ opens the page it pointed at.
 | `/projects/<id>/settings/kinds` | The rules that say what its tasks were for: product, upkeep or the pipeline itself ([The week](outcomes.md#what-a-week-came-to)). |
 | `/projects/<id>/settings/secrets` | The names of what a job gets from its secret bundle, the hosts it may reach, and what it was refused in 7 days. |
 | `/projects/<id>/settings/repositories` | Its repositories and folders, the name people read, and Delete ([below](#a-projects-members-its-share-and-delete)). |
-| `/settings/updates` | Which pi, which extensions and which starters jobs run, what is newer, Look now, a canary and Adopt ([Updates](#updates)). |
+| `/settings/updates` | What is newer, a line each with its next step: a canary, Adopt, or Update pi on a machine. Every version, each machine's pi and Look now stand below ([Updates](#updates)). |
 | `/settings/backup` | Each machine's backups with their age and size, its last backup or restore, Back up now, Restore, and the folder they go to ([Backup and restore](backup.md)). |
-| `/settings/access` | Who may sign in and the commands that change it, an invitation for a viewer, what agent tokens may do, this browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
+| `/settings/access` | Who can get in, what each may do, the limits for agents, an invitation for a viewer, this browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | [Models](#models): what needs a look, what pi suggests, every shared pool with who draws now and which automations use it, who does what, and what is used of each plan and key. Not live; Reload reads again. |
 | `/spend/models/pool` | [One shared pool](#one-shared-pool): its mix, what each of its models merged for each automation, and every change of it, each through a preview and a Confirm. `?name=` says which, with `scope=` for a project's own version; `?new=1` makes one. Anyone reads it, an operator changes it. |
 | `/spend/models/all` | [Every model and its numbers](#every-model-and-its-numbers): every pool with each candidate's share and state, what each model delivered on the same work, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. |
 | `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
-| `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), newest first, with Export. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
+| `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), a sentence each, newest first, with Export. Operator only, a tab of Settings. Whether a line was changed after the fact, which rows the hash chain does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
 | `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its skill, its role and its cap per run, and the page it keeps), its files, and for an operator the form whose preview shows every write and every file in full. For one applied here, its own copy, its upgrade file by file and part by part, and Roll back, one step. |
@@ -3024,7 +3031,7 @@ read-only console says why and folds the command. A host opts out in its own `.e
 A host's settings are forms, each a preview the host itself plans, a Confirm, an audit row and an Undo that writes the old
 value back. Where they are:
 
-- **Settings, General**: every key of the `.env` with what it does and its value on the machine you picked; Change (a control
+- **Settings, Defaults for every job, Every setting**: every key of the `.env` with what it does and its value on the machine you picked; Change (a control
   that takes only what the key takes, and when to restart: once its jobs finish, now, or later) and Unset. A key only this
   console's own host may change and one never changed from a browser each say why. A secret's form is
   write-only on any host: a password field, Add a value or Replace the value (Replace its own action behind a danger
@@ -4415,7 +4422,7 @@ viewer reads the run's state and never a form or a command. A read-only console 
 
 ### Updates
 
-**Updates** (`/settings/updates`, a tab of Settings) says which pi and which extensions your jobs run, what is newer, and what you can do about it. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
+**Updates** (`/settings/updates`, a tab of Settings) leads with what is newer: a line each, with one button for its next step. What is ready to adopt stands on top, and what fails our own checks at the end, since you can do nothing there. **Every version**, **pi on each machine** and **Adopted lately** under **The rest of it** open the tables. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
 
 **The look is off until you turn it on.** Set `PI_UPDATES_LOOK=1` on a worker host, and it looks a minute after it starts and then once a day: the newest pi and the newest version of each staged extension from the npm registry, and this project's public checks on its bump pull request. It runs on the host and never in a job, changes nothing and spends nothing. It does send your staged package names to the registry, so set `PI_UPDATES_REGISTRY` to a private mirror if those names are private, and `PI_UPDATES_PROXY` to send its requests through a proxy with no direct fallback. A read that fails says **unknown**, never that all is well, and a look older than two days says so.
 
@@ -5126,26 +5133,39 @@ Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: i
 
 ## Settings
 
-Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access,
-What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
-opens the part that took its place.
+Settings is one page with its sections on the left: General, Defaults for every job, Notifications, Integrations, Connections, Secrets, Access,
+What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. Secrets, Access, Updates,
+the audit log and Defaults for every job have the page to themselves, with the way back to Settings above the title. An address or an anchor of
+the pages before opens the part that took its place.
 
 Every setting is a control. A change opens beside the list it belongs to, says what is there now, which machine it is for and what it
 applies to, then shows a preview with the difference and waits for your Confirm. It writes an audit row, and its answer has Undo where one
 is possible. A viewer reads the values, never a path, and gets no form. A read-only console draws no Change.
 
 - **General.** *Times* (relative or exact) is this browser's own choice. The switches turn live transcripts, run progress and the daily look
-  for updates on or off. *Every setting* lists each with its value and where it comes from: `settings` (the settings file), `.env` or
-  the built-in default. **On every machine** makes one change on each machine that runs, each from its own preview. *The .env file*
-  lists the other keys it can hold, in groups, with a sentence for each. A secret says only that it is set. A key that is never changed from a
-  browser, or only on its own machine, says so.
-- **Another machine** (the buttons above the list): its worker reads its file when you ask, and the page keeps the answer for a while and
-  says when it was read. A change is refused if what it was made from is no longer there.
-- **Pause windows** hold every paid start: jobs, councils, reviews before a merge, the grouping of questions and model checks
-  ([Pause windows](pause-windows.md)). **Scoped limits** cap jobs or dollars of one repository, folder or model.
-- **Not set, and where settings live** names what has no value and which file each kind of setting is in.
+  for updates on or off.
+- **[Defaults for every job](#defaults-for-every-job)** has what a job gets, and when nothing starts.
 
 Triggers have their own section, [Automations](#the-automations-list), and projects theirs.
+
+### Defaults for every job
+
+`/settings/defaults` says what a job gets that has nothing of its own (issue #1722). An automation can have its own.
+
+- **One machine at a time**, since each has its own: the buttons on top. Another machine's worker reads its file when you ask, and the page keeps
+  the answer for a while and says when it was read. A change is refused if what it was made from is no longer there.
+- **Find a setting** takes what it does, or its name in the file, such as `maxTurns` or `PI_JOB_MEMORY`. A secret says only that it is set.
+- **A job** and **All jobs together** have the settings most deployments change, a line each. Bold is set here, grey comes from pi-dispatch. A
+  value that could not be read is not known, never the default.
+- **When nothing starts** has the pause windows. They hold every paid start: jobs, councils, reviews before a merge, the grouping of questions and
+  model checks ([Pause windows](pause-windows.md)).
+- **Limits of their own** has the scoped limits, which cap jobs or dollars of one repository, folder, project or model.
+- **The rest of it** opens **Every setting**, each with its value and where it comes from: `settings` (the settings file), `.env` or the
+  built-in default. Under it stands the `.env` file: the other keys it can hold, in groups, with a sentence for each. A key that is never changed from
+  a browser, or only on its own machine, says so. **Where settings live** names which file each kind is in and what has no value, and
+  **Changes today** opens the audit log.
+
+**Change** opens the form right under the buttons. **On every machine** makes one change on each machine that runs, each from its own preview.
 
 ### What jobs hold
 
@@ -5969,8 +5989,11 @@ The result links the new job and offers cancellation while it has not started.
 
 ## Secrets
 
-Open **Secrets** in Settings (`/settings/secrets`). **Names and states only** introduces the profile and bundle tables.
-The worst problem leads: invalid env declarations, a name declared in both sources, empty resolver roots,
+Open **Secrets** in Settings (`/settings/secrets`). **Needs a look** leads, only while there is something: what can't be read, with the work it
+stops, and a secret nothing uses. **Your secrets** has each by name, who uses it and when it was last read. **Where a value is** says why this
+page never shows one: it stays where you keep it, the machine reads it, and the job gets it.
+
+A line of **Your secrets** and the lines of **The rest of it** open what follows. The worst problem leads there: invalid env declarations, a name declared in both sources, empty resolver roots,
 a resolver whose jobs will be refused, then one no live host serves. Refusing rows are tinted and say why.
 Trigger links count rows from 1; a refused cron also names its next fire. A last resolve links its run.
 No declaration date is recorded, so an unused profile says **no run in view**.
@@ -6606,7 +6629,7 @@ write and edit tools for such a session; those tools are outside the dispatch ac
 
 #### What agents may do on a machine
 
-Three limits, each a person's to set, machine by machine: this console's own in Settings > Access, any machine's in the list of its `.env` file under Settings:
+Three limits, each a person's to set, machine by machine: this console's own in Settings > Access, any machine's in its `.env` file under Settings > Defaults for every job:
 
 | Limit | Setting | Unset |
 |---|---|---|

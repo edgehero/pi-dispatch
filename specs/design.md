@@ -19138,7 +19138,7 @@ allowlist, endpoints and leases never join the shared snapshot or /api/state. Ea
 with unread distinguished from empty. The console states worker rules, and adds no resolver invocation, network
 probe, auth check, notification history collection or admission decision.
 
-The published SecretsScreen and ConnectionsScreen (WorkSecurity and WorkConnectionsEdit since #1362) and ProjectDetail retained complete card sections and the shared
+The published SecretsScreen and ConnectionsScreen (WorkSecretsCalm since #1722 and WorkConnectionsEdit since #1362) and ProjectDetail retained complete card sections and the shared
 Pulse kit: full-width secret tables, two-column Connections and three project KPIs above main/side columns.
 Paths are shortened at the person-facing projection, including every diff context line and refusal, while
 server-held plans retain the real operands. A duplicate resolver removal ends ambiguity instead of claiming to
@@ -20070,11 +20070,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **The time rule: one function, the server's in UTC and the script's in the reader's zone** (AMENDED 2026-12-15,
     #1325). Every instant a console panel writes is a `<time datetime="<ISO, UTC>">` of `admin/src/console/when.mjs`,
     whose `timeWords(form, ms, now, utc)` writes the text of both: the server's with the zone named, and `/static/console.js`,
-    which is served the function's own source, the reader's. Four forms, a call site's choice by what its time is for:
+    which is served the function's own source, the reader's. Five forms, a call site's choice by what its time is for:
     an age (`timeHtml`), an instant whole (`exactTimeHtml`: schedules, deadlines, logs, audit rows, a window's ends), the
     clock with its day where that is not today (`clockHtml`: after "at" and "since", a story, a lane's card, a run's own three
-    times, which as ages all read "4h ago") and a wait as a
-    duration (`waitHtml`); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
+    times, which as ages all read "4h ago"), the clock alone on a line that stands under its day (`hourHtml`: the audit
+    log's lines, #1722) and a wait as a duration (`waitHtml`); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
     read before it is understood, and whoever scans a list asks how long ago (the owner's decision of 9 Dec).
     WHY A WEEKDAY AND A CLOCK within the last 7 days, where the sample cards once drew "3 days ago": ten runs of one day
     would all have read the same. WHY HOURS UP TO TWELVE past midnight: at 00:50 a run of 23:50 was an hour ago.
@@ -21370,6 +21370,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     questions that failed jobs or a machine push past the five; `requestTexts` for them (a resident's question has no
     request, and its words already have their read); and a title of the automation's own in place of the row's (the board
     says "triage asks" on its card, which is narrow; a row keeps the console's title and quotes the words under it).
+  - **Five pages of Settings, calm (AMENDED 2026-12-28, #1722, part of #1675).** Lines first and the full parts behind them on the same page, by `:target`, as the other calm
+    pages: `settings-calm-css.mjs` holds the rule, and a browser that does not know it shows every part. ONE TABLE OF WORDS for the audit log (`audit-words.mjs`), beside the
+    kinds a fault's page reads (`FAULT_CHANGE_KINDS`), and a test that holds the two to one list, so a new write cannot reach the log without a sentence. A refusal is said with
+    the same phrase in its base form ("tried to restart triage, and was refused"), so there is no second table to keep. THE DEFAULTS HAVE AN ADDRESS of
+    their own: they were a third of General, behind two switches and a clock, while every wait and refusal in the console leads to them. WHO WAS LAST HERE is read from the audit log and not
+    kept anywhere new (`recent-doings.mjs`): the tokens file must not change at each request, and the log has the fact. Its read is bounded, beside the page's others, and never holds
+    the page. DEPARTURES from the cards: a pause window has no name in its file, so its line says when and for what; Undo stands where a change was made and not on "Changes today"; Rotate,
+    Revoke and Invite someone lead to today's command and form until #1734. THE OLD CARDS (WorkSecurity, WorkAuditLog, WorkSettingsEdit) are drawn unpublished for the
+    parts the calm ones take from them (`TAKEN_OVER`). REJECTED: a last-seen time in the tokens file (a write a request); sentences made from the kind's own name, which reads
+    as "setting set".
   - **A preview's words are one table (AMENDED 2026-12-28, #1706, the WorkConfirmCalm card).** `PREVIEW_ASKS`
     (admin/src/console/preview-asks.mjs) has an entry for each action: its question, its button, its lines and its Undo line,
     each a string or a function of the planner's answer. `askOf` (preview-ask.mjs) puts them together and adds by itself what
@@ -29085,6 +29095,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1722, five pages of Settings, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Five pages of Settings, calm": one table of words for the audit log, an address for the defaults, and who was last here read from the log. |
 | 2026-12-28 (#1674, pi organises the goals) | **`DES-GOALS` AMENDED**, NEW bullets: why a look is a draft's job, what it may do alone and why, what makes a proposal out of date, why a failed look waits, and why a new task's goal is found by rules. |
 | 2026-12-28 (#1674, the Roadmap by goal) | **`DES-GOALS` AMENDED**: a move writes its forecasts, asks only where a goal feels it, and a drop on a row is one action. **`DES-ROADMAPS` AMENDED**: a project's timeline is a tab of its own. |
 | 2026-12-28 (#1674, goals with subgoals) | **NEW `DES-GOALS`**. **`DES-ROADMAPS` AMENDED**: its goal's day is superseded in part. |

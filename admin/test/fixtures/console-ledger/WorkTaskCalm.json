@@ -1,7 +1,7 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "3d8e23b683c6a91c694c164989ac6d9d16fe82175fc8bae7a1f1f776ec847014",
+  "words": "726105b952d5ce3ec34188bcf1d3009a4947151a01635e47b1434ea8ab2efe1c",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"Needs you"},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},

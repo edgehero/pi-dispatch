@@ -179,8 +179,8 @@ test("a canary's offer promises no cap its trigger does not set, and reads one w
   const caps = canaryTriggers({ triggers: ["2.50", 2.5, undefined, "none", "lots"].map(cron) }).map((t) => t.capUsd);
   assert.deepEqual(caps, [2.5, 2.5, null, null, null]);
   const how = (maxCostUsd) => textOf(updatesHow({ role: "operator", query: {}, data: { updates: { state: "fresh", hosts: [], packages: [], at: 0, triggers: canaryTriggers({ triggers: [cron(maxCostUsd)] }) } } }));
-  assert.match(how("2.50"), /trigger 1, nightly, up to its \$2\.50 cap/);
-  for (const none of [undefined, "none"]) assert.match(how(none), /trigger 1, nightly, which sets no dollar cap of its own/);
+  assert.match(how("2.50"), /automation 1, nightly, up to its \$2\.50 cap/);
+  for (const none of [undefined, "none"]) assert.match(how(none), /automation 1, nightly, which sets no dollar cap of its own/);
 });
 
 test("the trigger tools take a whole number or the word for maxTurns, refuse 0 and any other word, and take no dollar cap", async () => {

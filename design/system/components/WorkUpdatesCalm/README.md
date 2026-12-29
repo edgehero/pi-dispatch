@@ -1,6 +1,6 @@
 Settings > Updates, calm: what is newer, and what do I do with it?
 
-**Planned (#1675).** Not built. It takes the place of WorkSecurity once it is, on the same address, and that card goes.
+**Built (#1722, part of #1675).** It took the place of the section Updates of WorkSecurity, on the same address.
 
 **How a person uses it.**
 - **Each update** is a line with one button: the next step for it. What is ready to adopt stands on top, and what fails our own checks at the end, since you can do nothing there.
@@ -10,10 +10,10 @@ Settings > Updates, calm: what is newer, and what do I do with it?
 
 **Panels.** `p-wupc-list`, `p-wupc-way`, `p-wupc-rest`, `p-wupc-xall`.
 
-**The server provides.** What the section Updates of WorkSecurity has today (#1362).
+**The server provides.** As before (#1362): the pins, what npm and GitHub say is newer, and how each canary went.
 
 **Why it works this way.** It led with the one update that nobody could take.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

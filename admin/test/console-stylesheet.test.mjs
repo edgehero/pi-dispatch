@@ -1,5 +1,6 @@
 import { PROJECT_SETTINGS_PAGES } from "../src/console/addresses.mjs";
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
+import { SETTINGS_CALM_CSS } from "../src/console/settings-calm-css.mjs";
 import { ANSWERER_CSS } from "../src/console/answerer-css.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -41,7 +42,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "04814ef2c9c96cfa04b8d46d050600eeb1dddedef07e68c0a8934d601d02b778", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "4abd23dbce1171982573d1cf90e519d1a39d06db830ab67e41a0b152d6624081", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -108,7 +109,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "fleet", "jobs", "locks", "venues", "network", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories", "council"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "secrets", "devices", "updates", "settings-defaults", "overview", "system", "fleet", "jobs", "locks", "venues", "network", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories", "council"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
@@ -128,7 +129,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
   // One page's rules carry its own attribute; pages with the same rules share one copy, confined to those pages alone.
-  const PAGE = /^\[data-page="(?:models|model-pool|task-new|trigger|outcomes|project|project-(?:council|answers|health|money|kinds|secrets|repositories)|council|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|fleet|jobs|locks|venues|network|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\]$/;
+  const PAGE = /^\[data-page="(?:models|model-pool|task-new|trigger|outcomes|project|project-(?:council|answers|health|money|kinds|secrets|repositories)|council|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|secrets|devices|updates|settings-defaults|overview|system|fleet|jobs|locks|venues|network|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\]$/;
   for (const sel of selectorsOf(served)) {
     const pages = /^body(?:(\[[^\]]+\])|:is\(([^()]+)\))(?:$|[ >])/.exec(sel);
     assert.ok(pages !== null && (pages[1] ? [pages[1]] : pages[2].split(",")).every((one) => PAGE.test(one)), sel);
@@ -905,33 +906,21 @@ test("the kept-still note keeps its space inside a panel, drawn from the shell's
   assert.match(CONSOLE_SCRIPT, /el\.insertBefore\(copy, el\.firstChild\)/);
 });
 
-test("the audit log: the side card beside the log from 1600 px and under it below; the log's rows stacked up to 1119 px by bundle.css's own rules", () => {
-  assert.deepEqual(AUDIT_LAYOUT, { stackMax: 1119, sideMin: 1600, atWidth: 110, whoMax: 100, kindMax: 120, targetMax: 160, reasonMin: 200 });
+test("the whole audit log: its rows stacked up to 1119 px by bundle.css's own rules, every cell bounded above that", () => {
+  assert.deepEqual(AUDIT_LAYOUT, { stackMax: 1119, atWidth: 110, whoMax: 100, kindMax: 120, targetMax: 160, reasonMin: 200 });
   assert.ok(Object.isFrozen(AUDIT_LAYOUT));
   const A = rulesOf(PAGE_CSS.audit);
-  const SIDE = `@media (min-width: ${AUDIT_LAYOUT.sideMin}px)`;
   const STACK = `@media (max-width: ${AUDIT_LAYOUT.stackMax}px)`;
-  assert.deepEqual(Object.keys(A.media), [SIDE, STACK, PHONE]);
-  assert.deepEqual(A.media[SIDE], {
-    main: { "grid-template-columns": "minmax(0,1fr) var(--side-w)", "align-items": "start" },
-    "main>*": { "grid-column": "1/-1" },
-    "main>#p-audit": { "grid-column": "1" },
-    "main>#p-audit-about": { "grid-column": "2" },
-  });
-  // Nothing else gives main a second column: below sideMin it is the shell's one column, the side card under the log.
-  for (const [where, rules] of [["top", A.top], ...Object.entries(A.media).filter(([m]) => m !== SIDE)]) assert.equal(rules.main?.["grid-template-columns"], undefined, where);
+  assert.deepEqual(Object.keys(A.media), [STACK, PHONE]);
+  // One part of the log is open at a time (issue #1722), so nothing gives main a second column.
+  for (const [where, rules] of [["top", A.top], ...Object.entries(A.media)]) assert.equal(rules.main?.["grid-template-columns"], undefined, where);
   // The arithmetic the breakpoints stand on (see AUDIT_LAYOUT): with every cell bounded, the table measured 1,040 px at its
   // narrowest in the macOS font and 1,052 px in DejaVu Sans, CI's, over the widest rows the console can write (a
-  // seven-digit row, a 64-character name, a 40-character kind, a 200-character target, a damaged row). From
-  // sideMin the log's card is the viewport less the page's 48 px of sides, the 16 px gap and --side-w; above stackMax,
-  // with the side card under it, the viewport less the sides and a classic scrollbar's 15 px. Both hold the table, and
-  // the card's own 1440 px would not (906 px), which is why the side card stands beside the log only from 1600.
-  const sideW = Number(/(?:^|;)--side-w:(\d+)px/.exec(tokenCss())[1]);
+  // seven-digit row, a 64-character name, a 40-character kind, a 200-character target, a damaged row). Above stackMax
+  // the card is the viewport less the page's 48 px of sides and a classic scrollbar's 15 px, which holds the table.
   const table = 1052;
-  assert.ok(1440 - 48 - 16 - sideW < table, "at the card's 1440 px the widest rows would not fit beside the side card");
-  assert.ok(AUDIT_LAYOUT.sideMin - 48 - 16 - sideW >= table, "the log beside the side card holds the table");
   assert.ok(AUDIT_LAYOUT.stackMax + 1 - 48 - 15 >= table, "the first unstacked width holds the table");
-  assert.ok(AUDIT_LAYOUT.stackMax > SHELL_LAYOUT.phoneMax && AUDIT_LAYOUT.stackMax < AUDIT_LAYOUT.sideMin);
+  assert.ok(AUDIT_LAYOUT.stackMax > SHELL_LAYOUT.phoneMax);
   // The stacked rows are bundle.css's phone rules for `.tbl--stack`, every one and nothing else, read from the pasted
   // bundle (stackRules), then the rows' sides as the card's head pads them (space-5, space-4 on a phone).
   const phone = PULSE_CSS.slice(PULSE_CSS.indexOf("@media (max-width: 760px) {"));
@@ -992,8 +981,10 @@ test("the audit log: the side card beside the log from 1600 px and under it belo
   assert.equal(A.top[".filterbar .select"].height, "var(--control-h)");
   assert.equal(A.top[".filterbar .select"]["background-position"], "right 18px center,right 13px center");
   // At the console's browser floor (Chrome 88, Safari 14, Firefox 78): no container query and no :has() in the page's
-  // layout, whose rules a browser that does not know them would drop.
-  assert.doesNotMatch(PAGE_CSS.audit, /@container|:has\(/);
+  // layout, whose rules a browser that does not know them would drop. The one :has() of the calm pages hides the parts
+  // nobody opened (issue #1722): dropped, every part stands on the page, and none is out of reach.
+  assert.doesNotMatch(PAGE_CSS.audit.replace(SETTINGS_CALM_CSS, ""), /@container|:has\(/);
+  assert.deepEqual(SETTINGS_CALM_CSS.match(/[^\n{}]*(?:@container|:has\()[^\n]*/g), [".rg-part > section:not(:target):not(:has(:target)) { display: none; }"]);
 });
 
 test("the plain-selector specificity helper weighs ids, classes, attributes, pseudo-classes and types independently", () => {

@@ -535,7 +535,7 @@ function tabbarHtml({ here, role, chat }) {
 }
 /** The sections with a tab of their own; the menu has the others. */
 /** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
-export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new"]);
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "secrets", "devices", "updates", "audit", "settings-defaults"]);
 
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 

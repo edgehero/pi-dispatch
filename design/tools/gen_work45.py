@@ -29,40 +29,51 @@ def plan_page():
     model = wcard("Each model of a pool", plain_wt([("Model", 0), ("Draws now", 0), ("Can it run?", 0), ("Runs in 7 days", 0)], rows) +
                   '<p class="ask1__t"><b>18 or more</b> stands where a machine has not sent all of its runs yet.</p>', id_="p-wplu-model", sub="Fix api issues")
     where = wcard("Where only one line fits", plain([("clock", "A task that waits for Claude", "Waits for Claude, work: its 5 hours are full until 17:10"), ("clock", "A task that waits for ChatGPT", "ChatGPT was full at 14:02, and did not say until when. The next try is at 20:02"),
-                                                     ("bolt", "An automation", "Runs on ChatGPT Pro, last worked at 15:38"), ("home", "Home and System", "A plan stands there from 80% used, or when it is full or signed out")]), id_="p-wplu-where")
+                                                     ("spend", "A run on the credit", "On the credit of Claude, work: $0.42"), ("bolt", "An automation", "Runs on ChatGPT Pro, last worked at 15:38"), ("home", "Home and System", "A plan stands there from 80% used, or when it is full or signed out")]), id_="p-wplu-where")
+    fam = wcard("When the limit of one family is full", '<p class="pg-say">Fable is full until Monday, and the other Claude models go on</p>' + limit_(FABLE, "resets Mon", 100) + '<h3 class="wf-h3">What pays for Fable now</h3>' +
+                pays_(("full", "until Mon"), ("now", "$61.90 left"), ("", "off"), ("", "not needed")) + plain([
+                    ("play", "claude-fable-5-2 goes on with the credit", "The $100 that came with the plan this month. It costs nothing more, and what is left on 3 Jan is gone"),
+                    ("done", "claude-opus-5-5 and claude-sonnet-5-5 go on with the plan", "Its week is at 61%, and its 5 hours at 38%"),
+                    ("clock", "Once the credit is used up, only Fable waits", "Until Monday it is left out of its pools, and the other models take its share")]), id_="p-wplu-family")
     states = wcard("In every state", tile_row(
         state_tile(None, "The number is old", "After 5 minutes the bar is grey, beside the time it was read. Opening the page asks for a new one.", btn("Read again", "", "rerun")),
         state_tile("fix", "It could not be read", "The last number stays, grey, also when its machine is off. New runs on Claude wait, and it is tried again by itself.", btn("Try again", "")),
         state_tile(None, "Never read", "A new login says not read yet. It never says 0%.", ""),
         state_tile("fix", "ChatGPT is full", "Its line says since when, and until when if OpenAI said so. If it did not, one run tries it again after 6 hours.", btn("Open Usage in ChatGPT", "")),
-        state_tile("fix", "The limit of one family is full", "Its bar is red, by the name that Anthropic gives it. The whole login waits, and the page says so.", ""),
-        state_tile(None, "A limit nobody here knows", "It stands under the provider&#39;s own name, with its bar.", ""),
+        state_tile("fix", "The credit is used up too", "What needs it waits, and its line has both days: the limit opens Mon, the credit is there again on 3 Jan.", ""),
+        state_tile(None, "A limit nobody here knows", "It stands under the provider&#39;s own name. While it is full the whole login waits, since nobody knows for which models it is.", ""),
         state_tile(None, "Google sends an empty answer", "It says not known, with the time. The bar goes.", btn("Read again", "", "rerun")),
         state_tile("fix", "A provider stops on a day", "Two weeks before, Needs a look says so, with the pools and automations on it. What has no other model waits.", btn("See what uses it", "")),
         state_tile("fix", "Signed out", "The last number stays, grey, with its time.", btn("Sign in", "", "plug")),
         state_tile(None, "A model that never ran", "It says not tried yet, and never that it can&#39;t run.", btn("Try it, one small paid call", "")),
+        state_tile(None, "No limit in dollars", "A run without one can&#39;t use the credit, so it waits for the plan. Its line says why.", btn("Set a limit", "", "edit")),
+        state_tile(None, "Paid extra usage is on", "That is money on your bill. It comes after the credit, as a step of its own in the row.", ""),
+        state_tile(None, "A plan without that limit", "No line for it. So it is with the 5 hours, which some plans do not have.", ""),
         state_tile(None, "It started again since", "An old number says nothing after its reset. The bar goes, and it says not known since 17:10.", btn("Read again", "", "rerun")),
         state_tile(None, "As a viewer", "Each bar with its time. No button, and not whose account it is.", "")), id_="p-wplu-states")
-    body = cols2_(each + goog, chat + where) + model + states
+    body = cols2_(each + goog, chat + where) + fam + model + states
     return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'
 
 
 CSS45 = """
 .plu-s { display: block; } .plu > li .btn { margin-top: 8px; }
+@media (max-width: 760px) { #p-wplu-model th, #p-wplu-model td { padding-left: 0; padding-right: 8px; font-size: 13px; vertical-align: top; } #p-wplu-model th { font-size: 10px; letter-spacing: 0; white-space: normal; vertical-align: bottom; } }
 """
 CARDS45 = [("WorkPlanUse", 2600, 1200, "How full each plan is: the number its provider gave with its time, and words for ChatGPT, which gives none", "How full each plan is", plan_page)]
 README45 = {
     "WorkPlanUse": rd("How full each plan is: can work go on on this plan, and how do I know?",
                       "- **A bar is a number that the provider gave.** pi-dispatch works out none itself, and its own runs are never drawn as a part of a plan.\n"
                       "- **When it was read** stands beside each plan. A number of more than 5 minutes ago is grey. Opening the page asks for a new one, at most once in 5 minutes for a login, and that costs nothing.\n"
-                      "- **Claude** has 5 hours and a week, and a limit for one family of models where the plan has one. That one stands there by the name Anthropic gives it.\n"
+                      "- **Claude** has 5 hours and a week, and a limit for the Fable models where the plan has one. It stands there by the name Anthropic gives it.\n"
+                      "- **When only that one is full (#1751)** the other Claude models go on. Fable goes on with the credit that came with the plan, and waits once that is used up.\n"
+                      "- **What pays for the next job** is one row on every page, always in the same order: its plan, its credit, the next login, wait. The credit goes first of what is not the plan, since it costs nothing more and is gone at the end of its month.\n"
                       "- **Google AI Ultra** has its month, with the day it starts again as Google says it, and the part of each model. It is the allowance for apps such as pi, apart from what a person uses in Gemini.\n"
                       "- **ChatGPT** has no bar. OpenAI gives apps no number, and asks them to open Usage in ChatGPT. So the line says that, with what ran on it from here, when it last worked and when it was last full. It never says has room.\n"
                       "- **A full ChatGPT** can be the plan, or the part of it that you gave pi-dispatch in ChatGPT. OpenAI does not say which, and neither does the page.\n"
                       "- **An OpenRouter key** is in dollars, and stands apart from what was paid and from the plans. They are never one sum.\n"
                       "- **Each model of a pool** says what it draws now, with the share you gave it under that. Can it run? is answered by its last run that worked, which costs nothing. The paid check is only for a model that never ran.\n"
                       "- **A provider that stops on a day**, as Google's pilot does on 9 January, is in Needs a look two weeks before, with what uses it.",
-                      ["p-wplu-each", "p-wplu-chat", "p-wplu-google", "p-wplu-where", "p-wplu-model", "p-wplu-states"],
+                      ["p-wplu-each", "p-wplu-chat", "p-wplu-google", "p-wplu-where", "p-wplu-family", "p-wplu-model", "p-wplu-states"],
                       "Claude's read (`auth usage`, issue #1340) with its limits for one family of models, which the page leaves out today. New are Google's read, the last run that worked for each model, and when a plan was last full.",
                       "WorkLoginsCalm, WorkConnectionsCalm, WorkPools and WorkSpendCalm draw their plans with these functions (`planuse.py`), so they can't disagree. The owner, 29 Dec, with a line of Models: look if the plans will show accurately, and also for OpenAI and Google.\n\n" + BOUND, PLN46),
 }

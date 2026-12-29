@@ -12,7 +12,7 @@ GROUPS = {
     "Projects": ["WorkGoals", "WorkGoalPage", "WorkGoalDone", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProjects", "WorkProject", "WorkProgressCalm", "WorkProgress", "WorkAfterMergeCalm", "WorkAfterMerge", "WorkRoadmapItemCalm", "WorkRoadmapItem", "WorkRoadmapRunCalm", "WorkRoadmapRun", "WorkTimelineCalm", "WorkTimeline", "WorkListsCalm", "WorkLists", "WorkViewsCalm", "WorkViews", "WorkKnowledge", "WorkSkillsCalm", "WorkSkills", "WorkProjectSettingsCalm", "WorkProjectCouncilCalm"],
     "Automations": ["WorkAutomationsCalm", "WorkAutomationCalm", "WorkAutomationEditCalm", "WorkQuietHours", "WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMergingCalm", "WorkMerging", "WorkAutomationHistory", "WorkAutomationNewCalm", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkRuns", "WorkRunCalm", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomesCalm", "WorkOutcomes", "WorkWeek", "WorkZeroTouch", "WorkKeptPagesCalm", "WorkKeptPages", "WorkKeptPageCalm", "WorkKeptPage", "WorkSandboxes", "WorkHostCalm", "WorkHost", "WorkDiskCalm", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendDetail", "WorkPlanCredit", "WorkSpendViews", "WorkSpendSplit", "WorkSpendCapacityCalm", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkPoolMix", "WorkPools", "WorkPool", "WorkPoolPick", "WorkModelsCalm", "WorkModels", "WorkModelsEditCalm", "WorkModelsEdit"],
-    "Settings": ["WorkSettings", "WorkDefaultsCalm", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkLoginsCalm", "WorkPlanUse", "WorkLogins", "WorkMcpSignInCalm", "WorkMcpSignIn", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkSecurity", "WorkAuditLogCalm", "WorkAuditLog", "WorkCredentialsCalm", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
+    "Settings": ["WorkSettings", "WorkDefaultsCalm", "WorkConnectionsEdit", "WorkLoginsCalm", "WorkPlanUse", "WorkSignInAgain", "WorkLogins", "WorkMcpSignInCalm", "WorkMcpSignIn", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkAuditLogCalm", "WorkCredentialsCalm", "WorkCredentials", "WorkIntegrations", "WorkSignIn"],
     "Sandbox gateway": ["SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates"],
     "Components": ["Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -28,7 +28,7 @@ BUILD_1352 = {  # #1352's build issues, each with the cards it builds
     1359: ["WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkAutomationHistory", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     1360: ["WorkRuns", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkKeptPages", "WorkKeptPage", "WorkSandboxes"],
     1361: ["WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendViews", "WorkModels", "WorkModelsEdit"],
-    1362: ["WorkSettings", "WorkSettingsEdit", "WorkConnectionsEdit", "WorkSecurity", "WorkSignIn"],
+    1362: ["WorkSettings", "WorkConnectionsEdit", "WorkSignIn"],
     1363: ["WorkProjects", "WorkProject", "WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
     1364: ["WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges"],
     1365: ["WorkFirstRun", "WorkSetup"],
@@ -39,9 +39,7 @@ STATUS = {
     "WorkFirstRun": (BUILT, "Built by #1365, part of #1352: Home before the first task, its three steps judged from the deployment, one or more starters turned on in one Confirm, and the Assistant to set up with."),
     "WorkSetup": (BUILT, "Built by #1365, part of #1352: Setup at /setup, a button on every step, the services with Uninstall and their file before Confirm, a model, a first automation, a viewer's link and the GitHub App."),
     "WorkSettings": (BUILT, "Built by #1362, part of #1352: one Settings page with its nine sections, General, Notifications for failures on each machine (#1326 adds when a person is needed), Integrations (#1323), Connections and Backup. What jobs hold by #1311."),
-    "WorkSettingsEdit": (BUILT, "Built by #1362, part of #1352: every setting with where its value comes from and its Change, on one machine or on all of them, the whole .env file, pause windows (#1604), scoped limits and Undo."),
     "WorkConnectionsEdit": (BUILT, "Built by #1362, part of #1352: a forge connected from one form, provider keys, model servers changed in place, an MCP server of your own, packages, the global files, folders on a machine and the import. Its subscriptions by #1630."),
-    "WorkSecurity": (BUILT, "Built by #1362, part of #1352: Secrets with Try on a machine, Access with what agent tokens may do, Updates with Look now, and the audit log. A token is made, renewed and ended on the host."),
     "WorkSignIn": (BUILT, "Built by #1362, part of #1352: the sign-in page and every reason it can give, one-time links, the error pages and remembered browsers."),
     "WorkIntegrations": (BUILT, "Built by #1323 with #1362: a known outside tool in one Confirm, its reading and its writing under two names."),
     "WorkMcpSignIn": (BUILT, "Built by #1264, on Settings > Connections and an automation's What its jobs get. A known tool in one Confirm is #1323's."),
@@ -88,9 +86,8 @@ STATUS = {
     "WorkRunLive": (BUILT, "Built by #1360, part of #1352: a run at work, in line, asking, answered, recovering or refused, each with its one sentence and its one action, its live view, its merge gate, its workspace and what a viewer reads, a run whose sandbox waits for an answer (#1567), what it has spent so far, and how long each step took last time (#1603)."),
     "WorkSandboxes": (BUILT, "Built by #1360, part of #1352: kept workspaces, one opened with its facts and a port to publish, a fresh one, the shells open now, the paused sandboxes that wait for an answer (#1567) and how one opens."),
     "WorkChain": (BUILT, "Built by #1568, part of #1352: where a task is, first on its page. So is a task whose automation was deleted while it waited (#1542). A follow-up beside a secret waits for #1569."),
-    "WorkAuditLog": (BUILT, "Built by #1382, part of #1352: Settings > Audit log with this console's rows and what the always-on automations of every machine did, one message from sent to answered, and Export; an automation's own page shows its rows in any console."),
     "WorkLogins": (BUILT, "Built by #1605, part of #1352: several logins of one subscription provider, on Connections, a project's Settings and an automation's Edit tab."),
-    "WorkPlanCredit": (BUILT, "Built by #1606, part of #1352: the API credit a plan includes, a third number on Spend."),
+    "WorkPlanCredit": (PLANNED, "#1751: the credit goes before the next login, and is for every automation from the start. The rest is built (#1606): the API credit a plan includes, a third number on Spend."),
     "WorkFault": (BUILT, "Built by #1580, part of #1352: one request when several runs stop for the same cause, what waits, what was tried and what changed just before, with three buttons. Its settings are each machine's own."),
     "WorkGoals": (PLANNED, "#1723: when a goal is completed, and when proven. The rest is built (#1674)."),
     "WorkGoalPage": (PLANNED, "#1723: the strip on top, and Plan its tasks. The rest is built (#1674)."),
@@ -130,15 +127,16 @@ STATUS = {
     "WorkDiskCalm": (PLANNED, "#1675. A machine's disk: what can go, and what it does by itself. It replaces WorkDisk once it is built."),
     "WorkKeptPagesCalm": (PLANNED, "#1675. Runs, Kept pages: what pi made and kept, with a small picture of each. It replaces WorkKeptPages once it is built."),
     "WorkKeptPageCalm": (PLANNED, "#1675. One kept page: the page itself, whose it is, and what is kept with it. It replaces WorkKeptPage once it is built."),
-    "WorkSecretsCalm": (PLANNED, "#1675. Settings, Secrets: what can't be read, who uses which, and where a value is. It replaces the section Secrets of WorkSecurity once it is built."),
+    "WorkSecretsCalm": (BUILT, "Built by #1722, part of #1675. Settings, Secrets: what can't be read, who uses which, and where a value is."),
     "WorkTodoCalm": (PLANNED, "#1745. A To do on its task, and what you can do when you don't agree: let pi read a site, another way, or not at all."),
-    "WorkPlanUse": (PLANNED, "#1746. How full each plan is: the number its provider gave with its time, and words for ChatGPT, which gives none."),
+    "WorkSignInAgain": (PLANNED, "#1756. When each sign-in ends, and signing in again before it does, with a button and without a terminal."),
+    "WorkPlanUse": (PLANNED, "#1746, #1751. How full each plan is: the number its provider gave with its time, words for ChatGPT, which gives none, and what goes on when one limit is full."),
     "WorkTodo": (PLANNED, "#1743. The steps of a To do: each says where, and holds its command with Copy or a button that opens the page."),
     "WorkViewerCalm": (PLANNED, "#1734. Home, Tasks and a task for someone who may look and not change anything, and the link they come in by."),
-    "WorkAccessCalm": (PLANNED, "#1675. Settings, Access: who can get in, and what each may do. It replaces the section Access of WorkSecurity once it is built."),
-    "WorkUpdatesCalm": (PLANNED, "#1675. Settings, Updates: what is newer, and the next step for each. It replaces the section Updates of WorkSecurity once it is built."),
-    "WorkAuditLogCalm": (PLANNED, "#1675. Settings, Audit log: who did what, in sentences. It replaces WorkAuditLog once it is built."),
-    "WorkDefaultsCalm": (PLANNED, "#1675. Settings, Defaults for every job: what a job gets, and when nothing starts. It replaces WorkSettingsEdit once it is built."),
+    "WorkAccessCalm": (BUILT, "Built by #1722, part of #1675. Settings, Access: who can get in, and what each may do. The one-day link and the preview of Revoke come with #1734."),
+    "WorkUpdatesCalm": (BUILT, "Built by #1722, part of #1675. Settings, Updates: what is newer, and the next step for each."),
+    "WorkAuditLogCalm": (BUILT, "Built by #1722, part of #1675. Settings, Audit log: who did what, in sentences."),
+    "WorkDefaultsCalm": (BUILT, "Built by #1722, part of #1675. Settings, Defaults for every job, on /settings/defaults: what a job gets, and when nothing starts."),
     "WorkConfirmCalm": (BUILT, "Built by #1706, part of #1675: the preview before every change, with one question, at most four lines and whether there is an Undo."),
     "WorkSystemCalm": (BUILT, "Built by #1714, part of #1675. System: what is wrong, the line, the limits, and the machines at a glance. The line of a fault that is over comes with #1724."),
     "WorkSettingsCalm": (PLANNED, "#1675. Settings: what is connected, when it tells you, and what keeps it safe. It replaces WorkSettings once it is built."),
@@ -297,7 +295,7 @@ if TABLE_START not in text:
     text = text[:m.start()] + f"{TABLE_START}\n{TABLE_END}\n" + text[m.end():]
 a, b = text.index(TABLE_START) + len(TABLE_START), text.index(TABLE_END)
 readme.write_text(text[:a] + "\n" + groups_table() + "\n" + text[b:])
-# the twelve routes, from routes.py, which check.py walks
+# the routes, from routes.py, which check.py walks
 import routes
 text = readme.read_text()
 a, b = text.index("<!-- routes:start") , text.index("<!-- routes:end -->")

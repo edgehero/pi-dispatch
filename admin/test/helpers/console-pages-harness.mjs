@@ -159,6 +159,8 @@ export const SHOTS = Object.freeze([
   ["trigger-history", "trigger-history", "index=2"],
   ["trigger-add", "trigger-add", ""],
   ["config", "config", ""],
+  // Issue #1722: Defaults for every job (the WorkDefaultsCalm card).
+  ["settings-defaults", "settings-defaults", ""],
   ["secrets", "secrets", ""],
   ["connections", "connections", ""],
   // Issue #1362: the three pages of Settings that are new in its one frame.

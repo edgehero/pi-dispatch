@@ -111,14 +111,14 @@ def credit_page():
         ["<b>Claude, own</b><small>Claude Ultra</small>", "$200.00", "every month, 20 Jan", "stored on mini2", "every automation on it", btn("Change", "ghost", "edit")],
         ["<b>ChatGPT</b><small>ChatGPT Pro</small>", "$500.00", "every month, 12 Jan", "stored on mini1", "1 marked automation", btn("Change", "ghost", "edit")]]) +
                  bullets(("A job spends only the credit of the login it runs on,", "never another login&#39;s."), ("Each login has a key of its own.", "Claude and ChatGPT link one organization to one plan."),
-                         ("With a list of logins (#1605),", "every plan in the list goes first, then their credits in the same order.")), id_="p-wpc-each", sub="on Connections", end=btn("Add a credit", "", "plus"))
+                         ("With a list of logins (#1605),", "a login&#39;s credit goes before the plan of the next one.")), id_="p-wpc-each", sub="on Connections", end=btn("Add a credit", "", "plus"))
     set_ = wcard("Add the included credit", '<div class="lgn-f">' + pick_("Login", "Claude, work", "On Claude Max", ["Claude, own", "ChatGPT"]) +
                  text_("Dollars each time", "100.00", 'What Claude Max gives. Another plan gives another amount. <a class="link" href="#">Anthropic&#39;s page</a>') +
                  pick_("Renews", "Every month", "Some yearly plans give a year at once", ["Every year"]) + text_("Next on", "3 Jan 2027", "The day the provider&#39;s page shows. A day earlier only where your clock is ahead of UTC") +
                  text_("API key", "a stored key", "Write-only, sealed to mini1. A key of the organization the credit is linked to", "password") + "</div>" +
-                 '<h3 class="wf-h3">Used by</h3><div class="seg" role="group" aria-label="Used by"><button type="button" aria-pressed="true">Automations I mark</button><button type="button" aria-pressed="false">Every automation</button></div>' +
+                 '<h3 class="wf-h3">Used by</h3><div class="seg" role="group" aria-label="Used by"><button type="button" aria-pressed="true">Every automation</button><button type="button" aria-pressed="false">Automations I mark</button></div>' +
                  '<label class="wf-check lgn-c"><input type="checkbox" checked> Auto-reload is off at Anthropic, and no credits were bought</label>' +
-                 confirm("paid", "Use the included credit of Claude, work", ["At most $100.00 a month, from the 3rd to the 3rd", "By 2 automations: Fix api issues and Fix billing issues", "Only when the plan is full"], "Stop using the credit", "Use the credit"),
+                 confirm("paid", "Use the included credit of Claude, work", ["At most $100.00 a month, from the 3rd to the 3rd", "By every automation on it that has a limit in dollars", "Only when the plan is full"], "Stop using the credit", "Use the credit"),
                  id_="p-wpc-set", sub="nothing is filled in for you")
     auto = wcard("On an automation", '<ul class="setl">' + swrow("Use the included credit when the plan is full", "Fix api issues. At most $2.00 a run, its own limit") +
                  swrow("Use the included credit when the plan is full", "Triage new api issues. It has No limit, so it can&#39;t: set dollars a run first", False) + "</ul>", id_="p-wpc-auto", sub="its Edit tab, Limits")
@@ -185,14 +185,14 @@ README20 = {
                          "- **Add the included credit** takes a login, its amount, when it renews, its key and who may use it. No amount is filled in, and a person confirms that auto-reload is off. **Next on** is the day the provider's page shows, a day earlier only where your clock is ahead of UTC. The key is sealed to the login's machine and is never shown again.\n"
                          "- **When it closes**: until the next cycle where the provider says it is used up, for 15 minutes to 6 hours after a refusal that may pass, and until a person sets the count after a backup or where the count is not known. In the first 48 hours after a renewal what the last cycle spent still counts.\n"
                          "- **What it can't pay**: a model without a price, and a second start of a run that used tools on the credit.\n"
-                         "- **On an automation** it is one switch. Without dollars a run it can't be on, since nothing would fit in what is left.\n"
+                         "- **On an automation** it is one switch, on from the start (#1751). Without dollars a run it can't be on, since nothing would fit in what is left.\n"
                          "- **What it says**: a run names the credit, and a job in line says whether it is used up, too small for its limit, or not set up.\n"
                          "- **Every state**: not set up, two jobs at once, used up sooner than counted, closed for a moment, a new cycle, its first 48 hours, a backup put back, a count that is not known, a model without a price, a failed run that used tools, a key that does not work, a lower amount, a plan without credit, a changed plan, the same key twice, a team plan, Google AI Ultra, an older machine, from the Assistant, as a viewer, a read-only console.",
                          ["p-wpc-spend", "p-wpc-order", "p-wpc-each", "p-wpc-set", "p-wpc-cant", "p-wpc-auto", "p-wpc-says", "p-wpc-starts", "p-wpc-states"],
                          "Each connection's own credit (amount, monthly or yearly renewal, the key's name, who may use it), what pi-dispatch's own jobs spent and set aside this cycle, and why a job waits (#1606). The provider offers no read of what is left. The page says whether the key is stored; the name of its slot shows to an operator, in the preview.",
                          "That credit is paid for already, and unused it is gone at the end of the cycle.\n\n"
                          "**pi-dispatch can't see what other tools spend from it, and can't stop a bill at the provider.** The card says both where a person sets it up.\n\n"
-                         "**Two proposals of this card**: in a pool, a full plan's model stays in the draw while its credit lasts. With a list of logins (#1605), every plan in the list goes first, then their credits in the same order.", PCRD),
+                         "**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. As built every plan in the list goes first.", PCRD),
 }
 
 CARDS20 = [
