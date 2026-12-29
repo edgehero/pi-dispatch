@@ -2122,11 +2122,12 @@ MAP_PAGES = [
     ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTaskCalm"),
     ("Needs you", "/parked", [], "Tasks &gt; Needs you", "WorkTasksCalm"),
     ("Answer rules", "/parked/rules", [], "Tasks &gt; a task&#39;s answer rule", "WorkTaskCalm"),
-    ("Projects", "/projects", [], "Projects", "WorkProjects"),
+    ("Projects", "/projects", [], "Projects", "WorkProjectsCalm"),
+    ("New project", "/projects/new", [], "Projects &gt; New project", "WorkProjectsCalm"),
     ("One fault, one request", "/parked/fault", [], "Tasks &gt; Needs you &gt; a fault", "WorkFault"),
     ("Timeline", "/projects/timeline", [], "Projects &gt; Timeline", "WorkTimeline"),
     ("Lists", "/projects/lists", [], "Projects &gt; Lists", "WorkLists"),
-    ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProject"),
+    ("Project", "/projects/:id", [], "Projects &gt; a project", "WorkProjectCalm"),
     ("Project runs", "/projects/:id/runs", [], "System &gt; Runs, filtered to the project", "WorkRuns"),
     ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmapCalm"),
     ("Roadmap item", "/projects/:id/roadmap/:item", [], "Projects &gt; a project &gt; Roadmap &gt; an item", "WorkRoadmapItem"),
@@ -2139,9 +2140,9 @@ MAP_PAGES = [
     ("Kinds of work", "/projects/:id/settings/kinds", [], "Projects &gt; a project &gt; Settings &gt; Kinds of work", "WorkProjectSettingsCalm"),
     ("Secrets and network", "/projects/:id/settings/secrets", [], "Projects &gt; a project &gt; Settings &gt; Secrets and network", "WorkProjectSettingsCalm"),
     ("Repositories", "/projects/:id/settings/repositories", [], "Projects &gt; a project &gt; Settings &gt; Repositories", "WorkProjectSettingsCalm"),
-    ("Skills", "/projects/:id/skills", [], "Projects &gt; a project &gt; Skills", "WorkSkills"),
-    ("Knowledge", "/projects/:id/knowledge", [], "Projects &gt; a project &gt; Knowledge", "WorkKnowledge"),
-    ("Progress", "/projects/:id/progress", [], "Projects &gt; a project &gt; Progress", "WorkProgress"),
+    ("Skills", "/projects/:id/skills", [], "Projects &gt; a project &gt; Skills", "WorkSkillsCalm"),
+    ("Knowledge", "/projects/:id/knowledge", [], "Projects &gt; a project &gt; Knowledge", "WorkKnowledgeCalm"),
+    ("Progress", "/projects/:id/progress", [], "Projects &gt; a project &gt; Progress", "WorkProgressCalm"),
     ("Views", "/projects/:id/views", [], "Projects &gt; a project &gt; Views", "WorkViews"),
     ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncilCalm"),
     ("Automations", "/automation", ["/automation/triggers", "/triggers"], "Automations &gt; All", "WorkAutomations"),
@@ -2238,7 +2239,7 @@ def map_page():
     nav = [("Home", "Home", "where the work is, what needs you, what pi suggests: WorkHomeCalm"),
            ("Parked", "Tasks, Needs you", "the requests, the lane, and each task&#39;s page: WorkTasksCalm, WorkTaskCalm"),
            ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkWeek, WorkZeroTouch"),
-           ("Projects", "Projects", "overview, progress, roadmap, views, knowledge, skills: WorkProject, WorkProgress, WorkRoadmapCalm, WorkViews, WorkKnowledge, WorkSkills"),
+           ("Projects", "Projects", "overview, progress, roadmap, views, knowledge, skills: WorkProjectCalm, WorkProgressCalm, WorkRoadmapCalm, WorkViews, WorkKnowledgeCalm, WorkSkills"),
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
            ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleetCalm, WorkJobsCalm, WorkHost"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
@@ -2387,7 +2388,7 @@ README = {
 - **pi suggests**: up to 3 changes that would save work, each with the numbers behind it and where it comes from: a drafted answer to what runs keep asking (#1314), an automation in shadow that would have started what you started by hand (#1268), a cheaper model for the same result (#1313). Each opens a preview; Not now hides it for 7 days.
 - **Pinned**: kept pages and files a person, an agent or an always-on automation pinned, 8 at most. A page or text shows in a 150 px sealed frame, an image small, any other file as a download; a resident's page follows its latest copy; a pin whose file is gone says No longer kept. Open goes to the page (WorkKeptPage); Unpin is an operator's, with its preview.
 - **What pi did**: today's latest activity in sentences, live, always-on automations' among it. Under it, **Always on**: each automation that runs all the time with its state, its questions, one line and its machine; waiting first, then problems, then by name; 6 at most, then +N in Always on; not drawn when none is declared, Not known when Valkey does not answer. Then the agent writes today on this console's host, from its local audit, with that host's agent audit history; one that could not be verified says so, which is not a zero.
-- **What works now** (#1668): one line for each project whose parts a person named: a mark for each part by its state, how many work, and what moved last. A part that broke comes first. Not drawn when no project has parts. The name opens its Progress (WorkProgress).
+- **What works now** (#1668): one line for each project whose parts a person named: a mark for each part by its state, how many work, and what moved last. A part that broke comes first. Not drawn when no project has parts. The name opens its Progress (WorkProgressCalm).
 - **Last 7 days**: pull requests merged by day, with what each day paid under it, the same days Spend draws; Today shows what was paid by UTC hour against its cap. Runs on plans bill nothing, so they are not in these dollars: each plan's use is on Spend, in its own unit. By project, window and machine on the Timeline.
 - **Coming up**: what is in line and what is next on the roadmaps, each project's Now with its state and its roadmap, the next date a person gave a plan, and the timeline. A plan is what a person makes in New task, A goal (WorkGoalTasksCalm, #1310), for one project: the line has the plan's own facts, its words, its date, how many of its tasks are done, its slack (its last task's forecast against its date) and its first task that is not done. Only open plans with a date count, and the nearest is named; one that closed, by a person or after 30 days, is not, even when its date lies ahead. A viewer reads its project and how many of its tasks are done, without its words or its date. Plans that could not be read are said, never taken for none. It says nothing of the project's own goals, such as the billing launch, which are its roadmap's setting and stand on its Roadmap and in Projects.
 - **Shown less until needed** (#1325): one status mark per row, times as "8m ago", Needs you's definition behind its ?.

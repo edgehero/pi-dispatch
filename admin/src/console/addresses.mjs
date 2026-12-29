@@ -101,6 +101,8 @@ export const PAGE_PATHS = Object.freeze({
   // Central lists: every list across projects, one of them drawn whole. Exact too, so a project of the id `lists` has
   // its Overview at `/projects/lists/overview`, as one of the id `timeline` has.
   "projects-lists": "/projects/lists",
+  // Issue #1708: where a project is made. Exact as well, so one of the id `new` has its Overview at `/projects/new/overview`.
+  "project-new": "/projects/new",
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",
@@ -111,7 +113,7 @@ export const PAGE_PATHS = Object.freeze({
   // names it, one segment percent-encoded (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`). Its project is the path's too.
   "project-roadmap-item": "/projects/:id/roadmap/:item",
   "project-skills": "/projects/:id/skills",
-  // Issue #1317: what a project knows (the WorkKnowledge card), the form it has open in its query.
+  // Issue #1317: what a project knows (the WorkKnowledgeCalm card), the form it has open in its query.
   "project-knowledge": "/projects/:id/knowledge",
   // Issue #1668: what works in the project, week by week.
   "project-progress": "/projects/:id/progress",
@@ -165,7 +167,7 @@ const PATH_OFFSETS = Object.freeze({ trigger: 1, "trigger-tasks": 1, "trigger-ed
  * (worker/src/project-id.mjs; this module imports nothing, and a test holds the two equal). A project of one of these ids
  * has its Overview at `PROJECT_HOME_ALIAS`, which answers for every project and is written only for these.
  */
-export const RESERVED_PROJECT_IDS = Object.freeze(["timeline", "lists"]);
+export const RESERVED_PROJECT_IDS = Object.freeze(["timeline", "lists", "new"]);
 export const PROJECT_HOME_ALIAS = "/projects/:id/overview";
 
 /** A trigger's row number in a path: a whole number from 1, at most the index rule's bound (999999) plus one. */
@@ -373,6 +375,14 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wb-board": "p-wtc-board", "p-wb-panel": "p-wtc-one",
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
+  // Issue #1708: the pages of a project of before.
+  "p-wps-grid": "p-wpc-list", "p-wps-across": "p-wpc-soon", "p-wps-new": "p-wpc-list",
+  "p-wpg-now": "p-wpgc-now", "p-wpg-weeks": "p-wpgc-weeks", "p-wpg-week": "p-wpgc-week", "p-wpg-parts": "the-parts p-wpgc-parts", "p-wpg-pic": "week-picture", "p-wpg-when": "when-it-moves",
+  "p-wk-answers": "every-answer p-wkn-know", "p-wk-kept": "p-wkn-kept", "p-wk-council": "council-notes", "p-wk-form": "p-wkn-form", "p-wk-reconfirm": "p-wkn-again", "p-wk-proposed": "p-wkn-prop",
+  "p-wp-goal": "p-wprc-goal", "p-wp-board": "p-wprc-goal", "p-wp-progress": "p-wprc-works", "p-wp-chains": "how-work-runs", "p-wp-delivered": "p-wprc-done", "p-wp-spend": "p-wprc-done",
+  "p-wp-you": "p-wprc-you", "p-wp-health": "its-health", "p-wp-council": "its-council", "p-wp-numbers": "p-wprc-numbers",
+  "p-wp-views": "p-wprc-rest", "p-wp-knowledge": "p-wprc-rest", "p-wp-runs": "p-wprc-rest", "p-wp-settings": "p-wprc-rest", "p-wam-main": "p-wprc-off",
+  "p-wsk-list": "p-wskc-list", "p-wsk-bad": "p-wskc-look", "p-wsk-where": "p-wskc-rest", "p-wsk-skill": "p-wskc-one",
   "p-wt-settled": "task-settled", "p-wt-props": "task-facts", "p-wt-parts": "p-wkc-ask", "p-wt-journey": "p-wkc-ask",
   // Issue #1711: Watch's and the dispatchers' panels of before, the map's and Check an event's: what took each one's part.
   "p-wwl-sources": "p-wwc-rules", "p-wwl-rules": "p-wwc-rules", "p-wwl-findings": "p-wwc-found", "p-wwl-count": "p-wwc-disp", "p-wwl-today": "p-wwc-rest", "p-wwl-each": "p-wwc-disp", "p-wwl-meet": "p-wwc-rest",
@@ -393,17 +403,17 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrm-goal": "p-wrc-road",
   "p-wrm-lanes": "p-wrc-road",
   "p-projects-timeline": "p-wtl-chart",
-  // Issue #1363: the Projects list's cards and a project's Overview's, before the WorkProjects and WorkProject cards.
-  "p-projects-list": "p-wps-grid",
-  "p-projects-stuck": "p-wps-across",
-  "p-roadmap-now": "p-wps-grid",
-  "p-project-board": "p-wp-board",
-  "p-project-now": "p-wp-goal",
-  "p-project-goals": "p-wp-goal",
-  "p-project-waiting": "p-wp-you",
-  "p-project-spend": "p-wp-spend",
-  "p-project-runs": "p-wp-runs",
-  "p-project-settings-sum": "p-wp-settings",
+  // Issue #1363: the Projects list's cards and a project's Overview's, before the cards of #1363.
+  "p-projects-list": "p-wpc-list",
+  "p-projects-stuck": "p-wpc-soon",
+  "p-roadmap-now": "p-wpc-list",
+  "p-project-board": "p-wprc-goal",
+  "p-project-now": "p-wprc-goal",
+  "p-project-goals": "p-wprc-goal",
+  "p-project-waiting": "p-wprc-you",
+  "p-project-spend": "p-wprc-done",
+  "p-project-runs": "p-wprc-rest",
+  "p-project-settings-sum": "p-wprc-rest",
   "p-lists-state": "p-wl-board",
   "p-lists": "p-wl-lists",
   "p-list-lanes": "p-wl-board",
@@ -574,7 +584,7 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "cf-navigation": "#p-wse-general",
     "cf-files": DEFAULTS_AT("xall"),
     "cf-triggers": `${PAGE_PATHS.automation}#p-wau-list`,
-    "cf-projects": `${PAGE_PATHS.projects}#p-wps-grid`,
+    "cf-projects": `${PAGE_PATHS.projects}#p-wpc-list`,
     "cf-mcp-servers": `${PAGE_PATHS.connections}#p-mcp`,
     "cf-packages": `${PAGE_PATHS.connections}#p-packages`,
     "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-wscc-xall`,

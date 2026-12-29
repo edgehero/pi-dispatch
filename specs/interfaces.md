@@ -14648,7 +14648,7 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   `worker/test/projects.test.mjs`, `admin/test/console-actions.test.mjs`.
 - **AMENDED 2026-12-08 (#1285)**: `RESERVED_PROJECT_IDS` (`worker/src/project-id.mjs`) names the ids the console's own
   addresses take, `timeline` (the Projects section's Timeline, `/projects/timeline`) and `lists` (its Lists,
-  `/projects/lists`, AMENDED 2026-12-08 with the central lists' console half). The loader still reads a file that names one, so a worker keeps starting; the admin's projects
+  `/projects/lists`, AMENDED 2026-12-08 with the central lists' console half) and `new` (New project, `/projects/new`, AMENDED 2026-12-29, #1708). The loader still reads a file that names one, so a worker keeps starting; the admin's projects
   writer (`planProjectsWrite`, behind the console's `project-add` action, the pi tool, the fleet chat and a starter's
   apply) refuses a write that adds one with `<id> is <the words>; give the project another id`, and keeps one the file
   names already, so an edit or a delete of it applies; a starter named so is refused at its preview; doctor warns per such project (`projectIdChecks`), and the console
@@ -21664,8 +21664,9 @@ readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's 
   `overlay`, `package` (`package`, `version`) or `trigger` (`digest`, a hash of the `run.skillsDir` as the triggers file
   spells it, never the path). `cut` says places were left out to keep it under 1 MiB.
 - **The list**: `{ skills, more, unnamed, unknown? }`, at most 128 skills and 256 KiB. A skill is `{ name, file, state, ai,
-  steps?, unreadable?, front?, mentions? }`: `state` `loads`, `skipped` (pi drops the file), `taken` (another has the
-  name), `odd` (no name a flow can have), `shut` (it did not open, or is past a bound) or `busy` (the machine had no time for it); `ai` whether the AI trigger gate opens for it, so only for the file at `<name>/SKILL.md`; `file` its path under its place, or
+  what?, steps?, unreadable?, front?, mentions? }`: `state` `loads`, `skipped` (pi drops the file), `taken` (another has the
+  name), `odd` (no name a flow can have), `shut` (it did not open, or is past a bound) or `busy` (the machine had no time for it); `what` what the skill does (ADDED 2026-12-29, #1708): the first sentence of the description pi reads, on one line, at most 160 characters, controls
+  written out, which a worker of an earlier release leaves out; `ai` whether the AI trigger gate opens for it, so only for the file at `<name>/SKILL.md`; `file` its path under its place, or
   `?`; `steps` and `unreadable` as `INT-RUN-HISTORY-FILE-CONTRACT`'s `skillSteps` has them; `front` the frontmatter's text,
   at most 64 lines of 200 characters and 4096 in all, controls written out, with which lines are the steps; `mentions` at
   most 8 skills of the same place its text names, for a skill that declares no steps. `unknown` says why the place may hold
@@ -21673,7 +21674,7 @@ readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's 
 - **Life**: an answer is kept 30 minutes by its TTL. A page asks again for one older than 5 minutes, a minute for an
   `unread` one, one with a `lastTry` or one with a `busy` file, whose commit is then read again though HEAD is the same; a worker holds to the same ages by Valkey's own count of the TTL, so a clock that
   is off and any number of asks make it read no more. `same` HEAD renews an answer with no fetch.
-- **UNTRUSTED ON BOTH SIDES.** `front`, a step's `name` and `author` are text of a repository; every reader rebuilds an
+- **UNTRUSTED ON BOTH SIDES.** `front`, `what`, a step's `name` and `author` are text of a repository; every reader rebuilds an
   answer (`repositorySkillsOf`, `hostSkillsOf`, `listedSkills`) and takes nothing else of it. No token, URL or host path is in
   any of the keys.
 - **Who reads it**: a console's Skills page, a trigger's page and an ended run's. Nothing decides from it: no job, gate, bound
@@ -26261,3 +26262,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-28 (#1706, what pi read, and who has a request) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a question's `read`, 1 to 8 files with what pi found there. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_READ`. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `needs:passed` beside its keys. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `request-pass`. The job data's version is UNCHANGED, checked: nothing of either is on a job. |
 | 2026-12-28 (#1706, the time a run worked) | **`INT-WORK-RECORD` AMENDED**: `startedAt`, `workedMs` and `pausedMs` on a run of the record, each absent where it is not known. |
 | 2026-12-29 (#1707, pi drafts a goal's tasks) | **NEW `INT-PLAN-DRAFTS`**: `projects:plan-drafts`, a draft's fields, states and times, its job at data version 32, what the runner gets and gives back. **`INT-ROADMAP-STATE` AMENDED**: a plan's `aim` and `helps`. |
+| 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |

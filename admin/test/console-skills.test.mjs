@@ -77,13 +77,13 @@ test("a file the machine was too busy to read, or that did not open, may be any 
   }
   for (const role of ["operator", "viewer"]) {
     const page = await drawSkills({ kept: leftOut(["triage"], "busy"), role, query: "&skill=triage" });
-    assert.match(textOf(panel(page, "p-wsk-list")), /acme\/web: the machine was too busy to read every file there\. It is read again after a minute\./);
-    assert.match(textOf(panel(page, "p-wsk-list")), /triage too busy to read/);
-    assert.doesNotMatch(textOf(panel(page, "p-wsk-bad")), /triage/);
-    assert.match(textOf(panel(page, "p-wsk-skill")), /Steps too busy to read File .* AI may start it not known, the machine was too busy to read the file/);
+    assert.match(textOf(panel(page, "p-wskc-list")), /acme\/web: the machine was too busy to read every file there\. It is read again after a minute\./);
+    assert.match(textOf(panel(page, "p-wskc-list")), /triage still to come/);
+    assert.doesNotMatch(textOf(panel(page, "p-wskc-look")), /triage/);
+    assert.match(textOf(panel(page, "p-wskc-one")), /Its steps are still to come: the machine was too busy .* pi may start it itself not known The machine was too busy to read the file/);
   }
   const shut = textOf(await drawSkills({ kept: leftOut(["triage"], "shut"), query: "&skill=triage" }));
-  assert.match(shut, /triage: did not open/);
+  assert.match(shut, /triage did not open/);
   // On the trigger's page, where pi may well load the file: not that it skips it. Inside Build on its chain (issue #1359).
   for (const [state, want] of [["busy", /acme\/web: the machine was too busy to read \.pi\/skills\/triage\/SKILL\.md \./], ["shut", /acme\/web: \.pi\/skills\/triage\/SKILL\.md did not open, or is past what is read here, so what a run does with it is not said\./]]) {
     const { data } = await load("trigger", "index=1", { role: "operator" }, { kept: leftOut(["triage"], state) });
@@ -123,33 +123,31 @@ test("one skill that every step of 128 others uses costs a view no more than the
 
 /** The page of one repository, or of one folder, with nothing on it. */
 const nothing = (place, { role = "operator" } = {}) => drawSkills(place.over ? { role, project: { id: "web", members: ["/srv/site"] }, folders: new Map([["/srv/site", { head: "4d0b7e19c2a8f6351e7d9b0c4a2f8e6d1b3c5a70", over: place.over }]]), kept: keptOf({ hosts: { mini1: [], mini2: [] } }) } : { role, kept: keptOf({ repositories: place.state ? { [REPO]: answer(REPO, place) } : {}, hosts: { mini1: [], mini2: [] } }) });
-const headOf = (page) => textOf(/<p class="wf-sub">(.*?)<\/p>/s.exec(page)[1]).trim();
 
-test("where nothing is listed the reason comes first, with the red mark and what to do where no other try mends it, and the line under the title says it too", async () => {
+test("where nothing is listed the reason is said, in Needs a look with the red mark and what to do where no other try mends it", async () => {
   const mended = new Set(["no-credential", "refused", "not-found", "redirected"]);
   for (const why of REPOSITORY_SKILLS_WHY) {
     const page = await nothing({ state: "unread", why });
-    const list = panel(page, "p-wsk-list");
-    const text = textOf(list);
-    assert.ok(text.indexOf("acme/web is not listed: ") > 0 && text.indexOf("acme/web is not listed: ") < text.indexOf("Read where a job loads them"), why);
-    assert.deepEqual([list.includes('aria-label="Needs a fix"'), /tried again in a minute/.test(text)], [mended.has(why), ["no-answer", "timeout", "failed"].includes(why)], why);
-    assert.doesNotMatch(headOf(page), /no skill read yet|0 skills/, why);
+    const [look, list] = ["p-wskc-look", "p-wskc-list"].map((id) => panel(page, id));
+    assert.deepEqual([look, list].map((part) => textOf(part).includes("acme/web is not listed: ")), [mended.has(why), !mended.has(why)], why);
+    assert.deepEqual([look.includes('aria-label="Needs a fix"'), /tried again in a minute/.test(textOf(list))], [mended.has(why), ["no-answer", "timeout", "failed"].includes(why)], why);
+    assert.equal(list.includes('href="#p-wskc-look"'), mended.has(why), `${why}: the list leads to it`);
+    assert.doesNotMatch(textOf(list), /pi finds no skill here/, why);
   }
-  assert.match(headOf(await nothing({ state: "unread", why: "refused" })), /^web acme\/web · not listed: GitHub refused the credential$/);
   const moved = textOf(await nothing({ state: "unread", why: "redirected" }));
   assert.match(moved, /Its jobs still run\. It was renamed or moved: write its new name in the projects file\./);
   for (const reason of ["pi-too-many-files", "pi-file-too-large", "pi-too-large", "pi-path-collision"]) {
     for (const place of [{ state: "over", reason }, { over: reason }]) {
       const page = await nothing(place);
       assert.match(textOf(page), /is not listed: its \.pi\/ holds [^.]+, so every job on it is refused\. [A-Z]/, reason);
-      assert.ok(panel(page, "p-wsk-list").includes('aria-label="Needs a fix"'));
-      assert.match(headOf(page), /not listed: its \.pi\/ holds /);
+      assert.ok(panel(page, "p-wskc-look").includes('aria-label="Needs a fix"'));
     }
   }
   // Read whole and empty is no skills, and nobody's read yet is said to a viewer with who has it read.
-  assert.equal(headOf(await drawSkills({ kept: keptOf({ repositories: { [REPO]: answer(REPO, listOf({})) }, hosts: { mini1: [], mini2: [] } }) })), "web acme/web · no skills");
+  const none = await drawSkills({ kept: keptOf({ repositories: { [REPO]: answer(REPO, listOf({})) }, hosts: { mini1: [], mini2: [] } }) });
+  assert.match(textOf(panel(none, "p-wskc-list")), /pi finds no skill here/);
+  assert.equal(textOf(panel(none, "p-wskc-look")).trim(), "");
   const yet = await nothing({}, { role: "viewer" });
-  assert.match(headOf(yet), /no skill read yet/);
   assert.match(textOf(yet), /no machine read it in the last half hour\. A machine reads it when an operator opens this page\./);
   assert.doesNotMatch(textOf(await nothing({})), /when an operator opens/);
 });
@@ -168,20 +166,20 @@ test("the open skill says what the list says of it wherever its steps do not sta
   };
   const kept = keptOf({ repositories: { [REPO]: answer(REPO, listOf(files)) } });
   for (const role of ["operator", "viewer"]) {
-    const open = async (skill) => textOf(panel(await drawSkills({ kept, role, query: `&skill=${skill}` }), "p-wsk-skill"));
-    assert.match(await open("triage"), /Steps unreadable, line 9 File/);
-    assert.match(await open("changelog"), /Steps skipped by pi File/);
-    assert.match(await open("screenshot-diff"), /Steps none declared File/);
-    assert.doesNotMatch(await open("frontend-fix"), /Steps /);
+    const open = async (skill) => textOf(panel(await drawSkills({ kept, role, query: `&skill=${skill}` }), "p-wskc-one"));
+    assert.match(await open("triage"), /Its steps can&#39;t be read, so a run shows the phases pi names\. Started by/);
+    assert.match(await open("changelog"), /No job runs this file as a skill\. Started by/);
+    assert.match(await open("screenshot-diff"), /It declares no steps, so a run shows the phases pi names\. Started by/);
+    assert.match(await open("frontend-fix"), /1 Read the issue and the code 2 Reproduce it/);
     const many = await open("many");
     assert.equal(many.match(/by\d+, step 1/g).length, 8);
-    const links = panel(await drawSkills({ kept, role, query: "&skill=many" }), "p-wsk-skill");
+    const links = panel(await drawSkills({ kept, role, query: "&skill=many" }), "p-wskc-one");
     assert.equal(links.match(/<div><a class="link" href="[^"]*">by\d+, step 1<\/a><\/div>/g).length, 8, "each on a line of its own");
     assert.match(many, /and 3 more/);
     // Why no job or agent may start it: the gate reads one file, and what it says.
-    assert.match(await open("many"), /AI may start it no, its frontmatter has no ai-trigger: allow/);
-    assert.match(await open("other-name"), /AI may start it no, a job or an agent starts only the file at \.pi\/skills\/other-name\/SKILL\.md/);
-    assert.match(await open("lint-fix"), /AI may start it no, a job or an agent starts only a skill committed with the work/);
+    assert.match(await open("many"), /pi may start it itself no Its first lines have no ai-trigger: allow/);
+    assert.match(await open("other-name"), /pi may start it itself no A job or an agent starts only the file at \.pi\/skills\/other-name\/SKILL\.md/);
+    assert.match(await open("lint-fix"), /pi may start it itself no A job or an agent starts only a skill committed with the work/);
   }
 });
 
@@ -202,16 +200,28 @@ test("every name, step and line of a file is a repository's: it is text on the p
   assert.ok(!/href="https:\/\/github\.com\/acme\/web\/blob/.test(page));
 });
 
+test("an overlay's skill behind the repository's own says so in the list, where each one lives and on its own", async () => {
+  const kept = keptOf({ repositories: { [REPO]: answer(REPO, listOf({ ...WEB_FILES, "lint-fix/SKILL.md": skillMd("lint-fix", "The repository's.") })) } });
+  const html = await drawSkills({ kept });
+  assert.match(textOf(panel(html, "p-wskc-list")), /in the overlay on mini1 and mini2, after acme\/web(?:'|&#39;)s own/);
+  assert.match(textOf(panel(html, "p-wskc-rest")), /lint-fix \(after acme\/web(?:'|&#39;)s own\)/);
+  const overlay = [...html.matchAll(/href="([^"]*skill=lint-fix[^"]*)"/g)].map((m) => m[1].replaceAll("&amp;", "&"));
+  const opened = await Promise.all(overlay.map(async (href) => textOf(panel(await drawSkills({ kept, query: `&${href.split("?")[1].split("#")[0]}` }), "p-wskc-one"))));
+  assert.equal(opened.filter((text) => /Where a job loads another acme\/web It has its own/.test(text)).length, 1, opened.join("\n"));
+  // One that was read and holds none is named, and is no gap.
+  assert.match(textOf(panel(await drawSkills({ kept: keptOf({ repositories: { [REPO]: answer(REPO, listOf({})) } }) }), "p-wskc-rest")), /acme\/web no skill/);
+});
+
 test("a viewer reads the names and the steps, an operator the file too; a read-only console shows an operator the same", async () => {
   const [operator, viewer, readOnly] = await Promise.all([drawSkills({}), drawSkills({ role: "viewer" }), drawSkills({ readOnly: true })]);
-  const open = (page) => panel(page, "p-wsk-skill");
-  assert.ok(open(operator).includes('class="sk-yaml"') && open(operator).includes("Fix a frontend bug") && open(operator).includes("by sam"));
+  const open = (page) => panel(page, "p-wskc-one");
+  assert.ok(open(operator).includes('class="sk-yaml"') && panel(operator, "p-wskc-list").includes("Fix a frontend bug") && open(operator).includes("by sam"));
   assert.ok(open(readOnly).includes('class="sk-yaml"'));
   for (const text of ["sk-yaml", "Fix a frontend bug", "by sam"]) assert.ok(!viewer.includes(text), `a viewer's page: ${text}`);
-  assert.match(textOf(open(viewer)), /Run the browser tests calls playwright-check/);
+  assert.match(textOf(open(viewer)), /Run the browser tests with playwright-check/);
   assert.ok(viewer.includes("The file&#39;s own text is shown to operators only."));
   // No form, button or action on any of them: the page changes nothing.
-  for (const page of [operator, viewer, readOnly]) for (const id of ["p-wsk-list", "p-wsk-bad", "p-wsk-where", "p-wsk-skill"]) assert.doesNotMatch(panel(page, id), /<(?:form|button)|data-action/, id);
+  for (const page of [operator, viewer, readOnly]) for (const id of ["p-wskc-list", "p-wskc-look", "p-wskc-rest", "p-wskc-one"]) assert.doesNotMatch(panel(page, id), /<(?:form|button)|data-action/, id);
 });
 
 test("an agent's copy holds which skills are where and how many steps each has: no step's name, no text, no author", async () => {

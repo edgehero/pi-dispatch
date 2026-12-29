@@ -78,6 +78,6 @@ export function knowledgeRows(record) {
 export function proposedLinks(record, operator) {
   if (!operator || typeof record.project !== "string" || record.project === "") return null;
   const id = record.project;
-  const links = [record.notes?.kept > 0 ? html`<a class="link" href="${hrefOf("project-knowledge", { id })}#p-wk-proposed">The project's proposed notes</a>` : null, record.viewProposal?.outcome === "proposed" ? html`<a class="link" href="${hrefOf("project-views", { id })}">The project's proposed views</a>` : null].filter(Boolean);
+  const links = [record.notes?.kept > 0 ? html`<a class="link" href="${hrefOf("project-knowledge", { id })}#p-wkn-prop">The project's proposed notes</a>` : null, record.viewProposal?.outcome === "proposed" ? html`<a class="link" href="${hrefOf("project-views", { id })}">The project's proposed views</a>` : null].filter(Boolean);
   return links.length === 0 ? null : html`<p class="ld-foot"><span>${links.map((link, i) => html`${i > 0 ? " · " : null}${link}`)}</span></p>`;
 }

@@ -115,8 +115,12 @@ export function needTaskOf(view, it) {
 }
 
 /** Which rows the page's filters leave. Its words look at a task's number and title, as the board's do, and at the name of what is no task. */
+/** The pages that say something of the first few alone: Home, and a project's Overview of that project's. */
+const SHORT_PAGES = Object.freeze(["overview", "project-home"]);
+const projectAsked = (view) => (view.page === "project-home" ? view.query?.id : view.query?.project) ?? null;
 function keepsOf(view) {
-  const { project = null, goal = null, q = null, who = null } = view.query ?? {};
+  const { goal = null, q = null, who = null } = view.query ?? {};
+  const project = projectAsked(view);
   const titles = view.titles ?? (operatorOf(view) ? view.data?.workTitles?.titles ?? null : null);
   const named = typeof q === "string" ? taskMatcher(q, titles) : null;
   const parts = typeof q === "string" ? q.toLowerCase().split(/\s+/) : [];
@@ -150,17 +154,18 @@ export function queueOf(view) {
   const council = need.withCouncil.length === 0 ? [] : needsItemsOf(needsOf(at, { now: view.now, held: true }), view, jobs).filter((it) => it.withCouncil === true && keeps(it));
   const attention = items.filter((it) => !isPress(it));
   // Issue #1573: what a project's goal waits for a person to decide, a line for each goal: beside the number, since it holds up no run.
-  const { project = null, goal = null, q = null, who = null } = view.query ?? {};
+  const { goal = null, q = null, who = null } = view.query ?? {};
+  const project = projectAsked(view);
   const waiting = goalsWaiting(view);
   const decisions = goal !== null || q !== null || who !== null ? [] : (waiting?.rows ?? []).filter((r) => project === null || r.project === project).map((row) => ({ kind: "goal-decisions", ref: row.project, project: row.project, row }));
   const press = items.filter(isPress);
   // Home says something of the first few alone, the ones a person reads before the machinery's.
-  if (view.page === "overview") {
+  if (SHORT_PAGES.includes(view.page)) {
     const [first = null, ...next] = [...attention, ...decisions, ...press];
     // A goal that waits always has its line here, whatever else is before it: nothing else on Home leads to it.
     const goalNext = next.find((it) => it.kind === "goal-decisions");
     const shown = [first, ...(goalNext === undefined ? next.slice(0, HOME_ROWS - 1) : [...next.filter((it) => it !== goalNext).slice(0, HOME_ROWS - 2), goalNext].sort((a, b) => next.indexOf(a) - next.indexOf(b)))].filter((it) => it !== null);
-    return { need, items, attention, press, council, decisions, waiting, first, next: shown.slice(1), shown: shown.filter((it) => it.kind !== "goal-decisions"), picked: first, counted: needsCountOf(need), beside: true };
+    return { need, items, attention, press, council, decisions, waiting, first, next: shown.slice(1), shown: shown.filter((it) => it.kind !== "goal-decisions"), picked: first, counted: ((known) => (!filtered || known === null ? known : { count: items.length, atLeast: known.atLeast }))(needsCountOf(need)), beside: true };
   }
   const beside = view.page === "tasks";
   const all = [...attention, ...press];
@@ -193,10 +198,10 @@ export function needsReads(snapshot, query, now, { page = "parked", goals = null
   const got = queueOf(view);
   const none = { runs: new Set(), questions: [], approvals: [], residents: [], choices: [], picked: null, asks: false, item: null, items: [], answered: [] };
   if (got === null) return none;
-  const council = page === "overview" ? [] : got.council.slice(0, got.beside ? BESIDE.council : NEEDS_COUNCIL_ROWS);
+  const council = SHORT_PAGES.includes(page) ? [] : got.council.slice(0, got.beside ? BESIDE.council : NEEDS_COUNCIL_ROWS);
   const rows = [...got.shown, ...council, ...(got.picked === null ? [] : [got.picked])];
   const requests = rows.map((it) => it.request).filter((p) => p !== null && typeof p === "object");
-  const answered = page === "overview" ? [] : answeredRows(snapshot).slice(0, ANSWERED_ROWS);
+  const answered = SHORT_PAGES.includes(page) ? [] : answeredRows(snapshot).slice(0, ANSWERED_ROWS);
   const run = got.picked?.request && typeof got.picked.request.resident !== "string" ? got.picked.request : null;
   return {
     runs: new Set(run === null || typeof run.jobId !== "string" ? [] : [run.jobId]),
@@ -370,13 +375,13 @@ const FIRST_CHOICES = 3;
 const FIRST_WORDS = 240;
 
 /** Request `it` of a page's list (`queueOf`), short, to answer where it stands (Home's first): what it holds up, what it asks and is about, what pi suggests and why, its choices and the way to all of it. */
-export function askFirst(view, it) {
+export function askFirst(view, it, { tag = true } = {}) {
   const W = ASK_FIRST_WORDS;
   const s = view.data.snapshot;
   const operator = view.role === "operator";
   const href = needHref(view, it);
   const holds = holdsText(view, it);
-  const about = html`<p class="ask1__w">${itemMark(it, { viewer: !operator })}${ptagHtml(it.project, s)}${askerHtml(view, it)}${holds === null ? null : html`<span>${capital(holds)}</span>`}${Number.isFinite(it.at) ? html`<span>${timeHtml(it.at, view.now, { since: it.since ?? "Since" })}</span>` : null}</p>`;
+  const about = html`<p class="ask1__w">${itemMark(it, { viewer: !operator })}${tag ? ptagHtml(it.project, s) : null}${askerHtml(view, it)}${holds === null ? null : html`<span>${capital(holds)}</span>`}${Number.isFinite(it.at) ? html`<span>${timeHtml(it.at, view.now, { since: it.since ?? "Since" })}</span>` : null}</p>`;
   const title = html`<p class="ask1__q">${rowTitle(view, it)}</p>`;
   const open = ui.btn({ href, kind: ["sm", "ghost"], icon: "chev-r", label: W.details });
   // Why nothing goes on by itself, where pi-dispatch raised it: a task's failed checks, and that a person stopped its follow-ups.
@@ -400,6 +405,15 @@ export function askFirst(view, it) {
   const beside = it.beside ? html`<p class="ask1__t">${it.beside}</p>` : null;
   return html`<div class="ask1" data-ask data-slot-here>${about}${title}${said === null ? null : html`<p class="ask1__t">${cutWords(said, FIRST_WORDS)}</p>`}${beside}${council}${suggests}${first}<div class="tk__acts">${buttons ?? it.act ?? it.acts ?? null}${words}${open}</div></div>`;
 }
+
+/** The ones after the first, a line each: its mark, what it asks, what it says or holds, and whose it is. `tag` whether the project is named. */
+export const askNext = (view, items, { tag = true } = {}) => ui.lineList(items.map((it) => {
+  const operator = operatorOf(view);
+  const says = operator ? rowSays(view, it) : null;
+  const holds = holdsText(view, it);
+  const whose = (tag ? ptagHtml(it.project, view.data.snapshot) : null) ?? askerHtml(view, it);
+  return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), end: html`<small>${whose}</small>` };
+}), { say: true });
 
 // ---- the open one ------------------------------------------------------------------------------------------------------------
 

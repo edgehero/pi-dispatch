@@ -686,8 +686,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (!isFinite(ms) || now === null) return;
     now += clockAhead;
     var form = el.getAttribute("data-time") || "ago";
-    // Issue #1362: this browser may ask for exact times everywhere. How long something waits stays a length.
-    if (timesExact && form !== "wait") form = "exact";
+    // Issue #1362: this browser may ask for exact times everywhere.
+    if (timesExact) form = "exact";
     var text = timeWords(form, ms, now, false);
     // An instant to come is no age: it is written whole.
     if (text === null) text = timeWords("exact", ms, now, false);
@@ -1014,7 +1014,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   // what took its part (addresses.mjs OLD_PANEL_ANCHORS). A fragment never reaches the server, so the page swaps it in place
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
-  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...OLD_PANEL_ANCHORS, ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
+  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...Object.fromEntries(Object.entries(OLD_PANEL_ANCHORS).map(([id, to]) => [id, to.includes(" ") ? to.split(" ") : to])), ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
   // Issue #1361: and one of Fleet's old page, whose cards are pages of their own now: to the page that has it.
   var OLD_PAGE_ANCHORS = ${JSON.stringify(OLD_PAGE_ANCHORS)};
   // Issue #1709: and one of a project's Settings before each group of them had an address: under the project this page is of.
@@ -6200,7 +6200,7 @@ ${FIT_JS}
   function itemAsksWatch() {
     if (typeof document.querySelector !== "function" || !document.querySelector("[data-roadmap-asks-pending],[data-parts-draft-pending],[data-goals-draft-pending]")) return;
     later(function () {
-      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpg-parts input, #p-wpg-parts textarea, #p-wpg-parts select, #p-wpg-pic input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
+      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpgc-parts input, #p-wpgc-parts textarea, #p-wpgc-parts select, #p-wpgc-rest input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
       var written = false;
       for (var i = 0; i < boxes.length; i++) if (asksBoxMoved(boxes[i])) written = true;
       if (written || slotForm !== null || slotTicket !== null) { itemAsksWatch(); return; }

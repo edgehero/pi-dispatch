@@ -9,7 +9,7 @@ import { ACTIONS, PAGE_UNASKABLE } from "../src/console/actions.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
 import { decisionsCount, decisionsSentence, decisionsWait } from "../src/console/panels/goal-decisions.mjs";
-import { overviewGoal } from "../src/console/panels/project-overview.mjs";
+import { overviewYou } from "../src/console/panels/project-overview.mjs";
 import { decisionsShown, makeRoadmapService } from "../src/roadmap-view.mjs";
 import { needKeyOf } from "../src/console/panels/needs.mjs";
 import { ASKED, decidedRecord, decisionWorld, drawDecisions, laterRecord, mixedRecord, recordOf, settledOf } from "./helpers/decision-goldens.mjs";
@@ -87,12 +87,12 @@ test("the project's Roadmap lists what is open and what was decided, says what a
   assert.deepEqual([...panel(page, "p-wrm-decisions").matchAll(/data-action="decision-undo"/g)].length, 3);
   assert.match(text(page, "p-wrm-changed"), /Asked no more: Is a trial 14 or 30 days\?/, "what an update left out stands under What changed");
   assert.match(text(page, "p-wrm-waiting"), /No change to this roadmap waits for you\. 4 decisions do/);
-  // And on the project's Overview, beside its goal, for every role.
+  // And on the project's Overview, in Needs you, for every role.
   const { snapshot } = await decisionWorld({ records });
   for (const role of ["operator", "viewer", "agent"]) {
-    const view = { role, now: NEEDS_NOW, query: { id: "billing" }, data: { snapshot, now: NEEDS_NOW } };
-    assert.match(String(overviewGoal(view)), /<a class="link" href="\/projects\/billing\/roadmap#p-wrm-decisions">Its goal waits for 4 decisions<\/a>/, role);
-    assert.ok(!/Its goal waits/.test(String(overviewGoal({ ...view, query: { id: "web" } }))), "and not where it waits for none");
+    const view = { page: "project-home", role, now: NEEDS_NOW, query: { id: "billing" }, data: { snapshot, now: NEEDS_NOW } };
+    assert.match(String(overviewYou(view)), /goal waits for 4 decisions/, role);
+    assert.ok(!/goal waits/.test(String(overviewYou({ ...view, query: { id: "web" } }))), "and not where it waits for none");
   }
 });
 

@@ -116,7 +116,7 @@ async function page(role, specs, parts, opts = {}) {
   const view = await viewOf(role, specs, opts);
   const ctx = { query: { id: "web" }, session: SESSIONS[role], data: view.data, readOnly: opts.readOnly === true, theme: null, flash: null, maxStreams: 4 };
   const inner = html`<div class="wf-stack">${parts(view).map((part, i) => html`<section id="${`p-pv-${i + 1}`}" data-panel>${part}</section>`)}</div>`;
-  return String(wholePage({ title: "pi-dispatch console: Project", name: "project-home", body: shellHtml("project-home", ctx, inner), query: "", now: VIEWS_NOW }));
+  return String(wholePage({ title: "pi-dispatch console: Project", name: "project-views", body: shellHtml("project-views", ctx, inner), query: "", now: VIEWS_NOW }));
 }
 const cards = (source, role, opts) => page(role, VIEW_SPECS[source].map((e) => e.spec), (view) => VIEW_SPECS[source].map((e, i) => projectViewCard(e, view, { id: `v${i + 1}`, back: "/projects/web" })), opts);
 const both = (name, draw) => Object.fromEntries(["operator", "viewer"].map((role) => [`${name}.${role}`, () => draw(role)]));

@@ -1,5 +1,5 @@
 /**
- * What waits for a person over all projects (issue #1363, the WorkProjects card's Across projects): Needs you's own items
+ * What waits for a person over all projects (issue #1363, the WorkProjectsCalm card's Across projects): Needs you's own items
  * (`needsItemsOf`) and the one number (`needsCountOf`), grouped by the project each belongs to. NO SECOND RULE: what counts, for
  * whom and since when is `needsOf`'s, so this figure, the sidebar's and Needs you's are one for the same data and the same reader.
  */

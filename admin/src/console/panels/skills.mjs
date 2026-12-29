@@ -1,11 +1,11 @@
 /**
- * A project's Skills page (issue #1355, the WorkSkills card): every skill pi can run there with the steps it declares, what it
- * calls, what starts it and where it lives; the files that need a fix; where declared steps show; and one skill's file beside
- * the list. What it draws is `projectSkillsView`'s (skills-view.mjs), which says what was read and what was not.
+ * A project's Skills page (issues #1355 and #1708, the WorkSkillsCalm card): what is broken, with the button that opens the line; each skill
+ * with what it does in words, a dot for each step it declares and what starts it; one skill step by step beside the list; and the
+ * rest of it, a line each. What it draws is `projectSkillsView`'s (skills-view.mjs), which says what was read and what was not.
  *
  * EVERY NAME, STEP AND LINE OF TEXT IS A REPOSITORY'S, so each goes through `html`'s escaping as any value does, and a link
- * out is drawn only where `forgeFileLinkOf` builds one. A viewer reads the names and the steps; the frontmatter's text and the
- * name of the commit's author are an operator's; an agent's copy holds neither a step's name nor any text (`skillsForAgent`).
+ * out is drawn only where `forgeFileLinkOf` builds one. A viewer reads the names and the steps; the frontmatter's text, what
+ * a skill says it does among it, and the name of the commit's author are an operator's; an agent's copy holds neither a step's name nor any text (`skillsForAgent`).
  *
  * WHAT WAS NOT READ IS OF THE REPOSITORY, NOT OF THIS PAGE, where a forge gave no answer: the page's own read answered, and the
  * live pill says so. Only Valkey's silence is the page's, and is said in the words the pill's rule knows.
@@ -17,15 +17,16 @@ import { chosenSkill } from "../../skills-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { foldHtml } from "../needs-you.mjs";
 import { NEXT_REFRESH_TEXT, REGISTRY_PART_TEXT, RELOAD_TEXT, plural, registryPartText, snapshotMissingText, timeHtml } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { preText } from "../transcript.mjs";
-import { projectSlot } from "./overview.mjs";
 
 const FORGE_NAMES = Object.freeze({ github: "GitHub", gitlab: "GitLab", forgejo: "Forgejo", azure: "Azure DevOps" });
-/** How many files that need a fix are drawn as cards, and how many starters one row names. */
-const FIXES_SHOWN = 5;
-const STARTERS_SHOWN = 3;
+/** How many lines stand open of what needs a look and of the list; the rest folds under them. */
+const FIXES_SHOWN = 4;
+const SKILLS_SHOWN = 8;
+const NOTES_SHOWN = 2;
 
 /** The page's own words, for its tests and its ledger. */
 export const SKILLS_WORDS = Object.freeze({
@@ -33,13 +34,16 @@ export const SKILLS_WORDS = Object.freeze({
   none: "pi finds no skill here. A skill is a folder under .pi/skills with a SKILL.md, on the default branch.",
   nothing: "nothing starts it",
   noProjects: "The projects file could not be read, so which repositories and folders are this project's is not known.",
-  unkept: "The last read of these repositories could not be opened (is Valkey reachable?).",
+  unkept: "The last read of these repositories could not be opened (is Valkey reachable?), so what they hold is not known.",
   busy: "the machine was too busy to read every file there. It is read again after a minute.",
   viewer: "The file's own text is shown to operators only.",
   task: "\"step 3 of 5: Change the code\" on the Tasks board and on the task's own page, to viewers too, with the whole list on that page and in the task open beside the board",
   shut: "It did not open, is larger than 1 MiB, or holds more frontmatter than is read here, so what pi does with it is not said.",
-  skippedWhy: "its frontmatter is not valid YAML, or it has no description",
+  skippedWhy: "Its first lines can't be read, or say nothing about what it does.",
   skippedCost: "A tab, or an unquoted colon in a value, costs the whole skill and not only its steps.",
+  rest: "Where each one lives",
+  steps: "Where its steps show",
+  cannot: "What steps cannot do",
   operatorReads: "A machine reads it when an operator opens this page.",
 });
 
@@ -72,9 +76,8 @@ const MAY_HOLD_MORE = Object.freeze({
 });
 
 /** The card's own frame (`wf-card`), as Home draws it. */
-const card = ({ title, help = null, sub = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}</div>${body}</div>`;
+const card = ({ title, help = null, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
 const line = (text) => html`<p class="wf-sys__l">${text}</p>`;
-const FIX_MARK = ui.mark("fix");
 const list = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
 const viewOf = (view) => view?.data?.projectSkills ?? null;
@@ -93,6 +96,9 @@ function placeText(row) {
   if (place.kind === "trigger") return `the skills folder ${place.label}${on}`;
   return `package ${place.package}${place.version ? ` ${place.version}` : ""}${hosts.length === place.hosts.length && hosts.length > 1 ? "" : on}`;
 }
+
+/** Whose own skill of this name a job there loads in its place, or null. */
+const behindText = (row) => ((row.behind ?? []).length === 0 ? null : `after ${list(row.behind.map((label) => `${label}'s`))} own`);
 
 /** A file as it is asked for: its path in the repository or folder, or under the place that holds it. */
 const pathText = (row) => (row.skill.file === "?" ? "a file whose path is not shown" : row.place.kind === "repository" || row.place.kind === "folder" ? `.pi/skills/${row.skill.file}` : row.skill.file);
@@ -122,53 +128,26 @@ export function triggerWords(view, index) {
 /** What starts a skill, as words: an automation, a merge grant's review, or another skill's step. */
 const starterText = (view, s) => (s.kind === "step" ? `${s.skill}, step ${s.step}` : `${s.kind === "review" ? "review on " : ""}${triggerWords(view, s.index)}${s.off === true ? " (switched off)" : ""}`);
 
+/** What starts it, in the few words a line has room for: the first, and how many more there are. */
 function startersText(view, row) {
-  if (row.startedBy.length === 0) return row.startsKnown ? SKILLS_WORDS.nothing : "not known";
-  const shown = row.startedBy.slice(0, STARTERS_SHOWN).map((s) => starterText(view, s));
-  return `${shown.join("; ")}${row.startedBy.length > shown.length ? ` and ${row.startedBy.length - shown.length} more` : ""}`;
+  const [first] = row.startedBy;
+  if (first === undefined) return row.startsKnown ? SKILLS_WORDS.nothing : "not known";
+  const said = first.kind === "step" ? `a step of ${first.skill}` : `${first.kind === "review" ? "the review of " : ""}${triggerWords(view, first.index).replace(/, (?:on a schedule|after a merge)$/, "")}${first.off === true ? ", switched off" : ""}`;
+  return `${said}${row.startedBy.length > 1 ? ` and ${row.startedBy.length - 1} more` : ""}`;
 }
 
-/** The Steps cell: the card's three answers, and a word for a file no job runs as a skill. */
+/** Its steps as the list has them: a dot for each, or in words why there is none. */
 function stepsCell(skill) {
-  if (skill.unreadable?.line !== undefined) return html`<span class="sk-bad">unreadable, line ${skill.unreadable.line}</span>`;
-  if (skill.state === "busy") return html`<span class="sk-none">too busy to read</span>`;
-  const word = { skipped: "skipped by pi", shut: "not opened", taken: "name taken", odd: "no skill's name" }[skill.state];
-  if (word !== undefined) return html`<span class="sk-bad">${word}</span>`;
+  const word = { busy: "still to come", skipped: "pi skips it", shut: "not opened", taken: "name taken", odd: "no skill's name" }[skill.state] ?? (skill.unreadable === undefined ? null : "steps are wrong");
   const n = stepCount(skill);
-  return n > 0 ? html`<span>${n} declared</span>` : html`<span class="sk-none">none declared</span>`;
+  if (word !== null || n === 0) return html`<small>${word ?? "no steps"}</small>`;
+  return html`<span class="skt" role="img" aria-label="${plural(n, "step")}">${Array.from({ length: n }, () => html`<i></i>`)}</span>`;
 }
 
 /** The address of one skill beside the list: by its name, and by its row too where another has the name. */
 function rowHref(view, row, rows) {
   const twin = rows.some((other) => other !== row && other.skill.name === row.skill.name);
   return hrefOf("project-skills", { id: projectOf(view), skill: row.skill.name, ...(twin ? { of: row.id } : {}) });
-}
-
-/** A repository and what was read of it: "acme/web main at 9c1e2f4". */
-const tipText = (place) => `${place.label}${place.branch ? ` ${place.branch}` : ""}${place.commit ? ` at ${place.commit.slice(0, 7)}` : ""}`;
-
-/** Why a project with no skill on the page has none, in a few words: what stands in the way, or that the read is under way. */
-function notListed(v) {
-  if (v.unkept) return "its skills are not known";
-  const shut = v.places.filter((p) => ["unread", "over", "absent", "empty"].includes(p.state));
-  if (shut.length === 0 || shut.length < v.places.length) return "no skill read yet";
-  if (shut.length > 1) return `none of its ${v.places.length} places could be listed`;
-  const [p] = shut;
-  return p.state === "empty" ? "no commit yet" : p.state === "over" ? `not listed: its .pi/ ${OVER[p.reason].said}` : p.state === "absent" ? "not on this console's machine" : `not listed: ${WHY[p.why].short(FORGE_NAMES[p.forge] ?? "its forge")}`;
-}
-
-/** The line under the title: the project's tag, where its work is, and how many of its skills say their steps. */
-export function skillsHeadline(view) {
-  const v = viewOf(view);
-  const id = projectOf(view);
-  const slot = projectSlot(id, view?.data?.snapshot);
-  const tag = html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${id}</span>`;
-  if (v === null) return tag;
-  const where = v.places.slice(0, 3).map((p) => (p.kind === "folder" ? `the folder ${p.label}` : p.label));
-  const members = v.places.length > 3 ? `${where.join(", ")} and ${v.places.length - 3} more` : list(where);
-  const total = v.total + v.more;
-  const counted = total > 0 ? `${v.whole ? "" : "at least "}${plural(total, "skill")}, ${v.declared} ${v.declared === 1 ? "declares its" : "declare their"} steps` : v.whole ? "no skills" : notListed(v);
-  return html`${tag} ${members}${members ? " · " : ""}${counted}`;
 }
 
 const inOrder = (a, b) => Number(b.fix) - Number(a.fix);
@@ -216,26 +195,34 @@ function notes(view, v, { members = false, again = NEXT_REFRESH_TEXT } = {}) {
   if (v.moreRepositories + v.moreFolders > 0) add(`${plural(v.moreRepositories + v.moreFolders, "more member")} of ${v.id} ${v.moreRepositories + v.moreFolders === 1 ? "is" : "are"} past what one page reads.`);
   return out.sort(inOrder);
 }
-const noteLine = ({ text, fix }) => (fix ? html`<p class="wf-say">${FIX_MARK} <span>${text}</span></p>` : line(text));
+const noteLine = ({ text, fix }) => (fix ? html`<p class="wf-say">${ui.mark("fix")} <span>${text}</span></p>` : line(text));
 
-/** `p-wsk-list`: every skill pi can run in the project. */
+/** Its first `shown` lines, and the rest in a line that opens under them. `wrap` draws a list of them. */
+function folded(rows, shown, wrap, open = false) {
+  const more = rows.length - shown;
+  if (more <= 0) return wrap(rows);
+  return html`${wrap(rows.slice(0, shown))}${foldHtml(`${more} more`, wrap(rows.slice(shown)), { open })}`;
+}
+
+/** `p-wskc-list`: each skill pi can run in the project, with what it does. */
 export function skillsList(view) {
   const v = viewOf(view);
-  const title = `Skills pi can run in ${projectOf(view)}`;
+  const title = `What pi can do in ${projectOf(view)}`;
   if (v === null) {
     const file = view.data?.snapshot?.projects;
     return card({ title, body: line(file?.unreadable ? `${SKILLS_WORDS.noProjects} ${NEXT_REFRESH_TEXT}` : fileTrouble(file, "projects file", view.data?.snapshot) ?? snapshotMissingText(view)) });
   }
   const chosen = chosenSkill(v, view.query);
-  const read = v.places.filter((p) => p.state === "read");
-  const oldest = Math.min(...read.map((p) => Date.parse(p.at ?? "")).filter(Number.isFinite));
-  const sub = read.length === 0 ? null : html`${read.slice(0, 2).map(tipText).join(", ")}${read.length > 2 ? ` and ${read.length - 2} more` : ""}${Number.isFinite(oldest) ? html` · read ${timeHtml(oldest, view.now)}` : ""}`;
-  const rows = v.rows.map((row) => html`<tr${row === chosen ? html` class="sk-sel" aria-current="true"` : null}><td>${needsFix(row.skill) ? FIX_MARK : ui.mark()}</td><td><a class="sk-name" href="${rowHref(view, row, v.rows)}"><b class="wf-mono">${row.skill.name}</b></a></td><td>${stepsCell(row.skill)}</td><td>${row.calls.join(", ")}</td><td>${row.skill.state === "taken" ? "" : startersText(view, row)}</td><td>${placeText(row)}${row.behind.length > 0 ? `, after ${list(row.behind)}'s own` : ""}</td></tr>`);
-  const heads = ["", "Skill", "Steps", "Calls", "Started by", "Where it lives"];
-  const table = rows.length === 0 ? (v.whole ? line(SKILLS_WORDS.none) : null) : html`<div class="wt-wrap"><table class="wt"><thead><tr>${heads.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  const said = notes(view, v).map(noteLine);
-  // With nothing to list, why comes before where it would have been looked for.
-  return card({ title, sub, body: rows.length === 0 ? html`${table}${said}${line(SKILLS_WORDS.order)}` : html`${table}${line(SKILLS_WORDS.order)}${said}` });
+  const twice = new Set(v.rows.map((r) => r.skill.name).filter((name, i, all) => all.indexOf(name) !== i));
+  const rows = v.rows.map((row) => {
+    // Two of one name are told apart by where they live, which stands on the line for them alone.
+    const where = twice.has(row.skill.name) ? [`in ${placeText(row)}`, behindText(row)].filter((x) => x !== null).join(", ") : null;
+    const what = [view.role === "operator" ? row.skill.what ?? null : null, where].filter((x) => x !== null).join(", ");
+    return html`<li><a class="skl${row === chosen ? " skl--on" : ""}" href="${rowHref(view, row, v.rows)}"${row === chosen ? html` aria-current="true"` : null}><span><b>${row.skill.name}</b>${what === "" ? null : html`<small>${what}</small>`}</span>${stepsCell(row.skill)}<span class="skl-b">${startersText(view, row)}</span></a></li>`;
+  });
+  const said = notes(view, v).filter((n) => !n.fix).map(noteLine);
+  const skills = rows.length > 0 ? folded(rows, SKILLS_SHOWN, (some) => html`<ul class="skls">${some}</ul>`, v.rows.indexOf(chosen) >= SKILLS_SHOWN) : v.whole ? line(SKILLS_WORDS.none) : null;
+  return card({ title, body: html`${skills}${said.length === 0 ? null : folded(said, NOTES_SHOWN, (some) => html`${some}`)}${skills === null && said.length === 0 ? line(html`Nothing is listed: see <a class="link" href="#p-wskc-look">Needs a look</a>.`) : null}` });
 }
 
 /** A fault's sentence, the field names in it in the code face where they are a step's fields. */
@@ -245,48 +232,69 @@ function faultHtml(fault) {
   return html`${text.split(/\b(id|name|uses)\b/).map((part, i) => (i % 2 === 1 ? html`<code class="wf-mono">${part}</code>` : part))}`;
 }
 
-function fixCard(view, row) {
-  const { skill, place } = row;
-  const where = place.kind === "repository" ? `in ${place.label}` : `in ${placeText(row)}`;
+/** One file that needs a fix, as a line: what is wrong and where, what it costs, and the button that opens the line of it. */
+function fixLine(view, row) {
+  const { skill } = row;
   const at = skill.unreadable?.line;
-  const path = html`<code class="wf-mono">${pathText(row)}</code>`;
-  const runs = row.startedBy.filter((s) => s.kind === "trigger").map((s) => starterText(view, s));
   const said = {
-    loads: ["steps unreadable", html`Line ${at} of ${path}: ${faultHtml(skill.unreadable?.fault)}.`, `Until it is fixed ${where}, runs ${runs.length > 0 ? `started by ${list(runs)}` : `of ${skill.name}`} show the phases pi names, as a skill with no steps does. pi still loads the skill, so nothing else changes.`],
-    skipped: ["pi skips this file", at === undefined ? html`${path}: ${SKILLS_WORDS.skippedWhy}.` : html`${path}: ${SKILLS_WORDS.skippedWhy}. Line ${at} of it: ${faultHtml(skill.unreadable.fault)}.`, `${runs.length > 0 ? `Runs started by ${list(runs)} work` : `A run that names ${skill.name} works`} without it, or with the next skill of that name in the order under the list.`, SKILLS_WORDS.skippedCost],
-    shut: ["did not open", html`${path}`, SKILLS_WORDS.shut],
-    taken: ["name taken", html`${path}: another file here has the name ${skill.name}, and pi loads the first it meets.`, "Give it a name of its own in its frontmatter, or take one of the two out."],
-    odd: ["no skill's name", html`${path}: its frontmatter gives a name no automation can start.`, "A skill's name is a to z, 0 to 9, dashes and underscores, up to 64 characters."],
+    loads: [`${skill.name} names its steps wrong`, html`Line ${at}: ${faultHtml(skill.unreadable?.fault)}. It still runs, and shows no steps.`],
+    skipped: [`pi skips ${skill.name}`, html`${SKILLS_WORDS.skippedWhy}${at === undefined ? null : html` Line ${at}: ${faultHtml(skill.unreadable.fault)}.`}`],
+    shut: [`${skill.name} did not open`, SKILLS_WORDS.shut],
+    taken: [`Two skills are called ${skill.name}`, html`pi loads the first it meets, and never ${code(pathText(row))}. Give it a name of its own, or take one of the two out.`],
+    odd: [`${skill.name} has a name nothing can start`, "A skill's name is a to z, 0 to 9, dashes and underscores, up to 64 characters."],
   }[skill.state];
   const href = fileLink(row, view, at ?? null);
-  const open = href === null ? null : html`<div class="tk__acts">${ui.outLink({ href, label: html`${ui.icon("git", { size: "sm" })}${at === undefined ? "Open it" : `Open line ${at}`} in ${place.label}`, btn: "sm" })}</div>`;
-  // What a fault in the steps changes (the phases a run shows, and nothing else) is behind the ? of the head (issue #1325). What a
-  // skipped file costs is a job that runs without its skill, so it stays on the page with what is wrong and where.
-  const help = skill.state === "loads" ? { what: "A fault in the steps", body: said[2], docs: "docs/console.md#a-projects-skills" } : null;
-  return card({ title: `${skill.name}: ${said[0]}`, help, body: html`<p class="wf-say">${FIX_MARK} <span>${said[1]}</span></p>${help === null ? said.slice(2).map(line) : null}${open}` });
+  return { mark: ui.mark("fix"), title: html`<b>${said[0]}</b>`, small: said[1], href: rowHref(view, row, viewOf(view).rows), button: href === null ? null : ui.outLink({ href, label: at === undefined ? "Open it" : `Open line ${at}`, btn: [] }) };
 }
 
-/** `p-wsk-bad`: each file that needs a fix, with its line and its fault; nothing where none does. */
+/** `p-wskc-look`: what a person has to mend, a file or a place that cannot be read; nothing where there is none. */
 export function skillsToFix(view) {
   const v = viewOf(view);
-  const bad = v === null ? [] : v.rows.filter((row) => needsFix(row.skill));
-  if (bad.length === 0) return html``;
-  const more = bad.length - FIXES_SHOWN;
-  return html`<div class="wf-stack">${bad.slice(0, FIXES_SHOWN).map((row) => fixCard(view, row))}${more > 0 ? line(`${plural(more, "more file")} ${more === 1 ? "needs" : "need"} a fix: open each from the list.`) : null}</div>`;
+  if (v === null) return html``;
+  const places = notes(view, v).filter((n) => n.fix).map(({ text }) => ({ mark: ui.mark("fix"), title: text }));
+  const rows = [...v.rows.filter((row) => needsFix(row.skill)).map((row) => fixLine(view, row)), ...places];
+  return rows.length === 0 ? html`` : card({ title: "Needs a look", body: folded(rows, FIXES_SHOWN, (some) => ui.lineList(some, { say: true })) });
 }
 
-/** `p-wsk-where`: where declared steps show. */
-export function skillsWhere() {
-  const item = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
-  return card({ title: "Where declared steps show", body: html`<ul class="wf-next">${[
-    item("bolt", "An automation's page", "the steps its skill declares, before any run"),
-    item("issue", "A task", SKILLS_WORDS.task),
-    item("runs", "A run", "done, now and not reached, against the list it pinned"),
-    item("chain", "The Flows map", "a step's uses is a declared edge, not a guess from the text"),
-  ]}</ul>` });
+/** The places a project's skills come from, each with when it was read and which it holds. */
+function placesHtml(view, v) {
+  const at = (place, row) => {
+    const names = v.rows.filter((r) => r.place === place).map((r) => (behindText(r) === null ? r.skill.name : `${r.skill.name} (${behindText(r)})`));
+    const when = Date.parse(place.at ?? "");
+    const read = `${place.branch ? `${place.branch} ` : ""}${place.commit ? `at ${place.commit.slice(0, 7)}` : ""}`.trim();
+    return html`<div><dt>${placeText({ place, hosts: row?.hosts ?? [] })}</dt><dd>${names.length === 0 ? "no skill" : list(names)}${read === "" && !Number.isFinite(when) ? null : html`<small>${read}${read !== "" && Number.isFinite(when) ? ", " : ""}${Number.isFinite(when) ? html`read ${timeHtml(when, view.now)}` : null}</small>`}</dd></div>`;
+  };
+  // A repository or folder that was read and holds none is named too: it is no gap.
+  const places = [...new Set([...v.rows.map((r) => r.place), ...v.places.filter((p) => p.state === "read" && !p.list?.unknown && !v.rows.some((r) => r.place === p))])].map((place) => at(place, v.rows.find((r) => r.place === place)));
+  return html`${places.length === 0 ? null : html`<dl class="wf-props">${places}</dl>`}${line(SKILLS_WORDS.order)}`;
+}
+/** The kinds of place there are, in few words. */
+function placesText(v) {
+  const kinds = new Set(v.rows.map((r) => r.place.kind));
+  const own = [...new Set(v.rows.filter((r) => ["repository", "folder"].includes(r.place.kind)).map((r) => r.place.label.split("/").at(-1)))];
+  return [...(own.length > 2 ? [`${own.length} places of its own`] : own), ...(kinds.has("overlay") || kinds.has("trigger") ? ["the machines"] : []), ...(kinds.has("package") ? ["a package"] : [])].join(", ");
 }
 
-const props = (pairs) => html`<dl class="wf-props">${pairs.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+/** `p-wskc-rest`: where each one lives, where its steps show, and what steps cannot do. */
+export function skillsRest(view) {
+  const v = viewOf(view);
+  const facts = (rows) => html`<ul class="wf-next">${rows.map(([icon, title, text]) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`)}</ul>`;
+  return card({ title: ui.REST_TITLE, body: ui.ways([
+    v === null ? null : { icon: "folder", title: SKILLS_WORDS.rest, small: placesText(v) || null, body: placesHtml(view, v) },
+    { icon: "eye", title: SKILLS_WORDS.steps, small: "a task, a run, the map", body: facts([
+      ["bolt", "An automation's page", "the steps its skill declares, before any run"],
+      ["issue", "A task", SKILLS_WORDS.task],
+      ["runs", "A run", "done, now and not reached, against the list it pinned"],
+      ["chain", "The Flows map", "a step's uses is a declared edge, not a guess from the text"],
+    ]) },
+    { icon: "info", title: SKILLS_WORDS.cannot, body: html`${facts([
+      ["shield", "Change what a job may do", "they add no tool, stage, permission or gate"],
+      ["git", "Change during a run", "read at the commit the job pins, before pi runs"],
+      ["info", "Decide anything", "pi may skip or repeat one; progress stays advisory"],
+    ])}<p class="wf-hint">At most 12 steps. An <code class="wf-mono">id</code> is a-z, 0-9 and dashes, up to 32; a name up to 64 characters; <code class="wf-mono">uses</code> names a skill.</p>` },
+  ]) });
+}
+
 const code = (text) => html`<span class="code">${text}</span>`;
 
 /** The frontmatter as it stands, its steps marked. The dashes are the file's first and last line, which the list does not keep. */
@@ -301,65 +309,61 @@ function frontHtml(row) {
   return html`<pre class="sk-yaml" aria-label="${`The frontmatter of ${name}'s SKILL.md`}"><code>${preText(`---\n${join(lines.slice(0, from))}`)}${from === to ? null : html`<span class="sk-hl">${preText(lines.slice(from, to).join("\n"))}</span>`}${preText(`${join(lines.slice(to))}${cut}---`)}</code></pre>`;
 }
 
-/** The steps as a list, for a reader who is not shown the file's text. */
-function stepsHtml(view, row) {
-  const { steps } = row.skill;
-  if (!Array.isArray(steps)) return stepCount(row.skill) > 0 ? line(`${plural(stepCount(row.skill), "step")} declared.`) : null;
-  return html`<ol class="wf-next">${steps.map((s, i) => html`<li><span class="wf-n">${i + 1}</span><span><b>${s.name}</b>${s.uses ? html`<small>calls ${code(s.uses)}</small>` : null}</span></li>`)}</ol>${line(SKILLS_WORDS.viewer)}`;
+/** Its steps, one under the other as they run. */
+function stepsHtml(skill) {
+  const { steps } = skill;
+  if (!Array.isArray(steps)) return line(stepCount(skill) > 0 ? `${plural(stepCount(skill), "step")} declared.` : { busy: `Its steps are still to come: ${SKILLS_WORDS.busy}`, loads: skill.unreadable === undefined ? "It declares no steps, so a run shows the phases pi names." : "Its steps can't be read, so a run shows the phases pi names." }[skill.state] ?? "No job runs this file as a skill.");
+  return html`<ol class="nt-s">${steps.map((s, i) => html`<li><i class="st-i">${i + 1}</i><span><b>${s.name}</b>${s.uses ? html`<small>with ${s.uses}</small>` : null}</span></li>`)}</ol>`;
 }
 
-/** Whether a job or an agent may start a skill: the gate reads one file, committed with the work, whatever another says. */
+/** Whether a job or an agent may start a skill, `{ said, why }`: the gate reads one file, committed with the work, whatever another says. */
 function aiText(row) {
   const { place, skill } = row;
-  if (place.kind !== "repository" && place.kind !== "folder") return "no, a job or an agent starts only a skill committed with the work";
-  if (skill.ai) return html`yes, ${code("ai-trigger: allow")}`;
-  if (skill.file !== `${skill.name}/SKILL.md`) return html`no, a job or an agent starts only the file at ${code(`.pi/skills/${skill.name}/SKILL.md`)}`;
-  if (skill.state === "busy") return "not known, the machine was too busy to read the file";
-  return skill.state === "shut" ? "not known, the file did not open" : html`no, its frontmatter has no ${code("ai-trigger: allow")}`;
+  if (place.kind !== "repository" && place.kind !== "folder") return { said: "no", why: "A job or an agent starts only a skill committed with the work." };
+  if (skill.ai) return { said: "yes", why: html`Its first lines say ${code("ai-trigger: allow")}.` };
+  if (skill.file !== `${skill.name}/SKILL.md`) return { said: "no", why: html`A job or an agent starts only the file at ${code(`.pi/skills/${skill.name}/SKILL.md`)}.` };
+  if (skill.state === "busy") return { said: "not known", why: "The machine was too busy to read the file." };
+  return skill.state === "shut" ? { said: "not known", why: "The file did not open." } : { said: "no", why: html`Its first lines have no ${code("ai-trigger: allow")}.` };
 }
 
 /** How many of what starts the open skill stand beside its file. */
 const OPENED_STARTERS = 8;
 
-/** `p-wsk-skill`: one skill beside the list, and what steps cannot do. */
+/** The id of the line that holds the open skill's file, which the link in its head leads to. */
+const FILE_LINE = "skill-file";
+
+/** `p-wskc-one`: one skill step by step, what starts it, who changed it last, and its file. */
 export function skillOpened(view) {
   const v = viewOf(view);
   if (v === null) return html``;
   const row = chosenSkill(v, view.query);
-  const cannot = html`<h3 class="wf-h3">What steps cannot do</h3><ul class="wf-next">${[
-    ["shield", "Change what a job may do", "they add no tool, stage, permission or gate"],
-    ["git", "Change during a run", "read at the commit the job pins, before pi runs"],
-    ["info", "Decide anything", "pi may skip or repeat one; progress stays advisory"],
-  ].map(([icon, title, text]) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`)}</ul>`;
-  const bounds = html`<p class="wf-hint">At most 12 steps. An <code class="wf-mono">id</code> is a-z, 0-9 and dashes, up to 32; a name up to 64 characters; <code class="wf-mono">uses</code> names a skill.</p>`;
   if (row === null) {
     const asked = view.query?.skill ?? null;
-    return html`<aside class="wf-card wf-side2" aria-label="One skill">${asked === null ? null : html`<div class="wf-panel__top"><b class="wf-mono">${asked}</b></div>${line(v.whole ? "No skill of that name is here." : "No skill of that name is in what was read so far.")}`}${bounds}${cannot}</aside>`;
+    return asked === null ? html`` : card({ title: asked, body: line(v.whole ? "No skill of that name is here." : "No skill of that name is in what was read so far.") });
   }
   const { place, skill } = row;
   const operator = view.role === "operator";
   const href = fileLink(row, view);
   const made = Date.parse(place.committedAt ?? "");
-  const commit = place.kind === "folder" ? `${(place.commit ?? "").slice(0, 7)} at its HEAD` : html`${(place.commit ?? "").slice(0, 7)}${place.branch ? ` on ${place.branch}` : ""}${operator && place.author ? `, by ${place.author}` : ""}${Number.isFinite(made) ? html`, ${timeHtml(made, view.now)}` : ""}`;
   const committed = place.kind === "repository" || place.kind === "folder";
+  const sha = (place.commit ?? "").slice(0, 7);
+  const commit = place.kind === "folder" ? `${sha} at its HEAD` : html`${sha}${place.branch ? ` on ${place.branch}` : ""}`;
+  const changed = [Number.isFinite(made) ? timeHtml(made, view.now) : null, operator && place.author ? `by ${place.author}` : null].filter((x) => x !== null);
   const starters = row.startedBy.slice(0, OPENED_STARTERS).map((s) => {
     const called = s.kind === "step" ? v.rows.find((r) => r.skill.name === s.skill) : null;
     const to = s.kind === "step" ? (called ? rowHref(view, called, v.rows) : null) : hrefOf("trigger", { index: s.index });
     // Each on its own line: two links side by side read as one.
     return html`<div>${to === null ? starterText(view, s) : html`<a class="link" href="${to}">${starterText(view, s)}</a>`}</div>`;
   });
-  return html`<aside class="wf-card wf-side2" aria-label="${`Skill ${skill.name}`}">
-<div class="wf-panel__top"><b class="wf-mono">${skill.name}</b>${href === null ? null : ui.outLink({ href, label: html`Open in ${place.label}${ui.icon("chev-r", { size: "sm" })}`, btn: ["sm", "ghost"] })}</div>
-<div class="sk-one">${props([
-    // What the list says of it, wherever that is not the steps themselves, which stand below.
-    ...(stepCount(skill) > 0 && !needsFix(skill) ? [] : [["Steps", stepsCell(skill)]]),
-    ["File", code(pathText(row))],
-    committed ? ["Commit", commit] : ["Where it lives", placeText(row)],
-    ["AI may start it", aiText(row)],
-    ["Started by", starters.length > 0 ? html`${starters}${row.startedBy.length > starters.length ? html`<div>and ${row.startedBy.length - starters.length} more</div>` : null}` : startersText(view, row)],
-  ])}</div>
-${operator ? frontHtml(row) : stepsHtml(view, row)}
-${bounds}${cannot}</aside>`;
+  const ai = aiText(row);
+  return card({ title: skill.name, end: html`<a class="link" href="#${FILE_LINE}">Its file</a>`, body: html`${stepsHtml(skill)}${ui.setLines([
+    { name: "Started by", value: startersText(view, row), strong: row.startedBy.length > 0, body: starters.length === 0 ? null : html`${starters}${row.startedBy.length > starters.length ? html`<div>and ${row.startedBy.length - starters.length} more</div>` : null}` },
+    behindText(row) === null ? null : { name: "Where a job loads another", value: list(row.behind), body: line("It has its own skill of this name, and a job there loads that one.") },
+    row.calls.length === 0 ? null : { name: "Uses", value: list(row.calls.slice(0, 2)) + (row.calls.length > 2 ? ` and ${row.calls.length - 2} more` : ""), body: html`${row.calls.map((name) => { const called = v.rows.find((r) => r.skill.name === name); return html`<div>${called === undefined ? name : html`<a class="link" href="${rowHref(view, called, v.rows)}">${name}</a>`}</div>`; })}` },
+    { name: "pi may start it itself", value: ai.said, body: line(ai.why) },
+    committed && changed.length > 0 ? { name: "Changed", value: changed.length === 2 ? html`${changed[0]}, ${changed[1]}` : changed[0], body: line(html`The newest commit that was read: ${commit}.`) } : null,
+    { name: "Its file", value: skill.file === "?" ? "path not shown" : skill.file.split("/").at(-1), id: FILE_LINE, body: html`<p>${code(pathText(row))} in ${placeText(row)}</p>${operator ? frontHtml(row) : line(SKILLS_WORDS.viewer)}${href === null ? null : ui.outLink({ href, label: `Open in ${place.label}`, btn: ["sm"] })}` },
+  ])}` });
 }
 
 /** How many places one trigger's page draws its skill's steps for; the rest are counted, and each project's Skills page has them. */

@@ -1,5 +1,5 @@
 /**
- * A project's Progress tab (issue #1668, the WorkProgress card), each state as the whole page. The parts, their states, the weeks and the sentences are
+ * A project's Progress tab (issue #1668, the WorkProgressCalm card), each state as the whole page. The parts, their states, the weeks and the sentences are
  * what the console's own service makes of facts as a worker keeps them (`progress-world.mjs`); whether main is tested is its own state too.
  */
 import { partsDraftAsk, partsDraftDigest } from "@edgehero/pi-dispatch/parts-draft";
@@ -66,6 +66,7 @@ export const PROJECT_PROGRESS_DRAW = Object.freeze({
   "project-progress-part-gone.operator": draw({ query: "&open=part&of=no-such-part" }),
   "project-progress-repair.operator": draw({ query: "&open=repair" }),
   // Marked by a person, where nothing tests main: it works, and is never proven.
+  "project-progress-no-test.operator": draw({ test: null }),
   "project-progress-marked.operator": draw({ test: null, query: "&open=part&of=exports&week=2026-09-14", parts: { marked: { exports: { by: "sam", at: PAGES_NOW - 23 * DAY } } } }),
   "project-progress-old-image.operator": draw({ test: PARTLESS() }),
   // Weeks nobody kept, one a newer release wrote, and labels that could not be read.

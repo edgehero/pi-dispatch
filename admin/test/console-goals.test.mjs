@@ -217,7 +217,7 @@ test("Projects, a project and the Timeline show the same goals, by the same slac
   for (const [name, query] of [["projects", ""], ["project-home", "id=api"]]) {
     const html = said(Object.values(await livePanels(name, query, deps)).join(" "));
     assert.match(html, /Exports are stable/, name);
-    assert.match(html, /6 days of slack/, name);
+    if (name === "project-home") assert.match(html, /6 days of slack/, name);
   }
 });
 

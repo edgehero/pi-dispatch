@@ -123,23 +123,9 @@ export function boardOf(snapshot, query = {}) {
   return { read: block.read, lanes, total, of, projects };
 }
 
-/** How many tasks a project's Overview names in each lane of its board in short. */
-export const SHORT_LANE_SHOWN = 2;
-/**
- * One project's board in short at `now`, for its Overview (the WorkProject card): `{ read, lanes: { [lane]: { total, cards } },
- * flight }`, every lane with its count and its first tasks in the board's own order, Done's newest first; `flight` is how many
- * are in the five lanes, the number the sidebar says of a project. Null where the lanes were not read.
- */
-export function shortBoardOf(snapshot, project, now = null) {
-  const board = boardOf(snapshot, { project, all: "done", now });
-  if (board === null) return null;
-  const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, { ...board.lanes[lane], cards: board.lanes[lane].cards.slice(0, SHORT_LANE_SHOWN) }]));
-  return { read: board.read, lanes, flight: board.total - lanes.done.total };
-}
-
 /**
  * How many open tasks each project has, for the sidebar (issue #1449): `{ read, of }`, `of` a map of project id to the number in the
- * five lanes before Done, the same number as `shortBoardOf`'s `flight` (a test holds the two together) in one pass over the cards, since
+ * five lanes before Done, the same number as the board of that project alone (a test holds the two together) in one pass over the cards, since
  * the sidebar lists every project on every page. A project with none is not in the map. Null where the lanes were not read.
  */
 export function openTasksOf(snapshot) {
@@ -250,28 +236,6 @@ export function raisedCardsOf(snapshot, { questions = [], failedRows = [] } = {}
   return (Array.isArray(cards) ? cards : []).filter((card) => Array.isArray(card?.asks) && !cardAsks(card) && !cardItems(card).some((item) => asking.has(String(item).toLowerCase())) && !(refusedBySetup(card) && failed.has(card.last?.runId)));
 }
 
-/**
- * Issue #1461: how many of the things Needs you counts stand on no task of the board's Needs you lane, so Home's strip, which
- * counts tasks, says what the list holds beside them: a failed job of no task there, a machine, a question of an always-on
- * automation that names no item. `items` are Needs you's own (`needsItemsOf`), `listed` the one number (`needsCountOf`'s count), which also counts what
- * no row could be drawn for (the questions and the failed jobs past the ones read). One that waits for a council is in neither.
- * Null where the lanes were not read with their cards.
- */
-export function needsOffTask(snapshot, items, listed) {
-  const cards = snapshot?.work?.cards?.you;
-  if (!Array.isArray(cards) || !Array.isArray(items)) return null;
-  const asks = new Set(cards.flatMap((card) => (Array.isArray(card?.asks) ? card.asks : [])));
-  const questions = new Set(cards.flatMap(cardQuestions));
-  // A request asked since the lanes were read stands on its item's card all the same, as `raisedCardsOf` reads it; and a failed
-  // job on the item of a card (its row names the target without its forge) is that task's too.
-  const own = new Set(cards.flatMap(cardItems).map((item) => String(item).toLowerCase()));
-  const targets = new Set([...own].map((item) => item.slice(item.indexOf(":") + 1)));
-  const refused = new Set(cards.filter((card) => refusedBySetup(card)).map((card) => card.last?.runId).filter((id) => typeof id === "string"));
-  const failedOn = new Map((Array.isArray(snapshot?.failed?.rows) ? snapshot.failed.rows : []).filter((row) => typeof row?.target === "string").map((row) => [row.jobId, row.target.toLowerCase()]));
-  const counted = items.filter((it) => !asksNobodyNow(it));
-  const onTask = (it) => it.raised === true || (typeof it.jobId === "string" && (asks.has(it.jobId) || (it.kind === "failed" && (refused.has(it.jobId) || targets.has(failedOn.get(it.jobId)))))) || (it.kind === "resident-question" && questions.has(residentQuestionIdOf(it.request))) || (it.request != null && own.has(workItemOfRun(it.request)));
-  return counted.filter((it) => !onTask(it)).length + Math.max(0, (Number.isSafeInteger(listed) ? listed : 0) - counted.length);
-}
 
 /**
  * The runs whose question or approval a load reads for, on a card it draws or on the task open: whether each can be answered here is

@@ -55,8 +55,8 @@ test("#1572 a week that may be short says at least, why, and which days, and wha
   before.weeks[2].record.short = ["costs-unknown"];
   assert.match(said(await drawOutcomes("project=api", { week: before }), "p-wo-week"), /Product tasks finished 3 4 the week before Paid for each one \$3\.70 at least \$2\.20 the week before/);
   const last = (short) => lastWeekText(lastWeekShown(new Map([["api", { ...weekKept(WEEK_ROWS[3]), short }]]), "api"));
-  assert.match(last(["labels-unread"]), /^\d+ tasks finished: .* Each product task: about \$/, "what they were for is open, and how many is not");
-  assert.match(last(["tasks-unread"]), /^At least /);
+  assert.match(last(["labels-unread"]), /^\d+ tasks finished last week$/, "what they were for is open, and how many is not");
+  assert.match(last(["tasks-unread"]), /^at least /);
   for (const word of WEEK_SHORT) {
     const one = said(await drawOutcomes("project=api", { week: weekGot({ short: [word] }) }), "p-wo-week");
     assert.doesNotMatch(one, /undefined/, word);
@@ -146,12 +146,12 @@ test("#1572 what a role may read is decided where the week is shown, not where i
   assert.equal(weekBounds(Date.parse("2026-12-06T23:30:00Z"), "UTC").now, "2026-11-30");
 });
 
-test("#1572 last week in one sentence, from the kept record alone", () => {
+test("#1572 last week in a few words, from the kept record alone", () => {
   const of = (record) => lastWeekText(lastWeekShown(new Map([["api", record]]), "api"));
-  assert.equal(of(weekKept(WEEK_ROWS[3])), "8 tasks finished: 3 product, 1 upkeep, 3 the pipeline itself, 1 not sorted. Each product task: $3.70 paid, $4.80 on plans at list price.");
-  assert.match(of(weekKept(WEEK_ROWS[3], { short: ["days-gone"] })), /^At least 8 tasks/);
-  assert.equal(of(weekKept(WEEK_ROWS[3], { finished: { product: 0, upkeep: 0, self: 0, none: 0 } })), "No task finished last week.");
-  assert.match(of(weekKept(WEEK_ROWS[3], { finished: { product: 0, upkeep: 0, self: 0, none: 0 }, short: ["runs-unread"] })), /may be missing/);
+  assert.equal(of(weekKept(WEEK_ROWS[3])), "8 tasks finished last week");
+  assert.match(of(weekKept(WEEK_ROWS[3], { short: ["days-gone"] })), /^at least 8 tasks/);
+  assert.equal(of(weekKept(WEEK_ROWS[3], { finished: { product: 0, upkeep: 0, self: 0, none: 0 } })), "no task finished last week");
+  assert.match(of(weekKept(WEEK_ROWS[3], { finished: { product: 0, upkeep: 0, self: 0, none: 0 }, short: ["runs-unread"] })), /in what was read/);
   assert.match(of(null), /not counted yet/);
-  assert.equal(lastWeekText(lastWeekShown(null, "api")), "Last week could not be read.");
+  assert.equal(lastWeekText(lastWeekShown(null, "api")), "last week could not be read");
 });

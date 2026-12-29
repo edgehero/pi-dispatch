@@ -227,9 +227,9 @@ test("a task's page and Projects name it; neither has anything of it where there
   assert.equal((await drawPart(WEB)).match(/<span class="tk__ref">web#527<\/span>/g)?.length, 1, "this one is no link to itself");
   assert.doesNotMatch(await drawPart(WEB, { sets: { items: [] } }), /The change it is part of/);
   assert.match(panel(await drawPart(WEB, { sets: { down: true } }), "p-wkc-set"), /could not be read/);
-  assert.match(panel(await drawAcross(), "p-wps-across"), /One change in api and web, 2 parts 1 of 2 parts ready\. api#168 merges first, then web#527\. Open/);
-  assert.match(panel(await drawAcross({ sets: { down: true } }), "p-wps-across"), /The changes across repositories could not be read/);
-  for (const html of [await drawAcross({ sets: { items: [] } }), await drawAcross({ parts: PARTS({ api: MERGED, web: MERGED }) })]) assert.doesNotMatch(panel(html, "p-wps-across"), /One change/);
+  assert.match(panel(await drawAcross(), "p-wpc-rest"), /One change in api and web, 2 parts 1 of 2 parts ready\. api#168 merges first, then web#527/);
+  assert.match(panel(await drawAcross({ sets: { down: true } }), "p-wpc-rest"), /The changes across repositories could not be read/);
+  for (const html of [await drawAcross({ sets: { items: [] } }), await drawAcross({ parts: PARTS({ api: MERGED, web: MERGED }) })]) assert.doesNotMatch(panel(html, "p-wpc-rest"), /One change/);
 });
 
 test("Needs you names what merged and what did not, and reads the sets for nothing else", async () => {

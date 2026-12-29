@@ -11,7 +11,7 @@ import { NEED_KINDS, markOfItem } from "../src/console/needs-you.mjs";
 import { countNeeds } from "../src/console/pages.mjs";
 import { jobsFailed, jobsHeld } from "../src/console/panels/jobs.mjs";
 import { overviewYou } from "../src/console/panels/project-overview.mjs";
-import { projectsGrid } from "../src/console/panels/projects.mjs";
+import { projectsList } from "../src/console/panels/projects.mjs";
 import { automationsList } from "../src/console/panels/automation.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { shellHtml } from "../src/console/shell.mjs";
@@ -78,7 +78,9 @@ test("today's lists mark a row by what waits for a person, for an operator, a vi
     assert.deepEqual(marksBefore(jobsHeld(view), ["p-gh-slot", "p-gh-once"]), { "p-gh-slot": null, "p-gh-once": null }, role);
     assert.deepEqual(marksBefore(jobsHeld(view), ["held-unread", "held-timed"]), { "held-unread": "fix", "held-timed": null }, `${role}: a job that waits on a check is drawn once, as held, and marked there`);
     assert.deepEqual(marksBefore(jobsFailed(view), [">gh-old<", ">gh-redone<"]), { ">gh-old<": "fix", ">gh-redone<": null }, `${role}: one a later run has done asks nothing`);
-    assert.deepEqual(marksBefore(projectsGrid(view), ["/projects/api", "/projects/web", "/projects/billing", "/projects/ops"]), { "/projects/api": "ask", "/projects/web": "decide", "/projects/billing": "fix", "/projects/ops": null }, role);
+    // Issue #1708: a project's line counts what needs a person, and says of what kind it is.
+    const of = role === "operator" ? "you" : "a person";
+    assert.deepEqual([...String(projectsList(view)).matchAll(/class="wf-badge pcy"[^>]* title="([^"]+)">(\d+)/g)].map((m) => `${m[1]}: ${m[2]}`), [`1 question in api for ${of}: 1`, `1 approval in web for ${of}: 1`, `1 failed job in billing for ${of}: 1`], role);
     const rule = (index, over = {}) => ({ index, group: "github", trigger: { type: "comment", index }, stats: {}, lastRun: null, nextFire: null, chips: [], unknown: [], ...over });
     const last = (jobId) => ({ lastRun: { jobId, outcome: "completed", endedAt: new Date(NOW).toISOString() } });
     const rows = [rule(0, last("gh-ask")), rule(1, last("gh-raise")), rule(2, last("gh-done")), rule(3, { nextFire: { at: NOW + 1, health: "on-time", problem: "Two hosts disagree." } }), rule(4, { nextFire: { at: NOW + 1, health: "stalled", problem: null } }), rule(5, { nextFire: { at: NOW + 1, health: "on-time", problem: null } })];
@@ -92,7 +94,6 @@ test("today's lists mark a row by what waits for a person, for an operator, a vi
 test("where the marks could not be read a list draws every slot empty, and never one from its page's own smaller read", () => {
   for (const parkedCount of [null, undefined, 3, { count: 3, atLeast: false }]) {
     const view = { role: "operator", now: NOW, page: "projects", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount } };
-    assert.deepEqual(marksBefore(projectsGrid(view), ["/projects/api", "/projects/web"]), { "/projects/api": null, "/projects/web": null }, JSON.stringify(parkedCount));
     assert.deepEqual(marksBefore(jobsFailed(view), [">gh-old<"]), { ">gh-old<": null });
   }
 });
@@ -118,11 +119,11 @@ test("a project's mark is of its most urgent thing, whichever was read first, an
   assert.ok(Object.keys(kinds).length >= 2, "more than one project needs a person there");
   for (const [id, kind] of Object.entries(kinds)) for (const role of ["operator", "viewer"]) {
     const drawn = String(overviewYou({ role, now: NEEDS_NOW, page: "project-home", query: { id }, env: {}, data: { snapshot: s, now: NEEDS_NOW } }));
-    assert.match(drawn, new RegExp(`<ul class="htl"><li><span class="mk mk--${kind}"`), `${id}, ${role}: the first of them is the project's own mark`);
-    assert.match(drawn, /<span><b>[^<]+<\/b><small><a class="link"/, `${id}, ${role}: what it is, and the way to it`);
+    assert.match(drawn, new RegExp(`<p class="ask1__w"><span class="mk mk--${kind}"`), `${id}, ${role}: the first of them is the project's own mark`);
+    assert.match(drawn, /<p class="ask1__q">[^<]+<\/p>[^]*?<a class="btn [^>]*href="\/tasks\?pick=/, `${id}, ${role}: what it is, and the way to it`);
   }
   const quiet = String(overviewYou({ role: "operator", now: NOW, page: "project-home", query: { id: "ops" }, env: {}, data: { snapshot: WHOLE, now: NOW } }));
-  assert.ok(quiet.includes("Nothing here waits for a person.") && !quiet.includes('class="mk'));
+  assert.ok(quiet.includes("Nothing that could be read waits for a person.") && !/ask1|mk--(?:ask|decide|todo)/.test(quiet), quiet);
 });
 
 test("a To do has the mark of what only a person can do, wherever it stands, and one held until a day has none before it (#1470)", () => {
@@ -140,9 +141,11 @@ test("a To do has the mark of what only a person can do, wherever it stands, and
 });
 
 test("a mark names its reader only to one who can act on it: a viewer and an agent read a person (#1325)", () => {
-  const said = (role) => [...String(projectsGrid({ role, now: NOW, page: "projects", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount: KEPT } })).matchAll(/class="mk mk--[^>]*aria-label="([^"]+)" title="([^"]+)"/g)].flatMap((m) => [m[1], m[2]]);
-  assert.deepEqual(said("operator"), ["Asks you", "Asks you", "Yours to decide", "Yours to decide", "Needs a fix", "Needs a fix"]);
-  for (const role of ["viewer", "agent"]) assert.deepEqual(said(role), ["Asks a person", "Asks a person", "A person's to decide", "A person's to decide", "Needs a fix", "Needs a fix"].map((w) => w.replace(/'/g, "&#39;")), role);
+  const row = (index, jobId) => ({ index, group: "github", trigger: { type: "comment", index }, stats: {}, lastRun: { jobId, outcome: "completed", endedAt: new Date(NOW).toISOString() }, nextFire: null, chips: [], unknown: [] });
+  const rows = [row(0, "gh-ask"), row(1, "gh-raise"), row(2, "gh-old")];
+  const said = (role) => [...new Set([...String(automationsList({ role, now: NOW, page: "automation", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount: KEPT, triggerList: { rows, groups: [], problems: [], now: NOW } } })).matchAll(/class="mk mk--[^>]*aria-label="([^"]+)" title="([^"]+)"/g)].flatMap((m) => [m[1], m[2]]))].sort();
+  assert.deepEqual(said("operator"), ["Asks you", "Needs a fix", "Yours to decide"]);
+  for (const role of ["viewer", "agent"]) assert.deepEqual(said(role), ["A person&#39;s to decide", "Asks a person", "Needs a fix"], role);
   // Over every page drawn for a viewer.
   const odd = goldens.filter((f) => f.endsWith(".viewer.html") && /class="mk mk--[^>]*aria-label="(?:Asks you|Yours )/.test(readFileSync(new URL(f, GOLDENS), "utf8")));
   assert.deepEqual(odd, []);
@@ -420,8 +423,8 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-wo-list", "p-wk-answers", "p-wntc-steps", "p-wjc-fall", "p-wsk-list", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows", "p-wah-runs"],
-  li: ["p-wecc-never", "p-wfc-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
+  tr: ["p-wo-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows", "p-wah-runs"],
+  li: ["p-wecc-never", "p-wfc-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;
 const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<\/main>|$)/g)];

@@ -1,5 +1,5 @@
 /**
- * The rules of the parts of a project (issue #1668): the WorkProgress card's own, which bundle.css has none of. `PROGRESS_CSS` is what the four
+ * The rules of the parts of a project (issue #1668): the WorkProgressCalm card's own, which bundle.css has none of. `PROGRESS_CSS` is what the four
  * pages share (`progress-parts.mjs`), `PROGRESS_PAGE_CSS` what the Progress tab alone draws.
  */
 export const PROGRESS_CSS = `
@@ -40,31 +40,27 @@ export const PROGRESS_CSS = `
 .pg-f { display: grid; gap: 6px; margin: 0; min-width: 0; }
 .pg-f figcaption { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 .pg-pic { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; overflow: visible; }
-img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
+img.pg-pic { overflow: clip; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
 .pg-i0 { fill: var(--surface); stroke: var(--line); }
-.pg-top { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 16px; }
-.pg-top p { margin: 0; }
 .pg-say { overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
 @media (max-width: 760px) {
   .pg-r, .pg-rs--sm .pg-r, .pg-r--sm { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
   .pg-b { grid-column: 1 / -1; grid-row: 2; }
-  .pg-rs { gap: 14px; }
+  .pg-rs { gap: 9px; }
   .pg-now span { display: flex; gap: 6px; }
   .pg-w1 b, .pg-w2 b, .pg-w3 b { display: none; }
   .pg-b--y .pg-s b, .pg-b--y .pg-w3 .ic { display: none; }
   .pg-wk--on { min-width: max-content; padding: 4px 8px; justify-self: center; }
   .pg-r--h:not(.pg-r--sm) .pg-wk--odd { visibility: hidden; }
   .pg-r--h .pg-n, .pg-r--h .pg-now { display: none; }
-  .pg-top { grid-template-columns: minmax(0, 1fr); }
 }
 `;
 export const PROGRESS_PAGE_CSS = `
-.pg-h { margin-top: 0; }
 .pgp { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
-.pgb { align-items: end; margin-top: 10px; }
-.pgb .pg-n { display: grid; align-self: center; }
-.pgb .pg-n small { color: var(--ink-muted); font-size: 12px; font-weight: 500; }
-.pgb .pg-now { align-self: center; color: var(--ink); }
+.pgl-top { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 30px; align-items: center; } .pgl-top .rq-q { margin: 0 0 14px; } .pgl-top .sp-n { margin: 0; }
+.pgl-p { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.pgl-c { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.pgl-c--y { grid-template-columns: repeat(52, minmax(0, 1fr)); gap: 1px; }
 .pgb__c { display: block; width: 100%; border-radius: 8px; }
 .pgb__c--on { background: var(--surface-2); }
 .pgb__c text { font-size: 12px; fill: var(--ink-muted); font-variant-numeric: tabular-nums; }
@@ -76,11 +72,11 @@ export const PROGRESS_PAGE_CSS = `
 .pg-lb { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
 .pg-lb li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pg-new { min-width: 0; margin: 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); }
-.pg-new__f { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 16px; margin-top: 10px; }
+.pg-new__f { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 12px 16px; margin-top: 10px; }
 .pg-new__f > * { min-width: 0; }
-#p-wpg-parts td { white-space: normal; }
-#p-wpg-parts td small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
+.pg-pt td { white-space: normal; }
+.pg-pt td small { display: block; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
 .pgw { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
 .pgw .pg-say { margin: 0 0 12px; }
-@media (max-width: 760px) { .pgp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pgp .pg-f:nth-child(1) { display: none; } .pgw { grid-template-columns: minmax(0, 1fr); } .pg-new__f { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .pgp { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pgl-top { grid-template-columns: minmax(0, 1fr); gap: 14px; } .pgw { grid-template-columns: minmax(0, 1fr); } .pg-new__f { grid-template-columns: minmax(0, 1fr); } }
 `;

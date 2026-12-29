@@ -8,9 +8,9 @@
  * frontmatter's own text is cut to bounds and has every character that would change what a reader sees written out. The
  * body is never kept: what it gives is which of the place's other skills it names.
  *
- * WHO READS WHAT. A name, its steps and where it is are for every role. The frontmatter's text (`front`) is an operator's.
+ * WHO READS WHAT. A name, its steps and where it is are for every role. The frontmatter's text (`front`, and `what`, which is of it) is an operator's.
  *
- *   { name, file, state, ai, steps? | unreadable?, front?, mentions? }
+ *   { name, file, state, ai, what?, steps? | unreadable?, front?, mentions? }
  *
  *   name       the name pi loads it under; for a file pi does not load, or one whose own name no automation can give, its
  *              folder's
@@ -20,6 +20,7 @@
  *              did not open or is over 1 MiB
  *   ai         whether a job or an agent may start it, by the gate's own reading (`readFlowGate`): the file stands in the
  *              folder of the skill's name, the one path the gate looks at, and says `ai-trigger: allow`
+ *   what       what the skill does (issue #1708): the first sentence of the description pi reads, on one line
  *   steps      what `parseSkillSteps` read; `unreadable` its `{ line?, fault }`; neither for a file that declares none
  *   front      `{ text, steps?, more? }`: the frontmatter's lines, which of them are `steps:` and its list, and how many
  *              lines were cut
@@ -38,10 +39,21 @@ export const SKILL_STATES = Object.freeze(["loads", "skipped", "taken", "odd", "
  * steps is at most 37 lines, so the steps of any file that puts them first are whole. `bytes` is the whole list as JSON: past
  * it the frontmatters go, last first, and then the skills, counted in `more`.
  */
-export const SKILL_LIST_LIMITS = Object.freeze({ skills: 128, lines: 64, lineChars: 200, frontChars: 4096, mentions: 8, textChars: 64 * 1024, bytes: 256 * 1024 });
+export const SKILL_LIST_LIMITS = Object.freeze({ skills: 128, lines: 64, lineChars: 200, frontChars: 4096, whatChars: 160, mentions: 8, textChars: 64 * 1024, bytes: 256 * 1024 });
 
 const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
+
+/** What a description says a skill does: its first sentence on one line, cut to its bound with what does not show written out, or null. */
+function whatOf(description) {
+	if (typeof description !== "string") return null;
+	// By code points and before it is written out, as a line of the frontmatter is; the bound is eight times over, so a sentence that is long is seen to be.
+	const flat = description.slice(0, SKILL_LIST_LIMITS.whatChars * 8).toWellFormed().replace(/\s+/g, " ").trim();
+	// A full stop ends a sentence where another one, or nothing, comes after it: not in "Node 22.19", "e.g. a flag" or "SKILL.md".
+	const end = /(?<!\b(?:e\.g|i\.e|vs))[.!?](?= \p{Lu}|$)/u.exec(flat);
+	const said = [...escapeControls(end === null ? flat : flat.slice(0, end.index))];
+	return said.length === 0 ? null : said.length > SKILL_LIST_LIMITS.whatChars ? `${said.slice(0, SKILL_LIST_LIMITS.whatChars - 1).join("").trimEnd()}…` : said.join("");
+}
 
 /** The text of a frontmatter for a page: its lines, each cut and with what does not show written out. */
 function frontOf(bytes) {
@@ -76,9 +88,9 @@ export function namedSkills(text, names) {
  * What a list says of one file, beside its name: `skillsIn`'s `look`, so it is made in the walk's time, a file at a time.
  * `open` is whether the AI trigger gate's line is there, and `text` as much of a skill with no steps as names are looked for in.
  */
-export function listedFacts(bytes) {
+export function listedFacts(bytes, description = null) {
 	const { steps, unreadable } = parseSkillSteps(bytes);
-	return { steps, unreadable, front: frontOf(bytes), open: aiTriggerAllows(bytes), text: steps ? null : bytes.toString("utf8").slice(0, SKILL_LIST_LIMITS.textChars) };
+	return { steps, unreadable, what: whatOf(description), front: frontOf(bytes), open: aiTriggerAllows(bytes), text: steps ? null : bytes.toString("utf8").slice(0, SKILL_LIST_LIMITS.textChars) };
 }
 
 /**
@@ -106,8 +118,8 @@ export function* listing({ files, more = 0, unknown }, { within = readingTime() 
 			out.push({ ...at, ai: false });
 			continue;
 		}
-		const { steps, unreadable, front, open, text } = facts;
-		out.push({ ...at, ai: path === `${shown}/SKILL.md` && open, ...(steps ? { steps } : {}), ...(unreadable ? { unreadable } : {}), ...(front === null ? {} : { front }), text });
+		const { steps, unreadable, what, front, open, text } = facts;
+		out.push({ ...at, ai: path === `${shown}/SKILL.md` && open, ...(what === null ? {} : { what }), ...(steps ? { steps } : {}), ...(unreadable ? { unreadable } : {}), ...(front === null ? {} : { front }), text });
 	}
 	const names = [...taken].sort();
 	const skills = [];
@@ -163,11 +175,13 @@ export function listedSkill(raw) {
 	if (!isObject(raw) || typeof raw.name !== "string" || !SKILL_NAME_RE.test(raw.name) || !SKILL_STATES.includes(raw.state)) return null;
 	const at = { name: raw.name, file: recordedStepsFile(raw.file), state: raw.state, ai: raw.ai === true && !["shut", "busy"].includes(raw.state) };
 	const front = listedFront(raw.front);
+	// Written out and cut again, as `front` is: a key is whoever can write Valkey's.
+	const what = whatOf(raw.what);
 	const steps = raw.steps === undefined ? null : recordedSteps(raw.steps);
 	const { line, fault } = isObject(raw.unreadable) ? raw.unreadable : {};
 	const unreadable = typeof fault === "string" && Object.hasOwn(STEP_FAULTS, fault) ? { ...(Number.isSafeInteger(line) && line > 0 ? { line } : {}), fault } : null;
 	const mentions = (Array.isArray(raw.mentions) ? raw.mentions : []).filter((name) => typeof name === "string" && SKILL_NAME_RE.test(name)).slice(0, SKILL_LIST_LIMITS.mentions);
-	return { ...at, ...(steps ? { steps } : unreadable ? { unreadable } : {}), ...(front === null ? {} : { front }), ...(!steps && mentions.length > 0 ? { mentions } : {}) };
+	return { ...at, ...(what === null ? {} : { what }), ...(steps ? { steps } : unreadable ? { unreadable } : {}), ...(front === null ? {} : { front }), ...(!steps && mentions.length > 0 ? { mentions } : {}) };
 }
 
 /** Why a list may not be whole: `skillsIn`'s words, `patterns`, a package that lists its skills by pattern, and `busy`, a machine that had no time to read every file. */

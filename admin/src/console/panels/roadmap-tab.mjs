@@ -22,7 +22,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { ROADMAP_ASK_TITLE_MAX, ROADMAP_MAKE_FORGES } from "@edgehero/pi-dispatch/roadmap-asks";
 import { ROADMAP_ALONE_NOW, ROADMAP_DEFAULTS } from "@edgehero/pi-dispatch/projects";
-import { goalMark, shortOf } from "../goals-draw.mjs";
+import { goalMark, shortOf, stateWord } from "../goals-draw.mjs";
 import { goalDays, goalOnGantt, goalsOfProject } from "../goal-part.mjs";
 import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
 import { councilFlagged, councilStands } from "../../council-view.mjs";
@@ -273,15 +273,27 @@ function moveHtml(m, item, lane, n, shown, { goal = null, goals = [] } = {}) {
 
 /** The mark before an item: what its task is doing now, in the words of its badge. */
 export function itemMarkHtml(m, item, work) {
-  const mark = (cls, icon, tone, word) => html`<i class="gl-m gl-m--${cls} tone-${tone}" role="img" aria-label="${word}" title="${word}">${ui.icon(icon, { size: "sm" })}</i>`;
-  if (item.closed) return mark("line", "done", "ok", "Closed on the forge");
+  const goal = itemGoalState(item, work);
+  if (goal !== null) return goalMark(goal, m.operator);
+  const [icon, tone, word] = itemLineLooks(item, work);
+  return html`<i class="gl-m gl-m--line tone-${tone}" role="img" aria-label="${word}" title="${word}">${ui.icon(icon, { size: "sm" })}</i>`;
+}
+/** The state a goal has too, where the item is in one: it waits for a person, is worked on, or nothing has started. */
+function itemGoalState(item, work) {
+  const lane = item.closed ? "closed" : laneOfItem(item, work);
+  return lane === "you" ? "waits" : lane === "work" ? "work" : lane === null && item.blockers.length === 0 ? "none" : null;
+}
+function itemLineLooks(item, work) {
+  if (item.closed) return ["done", "ok", "Closed on the forge"];
   const lane = laneOfItem(item, work);
-  if (lane === "council") return mark("line", "fleet", "idle", COUNCIL_LANE_WORDS);
-  if (lane === "you") return goalMark("waits", m.operator);
-  if (lane === "work") return goalMark("work", m.operator);
-  if (lane === "line") return mark("line", "hourglass", "idle", "In line");
-  if (lane !== null) return mark("line", HOME_LANES[lane].icon, HOME_LANES[lane].tone, HOME_LANES[lane].name);
-  return item.blockers.length > 0 ? mark("line", "chain", "idle", "Blocked") : goalMark("none", m.operator);
+  if (lane === "council") return ["fleet", "idle", COUNCIL_LANE_WORDS];
+  if (lane === "line") return ["hourglass", "idle", "In line"];
+  return lane !== null ? [HOME_LANES[lane].icon, HOME_LANES[lane].tone, HOME_LANES[lane].name] : ["chain", "idle", "Blocked"];
+}
+/** The mark's own word, for a line that says it. */
+export function itemStateWord(m, item, work) {
+  const goal = itemGoalState(item, work);
+  return goal !== null ? stateWord(goal, m.operator) : itemLineLooks(item, work)[2];
 }
 
 /**

@@ -6,10 +6,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { timelineLocalTime } from "../src/console/history-browser.mjs";
 import { html, page } from "../src/console/html.mjs";
-import { ageText } from "../src/console/panels/common.mjs";
 import { PULSE_CSS } from "../src/console/pulse-css.mjs";
 import { CONSOLE_SCRIPT, TIMES_EVERY_MS } from "../src/console/script.mjs";
-import { TIME_FORMS, clockHtml, dayText, exactTimeHtml, timeHtml, timeWords, utcText, waitHtml } from "../src/console/when.mjs";
+import { TIME_FORMS, clockHtml, dayText, exactTimeHtml, timeHtml, timeWords, utcText } from "../src/console/when.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 
 const SEC = 1000, MIN = 60 * SEC, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -43,11 +42,8 @@ test("the server's <time>: the instant in datetime, its words, and UTC on hover 
   assert.equal(String(clockHtml(NOW + HOUR, NOW)), '<time datetime="2026-10-08T16:39:08.000Z" data-time="clock" title="2026-10-08 16:39 UTC">16:39 UTC</time>');
   assert.equal(String(clockHtml(NOW + 10 * HOUR, NOW)), '<time datetime="2026-10-09T01:39:08.000Z" data-time="clock" title="2026-10-09 01:39 UTC">9 Oct 01:39 UTC</time>');
   assert.equal(String(clockHtml(NOW)), '<time datetime="2026-10-08T15:39:08.000Z" data-time="clock">2026-10-08 15:39 UTC</time>');
-  assert.equal(String(waitHtml(NOW - 577 * MIN, NOW, { since: "Asked" })), '<time datetime="2026-10-08T06:02:08.000Z" data-time="wait" title="Asked 2026-10-08 06:02 UTC">9h 37m</time>');
-  for (const ms of [Number.NaN, 9e15, -1, undefined, null, "2026-10-08"]) for (const draw of [timeHtml, exactTimeHtml, clockHtml, waitHtml]) assert.equal(String(draw(ms, NOW)), "unknown");
+  for (const ms of [Number.NaN, 9e15, -1, undefined, null, "2026-10-08"]) for (const draw of [timeHtml, exactTimeHtml, clockHtml]) assert.equal(String(draw(ms, NOW)), "unknown");
   assert.equal(utcText(NOW), "2026-10-08 15:39 UTC");
-  // A wait is the durations every page writes.
-  for (const ms of [0, 30 * SEC, 59 * MIN, HOUR, 9 * HOUR + 37 * MIN, 30 * HOUR]) assert.equal(timeWords("wait", NOW - ms, NOW, true), ageText(ms));
   // An instant whole in the reader's zone is the timeline's own words for one.
   for (const ms of [NOW, Date.UTC(2026, 0, 1), Date.UTC(2026, 6, 1, 23, 59)]) assert.equal(timeWords("exact", ms, NOW, false), timelineLocalTime(ms));
 });
@@ -92,10 +88,10 @@ test("the script says each <time> in the reader's own zone by the same rule, the
   const exact = { "data-time": "exact" }, clock = { "data-time": "clock" };
   const at = "2026-10-08T15:39:08.000Z";
   // Every form in three zones: the zone is the reader's, so no words name one but an instant written whole.
-  const times = [["2026-10-08T15:13:08.000Z", "x"], ["2026-10-07T22:30:00.000Z", "x"], ["2026-10-07T12:00:00.000Z", "x"], ["2026-10-05T23:30:00.000Z", "x"], ["2026-09-30T23:30:00.000Z", "x"], [at, "x", exact], ["2026-10-09T01:00:00.000Z", "x", clock], ["2026-10-08T06:02:08.000Z", "x", { "data-time": "wait" }], ["2026-10-09T01:00:00.000Z", "x"]];
-  assert.deepEqual(inZone(times, 0).words, ["26m ago", "yesterday 22:30", "yesterday 12:00", "Mon 23:30", "30 Sep 23:30", "2026-10-08 15:39 UTC", "9 Oct 01:00", "9h 37m", "2026-10-09 01:00 UTC"]);
-  assert.deepEqual(inZone(times, 120).words, ["26m ago", "17h ago", "yesterday 14:00", "Tue 01:30", "1 Oct 01:30", "2026-10-08 17:39 UTC+2", "9 Oct 03:00", "9h 37m", "2026-10-09 03:00 UTC+2"], "the reader's day is the one that counts: 22:30 UTC is today's in Amsterdam");
-  assert.deepEqual(inZone(times, -300).words, ["26m ago", "yesterday 17:30", "yesterday 07:00", "Mon 18:30", "30 Sep 18:30", "2026-10-08 10:39 UTC-5", "20:00", "9h 37m", "2026-10-08 20:00 UTC-5"]);
+  const times = [["2026-10-08T15:13:08.000Z", "x"], ["2026-10-07T22:30:00.000Z", "x"], ["2026-10-07T12:00:00.000Z", "x"], ["2026-10-05T23:30:00.000Z", "x"], ["2026-09-30T23:30:00.000Z", "x"], [at, "x", exact], ["2026-10-09T01:00:00.000Z", "x", clock], ["2026-10-09T01:00:00.000Z", "x"]];
+  assert.deepEqual(inZone(times, 0).words, ["26m ago", "yesterday 22:30", "yesterday 12:00", "Mon 23:30", "30 Sep 23:30", "2026-10-08 15:39 UTC", "9 Oct 01:00", "2026-10-09 01:00 UTC"]);
+  assert.deepEqual(inZone(times, 120).words, ["26m ago", "17h ago", "yesterday 14:00", "Tue 01:30", "1 Oct 01:30", "2026-10-08 17:39 UTC+2", "9 Oct 03:00", "2026-10-09 03:00 UTC+2"], "the reader's day is the one that counts: 22:30 UTC is today's in Amsterdam");
+  assert.deepEqual(inZone(times, -300).words, ["26m ago", "yesterday 17:30", "yesterday 07:00", "Mon 18:30", "30 Sep 18:30", "2026-10-08 10:39 UTC-5", "20:00", "2026-10-08 20:00 UTC-5"]);
   assert.equal(inZone([[at, "x", exact]], 330).words[0], "2026-10-08 21:09 UTC+5:30");
   assert.deepEqual(inZone(times, 120).titles.slice(0, 2), ["2026-10-08 15:13 UTC", "2026-10-07 22:30 UTC"]);
   assert.equal(inZone([[at, "x", { title: "Asked 2026-10-08 15:39 UTC" }]], 120).titles[0], "Asked 2026-10-08 15:39 UTC", "what the server says it is the time of stays");

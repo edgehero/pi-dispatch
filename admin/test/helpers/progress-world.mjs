@@ -1,5 +1,5 @@
 /**
- * The parts of the WorkProgress card's three projects over ten weeks (issue #1668), as the facts a worker would have written down, read through the
+ * The parts of the WorkProgressCalm card's three projects over ten weeks (issue #1668), as the facts a worker would have written down, read through the
  * console's own service: no state, sentence or count here is written by hand. A letter is what a part was in a week: 0 not started, 1 planned,
  * 2 being built, 3 works, 4 proven, x broke; - is a week before it was named.
  */

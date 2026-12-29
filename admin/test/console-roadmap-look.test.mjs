@@ -217,12 +217,11 @@ test("every project's timeline draws each reference by the server's one rule, a 
 
 test("the same tones and references on a project's Overview and the fleet's timeline", async () => {
   const home = await page("project-home", "id=web", { ...data(), waiting: null });
-  const goal = (h) => h.slice(h.indexOf('id="p-wp-goal"'), h.indexOf("</section>", h.indexOf('id="p-wp-goal"')));
-  assert.match(goal(home), /<span class="code" title="github:acme\/web#1">web#1<\/span> \(its pull request is open\)/);
-  const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, now: [R(2), R(5)] } };
-  const blocked = goal(await page("project-home", "id=web", { ...data({ roadmap }), waiting: null }));
-  assert.match(blocked, /web#2<\/span> \(blocked by web#1/);
-  assert.match(blocked, /pinned by you\)/);
+  const next = (h) => h.slice(h.indexOf('id="p-wprc-next"'), h.indexOf("</section>", h.indexOf('id="p-wprc-next"')));
+  // Next has each open item with the Roadmap's own mark and what holds it up, its reference short.
+  assert.match(next(home), /web#2<\/span><small>blocked by web#1<\/small>/);
+  const roadmap = { ...ROADMAP, lanes: { ...ROADMAP.lanes, next: [R(5)] } };
+  assert.match(next(await page("project-home", "id=web", { ...data({ roadmap }), waiting: null })), /aria-label="Not started"[^>]*><svg[^]*?<\/i><span>web#5<\/span><small>not started<\/small>/);
   // The fleet's timeline: each project's rows labelled by its own members.
   const fleet = labelsOf(fleetSvgOf(await page("projects-timeline", "", { now: NOW, snapshot: data().snapshot, roadmaps: { rows: [{ project: "web", read: data().roadmap }] } })));
   assert.equal(fleet[R(1)], "web#1");

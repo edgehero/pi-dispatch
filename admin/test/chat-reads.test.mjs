@@ -346,9 +346,9 @@ test("dispatch_projects: the Projects page's rows (members, parked, in line) and
   const answer = await projectsForChat({}, fixture(), { role: "viewer" });
   const text = await pageText("/projects", "viewer");
   assert.deepEqual(answer.projects.map((p) => [p.id, p.members.length, p.parked, p.inLine]), [["web", 1, 1, 1], ["api", 2, 1, 0]]);
-  // `parked` is the project's parked runs; the page's card counts everything that needs a person there (#1363), web's roadmap request with them.
+  // `parked` is the project's parked runs; the page's line counts everything that needs a person there (#1363), web's roadmap request with them.
   const roadmaps = { web: 1, api: 0 };
-  for (const p of answer.projects) assert.match(text, new RegExp(`${p.id} \\(/projects/${p.id}\\) [^]*?${p.parked + roadmaps[p.id]} requests? waits? for a person, ${p.inLine} jobs? in line\\.`), p.id);
+  for (const p of answer.projects) assert.match(text, new RegExp(`${p.id} \\(/projects/${p.id}\\)[^\\n]*\\| ${p.parked + roadmaps[p.id]} \\(/parked\\?project=${p.id}\\)`), p.id);
   assert.equal(answer.projects[0].name, "Web app");
   assert.deepEqual(answer.projects[0].spend, { window: "month", usedMicros: 1_500_000, settledMicros: 1_000_000, heldMicros: 500_000, shareMicros: 4_000_000, incomplete: false });
   assert.deepEqual(answer.projects[0].now, ["github:acme/web#12"]);

@@ -34,7 +34,7 @@ import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, recordAnswered, taskHoldId } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
-import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
+import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, withCouncilText } from "../task-board.mjs";
 import { taskMatcher } from "../search.mjs";
 import { explainWait, partsHtml, waitActionsOf, waitContextOf } from "../wait-words.mjs";
 import { creditSaidHtml } from "./plan-credit-parts.mjs";
@@ -848,35 +848,6 @@ export function tasksBoard(view) {
   // A stack with nothing else in it too: a preview the script puts above the lanes stands off them by its gap.
   const apart = facts?.state === "unread" ? html`<p class="wf-sys__l">${SET_WORDS.unread}</p>` : null;
   return html`<div class="wf-stack">${partial}${untitled}${apart}${none}${body}</div>`;
-}
-
-// ---- a project's board in short ----------------------------------------------------------------------------------------------------
-
-/**
- * `p-wp-board`, a project's Overview (issue #1309, the WorkProject card): the five lanes and Done, each with how
- * many of the project's tasks stand in it and the first ones, from the same cards as the Tasks board. A task opens beside that
- * board, a lane's name opens the lane. An operator reads titles, anyone else the references. No lane is left out for being
- * empty: 0 there is what was read, and where the lanes were not read no number is drawn.
- */
-export function projectBoard(view) {
-  const id = view?.query?.id;
-  const s = view?.data?.snapshot ?? null;
-  const tasks = (over = {}) => hrefTo(view, "tasks", { project: id, ...over });
-  const open = html`<a class="link" href="${tasks()}">Open the board</a>`;
-  const card = (body, sub = null) => html`<div class="wf-card"><div class="wf-card__h"><h2>${TASK_WORDS.board}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}<span class="wf-card__end">${open}</span></div>${body}</div>`;
-  if (s === null) return card(html`<p class="wf-sys__l">${snapshotMissingText(view)}</p>`);
-  // Without the projects file no task is any project's, which six zeros would not say.
-  if (s.projects?.invalid !== undefined || s.projects?.unreadable !== undefined) return card(html`<p class="wf-sys__l">${TASK_WORDS.projectsUnread}</p>`);
-  const board = shortBoardOf(s, id, view.now);
-  if (board === null) return card(html`<p class="wf-sys__l">${TASK_WORDS.unread}</p>`);
-  const untitled = operatorOf(view) && view.data?.workTitles?.unreachable === true;
-  const lanes = WORK_LANES.map((lane) => {
-    const { total, cards, council = 0 } = board.lanes[lane];
-    const w = HOME_LANES[lane];
-    const href = lane === "done" ? `${tasks({ all: "done" })}#lane-done` : `${tasks()}#${lane === "you" ? "p-wtc-you" : `lane-${lane}`}`;
-    return html`<div class="mini tone-${w.tone}"><b><a href="${href}">${w.name}</a> <span>${count(total - council)}</span></b>${council === 0 ? null : html`<small>${withCouncilText(total - council, council)}</small>`}${cards.map((c) => html`<span><a href="${`${tasks({ open: c.item })}#${TASK_OPEN_ANCHOR}`}" title="${[c.item.replace(/^[a-z]+:/, ""), titleOf(view, c.item)].filter((part) => part !== null).join(": ")}">${titleOf(view, c.item) ?? shortRef(c.item)}</a></span>`)}${total > cards.length ? html`<small>and ${count(total - cards.length)} more</small>` : null}</div>`;
-  });
-  return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partial}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesUnread}</p>` : null}<div class="minis">${lanes}</div>`, `${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight`);
 }
 
 // ---- the side panel ------------------------------------------------------------------------------------------------------------------

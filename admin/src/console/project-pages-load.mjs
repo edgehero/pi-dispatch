@@ -114,7 +114,7 @@ export async function loadProjectsList(deps, { data, who, now, askedOr: ask, wit
       data.projectSplit = splitFacts(typeof deps.projectsSpend !== "function" ? null : await askedOr(() => deps.projectsSpend(ids, data.snapshot, { within }), null));
     },
     async () => { data.healthByProject = await healthOfDeps(deps, null, askedOr); },
-    async () => { data.councilTallies = await talliesOf(deps, projects, askedOr); },
+    async () => loadMainChecks(deps, { data, who, now, askedOr: ask }),
     async () => loadWorkSets(deps, { data, askedOr }),
     async () => loadPartsNow(deps, { data, who, askedOr: ask }),
   ].map((read) => read()));

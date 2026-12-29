@@ -72,7 +72,7 @@ export function durText(ms) {
 // given on here, where every panel takes its other words from.
 import { clockHtml, exactTimeHtml, utcText } from "../when.mjs";
 import { faultsUnread } from "../../faults-view.mjs";
-export { clockHtml, dayText, exactTimeHtml, hourHtml, timeHtml, utcText, waitHtml } from "../when.mjs";
+export { clockHtml, dayText, exactTimeHtml, hourHtml, timeHtml, utcText } from "../when.mjs";
 
 /** A record's ISO instant as millis, or NaN. */
 const msOf = (iso) => (typeof iso === "string" ? Date.parse(iso) : Number.NaN);
@@ -689,7 +689,7 @@ const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "do
 /** Issue #1668: the parts of the projects, now or week by week, where Valkey did not answer for them. */
 const partsUnread = (d) => d.partsNow?.state === "unread" || d.partWeeks?.state === "unread";
 /** Issue #1363: what the Projects list and a project's Overview both say was not read: the waiting jobs, the lanes, health and what was delivered. */
-const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread" || partsUnread(d);
+const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread" || partsUnread(d) || d.goals?.unreadable !== undefined;
 
 /** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
 const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";
@@ -754,9 +754,9 @@ const setsUnread = (d) => d.workSets?.state === "unread";
 const PAGE_UNREAD = Object.freeze({
   trigger: (d) => mainUnread(d),
   // Issue #1363: the list and an Overview: the lanes and the requests in the snapshot, and each read of their own that a card says failed; the list also what Across projects counts.
-  projects: (d) => setsUnread(d) || projectPartsUnread(d) || needsPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmaps?.unreadable) || d.projectSplit?.state === "unread" || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (d.roadmaps?.rows ?? []).some((r) => Boolean(r?.read?.unreadable)),
+  projects: (d) => setsUnread(d) || mainUnread(d) || projectPartsUnread(d) || needsPartsUnread(d) || d.projectSplit?.state === "unread",
   "project-views": (d) => d.projectViews?.unread === true || viewReadsUnread(d),
-  "project-home": (d, operator) => mainUnread(d) || d.projectViews?.unread === true || viewReadsUnread(d) || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (operator && d.workTitles?.unreachable === true) || ((d.projectView !== undefined || d.healthByProject !== undefined) && (projectPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmap?.unreadable) || d.projectView?.state !== "ready" || (d.projectKnowledge !== undefined && d.projectKnowledge.state !== "read"))),
+  "project-home": (d, operator) => mainUnread(d) || d.projectViews?.unread === true || viewReadsUnread(d) || Object.values(d.councilTallies ?? {}).some((t) => t === null) || (operator && (d.workTitles?.unreachable === true || d.roadmapTitles?.unreachable === true)) || needsPartsUnread(d) || ((d.projectView !== undefined || d.healthByProject !== undefined) && (projectPartsUnread(d) || decisionsUnread(d) || Boolean(d.roadmap?.unreadable) || d.projectView?.state !== "ready" || (d.projectKnowledge !== undefined && d.projectKnowledge.state !== "read"))),
   council: (d) => d.councils?.unreachable === true || Boolean(d.snapshot?.projects?.unreadable) || (Boolean(d.snapshot?.parkedUnreachable) && d.councils?.council?.person === null),
   "project-skills": (d) => d.snapshot !== null && d.snapshot !== undefined && (Boolean(d.snapshot.projects?.unreadable) || ["unkept", "triggersUnread", "hostsUnread", "hostsPart"].some((mark) => d.projectSkills?.[mark] === true)),
   // The other marks of a snapshot that answered (issues #1037, #1064, #986), each said by a card of these two pages:

@@ -18651,7 +18651,7 @@ several machines that kept a browser from finishing the job on any other.
   `tabRowOf`, `residentViews` in `panels/resident-page.mjs`, and `p-rd-tabs` is gone.) New pages: `projects` (`panels/projects.mjs` `projectsList`, `projectsStuck`, from the
   snapshot's projects file, parked runs and waiting rows), `project-home` (`projectWaiting`, `projectSettingsSummary`
   and the project page's `projectSpend` and `projectRecent` over the same `projectView`; since #1363 `projects` and `project-home` draw
-  `p-wps-*` and `p-wp-*` from their cards, `panels/projects.mjs` and `panels/project-overview.mjs`), `project-runs` (the runs
+  panels of their own from their cards, `p-wpc-*` in `panels/projects.mjs` and `p-wprc-*` in `panels/project-overview.mjs` since #1708), `project-runs` (the runs
   table over the runs page's reads, filtered to the project) and `automation` (`panels/automation.mjs`
   `automationRows`, `automationAll`, `automationKinds`, `automationHeld`, from the snapshot and the dispatchers' list; since
   #1359 `automationsOf` and the `p-wau-*` panels).
@@ -20070,11 +20070,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **The time rule: one function, the server's in UTC and the script's in the reader's zone** (AMENDED 2026-12-15,
     #1325). Every instant a console panel writes is a `<time datetime="<ISO, UTC>">` of `admin/src/console/when.mjs`,
     whose `timeWords(form, ms, now, utc)` writes the text of both: the server's with the zone named, and `/static/console.js`,
-    which is served the function's own source, the reader's. Five forms, a call site's choice by what its time is for:
+    which is served the function's own source, the reader's. Four forms, a call site's choice by what its time is for:
     an age (`timeHtml`), an instant whole (`exactTimeHtml`: schedules, deadlines, logs, audit rows, a window's ends), the
     clock with its day where that is not today (`clockHtml`: after "at" and "since", a story, a lane's card, a run's own three
     times, which as ages all read "4h ago"), the clock alone on a line that stands under its day (`hourHtml`: the audit
-    log's lines, #1722) and a wait as a duration (`waitHtml`); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
+    log's lines, #1722); a wait as a duration went with the last page that drew one (#1708); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
     read before it is understood, and whoever scans a list asks how long ago (the owner's decision of 9 Dec).
     WHY A WEEKDAY AND A CLOCK within the last 7 days, where the sample cards once drew "3 days ago": ten runs of one day
     would all have read the same. WHY HOURS UP TO TWELVE past midnight: at 00:50 a run of 23:50 was an hour ago.
@@ -21252,7 +21252,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `OLD_PANEL_ANCHORS` (addresses.mjs) leads every old address there. **The sentence** (`homeHeadline`) says one thing: a machine that is gone, since nothing else on the page can be trusted then; else the dated goal that is worst off; else what
     needs a person. REJECTED: a score or a colour for the whole fleet (it says that something is wrong and never what); greeting in the reader's zone (a script rewriting the
     heading would flash, and the goldens hold the server's words); a title read for the lanes (numbers need none); and what fits on the page by the reader's own choice, which would make every page a setting.
-  - **A project's Skills, and a trigger's steps (AMENDED 2026-12-13, #1355).** `/projects/<id>/skills` is the WorkSkills
+  - **Projects and a project's Overview (REWRITTEN 2026-12-29, #1708, the WorkProjectsCalm and WorkProjectCalm cards).** A card for each project had about eleven facts, most of them fine, and the Overview 13 panels and 800 words, so nothing led. Projects says
+    of each project what it works toward, what works, what needs a person and the one thing that is off; the Overview answers how the project is in six panels, and each other thing is a line with its value now (`ui.ways`) that opens in its place. What was a panel and has a page of its own (the board,
+    the runs, the settings) is that page. **No second reader**: what waits is Tasks' own list for this project (`queueOf`), the goal and what is next the Roadmap's (`roadRows`), the parts Progress', and Delivered the report behind Outcomes, so no number differs between two pages. A view a person chose to
+    open with is drawn whole and is outside the page's limits, since its length is that person's choice. REJECTED: a score for a project (it says that something is wrong and never what); the lanes as a bar on each line, which Tasks draws; and an empty line for what is fine.
+  - **A project's Skills, and a trigger's steps (AMENDED 2026-12-13, #1355).** `/projects/<id>/skills` is the WorkSkillsCalm
     card (`panels/skills.mjs`, `DES-SKILLS-PAGE`), a fifth tab of a project's pages, each tab with its mark as the card
     draws the row. A live page, read every 3 seconds: it waits on workers, and a read that came is drawn without a reload.
     Its pill marks the console's own reads alone; a forge that gave a worker no answer is the repository's, and is said in
@@ -23654,7 +23658,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   report followed it), now, or not reached, and the file and commit. A skipped step is not called done. An ended run says
   the last step reported, done only when the run completed, since a run that failed on a step did not finish it. Where a
   skill declares steps, readable or not, that panel's counts of what pi did read "Tool calls" and "Recent tool calls": one
-  panel must not call two things steps. Unreadable steps read "steps unreadable, line 9", the WorkSkills card's words;
+  panel must not call two things steps. Unreadable steps read "steps unreadable, line 9";
   they are of the skill's file and no failed read of the page's own, so the live pill's rule excepts that phrase by name.
 - **Residuals**: a false report (the agent can write its own transcript) marks a step that did not happen, as a false
   phase does. A flow that pi loads from a package that lists its skills by pattern shows no steps, as doctor cannot list
@@ -23677,8 +23681,9 @@ file is the last problem, after every one the card orders. No golden draws it: t
 - **Status**: issue #1355 (2026-12-13), built. The Tasks board says a running task's step and, in the task open beside
   it and on the task's own page, the whole list (#1357); an automation's chain waits for #1359: until then the trigger's
   page opens the steps.
-- **Decision**: a project's Skills page (`/projects/<id>/skills`, the WorkSkills card) lists every skill pi can run in the
-  project, what it declares, what it calls, what starts it and where it lives, before any run. Its repositories are read by
+- **Decision**: a project's Skills page (`/projects/<id>/skills`, the WorkSkillsCalm card) lists every skill pi can run in the
+  project, what it does, what it declares, what it calls, what starts it and where it lives, before any run. (AMENDED 2026-12-29, #1708: what it does is the first sentence of its own description,
+  cut and cleaned where the file is read. REJECTED: a sentence a model writes, which costs money and may be wrong; and the whole description, which is an instruction to a model of up to 1024 characters.) Its repositories are read by
   a worker that holds their read credential, asked for by the page and kept some minutes (`INT-SKILLS-KEYS`); its folders by
   the console, at `HEAD`; the overlay, the staged packages and the triggers' skills folders by each worker, for its host.
 - **Why a worker reads the repositories**: the console holds no clone and no forge credential, and giving it one would put a
@@ -30145,3 +30150,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`DES-OPERATOR-CONSOLE` AMENDED**: Home REWRITTEN, Tasks, Needs you, A task's page and The Needs you item AMENDED: what stays on Home and why, one list instead of a lane and a table, a request with nothing folded, a search the server answers, and where time worked, what pi read and a passed request come from. |
 | 2026-12-28 (#1706, where a draft's words are read) | **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` AMENDED**: an operator reads a drafted answer on the question's task and in the open request of Needs you, and no list holds it. |
 | 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`DES-NEW-TASK` AMENDED**: a page and no dialog, a line that opens for what is set, who gives a task its goal, and why pi's draft of a goal's tasks is a job on the ways of a task's draft. |
+| 2026-12-29 (#1708, Projects and a project's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "Projects and a project's Overview". **`DES-SKILLS-PAGE` AMENDED**: what a skill does, in the words of its own description. |

@@ -1,5 +1,5 @@
 /**
- * A project's skills (issue #1355, the WorkSkills card), assembled for its page and for a trigger's: every skill pi can load in
+ * A project's skills (issue #1355, the WorkSkillsCalm card), assembled for its page and for a trigger's: every skill pi can load in
  * a job there, what it declares, what it calls, what starts it and where it lives. Pure: the answers come from
  * `makeSkillReads` (the repositories and the hosts' own places) and `readFolderSkills` (a folder on this host), and the
  * triggers from the triggers file, so nothing here reads anything.
@@ -256,7 +256,7 @@ export function skillsForAgent(view) {
     ...view,
     places: view.places.map((p) => places.get(p.id)),
     shared: view.shared.map(({ list: _list, ...p }) => p),
-    rows: view.rows.map(({ skill: { steps, front: _front, mentions: _mentions, ...skill }, place: at, ...row }) => ({ ...row, place: places.get(at.id), skill: { ...skill, ...(steps ? { stepCount: steps.length } : {}) } })),
+    rows: view.rows.map(({ skill: { steps, what: _what, front: _front, mentions: _mentions, ...skill }, place: at, ...row }) => ({ ...row, place: places.get(at.id), skill: { ...skill, ...(steps ? { stepCount: steps.length } : {}) } })),
   };
 }
 

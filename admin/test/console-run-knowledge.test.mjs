@@ -46,9 +46,9 @@ test("the ended run's page draws them for an operator with the way to what waits
     // The record is of the run's end: a person may have settled any of it since, so nothing here says what waits now.
     assert.ok(!/waits for a person to adopt|Notes that wait/.test(page));
   }
-  assert.match(operator, /href="\/projects\/web\/knowledge#p-wk-proposed"/);
+  assert.match(operator, /href="\/projects\/web\/knowledge#p-wkn-prop"/);
   assert.match(operator, /href="\/projects\/web\/views"/);
-  assert.ok(!/#p-wk-proposed|\/projects\/web\/views/.test(viewer));
+  assert.ok(!/#p-wkn-prop|\/projects\/web\/views/.test(viewer));
   assert.equal(operator.split("Proposed view").length - 1, 1, "once, not also under the hood");
   // Nothing of it waits: no link to an empty list.
   assert.equal(proposedLinks(endedRecord({ notes: { proposed: 1, kept: 0, why: "full" }, viewProposal: { project: "web", outcome: "unchanged", reason: null, view: "lag" } }), true), null);

@@ -568,7 +568,7 @@ ISSUES = [
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkDefaultsCalm (switches, not variables), WorkFleetCalm (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
-    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProject"),
+    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProjectCalm"),
     (1309, "Work items: a board of work in flight, follow-ups", "WorkTasksCalm, WorkHomeCalm, WorkTaskCalm, WorkShell (lanes), WorkAutomation and WorkAutomationEdit (Follow-ups)"),
     (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoalTasksCalm, WorkRoadmapCalm (from a plan), WorkRun and WorkTasksCalm (what a second agent found), WorkAutomation and WorkAutomationEdit (The chain)"),
     (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRun (What the agent could read), WorkAutomation"),
@@ -576,10 +576,10 @@ ISSUES = [
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
     (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouch, WorkRuns (Questions runs keep asking)"),
     (1315, "Merge grants: risk classes from the changed paths", "WorkMerging; WorkAutomation (the Merging tab) keeps its place"),
-    (1316, "Watch: health targets per project", "WorkProject (Health), WorkProjectSettingsCalm (Health targets), WorkProjects"),
-    (1317, "Project knowledge: answers with sources, notes to adopt", "WorkKnowledge, WorkProject (What api knows)"),
+    (1316, "Watch: health targets per project", "WorkProjectCalm (Health), WorkProjectSettingsCalm (Health targets), WorkProjectsCalm"),
+    (1317, "Project knowledge: answers with sources, notes to adopt", "WorkKnowledgeCalm, WorkProjectCalm (What api knows)"),
     (1318, "Portfolio manager: delivered work and item cost", "WorkSpend (By project)"),
-    (1319, "A change that spans repositories, as one piece of work", "WorkTasksCalm (2 parts), WorkProjects"),
+    (1319, "A change that spans repositories, as one piece of work", "WorkTasksCalm (2 parts), WorkProjectsCalm"),
     (1320, "Agents other than pi: a guarantee table", "WorkAutomation (What its jobs hold) keeps its place"),
     (1321, "Fleet: route by venue and host labels", "WorkFleetCalm (labels); WorkAutomationEdit (Machine labels) keeps its place"),
     (1322, "Backup and restore as checked commands", "WorkSettings (Backup now and Restore, the command folded)"),
@@ -587,15 +587,15 @@ ISSUES = [
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomation (What applies to its jobs), WorkEventCheckCalm (Every check), WorkAutomations (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
-    (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProject"),
-    (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
-    (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProject (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
+    (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProjectCalm"),
+    (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProjectCalm (Views, its tabs)"),
+    (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProjectCalm (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
     (1336, "Start now for a dated or held job", "WorkTasksCalm (Tidy the site folder), WorkFleetCalm"),
     (1337, "Clear a model's cooldown", "WorkModels (Cooling down)"),
     (1338, "size-never-fits: the size and the limit", "WorkFleetCalm (In line)"),
     (1339, "newer-release: what is newer", "WorkFleetCalm (mini2)"),
     (1352, "Work first", "Every card"),
-    (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTaskCalm, WorkRun, WorkFlowsMapCalm (possible calls), WorkProject"),
+    (1355, "Steps a skill declares in its SKILL.md", "WorkSkillsCalm, WorkAutomation (Inside Build), WorkTaskCalm, WorkRun, WorkFlowsMapCalm (possible calls), WorkProjectCalm"),
     (1356, "Build 1: the one shell and Home", "WorkShell, WorkConfirmCalm, WorkLive, WorkNeedsYou, WorkHomeCalm, WorkRunTimeline, WorkMap"),
     (1357, "Build 2: Tasks, the task page and the council", "WorkTasksCalm, WorkTaskCalm, WorkCouncilCalm"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTaskCalm"),
@@ -603,7 +603,7 @@ ISSUES = [
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPages, WorkKeptPage, WorkSandboxes"),
     (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkDefaultsCalm, WorkConnectionsEdit, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
-    (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
+    (1363, "Build 8: Projects, roadmaps and lists", "WorkProjectsCalm, WorkProjectCalm, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "the old cards, their tools, tests and code"),
@@ -623,13 +623,13 @@ ISSUES = [
     (1568, "A task gets a finish line, settled answers and three rounds", "WorkChain, WorkQuestions (How should this task end, Done means)"),
     (1569, "Follow-ups for an automation that holds a secret", "WorkChain (An automation that holds a secret)"),
     (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
-    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkWeek (The week), WorkProject (Delivered), WorkProjectSettingsCalm (What each task was for)"),
-    (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHomeCalm (What a goal waits for, Needs you), WorkTasksCalm, WorkNeedsYou (What a person does with it), WorkRoadmapCalm (Decisions), WorkProject (Goal)"),
+    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkWeek (The week), WorkProjectCalm (Delivered), WorkProjectSettingsCalm (What each task was for)"),
+    (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHomeCalm (What a goal waits for, Needs you), WorkTasksCalm, WorkNeedsYou (What a person does with it), WorkRoadmapCalm (Decisions), WorkProjectCalm (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
     (1605, "Several logins of one subscription provider, chosen per project or automation", "WorkLogins"),
     (1606, "Use the API credit a plan includes when the plan is full, and never more", "WorkPlanCredit"),
-    (1668, "Progress: what works in a project week by week, how it looked, and what it took", "WorkProgress, WorkProject, WorkProjects, WorkHomeCalm"),
+    (1668, "Progress: what works in a project week by week, how it looked, and what it took", "WorkProgressCalm, WorkProjectCalm, WorkProjectsCalm, WorkHomeCalm"),
     (1674, "Goals: a goal can have subgoals, and a subgoal can help several goals", "WorkGoals, WorkGoalPage, WorkRoadmapCalm"),
     (1723, "Goals: say when a goal is completed and when it is proven, for subgoals and on the roadmap too", "WorkGoals, WorkGoalPage, WorkGoalDone, WorkRoadmapCalm"),
     (1724, "Calmer pages 17: the steps between the pages, on five routes from start to end", "WorkTaskCalm, WorkSystemCalm, WorkGoalPage, WorkGoalTasksCalm, WorkAutomationCalm, WorkSpendCalm"),
@@ -670,31 +670,7 @@ CSS2 = """
 .cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 #p-wm2-roles .wf-props { grid-template-columns: minmax(0, 1fr); }
-.pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
-.pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
-.pc--new small { max-width: 240px; font-size: 12.5px; line-height: 17px; }
-.pc__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.pc__top .wf-ptag { height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
-.pc__r { color: var(--ink-muted); font-size: 12.5px; min-width: 0; }
-.pc__goal { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
-.pc__goal .ic { flex: none; margin-top: 2px; color: var(--attention-ink); }
-.pc__goal--none { color: var(--ink-faint); }
-.pc__n { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
-.pc__n div { display: grid; gap: 1px; }
-.pc__n dt { color: var(--ink-faint); font-size: 11.5px; font-weight: 650; }
-.pc__n dd { margin: 0; font-size: 18px; font-weight: 800; }
-.pc__f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
-.pc__h { display: inline-flex; gap: 6px; align-items: center; color: var(--tone-ink); font-weight: 650; }
 .pc__h .dot, .hl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
-.pc__h--none { color: var(--ink-faint); font-weight: 500; }
-.pc__c { display: inline-flex; gap: 5px; align-items: center; color: var(--ink-muted); }
-.lb { display: grid; gap: 6px; }
-.lb__bar { display: flex; gap: 3px; height: 8px; }
-.lb__s { flex: 1 1 0; border-radius: 4px; background: var(--tone); }
-.lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
-.lb__k span { display: inline-flex; gap: 4px; align-items: center; }
-.lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
 .hl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .hl li { display: flex; gap: 10px; align-items: flex-start; }
 .hl li .dot { margin-top: 6px; }
@@ -725,7 +701,7 @@ CSS2 = """
 .st__nav a { padding: 8px 12px; border-radius: 10px; color: var(--ink-muted); font-size: 14px; font-weight: 600; text-decoration: none; }
 .st__nav a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
 @media (max-width: 1180px) {
-  .wf-cols--even, .pcs { grid-template-columns: minmax(0, 1fr); }
+  .wf-cols--even { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .cr li { grid-template-columns: minmax(0, 1fr); }
@@ -762,12 +738,12 @@ README2 = {
 """,
 "WorkProject": f"""One project's Overview: the goal and its path, the board in short, what was delivered, what waits for you, health, what the project knows, its council, its views, its runs and its settings in short.
 
-**Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViews). The Knowledge tab and New view's form come with their own pages (WorkKnowledge, WorkViews).
+**Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViews). The Knowledge tab and New view's form come with their own pages (WorkKnowledgeCalm, WorkViews).
 
 **How a person uses it.**
-- **Tabs**: Overview, Progress (WorkProgress), Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkills), Settings. A view's tab draws that one view.
+- **Tabs**: Overview, Progress (WorkProgressCalm), Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkillsCalm), Settings. A view's tab draws that one view.
 - **Goal**: its day, how much slack is left and what is on its path, how many decisions it waits for (#1573), and what stands in Now and Next. Its name leads to the goal's own page (WorkGoalPage), where it changes.
-- **What works** (#1668): one line for each part of the project over the last 10 weeks, each with its state now, the newest picture and one sentence. Progress opens all of it (WorkProgress). Without parts it is one line that offers to name them.
+- **What works** (#1668): one line for each part of the project over the last 10 weeks, each with its state now, the newest picture and one sentence. Progress opens all of it (WorkProgressCalm). Without parts it is one line that offers to name them.
 - **Board** (#1309): the five lanes and Done with how many tasks of api stand in each, the first ones by name; a name opens the task, a lane's name and Open the board open Tasks on api. A viewer reads references, no titles. A project that opens with another view has that view drawn here.
 - **How work runs in api**: each automation of the project with its own chain, and how many steps its skill declares in its SKILL.md in acme/api (#1355), or that it declares none. One that names no repository stands on every project it may start work in, and a line says so.
 - **Delivered, last 30 days** (#1308): merged, first pass, time to merge, cost per merged change, reverted, and what of it is not known.

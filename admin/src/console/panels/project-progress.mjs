@@ -1,6 +1,8 @@
 /**
- * A project's Progress tab, the WorkProgress card (issue #1668, `REQ-PROJECT-PROGRESS`): what works week by week, how the product looked, where
- * the work went and how often it asked a person; one week, opened by its address; the parts, which a person names; and when a part moves.
+ * The Progress of a project, the WorkProgressCalm card (issues #1668, #1708, `REQ-PROJECT-PROGRESS`): how it stands in one sentence, what works week by
+ * week, what broke, was fixed and was decided, how the product looked, where the work went and how often it asked a person. One week opens by its address,
+ * in place of what is over all of them; the parts, which a person names, when a part moves and a week's picture stand under The rest of it, and the
+ * form of a part has the page while it is open.
  *
  * PURE, over `data.partWeeks` (`progressShown`) and the project as the snapshot has it. Nothing is counted here: a week is the record a worker
  * kept of it, and the sentence of a week is made from that record alone.
@@ -19,16 +21,22 @@ import { KIND_SHORT } from "../../week-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { foldHtml } from "../needs-you.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
-import { partsAsk, partsDraftTile, proposedForm, proposedOpen } from "./parts-draft.mjs";
-import { countsText, dayIn, mondayText, partLines, partsKey, PART_LOOKS, toneOf, weekLink, weekPicture, weeksHead, workText } from "./progress-parts.mjs";
-import { card, line, projectTag } from "./project-list-parts.mjs";
+import { partsAsk, partsDraftTile, proposedForm } from "./parts-draft.mjs";
+import { countsText, dayIn, mondayText, partChips, partLines, partsKey, PART_LOOKS, toneOf, weekLink, weekPicture, weeksHead, workText } from "./progress-parts.mjs";
+import { card, line } from "./project-list-parts.mjs";
 import { WEEK_WHY } from "./week.mjs";
 
-const PARTS = "p-wpg-parts";
+const PARTS = "p-wpgc-parts";
+/** The parts with their rules, under The rest of it. */
+const ALL_PARTS = "the-parts";
+const STORY_SHOWN = 4;
+const WEEKS_SHOWN = 10;
 /** The page's own words, for the ledger, the docs and the tests. */
 export const PROJECT_PROGRESS_WORDS = Object.freeze({
-  now: "Where it stands", weeks: "Week by week", looked: "How it looked", works: "What works", took: "What it took", went: "Where the work went", asked: "It asked you", askedPerson: "It asked a person",
+  now: "Where it stands", weeks: "What works, week by week", looked: "How it looked", works: "What works", story: "What happened", storyNone: "Nothing broke, was fixed or was decided in these weeks.", storyPart: "Nothing broke, was fixed or was decided in the weeks that are known. The others are not known.", storyUnknown: "What happened in these weeks is not known.",
+  went: "Where the work went", wentSub: "finished tasks a week", asked: "How often it asked you", askedSub: "times a week",
   none: "No parts yet. Name 5 to 10 parts of this project, and see them move week by week.",
   noneReader: "No parts are named yet, so there is nothing to show of this project's progress.",
   start: "Name the parts",
@@ -65,18 +73,13 @@ const link = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
 const formHref = (id, open, of = null) => `${hrefOf("project-progress", { id, open, ...(of === null ? {} : { of }) })}#${PARTS}`;
 const rangeOf = (view) => (view.query?.range === "year" ? "year" : null);
 const isYear = (got) => got.weeks.length > 10;
-const fact = (term, value, more) => html`<div><dt>${term}</dt><dd><b>${value}</b>${more === null ? null : html`<small>${more}</small>`}</dd></div>`;
+/** While a form of the parts is open the page is that form. */
+const editing = (view) => changesOffered(view) && view.query?.open !== undefined;
+/** What stands over all the weeks: not beside a form, nor beside the one week the address opened. */
+const overAll = (draw) => (view) => (editing(view) || typeof view.query?.week === "string" ? null : draw(view));
 const at = (got, ms) => dayIn(ms, got.zone, got.now);
 
-export const projectProgressTitle = (view) => declaredOf(view)?.name || idOf(view) || "Project";
-/** Under the project's name: how many parts work, the count every page has. */
-export function projectProgressHeadline(view) {
-  const got = weeksOf(view);
-  const tag = projectTag(idOf(view), view?.data?.snapshot ?? null);
-  const last = got.weeks?.at(-1) ?? null;
-  return html`${tag} ${got.state === "none" ? "no parts named yet" : last === null || last.state !== "ready" ? "what works is not known" : workText(last.work)}`;
-}
-
+export const projectProgressTitle = (view) => `Progress of ${declaredOf(view)?.name || idOf(view) || "a project"}`;
 // ---- where it stands ----------------------------------------------------------------------------------------------------------
 
 /** What the page says of the test of main: nothing where it tests the parts, else why no part moves by itself. */
@@ -91,17 +94,13 @@ function testLine(view) {
 /** The machines that answer now, or null where the registry was not read. */
 /** A week in one sentence: with what was done where that is known, else what moved. */
 const sayOf = (w) => w.says ?? (typeof w.moved === "string" ? `${w.moved}.` : W.quiet);
-const liveOf = (view) => { const s = view.data?.snapshot; return Array.isArray(s?.hostBudgets) && !s.queue?.fleetDegraded ? new Set(s.hostBudgets.map((h) => h?.name)) : null; };
-/** The first week that is known, which the count of now is held against. */
-const firstKnown = (got) => got.weeks.slice(0, -1).find((w) => w.state === "ready") ?? null;
-function moreText(got) {
-  const [first, last] = [firstKnown(got), got.weeks.at(-1)];
-  if (first === null || first.work.unread > 0 || last.work.unread > 0) return null;
-  const n = last.work.works - first.work.works;
-  return `${n === 0 ? "as many as" : `${Math.abs(n)} ${n > 0 ? "more" : "fewer"} than`} in the week of ${mondayText(first.week, got.now)}`;
+/** The parts that are broken since a week before this one, which the week's own sentence does not say. */
+function brokenYet(w) {
+  const names = w.parts.filter((p) => p.state === "broke" && p.broke === undefined).map((p) => p.name);
+  return names.length === 0 ? "" : names.length > 3 ? `${count(names.length)} parts are still broken. ` : `${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} ${names.length === 1 ? "is" : "are"} still broken. `;
 }
-
-/** `p-wpg-now`. */
+const liveOf = (view) => { const s = view.data?.snapshot; return Array.isArray(s?.hostBudgets) && !s.queue?.fleetDegraded ? new Set(s.hostBudgets.map((h) => h?.name)) : null; };
+/** `p-wpgc-now`: how it stands in one sentence, with the newest picture. */
 export function progressNow(view) {
   const got = weeksOf(view);
   const p = declaredOf(view);
@@ -115,27 +114,27 @@ export function progressNow(view) {
   }
   const last = got.state === "ready" ? got.weeks.at(-1) : null;
   if (last === null || last.state !== "ready" || p === null) return card({ title: W.now, body: line(W.unread) });
+  const works = html`<span><b>${last.work.unread > 0 ? "at least " : ""}${last.work.works} of ${last.work.of}</b> ${last.work.of === 1 ? "part works" : "parts work"}</span>`;
+  if (!operatorOf(view)) return card({ body: html`<h2 class="rq-q">${workText(last.work)}</h2><p class="wf-say"><span>${countsText(got.stands)}</span></p>${line("An operator reads which parts these are.")}` });
   const before = got.weeks.at(-2) ?? null;
-  const works = fact(W.works, workText(last.work).replace(/ (?:work|works)$/, ""), moreText(got));
-  if (!operatorOf(view)) return card({ title: W.now, sub: "this week so far", body: html`<dl class="wac-facts">${works}${fact("Their states", countsText(got.stands), null)}</dl>${line("An operator reads which parts these are.")}` });
   const shown = got.weeks.findLast((w) => w.picture) ?? null;
-  const picture = shown === null ? null : weekPicture(shown, { project: got.project, live: liveOf(view), caption: shown.week === got.now ? "This week" : `The week of ${mondayText(shown.week, got.now)}` });
-  const say = html`<p class="pg-say">${sayOf(last)}</p>`;
-  const took = before?.went === undefined ? null : fact("Last week", plural(before.went.all, "task"), before.went.all === 0 ? "nothing finished" : `${before.went.fresh} new, ${before.went.repair} repair`);
-  const asked = before?.asked === undefined ? null : fact(W.asked, before.asked === null ? "not known" : `${plural(before.asked, "time")} last week`, last.asked === null || last.asked === undefined ? null : `${count(last.asked)} this week so far`);
-  return card({ title: W.now, sub: "this week so far", body: html`${picture === null ? say : html`<div class="pg-top">${picture}<div>${say}</div></div>`}<dl class="wac-facts">${works}${took}${asked}</dl>${testLine(view)}` });
+  const picture = shown === null ? null : weekPicture(shown, { project: got.project, live: liveOf(view), brief: true, caption: shown.week === got.now ? "This week" : `The week of ${mondayText(shown.week, got.now)}` });
+  const tasks = before?.went === undefined ? null : html`<span><b>${count(before.went.all)}</b> ${before.went.all === 1 ? "task" : "tasks"} last week</span>`;
+  const asked = before?.asked === undefined ? null : html`<span><b>${before.asked === null ? "?" : count(before.asked)}</b> ${before.asked === 1 ? "question" : "questions"} to you</span>`;
+  const say = html`<div><h2 class="rq-q">${brokenYet(last)}${sayOf(last)}</h2><p class="sp-n">${works}${tasks}${asked}</p>${testLine(view)}</div>`;
+  // Where a proposal of parts by pi stands: its form has the page once it is open, and here it stands under how the parts are.
+  return card({ body: html`${picture === null ? say : html`<div class="pgl-top">${picture}${say}</div>`}${partsDraftTile(view, p)}` });
 }
 
 // ---- week by week -------------------------------------------------------------------------------------------------------------
 
-/** Up to five pictures, the newest of each quarter of the weeks that are over and this week's: a quarter without one says so, and one nobody knows is left out. */
+/** Up to four pictures, the newest of each quarter of the weeks that are over: a quarter without one says so, and one nobody knows is left out. */
 export function picturesShown(weeks) {
   const over = weeks.slice(0, -1);
   const size = Math.ceil(over.length / 4);
   const quarters = Array.from({ length: 4 }, (_, i) => over.slice(i * size, (i + 1) * size)).filter((q) => q.some((w) => w.state === "ready"));
-  return [...quarters.map((q) => q.findLast((w) => w.picture) ?? q.findLast((w) => w.state === "ready")), weeks.at(-1)];
+  return quarters.map((q) => q.findLast((w) => w.picture) ?? q.findLast((w) => w.state === "ready"));
 }
-const band = ({ title, sub, cells, year, now, small }) => html`<div class="pg-r pgb"><span class="pg-n">${title}<small>${sub}</small></span><span class="pg-b${year ? " pg-b--y" : ""}">${cells}</span><span class="pg-now"><span><b>${now}</b><small>${small}</small></span></span></div>`;
 const KINDS = Object.freeze([["fresh", "new", "New"], ["repair", "repair", "Repair"], ["upkeep", "upkeep", "Upkeep"], ["self", "own", "The pipeline itself"], ["none", "none", "Not sorted"]]);
 const HIGH = 72;
 const notKnownColumn = (w, high, on) => html`<svg class="pgb__c${on ? " pgb__c--on" : ""}" height="${high}" role="img" aria-label="Week of ${mondayText(w.week)}: not known"></svg>`;
@@ -161,40 +160,85 @@ function askedColumn(w, { most, on, year }) {
 /** What a viewer has of the weeks: a row for each, with how many parts are in each state. */
 function countedWeeks(got) {
   const rows = got.weeks.map((w) => html`<tr><td>${w.week === got.now ? "This week" : mondayText(w.week, got.now)}</td><td>${w.state === "ready" ? workText(w.work) : PART_LOOKS[w.state][3]}</td><td>${w.state === "ready" ? `${countsText(w.counts)}${w.mended > 0 ? `, ${w.mended} that broke ${w.mended === 1 ? "works" : "work"} again` : ""}` : ""}</td></tr>`).reverse();
-  return html`<div class="wt-wrap" role="region" aria-label="${W.weeks}" tabindex="0"><table class="wt wt--wrap"><thead><tr><th scope="col">Week of</th><th scope="col">What works</th><th scope="col">Their states</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const table = (some) => html`<div class="wt-wrap" role="region" aria-label="${W.weeks}" tabindex="0"><table class="wt wt--wrap"><thead><tr><th scope="col">Week of</th><th scope="col">What works</th><th scope="col">Their states</th></tr></thead><tbody>${some}</tbody></table></div>`;
+  return html`${table(rows.slice(0, WEEKS_SHOWN))}${rows.length <= WEEKS_SHOWN ? null : foldHtml(`${count(rows.length - WEEKS_SHOWN)} weeks before`, table(rows.slice(WEEKS_SHOWN)))}`;
 }
 
-/** `p-wpg-weeks`. */
+/** `p-wpgc-weeks`. */
 export function progressWeeks(view) {
   const got = weeksOf(view);
-  if (got.state !== "ready") return null;
+  if (got.state !== "ready" || editing(view)) return null;
   const year = isYear(got);
-  const seg = ui.seg([{ label: "10 weeks", href: `${hrefOf("project-progress", { id: got.project })}#p-wpg-weeks`, on: !year }, { label: "A year", href: `${hrefOf("project-progress", { id: got.project, range: "year" })}#p-wpg-weeks`, on: year }], { label: "Range" });
-  const sub = got.named === null ? null : got.named > got.weeks[0].fromMs ? `since ${at(got, got.named)}, when its parts were named` : null;
+  const seg = ui.seg([{ label: "10 weeks", href: `${hrefOf("project-progress", { id: got.project })}#p-wpgc-weeks`, on: !year }, { label: "A year", href: `${hrefOf("project-progress", { id: got.project, range: "year" })}#p-wpgc-weeks`, on: year }], { label: "Range" });
+  const sub = got.named === null ? null : got.named > got.weeks[0].fromMs ? `its parts were named ${at(got, got.named)}` : null;
   if (!operatorOf(view)) return card({ title: W.weeks, sub, end: seg, body: countedWeeks(got) });
-  const open = openWeek(view, got)?.week ?? null;
-  const live = liveOf(view);
-  const pictures = got.weeks.some((w) => w.picture) ? html`<div class="pgp">${picturesShown(got.weeks).map((w) => weekPicture(w, { project: got.project, live, caption: w.week === got.now ? "This week" : mondayText(w.week, got.now) }))}</div>` : line(W.noPicture);
-  const last = got.weeks.at(-1);
-  const most = Math.max(1, ...got.weeks.map((w) => w.went?.all ?? 0));
-  const mostAsked = Math.max(1, ...got.weeks.map((w) => w.asked ?? 0));
-  const cells = (draw, of) => got.weeks.map((w) => draw(w, { most: of, on: w.week === open, year }));
-  const kinds = KINDS.filter(([key]) => key !== "none" || got.weeks.some((w) => w.went?.none > 0));
-  const key = html`<p class="pg-k">${kinds.map(([, cls, words]) => html`<span><i class="pgk pgk--${cls}"></i>${words}</span>`)}</p>`;
-  const took = html`<h3 class="wf-h3">${W.took}</h3>${band({ title: W.went, sub: "finished tasks", year, cells: cells(wentColumn, most), now: last.went === undefined ? "not known" : `${last.went.fresh} new of ${last.went.all}`, small: "this week so far" })}${key}${band({ title: W.asked, sub: "times", year, cells: cells(askedColumn, mostAsked), now: last.asked === undefined || last.asked === null ? "not known" : last.asked === 1 ? "Once" : plural(last.asked, "time"), small: "this week so far" })}`;
   const gap = got.weeks.some((w) => w.state === "unread") ? line(W.weekNone.unread.replace("This week", "A week").replace("It is", "That is")) : null;
-  return card({ title: W.weeks, sub, end: seg, body: html`<h3 class="wf-h3 pg-h">${W.looked}</h3>${pictures}<h3 class="wf-h3">${W.works}</h3>${weeksHead(got.project, got.weeks, { on: open, now: got.now })}${partLines(got.weeks, { now: got.now, zone: got.zone, hrefFor: changesOffered(view) ? (p) => formHref(got.project, "part", p.id) : undefined })}${partsKey()}${gap}${took}` });
+  return card({ title: W.weeks, sub, end: seg, body: html`${weeksHead(got.project, got.weeks, { on: openWeek(view, got)?.week ?? null, now: got.now })}${partLines(got.weeks, { now: got.now, zone: got.zone, hrefFor: changesOffered(view) ? (p) => formHref(got.project, "part", p.id) : undefined })}${partsKey()}${gap}` });
+}
+
+// ---- over all the weeks -------------------------------------------------------------------------------------------------------
+
+/** A column a week, over the whole card. */
+const columns = (got, draw, most) => html`<div class="pgl-c${isYear(got) ? " pgl-c--y" : ""}">${got.weeks.map((w) => draw(w, { most, on: false, year: isYear(got) }))}</div>`;
+/** The weeks as an operator has them, or null where this page draws nothing of them. */
+const wholeWeeks = (view) => { const got = weeksOf(view); return got.state === "ready" && operatorOf(view) ? got : null; };
+
+/** `p-wpgc-took`. */
+export function progressTook(view) {
+  const got = wholeWeeks(view);
+  if (got === null) return null;
+  const kinds = KINDS.filter(([key]) => key !== "none" || got.weeks.some((w) => w.went?.none > 0));
+  return card({ title: W.went, sub: W.wentSub, body: html`${columns(got, wentColumn, Math.max(1, ...got.weeks.map((w) => w.went?.all ?? 0)))}<p class="pg-k">${kinds.map(([, cls, words]) => html`<span><i class="pgk pgk--${cls}"></i>${words}</span>`)}</p>` });
+}
+
+/** `p-wpgc-asked`: how often a week asked a person, and how far that fell since its highest week. */
+export function progressAsked(view) {
+  const got = wholeWeeks(view);
+  if (got === null) return null;
+  const over = got.weeks.slice(0, -1).filter((w) => Number.isSafeInteger(w.asked));
+  const most = Math.max(0, ...over.map((w) => w.asked));
+  const last = over.at(-1) ?? null;
+  const fell = last !== null && last.asked < most ? line(`From ${plural(most, "time")} in a week to ${count(last.asked)}.`) : null;
+  return card({ title: W.asked, sub: W.askedSub, body: html`${columns(got, askedColumn, Math.max(1, ...got.weeks.map((w) => w.asked ?? 0)))}${fell}` });
+}
+
+/** `p-wpgc-looked`. */
+export function progressLooked(view) {
+  const got = wholeWeeks(view);
+  if (got === null) return null;
+  const live = liveOf(view);
+  const before = picturesShown(got.weeks);
+  return card({ title: W.looked, body: got.weeks.some((w) => w.picture) && before.length > 0 ? html`<div class="pgp pgl-p">${before.map((w) => weekPicture(w, { project: got.project, live, brief: true, caption: mondayText(w.week, got.now) }))}</div>` : line(got.weeks.some((w) => w.picture) ? "No week before this one is known." : W.noPicture) });
+}
+
+/** What a reader of ten weeks wants to know of them, the newest first: what broke, was fixed, works or is proven since, and what a person decided. */
+export function storyOf(got) {
+  const rows = got.weeks.filter((w) => w.state === "ready").flatMap((w) => [
+    ...w.parts.flatMap((p) => [
+      ...(p.broke === undefined ? [] : [{ week: w.week, ms: p.broke.at, kind: "failed", title: `${p.name} broke`, text: brokeText(p.broke) }]),
+      ...(p.fixed === undefined ? [] : [{ week: w.week, ms: p.fixed.at, kind: "done", title: `${p.name} works again`, text: fixedText(p.fixed) }]),
+      ...(p.moved === true && p.broke === undefined && p.fixed === undefined && PART_WORKS.includes(p.state) ? [{ week: w.week, ms: p.since, kind: "done", title: p.state === "proven" ? `${p.name} is proven` : `${p.name} works`, text: p.by !== undefined ? `${p.by} marked it as working.` : p.state === "proven" ? "7 days without a fault." : "The test of main passed for it." }] : []),
+    ]),
+    ...w.decided.map((d) => ({ week: w.week, ms: d.at, kind: "comment", title: d.what, text: `${d.about} Decided by ${d.by}.` })),
+  ]);
+  return rows.filter((e) => Number.isSafeInteger(e.ms)).sort((a, b) => b.ms - a.ms);
+}
+/** `p-wpgc-story`. A week from before the parts were named is no gap: nothing of them could happen in it. */
+export function progressStory(view) {
+  const got = wholeWeeks(view);
+  if (got === null) return null;
+  const all = storyOf(got);
+  if (all.length === 0) return card({ title: W.story, body: line(got.weeks.every((w) => ["ready", "before"].includes(w.state)) ? W.storyNone : got.weeks.some((w) => w.state === "ready") ? W.storyPart : W.storyUnknown) });
+  const draw = (some) => ui.story(some.map((e) => ({ at: html`<time>${at(got, e.ms)}</time>`, kind: e.kind, title: e.title, text: e.text })));
+  const shown = all.slice(0, STORY_SHOWN);
+  const week = (shown.find((e) => e.kind === "failed") ?? shown[0]).week;
+  return card({ title: W.story, end: link(weekLink(got.project, week, { range: rangeOf(view) }), week === got.now ? "This week" : `The week of ${mondayText(week, got.now)}`), body: html`${draw(shown)}${all.length <= STORY_SHOWN ? null : foldHtml(`${count(all.length - STORY_SHOWN)} more`, draw(all.slice(STORY_SHOWN)))}` });
 }
 
 // ---- one week -----------------------------------------------------------------------------------------------------------------
 
-/** The week the address names, else the last one that is over and known, else this one. */
-export function openWeek(view, got) {
-  const named = typeof view.query?.week === "string" ? got.weeks.find((w) => w.week === view.query.week) ?? null : undefined;
-  if (named !== undefined) return named;
-  const before = got.weeks.at(-2) ?? null;
-  return before?.state === "ready" ? before : got.weeks.at(-1);
-}
+/** The week the address names: null where it names none, and where it names one that is not kept. */
+export const openWeek = (view, got) => (typeof view.query?.week === "string" ? got.weeks.find((w) => w.week === view.query.week) ?? null : null);
 const pill = (tone, words) => html`<span class="wq-pill tone-${tone}">${words}</span>`;
 const row = (tone, tag, title, text, act = null) => html`<li>${pill(tone, tag)}<span><b>${title}</b><small>${text}</small></span>${act}</li>`;
 const mergeText = (member, n) => `${String(member ?? "").split("/").at(-1)}#${n}`;
@@ -207,16 +251,17 @@ function brokeText(b) {
 const fixedText = (f) => (f.by !== undefined ? `${f.by} marked it as working.` : f.fix === undefined ? "The test of main passed for it again." : `With ${mergeText(f.member, f.fix)}${f.round === undefined ? "" : `, in the ${ROUNDS[f.round - 1] ?? `${f.round}th`} round`}.`);
 const runOf = (step) => (typeof step.run === "string" ? ui.btn({ href: hrefOf("run", { id: step.run }), kind: ["sm", "ghost"], icon: "chev-r", label: "Its test" }) : null);
 
-/** `p-wpg-week`: what one week was, from its record. */
+/** `p-wpgc-week`: what one week was, from its record, where the address opened it. */
 export function progressWeek(view) {
   const got = weeksOf(view);
-  if (got.state !== "ready" || !operatorOf(view)) return null;
+  if (got.state !== "ready" || !operatorOf(view) || editing(view) || typeof view.query?.week !== "string") return null;
   const w = openWeek(view, got);
   const range = isYear(got) ? "year" : null;
-  if (w === null) return card({ title: "That week", body: line("It is not one of the weeks that are kept: a year, and this week.") });
+  const close = ui.btn({ href: `${hrefOf("project-progress", { id: got.project, ...(range === null ? {} : { range }) })}#p-wpgc-weeks`, kind: ["sm", "ghost"], label: "Every week" });
+  if (w === null) return card({ title: "That week", end: close, body: line("It is not one of the weeks that are kept: a year, and this week.") });
   const i = got.weeks.indexOf(w);
   const step = (to, icon, label) => (to === undefined ? null : ui.btn({ href: weekLink(got.project, to.week, { range }), kind: ["sm", "ghost"], icon, label }));
-  const end = html`<div class="tk__acts">${step(got.weeks[i - 1], "chev-l", "Earlier")}${step(got.weeks[i + 1], "chev-r", "Later")}</div>`;
+  const end = html`<div class="tk__acts">${step(got.weeks[i - 1], "chev-l", "Earlier")}${step(got.weeks[i + 1], "chev-r", "Later")}${close}</div>`;
   const title = w.week === got.now ? "This week" : `The week of ${mondayText(w.week, got.now)}`;
   if (w.state !== "ready") return card({ title, end, body: line(W.weekNone[w.state]) });
   const rows = [
@@ -264,73 +309,89 @@ function partActs(view, part) {
 function repairForm(view, repair) {
   const id = idOf(view);
   const off = (label) => html`<li>${code(label)} ${ui.actForm({ action: "project-repair", hidden: [["project", id], ["label", label], ["on", "false", "json"]], label: "Take off", kind: ["sm", "ghost"], slotTo: PARTS })}</li>`;
-  return html`<h3 class="wf-h3">${W.repair}</h3>${repair.length === 0 ? line(W.repairNone) : html`<ul class="pg-lb">${repair.map(off)}</ul>`}<form class="act" data-action="project-repair" data-slot-to="${PARTS}" autocomplete="off">${ui.hiddenFields([["project", id], ["on", "true", "json"]])}<div class="stack">${ui.field({ label: "A label that says a task is repair", id: "wpg-repair", control: ui.input({ id: "wpg-repair", name: "label" }), hint: "It stands beside what a task was for, and changes no count of the Outcomes page." })}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview" })}${ui.btn({ href: `${hrefOf("project-progress", { id })}#${PARTS}`, kind: ["sm", "ghost"], label: "Close" })}</div></div></form>`;
+  return html`${repair.length === 0 ? line(W.repairNone) : html`<ul class="pg-lb">${repair.map(off)}</ul>`}<form class="act" data-action="project-repair" data-slot-to="${PARTS}" autocomplete="off">${ui.hiddenFields([["project", id], ["on", "true", "json"]])}<div class="stack">${ui.field({ label: "A label that says a task is repair", id: "wpg-repair", control: ui.input({ id: "wpg-repair", name: "label" }), hint: "It stands beside what a task was for, and changes no count of the Outcomes page." })}<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview" })}${ui.btn({ href: `${hrefOf("project-progress", { id })}#${PARTS}`, kind: ["sm", "ghost"], label: "Close" })}</div></div></form>`;
 }
 
-/** `p-wpg-parts`. */
+/** The parts and what a task belongs to one by. */
+function partsTable(view, parts) {
+  const id = idOf(view);
+  const act = changesOffered(view);
+  const rows = parts.map((part) => html`<tr><td><span class="wt__t"><b>${part.name}</b><small>${part.test ?? "nothing yet"}</small></span></td><td>${byText(part)}</td>${act ? html`<td class="wt__go">${ui.btn({ href: formHref(id, "part", part.id), kind: ["sm", "ghost"], label: W.change })}</td>` : null}</tr>`);
+  return html`<div class="wt-wrap wt-wrap--st pg-pt" role="region" aria-label="${W.parts}" tabindex="0"><table class="wt wt--wrap"><thead><tr><th scope="col">Part</th><th scope="col">A task belongs to it by</th>${act ? html`<th scope="col"><span class="sr">What you can do</span></th>` : null}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+/** `p-wpgc-parts`: the form the address opened, and nothing where it opened none. */
 export function progressParts(view) {
   const p = declaredOf(view);
-  if (!operatorOf(view) || p === null) return null;
+  if (!operatorOf(view) || p === null || !editing(view)) return null;
   const id = idOf(view);
   const parts = partsOf(p);
-  const act = changesOffered(view);
   const { open, of } = view.query;
-  if (parts.length === 0 && !(act && (open === "add" || open === "proposed"))) return null;
-  const repair = p.progress?.repair ?? [];
-  const rows = parts.map((part) => html`<tr><td><span class="wt__t"><b>${part.name}</b><small>${part.test ?? "nothing yet"}</small></span></td><td>${byText(part)}</td>${act ? html`<td class="wt__go">${ui.btn({ href: formHref(id, "part", part.id), kind: ["sm", "ghost"], label: W.change })}</td>` : null}</tr>`);
-  const table = parts.length === 0 ? null : html`<div class="wt-wrap wt-wrap--st" role="region" aria-label="${W.parts}" tabindex="0"><table class="wt wt--wrap"><thead><tr><th scope="col">Part</th><th scope="col">A task belongs to it by</th>${act ? html`<th scope="col"><span class="sr">What you can do</span></th>` : null}</tr></thead><tbody>${rows}</tbody></table></div>`;
-  const repairLine = repair.length === 0 ? line(W.repairNone) : html`<p class="wf-sys__l">A task with the label ${repair.map((label, i) => html`${i === 0 ? null : i === repair.length - 1 ? " or " : ", "}${code(label)}`)} is repair, and so is one that a failed test of main opened.</p>`;
+  const title = `${W.parts} of ${id}`;
   const part = open === "part" ? parts.find((x) => x.id === of) ?? null : null;
-  const form = !act || open === undefined ? null
-    : open === "add" ? (parts.length >= PARTS_MAX ? line(`A project has at most ${PARTS_MAX} parts. Take one out first.`) : html`<h3 class="wf-h3">${W.add}</h3>${partForm(view, null)}`)
-      : open === "repair" ? repairForm(view, repair)
-        : open === "proposed" ? proposedForm(view, p)
-        : part === null ? line(W.gone) : html`<h3 class="wf-h3">${W.change} ${part.name}</h3>${partForm(view, part)}${partActs(view, part)}`;
-  // Under a form that adds parts a second button that adds one reads as its last step.
-  const filling = proposedOpen(view);
-  const acts = !act ? null : html`<div class="tk__acts">${parts.length >= PARTS_MAX || open === "add" || filling ? null : ui.btn({ href: formHref(id, "add"), kind: ["sm"], icon: "plus", label: W.add })}${parts.length === 0 || (view.data?.partsDraft?.draft ?? null) !== null ? null : partsAsk(view, p)}</div>`;
-  return card({ title: `${W.parts} of ${id}`, sub: act ? "yours to name" : null, body: html`${table}${parts.length === 0 || !act ? null : partsDraftTile(view, p)}${form}${acts}${line(W.partsFoot)}${line(W.partsKept)}${repairLine}${act && open !== "repair" && parts.length > 0 ? html`<div class="tk__acts">${ui.btn({ href: formHref(id, "repair"), kind: ["sm", "ghost"], label: W.repair })}</div>` : null}` });
+  if (open === "add") return card({ title: W.add, body: parts.length >= PARTS_MAX ? line(`A project has at most ${PARTS_MAX} parts. Take one out first.`) : partForm(view, null) });
+  if (open === "repair") return card({ title: W.repair, body: repairForm(view, p.progress?.repair ?? []) });
+  if (open === "proposed") return card({ title, body: html`${partsDraftTile(view, p)}${proposedForm(view, p)}` });
+  return part === null ? card({ title, body: html`${line(W.gone)}<div class="tk__acts">${ui.btn({ href: hrefOf("project-progress", { id }), kind: ["sm"], label: "Back to its progress" })}</div>` }) : card({ title: `${W.change} ${part.name}`, body: html`${partForm(view, part)}${partActs(view, part)}` });
+}
+
+/** The parts under The rest of it: each with what it goes by, and every way to change them. */
+function partsWay(view) {
+  const p = declaredOf(view);
+  const parts = p === null ? [] : partsOf(p);
+  if (!operatorOf(view) || parts.length === 0) return null;
+  const id = idOf(view);
+  const act = changesOffered(view);
+  const repair = p.progress?.repair ?? [];
+  const repairLine = repair.length === 0 ? line(W.repairNone) : html`<p class="wf-sys__l">A task with the label ${repair.map((label, i) => html`${i === 0 ? null : i === repair.length - 1 ? " or " : ", "}${code(label)}`)} is repair, and so is one that a failed test of main opened.</p>`;
+  const acts = !act ? null : html`<div class="tk__acts">${parts.length >= PARTS_MAX ? null : ui.btn({ href: formHref(id, "add"), kind: ["sm"], icon: "plus", label: W.add })}${(view.data?.partsDraft?.draft ?? null) !== null ? null : partsAsk(view, p)}${ui.btn({ href: formHref(id, "repair"), kind: ["sm", "ghost"], label: W.repair })}</div>`;
+  return { icon: "layers", title: `${W.parts} of ${id}`, small: `${count(parts.length)}${act ? ", yours to name" : ""}`, id: ALL_PARTS, body: html`${partsTable(view, parts)}${acts}${line(W.partsFoot)}${line(W.partsKept)}${repairLine}` };
 }
 
 // ---- the picture, and when a part moves ---------------------------------------------------------------------------------------
 
-/** `p-wpg-pic`. */
-export function progressPicture(view) {
-  const got = weeksOf(view);
-  if (got.state !== "ready" || !operatorOf(view)) return null;
+/** Where a week's picture comes from, and a photo in its place. */
+function pictureWay(view) {
+  const got = wholeWeeks(view);
+  if (got === null) return null;
   const last = got.weeks.findLast((w) => w.picture)?.picture ?? null;
   const from = last === null ? "none yet" : last.by !== undefined ? `a photo ${last.by} added` : html`${last.name}, kept by ${last.what ?? "a test of main"}`;
   const pairs = [["From", from], ["Which one", "the newest of the week: the image called screen, or else the first by its name"], ["Kept", `a year, at most 1 MB each${last === null ? "" : `, on ${last.host}`}`]];
   const add = !changesOffered(view) ? null : html`<div class="field td-photo" data-week-photo="${got.project}"><label for="wpg-photo">Add a photo</label><input id="wpg-photo" class="input" type="file" accept="image/*"><p class="field__hint" role="status">${got.waits === true ? W.photoWaits : W.photo}</p></div>`;
-  return card({ title: W.picture, body: html`<dl class="wf-props">${pairs.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${add}` });
+  return { icon: "eye", title: W.picture, small: last === null ? "none yet" : last.by !== undefined ? `a photo ${last.by} added` : "from a test of main, kept a year", id: "week-picture", body: html`<dl class="wf-props">${pairs.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${add}` };
 }
 
-/** `p-wpg-when`. */
-export function progressWhen(view) {
-  if (weeksOf(view).state !== "ready") return null;
+function whenWay(view) {
   const rows = PART_MOVES.map(([state, words]) => html`<tr><td class="${toneOf(state).trim()}"><b>${PART_LOOKS[state][3]}</b></td><td>${operatorOf(view) ? words : words.replace("you marked it", "a person marked it")}</td></tr>`);
-  return card({ title: W.when, body: html`<div class="wt-wrap" role="region" aria-label="${W.when}" tabindex="0"><table class="wt wt--wrap"><thead><tr><th scope="col">It becomes</th><th scope="col">When</th></tr></thead><tbody>${rows}</tbody></table></div>${line(W.whenFoot)}` });
+  return { icon: "info", title: W.when, small: "from planned to proven", id: "when-it-moves", body: html`<div class="wt-wrap" role="region" aria-label="${W.when}" tabindex="0"><table class="wt wt--wrap"><thead><tr><th scope="col">It becomes</th><th scope="col">When</th></tr></thead><tbody>${rows}</tbody></table></div>${line(W.whenFoot)}` };
 }
 
-export const PROJECT_PROGRESS_PANELS = Object.freeze([["p-wpg-now", progressNow], ["p-wpg-weeks", progressWeeks], ["p-wpg-week", progressWeek], [PARTS, progressParts], ["p-wpg-pic", progressPicture], ["p-wpg-when", progressWhen]]);
-export const PROJECT_PROGRESS_LAYOUT = Object.freeze(["p-wpg-now", "p-wpg-weeks", "p-wpg-week", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: [PARTS] }, { cls: "wf-stack", items: ["p-wpg-pic", "p-wpg-when"] }] }]);
+/** `p-wpgc-rest`. */
+export function progressRest(view) {
+  if (weeksOf(view).state !== "ready" || editing(view)) return null;
+  return card({ title: ui.REST_TITLE, body: ui.ways([partsWay(view), whenWay(view), pictureWay(view)]) });
+}
+
+export const PROJECT_PROGRESS_PANELS = Object.freeze([
+  ["p-wpgc-now", (view) => ((editing(view) && weeksOf(view).state !== "none") || typeof view.query?.week === "string" ? null : progressNow(view))], [PARTS, progressParts], ["p-wpgc-weeks", progressWeeks], ["p-wpgc-week", progressWeek],
+  ["p-wpgc-story", overAll(progressStory)], ["p-wpgc-took", overAll(progressTook)], ["p-wpgc-looked", overAll(progressLooked)], ["p-wpgc-asked", overAll(progressAsked)], ["p-wpgc-rest", progressRest],
+]);
+export const PROJECT_PROGRESS_LAYOUT = Object.freeze(["p-wpgc-now", PARTS, "p-wpgc-weeks", "p-wpgc-week", { cls: "nt nt--even", items: [{ cls: "nt-l", items: ["p-wpgc-story", "p-wpgc-took"] }, { cls: "nt-l", items: ["p-wpgc-looked", "p-wpgc-asked"] }] }, "p-wpgc-rest"]);
 
 // ---- in short, on the other pages ---------------------------------------------------------------------------------------------
 
-/** `p-wp-progress`, on the project's Overview: its lines over 10 weeks, the newest picture and the sentence of this week. */
-export function overviewProgress(view) {
+/** On the project's Overview: the newest picture, how many parts work, and each part with how it stands. */
+export function overviewWorks(view) {
   const got = weeksOf(view);
   if (view?.data?.partWeeks === undefined) return null;
   const id = idOf(view);
   const end = html`<a class="link" href="${hrefOf("project-progress", { id })}">Progress</a>`;
-  if (got.state === "none") return card({ title: W.works, body: html`<p class="wf-sys__l">No parts named yet.${changesOffered(view) ? html` ${link(formHref(id, "add"), "Name them")}` : null}</p>` });
+  if (got.state === "none") return card({ title: W.works, body: html`<p class="wf-sys__l">No parts are named yet.${changesOffered(view) ? html` ${link(formHref(id, "add"), "Name the parts")}` : null}</p>` });
   const last = got.state === "ready" ? got.weeks.at(-1) : null;
   if (last === null || last.state !== "ready") return card({ title: W.works, end, body: line(W.unread) });
-  if (!operatorOf(view)) return card({ title: W.works, sub: workText(last.work), end, body: line(`${countsText(got.stands)}.`) });
+  const say = html`<p class="pg-say">${workText(last.work)}</p>`;
+  if (!operatorOf(view)) return card({ title: W.works, end, body: html`${say}${line(`${countsText(got.stands)}.`)}` });
   const shown = got.weeks.findLast((w) => w.picture) ?? null;
-  const say = html`<p class="pg-say">${sayOf(last)}</p>`;
-  return card({
-    title: W.works, sub: workText(last.work), end,
-    body: html`${shown === null ? say : html`<div class="pg-top">${weekPicture(shown, { project: id, live: liveOf(view), caption: shown.week === got.now ? "This week" : `The week of ${mondayText(shown.week, got.now)}` })}<div>${say}</div></div>`}${weeksHead(id, got.weeks, { small: true, now: got.now })}${partLines(got.weeks, { small: true, now: got.now, zone: got.zone })}${partsKey()}`,
-  });
+  const parts = html`<div>${say}${partChips(got.weeks)}</div>`;
+  return card({ title: W.works, end, body: shown === null ? parts : html`<div class="wkp">${weekPicture(shown, { project: id, live: liveOf(view), caption: shown.week === got.now ? "This week" : `The week of ${mondayText(shown.week, got.now)}`, brief: true })}${parts}</div>` });
 }

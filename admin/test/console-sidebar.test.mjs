@@ -6,7 +6,7 @@ import { PAGES, countNeeds, loadPageData, pagePanels, parsePageQuery, renderPage
 import { systemHeadline } from "../src/console/panels/system.mjs";
 import { healthOf, sideOf } from "../src/console/panels/overview.mjs";
 import { NAV_HEALTH_ID, NAV_HEALTH_UNREAD, NAV_PROJECTS_ID, NAV_PROJECTS_UNREAD, navHealthHtml, navPanels, navProjectsHtml, navSideOf } from "../src/console/shell.mjs";
-import { openTasksOf, shortBoardOf } from "../src/console/task-board.mjs";
+import { boardOf, openTasksOf } from "../src/console/task-board.mjs";
 import { NEEDS_COUNT_KEEP_MS, NEEDS_COUNT_SHOWN_MS, createFleetReader } from "../src/read-model.mjs";
 import { raisedSnapshot } from "./helpers/needs-goldens.mjs";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
@@ -25,9 +25,10 @@ const unwell = async (over = {}) => ({ ...(await raisedSnapshot()), ...over });
 test("each project of the projects file is listed in its order, by its colour, with the open tasks its own page says", async () => {
   const s = await tasksSnapshot();
   const side = sideOf(s, TASKS_NOW);
+  const flight = (project) => { const board = boardOf(s, { project, all: "done", now: TASKS_NOW }); return board.total - board.lanes.done.total; };
   assert.deepEqual(side.projects.map((p) => p.id), s.projects.projects.map((p) => p.id), "every one, in the file's order");
   assert.deepEqual(side.projects.map((p) => p.slot), [1, 2, 3, 4, null], "the first four have a colour of their own");
-  for (const p of side.projects) assert.deepEqual([p.open, p.atLeast], [shortBoardOf(s, p.id, TASKS_NOW).flight, false], `${p.id}: the number its Overview says is in flight`);
+  for (const p of side.projects) assert.deepEqual([p.open, p.atLeast], [flight(p.id), false], `${p.id}: the tasks on its own board before Done`);
   assert.ok(side.projects.some((p) => p.open > 1) && s.work.cards.done.length > 0, "and a done task is not an open one");
   // One with no task at all is listed, with a 0 that was read; a task of a project the file does not name adds no row.
   const more = sideOf({ ...s, projects: { projects: [{ id: "quiet" }, { id: "web" }] } }, TASKS_NOW).projects;

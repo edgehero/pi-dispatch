@@ -54,7 +54,7 @@ const WHY = Object.freeze({
 export const stepsWhyText = (s) => (s.reported === true ? null : WHY[s.why] ?? "The run was not asked to report them.");
 
 /**
- * Why declared steps did not read: the WorkSkills card's words with the line, the fault in the worker's, and what the run
+ * Why declared steps did not read: the WorkSkillsCalm card's words with the line, the fault in the worker's, and what the run
  * does in their place. Not that nothing else changes: pi drops a skill whose frontmatter is not valid YAML, whole, and a
  * fault in the steps can be one of those. "steps unreadable, line N" is of the skill's file and not of a read the page
  * made, so the live pill's rule excepts that phrase by name (admin/test/console-pill.test.mjs); a file that did not open

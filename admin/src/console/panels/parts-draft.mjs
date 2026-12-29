@@ -1,5 +1,5 @@
 /**
- * Let pi propose parts, on a project's Progress tab (issue #1668, the WorkProgress card, `INT-PARTS-DRAFTS`): the button with what it may cost, where the
+ * Let pi propose parts, on a project's Progress tab (issue #1668, the WorkProgressCalm card, `INT-PARTS-DRAFTS`): the button with what it may cost, where the
  * proposal stands and the one thing to do next, and the form it fills, which a person changes before anything is added.
  *
  * PURE, over `data.partsDraft` (`loadPartsDraft`), which an operator's own load has alone. Every word of a proposal is a model's, so it stands in a
@@ -16,8 +16,8 @@ import * as ui from "../kit.mjs";
 import { changesOffered, moneyHtml, plural } from "./common.mjs";
 import { line } from "./project-list-parts.mjs";
 
-const NOW = "p-wpg-now";
-const PARTS = "p-wpg-parts";
+const NOW = "p-wpgc-now";
+const PARTS = "p-wpgc-parts";
 export const PARTS_DRAFT_WORDS = Object.freeze({
   first: "Let pi propose them", ask: "Let pi propose parts", again: "Ask again", others: "Propose others", look: "Look at them", stopped: "It was stopped", known: "pi proposed nothing new", lookOne: "Look at it", stop: "Stop it", waiting: "pi proposes parts",
   form: "What pi proposed", formNote: "Change what you like, and take the tick off what you do not want. Nothing is added until you confirm the preview.",

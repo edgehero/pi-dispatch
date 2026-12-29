@@ -16,7 +16,7 @@ import { PROGRESS_OF, progressWorld } from "./progress-world.mjs";
 
 // Issue #1363: the Projects list and a project's Overview, each a whole page drawn from what the page's own loader made of a
 // deployment's reads (`loadPageData`), so a golden holds the loader, the roles' rules and the panels at once. Sample data: the
-// WorkProjects and WorkProject cards' own projects.
+// WorkProjectsCalm and WorkProjectCalm cards' own projects.
 
 export const PAGES_NOW = TASKS_NOW;
 const MIN = 60_000;
@@ -139,7 +139,7 @@ export const PROJECT_READ = Object.freeze({
 export const WITH_ASSISTANT = Object.freeze({ state: "read", unreadable: null, rows: [{ name: "fleet-chat", entry: { worker: "mini1", venue: "local", side: "model", models: [], dayHoldMicros: 3_000_000, restart: { maxRestarts: 5, withinMinutes: 10 }, console: true }, status: { state: "running", reason: null, host: "mini1", at: ago(0), heartbeatAgeMs: 1000, restarts: 0 }, paused: null, lease: { generation: 1, host: "mini1" }, segments: [], elsewhere: null }] });
 
 /** A deployment as both pages' loads read it. Each read may be replaced; one that is `null` answers as a read that failed. */
-export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, parts = {}, views = API_VIEWS, goals = {}, story = {}, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, titles, settled = { settled: [] }, now = PAGES_NOW } = {}) {
+export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, tasks = {}, over = {}, health = HEALTH, outcomes = OUTCOMES, split = SPLIT, knowledge = KNOWLEDGE, parts = {}, views = API_VIEWS, goals = {}, story = {}, roadmaps = ROADMAPS, read = PROJECT_READ, runs = RUNS_READ, tally = { would: 10, agreed: 9 }, day = [["would-settle"], ["split"]], skills = keptOf({ repositories: { "github:acme/api": answer("github:acme/api", listOf(SKILLS)), "github:acme/api-docs": answer("github:acme/api-docs", listOf({})) } }), decisions = { rows: [{ project: "api", open: 6 }] }, asks = () => [], titles, settled = { settled: [] }, now = PAGES_NOW } = {}) {
   const at = await tasksSnapshot(tasks);
   const snapshot = { ...at, recordsWhole: true, projects: { projects }, triggers: { triggers }, goalDecisions: decisions, residents: WITH_ASSISTANT, ...over };
   if (snapshot.hostBudgets?.some((h) => Array.isArray(h.jobs))) snapshot.hostBudgets = withHolds(snapshot.hostBudgets);
@@ -168,7 +168,7 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
     projectSpend: async (id) => ({ parts: [1, 2].map((n) => spendPartOf(run(n, { project: id }), { subscriptions: [], pricing })), newer: 0 }),
     projectViews: { read: async () => (views === null ? { unread: true } : views) }, artifactSettings: () => ({ renderHtml: true, scripts: true, customViews: true }),
     projectOverview: async (id) => (read === null ? { id, state: "unreadable", problem: "The projects file could not be read." } : typeof read === "function" ? read(id) : { spend: (await spendOf([id])).projects[id], ...read, id, project: { id, name: projects.find((p) => p.id === id)?.name ?? null } }),
-    roadmap: { decisions: async (ids) => ({ rows: ids.map((project) => ({ project, open: [], decided: [] })) }), read: async (id) => roadmapRead(id), readAll: async (ids) => (roadmaps === null ? { unreadable: "timeout" } : { rows: ids.map((id) => ({ project: id, read: roadmapRead(id) })) }) },
+    roadmap: { decisions: async (ids) => ({ rows: ids.map((project) => ({ project, open: asks(project), decided: [] })) }), read: async (id) => roadmapRead(id), readAll: async (ids) => (roadmaps === null ? { unreadable: "timeout" } : { rows: ids.map((id) => ({ project: id, read: roadmapRead(id) })) }) },
   };
 }
 
@@ -221,7 +221,9 @@ const everything = (opts = {}) => async () => { const got = await drawProjectPag
 const DOWN = Object.freeze({ parts: { down: true }, health: null, outcomes: null, split: null, knowledge: null, views: null, roadmaps: null, read: null, tally: null, day: null, decisions: { unreadable: "timeout" }, over: { work: { read: "unreadable", lanes: null, items: [], cards: null }, waiting: { rows: [], unreachable: "timeout" }, parked: [], parkedUnreachable: "timeout" } });
 const all = (name, over = {}) => Object.fromEntries(Object.keys(SESSIONS).filter((role) => role !== "agent").map((role) => [role, draw(name, { role, ...over })]));
 const both = (key, name, over) => Object.fromEntries(Object.entries(all(name, over)).map(([role, of]) => [`${key}.${role}`, of]));
-const API = Object.freeze({ query: "id=api" });
+/** What the goal of api waits for a person to decide, in the words an operator's load has of it. */
+export const API_ASKS = (project) => (project !== "api" ? [] : ["Do old exports stay for a year?", "Which address may a customer export to?"].map((question, i) => ({ id: `D${i + 1}`, question, why: "Two tasks stand on it.", choices: [{ label: "Yes" }, { label: "No" }], unblocks: [`github:acme/api#${163 + i}`] })));
+const API = Object.freeze({ query: "id=api", decisions: { rows: [{ project: "api", open: 2 }] }, asks: API_ASKS });
 
 export const PROJECT_PAGE_DRAW = Object.freeze({
   ...both("projects-cards", "projects"),
@@ -234,6 +236,9 @@ export const PROJECT_PAGE_DRAW = Object.freeze({
   "projects-everything.viewer": everything({ role: "viewer" }),
   // The same with the failed jobs and the councils not read: at least, and the request the council had is a person's.
   "projects-everything-unread.operator": everything({ over: { failed: { rows: [], more: 0, unreachable: "timeout" }, councilsUnreachable: true, parked: [asked("gh-c9", "api", { kind: "github", target: "acme/api#165" })] } }),
+  // New project has a page of its own (#1708).
+  "project-new.operator": draw("project-new"),
+  "project-new-read-only.operator": draw("project-new", { readOnly: true }),
   "projects-none.operator": draw("projects", { projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-none.viewer": draw("projects", { role: "viewer", projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-one.operator": draw("projects", NOTHING),

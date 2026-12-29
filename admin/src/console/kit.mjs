@@ -497,6 +497,14 @@ export function setLines(rows, { attrs = null } = {}) {
   })}</ul>`;
 }
 
+/**
+ * Names with a bar and a number, a line each: `rows` of `{ name, small, share, value, kind, href }`, `share` 0 to 1 of the longest and null where it is
+ * not known, which draws no bar, `kind` "wait", "bad", "ok" or "you" for a bar that is not pi's own, `label` what the bars say together.
+ */
+export function usedBars(rows, label) {
+  return html`<ul class="bz" aria-label="${label}">${rows.map(({ name, small = null, share = null, value, kind = null, href = null }) => html`<li><a${lineHref(href, "usedBars")}><span class="bz-n">${name}${given(small) ? html`<small>${small}</small>` : null}</span><svg height="10" width="100%" aria-hidden="true"><rect class="bz-t" width="100%" height="10" rx="5"/>${share === null ? null : html`<rect class="${classes("bz-f", kind !== null && `bz-f--${kind}`)}" width="${(Math.max(Math.min(share, 1), 0.012) * 100).toFixed(1)}%" height="10" rx="5"/>`}</svg><b>${value}</b></a></li>`)}</ul>`;
+}
+
 /** What happens next, step by step: `rows` of `{ kind, title, small }`, `kind` a sprite icon, "done" once it happened, or "you" where a person is next. */
 export function stepList(rows, { when = null } = {}) {
   return html`<ol class="nt-s"${when === null ? null : html` data-nt-when="${when}"`}${when === "open" ? html` hidden` : null}>${rows.filter((r) => r !== null).map(({ kind, title, small = null }) => html`<li><i class="${classes("st-i", kind === "you" && "st-i--you", kind === "done" && "tone-ok st-i--ok")}">${icon(kind === "you" ? "comment" : kind, { size: "sm" })}</i><span><b>${title}</b>${given(small) ? html`<small>${small}</small>` : null}</span></li>`)}</ol>`;
@@ -518,7 +526,7 @@ export function headMenu({ label, icon: glyph = null, say = null, body }) {
 /** What a line of a story is marked with: it went well, it went wrong, a person was asked, or a sprite icon for the rest. */
 function storyDot(kind) {
   if (kind === "you") return mark("ask", { word: "It asked", beside: true });
-  if (kind === "attention") return html`<i class="st-i tone-attention">${icon("attention", { size: "sm" })}</i>`;
+  if (kind === "attention" || kind === "failed") return html`<i class="st-i tone-${kind}">${icon(kind, { size: "sm" })}</i>`;
   return html`<i class="${classes("st-i", kind === "done" && "tone-ok st-i--ok")}">${icon(kind, { size: "sm" })}</i>`;
 }
 /**

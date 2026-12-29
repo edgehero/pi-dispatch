@@ -201,6 +201,11 @@ export function mainAutomationCard(view, id) {
   return card({ title: mainBranchOf(row), sub: subOf(row), body: block(row, view, false) });
 }
 
+/** Who has a main that fails, in a few words after it. */
+export function mainWho(r, viewer) {
+  return r.fix?.word === "asks" || r.fix?.word === "take-out" ? `it waits for ${viewer ? "a person" : "you"}` : !r.fixes ? "nobody fixes it" : r.fix === null || r.fix.word === "works" || (r.fix.word === "opening" && r.fix.why === null) ? "pi fixes it" : r.fix.word === "opening" ? "its task could not be opened yet" : "nobody fixes it";
+}
+
 /** Home's line: where main fails, since when and who has it. `projectOf(row)` a project's id for its link, or null. Null where it fails nowhere. */
 export function homeMainLine(facts, { now, viewer = false, projectOf = () => null } = {}) {
   if (facts === null || facts === undefined) return null;
@@ -208,10 +213,9 @@ export function homeMainLine(facts, { now, viewer = false, projectOf = () => nul
   if (facts.state !== "read") return say("attention", "main after a merge: not read this time, so one that fails may be missing.");
   const rows = facts.rows.filter((r) => !r.off && r.word === "fails").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
   const dark = facts.rows.filter((r) => !r.off && r.word === "unread").length;
-  const who = (r) => (r.fix?.word === "asks" || r.fix?.word === "take-out" ? `it waits for ${viewer ? "a person" : "you"}` : !r.fixes ? "nobody fixes it" : r.fix === null || r.fix.word === "works" || (r.fix.word === "opening" && r.fix.why === null) ? "pi fixes it" : r.fix.word === "opening" ? "its task could not be opened yet" : "nobody fixes it");
-  const link = (r) => { const id = projectOf(r); const href = id !== null ? `${hrefOf("project-home", { id })}#p-wam-main` : r.index !== null ? hrefOf("trigger", { index: r.index }) : null; const words = `${mainBranchOf(r)} of ${r.repo}`; return href === null ? words : html`<a class="link" href="${href}">${words}</a>`; };
+  const link = (r) => { const id = projectOf(r); const href = id !== null ? `${hrefOf("project-home", { id })}#p-wprc-off` : r.index !== null ? hrefOf("trigger", { index: r.index }) : null; const words = `${mainBranchOf(r)} of ${r.repo}`; return href === null ? words : html`<a class="link" href="${href}">${words}</a>`; };
   const lines = [
-    rows.length === 0 ? null : say("failed", html`${rows.slice(0, 3).map((r, i) => html`${i > 0 ? "; " : null}<b>${link(r)} fails</b>${r.since === null ? null : ` for ${ageText(now - r.since)}`}, ${who(r)}`)}${rows.length > 3 ? `; and ${count(rows.length - 3)} more` : null}`),
+    rows.length === 0 ? null : say("failed", html`${rows.slice(0, 3).map((r, i) => html`${i > 0 ? "; " : null}<b>${link(r)} fails</b>${r.since === null ? null : ` for ${ageText(now - r.since)}`}, ${mainWho(r, viewer)}`)}${rows.length > 3 ? `; and ${count(rows.length - 3)} more` : null}`),
     dark === 0 ? null : say("attention", `Whether main works is not known for ${plural(dark, "repository", "repositories")}: Valkey did not answer.`),
   ].filter((l) => l !== null);
   return lines.length === 0 ? null : html`${lines}`;

@@ -1,6 +1,6 @@
 A project's Skills, calm: what can pi do here, and what is broken?
 
-**Planned (#1675).** Not built. It takes the place of WorkSkills once it is, on the same address, and that card goes.
+**Built (#1708), by the rules of #1675**, at `/projects/<id>/skills`. It took the place of WorkSkills. What a skill does is the first sentence of its own description.
 
 **How a person uses it.**
 - **Needs a look** leads: a skill that pi skips, and one whose steps can't be read, each with the button that opens the line.
@@ -11,10 +11,10 @@ A project's Skills, calm: what can pi do here, and what is broken?
 
 **Panels.** `p-wskc-look`, `p-wskc-list`, `p-wskc-one`, `p-wskc-rest`, `p-wskc-file`, `p-wskc-lives`, `p-wskc-bad`, `p-wskc-steps`.
 
-**The server provides.** What WorkSkills has today (#1355).
+**The server provides.** What the page had on 28 December 2026 (#1355).
 
 **Why it works this way.** It was a table of 5 columns with a file beside it, and it did not say what a skill does.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

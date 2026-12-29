@@ -21,7 +21,7 @@ export function homeHealthLine(health, now) {
   const all = Object.entries(health.projects).flatMap(([project, p]) => p.targets.map((t) => ({ ...t, project })));
   const off = all.filter((t) => t.state === "off").sort((a, b) => (a.offSince ?? Infinity) - (b.offSince ?? Infinity));
   const dark = all.filter((t) => t.state === "unknown" && t.unknown?.since !== null && t.unknown !== null && now - t.unknown.since >= HOME_HEALTH_UNKNOWN_MS).sort((a, b) => a.unknown.since - b.unknown.since);
-  const named = (rows, since) => html`${rows.slice(0, HOME_HEALTH_MAX).map((t, i) => html`${i > 0 ? "; " : null}<a class="link" href="${hrefOf("project-home", { id: t.project })}#p-wp-health">${t.project}</a>, ${measured(t)}, ${since(t) === null ? "since when is not known" : `for ${ageText(Math.max(0, now - since(t)))}`}`)}${rows.length > HOME_HEALTH_MAX ? `; and ${count(rows.length - HOME_HEALTH_MAX)} more` : null}.`;
+  const named = (rows, since) => html`${rows.slice(0, HOME_HEALTH_MAX).map((t, i) => html`${i > 0 ? "; " : null}<a class="link" href="${hrefOf("project-home", { id: t.project })}#its-health">${t.project}</a>, ${measured(t)}, ${since(t) === null ? "since when is not known" : `for ${ageText(Math.max(0, now - since(t)))}`}`)}${rows.length > HOME_HEALTH_MAX ? `; and ${count(rows.length - HOME_HEALTH_MAX)} more` : null}.`;
   const lines = [
     off.length === 0 ? null : say(html`<b>${plural(off.length, "health target")} ${off.length === 1 ? "is" : "are"} off:</b> ${named(off, (t) => t.offSince)}`),
     dark.length === 0 ? null : say(html`<b>${plural(dark.length, "health target")} ${dark.length === 1 ? "is" : "are"} not known:</b> ${named(dark, (t) => t.unknown.since)}`),

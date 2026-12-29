@@ -190,6 +190,7 @@ export const CONFIG_DETAIL_PAGES = Object.freeze(["secrets", "connections", "upd
 export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761, 768, 800, 899, 900, 901, 987, 988, 989, 999, 1000, 1001, 1024, 1099, 1100, 1101, 1280, 1440]);
 /**
  * What a calm page may be (issue #1675), as `design/tools/check.py` holds its card to: at most this many words, cards and pixels to its end.
+ * The view a person chose a project to open with (`#p-wprc-view`) is that person's, not the page's, so it counts for nothing.
  * Words where something needs a person's attention (`data-ask`) are not counted, and a request in full (`data-full`) counts for neither words nor height.
  */
 export const CALM = Object.freeze({ words: 330, panels: 7, wide: 2000, phone: 2900 });
@@ -204,6 +205,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.confirm-preview-long-line.operator": Object.freeze({ wide: 2150 }), "panels.confirm-preview-widening.operator": Object.freeze({ wide: 2150 }), "panels.settings-defaults-limit.operator": Object.freeze({ wide: 2150 }),
 	// The preview of a plan names each of its tasks, on the page it is of (#1707).
 	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
+	// Every part of a product with what is wrong in it, and pi's guess of what works with each part it names (#1708).
+	...Object.fromEntries(["many", "proposal-known", "proposal-left", "proposal-lost", "proposal-running"].map((state) => [`panels.project-progress-${state}.operator`, Object.freeze({ phone: 3000 })])),
 });
 /** Whether a golden is a calm page's. */
 const isCalm = (doc) => typeof doc.html === "string" && /<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html);
@@ -1734,10 +1737,10 @@ export function measureSource(width, slack) {
 	const main = document.querySelector("main.calm");
 	const wordsOf = (el) => el.innerText.trim().split(/\\s+/).filter(Boolean).length;
 	const calm = main === null ? null : {
-		words: wordsOf(main) - [...main.querySelectorAll("[data-ask]")].filter((el) => !el.parentElement.closest("[data-ask]")).reduce((sum, el) => sum + wordsOf(el), 0),
+		words: wordsOf(main) - [...main.querySelectorAll("[data-ask], #p-wprc-view")].filter((el) => !el.parentElement.closest("[data-ask]")).reduce((sum, el) => sum + wordsOf(el), 0),
 		// A card: a panel that draws something, and not Home's one line to type in. One behind a line of the page (rg-part) is not drawn until its address names it, and innerText has its words all the same.
-		panels: [...main.querySelectorAll("section[data-panel]")].filter((el) => el.getClientRects().length > 0 && el.innerText.trim() !== "" && el.querySelector(":scope > form.nxt-w") === null).length,
-		end: Math.round(main.getBoundingClientRect().bottom + scrollY - [...main.querySelectorAll("[data-full]")].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)),
+		panels: [...main.querySelectorAll("section[data-panel]")].filter((el) => el.id !== "p-wprc-view" && el.getClientRects().length > 0 && el.innerText.trim() !== "" && el.querySelector(":scope > form.nxt-w") === null).length,
+		end: Math.round(main.getBoundingClientRect().bottom + scrollY - [...main.querySelectorAll("[data-full], #p-wprc-view")].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)),
 	};
 	return { updateActions, calm, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;

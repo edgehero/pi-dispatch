@@ -1,0 +1,427 @@
+{
+ "card": "WorkSkillsCalm",
+ "pr": 1708,
+ "words": "714fbf2dd18da07a2b35a265ba33cecba5268c81d7e2627c2a82b7f4b9abeee9",
+ "elements": [
+  {
+   "el": "p-wskc-look",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/skills.mjs#skillsToFix",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": [
+    "Needs a look",
+    "Open line 9"
+   ]
+  },
+  {
+   "el": "p-wskc-list",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/skills.mjs#skillsList",
+   "golden": [
+    "panels/skills.operator",
+    "panels/skills.viewer"
+   ],
+   "shows": "What pi can do in web"
+  },
+  {
+   "el": "p-wskc-one",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/skills.mjs#skillOpened",
+   "golden": [
+    "panels/skills.operator",
+    "panels/skills.viewer"
+   ],
+   "shows": "Read the issue and the code"
+  },
+  {
+   "el": "p-wskc-rest",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/skills.mjs#skillsRest",
+   "golden": [
+    "panels/skills.operator",
+    "panels/skills.viewer"
+   ],
+   "shows": "Where each one lives"
+  },
+  {
+   "el": "p-wskc-file",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wskc-one",
+   "source": "admin/src/console/panels/skills.mjs#skillOpened",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": ".pi/skills/frontend-fix/SKILL.md",
+   "reason": "opens in place, under Its file"
+  },
+  {
+   "el": "p-wskc-lives",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wskc-rest",
+   "source": "admin/src/console/panels/skills.mjs#skillsRest",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": "the overlay on mini1 and mini2",
+   "reason": "opens in place, as a line of The rest of it"
+  },
+  {
+   "el": "p-wskc-bad",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wskc-look",
+   "source": "admin/src/console/panels/skills.mjs#skillsToFix",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": "pi skips changelog",
+   "reason": "each file that is broken stands in Needs a look, not a second time below"
+  },
+  {
+   "el": "p-wskc-steps",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wskc-rest",
+   "source": "admin/src/console/panels/skills.mjs#skillsRest",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": "Where its steps show",
+   "reason": "opens in place, as a line of The rest of it"
+  },
+  {
+   "el": "What pi can do: each skill with what it does in words, a dot for each step, and what starts it",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/console/panels/skills.mjs#skillsList",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": [
+    "Fix a frontend bug and open a pull request",
+    "label pi:frontend"
+   ]
+  },
+  {
+   "el": "Skills pi can run in web: each skill on the default branch, plus the ones a trigger's skills folder, the overlay or a staged package add, with its steps, the skills it calls and what starts it",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/skills-view.mjs#projectSkillsView",
+   "holds": "resolve(member, t, t.flow)",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": [
+    "a step of frontend-fix",
+    "no steps",
+    "nothing starts it",
+    "house-review"
+   ]
+  },
+  {
+   "el": "A name opens that skill beside the list",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/skills-view.mjs#chosenSkill",
+   "golden": [
+    "panels/skills-unreadable.operator"
+   ],
+   "shows": "/projects/web/skills?skill=frontend-fix"
+  },
+  {
+   "el": "One skill: its file, the commit, whether AI may start it, and its frontmatter with steps: marked; the bounds under it",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wskc-one",
+   "source": "admin/src/console/panels/skills.mjs#skillOpened",
+   "holds": "pi may start it itself",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": [
+    ".pi/skills/frontend-fix/SKILL.md",
+    "9c1e2f4 on main",
+    "Thu 13:39 UTC</time>",
+    "by sam",
+    "ai-trigger: allow"
+   ]
+  },
+  {
+   "el": "Unreadable steps name the line and the fault; where pi still loads the skill nothing else changes",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wskc-look",
+   "source": "worker/src/flow-gate.mjs#STEP_FAULTS",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": [
+    "Open line 9",
+    "a step has name but no id",
+    "It still runs, and shows no steps."
+   ]
+  },
+  {
+   "el": "A file pi skips says so in their place",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wskc-look",
+   "source": "admin/src/console/panels/skills.mjs#SKILLS_WORDS",
+   "holds": "Its first lines can't be read, or say nothing about what it does.",
+   "golden": [
+    "panels/skills.operator"
+   ],
+   "shows": "Its first lines can't be read, or say nothing about what it does."
+  },
+  {
+   "el": "Where declared steps show: an automation's chain",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wa1-chain",
+   "source": "admin/src/console/panels/skills.mjs#triggerStepsParts",
+   "golden": [
+    "panels/trigger-steps.viewer"
+   ],
+   "shows": [
+    "The 5 steps frontend-fix declares",
+    "Skills in web",
+    "acme/web&#39;s main at 9c1e2f4"
+   ],
+   "reason": "today's trigger page; the chain it opens in is #1359's"
+  },
+  {
+   "el": "Where declared steps show: a task's \"step 3 of 5\"",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wtc-one",
+   "source": "admin/src/console/panels/tasks.mjs#stepsPart",
+   "golden": [
+    "panels/tasks-open.viewer"
+   ],
+   "shows": [
+    "step 3 of 5",
+    "Change the code"
+   ],
+   "reason": "on the Tasks board as the words of the step, and as the whole list in the task open beside it and on the task's own page"
+  },
+  {
+   "el": "Where declared steps show: a run's progress, the skill each step calls under its name",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wrl-progress",
+   "source": "admin/src/console/panels/run-live.mjs#runLiveProgress",
+   "golden": [
+    "panels/run-steps.operator"
+   ],
+   "shows": "calls <code class=\"wf-mono\">playwright-check</code>",
+   "reason": "row 2 of #1355 drew the list; the calls under it, one level, are this page's"
+  },
+  {
+   "el": "Where declared steps show: the Flows map",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/graph-model.mjs#GRAPH_EDGE_KINDS",
+   "holds": "declared",
+   "golden": [
+    "panels/automation-map-drawn.operator"
+   ],
+   "shows": [
+    "fmap__w fmap__w--uses",
+    "step 1; holds 2",
+    "fmap__w fmap__w--maybe"
+   ],
+   "reason": "the Flows map is Automations, Map since #1359, where a step's uses is the line its key calls calls"
+  },
+  {
+   "el": "A repository being read, one that did not answer and why, one no machine took, one whose jobs are refused for its size, one with no commit",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-look",
+   "source": "admin/src/skills-view.mjs#projectSkillsView",
+   "golden": [
+    "panels/skills-places.operator"
+   ],
+   "shows": [
+    "acme/billing-ui is not listed: GitLab refused the credential.",
+    "acme/new is not listed yet: no machine took the read.",
+    "so every job on it is refused."
+   ]
+  },
+  {
+   "el": "A repository that did not answer, alone: the reason before the rest, with the mark where a person must mend it",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-look",
+   "source": "admin/src/console/panels/skills.mjs#skillsList",
+   "golden": [
+    "panels/skills-refused.operator"
+   ],
+   "shows": [
+    "acme/web is not listed: GitHub refused the credential. Renew it, or let it read this repository (Settings, Connections)."
+   ]
+  },
+  {
+   "el": "Nobody has read it yet, for a viewer, whose page starts no read",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/console/panels/skills.mjs#SKILLS_WORDS",
+   "holds": "A machine reads it when an operator opens this page.",
+   "golden": [
+    "panels/skills-unasked.viewer"
+   ],
+   "shows": "A machine reads it when an operator opens this page."
+  },
+  {
+   "el": "A machine too busy to read a file: said of the machine, with nothing to mend",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/console/panels/skills.mjs#SKILLS_WORDS",
+   "holds": "the machine was too busy to read every file there",
+   "golden": [
+    "panels/skills-busy.operator"
+   ],
+   "shows": [
+    "too busy to read",
+    "acme/web: the machine was too busy to read every file there. It is read again after a minute."
+   ]
+  },
+  {
+   "el": "A folder this console's machine does not hold, a machine that has not said what its overlay holds",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/skills-view.mjs#projectSkillsView",
+   "golden": [
+    "panels/skills-places.operator"
+   ],
+   "shows": [
+    "The folder elsewhere is not listed: this console&#39;s machine holds no git folder there.",
+    "mini2 has not said what its overlay and packages hold."
+   ]
+  },
+  {
+   "el": "A project with no skill",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/console/panels/skills.mjs#SKILLS_WORDS",
+   "holds": "pi finds no skill here.",
+   "golden": [
+    "panels/skills-none.operator"
+   ],
+   "shows": "pi finds no skill here."
+  },
+  {
+   "el": "A project of folders alone, as a viewer reads it",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-one",
+   "source": "admin/src/console/panels/skills.mjs#skillOpened",
+   "golden": [
+    "panels/skills-folders.viewer"
+   ],
+   "shows": [
+    "in the folder site",
+    "Sweep the old drafts"
+   ]
+  },
+  {
+   "el": "More skills than one screen, each with the longest name",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/skills-view.mjs#SKILL_ROWS_MAX",
+   "golden": [
+    "panels/skills-many.operator",
+    "panels/skills-many.viewer"
+   ],
+   "shows": "12 more skills are not listed."
+  },
+  {
+   "el": "A deployment whose Valkey gave no answer",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wskc-list",
+   "source": "admin/src/console/panels/skills.mjs#SKILLS_WORDS",
+   "holds": "The last read of these repositories could not be opened (is Valkey reachable?), so what they hold is not known.",
+   "golden": [
+    "panels/skills-unread.operator"
+   ],
+   "shows": "The last read of these repositories could not be opened (is Valkey reachable?), so what they hold is not known."
+  },
+  {
+   "el": "A viewer reads every name and step, the file and the commit, with the steps as a list in place of the file's text, and no name of who wrote the commit",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wskc-one",
+   "source": "admin/src/console/panels/skills.mjs#SKILLS_WORDS",
+   "holds": "shown to operators only",
+   "golden": [
+    "panels/skills.viewer"
+   ],
+   "shows": [
+    "The file's own text is shown to operators only.",
+    "9c1e2f4 on main",
+    "Reproduce it in a browser"
+   ]
+  },
+  {
+   "el": "An agent reads the skills and how many steps each declares, and no step's name",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/skills-view.mjs#skillsForAgent",
+   "holds": "stepCount",
+   "reason": "an agent's copy of the page's data; no page is drawn for one, so no golden holds it"
+  },
+  {
+   "el": "A shallow fetch of each repository's default branch by a worker that holds its read credential, of .pi/skills alone, asked for by the page and kept some minutes",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/repository-skills.mjs#readRepositorySkills",
+   "reason": "the commit's author and its day come with the fetch's one commit, so they cost nothing more"
+  },
+  {
+   "el": "A folder's committed skills at HEAD, on the console's own machine",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/read-model.mjs#makeFolderSkills"
+  },
+  {
+   "el": "The overlay, the staged packages and the triggers' skills folders, as each machine says them",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/skill-ask-taker.mjs#readHostSkills"
+  },
+  {
+   "el": "Every file is read by the rules a run's own is: the loader's order, the name pi gives it, and a strict parser for steps:",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/skill-file.mjs#skillFileOf"
+  },
+  {
+   "el": "The project's other tabs (Board, Timeline, Knowledge) and New task",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "none is a page of the project's: the Tasks board draws one project's tasks under its own filter, New task stands in the sidebar (#1358), and the Timeline view is on the project's Roadmap page; the tab row draws the pages there are, with the card's marks"
+  },
+  {
+   "el": "The December story: frontend-fix and the seven skills beside it, sam, 9c1e2f4, the times",
+   "kind": "sample",
+   "status": "illustrative",
+   "reason": "sample data; the panel goldens draw the same skills from real SKILL.md text through the worker's own listing"
+  }
+ ]
+}

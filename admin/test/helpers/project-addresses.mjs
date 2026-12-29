@@ -11,8 +11,8 @@ import { OLD_PROJECT_ANCHORS } from "../../src/console/addresses.mjs";
 
 /** The old pages' panels, each the id an anchor named it by, with the panel that took its part. */
 export const OLD_PROJECT_PANELS = Object.freeze({
-  projects: Object.freeze({ "p-projects-list": "p-wps-grid", "p-projects-stuck": "p-wps-across", "p-roadmap-now": "p-wps-grid" }),
-  "project-home": Object.freeze({ "p-project-board": "p-wp-board", "p-project-now": "p-wp-goal", "p-project-goals": "p-wp-goal", "p-project-waiting": "p-wp-you", "p-project-spend": "p-wp-spend", "p-project-runs": "p-wp-runs", "p-project-settings-sum": "p-wp-settings" }),
+  projects: Object.freeze({ "p-projects-list": "p-wpc-list", "p-projects-stuck": "p-wpc-soon", "p-roadmap-now": "p-wpc-list" }),
+  "project-home": Object.freeze({ "p-project-board": "p-wprc-goal", "p-project-now": "p-wprc-goal", "p-project-goals": "p-wprc-goal", "p-project-waiting": "p-wprc-you", "p-project-spend": "p-wprc-done", "p-project-runs": "p-wprc-rest", "p-project-settings-sum": "p-wprc-rest" }),
 });
 
 /**

@@ -76,11 +76,11 @@ function yamlOf(bytes) {
 }
 
 /**
- * The name pi loads a skill file under, or null for one it drops (`loadSkillFromFile`): its frontmatter's `name`, else
+ * What pi loads a skill file as, `{ name, description }`: the name it goes under, or null for one it drops (`loadSkillFromFile`): its frontmatter's `name`, else
  * its folder's, where the frontmatter is valid YAML and has a description. Undefined where the frontmatter is past the bounds.
  * Its cost is the text's to choose, so what a repository holds goes through `skillFileOf`.
  */
-export function loadedSkillName(bytes, path) {
+export function loadedSkill(bytes, path) {
 	const yaml = yamlOf(bytes);
 	if (yaml === null) return undefined;
 	let matter = {};
@@ -92,19 +92,21 @@ export function loadedSkillName(bytes, path) {
 		return null;
 	}
 	if (typeof matter.description !== "string" || matter.description.trim() === "") return null;
-	return typeof matter.name === "string" && matter.name !== "" ? matter.name : basename(dirname(path));
+	return { name: typeof matter.name === "string" && matter.name !== "" ? matter.name : basename(dirname(path)), description: matter.description };
 }
+/** Its name alone, null and undefined as they are. */
+export const loadedSkillName = (bytes, path) => { const got = loadedSkill(bytes, path); return got ? got.name : got; };
 
 /**
  * One file as a list has it (`skillsIn`), read in the walk's time (`within`): `{ path, bytes, name, facts? }`, `path` the
- * parts under its place, `name` null for one pi drops and `facts` what `look` makes of the bytes. `bytes` null is a file that
+ * parts under its place, `name` null for one pi drops and `facts` what `look` makes of the bytes and of the description pi reads (null for a file it drops). `bytes` null is a file that
  * was not read or is past a bound, with `busy` where the time was gone. `at` is where the file is, whose folder gives a skill
  * with no name of its own one.
  */
 export function skillFileOf(path, bytes, { at = path, within = readingTime(), look = null } = {}) {
 	const read = bytes === null ? null : within(() => {
-		const name = loadedSkillName(bytes, at);
-		return { name, facts: name === undefined || look === null ? null : look(bytes) };
+		const got = loadedSkill(bytes, at);
+		return { name: got ? got.name : got, facts: got === undefined || look === null ? null : look(bytes, got?.description ?? null) };
 	});
 	if (read === null) return { path, bytes: null, name: null, ...(bytes === null ? {} : { busy: true }) };
 	const { name, facts } = read.value;

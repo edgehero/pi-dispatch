@@ -1,5 +1,5 @@
 /**
- * What the Projects list and a project's Overview both draw (issue #1363, the WorkProjects and WorkProject cards): a project's tag and its
+ * What the Projects list and a project's Overview both draw (issue #1363, the WorkProjectsCalm and WorkProjectCalm cards): a project's tag and its
  * members in short, what it paid against its share, and a health target in words. One module, so a number reads the same on both.
  *
  * NOT KNOWN IS SAID. A number nobody could read is "not known", and one that may be short "at least"; neither is ever 0.
@@ -18,6 +18,9 @@ export const operatorOf = (view) => view?.role === "operator";
 export const youOf = (view) => (operatorOf(view) ? "you" : "a person");
 export const line = (words) => html`<p class="wf-sys__l">${words}</p>`;
 export const card = ({ title, sub = null, end = null, mark = null, body }) => html`<div class="wf-card"><div class="wf-card__h">${mark}<h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+/** How long something has gone on, in its largest whole unit: "6 hours". */
+const HOUR_MS = 3_600_000;
+export const longAge = (ms) => (ms < HOUR_MS ? "under an hour" : ms < 2 * 24 * HOUR_MS ? plural(Math.floor(ms / HOUR_MS), "hour") : plural(Math.floor(ms / (24 * HOUR_MS)), "day"));
 export const NEXT_TRY = "The next refresh tries again.";
 
 /**
@@ -33,22 +36,13 @@ export const NOT_YET = "No person has to decide it yet.";
 export const itsCouncilLink = () => html`<a class="link" href="${`${hrefOf("parked")}#p-wtc-all`}">Its council</a>`;
 
 /** A project's own tag, in its colour (`projectSlot`); a link where `href` is given. */
-export function projectTag(id, s, href = null) {
+export function projectTag(id, s, href = null, wrap = null) {
   const slot = projectSlot(id, s);
   const cls = `wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`;
+  if (wrap !== null) return html`<a class="${wrap}" href="${href}"><span class="${cls}">${id}</span></a>`;
   return href === null ? html`<span class="${cls}">${id}</span>` : html`<a class="${cls}" href="${href}">${id}</a>`;
 }
 
-const FORGE_MEMBER = /^(?:github|gitlab|forgejo|azure):(.+)$/;
-/** A project's members in short: its repositories by path, and how many folders, whose paths are places on a machine. */
-export function membersShort(members, max = 3) {
-  const list = (Array.isArray(members) ? members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string");
-  const repos = list.flatMap((m) => FORGE_MEMBER.exec(m)?.[1] ?? []);
-  const folders = list.length - repos.length;
-  const shown = repos.slice(0, max);
-  const parts = [...shown, ...(repos.length > shown.length ? [`${repos.length - shown.length} more`] : []), ...(folders === 0 ? [] : [folders === 1 ? "a folder" : `${folders} folders`])];
-  return parts.length === 0 ? "no repository or folder" : parts.join(", ");
-}
 
 const WINDOW_WORDS = Object.freeze({ day: "Today", week: "This week", month: "This month" });
 export const windowWords = (window) => WINDOW_WORDS[window] ?? WINDOW_WORDS.week;
@@ -75,11 +69,11 @@ export function spendWords(spend) {
   };
 }
 /** What a project paid in the budget's window, against its share where it has one. The bar is what is gone of the share: a budget counts what is held for runs that go with what was paid. */
-export function spendRow({ label, spend }) {
+export function spendRow({ label, spend, brief = false }) {
   const { used, taken, share, paid } = spendWords(spend);
   const gone = used === null ? null : Math.max(used, taken ?? 0);
   const bar = gone !== null && share !== null && share > 0 ? ui.meter({ value: gone, max: share, label: gone > used ? `${label}: ${usd2(gone)} of ${usd2(share)} paid or held` : `${label}: ${paid} of ${usd2(share)}` }) : html`<span></span>`;
-  return html`<div class="meterrow"><span class="meterrow__l">${label}${share === null ? null : html`<small>of ${usd2(share)}</small>`}</span>${bar}<span class="meterrow__v">${paid}${share === null ? null : html` <span>/ ${usd2(share)}</span>`}</span></div>`;
+  return html`<div class="meterrow"><span class="meterrow__l">${label}${share === null || brief ? null : html`<small>of ${usd2(share)}</small>`}</span>${bar}<span class="meterrow__v">${paid}${share === null ? null : html` <span>/ ${usd2(share)}</span>`}</span></div>`;
 }
 
 // ---- health -----------------------------------------------------------------------------------------------------------------
@@ -115,5 +109,3 @@ export function healthShort(health, id) {
   if (unknown.length > 0) return { tone: "idle", words: `${count(unknown.length)} of ${plural(targets.length, "health target")} not known` };
   return { tone: "ok", words: `${plural(targets.length, "health target")} met` };
 }
-/** A roadmap's mode as a project's card says it. */
-export const ROADMAP_MODE_WORDS = Object.freeze({ advise: "its roadmap is advised", keep: "its roadmap is kept", drive: "its roadmap drives" });

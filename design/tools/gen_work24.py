@@ -13,7 +13,7 @@ import progress as pg
 from goals import *
 from goals_time import *
 
-pg.PST["4"] = ("proven", "ok", "Proven")   # two checks, as on a goal (#1723). WorkProgress is built with one, so only the pages from here on have it
+pg.PST["4"] = ("proven", "ok", "Proven")   # two checks, as on a goal (#1723). WorkProgressCalm is built with one, so only the pages from here on have it
 
 GOALS_NO, CALM_NO = "#1674", "#1675"
 PGOL = ("**Built (#1674)**, at `/goals`, but for this. **Planned (#1723)**: completed and proven, in the place of Reached, on the rows, the marks, the filters, What happened and the map. As built, What pi proposes and Organise with pi each open under the rows, by pi suggests or the button in the head, and What pi may do stands under Organise with pi. "
@@ -27,6 +27,10 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
 BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
 BHMC = ("**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkHome. "
         "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstRun.")
+BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProjects. "
+        "As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.")
+BPJC = ("**Built (#1708), by the rules of #1675**, at `/projects/<id>`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProject. "
+        "As built, Board stays on Tasks, filtered to the project, and the view a person chose to open the project with stands whole among the six panels.")
 PCLM = f"**Planned ({CALM_NO}).** Not built. It takes the place of {{old}} once it is, on the same address, and that card goes."
 
 
@@ -388,7 +392,7 @@ CSS24 = """
 .gpp { display: grid; margin: 0; padding: 0; list-style: none; } .gpp li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; } .gpp li:first-child { border-top: 0; padding-top: 0; } .gpp li > span:last-child { display: grid; } .gpp small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .bx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--ink-faint); } .bx--on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
 #p-wgl-may td { white-space: normal; }
-#p-wgl-when td { white-space: normal; } #p-wgl-when td:first-child { white-space: nowrap; } #p-wprc-more { max-width: 640px; }
+#p-wgl-when td { white-space: normal; } #p-wgl-when td:first-child { white-space: nowrap; } #p-wprc-rest { max-width: 640px; }
 #p-wgl-when .gl-m { width: 20px; height: 20px; border-radius: 6px; margin-right: 6px; vertical-align: middle; }
 @media (max-width: 760px) { .nxt { padding: 6px 6px 6px 16px; } .nxt > :first-child { display: none; } .pn { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; } .pn li:nth-child(n + 4), #p-whc-tips .cl { display: none; } .pn a { font-size: 12px; line-height: 16px; } .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } .way li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; } .way li > svg { height: 26px; } .way .way-l { padding: 10px 0 0; } .way .way-l > svg { display: none; } .way .way-b { transform: translateY(-9px); } .way .way-w { display: none; } .calm .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } .calm .fl__s { padding-inline: 10px 6px; } .calm .fl__l { min-height: 36px; font-size: 12.5px; line-height: 17px; } .pct :is(th, td):nth-child(2) { display: none; } }
 """
@@ -431,7 +435,7 @@ README24 = {
                        "- **It helps**: each goal it helps, with its projects and one mark for each of that goal's subgoals.\n"
                        "- **What it still needs**: its open tasks as bars in time, by the lane of the roadmap they stand in, with today, the goal's own day, and how many are done. Roadmap opens its row. A goal with subgoals has those here instead. A task without a forecast has no bar and says so.\n"
                        "- **What happened**: a line for each thing that changed the goal, the newest first, with its day, who or what did it, why, and what it did to the slack. Beside it the days of slack from the day it was made until today: a step down is where it lost time. On a phone the 3 newest stand here. Everything opens all of it, with the tasks that were merged.\n"
-                       "- **Its parts**: the newest picture and the last 10 weeks of the parts it is about (WorkProgress).\n"
+                       "- **Its parts**: the newest picture and the last 10 weeks of the parts it is about (WorkProgressCalm).\n"
                        "- **The rest of it** is a line each: when it is completed and proven, what belongs to it, what it cost, Plan its tasks, Give it a task, helping another goal, saying it is completed, and End it. Change it stands on top.\n"
                        "- **A goal that was just made** opens with Plan its tasks. That opens New task with the goal filled in. **A goal whose work is done** is WorkGoalDone.\n"
                        "- **Its other states** stand under the page on this card, never on it.",
@@ -463,8 +467,8 @@ README24 = {
                            "- **Its tabs**: Projects, Timeline and Lists (WorkTimeline, WorkLists), as today.\n"
                            "- **On a phone** the goals leave the line; they stand on the project.\n"
                            "- **Its other states** stand under the page on this card, never on it.",
-                           ["p-wpc-list", "p-wpc-soon", "p-wpc-merged", "p-wpc-states"], "What Projects has today, with the goals of #1674 and the parts of #1668.",
-                           "A card for each project had about eleven facts, most of them fine. A person looks here for the project to open.\n\n" + BOUND, PCLM.format(old="WorkProjects")),
+                           ["p-wpc-list", "p-wpc-soon", "p-wpc-merged", "p-wpc-states"], "What Projects had on 28 December 2026, with the goals of #1674 and the parts of #1668.",
+                           "A card for each project had about eleven facts, most of them fine. A person looks here for the project to open.\n\n" + BUILT_BOUND, BPJS),
     "WorkRoadmapCalm": rd("A project's Roadmap by goal: what each goal has in Now, Next and Later, and what a move does to the goals.",
                           "- **Each goal stands above its subgoals**, the one that ends first on top, with its slack, a mark for each subgoal, and how many are completed and proven. A subgoal of this project has a row with its items. Those of other projects are a link. One that helps two goals stands under the first and is named under the other. **The last row** has the items without a goal.\n"
                           "- **When** closes every row, the goal's and each subgoal's: the day it is completed and the day it is proven. An outline is still to come and says by when or from when. Between the two it counts the 7 days.\n"
@@ -484,13 +488,13 @@ README24 = {
                           "- **What is off** is one line on top, and only then.\n"
                           "- **Needs you**: the first request of this project, to answer here with what it is about and why pi suggests an answer, and the others as lines that say what they are about.\n"
                           "- **Its goal**: the one that waits for you or ends first, what it is for, the goals it helps by name, and its first open tasks. How many more there are, and how many other goals, is one line.\n"
-                          "- **What works**: the newest picture, how many parts work, and each part with its mark. Progress has the weeks (WorkProgress).\n"
+                          "- **What works**: the newest picture, how many parts work, and each part with its mark. Progress has the weeks (WorkProgressCalm).\n"
                           "- **Next**: the next three items of its roadmap, each with its goal.\n"
                           "- **Delivered**: merged, the cost of each and what was reverted in 30 days, what was paid this week against its limit, and the goals that were completed or proven in those days.\n"
                           "- **Its tabs** are all in sight: Overview, Board, Roadmap, Progress, Timeline, Runs, Knowledge, Skills, its own views and Settings. A phone scrolls them.\n- **The rest of api** is a line each: how work runs, its health targets, its council, what it knows, the week, and a new view.\n"
                           "- **Its other states** stand under the page on this card, never on it.",
-                          ["p-wprc-off", "p-wprc-you", "p-wprc-goal", "p-wprc-works", "p-wprc-next", "p-wprc-done", "p-wprc-more", "p-wprc-states"], "What a project's Overview has today, with the goals of #1674 and the parts of #1668.",
-                          "The Overview had 13 panels, so nothing led. These six answer how the project is; the rest has pages of its own.\n\n" + BOUND, PCLM.format(old="WorkProject")),
+                          ["p-wprc-off", "p-wprc-you", "p-wprc-goal", "p-wprc-works", "p-wprc-next", "p-wprc-done", "p-wprc-rest", "p-wprc-states"], "What a project's Overview had on 28 December 2026, with the goals of #1674 and the parts of #1668.",
+                          "The Overview had 13 panels, so nothing led. These six answer how the project is; the rest has pages of its own.\n\n" + BUILT_BOUND, BPJC),
 }
 
 if __name__ == "__main__":

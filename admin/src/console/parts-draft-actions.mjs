@@ -1,5 +1,5 @@
 /**
- * Let pi propose parts (issue #1668, the WorkProgress card): `parts-draft`, which buys one proposal, and `parts-draft-stop`, entries of the
+ * Let pi propose parts (issue #1668, the WorkProgressCalm card): `parts-draft`, which buys one proposal, and `parts-draft-stop`, entries of the
  * console's one action table. Adding what was proposed is a write of projects.json like any other (`parts-add`, project-part-actions.mjs).
  *
  * IT SPENDS MONEY ON A PRESS, so it is previewed and confirmed as every paid action is: the preview names the model, the most it can cost and what

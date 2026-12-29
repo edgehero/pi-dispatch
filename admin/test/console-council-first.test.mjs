@@ -23,7 +23,14 @@ import { VIEW_SPECS, viewDeps, viewOf } from "./helpers/project-view-goldens.mjs
 
 const textOf = (markup) => String(markup).replace(/<svg[^]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replaceAll("&#39;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
 const panel = (page, id) => { const at = page.indexOf(`id="${id}"`); assert.ok(at >= 0, `the page has ${id}`); return page.slice(at, page.indexOf("</section>", at)); };
-const across = async (opts) => textOf(panel((await drawProjectPage("projects", opts)).html, "p-wps-across"));
+const listOf = async (opts, id = "p-wpc-list") => textOf(panel((await drawProjectPage("projects", opts)).html, id));
+/** What the Projects page counts: each line's own number, those of no project, and those past the rows that were read. */
+const counted = (html) => {
+  const rows = [...panel(html, "p-wpc-list").matchAll(/<tr><td[^]*?<\/tr>/g)].map(([row]) => [textOf(/<td[^>]*>([^]*?)<\/td>/.exec(row)[1]).split(" ")[0], Number(/<a class="wf-badge pcy"[^>]*>(\d+)<\/a>/.exec(row)?.[1] ?? 0)]);
+  const rest = html.includes('id="p-wpc-rest"') ? textOf(panel(html, "p-wpc-rest")) : "";
+  return { rows: Object.fromEntries(rows), lone: Number(/(\d+) requests? of no project/.exec(rest)?.[1] ?? 0), more: Number(/(\d+) more requests? past the ones read/.exec(rest)?.[1] ?? 0), rest };
+};
+const allOf = ({ rows, lone, more }) => sum(Object.values(rows)) + lone + more;
 const sum = (list) => list.reduce((n, k) => n + k, 0);
 /** A council's record as a parked row carries it, whole enough that the agent's copy keeps it. */
 const councilOf = (over = {}) => ({ id: hex("c1"), state: "queued", outcomes: [], at: PAGES_NOW - 20_000, startedAt: null, endedAt: null, deadlineAt: null, ...over });
@@ -31,17 +38,17 @@ const queued = (at) => councilOf({ at: at - 20_000 });
 
 // ---- what needs a person, over every project --------------------------------------------------------------------------------------------
 
-test("Across projects says the number Needs you and the sidebar say for the same data, for an operator, a viewer and an agent's token", async () => {
+test("the lines of Projects add up to the number Needs you and the sidebar say for the same data, for an operator, a viewer and an agent's token", async () => {
   for (const [name, over] of [["the story", await everythingOver()], ["raised", { ...(await raisedSnapshot()), projects: undefined, triggers: undefined }], ["the failed jobs not read", await everythingOver({ failed: { rows: [], more: 0, unreachable: "timeout" } })]]) {
     const given = Object.fromEntries(Object.entries(over).filter(([, v]) => v !== undefined));
     for (const role of ["operator", "viewer", "agent"]) {
       const { html, data } = await drawProjectPage("projects", { role, over: given, ...(role === "agent" ? { live: true } : {}) });
-      const [, floor, n] = /(At least )?(\d+) requests wait for (?:you|a person)/.exec(textOf(panel(html, "p-wps-across")));
+      const n = String(allOf(counted(html))), floor = /Not read: the failed jobs, so more may wait for/.test(textOf(panel(html, "p-wpc-list")));
       const [, plus, badge] = /<span class="wf-badge">[^]*?<span class="sr">(at least )?(\d+) needs? you</.exec(html);
-      assert.deepEqual([badge, plus !== undefined], [n, floor !== undefined], `${name}, ${role}: the sidebar's`);
+      assert.deepEqual([badge, plus !== undefined], [n, floor], `${name}, ${role}: the sidebar's`);
       const page = await drawNeeds({ role, snapshot: data.snapshot, ...(role === "agent" ? { live: true } : {}) });
       const said = /<h2>[^<]*<\/h2>(?:<details[^]*?<\/details>)?<b>([Aa]t least )?(\d+)/.exec(panel(page, "p-wtc-you"));
-      assert.deepEqual([said[2], said[1] !== undefined], [n, floor !== undefined], `${name}, ${role}: Needs you's`);
+      assert.deepEqual([said[2], said[1] !== undefined], [n, floor], `${name}, ${role}: Needs you's`);
     }
   }
 });
@@ -53,51 +60,41 @@ test("what the number is made of adds up to it, and names every kind Needs you h
     const parts = needParts(items);
     assert.equal(sum(parts.map((words) => Number(/^\d+/.exec(words)[0]))), needsCountOf(need).count, parts.join(", "));
   }
-  assert.match(await across({ over: await everythingOver() }), /10 requests wait for you.* 3 questions, 1 approval, 1 roadmap to decide, 1 failed job and 4 more to fix\./);
   // A To do is no question and no approval, and what no row was drawn for is in the part it is of.
   const rows = [{ kind: "question", request: { question: { options: QUESTION_TODO_OPTIONS } } }, { kind: "question", request: { question: {} } }, { kind: "failed" }];
   assert.deepEqual(needParts(rows), ["1 question", "1 To do", "1 failed job"]);
   assert.deepEqual(needParts(rows, { questions: 2, failed: 3 }), ["3 questions", "1 To do", "4 failed jobs"]);
 });
 
-test("the cards and what belongs to no project add up to the number, and what they cannot say is said in words", async () => {
-  const over = await everythingOver();
-  const { html } = await drawProjectPage("projects", { over });
-  const said = textOf(panel(html, "p-wps-across"));
-  const cards = panel(html, "p-wps-grid").split('<article class="pc">').slice(1).map(textOf);
-  // A card's own: the tasks that need a person, and what is on none of its tasks.
-  const own = cards.map((c) => sum([...c.matchAll(/(\d+) needs? you/g)].map((m) => Number(m[1]))) + sum((/Not on its board: ([^]*?) for you/.exec(c)?.[1] ?? "").split(/, | and /).map((p) => Number(/^\d+/.exec(p.trim())?.[0] ?? 0))));
-  const [, lone] = /(\d+) requests belong to no project/.exec(said);
-  assert.equal(sum(own) + Number(lone), 10, own.join(" "));
-  assert.match(said, /api 2, web 1, docs 1, billing 1, and 5 of no project\./);
-  assert.match(said, /5 requests belong to no project an always-on automation, a subscription and a machine are no project's/);
-  assert.doesNotMatch(said, /A card counts its tasks/);
-  // Two requests on one task are one task on the card, so the page says why the cards say one less.
+test("each project's line has its own number, what is of no project stands under The rest of it, and the number says in words what it is", async () => {
+  const { html } = await drawProjectPage("projects", { over: await everythingOver() });
+  const got = counted(html);
+  assert.deepEqual([got.rows, got.lone, got.more], [{ api: 2, web: 1, billing: 1, docs: 1, ops: 0 }, 5, 0]);
+  assert.match(got.rest, /an always-on automation, a subscription and a machine are in no project/);
+  assert.match(panel(html, "p-wpc-list"), /aria-label="1 question and 1 roadmap to decide in api for you"/);
+  // Two requests on one task are two here, as on Needs you.
   const ask = (jobId, more = {}) => ({ project: "api", jobId, kind: "github", target: "acme/api#131", askedAt: PAGES_NOW - 60_000, reason: "awaiting-input", question: { id: jobId, text: "Which one?" }, ...more });
-  assert.match(await across({ tasks: { running: [], waiting: [], parked: [ask("gh-1"), ask("gh-2")] } }), /3 requests wait for you.*api 2, and billing 1\. A card counts its tasks, so a task with two of them is one there\./);
+  assert.equal(counted((await drawProjectPage("projects", { tasks: { running: [], waiting: [], parked: [ask("gh-1"), ask("gh-2")] } })).html).rows.api, 2);
 });
 
-test("Nothing needs you is said only where every part was read, and a part that was not is at least or not known", async () => {
+test("a project's line has no number only where nothing of it waits, and what was not read is said under the lines", async () => {
   const none = { tasks: { list: [], running: [], waiting: [], parked: [] } };
-  assert.match(await across(none), /Nothing needs you Needs you/);
-  assert.match(await across({ ...none, role: "viewer" }), /Nothing needs a person/);
+  const quiet = await drawProjectPage("projects", none);
+  assert.equal(allOf(counted(quiet.html)), 0);
+  assert.doesNotMatch(textOf(panel(quiet.html, "p-wpc-list")), /not known|Not read|could not be read/);
   for (const [over, part] of [[{ failed: { rows: [], more: 0, unreachable: "timeout" } }, "the failed jobs"], [{ roadmapsWaiting: { rows: [], unreadable: "timeout" } }, "the roadmaps"], [{ residents: { state: "file-unreadable" } }, "the residents"]]) {
-    const said = await across({ ...none, over });
-    assert.match(said, /What needs you is not all known/, part);
-    assert.ok(said.includes(part), `${part}: ${said}`);
-    assert.doesNotMatch(said, /Nothing needs you|\b0 requests/);
+    const said = await listOf({ ...none, over });
+    assert.ok(said.includes(`Not read: ${part}, so more may wait for you.`), `${part}: ${said}`);
   }
-  const some = await across({ over: await everythingOver({ failed: { rows: [], more: 0, unreachable: "timeout" } }) });
-  assert.match(some, /At least 9 requests wait for you.*Not read: the failed jobs, so more may wait for you\./);
   // The live pill is Not live for each, as on Needs you; and councils nobody could read are said.
   for (const over of [{ failed: { rows: [], more: 0, unreachable: "timeout" } }, { roadmapsWaiting: { rows: [], unreadable: "timeout" } }, { councilsUnreachable: true }]) {
     for (const page of ["projects", "parked"]) assert.equal(dataUnread({ page, snapshot: { ...(await everythingOver()), ...over } }, page), true, `${page}: ${Object.keys(over)}`);
   }
-  assert.equal(dataUnread((await drawProjectPage("projects", none)).data, "projects"), false);
-  assert.match(await across({ over: await everythingOver({ councilsUnreachable: true }) }), /Whether a council looked at these could not be read\./);
-  const unread = await across({ ...none, over: { parked: [], parkedUnreachable: "timeout" } });
-  assert.match(unread, /How many requests wait is not known/);
-  assert.doesNotMatch(unread, /Nothing needs|\d+ requests? wait/);
+  assert.equal(dataUnread(quiet.data, "projects"), false);
+  assert.match(await listOf({ over: await everythingOver({ councilsUnreachable: true }) }), /Whether a council looked at these could not be read\./);
+  const unread = await listOf({ ...none, over: { parked: [], parkedUnreachable: "timeout" } });
+  assert.match(unread, /The requests that wait could not be read, so how many there are is not known/);
+  assert.equal(unread.match(/not known(?= web| billing| docs| ops| The requests)/g).length, 5, "each line says that it is not known");
 });
 
 test("the items are grouped once for the whole page, each by the project Needs you gives it", async () => {
@@ -148,7 +145,7 @@ test("a job whose sandbox waits for an answer is not running: its item waits for
   assert.deepEqual(of({ parked: [row({ answered: true })], active: active("gh-1"), hostBudgets: machine }), [["gh-1"], [], [], 0], "a machine's beat is older than the answer");
 });
 
-test("a job for a machine that is gone is in line and no request, on Needs you, in Across projects and on its project's card alike (#1361)", async () => {
+test("a job for a machine that is gone is in line and no request, on Needs you and on Projects alike (#1361)", async () => {
   const base = await everythingOver();
   const left = { ...base.waiting.rows[0], jobId: "gh-left", queue: "pi-jobs@mini4", goneHost: "mini4", project: "api", bucket: "check", why: "subscription-used", known: true, connection: "team", dueAt: null, untilAt: null };
   const over = { ...base, waiting: { ...base.waiting, rows: [...base.waiting.rows, left] } };
@@ -157,11 +154,10 @@ test("a job for a machine that is gone is in line and no request, on Needs you, 
   const got = needsAcross({ data: { snapshot: over }, now: PAGES_NOW });
   assert.equal(got.number.count, need(base));
   for (const role of ["operator", "viewer"]) {
-    const [before, after] = [await across({ role, over: base }), await across({ role, over })];
-    const n = (words) => Number(/(\d+) jobs? in line over every project/.exec(words)[1]);
-    assert.equal(n(after), n(before) + 1, role);
-    assert.match(after, /1 of them is for a machine that is gone\. Fleet says what to do\./, role);
-    assert.doesNotMatch(before, /machine that is gone/);
+    const [before, after] = [(await drawProjectPage("projects", { role, over: base })).html, (await drawProjectPage("projects", { role, over })).html].map(counted);
+    assert.deepEqual([after.rows, after.lone], [before.rows, before.lone], role);
+    assert.match(after.rest, /1 job in line for a machine that is gone Fleet says what to do/, role);
+    assert.doesNotMatch(before.rest, /machine that is gone/);
   }
 });
 
@@ -278,8 +274,9 @@ test("a request on a task's pull request is the task's: a person's request there
     const line = textOf(panel(await pageOver("projects-timeline", s, { role }), "p-wtl-parked"));
     assert.match(line, role === "operator" ? /api#131: waits for your answer/ : /api#131: waits for a person/, `${role}: the timeline`);
     assert.doesNotMatch(line, /with its council|No person has to decide it yet/, role);
-    const home = textOf(await pageOver("project-home", s, { role, query: "id=api" }));
-    if (role !== "agent") assert.match(home, new RegExp(`On its path: api#131 \\(waits for ${you}\\)`), `${role}: the goal's line`);
+    const goal = textOf(panel(await pageOver("project-home", s, { role, query: "id=api" }), "p-wprc-goal"));
+    assert.match(goal, new RegExp(`waits for ${you}`), `${role}: the goal's task`);
+    assert.doesNotMatch(goal, /its council/, role);
   }
 });
 
@@ -299,31 +296,22 @@ test("a task another run works on is Working on the tab, whatever its council ha
 test("an agent's token reads what is blocked and held up as a viewer does, and what its copy lacks as not known, never as none", async () => {
   const snapshot = { ...(await drawProjectPage("projects")).data.snapshot };
   const read = async (role, name, panelId, query = "") => textOf(panel(await pageOver(name, snapshot, { role, query }), panelId));
-  const chips = (said) => said.match(/none blocked|\d+ blocked|blocked not known/g);
-  const cards = await read("viewer", "projects", "p-wps-grid");
-  assert.ok(chips(cards).some((words) => /^\d/.test(words)), cards);
-  const agent = await read("agent", "projects", "p-wps-grid");
-  assert.deepEqual(chips(agent), chips(cards));
-  assert.equal(agent.match(/ Now /g)?.length, cards.match(/ Now /g)?.length, "and what each works on next");
-  const held = /hold up \d+ items?|holds up \d+ items?/;
-  assert.equal(held.exec(await read("agent", "projects", "p-wps-across"))[0], held.exec(await read("viewer", "projects", "p-wps-across"))[0]);
+  // A project's and a goal's names are a person's words; the day of a goal and its slack are not (issue #1674), so an agent reads them as a viewer does.
+  const [list, seen] = [await read("agent", "projects", "p-wpc-list"), await read("viewer", "projects", "p-wpc-list")];
+  assert.equal(list, seen.replace("web Web app ", "web "));
+  assert.match(list, /A goal, 25 Oct/);
+  assert.equal(await read("agent", "projects", "p-wpc-rest"), await read("viewer", "projects", "p-wpc-rest"));
   assert.equal(await read("agent", "projects-timeline", "p-wtl-blocked"), await read("viewer", "projects-timeline", "p-wtl-blocked"));
-  // A goal's name is a person's words; its day, its slack and which projects share it are not (issue #1674), so an agent reads them as a viewer does.
-  assert.match(agent, /Its goal, 25 Oct · 13 days of slack/);
-  const overview = await read("agent", "project-home", "p-wp-goal", "id=api");
-  assert.match(overview, /Its goal, 25 Oct 3 of 7 closed in 14 days 13 days of slack\. On its path: api#131 \(waits for a person\), api#158, web#520, then api#163 and 1 more\./);
+  const overview = await read("agent", "project-home", "p-wprc-goal", "id=api");
+  assert.equal(overview, await read("viewer", "project-home", "p-wprc-goal", "id=api"));
+  assert.match(overview, /A goal by 25 Oct, 13 days of slack api#131 waits for a person api#158 in review api#163 in line/);
   assert.equal(await read("agent", "projects-timeline", "p-wtl-parked"), await read("viewer", "projects-timeline", "p-wtl-parked"));
-  assert.match(await read("agent", "project-home", "p-wp-settings", "id=api"), /Its runs load not known/);
 });
 
-test("an agent's own page says the operator's number, where a job in line stands is not known there, and an older machine may hold an approval", async () => {
+test("an agent's own page says the operator's numbers, and that an older machine may hold an approval", async () => {
   const over = await everythingOver();
-  const count = async (role) => /(\d+) requests wait for/.exec(await across({ role, over }))[1];
-  assert.equal(await count("agent"), await count("operator"));
-  const grid = async (role) => textOf(panel((await drawProjectPage("projects", { role, over })).html, "p-wps-grid"));
-  assert.match(await grid("agent"), /Not on its board: 1 roadmap to decide for a person\. Whether 1 job in line is on its board is not known here\./);
-  assert.match(await grid("viewer"), /Not on its board: 1 roadmap to decide for a person\. /);
-  assert.doesNotMatch(await grid("viewer"), /not known here/);
+  const count = async (role) => { const { rows, lone, more } = counted((await drawProjectPage("projects", { role, over })).html); return { rows, lone, more }; };
+  assert.deepEqual(await count("agent"), await count("operator"));
 
   const tasks = { list: [], running: [], waiting: [], parked: [] };
   const old = { tasks, over: { olderWorkers: ["mini2"] } };
@@ -333,17 +321,17 @@ test("an agent's own page says the operator's number, where a job in line stands
   const bare = agentReadProjection({ olderWorkers: ["mini2"] });
   assert.deepEqual([bare, agentReadProjection(bare)], [{ olderWorkers: [null] }, { olderWorkers: [null] }]);
   for (const live of [false, true]) {
-    const said = await across({ ...old, role: "agent", live });
-    assert.match(said, /What needs a person is not all known An approval that an older machine asked for may be missing here\./);
-    assert.doesNotMatch(said, /Nothing needs|mini2/);
+    const said = await listOf({ ...old, role: "agent", live });
+    assert.match(said, /An approval that an older machine asked for may be missing here\./);
+    assert.doesNotMatch(said, /mini2/);
   }
-  assert.match(await across({ tasks, role: "agent", over: { olderWorkers: [] } }), /Nothing needs a person/);
+  assert.doesNotMatch(await listOf({ tasks, role: "agent", over: { olderWorkers: [] } }), /older machine/);
 });
 
 test("what waits past the rows that were read is in the number, and said to be of no known project", async () => {
-  const said = await across({ over: await everythingOver({ parkedQuestionsMore: 40 }) });
-  assert.match(said, /50 requests wait for you/);
-  assert.match(said, /40 past the ones read, whose project is not known/);
+  const got = counted((await drawProjectPage("projects", { over: await everythingOver({ parkedQuestionsMore: 40 }) })).html);
+  assert.deepEqual([allOf(got), got.more], [50, 40]);
+  assert.match(got.rest, /40 more requests past the ones read whose project they are of is not known/);
 });
 
 test("dispatch_projects counts no run whose request was answered", async () => {

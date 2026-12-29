@@ -17,7 +17,6 @@ import { barLike } from "./helpers/preview-bar.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { shortBoardOf } from "../src/console/task-board.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { deploymentCapOf, eachRose, eachUnder, followUpSettingsOf, followUpsStart, makeFollowUpTotals, sumFollowUps } from "../src/follow-up-view.mjs";
 import { followUpCameText, followUpCapText, followUpCostText, followUpEachText, followUpLastText, followUpShadowText, followUpStopsList } from "../src/follow-up-words.mjs";
@@ -854,33 +853,12 @@ test("the sums read once, over the items the automation's runs worked on; a read
 
 // ---- a project's board in short -------------------------------------------------------------------------------------------------
 
-test("a project's Overview draws the five lanes and Done, an empty one at 0, its own tasks alone; no title reaches a viewer, and lanes not read show no number", async () => {
-  const board = shortBoardOf(await tasksSnapshot(), "api");
-  assert.deepEqual(Object.keys(board.lanes), ["line", "work", "you", "review", "merge", "done"]);
-  assert.deepEqual([board.lanes.merge.total, board.lanes.done.total > 0, board.flight], [0, true, 5], "Done is not in flight");
-  for (const lane of Object.values(board.lanes)) for (const card of lane.cards) assert.equal(card.project, "api");
-  const operator = panel(await overviewPage(), "p-wp-board");
-  for (const lane of ["In line", "Working", "Needs you", "In review", "Ready to merge", "Done"]) assert.ok(operator.includes(`>${lane}</a>`), lane);
-  assert.match(textOf(operator), /Ready to merge 0/);
-  assert.match(operator, /Retry exports on HTTP 429/);
-  const viewer = panel(await overviewPage({ role: "viewer" }), "p-wp-board");
-  assert.doesNotMatch(viewer, /Retry exports/);
-  assert.match(textOf(viewer), /api#163/);
-  const unread = panel(await overviewPage({ over: { work: { read: "unreadable", lanes: null, items: [] } } }), "p-wp-board");
-  assert.match(textOf(unread), /The tasks could not be read, so where each one stands is not known\. The next refresh tries again\./);
-  assert.doesNotMatch(unread, /class="mini/);
-  // A projects file that does not load makes no task any
-  // project's, which is not six zeros.
-  assert.match(textOf(operator), /Board 5 in flight Open the board/);
-  for (const over of [{ projects: { invalid: "x" } }, { projects: { unreadable: "EACCES" } }]) {
-    const lost = panel(await overviewPage({ over }), "p-wp-board");
-    assert.match(textOf(lost), /The projects file could not be read, or does not load, so which tasks are this project's is not known/);
-    assert.doesNotMatch(lost, /class="mini/);
-  }
-  // Beside a board that counts failed checks too, the questions' card says what it counts.
-  const quiet = textOf(await overviewPage({ over: { parked: [] } }));
-  assert.match(quiet, /What waits for you Needs you Nothing here waits for a person\./);
-  assert.doesNotMatch(quiet, /Nothing of api waits|0 parked/);
+test("a project's Overview says that nothing waits only where the requests were read, and no title reaches a viewer", async () => {
+  const you = async (opts) => textOf(panel(await overviewPage(opts), "p-wprc-you"));
+  assert.match(await you({ over: { parked: [] } }), /Nothing needs you/);
+  assert.match(await you({ over: { parked: [], parkedUnreachable: "timeout" } }), /not known|could not be read/);
+  for (const over of [{ projects: { invalid: "x" } }, { projects: { unreadable: "EACCES" } }]) assert.doesNotMatch(await you({ over }), /Nothing needs you/);
+  assert.doesNotMatch(await overviewPage({ role: "viewer" }), /Retry exports on HTTP 429/);
 });
 
 test("issue #1310: a page's fit counts the automation's review as the worker does, an uncapped one at the deployment's cap", () => {
