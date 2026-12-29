@@ -772,7 +772,7 @@ const TASK_CSS = `
 `;
 
 /** Issue #1668: a long name breaks, and a reader who may not read the parts has one card in the last row, which then takes the row instead of half of it. */
-const PROGRESS_READER_CSS = ".wq-lines li>span:nth-child(2){overflow-wrap:anywhere}.wf-cols--even:has(>.wf-stack:first-child>#p-wpg-parts:empty){grid-template-columns:minmax(0,1fr)}.wf-cols--even>.wf-stack:first-child:has(>#p-wpg-parts:empty){display:none}\n";
+const PROGRESS_READER_CSS = ".wq-lines li>span:nth-child(2){overflow-wrap:anywhere}\n";
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
 export const PAGE_CSS = Object.freeze({ models: POOL_CSS, "model-pool": POOL_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, trigger: POOL_CSS, "trigger-edit": `${LOADED_CSS}${POOL_CSS}`, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, task: TASK_CSS, outcomes: WEEK_CSS, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}` });
 

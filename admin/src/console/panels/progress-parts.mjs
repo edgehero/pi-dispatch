@@ -29,7 +29,7 @@ export function dayIn(ms, zone, now = null) {
 export const toneOf = (state) => (PART_LOOKS[state][2] === null ? "" : ` tone-${PART_LOOKS[state][2]}`);
 const glyphOf = (state) => (PART_LOOKS[state][1] === null ? null : ui.icon(PART_LOOKS[state][1], { size: "sm" }));
 const wordOf = (state) => PART_LOOKS[state][3];
-export const weekLink = (project, week, { range = null } = {}) => `${hrefOf("project-progress", { id: project, week, ...(range === null ? {} : { range }) })}#p-wpg-week`;
+export const weekLink = (project, week, { range = null } = {}) => `${hrefOf("project-progress", { id: project, week, ...(range === null ? {} : { range }) })}#p-wpgc-week`;
 
 /** What each week was for the part `id`: a state, or why there is none. One that was not a part yet in a week that is known is `before`. */
 const statesOf = (weeks, id) => weeks.map((w) => (w.state !== "ready" ? w.state : ((p) => (p === undefined ? "before" : p.state ?? "unread"))(w.parts.find((p) => p.id === id))));
@@ -98,15 +98,15 @@ const IS = Object.freeze({ planned: "is planned", building: "is being built", wo
 /** What Projects and Home say under it: the newest change to an operator, and to anyone else how many are in each state. `now` one of `partsNowShown`'s projects. */
 export const latestText = (now, zone, week = null) => (now.parts === undefined ? countsText(now.counts) : now.latest === null ? "No part has moved yet." : `${now.latest.name} ${IS[now.latest.state]}${now.latest.state === "broke" ? " on" : " since"} ${dayIn(now.latest.since, zone, week)}`);
 
-/** A week's picture, a frame that says there is none, or one that says its machine is away. `live` the machines that answer now, or null where that is not known. */
-export function weekPicture(w, { project, caption = null, live = null }) {
+/** (`brief` leaves out under a picture who kept it, which its words for a reader keep.) A week's picture, a frame that says there is none, or one that says its machine is away. `live` the machines that answer now, or null where that is not known. */
+export function weekPicture(w, { project, caption = null, live = null, brief = false }) {
   const p = w?.picture ?? null;
   const under = (words, joint = ". ") => html`<figcaption>${caption === null ? null : html`${caption}${joint}`}${words}</figcaption>`;
   const empty = (words) => html`<figure class="pg-f"><svg class="pg-pic" viewBox="0 0 160 100" aria-hidden="true"><rect class="pg-i0" x=".5" y=".5" width="159" height="99" rx="8"/></svg>${under(words)}</figure>`;
   if (p === null) return empty(w?.state === "unread" ? "This week could not be read" : w?.state === "before" || w?.state === "unknown" ? "Not known" : "No picture");
-  if (live !== null && !live.has(p.host)) return empty(`${p.host} keeps this picture, and does not answer now`);
+  if (live !== null && !live.has(p.host)) return empty(brief ? `on ${p.host}, which does not answer now` : `${p.host} keeps this picture, and does not answer now`);
   const from = p.by !== undefined ? `a photo ${p.by} added` : p.what !== undefined ? `kept by ${p.what}` : "kept by a test of main";
-  return html`<figure class="pg-f"><img class="pg-pic" src="${p.href}" alt="${project} in the week of ${mondayText(w.week)}, ${from}" data-week-picture="${`${p.host} keeps this picture, and it could not be read now`}">${under(from, ", ")}</figure>`;
+  return html`<figure class="pg-f"><img class="pg-pic" src="${p.href}" alt="${project} in the week of ${mondayText(w.week)}, ${from}" data-week-picture="${`${p.host} keeps this picture, and it could not be read now`}">${under(brief ? null : from, brief ? null : ", ")}</figure>`;
 }
 
 // ---- in short: a project's card -------------------------------------------------------------------------------------
@@ -121,5 +121,5 @@ export function projectPartsLine(view, id, { act = false } = {}) {
   if (got === null) return null;
   if (got.state !== "read") return html`<p class="pc__c">Which of its parts work is not known.</p>`;
   const now = got.projects[id] ?? null;
-  return now === null ? html`<p class="pc__c">No parts named yet.${act ? html` <a class="link" href="${hrefOf("project-progress", { id, open: "add" })}#p-wpg-parts">Name them</a>` : null}</p>` : nowHtml(view, got, now);
+  return now === null ? html`<p class="pc__c">No parts named yet.${act ? html` <a class="link" href="${hrefOf("project-progress", { id, open: "add" })}#p-wpgc-parts">Name them</a>` : null}</p>` : nowHtml(view, got, now);
 }

@@ -2766,7 +2766,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .st-l .mk { width: 22px; height: 22px; }
 .st-l .rq-f { max-width: 420px; margin-top: 8px; }
 .st-i { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-3); color: var(--ink-muted); }
-.st-i.tone-attention { background: var(--tone-tint); color: var(--tone-ink); }
+.st-i:is(.tone-attention, .tone-failed) { background: var(--tone-tint); color: var(--tone-ink); }
 .st-i--ok { background: var(--ok); color: var(--surface); }
 .st-to { color: var(--ink-muted); }
 .st-to .st-i { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }

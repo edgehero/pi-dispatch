@@ -525,7 +525,7 @@ export function headMenu({ label, icon: glyph = null, say = null, body }) {
 /** What a line of a story is marked with: it went well, it went wrong, a person was asked, or a sprite icon for the rest. */
 function storyDot(kind) {
   if (kind === "you") return mark("ask", { word: "It asked", beside: true });
-  if (kind === "attention") return html`<i class="st-i tone-attention">${icon("attention", { size: "sm" })}</i>`;
+  if (kind === "attention" || kind === "failed") return html`<i class="st-i tone-${kind}">${icon(kind, { size: "sm" })}</i>`;
   return html`<i class="${classes("st-i", kind === "done" && "tone-ok st-i--ok")}">${icon(kind, { size: "sm" })}</i>`;
 }
 /**

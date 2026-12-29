@@ -6163,7 +6163,7 @@ ${FIT_JS}
   function itemAsksWatch() {
     if (typeof document.querySelector !== "function" || !document.querySelector("[data-roadmap-asks-pending],[data-parts-draft-pending],[data-goals-draft-pending]")) return;
     later(function () {
-      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpg-parts input, #p-wpg-parts textarea, #p-wpg-parts select, #p-wpg-pic input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
+      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpgc-parts input, #p-wpgc-parts textarea, #p-wpgc-parts select, #p-wpg-pic input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
       var written = false;
       for (var i = 0; i < boxes.length; i++) if (asksBoxMoved(boxes[i])) written = true;
       if (written || slotForm !== null || slotTicket !== null) { itemAsksWatch(); return; }

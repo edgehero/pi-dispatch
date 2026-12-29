@@ -43,11 +43,11 @@ test("a viewer and an agent read how many parts are in each state, and no name, 
       ["Progress", await drawProgress({ role, parts: marked })], ["A year", await drawProgress({ role, parts: marked, query: "&range=year&week=2026-09-14" })], ["a form", await drawProgress({ role, parts: marked, query: "&open=part&of=checkout" })],
     ];
     for (const [where, { html, data }] of pages) {
-      const own = html.slice(html.indexOf('id="p-wpg-now"'));
+      const own = html.slice(html.indexOf('id="p-wpgc-now"'));
       const held = JSON.stringify([data.partWeeks, data.partsNow, agentReadProjection(data).partWeeks]);
       for (const word of secrets) assert.ok(!own.includes(word) && !held.includes(word), `${role}, ${where}: ${word}`);
       assert.doesNotMatch(html, PRESSES);
-      for (const id of ["p-wpg-week", "p-wpg-parts", "p-wpg-pic"]) assert.ok(!drawn(html, id), `${role}, ${where}: ${id}`);
+      for (const id of ["p-wpgc-week", "p-wpgc-parts", "p-wpgc-story", "p-wpgc-took", "p-wpgc-looked", "p-wpgc-asked"]) assert.ok(!drawn(html, id), `${role}, ${where}: ${id}`);
     }
     const short = [["Overview", await drawProjectPage("project-home", { query: "id=web", role, parts: marked }), "p-wp-progress"], ["Projects", await drawProjectPage("projects", { role, parts: marked }), "p-wps-grid"]];
     for (const [where, { html, data }, id] of short) {
@@ -75,34 +75,47 @@ test("the names a person gave the parts are in no snapshot an agent reads", asyn
 });
 
 test("a part that broke says when, what failed and what was merged before it; one that works again says with which pull request; and a week by its address opens it", async () => {
-  const broke = await said("p-wpg-week", { query: "&week=2026-09-14" });
+  const broke = await said("p-wpgc-week", { query: "&week=2026-09-14" });
   assert.match(broke, /^The week of 14 Sep .*Checkout broke\. 8 of 14 tasks were repair\. Broke Checkout, on 15 Sep The test of main failed: paying with a saved card\. Merged before it: web#498\./);
-  assert.match(await said("p-wpg-week"), /^The week of 28 Sep .*Fixed Checkout works again since 29 Sep With web#503, in the second round\./);
-  assert.match(await said("p-wpg-week", { query: "&week=2026-10-05" }), /^This week/);
+  assert.match(await said("p-wpgc-week", { query: "&week=2026-09-28" }), /^The week of 28 Sep .*Fixed Checkout works again since 29 Sep With web#503, in the second round\./);
+  assert.match(await said("p-wpgc-week", { query: "&week=2026-10-05" }), /^This week/);
   const { html } = await drawProgress({ query: "&week=2026-09-14" });
-  assert.match(panel(html, "p-wpg-weeks"), /href="\/projects\/web\/progress\?week=2026-09-14[^"]*" aria-current="date"/);
-  assert.match(panel(html, "p-wpg-week"), /href="[^"]*week=2026-09-07[^"]*"[^]*href="[^"]*week=2026-09-21/);
-  assert.match(await said("p-wpg-week", { query: "&week=2020-01-06" }), /It is not one of the weeks that are kept/);
+  assert.match(panel(html, "p-wpgc-weeks"), /href="\/projects\/web\/progress\?week=2026-09-14[^"]*" aria-current="date"/);
+  assert.match(panel(html, "p-wpgc-week"), /href="[^"]*week=2026-09-07[^"]*"[^]*href="[^"]*week=2026-09-21/);
+  // A week has the page beside the weeks it is one of, and Every week closes it.
+  assert.deepEqual(["p-wpgc-now", "p-wpgc-story", "p-wpgc-looked"].map((id) => drawn(html, id)), [false, false, false]);
+  assert.match(panel(html, "p-wpgc-week"), /href="\/projects\/web\/progress#p-wpgc-weeks"[^>]*>Every week/);
+  assert.match(await said("p-wpgc-week", { query: "&week=2020-01-06" }), /It is not one of the weeks that are kept/);
+});
+
+test("the story over the weeks is what broke, was fixed, works or is proven since and was decided, the newest first, and the way to the week it broke in", async () => {
+  const story = panel((await drawProgress({ parts: { decided: [{ question: "How do exports leave the shop?", answer: "Exports go out as a file.", by: "sam", at: PAGES_NOW - 8 * 86_400_000 }] } })).html, "p-wpgc-story");
+  const text = textOf(story);
+  const order = ["Checkout is proven 7 days without a fault.", "Exports go out as a file.", "Checkout broke The test of main failed: paying with a saved card. Merged before it: web#498."].map((words) => text.indexOf(words));
+  assert.ok(order.every((at) => at >= 0) && order.every((at, i) => i === 0 || at > order[i - 1]), `${order} in ${text}`);
+  assert.match(text, /Checkout works again With web#503, in the second round\./);
+  assert.match(story, /href="\/projects\/web\/progress\?week=2026-09-14#p-wpgc-week">The week of 14 Sep/);
+  assert.doesNotMatch(text, /being built|planned/i, "a part that only went on is on its line, and no story");
 });
 
 test("weeks before the parts were named are not known, and neither they nor a gap is ever drawn as Not started or a zero", async () => {
   const lines = { web: { "sign-in": "-----23444", orders: "-----12344", search: "------0000", checkout: "-----00000", exports: "-------011", invoices: "--------00" } };
   const { data } = await drawProgress({ role: "viewer", parts: { lines, gone: [6], newer: [8] } });
   assert.deepEqual(data.partWeeks.weeks.map((w) => w.state), ["before", "before", "before", "before", "before", "ready", "unknown", "ready", "unread", "ready"]);
-  const rows = textOf(panel((await drawProgress({ role: "viewer", parts: { lines, gone: [6], newer: [8] } })).html, "p-wpg-weeks"));
+  const rows = textOf(panel((await drawProgress({ role: "viewer", parts: { lines, gone: [6], newer: [8] } })).html, "p-wpgc-weeks"));
   assert.doesNotMatch(rows, /0 of \d+ parts work .*0 of/, "only a week that is known has a count");
   const { html } = await drawProgress({ parts: { lines, gone: [6], newer: [8] } });
-  assert.match(textOf(panel(html, "p-wpg-weeks")), /That is a gap, and says nothing of what worked/);
-  assert.match(panel(html, "p-wpg-weeks"), /aria-label="Week of 14 Sep: not known"/);
-  for (const [query, words] of [["&week=2026-08-10", W.weekNone.before], ["&week=2026-09-14", W.weekNone.unknown], ["&week=2026-09-28", W.weekNone.unread]]) assert.ok((await said("p-wpg-week", { query, parts: { lines, gone: [6], newer: [8] } })).includes(words), query);
+  assert.match(textOf(panel(html, "p-wpgc-weeks")), /That is a gap, and says nothing of what worked/);
+  assert.match(panel(html, "p-wpgc-took"), /aria-label="Week of 14 Sep: not known"/);
+  assert.match(panel(html, "p-wpgc-asked"), /aria-label="Week of 14 Sep: not known"/);
+  for (const [query, words] of [["&week=2026-08-10", W.weekNone.before], ["&week=2026-09-14", W.weekNone.unknown], ["&week=2026-09-28", W.weekNone.unread]]) assert.ok((await said("p-wpgc-week", { query, parts: { lines, gone: [6], newer: [8] } })).includes(words), query);
 });
 
 test("a Valkey that does not answer says not known on all three pages, never none and never a number", async () => {
   const parts = { down: true };
   for (const role of ["operator", "viewer"]) {
     const { html } = await drawProgress({ role, parts });
-    assert.match(textOf(html), /what works is not known/);
-    assert.ok(textOf(panel(html, "p-wpg-now")).includes(W.unread));
+    assert.ok(textOf(panel(html, "p-wpgc-now")).includes(W.unread));
     for (const page of [panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wp-progress"), panel((await drawProjectPage("projects", { role, parts })).html, "p-wps-grid")]) {
       assert.match(textOf(page), /not known|could not be read/);
       assert.doesNotMatch(textOf(page), /\d of \d+ parts?/);
@@ -112,48 +125,48 @@ test("a Valkey that does not answer says not known on all three pages, never non
 
 test("a project without parts offers to name them, to who may", async () => {
   const none = await drawProgress({ id: "docs" });
-  assert.match(textOf(panel(none.html, "p-wpg-now")), /No parts yet\. Name 5 to 10 parts of this project, and see them move week by week\. Name the parts/);
-  assert.match(none.html, /href="\/projects\/docs\/progress\?open=add#p-wpg-parts"/);
-  assert.ok(textOf(panel((await drawProgress({ id: "docs", role: "viewer" })).html, "p-wpg-now")).includes(W.noneReader));
+  assert.match(textOf(panel(none.html, "p-wpgc-now")), /No parts yet\. Name 5 to 10 parts of this project, and see them move week by week\. Name the parts/);
+  assert.match(none.html, /href="\/projects\/docs\/progress\?open=add#p-wpgc-parts"/);
+  assert.ok(textOf(panel((await drawProgress({ id: "docs", role: "viewer" })).html, "p-wpgc-now")).includes(W.noneReader));
   assert.doesNotMatch((await drawProgress({ id: "docs", role: "viewer" })).html, /open=add/);
 });
 
 test("why no part moves by itself is said: nothing tests main, or its job image is from before parts; and with files alone, what that means", async () => {
-  assert.match(await said("p-wpg-now", { test: null }), /No automation tests main here.*Set up a test/);
-  assert.doesNotMatch(await said("p-wpg-now"), /No automation tests main|job image/);
-  assert.match(await said("p-wpg-now", { test: null, readOnly: true }), /No automation tests main here/);
-  assert.doesNotMatch(panel((await drawProgress({ test: null, readOnly: true })).html, "p-wpg-now"), /automations\/new|Set up a test/);
-  assert.ok((await said("p-wpg-parts", { query: "&open=add" })).includes(W.files));
+  assert.match(await said("p-wpgc-now", { test: null }), /No automation tests main here.*Set up a test/);
+  assert.doesNotMatch(await said("p-wpgc-now"), /No automation tests main|job image/);
+  assert.match(await said("p-wpgc-now", { test: null, readOnly: true }), /No automation tests main here/);
+  assert.doesNotMatch(panel((await drawProgress({ test: null, readOnly: true })).html, "p-wpgc-now"), /automations\/new|Set up a test/);
+  assert.ok((await said("p-wpgc-parts", { query: "&open=add" })).includes(W.files));
 });
 
 test("a part a person marked says who did, offers to take it back, and is not drawn as proven after weeks", async () => {
   const opts = { test: null, query: "&open=part&of=exports", parts: { marked: { exports: { by: "sam", at: PAGES_NOW - 60 * 86_400_000 + 25 * 86_400_000 } } } };
   const { html } = await drawProgress(opts);
-  const row = textOf(panel(html, "p-wpg-weeks")).match(/Exports [^]*?Invoices/)[0];
+  const row = textOf(panel((await drawProgress({ ...opts, query: "" })).html, "p-wpgc-weeks")).match(/Exports [^]*?Invoices/)[0];
   assert.match(row, /Works sam marked it/);
   assert.doesNotMatch(row, /Proven/);
-  assert.match(textOf(panel(html, "p-wpg-parts")), /Take the mark back/);
-  assert.match(textOf(panel((await drawProgress({ query: "&open=part&of=exports" })).html, "p-wpg-parts")), /Mark as working/);
+  assert.match(textOf(panel(html, "p-wpgc-parts")), /Take the mark back/);
+  assert.match(textOf(panel((await drawProgress({ query: "&open=part&of=exports" })).html, "p-wpgc-parts")), /Mark as working/);
 });
 
 test("a console that takes no change, a viewer and an agent get nothing to press; an operator gets a form whose fields are the action's", async () => {
   for (const opts of [{ readOnly: true, query: "&open=add" }, { readOnly: true, query: "&open=part&of=checkout" }, { role: "viewer" }, { role: "agent" }]) assert.doesNotMatch((await drawProgress(opts)).html, PRESSES);
-  const parts = panel((await drawProgress({ query: "&open=part&of=checkout" })).html, "p-wpg-parts");
+  const parts = panel((await drawProgress({ query: "&open=part&of=checkout" })).html, "p-wpgc-parts");
   assert.match(parts, /<form class="act" data-action="part-save"[^]*name="project" value="web"[^]*name="part" value="checkout"[^]*name="name"[^>]*value="Checkout"/);
-  assert.ok((await said("p-wpg-parts", { query: "&open=part&of=gone" })).includes(W.gone));
+  assert.ok((await said("p-wpgc-parts", { query: "&open=part&of=gone" })).includes(W.gone));
 });
 
 test("a week's picture is an image of this console's own address, and one whose machine is away or that was never kept is a frame with its words", async () => {
   const { html } = await drawProgress();
   const pictures = [...html.matchAll(/<img class="pg-pic" src="([^"]+)"/g)].map((m) => m[1]);
   assert.ok(pictures.length >= 4 && pictures.every((src) => src.startsWith("/")), pictures.join(" "));
-  assert.match(textOf(panel((await drawProgress({ parts: { host: "mini9" } })).html, "p-wpg-now")), /mini9 keeps this picture, and does not answer now/);
+  assert.match(textOf(panel((await drawProgress({ parts: { host: "mini9" } })).html, "p-wpgc-now")), /This week\. on mini9, which does not answer now/);
   assert.doesNotMatch((await drawProgress({ parts: { host: "mini9" } })).html, /<img class="pg-pic"/);
-  assert.match(await said("p-wpg-week"), /The last picture of that week\. No picture/);
-  assert.match(await said("p-wpg-pic", { parts: { pictures: [], waits: true } }), /none yet.*A photo waits for a worker/);
-  // One for each quarter of the weeks that are over, the newest of it, and this week's; an older one is never shown as this week's.
+  assert.match(await said("p-wpgc-week", { query: "&week=2026-09-28" }), /The last picture of that week\. No picture/);
+  assert.match(await said("p-wpgc-rest", { parts: { pictures: [], waits: true } }), /none yet.*A photo waits for a worker/);
+  // One for each quarter of the weeks that are over, the newest of it; an older one is never shown as this week's.
   const weeks = Array.from({ length: 10 }, (_, i) => ({ week: `w${i}`, state: "ready", picture: [1, 2, 5].includes(i) ? {} : null }));
-  assert.deepEqual(picturesShown(weeks).map((w) => [w.week, w.picture !== null]), [["w2", true], ["w5", true], ["w8", false], ["w9", false]]);
+  assert.deepEqual(picturesShown(weeks).map((w) => [w.week, w.picture !== null]), [["w2", true], ["w5", true], ["w8", false]]);
 });
 
 test("a part that broke and works again in one week works now, on all three pages and for every reader, and its week says that it broke", async () => {
@@ -163,10 +176,10 @@ test("a part that broke and works again in one week works now, on all three page
     const { html, data } = await drawProgress({ role, parts });
     assert.equal(data.partWeeks.weeks.at(-1).counts.broke, 1, role);
     assert.equal(data.partWeeks.stands.broke, undefined);
-    if (role === "viewer") assert.match(textOf(panel(html, "p-wpg-weeks")), /1 broke, [^.]*1 that broke works again/);
+    if (role === "viewer") assert.match(textOf(panel(html, "p-wpgc-weeks")), /1 broke, [^.]*1 that broke works again/);
     const overview = await drawProjectPage("project-home", { query: "id=web", role, parts });
     const list = await drawProjectPage("projects", { role, parts });
-    if (role === "viewer") for (const [where, words] of [["now", textOf(panel(html, "p-wpg-now"))], ["overview", textOf(panel(overview.html, "p-wp-progress"))]]) assert.doesNotMatch(words, /broke/, where);
+    if (role === "viewer") for (const [where, words] of [["now", textOf(panel(html, "p-wpgc-now"))], ["overview", textOf(panel(overview.html, "p-wp-progress"))]]) assert.doesNotMatch(words, /broke/, where);
     assert.deepEqual(list.data.partsNow.projects.web.counts, data.partWeeks.stands, role);
   }
 });
@@ -181,10 +194,10 @@ test("a week nothing was counted in, but whose parts are known, says what moved 
 });
 
 test("a week whose counts may be short says why in the words of Outcomes, and a cost nobody knows is none of this page's", async () => {
-  const text = await said("p-wpg-week", { parts: { short: ["earlier-runs-gone", "tasks-unread", "costs-unknown", "plans-unread"] } });
+  const text = await said("p-wpgc-week", { query: "&week=2026-09-28", parts: { short: ["earlier-runs-gone", "tasks-unread", "costs-unknown", "plans-unread"] } });
   assert.match(text, /More tasks may have finished: runs from before it are gone, and a task of theirs may have finished in it; what became of a task could not be read\./);
   assert.doesNotMatch(text, /cost|plans file/);
-  for (const short of [[], ["plans-unread"]]) assert.doesNotMatch(await said("p-wpg-week", { parts: { short } }), /More tasks may/);
+  for (const short of [[], ["plans-unread"]]) assert.doesNotMatch(await said("p-wpgc-week", { query: "&week=2026-09-28", parts: { short } }), /More tasks may/);
 });
 
 test("a year is 52 weeks behind its link, with the same count and the same last week", async () => {
@@ -237,7 +250,7 @@ test("what pi proposed reaches an operator who may change something and nobody e
   for (const opts of [{ role: "viewer" }, { role: "agent" }]) for (const query of ["", "&open=proposed"]) {
     const { html, data } = await drawProgress({ ...opts, web: null, query, proposal: { draft: DONE } });
     assert.equal(data.partsDraft, undefined);
-    for (const word of words) assert.ok(!html.slice(html.indexOf('id="p-wpg-now"')).includes(word), `${opts.role}: ${word}`);
+    for (const word of words) assert.ok(!html.slice(html.indexOf('id="p-wpgc-now"')).includes(word), `${opts.role}: ${word}`);
   }
   const { data } = await drawProgress({ web: null, proposal: { draft: DONE } });
   assert.ok(JSON.stringify(data.partsDraft).includes("Orders") && !JSON.stringify(agentReadProjection(data)).includes("an order a person placed"));
@@ -261,7 +274,7 @@ test("the button stands where pi could propose something, with its cap, and not 
 test("a proposal fills a form that sends each part's own fields, ticked, and waits for a press; what a model wrote is text there", async () => {
   const hostile = [{ name: '"><img src=x>', test: "</textarea><script>", label: "javascript:alert(1)", files: ["src/</textarea>/**"] }];
   const { html } = await drawProgress({ web: null, query: "&open=proposed", proposal: { draft: { ...DONE, proposed: [...hostile, ...PROPOSED] } } });
-  const parts = panel(html, "p-wpg-parts");
+  const parts = panel(html, "p-wpgc-parts");
   assert.doesNotMatch(parts, /<img|<script|href="javascript/);
   assert.match(parts, /<form class="act" data-action="parts-add"[^>]*data-lands="\/projects\/web\/progress"/);
   for (const n of [1, 2, 3, 4, 5]) for (const key of ["add", "name", "test", "label", "files"]) assert.ok(parts.includes(`name="${key}${n}"`), `${key}${n}`);
@@ -313,22 +326,26 @@ test("the page speaks of the proposal that a press would be told of: one that ma
 });
 
 test("while pi is at it the page looks again by itself, and never takes what a person writes", async () => {
-  const open = async (draft, query = "") => runConsoleScript(CONSOLE_SCRIPT, (await drawProgress({ query, proposal: { draft } })).html, { url: `/projects/web/progress${query.replace("&", "?")}` });
+  const open = async (draft, query = "", more = {}) => runConsoleScript(CONSOLE_SCRIPT, (await drawProgress({ ...more, query, proposal: { draft } })).html, { url: `/projects/web/progress${query.replace("&", "?")}` });
   for (const [draft, reads] of [[{}, 1], [{ state: "running", startedAt: DONE.startedAt }, 1], [DONE, 0], [{ state: "expired" }, 0]]) {
     const w = await open(draft);
     w.tick(5_000);
     assert.equal(w.location.reloads, reads, draft.state);
   }
-  const w = await open({}, "&open=add");
-  const two = await runConsoleScript(CONSOLE_SCRIPT, (await drawProgress({ query: "&open=add", members: ["github:acme/web", "forgejo:acme/pay"], proposal: { draft: {} } })).html, { url: "/projects/web/progress?open=add" });
-  const choice = two.document.querySelector("#p-wpg-parts select[name=repo]");
+  // Over parts that are there the form has the page: nothing on it waits, so nothing takes it away. With none named the tile stands over the form.
+  const alone = await open({}, "&open=add");
+  alone.tick(5_000);
+  assert.equal(alone.location.reloads, 0);
+  const w = await open({}, "&open=add", { web: null });
+  const two = await runConsoleScript(CONSOLE_SCRIPT, (await drawProgress({ web: null, query: "&open=add", members: ["github:acme/web", "forgejo:acme/pay"], proposal: { draft: {} } })).html, { url: "/projects/web/progress?open=add" });
+  const choice = two.document.querySelector("#p-wpgc-parts select[name=repo]");
   choice.value = "forgejo:acme/pay";
   two.tick(5_000);
   assert.equal(two.location.reloads, 0, "nor over a choice");
   choice.value = "";
   two.tick(5_000);
   assert.equal(two.location.reloads, 1);
-  const name = w.document.querySelector("#p-wpg-parts input[name=name]");
+  const name = w.document.querySelector("#p-wpgc-parts input[name=name]");
   w.type(name, "Orders");
   w.tick(5_000);
   assert.equal(w.location.reloads, 0, "not over a person's words");

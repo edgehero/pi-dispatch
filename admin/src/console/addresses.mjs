@@ -354,6 +354,7 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
   // Issue #1708: the pages of a project of before.
+  "p-wpg-now": "p-wpgc-now", "p-wpg-weeks": "p-wpgc-weeks", "p-wpg-week": "p-wpgc-week", "p-wpg-parts": "the-parts", "p-wpg-pic": "week-picture", "p-wpg-when": "when-it-moves",
   "p-wk-answers": "every-answer", "p-wk-kept": "p-wkn-kept", "p-wk-council": "council-notes", "p-wk-form": "p-wkn-form", "p-wk-reconfirm": "p-wkn-again", "p-wk-proposed": "p-wkn-prop",
   "p-wsk-list": "p-wskc-list", "p-wsk-bad": "p-wskc-look", "p-wsk-where": "p-wskc-rest", "p-wsk-skill": "p-wskc-one",
   "p-wt-settled": "task-settled", "p-wt-props": "task-facts", "p-wt-parts": "p-wkc-ask", "p-wt-journey": "p-wkc-ask",

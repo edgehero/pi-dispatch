@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "1101eaffab1483700dc2db5e084c20a0c67e06ccea6fd6d83b080c4ee6e9606c";
+export const PULSE_CSS_SHA256 = "f305f57ffc084116b899d64ca3b936e03e08a3466b6541b940a122894f4cf65e";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2782,7 +2782,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .st-l .mk { width: 22px; height: 22px; }
 .st-l .rq-f { max-width: 420px; margin-top: 8px; }
 .st-i { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface-3); color: var(--ink-muted); }
-.st-i.tone-attention { background: var(--tone-tint); color: var(--tone-ink); }
+.st-i:is(.tone-attention, .tone-failed) { background: var(--tone-tint); color: var(--tone-ink); }
 .st-i--ok { background: var(--ok); color: var(--surface); }
 .st-to { color: var(--ink-muted); }
 .st-to .st-i { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
