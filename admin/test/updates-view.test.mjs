@@ -135,7 +135,7 @@ test("what could not be read is never drawn as a fact", async () => {
 });
 
 test("a paid button says what it costs where it is pressed, and Undo says what it undoes", async () => {
-	assert.match(await UPDATES_DRAW["updates-newer-available.operator"](), /A canary runs one job of trigger 3, up to \$2\.00/);
+	assert.match(await UPDATES_DRAW["updates-newer-available.operator"](), /A canary runs one job of automation 3, up to \$2\.00/);
 	const after = await UPDATES_DRAW["updates-newer-after-adopt.operator"]();
 	assert.match(after, /1\.4\.3 adopted by ops\./);
 	assert.match(after, /Undo 1\.4\.3/);
@@ -159,26 +159,26 @@ test("what a canary runs as is true of the package each row is about, and of the
 	// The one cron trigger leaves this package out: nothing for it, the row beside it priced, and the page's own line does not stand for both.
 	const one = await page([leaves]);
 	assert.ok(rowOf(one, "pi-lint").includes(NONE));
-	assert.doesNotMatch(rowOf(one, "pi-lint"), /A canary runs|the trigger you choose|trigger 1/);
-	assert.match(rowOf(one, "pi-test-runner"), /A canary runs one job of trigger 1, up to \$2\.00/);
-	assert.match(one, /A canary runs as trigger 1, leaves, up to its \$2\.00 cap, unless it leaves that package out/);
+	assert.doesNotMatch(rowOf(one, "pi-lint"), /A canary runs|the automation you choose|automation 1/);
+	assert.match(rowOf(one, "pi-test-runner"), /A canary runs one job of automation 1, up to \$2\.00/);
+	assert.match(one, /A canary runs as automation 1, leaves, up to its \$2\.00 cap, unless it leaves that package out/);
 	// Beside one that keeps it: the row names that one, and the page's line still holds of the first.
 	const both = await page([leaves, keeps]);
-	assert.match(rowOf(both, "pi-lint"), /A canary runs one job of trigger 2, up to \$3\.00/);
+	assert.match(rowOf(both, "pi-lint"), /A canary runs one job of automation 2, up to \$3\.00/);
 	assert.match(rowOf(both, "pi-test-runner"), /A canary runs one paid job of the trigger you choose/);
-	assert.match(both, /A canary runs as trigger 1, leaves, up to its \$2\.00 cap, or 1 more, unless it leaves that package out/);
+	assert.match(both, /A canary runs as automation 1, leaves, up to its \$2\.00 cap, or 1 more, unless it leaves that package out/);
 	// With none leaving anything out, the page's line has nothing to except.
 	const plain = await page([keeps]);
-	assert.match(plain, /A canary runs as trigger 1, keeps, up to its \$3\.00 cap/);
+	assert.match(plain, /A canary runs as automation 1, keeps, up to its \$3\.00 cap/);
 	assert.doesNotMatch(plain, /unless it leaves/);
 	// An agent's copy keeps that a trigger leaves something out and none of what, by the projection's rule, so its row says what holds without knowing.
 	const agent = await page([leaves], "agent");
 	for (const name of ["pi-lint", "pi-test-runner"]) {
 		assert.match(rowOf(agent, name), /A canary runs one job of a cron trigger that loads this package, with this version for that job only\./, name);
-		assert.doesNotMatch(rowOf(agent, name), /one job of trigger 1/, name);
+		assert.doesNotMatch(rowOf(agent, name), /one job of automation 1/, name);
 	}
-	assert.match(agent, /A canary runs as trigger 1, leaves, up to its \$2\.00 cap, unless it leaves that package out/);
-	assert.match(rowOf(await page([keeps], "agent"), "pi-lint"), /A canary runs one job of trigger 1, up to \$3\.00/, "and with nothing left out, it does know");
+	assert.match(agent, /A canary runs as automation 1, leaves, up to its \$2\.00 cap, unless it leaves that package out/);
+	assert.match(rowOf(await page([keeps], "agent"), "pi-lint"), /A canary runs one job of automation 1, up to \$3\.00/, "and with nothing left out, it does know");
 	// A viewer reads the same, with no button to say why there is none.
 	const viewer = await page([leaves], "viewer");
 	assert.doesNotMatch(rowOf(viewer, "pi-lint"), /A canary runs|the trigger you choose/);
@@ -195,7 +195,7 @@ test("the banner about a host says which, why, and what to do, because the host 
 test("a viewer sees versions and results and no button; a read-only console shows none either", async () => {
 	for (const name of ["updates-newer-available.viewer", "updates-canary-completed.viewer", "updates-adopted.viewer", "updates-adopting.viewer", "updates-partial.viewer", "updates-readonly.operator"]) {
 		const page = await UPDATES_DRAW[name]();
-		const panels = page.slice(page.indexOf('id="p-up-jobs"'));
+		const panels = page.slice(page.indexOf('id="p-wupc-xall"'));
 		assert.doesNotMatch(panels, /data-action="package-(canary|adopt|undo)"/, name);
 	}
 	assert.match(await UPDATES_DRAW["updates-newer-available.operator"](), /data-action="package-canary"/);
@@ -211,7 +211,7 @@ test("a trigger that resumes its transcript is not offered: its next run would c
 test("a reviewed subscription adapter says why it has no button, and an operator gets none either", async () => {
 	const page = await UPDATES_DRAW["updates-adapter.operator"]();
 	assert.match(page, /reviewed subscription adapter/);
-	assert.doesNotMatch(page.slice(page.indexOf('id="p-up-jobs"')), /data-action="package-(canary|adopt)"/);
+	assert.doesNotMatch(page.slice(page.indexOf('id="p-wupc-xall"')), /data-action="package-(canary|adopt)"/);
 });
 
 test("something newer after an Adopt can be tried, and the Adopt can still be undone from there", async () => {

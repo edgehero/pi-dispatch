@@ -710,6 +710,38 @@ export const CONSOLE_SCRIPT = `"use strict";
     for (var k = 0; k < zones.length; k++) zones[k].textContent = "The hours under a chart are in your own time zone.";
   }
   try { localTimes(document); } catch (e) { /* the times stay UTC */ }
+  // Issue #1722: a list under its days, which the server drew by UTC's: each line goes under the day it was here. The first day is the
+  // card's title. A line without a time stays with the one above it.
+  function localDays(box) {
+    var now = Number(box.getAttribute("data-days")), lines = box.querySelectorAll("li"), card = box.closest("section");
+    if (!(now > 0) || lines.length === 0 || !card) return;
+    var dayOf = function (ms) { var d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
+    var groups = [];
+    for (var i = 0; i < lines.length; i++) {
+      var time = lines[i].querySelector("time[datetime]"), at = time ? new Date(time.getAttribute("datetime")).getTime() : NaN;
+      var last = groups[groups.length - 1], day = isFinite(at) ? dayOf(at) : last ? last.day : null;
+      if (!last || last.day !== day) groups.push({ day: day, lines: [lines[i]] });
+      else last.lines.push(lines[i]);
+    }
+    var title = function (day) {
+      if (day === null) return "Not known when";
+      var back = dayOf(now) - day;
+      return back === 0 ? "Today" : back === 1 ? "Yesterday" : new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(day * 86400000));
+    };
+    var made = document.createDocumentFragment();
+    for (var g = 0; g < groups.length; g++) {
+      if (g > 0) { var head = document.createElement("h3"); head.className = "wf-h3"; head.textContent = title(groups[g].day); made.appendChild(head); }
+      var list = document.createElement("ol");
+      list.className = "au9";
+      for (var n = 0; n < groups[g].lines.length; n++) list.appendChild(groups[g].lines[n]);
+      made.appendChild(list);
+    }
+    box.textContent = "";
+    box.appendChild(made);
+    var first = card.querySelector("h2");
+    if (first) first.textContent = title(groups[0].day);
+  }
+  try { var dayLists = document.querySelectorAll("[data-days]"); for (var dayList = 0; dayList < dayLists.length; dayList++) localDays(dayLists[dayList]); } catch (e) { /* the days stay UTC's */ }
   // An age goes on being true on a page left open, the ones in a panel the stream does not send again included (live.mjs
   // digests a panel without its ages). A region read aloud as it changes is left alone: a minute passing is no news.
   function keepTimes() {
@@ -1704,7 +1736,7 @@ ${FIT_JS}
   // open, which is over then), or null for the one it stands on.
   function landsOn(form) {
     var to = form && typeof form.getAttribute === "function" ? form.getAttribute("data-lands") : null;
-    return typeof to === "string" && /^[/][^/\\\\]/.test(to) && to !== location.pathname + location.search ? to : null;
+    return typeof to === "string" && /^[/][^/\\\\]/.test(to) && to.split("#")[0] !== location.pathname + location.search ? to : null;
   }
   function reloadDone(to) {
     if (typeof to === "string") {
@@ -1727,7 +1759,7 @@ ${FIT_JS}
     try { state = history.state; } catch (e) { /* no entry to ask */ }
     try { at = sessionStorage.getItem(LANDS_AT); if (at !== null) sessionStorage.removeItem(LANDS_AT); } catch (e) { /* nothing is kept where nothing can be */ }
     var back = state !== null && typeof state === "object" && typeof state.done === "number" ? state.done : null;
-    if (back === null && (at === null || at !== location.pathname + location.search)) return;
+    if (back === null && (at === null || at.split("#")[0] !== location.pathname + location.search)) return;
     if (back !== null) {
       var left = Object.assign({}, state);
       delete left.done;

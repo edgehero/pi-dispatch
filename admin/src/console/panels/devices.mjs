@@ -1,5 +1,7 @@
 /**
- * Settings > Access, Remembered browsers (the WorkSignIn card) (issue #849, `REQ-OPERATOR-CONSOLE-SCREENS`): this browser, every remembered browser, and signing everyone out. Drawn on demand,
+ * Settings > Access (the WorkAccessCalm card, issue #1722): who can get in, what each may do, the limits for agents, and the ways on. What
+ * its lines open, each only while the address names it: the tokens as a table with the commands that make and end one, the agents' limits
+ * with Change, inviting a viewer, and the remembered browsers (issue #849, `REQ-OPERATOR-CONSOLE-SCREENS`): this browser, every remembered browser, and signing everyone out. Drawn on demand,
  * never live: what it lists changes only when someone remembers, signs out or removes a browser, and a live panel would carry one person's list to
  * another's tab. A viewer sees their own browsers and changes nothing here (signing out forgets a browser); every button is an operator's, behind a preview.
  */
@@ -9,8 +11,9 @@ import { wfCard } from "./automation-page.mjs";
 import { actForm, field } from "./config-ui.mjs";
 import { DEFAULT_CONSOLE_COMMANDS } from "../access-words.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { canAct, plural } from "./common.mjs";
+import { canAct, clockHtml, plural, timeHtml } from "./common.mjs";
 import { note, tableOf } from "./fleet-parts.mjs";
+import { settingLines } from "./setting-lines.mjs";
 import { knownSettings } from "./settings.mjs";
 import { FIRST_RUN_COMMANDS, firstRunCommandHint, stepSentenceText } from "../../doctor-view.mjs";
 
@@ -44,7 +47,7 @@ export function devicesThis(view) {
   return wfCard({ title: "This browser", end: remembered ? ui.chip("Remembered", { status: "ok", icon: "shield" }) : ui.chip("Not remembered", { icon: "clock" }), body });
 }
 
-/** `p-dev-list`: every live remembered browser (a viewer's own alone), with Remove for an operator. */
+/** `p-wacs-xbr`: every live remembered browser (a viewer's own alone), with Remove for an operator. */
 export function devicesList(view) {
   const v = data(view);
   if (!v) return wfCard({ title: "Remembered browsers", body: unreadable("This console holds no remembered-device store") });
@@ -67,7 +70,7 @@ export function devicesList(view) {
 
 const ROLE_WORDS = Object.freeze({ operator: "changes things", viewer: "sees where work is and what it delivered, not titles or text", agent: "acts only where the action rules let it" });
 
-/** `p-wse-access` (#1362): everyone who has a token here, by name and role, an operator's to read. A token is made and ended on the host. */
+/** `p-wacs-xwho` (#1362): everyone who has a token here, by name and role, an operator's to read. A token is made and ended on the host. */
 export function accessPeople(view) {
   if (view.role !== "operator") return html``;
   const read = view.data?.people ?? null;
@@ -83,19 +86,20 @@ export function accessPeople(view) {
   return wfCard({ title: "Access", body: html`${rows.length === 0 ? note("Nobody has a token yet.") : tableOf("Access", ["Who", "Role", "Since", "Remembered browsers"], rows, { stack: true })}<ul class="wf-next">${Object.entries(ROLE_WORDS).map(([role, words]) => html`<li><span><b>${role}</b><small>${words}</small></span></li>`)}</ul>${note("A token is made, renewed and ended on the machine itself, where it is shown once. Ending one signs out its browsers at once.")}${commands}` });
 }
 
+const AGENT_HOURLY = "3 from pi, none by an agent token";
 const AGENT_ROWS = Object.freeze([
   ["PI_DISPATCH_RUN_ROOTS", "Folders an agent may start a run in", "none"],
-  ["PI_DISPATCH_RUN_PER_HOUR", "Runs an agent may start an hour", "3 from pi, none by an agent token"],
+  ["PI_DISPATCH_RUN_PER_HOUR", "Runs an agent may start an hour", AGENT_HOURLY],
   ["PI_DISPATCH_AGENT_WRITES", "Changes by a pi session with nobody at it", "off"],
 ]);
-/** `p-wse-agents` (#1362): the three limits a person sets on what an agent token and pi's own tools may do. No agent changes one. */
+/** `p-wacs-xag` (#1362): the three limits a person sets on what an agent token and pi's own tools may do. No agent changes one. */
 export function agentLimits(view) {
   if (view.role !== "operator") return html``;
   const known = knownSettings({ ...view, query: {} });
   const rows = AGENT_ROWS.map(([key, words, none]) => {
     const value = known.env === null || known.unread.includes(key) ? null : known.env[key] ?? none;
     const text = value === null ? html`<span class="muted">not known</span>` : key === "PI_DISPATCH_AGENT_WRITES" ? (value === "1" ? "on" : "off") : value === none ? none : key === "PI_DISPATCH_RUN_ROOTS" ? html`${value.split(":").filter((p) => p !== "").map((p) => html`<span class="code">${p}</span> `)}` : value;
-    return [html`<span class="wt__t">${words}</span>`, text, ...(canAct(view) ? [html`<a class="btn btn--sm btn--ghost" href="${hrefOf("config", { change: key })}#p-wse2-change">Change</a>`] : [])];
+    return [html`<span class="wt__t">${words}</span>`, text, ...(canAct(view) ? [html`<a class="btn btn--sm btn--ghost" href="${hrefOf("settings-defaults", { change: key })}#p-wdfc-xchange">Change</a>`] : [])];
   });
   return wfCard({ title: "What agent tokens may do", body: html`${tableOf("What agent tokens may do", ["Setting", "Now", ...(canAct(view) ? [{ name: "Change" }] : [])], rows, { stack: true })}${note("On this console's machine, changed by a person alone, never by an agent token. A person's own tasks with no forge start in these folders too.")}` });
 }
@@ -118,4 +122,115 @@ export function devicesInvite(view) {
   if (view.readOnly) return wfCard({ title: "Invite a viewer", body: html`<p>This console is read-only, so it invites no one.</p>${fold}` });
   if (view.data?.setupGranted !== true) return wfCard({ title: "Invite a viewer", body: html`<p>This console has no host setup grant, so a viewer's token is made on the host.</p>${fold}` });
   return wfCard({ title: "Invite a viewer", body: html`<p>${DEVICES_WORDS.invite}</p><div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Preview inviting a viewer", fields: field("name", "Viewer name", { required: true, max: 32 }) })}</div>${fold}` });
+}
+
+// ---- the page itself (issue #1722, the WorkAccessCalm card) ---------------------------------------------------------------
+
+const PEOPLE_LINES = 12;
+/** A role in words, as a line says it. */
+const ROLE_SAYS = Object.freeze({ operator: "changes things", viewer: "looks along", agent: "an agent" });
+export const ACCESS_WORDS = Object.freeze({
+  never: "not seen lately",
+  unseen: "when they were last here is not known",
+  unknown: "not known to this release, so it signs in nowhere here",
+  onlyPerson: "Only a person changes these.",
+  viewer: "Who else can get in is for a person who changes things to see.",
+  none: "Nobody has a token yet.",
+});
+const initials = (name) => name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toLowerCase() || "?";
+
+/** When each person was last here: this one now, else the newest of a line of theirs in the audit log and a remembered browser's last use. */
+function lastSeen(view, name) {
+  const seen = view.data?.peopleSeen?.[name] ?? null;
+  const browsers = (data(view)?.devices ?? []).filter((d) => d.name === name && d.ended === undefined).map((d) => Date.parse(d.lastUsedAt)).filter(Number.isFinite);
+  const at = Math.max(...browsers, ...(Number.isFinite(seen?.at) ? [seen.at] : []), Number.NEGATIVE_INFINITY);
+  return { at: Number.isFinite(at) ? at : null, changes: seen?.changes ?? 0, changedAt: seen?.changedAt ?? null };
+}
+function lastWords(view, p) {
+  if (!p.known) return ACCESS_WORDS.unknown;
+  if (p.name === view.name) return "you, now";
+  const seen = lastSeen(view, p.name);
+  if (p.role === "agent" && seen.changes > 0) return html`${view.data?.peopleSeenWhole === false ? `${seen.changes} changes or more` : plural(seen.changes, "change")} today, the last at ${clockHtml(seen.changedAt)}`;
+  return seen.at === null ? (view.data?.peopleSeen ? ACCESS_WORDS.never : ACCESS_WORDS.unseen) : timeHtml(seen.at, view.data?.now);
+}
+
+/** `p-wacs-who`: people and agents, what each is in words, and when they were last here. A token is made, renewed and ended on the machine, so its buttons open how. */
+export function accessWho(view) {
+  if (view.role !== "operator") return wfCard({ title: "Who can get in", body: note(ACCESS_WORDS.viewer) });
+  const read = view.data?.people ?? null;
+  const add = ui.btn({ href: "#p-wacs-xwho", label: "Add a token", icon: "plus", kind: ["sm", "ghost"] });
+  if (read === null || typeof read.problem === "string") return wfCard({ title: "Who can get in", end: add, body: note(read === null ? "Who has access could not be read. Reload to try again." : `${read.problem}.`) });
+  const acts = (p) => {
+    if (p.name === view.name || !p.known) return null;
+    const of = (label) => html`${label}<span class="sr"> the token of ${p.name}</span>`;
+    return html`${p.role === "viewer" ? null : ui.btn({ href: "#p-wacs-xwho", label: of("Rotate"), icon: "rerun", kind: ["sm", "ghost"] })}${ui.btn({ href: "#p-wacs-xwho", label: of("Revoke"), icon: "cancel", kind: ["sm", "ghost"] })}`;
+  };
+  const line = (p) => html`<li><span class="ac-i" aria-hidden="true">${p.role === "agent" ? ui.icon("bolt", { size: "sm" }) : initials(p.name)}</span><span><b>${p.name}</b><small>${lastWords(view, p)}</small></span><span class="ac-r">${ROLE_SAYS[p.role] ?? p.role}</span><span class="ac-b">${acts(p)}</span></li>`;
+  const order = [...read.people].sort((a, b) => Number(b.name === view.name) - Number(a.name === view.name));
+  const more = order.length - PEOPLE_LINES;
+  return wfCard({
+    title: "Who can get in",
+    end: html`${ui.btn({ href: "#p-dev-invite", label: "Invite someone", icon: "eye", kind: ["sm"] })}${add}`,
+    body: html`${order.length === 0 ? note(ACCESS_WORDS.none) : html`<ul class="ac">${order.slice(0, PEOPLE_LINES).map(line)}</ul>`}${more > 0 ? html`<a class="cl-more" href="#p-wacs-xwho">${more} more, in the table</a>` : null}`,
+  });
+}
+
+/** What each role may do: true for yes, false for no, or the words of its limit. An agent's start and change follow the settings above. */
+export function accessRows(view) {
+  const known = knownSettings({ ...view, query: {} });
+  const of = (key) => (known.env === null || known.unread.includes(key) ? undefined : known.env[key] ?? null);
+  const roots = of("PI_DISPATCH_RUN_ROOTS"), hour = of("PI_DISPATCH_RUN_PER_HOUR");
+  const starts = roots === undefined || hour === undefined ? "not known" : !roots || !hour || hour === "0" ? false : `${hour} an hour`;
+  return [
+    ["See where work is", true, true, true],
+    ["Read titles and text", true, false, false],
+    ["Answer and approve", true, false, false],
+    ["Start a task", true, false, starts],
+    ["Change a setting", true, false, "you confirm"],
+  ];
+}
+
+const NAMED = 2;
+/** `p-wacs-may`: what each may do, as ticks under the names of the people and agents who have a token here, not of roles. */
+export function accessMay(view) {
+  const people = Array.isArray(view.data?.people?.people) ? view.data.people.people.filter((p) => p.known) : [];
+  const namesOf = (role) => {
+    const mine = people.filter((p) => p.role === role).map((p) => p.name);
+    const you = view.role === role;
+    const others = mine.filter((n) => n !== view.name);
+    const shown = [...(you ? ["You"] : []), ...others];
+    if (shown.length === 0) return role === "operator" ? "Who changes things" : role === "viewer" ? "Who looks along" : "An agent";
+    const rest = shown.length - NAMED;
+    return rest > 0 ? `${shown.slice(0, NAMED).join(", ")} and ${rest} more` : shown.join(" and ");
+  };
+  const cell = (v) => (v === true ? html`<i class="acm-y" role="img" aria-label="Yes">${ui.icon("done", { size: "sm" })}</i>` : v === false ? html`<i class="acm-n" role="img" aria-label="No"></i>` : html`<small>${v}</small>`);
+  return wfCard({ title: "What each may do", body: html`<table class="acm"><thead><tr><td></td>${["operator", "viewer", "agent"].map((r) => html`<th scope="col">${namesOf(r)}</th>`)}</tr></thead><tbody>${accessRows(view).map(([what, ...cells]) => html`<tr><th scope="row">${what}</th>${cells.map((c) => html`<td>${cell(c)}</td>`)}</tr>`)}</tbody></table>` });
+}
+
+/** `p-wacs-agents`: the three limits a person sets for agents, a line each. */
+export function accessAgents(view) {
+  if (view.role !== "operator") return html``;
+  const known = knownSettings({ ...view, query: {} });
+  const row = (key, name, words) => {
+    const unread = known.env === null || known.unread.includes(key);
+    const value = unread ? null : known.env[key] ?? null;
+    return { name, value: unread ? null : words(value), own: value !== null && value !== "", href: canAct(view) ? `${hrefOf("settings-defaults", { change: key })}#p-wdfc-xchange` : "#p-wacs-xag" };
+  };
+  return wfCard({ title: "Limits for agents", body: html`${settingLines([
+    row("PI_DISPATCH_RUN_ROOTS", "Folders it may work in", (v) => { const n = (v ?? "").split(":").filter((p) => p !== "").length; return n === 0 ? "none" : String(n); }),
+    row("PI_DISPATCH_RUN_PER_HOUR", "Tasks an hour", (v) => v ?? AGENT_HOURLY),
+    row("PI_DISPATCH_AGENT_WRITES", "Changes with nobody there", (v) => (v === "1" ? "on" : "off")),
+  ], { label: "Limits for agents" })}<p class="wf-sys__l">${ACCESS_WORDS.onlyPerson} <a class="link" href="#p-wacs-xag">Each folder by its name</a></p>` });
+}
+
+/** `p-wacs-rest`: the ways on, each with its value now. */
+export function accessRest(view) {
+  const v = data(view);
+  const live = !v || v.problem ? null : (view.role === "operator" ? v.devices : v.devices.filter((d) => d.name === view.name)).filter((d) => d.ended === undefined).length;
+  return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+    { icon: "eye", title: view.role === "operator" ? "Browsers that stay signed in" : "Your browsers that stay signed in", small: live === null ? "could not be read" : live === 0 ? "none" : String(live), href: "#p-wacs-xbr" },
+    { icon: "shield", title: "This browser", small: typeof view.remembered === "string" ? "stays signed in" : "signs out by itself", href: "#p-dev-this" },
+    operator(view) ? { icon: "logout", title: "Sign everyone out", small: "it says who first", href: "#p-dev-all" } : null,
+    view.role === "operator" ? { icon: "info", title: "What each role sees", small: "and how a token is made", href: "#p-wacs-xwho" } : null,
+  ]) });
 }

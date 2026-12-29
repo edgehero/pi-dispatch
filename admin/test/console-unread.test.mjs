@@ -222,19 +222,19 @@ test("the trigger list marks what only Valkey says of a schedule as unread, and 
   assert.ok(triggerListOf({ snapshot: null, now: NOW }).problems.includes("The triggers file could not be read; rule facts are unknown."));
 });
 
-test("/settings with no snapshot: what the files hold, once why no change is offered, and no value of a file that could not be read (#1362)", async () => {
-  const page = await CONFIGURATION_DRAW["config-no-snapshot.operator"]();
+test("/settings/defaults with no snapshot: what the files hold, once why no change is offered, and no value of a file that could not be read (#1362)", async () => {
+  const page = await CONFIGURATION_DRAW["defaults-no-snapshot.operator"]();
   const words = wordsOf(page);
   assert.match(words, /Dollars a run at most maxCostUsd \$2 settings/);
-  assert.match(words, /01:00 to 02:00 UTC, every day everything/);
+  assert.match(words, /01:00 to 02:00 UTC, every day every project/);
   assert.match(words, /acme\/web 10 jobs a day/);
   // Issue #1073: why, in the words of the cause, above everything it holds for.
   assert.equal(words.split("Valkey could not be read, so this shows what the file holds and offers no change.").length - 1, 1);
-  assert.ok(page.indexOf("offers no change") < page.indexOf('id="p-wse2-settings"'));
+  assert.ok(page.indexOf("offers no change") < page.indexOf('id="p-wdfc-xall"'));
   assert.ok(!page.includes('data-action="') && !/[?&](?:change|window|limit)=/.test(page), "no change is offered");
   // No file views at all: each card says it could not be read, and none is called empty or given a default.
-  const data = await loadPageData("config", {}, { now: () => NOW, fleet: { snapshot: async () => { throw new Error("down"); } } });
-  const bare = wordsOf((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data, theme: null })).html);
+  const data = await loadPageData("settings-defaults", {}, { now: () => NOW, fleet: { snapshot: async () => { throw new Error("down"); } } });
+  const bare = wordsOf((await renderPage("settings-defaults", { query: {}, session: { name: "ops", role: "operator" }, data, theme: null })).html);
   for (const said of ["The pause-windows file could not be read.", "The scoped-limits file could not be read."]) assert.ok(bare.includes(said), said);
   for (const never of ["No pause window is set", "has a limit of its own", " 25 default ", " not set "]) assert.ok(!bare.includes(never), never);
 });
@@ -335,8 +335,8 @@ test("a host operation under way on a step that could not be read says its own w
  * absent (a file that does not exist, a host with no history kept) says so, and is never "could not be read".
  */
 
-test("/settings over a read snapshot: a file that cannot be read or does not load is said as that, and one that is not there holds none (#1362)", async () => {
-  const general = async (over) => wordsOf((await renderPage("config", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot: { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), ...over } }, theme: null })).html);
+test("/settings/defaults over a read snapshot: a file that cannot be read or does not load is said as that, and one that is not there holds none (#1362)", async () => {
+  const general = async (over) => wordsOf((await renderPage("settings-defaults", { query: {}, session: { name: "ops", role: "operator" }, data: { now: NOW, snapshot: { queue: { counts: {} }, hostBudgets: [], ...fileViewsFixture(), ...over } }, theme: null })).html);
   const NONE = ["No pause window is set", "No project, repository or folder has a limit of its own."];
   const broken = await general({ settings: { path: "/srv/deployment/settings.json", invalid: "not JSON" }, pauseWindows: { invalid: "bad zone" }, scopedLimits: { invalid: "newer", newer: true } });
   assert.match(broken, /The settings overlay does not load/);

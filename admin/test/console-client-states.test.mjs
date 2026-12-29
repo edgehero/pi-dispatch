@@ -2533,7 +2533,7 @@ test("a refusal reads properly under its field and in the bar: one stop, and not
 
 stateTest("inline configuration errors keep unique stable associations across two row forms", async () => {
   const forms = [0,1].map(index => configUi.actForm("pause-window-edit", {hidden:[["index",index,"int"]],fields:configUi.field("scope","Scope"),label:`Preview row ${index+1}`}));
-  const markup = String(page({title:"Configuration",name:"config",body:shellHtml("config",{session:OPERATOR,data:{now:NOW},query:{},theme:null},html`<section id="p-wse2-windows" data-panel>${forms}</section>`)}));
+  const markup = String(page({title:"Configuration",name:"config",body:shellHtml("config",{session:OPERATOR,data:{now:NOW},query:{},theme:null},html`<section id="p-wdfc-xwin" data-panel>${forms}</section>`)}));
   const w=boot(markup);
   const rowForms=w.document.querySelectorAll('form[data-action="pause-window-edit"]');
   const controls=rowForms.map(f=>f.querySelector('[name="scope"]'));
@@ -2860,7 +2860,7 @@ stateTest("Create on GitHub: the form's address becomes a link in the slot that 
 });
 
 // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): a host's secret under Settings (issue #1362), write-only, as a provider key is.
-const bootSecret = async () => boot(await SETTINGS_DRAW["settings-general-secret.operator"](), { url: "/settings?change=WEBHOOK_SECRET", timers: fakeTimers(NOW) });
+const bootSecret = async () => boot(await SETTINGS_DRAW["settings-defaults-secret.operator"](), { url: "/settings/defaults?change=WEBHOOK_SECRET", timers: fakeTimers(NOW) });
 // Issue #1362: a scoped limit and a pause window as the one row their actions take.
 test("a limit's and a window's boxes are sent as one row: an emptied one takes that limit off, a blank one of a new row is not sent", async () => {
   const sent = async (state, action, change) => {
@@ -2871,14 +2871,14 @@ test("a limit's and a window's boxes are sent as one row: an emptied one takes t
     w.submit(form);
     return calls(w, `/api/act/${action}/preview`)[0].body;
   };
-  const edit = await sent("settings-general-limit.operator", "limit-edit", (type) => { type("day", "7"); type("week", ""); type("dayUsd", "12.50"); });
+  const edit = await sent("settings-defaults-limit.operator", "limit-edit", (type) => { type("day", "7"); type("week", ""); type("dayUsd", "12.50"); });
   assert.deepEqual([edit.index, edit.limit.day, edit.limit.week, edit.limit.dayUsd], [0, 7, null, "12.50"]);
   assert.deepEqual(Object.keys(edit).sort(), ["index", "limit"]);
-  const added = await sent("settings-general-window-add.operator", "pause-window-add", (type) => { type("scope", "acme/web"); type("from", "22:00"); type("to", "06:00"); });
+  const added = await sent("settings-defaults-window-add.operator", "pause-window-add", (type) => { type("scope", "acme/web"); type("from", "22:00"); type("to", "06:00"); });
   assert.equal(added.scope, "acme/web");
   assert.deepEqual([added.from, added.to, "index" in added], ["22:00", "06:00", false]);
   for (const value of Object.values(added)) assert.ok(value !== "" && value !== null, JSON.stringify(added));
-  const window = await sent("settings-general-window.operator", "pause-window-edit", (type) => type("to", "07:00"));
+  const window = await sent("settings-defaults-window.operator", "pause-window-edit", (type) => type("to", "07:00"));
   assert.deepEqual([window.index, window.to], [0, "07:00"]);
 });
 

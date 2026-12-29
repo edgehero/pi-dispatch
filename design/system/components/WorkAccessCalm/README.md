@@ -1,6 +1,6 @@
 Settings > Access, calm: who can get in, and what may each of them do?
 
-**Planned (#1675).** Not built. It takes the place of WorkSecurity once it is, on the same address, and that card goes.
+**Built (#1722, part of #1675).** It took the place of the section Access of WorkSecurity, on the same address. Inviting works as before until #1734 builds the link that works a day (`p-wacs-inv`) and the preview of Revoke (`p-wacs-rev`): a token is made, renewed and ended on the host, so Rotate and Revoke say the command.
 
 **How a person uses it.**
 - **Who can get in**: people and agents, with their role in words, and when they were last here. Rotate gives a new secret. Revoke ends it at once.
@@ -13,10 +13,10 @@ Settings > Access, calm: who can get in, and what may each of them do?
 
 **Panels.** `p-wacs-who`, `p-wacs-may`, `p-wacs-agents`, `p-wacs-rest`, `p-wacs-inv`, `p-wacs-rev`, `p-wacs-xwho`, `p-wacs-xag`, `p-wacs-xbr`.
 
-**The server provides.** What the section Access of WorkSecurity has today (#1362), and Remembered browsers of WorkSignIn.
+**The server provides.** As before (#1362): the names and roles of the tokens file, what the environment lets an agent do, and the remembered browsers. New here: when each was last here, from the audit log.
 
 **Why it works this way.** What a role may do was a paragraph under the table.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

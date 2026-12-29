@@ -7,6 +7,7 @@ Models and Spend draw their plans with these functions, so they can't disagree."
 from poolrows import *
 
 READ = {"claude": "15:41", "google": "15:40", "openrouter": "15:30"}
+FABLE = "Week, Fable only"   # the limit of one family, by the name Anthropic gives it: at most half of the week
 GOOGLE_MONTH = 44   # one number, on every page that shows it
 CHAT_PAGE = "Look at it in ChatGPT"
 
@@ -20,7 +21,7 @@ def limit_(name, resets, pct, value=None, of="", old=False, hold=None):
             f'<rect class="pbar__bed" width="100%" height="10" rx="5"/><rect class="pbar__fill" width="{max(min(pct, 100), 2)}%" height="10" rx="5"/>{tick}</svg><b class="plu-v">{v}{f"<small>{of}</small>" if of else ""}</b><small class="plu-r">{resets}</small></div>')
 
 
-CLAUDE = lambda old=False: limit_("5 hours", "resets 17:10", 38, old=old) + limit_("Week", "resets Mon", 61, old=old) + limit_("Week, Opus only", "resets Mon", 84, old=old)
+CLAUDE = lambda old=False: limit_("5 hours", "resets 17:10", 38, old=old) + limit_("Week", "resets Mon", 61, old=old) + limit_(FABLE, "resets Mon", 84, old=old)
 GOOGLE = lambda: limit_("Month", "resets 1 Jan", GOOGLE_MONTH)
 OR_KEY = lambda: limit_("Budget", "resets 1 Jan", 37, "$18.40", " of $50")
 NO_NUMBER = '<p class="plu-q">OpenAI gives apps no number. pi-dispatch did <b>53 runs</b> on it in 7 days.</p>'
@@ -44,11 +45,23 @@ def plans_(signed_in=False, wide=False, credit=False):
     return f'<div class="plu-2">{ul(claude, key)}{ul(google, chat)}</div>' if wide else ul(claude, google, chat, key)
 
 
+PAYS = ["Its plan", "Its credit", "Next login", "Wait"]
+
+
+def pays_(*rows):
+    """What pays for the next job (#1751), in the order that never changes: the plan, the credit that came with it, the next login, wait."""
+    word = {"full": "full", "now": "now", "": "not used"}
+    return '<ol class="pays" aria-label="What pays for the next job">' + "".join(
+        f'<li{f" class=pays--{k}" if k else ""}{" aria-current=step" if k == "now" else ""}><b>{n}</b><span class="sr">{word[k]}:</span><small>{t}</small></li>' for n, (k, t) in zip(PAYS, rows)) + "</ol>"
+
+
 PLU_CSS = """
+.pays { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin: 2px 0 16px; padding: 0; list-style: none; } .pays li { position: relative; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; line-height: 19px; } .pays li:not(:last-child)::after { content: ""; position: absolute; right: -16px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.pays b { display: block; font-weight: 600; } .pays small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 17px; } .pays--full b { color: var(--ink-muted); text-decoration: line-through; text-decoration-thickness: 1.5px; } .pays--now { box-shadow: inset 0 0 0 2px var(--running); }
 .plu { display: grid; align-content: start; margin: 0; padding: 0; list-style: none; } .plu > li { padding: 14px 0; border-top: 1px solid var(--line); } .plu > li:first-child { padding-top: 2px; border-top: 0; } .plu > li:last-child { padding-bottom: 0; }
 .plu-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; font-size: 15px; line-height: 21px; } .plu-h small, .plu-r { color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 450; }
 .plu-l { display: grid; grid-template-columns: minmax(0, 118px) minmax(40px, 1fr) 96px 92px; align-items: center; gap: 0 14px; padding: 6px 0; font-size: 14px; line-height: 19px; } .plu-l .pbar { width: 100%; } .plu-v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .plu-v small { color: var(--ink-muted); font-weight: 450; font-size: 13px; } .plu-r { text-align: right; }
 .plu-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
 .plu-q { margin: 4px 0 0; font-size: 14.5px; line-height: 21px; } .plu-a { display: inline-block; margin-top: 5px; font-size: 14px; } .pbar.tone-old .pbar__fill { fill: var(--ink-faint); } .lgc-s--say { color: var(--ink-muted); font-weight: 500; } .lgc .plu-l { padding: 7px 0; } .lgc-p .plu-t { white-space: nowrap; }
-@media (max-width: 760px) { .plu-2 { grid-template-columns: minmax(0, 1fr); } .plu-2 > .plu + .plu { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; } .plu-l { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .plu-l .pbar { grid-column: 1 / -1; grid-row: 2; } .plu-r { grid-column: 1 / -1; text-align: left; } }
+@media (max-width: 760px) { .pays { grid-template-columns: minmax(0, 1fr); gap: 20px; } .pays li { display: flex; justify-content: space-between; gap: 10px; } .pays li:not(:last-child)::after { right: 50%; top: auto; bottom: -13px; transform: rotate(135deg); } .plu-2 { grid-template-columns: minmax(0, 1fr); } .plu-2 > .plu + .plu { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; } .plu-l { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .plu-l .pbar { grid-column: 1 / -1; grid-row: 2; } .plu-r { grid-column: 1 / -1; text-align: left; } }
 """

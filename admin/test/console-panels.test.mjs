@@ -113,7 +113,7 @@ test("the role rule: a failure reason is the operator's, in a details element, a
   const row = { seq: 1, at: "2026-10-08T00:00:00Z", actor: { name: "ops", role: "operator" }, action: "login", outcome: "ok" };
   const audit = await renderPage("audit", ctxOf("viewer", { audit: { rows: [{ entry: row, pos: "2026-10:1", state: "ok" }], next: null, examined: 1, stopped: false, found: null, who: ["ops"], chain: { state: "ok", from: 1, through: 1, startsAt: null, broken: null, last: null }, unreadable: null } }));
   assert.equal(audit.status, 403);
-  assert.ok(!/id="p-audit/.test(String(audit.html)), "no audit panel");
+  assert.ok(!/id="p-walc-xtable/.test(String(audit.html)), "no audit panel");
   assert.ok(!String(audit.html).includes("login"), "no audit row reaches a viewer");
 });
 
@@ -137,7 +137,7 @@ test("the secret profiles list PI_SECRET_PROFILES' names beside the overlay's, a
 });
 
 test("the configuration shows names and basenames, never a parser message or a resolver path", async () => {
-  const html = (await pagePanels("config", ctxOf("operator", { snapshot: snapshot() }))).map((p) => p.html).join("");
+  const html = [...await pagePanels("config", ctxOf("operator", { snapshot: snapshot() })), ...await pagePanels("settings-defaults", ctxOf("operator", { snapshot: snapshot() }))].map((p) => p.html).join("");
   assert.ok(!html.includes("/srv/"), html);
   assert.match(html, /The scoped-limits file does not load; run pi-dispatch doctor/);
   assert.match(html, /href="\/automation"/, "a trigger's folder and flow are on Automations (issue #1362)");
@@ -232,7 +232,7 @@ test("the stylesheet serves Pulse themes and an explicit body background without
   assert.doesNotMatch(CONSOLE_CSS, /--pd-|\.legacy/);
 });
 
-// ---- the audit screen (issue #737, the WorkSecurity card; issue #711) ------------------------------------------------
+// ---- the audit screen (issue #737, the WorkAuditLogCalm card; issue #711) ------------------------------------------------
 
 const AT = (i) => new Date(NOW - (100 - i) * 60_000).toISOString();
 const OPS = { name: "ops", role: "operator", session: "a1b2c3d4" };
@@ -468,7 +468,7 @@ test("readAuditView: each filter keeps only the rows it names, and together they
   assert.deepEqual(seqsOf(await view("q=SETTINGS")), want((k) => k.target === "settings.json"));
   assert.deepEqual(seqsOf(await view("q=disk%20FULL")), want((k) => k.reason === "Disk Full"));
   assert.deepEqual(seqsOf(await view("q=login-failed")), [], "the action is not searched");
-  assert.deepEqual(seqsOf(await view("q=anonymous")), [], "nor the name");
+  assert.deepEqual(seqsOf(await view("q=anonymous")), want((k) => k.actor === "anonymous"), "who did it is (#1722)");
   // A name no examined row holds stays in the filter's list, so the select still shows what was chosen.
   const nobody = await readAuditView({ read: r.read, verify: r.verify, query: parseAuditQuery("who=carol").query });
   assert.deepEqual([nobody.rows.length, nobody.who], [0, ["anonymous", "bob", "carol", "ops"]]);

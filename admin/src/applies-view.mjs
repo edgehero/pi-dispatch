@@ -375,9 +375,9 @@ const tokens = (n) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\
 /** Where a row is changed: its words, and the page of this console that changes it today (null where none does). */
 const AT = Object.freeze({
   queue: { label: "Fleet", page: "fleet" },
-  windows: { label: "Settings > Pause windows", page: "config", anchor: "p-wse2-windows" },
-  limits: { label: "Settings > Scoped limits", page: "config", anchor: "p-wse2-limits" },
-  settings: { label: "Settings", page: "config", anchor: "p-wse2-settings" },
+  windows: { label: "Settings > Pause windows", page: "settings-defaults", anchor: "p-wdfc-xwin" },
+  limits: { label: "Settings > Scoped limits", page: "settings-defaults", anchor: "p-wdfc-xlim" },
+  settings: { label: "Settings", page: "settings-defaults", anchor: "p-wdfc-xall" },
   models: { label: "Models", page: "models-all", anchor: "p-wm2-pools" },
   subscriptions: { label: "Connections", page: "connections", anchor: "p-wce-subs" },
   endpoints: { label: "Connections", page: "connections", anchor: "p-endpoints" },
@@ -837,7 +837,7 @@ function modelRows({ facts, subject, worlds, plans, add, skip, here }) {
   const isPool = run.modelSelection !== undefined;
   const size = isPool ? run.modelSelection.candidates.length : 0;
   const list = run.models ?? facts.allowedModels;
-  const allowedAt = run.models !== undefined ? here : { label: "Settings", page: "config", anchor: "p-wse2-settings" };
+  const allowedAt = run.models !== undefined ? here : { label: "Settings", page: "settings-defaults", anchor: "p-wdfc-xall" };
   const planFor = (ref) => plans.find((plan) => plan.provider === splitModelEntry(ref)?.provider) ?? null;
   const chosen = worlds.filter((w) => w.state === "go");
   const drawable = worlds.some((w) => w.state === "unread") ? null : new Set(chosen.map((w) => w.ref)).size;

@@ -1,5 +1,5 @@
 """The table, code and state-line helpers the later generators share, and the rules they need. The cards this file drew
-(SecretsScreen, ConnectionsScreen) went with their pages (#1362): WorkSecurity and WorkConnectionsEdit draw them."""
+(SecretsScreen, ConnectionsScreen) went with their pages (#1362): WorkSecretsCalm and WorkConnectionsEdit draw them."""
 from pulse import *
 
 def readme(name, text):

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "01789f6c69bd0aaf0eeac64ba75473e59e750dd44fe017113ffe021f422a2eb5";
+export const PULSE_CSS_SHA256 = "0bd1bc9e10fbf7311f7a5f86d221543218f4012f41a828b953e10ab709d25587";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3118,6 +3118,16 @@ a.pn__n:hover { text-decoration: underline; }
   .ld { padding: 11px 14px; }
   .ten { gap: 5px; }
   .ten i { width: 26px; height: 26px; }
+}
+/* A page's settings as lines: its name, its value, an arrow. Only a list's own lines: New task's open in place (.sets-b). */
+.sets > li + li { border-top: 1px solid var(--line); }
+.sets > li > :is(a, div) { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
+.sets > li > a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+.sets > li > :is(a, div) > span:first-child { flex: none; max-width: 60%; }
+.sets > li > :is(a, div) > :is(b, small) { text-align: right; }
+.sets > li > a:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .sets > li > :is(a, div) { padding-block: 6px; }
 }
 /* ============ Automations: what starts what, and an event checked (WorkFlowsMapCalm, WorkEventCheckCalm) ============ */
 .bz-t { fill: var(--surface-3); }

@@ -3,7 +3,7 @@
  * one function: the server draws with it in UTC, and the browser script is served the same function's source
  * (`script.mjs`) and draws again in the reader's own zone, so the two cannot disagree on what "yesterday" is.
  *
- * FOUR FORMS, and a call site picks one by what its time is for:
+ * FIVE FORMS, and a call site picks one by what its time is for:
  *   - `timeHtml`, when something happened, in every list and fact: "now", "2m ago", "3h ago", "yesterday 17:39" and
  *     "Tue 17:39" for the last 7 days, then the date and the time ("1 Oct 17:39", with its year where it is another one).
  *     An instant still to come is never an age, so this form writes it whole, as `exactTimeHtml` does;
@@ -11,6 +11,7 @@
  *     until", a window's two ends. The date, the time and the zone ("2026-10-08 17:39 UTC+2");
  *   - `clockHtml`, the same where a column or a lane's card is narrow: the time alone on the reader's own day ("17:39"),
  *     the day with it on any other ("6 Oct 15:01");
+ *   - `hourHtml`, the time alone whatever the day is, for a line that stands under its day (the audit log's);
  *   - `waitHtml`, how long something has waited, as a duration ("9h 37m"), for a column that says it is one.
  *
  * Every form is a `<time datetime>` with the instant in UTC, whose `title` says it whole in UTC, after what it is the time of
@@ -24,7 +25,7 @@ import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { html } from "./html.mjs";
 
 /** The forms, as `data-time` names each but the first, which is every `<time>` that names none. */
-export const TIME_FORMS = Object.freeze(["ago", "exact", "clock", "wait"]);
+export const TIME_FORMS = Object.freeze(["ago", "exact", "clock", "hour", "wait"]);
 
 /**
  * A `<time>`'s text: `form` one of `TIME_FORMS`, `ms` the instant, `now` the clock it is read on, `utc` whether the zone is
@@ -55,6 +56,7 @@ export function timeWords(form, ms, now, utc) {
   const dayOf = (t) => Date.UTC(part(t, "FullYear"), part(t, "Month"), part(t, "Date")) / DAY;
   const days = dayOf(now) - dayOf(ms);
   const dated = part(ms, "Date") + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][part(ms, "Month")] + (part(ms, "FullYear") === part(now, "FullYear") ? "" : " " + part(ms, "FullYear")) + " " + clock + zone;
+  if (form === "hour") return clock + zone;
   if (form === "clock") return days === 0 ? clock + zone : dated;
   if (!(age >= -MIN)) return null;
   if (age < MIN) return "now";
@@ -106,6 +108,9 @@ export const exactTimeHtml = (ms, { since = null } = {}) => timeOf("exact", ms, 
 
 /** An instant whole where there is little room for it (see the header). */
 export const clockHtml = (ms, now = null) => timeOf("clock", ms, now, null, null);
+
+/** An instant's time alone, on a line that stands under its day. */
+export const hourHtml = (ms, now = null) => timeOf("hour", ms, now, null, null);
 
 /** How long something has waited, as a duration (see the header); `since` says what it has waited since. */
 export const waitHtml = (ms, now, { since = null } = {}) => timeOf("wait", ms, now, since, null);
