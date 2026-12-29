@@ -166,6 +166,15 @@ test("one goal with one day is one draft however often it is pressed, other word
 	assert.equal((await w.press()).outcome, "added");
 });
 
+test("two pickups past the same look at the draft buy it once", { skip }, async (t) => {
+	const w = await world(t);
+	const { draft } = await w.press();
+	const jobs = await Promise.all([1, 2].map(() => w.plans.resolve({ kind: "task-draft", taskDraft: { id: draft.id, plan: true } })));
+	assert.ok(jobs.every((j) => j.data), "both saw one that nobody had begun");
+	assert.deepEqual((await Promise.all(jobs.map((j) => w.plans.begin(j.data)))).sort(), [false, true]);
+	assert.equal((await w.drafts.read(draft.id)).state, "running");
+});
+
 test("a repository nobody could read is left out and said, and with none read nothing is bought", { skip }, async (t) => {
 	const w = await world(t);
 	w.names["acme/api"] = "gone";

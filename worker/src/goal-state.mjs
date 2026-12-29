@@ -19,6 +19,7 @@
  */
 import { goalsUnder, isEnded, dayOfGoal, subgoalMap } from "./goals.mjs";
 import { heldOf, leftOut, leftOutOf, pathFrom, pathIndex, readWhole } from "./goal-path.mjs";
+import { parseLocalItem } from "./local-item.mjs";
 import { dayNumberOf } from "./project-goal.mjs";
 
 export const GOAL_STATES = Object.freeze(["none", "work", "waits", "late", "reached"]);
@@ -195,7 +196,7 @@ export function goalsNow({ goals, projects = [], reads = [], folders = [], goalO
 }
 
 /** The open tasks that have no goal, `[{ ref, project, two? }]`, those of an ended goal with them, without the ones somebody said are for none. */
-export const tasksWithoutGoal = (now) => [...now.tasks].filter(([ref, at]) => at.goal === null && (at.by === undefined || at.over !== undefined) && now.lanes.get(ref) !== "notPlanned").map(([ref, at]) => ({ ref, project: now.index.projectOf(ref), ...(at.two && { two: at.two }) }));
+export const tasksWithoutGoal = (now) => [...now.tasks].filter(([ref, at]) => at.goal === null && (at.by === undefined || at.over !== undefined) && now.lanes.get(ref) !== "notPlanned").map(([ref, at]) => ({ ref, project: now.index.projectOf(ref) ?? parseLocalItem(ref)?.project ?? null, ...(at.two && { two: at.two }) }));
 
 /** What comes first of goals: the ones that wait for a person, then the late ones, then by their day, a goal without one after them, and what is reached or ended last. */
 export function goalOrder(goals, now) {

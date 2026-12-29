@@ -11,7 +11,7 @@ import { pullOf, standing } from "./goal-read.mjs";
 import { GOAL_DONE_KEPT_MS } from "./goal-store.mjs";
 import { goalChanges, keptNext, slackMark, withEffects } from "./goal-story.mjs";
 import { partKey } from "./goal-state.mjs";
-import { isEnded, linksProblem, storedGoalOf } from "./goals.mjs";
+import { isEnded, linksProblem, planGoalId, storedGoalOf } from "./goals.mjs";
 import { LOCAL_ITEM_RE } from "./local-item.mjs";
 
 const lower = (v) => String(v).toLowerCase();
@@ -21,11 +21,21 @@ const without = (map, keys) => { const next = new Map(map); for (const key of ke
 /** How a goal counts for the ones it helps: its slack, and how many of its subgoals are reached. */
 const marksOf = (now, slackOf = (row) => slackMark(row.slack)) => new Map([...now].map(([id, row]) => [id, { slack: slackOf(row), reached: row.subgoals.filter((s) => now.get(s)?.state === "reached").length, of: row.subgoals.length }]));
 
-/** The goals of plans that no record stands for yet, and their tasks: kept from now on, since a plan goes 30 days after it ended. */
+/** The tasks a plan made. */
+const madeBy = (p) => p.tasks.filter((t) => typeof t.ref === "string");
+/**
+ * The goals of plans that no record stands for yet, and the tasks of every plan with the goal they are for, its own or the one it was made for (`aim`): kept from now on, since a plan goes
+ * 30 days after it ended. A goal of projects.json that a plan was made for, or helps, gets its record too: under another name in the file it would be gone, and the plan's tasks or its link with it.
+ * A plan's word that names another goal than the plan does is one an earlier release kept, which read no `aim`.
+ */
 function adopted(read) {
-	const goals = [...read.goals.values()].filter((g) => g.from === "plan").map((g) => storedGoalOf(g)).filter((g) => g !== null);
-	const known = (id) => read.goals.has(id);
-	const set = new Map(read.plans.flatMap((p) => p.tasks.filter((t) => typeof t.ref === "string" && known(`p${p.id}`) && !read.set.has(lower(t.ref))).map((t) => [lower(t.ref), { goal: `p${p.id}`, by: p.who.by, role: "plan", at: Date.parse(p.at) }])));
+	const pointed = new Set(read.plans.flatMap((p) => (p.aim !== undefined ? (madeBy(p).length > 0 ? [p.aim] : []) : p.helps !== undefined && read.goals.has(planGoalId(p.id)) ? [p.helps] : [])));
+	const goals = [...read.goals.values()].filter((g) => g.from === "plan" || (g.from === "file" && pointed.has(g.id))).map((g) => storedGoalOf(g)).filter((g) => g !== null);
+	const set = new Map(read.plans.flatMap((p) => {
+		const goal = p.aim ?? planGoalId(p.id);
+		if (!read.goals.has(goal)) return [];
+		return madeBy(p).filter((t) => { const said = read.set.get(lower(t.ref)); return said === undefined || (said.role === "plan" && said.goal !== goal); }).map((t) => [lower(t.ref), { goal, by: p.who.by, role: "plan", at: Date.parse(p.at) }]);
+	}));
 	return { goals, set };
 }
 
@@ -37,9 +47,9 @@ const overtaken = (read) => [...read.goals.values()].filter((g) => g.reached !==
 function forgotten(read, index) {
 	const spelled = new Map(read.projects.flatMap((p) => (p.members ?? []).map((m) => [lower(m), m])));
 	const open = new Set([...index.open.keys()].map(lower));
-	const planned = new Set(read.plans.map((p) => `p${p.id}`));
+	const planned = new Set(read.plans.flatMap((p) => madeBy(p).map((t) => lower(t.ref))));
 	return [...read.set].filter(([item, v]) => {
-		if (read.at - v.at <= GOAL_DONE_KEPT_MS || open.has(item) || (v.role === "plan" && planned.has(v.goal))) return false;
+		if (read.at - v.at <= GOAL_DONE_KEPT_MS || open.has(item) || (v.role === "plan" && planned.has(item))) return false;
 		if (LOCAL_ITEM_RE.test(item)) return !(read.folders ?? []).some((t) => t.ref === item);
 		const [, member, number] = /^(.*)([#!]\d+)$/.exec(item) ?? [];
 		return v.shut === true || index.closed(`${spelled.get(member) ?? member}${number}`);
