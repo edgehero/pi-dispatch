@@ -75,6 +75,18 @@ test("a later day than a goal it helps is said, and a goal without a day takes t
 	assert.deepEqual([3, 4, 5].map((n) => dayOfGoal(goals, id(n))), [{ day: "2027-01-20", of: id(3) }, { day: "2027-01-15", of: id(1) }, { day: null, of: null }]);
 });
 
+test("issue #1707: a plan made for a goal there is gives it its tasks and is none itself; one that helps another is a goal of its own that says so", () => {
+	const plan = { id: "0123456789abcdef", project: "api", state: "open", goal: "Exports by mail", by: null, at: "2026-12-01T00:00:00.000Z", who: { by: "ops", via: "new-task" }, tasks: [{ ref: "github:acme/api#1" }] };
+	const stored = [goal(1)];
+	const [aim, helps] = [{ ...plan, aim: id(1) }, { ...plan, helps: id(1) }];
+	assert.deepEqual([...goalsOf({ stored, projects: [], plans: [aim] }).keys()], [id(1)]);
+	const both = goalsOf({ stored, projects: [], plans: [helps] });
+	assert.deepEqual([both.get(planGoalId(plan.id)).helps, goalsUnder(subgoalMap(both), id(1)).map((g) => g.id)], [[id(1)], [planGoalId(plan.id)]]);
+	const of = (p, goals) => makeTaskGoals({ goals, plans: [p], projects: PROJECTS })("github:acme/api#1");
+	assert.deepEqual([of(aim, map(...stored)), of(helps, both)], [{ goal: id(1), by: "plan" }, { goal: planGoalId(plan.id), by: "plan" }]);
+	assert.deepEqual(of(aim, map(goal(1, { ended: made }))), { goal: null, by: "plan", over: id(1) }, "one that ended hands its tasks to no other");
+});
+
 test("a task is for one goal: a word, then its plan, its label and its part; two at one step are none, and named", () => {
 	const plan = { id: "0123456789abcdef", tasks: [{ ref: "github:acme/api#1" }, { ref: "github:acme/api#2" }] };
 	const p = goalRecordOf({ ...goal(9), id: planGoalId(plan.id) });

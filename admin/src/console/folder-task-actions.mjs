@@ -108,6 +108,7 @@ const COPY = (uncommitted) => `It works on a copy of the folder, from its last c
 
 /** Issue #1707: gives the task its goal once it has a reference, as `goal-task` would. Whether it is kept. */
 async function giveGoal(item, goal, ctx) {
+  if (!ctx.a.goals?.plan) return false;
   const id = goal ?? "none";
   const got = await ctx.a.goals.plan(taskChange(item, id).build, whoOf(ctx));
   if (got.payload === undefined) return got.unchanged !== undefined;

@@ -8,9 +8,11 @@ import { goalKeys, makeGoalStore } from "@edgehero/pi-dispatch/goal-store";
 import { heldChange } from "@edgehero/pi-dispatch/goal-turn";
 import { aboutNow, makeGoalsDrafts, makeGoalsPi } from "@edgehero/pi-dispatch/goals-draft";
 import { fileGoalId } from "@edgehero/pi-dispatch/goals";
+import { FOLDER_TASKS_KEY, makeFolderTasks } from "@edgehero/pi-dispatch/folder-tasks";
 import { roadmapKeys } from "@edgehero/pi-dispatch/roadmap-store";
 
 import { ACTIONS } from "../src/console/actions.mjs";
+import { FOLDER_TASK_ACTIONS } from "../src/console/folder-task-actions.mjs";
 import { loadGoalsPage } from "../src/console/goals-load.mjs";
 import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "../src/console/goal-place.mjs";
 import { ROADMAP_ACTIONS, ROADMAP_WRITE_RULES } from "../src/console/roadmap-actions.mjs";
@@ -175,6 +177,33 @@ test("what a preview says of another goal is never left out for how the two are 
   const billing = await make(goals, { name: "Billing", helps: [launch] });
   const said = await act("goal-reached").preview({ goal: billing, on: true }, ctxOf(goals));
   assert.deepEqual(said.summary.slice(0, 2), ["Say that Billing is reached", "Billing launch is reached then"]);
+});
+
+test("issue #1707: a task made on a folder has the goal it was made for at once, counts for it, and stays where the goal could not be kept", { skip }, async () => {
+  const goals = serviceOf();
+  const a = await make(goals, { name: "A" });
+  const create = FOLDER_TASK_ACTIONS.find((x) => x.name === "folder-task-create");
+  const asked = { project: "api", folder: "/srv/site", title: "Shrink it", flow: "tidy", by: "sam" };
+  const makes = (goal, service = goals) => create.apply({ target: "api", payload: { fields: asked, ...(goal !== undefined && { goal }) } }, { ...ctxOf(service), a: { goals: service, folderTasks: { add: async () => ({ outcome: "made", item: ref }) } } });
+  const { item: ref } = await makeFolderTasks({ redis, now: () => clock }).add(asked);
+  try {
+    assert.deepEqual(await makes(undefined), { ok: true, folderTask: ref });
+    assert.equal(await redis.hget(goalKeys.items, ref), null, "nothing said, nothing kept");
+    assert.deepEqual(await makes(a), { ok: true, folderTask: ref });
+    const shown = await goals.shown({ operator: true });
+    assert.deepEqual(shown.tasks[ref], { goal: a, by: "set" });
+    assert.deepEqual([shown.goals.find((g) => g.id === a).tasks.map((t) => [t.ref, t.folder]), shown.goals.find((g) => g.id === a).done], [[[ref, true]], 0]);
+    assert.deepEqual(await makes(a), { ok: true, folderTask: ref }, "said to be so already");
+    assert.deepEqual(await makes(null), { ok: true, folderTask: ref });
+    assert.deepEqual((await goals.shown()).tasks[ref], { goal: null, by: "set" });
+    // The goal ended since the preview, or nobody could read the goals: the task is there, and the answer says what is not.
+    for (const [id, service] of [["g0000000000ff", goals], [a, null], [a, { plan: async () => ({ refusal: "no answer" }) }]]) {
+      const out = await makes(id, service);
+      assert.deepEqual([out.ok, out.folderTask, /its goal could not be kept/.test(out.note)], [true, ref, true]);
+    }
+  } finally {
+    await redis.del(...await redis.keys(`${FOLDER_TASKS_KEY}*`));
+  }
 });
 
 test("Undo of a task given to another goal gives it back to its plan's, though the plan is gone", { skip }, async () => {
