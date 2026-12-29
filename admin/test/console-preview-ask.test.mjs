@@ -4,6 +4,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { planProjectEdit } from "../src/write-plans.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { ASK_LIMITS, askOf, buttonWords, plainTitle, shortRef } from "../src/console/preview-ask.mjs";
 import { PREVIEW_ASKS } from "../src/console/preview-asks.mjs";
@@ -129,8 +133,23 @@ test("what changes is said, and a sentence that explains is not a change", () =>
   assert.deepEqual(said("council-settings", council).slice(0, 2), [["It may decide roadmap requests too", "A day's cap goes from $3.00 to $2.00"], ["Its record in shadow starts again", ""]]);
   assert.equal(said("council-settings", [...council, "A council's time goes from 5 to 4 minutes: this narrows it"])[0][1], "and 2 more changes");
   assert.deepEqual(said("health-set", ["Change watch source billing-health", "triage is measured no more. An issue open for it stays open for a person to close: nothing measures it well again"])[0], ["triage is measured no more", "an issue that is open for it stays"]);
-  const entry = (name) => JSON.stringify({ id: "billing", name, members: ["github:acme/billing"] });
-  assert.deepEqual(said("project-edit", ["Edit project billing", `project billing: ${entry("billing")}`, `to ${entry("Billing and invoices")}`], { plan: { after: { id: "billing", name: "Billing and invoices" } } })[0], ["Its name was billing", ""]);
+  // A project's change in its planner's own sentences: a name, and repositories that come and go, several of them on one line.
+  const projectsFile = join(tempDir("preview-ask-"), "projects.json");
+  writeFileSync(projectsFile, JSON.stringify({ version: 1, projects: [{ id: "billing", name: "billing", members: ["github:acme/billing", "github:acme/old"] }] }));
+  const edit = (params) => { const { plan } = planProjectEdit({ params: { id: "billing", ...params }, paths: { projectsFile, scopedLimitsPath: null, triggersPath: null }, env: {} }); return said("project-edit", [plan.title, ...plan.summary], { plan })[0]; };
+  assert.deepEqual(edit({ name: "Billing and invoices" }), ["Its name was billing", ""]);
+  assert.deepEqual(edit({ members: ["github:acme/billing", "github:acme/old", "github:acme/api", "github:acme/web"] }), ["It gets 2 repositories", ""]);
+  assert.deepEqual(edit({ members: ["github:acme/billing", "github:acme/api"] }), ["It gets github:acme/api", "and loses github:acme/old"]);
+  // What a repository gains or loses with its project: its budget, its hosts and who pays, each said or counted.
+  const full = { id: "billing", name: "Billing", members: ["github:acme/billing", "github:acme/old"], egress: { block: ["ads.example.com"] }, logins: { anthropic: "work" } };
+  writeFileSync(projectsFile, JSON.stringify({ version: 8, projects: [full, { id: "plain", members: ["github:acme/plain"] }] }));
+  const all = (params) => { const { plan, refusal } = planProjectEdit({ params: { id: "billing", ...params }, paths: { projectsFile, scopedLimitsPath: null, triggersPath: null }, env: {} }); assert.equal(refusal, undefined); return said("project-edit", [plan.title, ...plan.summary], { plan }).slice(0, -1); };
+  assert.deepEqual(all({ members: ["github:acme/billing"] }), [["It loses github:acme/old", ""], ["What the project blocks is open to it", "for the runs at work now too"], ["The project's budget holds it no more", "and 1 more, under Every detail"]]);
+  assert.deepEqual(all({ members: [...full.members, "github:acme/new"] }), [["It gets github:acme/new", ""], ["It gets the project's hosts", "the runs at work now too"], ["The project's logins pay for it", "from its next job on"]]);
+  assert.deepEqual(all({ name: "" })[0], ["Its name was Billing", "it is shown as billing"]);
+  assert.deepEqual(said("project-edit", ["Edit project plain"], { plan: { before: { id: "plain" }, after: { id: "plain", name: "Plain" } } })[0], ["It gets a name of its own", ""]);
+  // A row's field and the sentence that explains it are one change.
+  assert.deepEqual(askOf("trigger-edit", { out: { summary: ["Edit trigger row 2", "trigger row 2 (label) maxTurns: 30 to -", "Turns: no limit. A run goes on until it is done, idle for 10m, or stopped."] } }).change, ["Max turns: 30", "not set"]);
   assert.deepEqual(said("model-role-edit", ["Set model role default/editor"], { payload: { body: { model: "openai/gpt-5" } } })[0], ["Its first model is openai/gpt-5", ""]);
 });
 

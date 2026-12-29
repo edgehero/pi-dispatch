@@ -10,6 +10,7 @@ import { COUNCIL_FLOOR_CLASSES, COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, 
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { ACTION_AGENT_POLICIES, evaluateAgentAction } from "../src/action-policy.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
+import { askOf } from "../src/console/preview-ask.mjs";
 import { councilKindField, councilMemberField } from "../src/console/council-actions.mjs";
 import { councilBack, planCouncilMandate, planCouncilNarrow, planCouncilNotes, planCouncilSettings } from "../src/council-plans.mjs";
 import { COUNCIL_KINDS, councilBannerLines, councilDrawn } from "../src/council-words.mjs";
@@ -452,4 +453,38 @@ test("issue #1363: every way to change a council keeps the project's goal, and t
 
 test("every act this file is named for had its words held to the rules of a preview (#1706)", () => {
   assert.deepEqual(HELD_ELSEWHERE["council-plans.test.mjs"].filter((name) => !held.has(name)), []);
+});
+
+test("the preview's lines say what a council does, what ends and what it costs, the heaviest first, and a fact is never a change", () => {
+  const live = { running: 1, counted: 9, agreed: 4 };
+  const said = (got) => { const summary = [got.plan?.title, ...lines(got)]; return askOf("council-settings", { out: { summary, plan: got.plan }, label: "Confirm", undoable: true }).lines.map((l) => [l.words, l.small].filter(Boolean).join(", ")); };
+  const { notes, ...bare } = COUNCIL;
+  const [none, shadow, decides, off] = [deployment(null), deployment(), deployment({ ...COUNCIL, mode: "decide" }), deployment({ ...COUNCIL, mode: "off" })];
+  const from = "It counts for requests asked from now on";
+  const undo = "There is an Undo", rest = "Undo sets the rest back, it decides again only when you let it";
+  const cases = [
+    [settings(none, COUNCIL), ["It only keeps what it would choose, in shadow: you decide, as now", "One council costs at most $0.80, it may stop halfway, and what it used is spent", from, undo]],
+    [settings(none, bare), ["No council starts yet, it has none of your decision notes", "It only keeps what it would choose, in shadow: you decide, as now", "One council costs at most $0.80, it may stop halfway, and what it used is spent", undo]],
+    [settings(shadow, { dayUsd: "2.00" }, live), ["A day's cap goes from $3.00 to $2.00", "A council that votes now ends, its request comes to you", from, undo]],
+    [settings(shadow, { rounds: 1 }, live), ["It votes in 1 round", "Its record in shadow starts again, and a council that votes now ends", null, undo]],
+    [settings(shadow, { mode: "off" }, live), ["The council is off, every request comes straight to you", "A council that votes now ends, its request comes to you", undo]],
+    [settings(shadow, { mode: "advise" }, live), ["It marks the choice it would take, you decide", null, null, undo]],
+    // One that decided and does no more says that first, whatever else may be wider, and its Undo does not promise it back.
+    [settings(decides, { notes: "Ask me first." }, live), ["It stops deciding, and is in shadow again, a council that votes now ends", null, null, rest]],
+    [planCouncilMandate({ params: { project: "api", add: ["product"], remove: [] }, paths: decides.paths, env: {}, live }), ["It stops deciding, and is in shadow again, a council that votes now ends", "It may decide product requests too", null, rest]],
+    // Turned on again, with more in the same press: what it does, what else changes and what it costs.
+    [settings(off, { mode: "advise", rounds: 1, notes: "Ask me first.", add: ["product"] }), ["It marks the choice it would take, you decide", "It may decide product requests too, and 2 more changes", "One council costs at most $0.80", undo]],
+    [settings(off, { mode: "shadow", maxCostUsd: "2.00" }), ["It only keeps what it would choose, in shadow: you decide, as now", "A council's cap goes from $0.80 to $2.00", "One council costs at most $2.00", undo]],
+  ];
+  for (const [n, [got, want]] of cases.entries()) {
+    const lined = said(got);
+    assert.ok(lined.length <= 4 && !/decide nothing yet|stops deciding: |From decide/.test(lined.join(" ")), JSON.stringify(lined));
+    // A null is a line whose words this test leaves open: a price of pi's catalog, or what follows.
+    want.forEach((line, at) => { if (line !== null) assert.equal(lined[at]?.startsWith(line) ? line : lined[at], line, `case ${n + 1}: ${JSON.stringify(lined)}`); });
+    if (/council that waits|councils that/.test(got.plan.summary.join("\n"))) assert.match(lined.join(" "), /council that votes now ends/, `case ${n + 1}`);
+  }
+  // What the banner says after it, too.
+  const back = (got) => actionNamed("council-settings").undo({ plan: got.plan });
+  assert.match(JSON.stringify(back(settings(decides, { notes: "Ask me first." }))), /It decides again only when you let it/);
+  assert.doesNotMatch(JSON.stringify(back(settings(shadow, { notes: "Ask me first." }))), /decides again/);
 });

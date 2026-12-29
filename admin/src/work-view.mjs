@@ -703,8 +703,8 @@ const ASKED = new Set(["awaiting-input", "awaiting-approval"]);
 /**
  * How long pi worked on a task and how long the task waited for a person, in milliseconds (issue #1706), from its kept runs: the time each
  * run worked (`workedMs`, none on a run kept before it was, and without what it waited in its own sandbox, `pausedMs`), and from the end of each that asked to the start of the next. `started` is the
- * start of the run at work now and `asked` when each request that is still open was asked, which has all the time since in it. What is not known is left out, so each is "at least":
- * a question that starts its flow over once it is answered (`question.resume: "fresh"`) leaves no word of its wait on its run.
+ * start of the run at work now and `asked` when each request that is still open was first asked (`waitingSinceOf`), which has all the time since in it. What is not known is left out, so each is "at least":
+ * a question that starts its flow over once it is answered (`awaitInput` without `resume`) leaves no word of its wait on its run.
  */
 export function workedAndWaited(record, { now, started = null, asked = [] }) {
   const runs = [...(Array.isArray(record?.runs) ? record.runs : [])].sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));

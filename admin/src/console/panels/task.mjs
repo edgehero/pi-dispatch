@@ -22,7 +22,7 @@ import { forgeLinkOf } from "../../read-model.mjs";
 import { FOUND_MAKING_MS } from "@edgehero/pi-dispatch/finish-line";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { folderAsk, folderSoFar, folderWords } from "./folder-task.mjs";
-import { WORK_NEWER, workedAndWaited } from "../../work-view.mjs";
+import { WORK_NEWER, waitingSinceOf, workedAndWaited } from "../../work-view.mjs";
 import { repositoryPath } from "../../transcript-files.mjs";
 import { html, linesOf } from "../html.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -609,7 +609,7 @@ function readHtml(view) {
 /** How long pi worked on it and how long it waited for a person, from its runs as they are kept; the newest run's own page has all of what it read. */
 function soFarHtml(view) {
   const { card, record, requests } = taskOf(view);
-  const { workedMs, waitedMs } = workedAndWaited(record, { now: view.now, started: card?.lane === "work" && !view.data?.questionPauses?.byRun?.[card.jobs[0]] ? activeRow(view, card.jobs[0])?.startedAt ?? null : null, asked: requests.filter((p) => answeringJobOf(p, view) === null).map((p) => p.parkedAt) });
+  const { workedMs, waitedMs } = workedAndWaited(record, { now: view.now, started: card?.lane === "work" && !view.data?.questionPauses?.byRun?.[card.jobs[0]] ? activeRow(view, card.jobs[0])?.startedAt ?? null : null, asked: requests.filter((p) => answeringJobOf(p, view) === null).map(waitingSinceOf) });
   const read = operatorOf(view) ? readHtml(view) : null;
   const facts = [...(workedMs > 0 ? [["pi worked", durText(workedMs)]] : []), ...(waitedMs > 0 ? [[operatorOf(view) ? "It waited for you" : "It waited for a person", durText(waitedMs)]] : [])];
   return facts.length === 0 && read === null ? null : html`<div class="st-f">${facts.length === 0 ? null : html`<h3>${TASK_PAGE_WORDS.soFar}</h3>${facts.map(([k, v]) => html`<p>${k}<b>${v}</b></p>`)}`}${read}</div>`;
