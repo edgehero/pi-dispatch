@@ -197,7 +197,7 @@ test("who asks is what the reader is told, and an operator's file never reaches 
   assert.ok(says(viewer, KEPT_WORDS.requests), "the page says such files are left out, whether or not there are any");
   assert.ok(!says(await drawKept({ role: "operator", kept }), KEPT_WORDS.requests));
   const panels = await pagePanels("kept-pages", { session: { id: "s-v", name: "w", role: "viewer" }, query: { after: null }, data: { now: NOW, keptFiles: KEPT_WHOLE }, readOnly: false });
-  assert.deepEqual(panels.map((p) => p.id).filter((id) => id.startsWith("p-wkl")), ["p-wkl-pins", "p-wkl-list", "p-wkl-hosts"]);
+  assert.deepEqual(panels.map((p) => p.id).filter((id) => id.startsWith("p-wkl")), ["p-wklc-grid", "p-wklc-away", "p-wklc-rest", "p-wklc-xpins", "p-wklc-xtable", "p-wklc-xhosts"]);
 });
 
 test("nothing is kept is never said where request files were not asked for: a viewer and an operator's fleet chat read one sentence, whether or not there are any", async () => {

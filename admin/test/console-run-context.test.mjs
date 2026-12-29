@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadPageData } from "../src/console/pages.mjs";
-import { runCostPanel, runEndedProps, runSession, runChain } from "../src/console/panels/run.mjs";
+import { runCostPanel, runEndedProps, runSession, runChain, runRelated, runLimits } from "../src/console/panels/run.mjs";
 import { runRecovery, runRefused } from "../src/console/panels/run-live.mjs";
 import { runChat, runResources, runModels, runSecrets, runActionsPanel } from "../src/console/panels/run.mjs";
 import { runHeadline, runLiveProgress } from "../src/console/panels/run-live.mjs";
@@ -30,7 +30,7 @@ test("run context reads only capped sibling/recovery ids and matching current tr
   assert.deepEqual(data.siblings.map((r) => r.jobId), ["gh-747-r1", "gh-747-r3"]);
   assert.deepEqual(data.recoveryRuns.map((r) => r.jobId), ["gh-747-r2", "gh-747-r2.r1", "gh-747-r2.r2"]);
   assert.equal(data.trigger.phrase, "pi:fix");
-  const out = String(runEndedProps(view(data)));
+  const out = `${runEndedProps(view(data))}${runRelated(view(data))}`;
   assert.match(out, /row 3/); assert.match(out, /pi:fix/); assert.match(out, /as the triggers file says now/); assert.match(out, /forge/);
   assert.match(out, /gh-747-r1/);
   const tooMany = record({ replicas: 200, replica: 2, checkpoints: undefined, reason: null });
@@ -159,7 +159,7 @@ test("continuation progress pairs the lost attempt summary with live recovery nu
 test("a lost attempt that is continuing offers its recovery and sibling, without a paid re-run", () => {
   const data = { run: { record: record() }, chat: { activeJobId: "gh-747-r2.r1" }, siblings: [record({ jobId: "gh-747-r1" })] };
   const out = String(runSaid(view(data)));
-  assert.match(out, /Open gh-747-r2\.r1/); assert.match(String(runEndedProps(view(data))), /href="\/run\?id=gh-747-r1"/, "its sibling is one of its related runs"); assert.doesNotMatch(out, /data-action="rerun"|Open target on the forge/);
+  assert.match(out, /Open gh-747-r2\.r1/); assert.match(String(runRelated(view(data))), /href="\/run\?id=gh-747-r1"/, "its sibling is one of its related runs"); assert.doesNotMatch(out, /data-action="rerun"|Open target on the forge/);
   assert.match(String(runActionsPanel(view(data))), /<b>Run again and Fork<\/b><p>gh-747-r2 goes on as gh-747-r2\.r1, which is at work/);
   assert.doesNotMatch(String(runActionsPanel(view(data))), /data-action/);
 });
@@ -269,22 +269,22 @@ test("issue #1008: the allowance used rounds up, as the runner's allowance guard
 test("a run says whether the warnings at 70% of its turn and time limits were queued, and a run without the keys renders as before (issue #1055)", () => {
   const run = (tokens, limits = { idleMinutes: 15, stallMinutes: 0, maxMinutes: 60, basis: "activity" }) => view({ run: { record: record({ outcome: "completed", reason: null, turns: 22, maxTurns: 30, tokens: { input: 1, output: 1, total: 2, metered: true, ...tokens }, limits }) } });
   const warned = run({ turnsWarned: 1, timeWarned: 1 });
-  assert.match(String(runEndedProps(warned)), /<dt>Turn warning<\/dt><dd><span>queued for the agent at 70% of the turn limit<\/span><\/dd>/);
+  assert.match(String(runLimits(warned)), /<dt>Turn warning<\/dt><dd><span>queued for the agent at 70% of the turn limit<\/span><\/dd>/);
   assert.match(String(runResources(warned)), /<dt>Time warning<\/dt><dd>queued for the agent at 70% of the time limit<\/dd>/);
   const quiet = run({ turnsWarned: 0, timeWarned: 0 });
-  assert.match(String(runEndedProps(quiet)), /<dt>Turn warning<\/dt><dd><span>not queued<\/span><\/dd>/);
+  assert.match(String(runLimits(quiet)), /<dt>Turn warning<\/dt><dd><span>not queued<\/span><\/dd>/);
   assert.match(String(runResources(quiet)), /<dt>Time warning<\/dt><dd>not queued<\/dd>/);
   // A run that watched no time limit (none was set) carries `turnsWarned` alone; one from before issue #1055 neither.
   const noCeiling = run({ turnsWarned: 0 }, { idleMinutes: 15, stallMinutes: 0, maxMinutes: null, basis: "activity" });
   assert.doesNotMatch(String(runResources(noCeiling)), /Time warning/);
   const older = run({});
-  assert.doesNotMatch(String(runEndedProps(older)), /Turn warning/);
+  assert.doesNotMatch(String(runLimits(older)), /Turn warning/);
   // Issue #1456: a run with no turn limit was never warned of one, whatever an older job image wrote, and its turns stand alone.
   const lifted = run({ turnsWarned: 0 });
   lifted.data.run.record.maxTurns = "none";
-  assert.doesNotMatch(String(runEndedProps(lifted)), /Turn warning|of none|of 9007199254740991/);
+  assert.doesNotMatch(String(runLimits(lifted)), /Turn warning|of none|of 9007199254740991/);
   assert.doesNotMatch(String(runResources(older)), /Time warning/);
-  for (const bad of [true, "1", 2, -1]) assert.doesNotMatch(String(runEndedProps(run({ turnsWarned: bad }))), /Turn warning/, `${bad}: only 0 or 1 is said`);
+  for (const bad of [true, "1", 2, -1]) assert.doesNotMatch(String(runLimits(run({ turnsWarned: bad }))), /Turn warning/, `${bad}: only 0 or 1 is said`);
 });
 
 test("issue #998: the Model usage card says where the main model's credential came from, a declared key by its name and by what declared it, and nothing for a record without it", () => {

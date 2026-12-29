@@ -10,7 +10,7 @@ import { cardText } from "./helpers/card-structure.mjs";
 import { SANDBOX_HOSTS_FIXTURE, hostRow, sandboxFixture, waitingDeployment, waitingRow } from "./helpers/sandbox-goldens.mjs";
 
 /**
- * Every sandbox that waits for a person's answer, on Runs > Sandboxes (#1360, the WorkSandboxes card's `p-wsb-paused`; the wait is
+ * Every sandbox that waits for a person's answer, on Runs > Sandboxes (#1360, the WorkSandboxesCalm card's `p-wsbc-paused`; the wait is
  * #1567's): the page's own load over a deployment that answers what the real reader answers.
  */
 const HOUR = 3_600_000;
@@ -19,7 +19,7 @@ async function page(waits, { role = "operator", readOnly = false, chat = false }
   const deps = { now: () => NOW, fleet: { parkedCount: async () => 0, ...waits }, sandboxes: { hosts: () => ({ config: SANDBOX_HOSTS_FIXTURE }), read: async () => sandboxFixture() } };
   const data = await loadPageData("sandboxes", query, deps, { role, readOnly, ...(chat ? { chat: true } : {}) });
   const markup = String((await renderPage("sandboxes", { data, query, session: { role, name: "ops" }, readOnly })).html);
-  const panel = markup.split('id="p-wsb-paused" data-panel>')[1]?.split("</section>")[0] ?? "";
+  const panel = markup.split('id="p-wsbc-paused" data-panel>')[1]?.split("</section>")[0] ?? "";
   return { data, markup, panel, said: cardText(panel).replace(/\s+/g, " ").trim(), rows: panel.split(/<div><p class="wf-say">/).slice(1).map((r) => cardText(r).replace(/\s+/g, " ").trim()) };
 }
 const actions = (markup) => [...markup.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]);
@@ -138,7 +138,7 @@ test("a job whose sandbox waits holds no slot on System, and is not called one t
   assert.equal(cardText(draw("operator", systemMachines)).replace(/\s+/g, " ").trim(), "Machines 1 of 3 slots busy Fleet mini1 2 free");
   assert.match(said, /1 sandbox waits for an answer and holds no slot/);
   assert.match(said, /2 running, the ones that wait for an answer included/);
-  assert.match(draw("operator"), /href="\/runs\/sandboxes#p-wsb-paused"/);
+  assert.match(draw("operator"), /href="\/runs\/sandboxes#p-wsbc-paused"/);
   assert.doesNotMatch(draw("viewer"), /\/runs\/sandboxes/, "that page is an operator's");
 });
 

@@ -1,5 +1,5 @@
 /**
- * Every sandbox that waits for a person's answer, over all hosts (issue #1360, the WorkSandboxes card's `p-wsb-paused`; the wait itself
+ * Every sandbox that waits for a person's answer, over all hosts (issue #1360, the WorkSandboxesCalm card's `p-wsbc-paused`; the wait itself
  * is `DES-QUESTION-PAUSE`, #1567): what the page's load reads, in closed words, ids and counts, and nothing of what was asked.
  *
  * TWO PLACES KNOW OF ONE, and neither knows all of them. The open questions name each that nobody answered; one whose answer was sent

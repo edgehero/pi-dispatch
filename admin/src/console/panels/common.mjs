@@ -1767,7 +1767,7 @@ export function outcomeCell(record, { link = true } = {}) {
 }
 
 /**
- * The same as words, for a row that has a status mark and no badge (issue #1360, the WorkRuns card): `word`, capitalised;
+ * The same as words, for a row that has a status mark and no badge (issue #1360, the WorkRunsCalm card): `word`, capitalised;
  * `quiet` for a completed run and `note` for one that completed without what it needed; `why`, the reason's sentence and its
  * link, or null where the word says why by itself. One rule for both, so the two cannot say different things of a run.
  */

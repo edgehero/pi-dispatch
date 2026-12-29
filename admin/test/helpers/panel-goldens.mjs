@@ -1745,7 +1745,7 @@ const artifactsOnMini2 = (artifacts) => ({ rec: record({ jobId: "gh-pulse", host
 // Issue #834: a cron run on a repository whose trigger holds a merge grant, and the gate's decision on its pull request.
 const GATE_FACTS = Object.freeze({ grant: "held", author: "file", clean: "clean", pullRequest: "job", branch: "ready", files: { state: "read", files: 3, lines: 41 }, review: "approve", checks: "passed", stop: "clear" });
 const GATE_RUN = () => record({ jobId: "repeat:docs:1764903600000", kind: "github", target: "acme/web", flow: "tidy-docs" });
-// Issue #1309: This work, the WorkRun card's p-wr-work, from the item's work record as the console reads it (no check
+// Issue #1309: This work, the WorkRunCalm card's p-wr-work, from the item's work record as the console reads it (no check
 // names, no ETags). The card's sample: web#516's two runs, its pull request open, checks passed, approved, merging cleanly.
 const WORK_RUN = () => record({ jobId: "gh-4c2e", kind: "github", target: "acme/web#516", flow: "frontend-fix" });
 const WORK_RECORD = () => ({
@@ -1759,7 +1759,7 @@ const WORK_RECORD = () => ({
   gate: null, itemState: "open", look: null, unreadable: false, since: NOW - 60 * MIN, updatedAt: NOW - 4 * MIN, lookedAt: NOW - 4 * MIN, closedAt: null,
 });
 /**
- * Issue #1310: the review, the WorkRun card's p-wr-review. web#516's first run, reviewed by the grant's second agent in gh-9c15 once its
+ * Issue #1310: the review, the WorkRunCalm card's p-wr-review. web#516's first run, reviewed by the grant's second agent in gh-9c15 once its
  * 9 checks had passed: approved at 3f2a1c9 with two findings, and the same task in the review's other states. The findings are an
  * operator's read; a viewer's load has none.
  */
@@ -1778,7 +1778,7 @@ const REVIEW_RUN = () => record({ jobId: "gh-4c2e", kind: "github", target: "acm
 const REJECTED_RUN = () => record({ jobId: "gh-4c2e", kind: "github", target: "acme/web#521", flow: "frontend-fix", triggerIndex: 0, triggerType: "label" });
 
 /**
- * Issue #1355: the steps a run's skill declares, as the worker's steps key and its record hold them: the WorkRunLive
+ * Issue #1355: the steps a run's skill declares, as the worker's steps key and its record hold them: the WorkRunLiveCalm
  * card's own run, frontend-fix on its third step of five.
  */
 const DECLARED_STEPS = Object.freeze({
@@ -1822,14 +1822,14 @@ const RUN_CARD_STATES = {
   "run-steps-unreadable.viewer": () => stepsRun({ flow: "triage", skillSteps: { skill: "triage", source: "repository", commit: DECLARED_STEPS.commit, unreadable: { line: 9, fault: "no-id" } } }),
   // Steps and the skills they call with the longest names there can be, none with a space.
   "run-steps-long.viewer": () => stepsRun({ skillSteps: { ...DECLARED_STEPS, skill: "s".repeat(64), steps: DECLARED_STEPS.steps.map((step, i) => ({ ...step, name: "W".repeat(64), uses: `${i}`.repeat(64) })), reached: [0], last: 0 } }),
-  // A skill with no steps whose text names another: the WorkRun card's possible calls, marked as a guess.
+  // A skill with no steps whose text names another: the WorkRunCalm card's possible calls, marked as a guess.
   "run-possible-calls.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gh-90b2", target: "acme/web#518", flow: "answer", progress: { turns: 6, steps: 9, failed: 0, toolMs: 21_000, longestStepMs: 9_000, phasesDeclared: 3, lastPhaseIndex: 2, tools: { read: 6, bash: 3 } } }), possibleCalls: { skill: "answer", names: ["pr-note"], where: "acme/web", commit: DECLARED_STEPS.commit } }),
-  // Issue #1309: This work, as the WorkRun card draws it; on a forge whose reads were not measured, past the bounds, as a
+  // Issue #1309: This work, as the WorkRunCalm card draws it; on a forge whose reads were not measured, past the bounds, as a
   // viewer reads it; and a work record Valkey did not answer for.
   "run-work.operator": () => runCard({ rec: WORK_RUN(), work: { record: WORK_RECORD() } }),
   "run-work-unmeasured.viewer": () => runCard({ role: "viewer", rec: record({ jobId: "gl-91aa", kind: "gitlab", target: "acme/web!88", flow: "frontend-fix" }), work: { record: { ...WORK_RECORD(), item: "gitlab:acme/web!88", type: "pull_request", runs: [{ ...WORK_RECORD().runs.find((r) => r.runId === "gh-77d0"), runId: "gl-91aa", cause: "follow-up", final: false, outcome: "failed", reason: "infra" }], spentMicros: 180_000, pr: { ...WORK_RECORD().pr, number: 88, ours: null, draft: true }, checks: { state: "pending", unit: "pipeline", passed: null, failed: null, pending: null }, review: "unknown", mergeable: "unknown", measured: false, look: "capped" } } }),
   "run-work-unread.operator": () => runCard({ rec: WORK_RUN(), work: { unread: true } }),
-  // Issue #1310: the review, as the WorkRun card draws it, and in its other states: rejected and sent back as a follow-up, the same
+  // Issue #1310: the review, as the WorkRunCalm card draws it, and in its other states: rejected and sent back as a follow-up, the same
   // findings twice to a person, an older job image's verdict alone, one that never came back, waiting for its checks or for a
   // second look at a head with no checks, as a viewer reads one, and what it found no longer kept.
   "run-review.operator": () => runCard({ rec: REVIEW_RUN(), trigger: REVIEW_TRIGGER(), work: reviewWork(), workFindings: { reviews: [{ runId: "gh-9c15", head: REVIEWED_HEAD, pr: 523, at: NOW - 46 * MIN, findings: REVIEW_FINDINGS }] } }),
@@ -2050,7 +2050,7 @@ const DRAW = {
     const pins = { read: async () => OVERVIEW_PINS, remove: async () => "removed" };
     const answer = await actionWorld({ pins }).preview("artifact-unpin", { pin: OVERVIEW_PINS.pins[0].id });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
-    return openSlotAfter(await drawKept({ pins: OVERVIEW_PINS }), "p-wkl-pins", { inner: answerHtml(answer, 200, "artifact-unpin") });
+    return openSlotAfter(await drawKept({ pins: OVERVIEW_PINS }), "p-wklc-xpins", { inner: answerHtml(answer, 200, "artifact-unpin") });
   },
   ...CHAT_DRAW,
   // Issue #1191: Review and confirm on the conversation's card: the console's own preview of labeler's resume, opened
@@ -2599,7 +2599,7 @@ const DRAW = {
   // The runs list's foot, one state each: the fleet's run mirror off or partly read, the history read cut, the history
   // not read at all, nothing matching, and a reason token this console has no words for.
   "runs-mirror-off.operator": async () => runsLive({ page: { runs: RUNS_PAGE_RUNS, mirror: "off", next: null } }),
-  // Issue #1360: the WorkRuns card with everything it may hold: an automation's name, a completed run without its flow, a run
+  // Issue #1360: the WorkRunsCalm card with everything it may hold: an automation's name, a completed run without its flow, a run
   // on a plan's subscription, a row's long names, and the groups with one more than is shown; then what the groups say where
   // no run asked, where tracking has not started, where part was not read and where nothing was; and Zero touch's link here.
   "runs-full.operator": async () => runsLive({ page: { runs: RUNS_FULL, mirror: "ok", next: Date.parse(RUNS_FULL.at(-1).endedAt), hosts: 3 }, triggers: [{ index: 0, type: "label", name: "Fix frontend issues", forge: "github" }], query: "outcome=completed&host=mini1&trigger=0:github:label", asks: (r) => { r.groups.push({ ...r.groups[2], id: "c".repeat(32), name: "A human-written group name that uses all the available room in a narrow layout", asked: { runs: 9, questions: 21, runIds: ["gh-1", "gh-2", "gh-3", "gh-4", "gh-5"] } }); } }),

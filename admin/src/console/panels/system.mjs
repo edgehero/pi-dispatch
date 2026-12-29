@@ -314,7 +314,7 @@ const waitsOn = (h, sl) => (sl.unknown === null && Array.isArray(h.jobs) ? h.job
 function waitsLine(view, n) {
   if (n === 0) return null;
   const words = `${plural(n, "sandbox", "sandboxes")} ${n === 1 ? "waits" : "wait"} for an answer and ${n === 1 ? "holds" : "hold"} no slot`;
-  return say(view.role === "operator" ? html`<a class="link" href="${hrefOf("sandboxes")}#p-wsb-paused">${words}</a>` : words);
+  return say(view.role === "operator" ? html`<a class="link" href="${hrefOf("sandboxes")}#p-wsbc-paused">${words}</a>` : words);
 }
 
 /** A host's own queue: not started and running. Its queue counts a job that waits for an answer as running, so that is said where there is one. */

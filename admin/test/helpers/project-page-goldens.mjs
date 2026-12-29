@@ -162,7 +162,7 @@ export async function projectDeps({ projects = PROJECTS, triggers = TRIGGERS, ta
     // Issue #1674: every goal, over the same projects and roadmaps.
     goals: roadmaps === null ? { shown: async () => ({ unreadable: "timeout" }) } : goalsDeps({ projects, roadmaps: roadmapRead, now, ...goals }, story),
     knowledge: { read: async (ask) => { if (knowledge === null) throw new Error("no answer"); return typeof knowledge === "function" ? knowledge(ask) : knowledge; } },
-    // Issue #1572: last week as the WorkWeek card has it for api, and a week nobody counted yet for the others.
+    // Issue #1572: last week as the WorkOutcomesCalm card has it for api, and a week nobody counted yet for the others.
     ...(outcomes !== null && { weeks: { lastOf: async (ids) => new Map(ids.map((id) => [id, id === "api" ? weekKept(WEEK_ROWS[3]) : null])) } }),
     projectOutcomes: async () => outcomes, projectsSpend: async (ids, seen) => spendOf(ids, seen),
     projectSpend: async (id) => ({ parts: [1, 2].map((n) => spendPartOf(run(n, { project: id }), { subscriptions: [], pricing })), newer: 0 }),

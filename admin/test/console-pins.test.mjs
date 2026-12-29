@@ -26,7 +26,7 @@ test("Home's Pinned: a small picture of each with its name; who pinned it on hov
   // Issue #1356: who pinned it and where, then what the pin follows.
   assert.match(op, /title="Pinned by triage itself, build3\. Follows its latest copy\./);
   assert.match(op, /title="Pinned by an agent, ops-bot, mini1\. That one file, until its machine&#39;s retention removes it\./);
-  assert.match(op, /<a class="link" href="\/runs\/kept-pages#p-wkl-pins">All kept pages<\/a>/);
+  assert.match(op, /<a class="link" href="\/runs\/kept-pages#p-wklc-xpins">All kept pages<\/a>/);
   // The page that has Unpin, and says the same of each.
   const kept = text(keptPins(view("operator", OVERVIEW_PINS)));
   assert.equal((kept.match(/data-action="artifact-unpin"/g) ?? []).length, 4);

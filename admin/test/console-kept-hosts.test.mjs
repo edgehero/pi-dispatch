@@ -145,8 +145,7 @@ for (const [state, record] of [["held", RECORD], ["held, its request showing ima
             continue;
           }
           assert.deepEqual([entry.state, entry.host, entry.size], ["kept", host, Buffer.byteLength(text)], why);
-          assert.equal(factOf(page, "Kept on"), host, why);
-          assert.equal(factOf(page, "Size"), `${Buffer.byteLength(text)} B`, why);
+          assert.equal(factOf(page, "On"), `${host}, ${Buffer.byteLength(text)} B`, why);
           assert.ok(!page.includes("No longer kept:"), why);
           const at = addresses(page);
           assert.ok(at.length > 0 && at.every((a) => a.endsWith(`&host=${host}`)), `${why}: ${at}`);

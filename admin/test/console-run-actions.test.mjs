@@ -9,7 +9,7 @@ import { FORK_NOT_SAVED, FORK_WHY, MESSAGE_WHY, forkOffer, runActionsPanel, runC
 import { goesOnRefusal, steerNotTaken } from "../src/job-actions.mjs";
 import { LIVE_WORLDS, liveData, livePanels, liveProgress } from "./helpers/run-live-goldens.mjs";
 
-// Issue #1360, the WorkRunActions card: what its panels draw of each answer their planners give. That the page and the planners
+// Issue #1360, the WorkRunCalm card: what its panels draw of each answer their planners give. That the page and the planners
 // agree over real state is console-run-actions.integration.test.mjs's; here each answer is put in by hand, every one of them.
 
 const NOW = Date.parse("2026-12-24T09:00:00Z");

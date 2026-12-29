@@ -1,5 +1,5 @@
 /**
- * The page of a run that has not ended (issue #1360, the WorkRunLive card): the card's own run at work, and the page in every other
+ * The page of a run that has not ended (issue #1360, the WorkRunLiveCalm card): the card's own run at work, and the page in every other
  * state it can be in, each loaded by the page's own reads over a fleet that answers what the real reader answers, and drawn by the
  * real page (`run-ended-goldens.mjs`, whose world this is). What a reader may not have is left out by the load, not by the sample.
  */

@@ -240,7 +240,7 @@ export function projectKinds(v) {
       : ui.field({ label: W.kindsAutomation, id: "f-kind-automation", control: ui.select({ id: "f-kind-automation", name: "automation", options: [{ value: "", label: "none" }, ...ways.map((name) => ({ value: name, label: name }))], value: "" }) })}${
       ui.field({ label: W.kindsMeans, id: "f-kind-means", control: ui.select({ id: "f-kind-means", name: "kind", options: KIND_OPTIONS, value: "product" }) })}`,
   })));
-  return card({ title: W.kinds, end: link(`${hrefOf("outcomes", { of: p.id })}#p-wo-week`, W.kindsWeek), body: html`${rules.length === 0 ? say(W.kindsNone) : says(rules.map(row))}${add}${note(W.kindsNote)}` });
+  return card({ title: W.kinds, end: link(`${hrefOf("outcomes", { of: p.id })}#p-woc-week`, W.kindsWeek), body: html`${rules.length === 0 ? say(W.kindsNone) : says(rules.map(row))}${add}${note(W.kindsNote)}` });
 }
 
 // ---- secrets and network -------------------------------------------------------------------------------------------------------------

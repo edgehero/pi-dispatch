@@ -1,7 +1,7 @@
 import { CHAT_REFUSALS } from "@edgehero/pi-dispatch/chat-mode";
 
 /**
- * Issue #1360, the WorkRunLive card: every state a run can be in before it has ended, in ONE table, each with its title, its
+ * Issue #1360, the WorkRunLiveCalm card: every state a run can be in before it has ended, in ONE table, each with its title, its
  * one sentence and its one action. `panels/run-live.mjs` draws nothing of a state that is not written here, and
  * `admin/test/console-run-states.test.mjs` fails when the worker learns a word this table does not have: a wait
  * (`DEFER_WHYS`), a bucket of the waiting list, a refusal of the chat (`CHAT_REFUSALS`) or a reason of the catalog (`REASONS`).
@@ -30,8 +30,8 @@ export const LIFE_STATES = Object.freeze({
   "queued-again": state("In line again", "An earlier try of this run ended, and the same run waits for its next one. What stands beside is that earlier try's."),
   // Issue #1422. The sentence is by what stopped it, `run-live.mjs`'s.
   "waits-machine": state("Waits for its machine", null, "host"),
-  "working-again": state("Working again", "An earlier try of this run ended, and this is the one after it. What stands beside is that earlier try's."),
-  "again-ended": state("Its last try ended", "An earlier try's record is here, and this last one's is not yet. What stands beside is that earlier try's."),
+  "working-again": state("Working again", "An earlier try of this run ended, and this is the one after it."),
+  "again-ended": state("Its last try ended", "An earlier try's record is here, and this last one's is not yet."),
   recovering: state("Recovering", "An infrastructure fault ended this attempt. The same run goes on from its last checkpoint under another id.", "continues"),
   "recovery-queued": state("Recovery in line", "An infrastructure fault ended this attempt. The recovery waits for the host that keeps its checkpoint.", "continues"),
   asks: state("It asks a person", null, "answer"),

@@ -1,6 +1,6 @@
 Runs, calm: did the last runs go well?
 
-**Planned (#1675).** Not built. It takes the place of WorkRuns once it is, on the same address, and that card goes.
+**Built (#1713, part of #1675).** It took the place of WorkRuns, on the same address. The counts are of the last 24 hours.
 
 **How a person uses it.**
 - **The last 24 hours** is one bar: completed, ask you, failed, refused. A part narrows the list to it. Paid stands beside it.
@@ -11,7 +11,7 @@ Runs, calm: did the last runs go well?
 
 **Panels.** `p-wrsn-day`, `p-wrsn-list`, `p-wrsn-rest`, `p-wrsn-find`, `p-wrsn-all`, `p-wrsn-out`, `p-wrsn-asks`, `p-wrsn-states`.
 
-**The server provides.** What WorkRuns has today.
+**The server provides.** As before: every attempt with its reason, its cost and its filters, and the questions runs keep asking.
 
 **Why it works this way.** Seven columns and nine filters stood before the first run.
 

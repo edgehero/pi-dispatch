@@ -1,15 +1,17 @@
 /**
- * A kept file inside the console (issue #1192; in the one layout since issue #1360: the WorkKeptPage card):
+ * A kept file inside the console (issue #1192; calm since issue #1713: the WorkKeptPageCalm card):
  * `/runs/kept?id=<run>&name=<file>[&host=]` or `?resident=<name>&name=<file>[&host=]`. The console's header and title
  * around it; the file itself in a frame the console never draws into, from `/api/artifact/frame`, which serves text alone
- * and is sealed twice (artifact-api.mjs). Four panels:
+ * and is sealed twice (artifact-api.mjs). In sight (issue #1713, the WorkKeptPageCalm card):
  *
- *   - `p-wkp-page`, the strip that says what the frame allows here, the box a page's ask fills and the frame, or the image,
- *     or why there is nothing to show. A page's button opens that action's own preview in this panel, above the frame
- *     (`askAction`, script.mjs), so the box and the frame are one panel's;
- *   - `p-wkp-ask`, what a page's button may send, for a page whose scripts run here;
- *   - `p-wkp-side`, whose it is, where and until when it is kept, its pin, Download, what is kept with it, and who sees what;
- *   - `p-wkp-states`, every state a kept page can be in.
+ *   - `p-wkpc-page`, the box a page's ask fills and the frame, or the image, or why there is nothing to show, and one line under it that says
+ *     what the frame allows here. A page's button opens that action's own preview in this panel, above the frame (`askAction`, script.mjs), so
+ *     the box and the frame are one panel's;
+ *   - `p-wkpc-about`, whose it is, where and until when it is kept, its pin and Download; `p-wkpc-also`, what is kept with it;
+ *   - `p-wkpc-rest`, the ways on, with how many messages of the page were dropped once one was.
+ *
+ * And what its lines open: `p-wkpc-xask`, what a page's button may send, for a page whose scripts run here; `p-wkpc-xside`, how a page is drawn
+ * and who sees what; `p-wkpc-xstates`, every state a kept page can be in.
  *
  * The page reads the file's manifest entry, never its bytes (`artifactEntry`, pages.mjs): its type decides how it is
  * drawn (text in the frame, an image drawn whole, anything else a download). Whether an HTML page in the frame is drawn
@@ -39,20 +41,20 @@ export const ARTIFACT_PAGE_STATES = Object.freeze(["kept", "missing", "expired",
 
 const subjectOf = (q) => (typeof q?.resident === "string" ? { resident: q.resident } : { id: q?.id });
 
-const fold = (title, body) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b></summary><div class="wf-fold__b">${body}</div></details>`;
-const strip = (glyph, lead, text, end = null) => html`<p class="kp__strip">${ui.icon(glyph, { size: "sm" })}<span><b>${lead}</b> ${text}${end}</span></p>`;
+const say = (text) => html`<p class="wf-sys__l">${text}</p>`;
+const strip = (glyph, text) => html`<p class="kp-n">${ui.icon(glyph, { size: "sm" })}<span>${text}</span></p>`;
 
 /**
- * What the frame allows, by this console's two settings (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`). Said for
- * an HTML page: a text file that is not one reads as its text whatever they say.
+ * What the frame allows, in one line under it, by this console's two settings (`PI_ARTIFACTS_RENDER_HTML`, `PI_ARTIFACTS_SCRIPTS`). `page`
+ * is whether its name says it is an HTML page: any text file that holds one is drawn as one. How a page is drawn (`p-wkpc-xside`) has the rest.
  */
-export function artifactStrip(settings) {
+export function artifactStrip(settings, { acts = true, page = true } = {}) {
   const mode = artifactMode(settings);
-  // Issue #1192: the count of messages the page sent that had no shape the console takes, filled by the browser script,
-  // which counts them for as long as the page is open (they are acted on never, and recorded nowhere else).
-  if (mode === "scripts") return strip("shield", "Runs sealed: no cookie, no console, nothing loaded or sent by address.", "An HTML page's own scripts run here, in a frame with no origin of its own, so it can call nothing of the console's in your name.", html` <b data-artifact-dropped hidden></b>`);
-  if (mode === "drawn") return strip("info", "Drawn as a page with no scripts, forms or loads.", "Turning on a kept page's scripts, on Settings, would run an HTML page's own scripts here, sealed.");
-  return strip("info", "Shown as its text.", "Turning on kept HTML pages as pages, on Settings, draws an HTML page as a page here.");
+  // What a file holds decides how it is drawn, and its name says only what to expect.
+  if (!page) return strip("info", `It is shown as its text.${mode === "text" ? "" : ` If it holds a page, it is sealed${mode === "scripts" ? " and its buttons only ask" : ", and drawn without its scripts"}.`}`);
+  if (mode === "scripts") return strip("shield", acts ? "It is sealed. Its buttons only ask, and you confirm each one here." : "It is sealed. Its buttons only ask, and nothing is sent from here.");
+  if (mode === "drawn") return strip("shield", "It is sealed, and drawn without its scripts.");
+  return strip("info", "It is shown as its text. Settings can have pages drawn as pages.");
 }
 
 /** Which of the three this console's settings allow: `scripts`, `drawn` (no scripts) or `text`. */
@@ -106,7 +108,7 @@ const linkHost = (view, e) => (e?.remote === true || typeof view.query?.host ===
 /** What a time says that no clock can have written yet: the host's was ahead, so nothing it wrote is a date. */
 export const ARTIFACT_CLOCK_TEXT = "not to be trusted: the host's clock was ahead";
 
-/** `p-wkp-page`: the strip and the frame, the image, the download, or why there is none. */
+/** `p-wkpc-page`: the frame and its line, the image, the download, or why there is none. */
 export function artifactPanel(view) {
   const e = entryOf(view);
   const subject = subjectOf(view.query);
@@ -118,13 +120,13 @@ export function artifactPanel(view) {
     // `data-asked-by`: the page as `/api/artifact`'s query names it, which a preview its button opens carries (page-ask.mjs).
     // `data-src`, not `src`: the console's script loads the frame once its message listener is attached (`loadFrames`).
     const src = artifactFrameHref(subject, e.name, host);
-    return card(html`${artifactStrip(view.data?.artifactSettings)}${askedBox(view)}<div class="kp__frame"><iframe class="kp__if" data-src="${src}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${e.name}" data-artifact-frame data-asked-by="${src.split("?")[1]}"></iframe></div>`);
+    return card(html`${askedBox(view)}<div class="kp__frame"><iframe class="kp__if" data-src="${src}" sandbox="allow-scripts" referrerpolicy="no-referrer" title="${e.name}" data-artifact-frame data-asked-by="${src.split("?")[1]}"></iframe></div>${artifactStrip(view.data?.artifactSettings, { acts: canAct(view), page: /\.html?$/i.test(e.name) })}`);
   }
   if (e.type.startsWith("image/")) return card(html`<img class="kp__img" src="${artifactFileHref(subject, e.name, host)}" alt="${e.name}">`);
   return card(html`<p class="wf-say">Neither text nor an image, so it is not drawn here: Download gives the file.</p>`);
 }
 
-/** `p-wkp-ask`: what a page's button may send, where a page's own scripts run here; nothing where none can send. */
+/** `p-wkpc-xask`: what a page's button may send, where a page's own scripts run here; nothing where none can send. */
 export function artifactAsk(view) {
   const e = entryOf(view);
   if (e?.state !== "kept" || e.type !== "text/plain" || artifactMode(view.data?.artifactSettings) !== "scripts") return html``;
@@ -132,7 +134,7 @@ export function artifactAsk(view) {
   const lead = acts
     ? "When a button on the page asks for an action, that action's own preview opens above the page and names the page. Nothing happens until you confirm it."
     : view.role === "operator" ? "When a button on the page asks for an action, what it asks for is shown above the page. This console is read-only, so nothing is sent." : "When a button on the page asks for an action, what it asks for is shown above the page. Only an operator can confirm one, so nothing is sent.";
-  return wfCard({ title: "When the page asks", body: html`<p class="wf-say">${lead}</p>${acts ? html`<p class="wf-sys__l">Confirm is ready a second after the preview opens, and only with the pointer off it.</p>` : null}${fold("What a button may send", html`<ul class="wf-lines"><li><b>Go somewhere</b>: a run, an always-on automation, an automation by its number, a host, or one of the console's own pages.</li><li><b>Ask for an action</b>: its own preview opens here, with what the page filled in. Never a setup action, whose preview starts a sign-in, nor one the console keeps for its own pages, such as a new task, a merge permission, a host's settings or a secret.</li><li>Anything else is dropped and counted on the strip. One ask is open at a time; another is dropped and counted too. Nothing is ever sent back to the page.</li></ul>`)}` });
+  return wfCard({ title: "What its buttons may ask", body: html`<p class="wf-say">${lead}</p>${acts ? html`<p class="wf-sys__l">Confirm is ready a second after the preview opens, and only with the pointer off it.</p>` : null}<h3 class="wf-h3">What a button may send</h3><ul class="wf-lines"><li><b>Go somewhere</b>: a run, an always-on automation, an automation by its number, a host, or one of the console's own pages.</li><li><b>Ask for an action</b>: its own preview opens here, with what the page filled in. Never a setup action, whose preview starts a sign-in, nor one the console keeps for its own pages, such as a new task, a merge permission, a host's settings or a secret.</li><li>Anything else is dropped and counted. One ask is open at a time; another is dropped and counted too. Nothing is ever sent back to the page.</li></ul>` });
 }
 
 /** How many of the files kept beside this one the page lists; its run or always-on automation lists them all. */
@@ -154,7 +156,7 @@ function besideHtml(e, subject, host, now) {
   const said = (f) => html`${artifactSizeText(f.size)}${times(f)}${f.request !== true ? "" : e.requestUnread === true || e.requestDoubt !== undefined ? ", operators only" : ", named by its request: operators only"}`;
   const more = files.length - ARTIFACT_BESIDE_MAX;
   const all = subject.resident !== undefined ? hrefOf("resident", { name: subject.resident }) : e.record === "gone" ? hrefOf("kept-pages") : `/run?id=${encodeURIComponent(subject.id)}`;
-  return html`<h3 class="wf-h3">Kept with it</h3><ul class="wf-next">${files.slice(0, ARTIFACT_BESIDE_MAX).map((f) => html`<li>${ui.icon(glyph(f), { size: "sm" })}<span><a class="link" href="${artifactPageHref(subject, f.name, host)}">${f.name}</a><small>${said(f)}</small></span></li>`)}</ul>${more > 0 ? html`<p class="wf-sys__l"><a class="link" href="${all}">${count(more)} more ${more === 1 ? "file" : "files"}</a></p>` : null}`;
+  return html`<ul class="wf-next">${files.slice(0, ARTIFACT_BESIDE_MAX).map((f) => html`<li>${ui.icon(glyph(f), { size: "sm" })}<span><a class="link" href="${artifactPageHref(subject, f.name, host)}">${f.name}</a><small>${said(f)}</small></span></li>`)}</ul>${more > 0 ? html`<p class="wf-sys__l"><a class="link" href="${all}">${count(more)} more ${more === 1 ? "file" : "files"}</a></p>` : null}`;
 }
 
 /** This file's pin, as the page's pins hold it: `{ words, control }`; null for a file no pin can name. */
@@ -178,8 +180,8 @@ const WHO_WORDS = Object.freeze({
 });
 const MODE_WORDS = Object.freeze({ scripts: "scripts on", drawn: "scripts off", text: "HTML off, shown as its text" });
 
-/** `p-wkp-side`: whose it is and where, until when, its pin and Download, what is kept with it, and who sees what. */
-export function artifactSide(view) {
+/** `p-wkpc-about`: whose it is and where, until when, its pin and Download. */
+export function artifactAbout(view) {
   const q = view.query ?? {};
   const e = entryOf(view);
   const kept = e?.state === "kept";
@@ -189,18 +191,41 @@ export function artifactSide(view) {
   const host = e?.host ?? q.host ?? null;
   const changed = kept && typeof e.changedAt === "string" ? Date.parse(e.changedAt) : NaN;
   const ahead = kept && (e.clockAhead === true || Number.isFinite(changed) && keptAhead(changed, view.now));
-  const until = !kept ? null : ahead ? ARTIFACT_CLOCK_TEXT : typeof e.keepUntil === "string" && Number.isFinite(Date.parse(e.keepUntil)) ? exactTimeHtml(Date.parse(e.keepUntil)) : run ? "no end set" : "while it is there";
+  const until = !kept ? null : ahead ? ARTIFACT_CLOCK_TEXT : typeof e.keepUntil === "string" && Number.isFinite(Date.parse(e.keepUntil)) ? html`until ${exactTimeHtml(Date.parse(e.keepUntil))}` : run ? "with no end set" : `for as long as ${subject.resident} keeps it`;
   const pin = kept ? pinOf(view, e) : null;
   const facts = [
-    ["Whose", whose],
-    ...(host === null ? [] : [[kept ? "Kept on" : "Host", host]]),
-    ...(kept ? [...(Number.isFinite(changed) ? [["Updated", ahead ? ARTIFACT_CLOCK_TEXT : timeHtml(changed, view.now)]] : []), ["Size", artifactSizeText(e.size)], ["Kept until", until], ...(pin === null ? [] : [["Pinned", pin.words]])] : []),
+    ["Made by", whose],
+    ...(host === null ? [] : [[kept ? "On" : "Machine", kept ? `${host}, ${artifactSizeText(e.size)}` : host]]),
+    ...(kept ? [...(Number.isFinite(changed) ? [["Updated", ahead ? ARTIFACT_CLOCK_TEXT : timeHtml(changed, view.now)]] : []), ["Kept", until], ...(pin === null ? [] : [["Pinned", pin.words]])] : []),
     ...(kept && e.request === true ? [["Who opens it", Object.hasOwn(WHO_WORDS, e.requestDoubt ?? "") ? WHO_WORDS[e.requestDoubt] : e.requestUnread === true ? "operators only: its run's request could not be read" : "operators only: its run's request named it"]] : []),
   ];
   const acts = kept ? html`<div class="tk__acts">${pin?.control ?? null}<a class="btn btn--sm btn--ghost" href="${artifactFileHref(subject, e.name, linkHost(view, e))}" download="${e.name}">Download</a></div>` : null;
-  const drawn = fold("How a page is drawn", html`<ul class="wf-lines"><li><b>Scripts on</b>: an HTML page runs its own scripts, sealed.</li><li><b>Scripts off</b>: an HTML page is drawn with no scripts, forms or loads.</li><li><b>HTML off</b>: it is shown as its text.</li></ul><p>Two settings of the host this console runs on, under Settings. Now: ${MODE_WORDS[artifactMode(view.data?.artifactSettings)]}.</p>`);
-  const seen = fold("The frame, and who sees what", html`<ul class="wf-lines"><li>The page has no origin of its own: no cookie, no storage, no console route in your name, no form, no popup, nothing by address.</li><li>No policy closes everything: WebRTC and DNS lookups stay open, so a page could tell a server that it was opened. It holds nothing of the console's to send.</li><li>An operator and a viewer open every page here. A file a request named opens for an operator only. An agent token opens none.</li><li>Pinned to Home, everyone sees it. An always-on automation pins its own pages only.</li></ul>`);
-  return html`<div class="wf-card wf-side2" aria-label="About this file"><dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${acts}${kept ? besideHtml(e, subject, linkHost(view, e), view.now) : null}${drawn}${seen}</div>`;
+  return wfCard({ title: "About it", body: html`<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${acts}` });
+}
+
+/** `p-wkpc-also`: what is kept with it; nothing where it is alone, or where it is not kept. */
+export function artifactAlso(view) {
+  const e = entryOf(view);
+  const files = e?.state === "kept" ? besideHtml(e, subjectOf(view.query), linkHost(view, e), view.now) : null;
+  return files === null ? html`` : wfCard({ title: "Kept with it", body: files });
+}
+
+/** `p-wkpc-rest`: the ways on. The count of messages the page sent that had no shape the console takes is the browser script's, which counts them for as long as the page is open: they are acted on never, and recorded nowhere else. */
+export function artifactRest(view) {
+  const e = entryOf(view);
+  const text = e?.state === "kept" && e.type === "text/plain";
+  const mode = artifactMode(view.data?.artifactSettings);
+  return wfCard({ title: ui.REST_TITLE, body: html`${ui.ways([
+    { icon: "shield", title: "Who sees what", small: "and what the page can reach", href: "#p-wkpc-xside" },
+    text && mode === "scripts" ? { icon: "bolt", title: "What its buttons may ask", href: "#p-wkpc-xask" } : null,
+    { icon: "info", title: "How a page is drawn", small: MODE_WORDS[mode], href: "#p-wkpc-xside" },
+    { icon: "layers", title: "Every state it can be in", href: "#p-wkpc-xstates" },
+  ])}<p class="kp-n" data-artifact-dropped hidden></p>` });
+}
+
+/** `p-wkpc-xside`: how a page is drawn here, the frame, and who sees what. */
+export function artifactSide(view) {
+  return wfCard({ title: "How a page is drawn, and who sees what", body: html`<ul class="wf-lines"><li><b>Scripts on</b>: an HTML page runs its own scripts, sealed.</li><li><b>Scripts off</b>: an HTML page is drawn with no scripts, forms or loads.</li><li><b>HTML off</b>: it is shown as its text.</li></ul>${say(`Two settings of the machine this console runs on, under Settings. Now: ${MODE_WORDS[artifactMode(view.data?.artifactSettings)]}.`)}<h3 class="wf-h3">The frame, and who sees what</h3><ul class="wf-lines"><li>The page has no origin of its own: no cookie, no storage, no console route in your name, no form, no popup, nothing by address.</li><li>No policy closes everything: WebRTC and DNS lookups stay open, so a page could tell a server that it was opened. It holds nothing of the console's to send.</li><li>An operator and a viewer open every page here. A file a request named opens for an operator only. An agent token opens none.</li><li>Pinned to Home, everyone sees it. An always-on automation pins its own pages only.</li></ul>` });
 }
 
 const STATES = Object.freeze([
@@ -213,24 +238,18 @@ const STATES = Object.freeze([
   ["Host not answering", "Not running, busy, an earlier release or no answer in time: the page says which, and nothing else on it waits."],
   ["A file a request named", "Only an operator opens it. Anyone else reads that, and it is never pinned."],
   ["Not known", "The file could not be read on this load, or no run with this id is kept. Never said as no longer kept."],
-  ["A message dropped", "A message of no known shape is counted on the strip, never acted on."],
+  ["A message dropped", "A message of no known shape is counted under The rest of it, never acted on."],
 ]);
 
-/** `p-wkp-states`: every state a kept page can be in. */
+/** `p-wkpc-xstates`: every state a kept page can be in. */
 export function artifactStates() {
   return wfCard({ title: "Around a kept page", body: html`<div class="stts">${STATES.map(([title, text]) => html`<article class="stt">${ui.mark()}<div><b>${title}</b><p>${text}</p></div></article>`)}</div>` });
 }
 
-/** The line under the title: whose it is and the way to every kept page. */
-export function artifactDescription(view) {
-  const q = view.query ?? {};
-  const whose = typeof q.resident === "string" ? `A page ${q.resident} keeps` : `A file ${q.id} kept`;
-  return html`${whose} · <a class="link" href="${hrefOf("kept-pages")}">All kept pages</a>`;
-}
-
-/** The title bar's end: the bare file in a tab of its own, where the browser draws one (a page's scripts never run there). */
+/** The title bar's end: the bare file in a tab of its own, where the browser draws one (a page's scripts never run there), and the list. */
 export function artifactTitleEnd(view) {
   const e = entryOf(view);
-  if (e?.state !== "kept" || e.type !== "text/plain" && !e.type.startsWith("image/")) return null;
-  return html`<a class="btn btn--ghost" href="${artifactFileHref(subjectOf(view.query), e.name, linkHost(view, e))}" target="_blank" rel="noopener noreferrer">${ui.icon("eye", { size: "sm" })}Open alone</a>`;
+  const all = html`<a class="btn btn--ghost" href="${hrefOf("kept-pages")}">All kept pages</a>`;
+  if (e?.state !== "kept" || e.type !== "text/plain" && !e.type.startsWith("image/")) return all;
+  return html`<a class="btn" href="${artifactFileHref(subjectOf(view.query), e.name, linkHost(view, e))}" target="_blank" rel="noopener noreferrer">${ui.icon("eye", { size: "sm" })}Open alone</a>${all}`;
 }

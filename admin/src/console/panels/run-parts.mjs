@@ -168,7 +168,7 @@ export function recordSteps(r, notes = null) {
 }
 
 /**
- * The skills a run's own skill names in its text, where it declares no steps (issue #1355, the WorkRun card's Possible
+ * The skills a run's own skill names in its text, where it declares no steps (issue #1355, the WorkRunCalm card's Possible
  * calls), from what was last read of its repository or folder; nothing where that was not read. A guess, and said as one.
  */
 const skillName = (name) => html`<code class="wf-mono">${name}</code>`;
@@ -179,7 +179,7 @@ export function possibleCalls(view) {
   return html`<h3>The skill's calls</h3><p class="wf-sys__l">${ui.icon("chain", { size: "sm" })} <b>Possible calls:</b> ${p.names.map((name, i) => html`${i === 0 ? "" : ", "}${skillName(name)}`)}. Named in the text of ${skillName(p.skill)} at ${p.commit.slice(0, 7)} on ${p.where}. It is a guess, not a step, and nothing counts or decides on it.</p>`;
 }
 
-/** Each step's mark (the WorkRunLive card's list): the row's class, its icon, and the word a screen reader gets. */
+/** Each step's mark (the WorkRunLiveCalm card's list): the row's class, its icon, and the word a screen reader gets. */
 const STEP_MARKS = Object.freeze({ done: ["wf-step wf-step--done", "done"], now: ["wf-step wf-step--now", "running"], last: ["wf-step", "flag"], next: ["wf-step wf-step--next", "minus"] });
 
 /**
@@ -191,7 +191,7 @@ const STEP_MARKS = Object.freeze({ done: ["wf-step wf-step--done", "done"], now:
  *
  * A step that uses a skill says which under its name, one level: what that skill's own steps are is its own page's.
  *
- * `notes` is `[{ step, note }]`, the agent's last note on each step, drawn under its name as the WorkRun card draws it:
+ * `notes` is `[{ step, note }]`, the agent's last note on each step, drawn under its name as the WorkRunCalm card draws it:
  * the agent's words, so a caller passes them for an operator alone, and null for a viewer and where there are none to read.
  *
  * `lastTook` is how long each step took the last time (issue #1603), for every role, beside a step that is not done yet: a skill
@@ -288,7 +288,7 @@ export const neededText = (r) => {
 };
 
 /**
- * Whether the page is an ENDED run's (issue #1360, the WorkRun card): its record is there and nothing of its job goes on. One
+ * Whether the page is an ENDED run's (issue #1360, the WorkRunCalm card): its record is there and nothing of its job goes on. One
  * rule for the whole page: the panels a run draws, its head and its transcript's fold each ask it, so no two of them can
  * disagree, and a live update that brings the record swaps them all.
  *

@@ -291,7 +291,7 @@ test("/parked: what was not read makes the count a floor and says which, and wha
 test("/runs/sandboxes with no report: every card that reads it says so, and a read, empty inventory still says none", async () => {
   for (const state of ["sandboxes-no-snapshot.operator", "sandboxes-unavailable.operator"]) {
     const words = wordsOf(await SANDBOX_DRAW[state]());
-    assert.equal(words.split(SANDBOX_WORDS.unavailable).length - 1, 3, `${state}: kept workspaces, a fresh one, open now`);
+    assert.equal(words.split(SANDBOX_WORDS.unavailable).length - 1, 4, `${state}: kept workspaces, a fresh one, open now, and the one that was opened`);
     if (state === "sandboxes-unavailable.operator") assert.ok(words.includes("Not known: whether a host is enrolled could not be read.") && !words.includes("Off by default") && !words.includes("Enabled per host"), "no chip beside an enrolment that was not read");
     for (const said of ["0 shown", "0 open", "No live sandbox shell was registered", "Choose a trigger", "Review settings", "No host is enrolled in this console", "No kept workspace was published", "published no kept workspace", "published a kept workspace"]) assert.ok(!words.includes(said), `${state}: ${said}`);
   }
@@ -507,7 +507,7 @@ test("/fleet/host over the real capacity read: a Valkey that does not answer sti
 });
 
 test("/runs/sandboxes: New sandbox is not offered where the sandbox report was not read, and is where it was", async () => {
-  const button = '<a class="btn btn--sm" href="/runs/sandboxes#p-wsb-fresh">New sandbox</a>';
+  const button = '<a class="btn btn--sm" href="/runs/sandboxes#p-wsbc-fresh">New sandbox</a>';
   for (const state of ["sandboxes-no-snapshot.operator", "sandboxes-unavailable.operator"]) assert.ok(!(await SANDBOX_DRAW[state]()).includes("New sandbox"), state);
   for (const state of ["sandboxes-populated.operator", "sandboxes-empty.operator"]) assert.ok((await SANDBOX_DRAW[state]()).includes(button), `${state}: the control`);
 });

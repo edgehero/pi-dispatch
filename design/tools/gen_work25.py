@@ -461,8 +461,8 @@ README25 = {
                       "- **Run again** and **Open the task** stand on top. **The rest of it** is a line each: its automation, tool calls, related runs, what the agent could read, what it loaded, the limits it ran under, the model with the machine and its memory, its sandbox, and going on in a terminal.\n"
                       "- **A run that was cut short (#1734)** says so in one line: which machine, for how long, and what the work that was done again cost.\n"
                        "- **Its other states** stand under the page on this card: at work, it asks you, failed, refused, changed nothing.",
-                      ["p-wrnc-out", "p-wrnc-look", "p-wrnc-did", "p-wrnc-review", "p-wrnc-cost", "p-wrnc-more", "p-wrnc-states"], "What a run's page has today, and the time each step took (#1603).",
-                      "Most people want to see what came out. Whoever looks for a fault has all of today's facts a line further.\n\n" + BOUND, PCD("WorkRun")),
+                      ["p-wrnc-out", "p-wrnc-look", "p-wrnc-did", "p-wrnc-review", "p-wrnc-cost", "p-wrnc-rest", "p-wrnc-states"], "What a run's page has today, and the time each step took (#1603).",
+                      "Most people want to see what came out. Whoever looks for a fault has all of today's facts a line further.\n\n" + BOUND, BCD("WorkRun and WorkRunActions", 1713, "The old parts keep their names and open from The rest of it. What a run took of a plan's 5 hours is not in its record, so the page does not say it. What a run cut short cost comes with #1734.")),
 }
 CARDS25 = [
     ("WorkTasksCalm", 1900, 1440, "Tasks, calm: what needs you, with the first request in full, and the board under it", "Tasks, calm", tasks_calm),

@@ -98,7 +98,8 @@ test("entry html: Pulse kinds, UTC time, folded arguments, open failed results a
 test("entry html (#1201): a call and its result carry the call's token, a call its short line, an outcome and a slot for its result", () => {
   const call = String(transcriptEntryHtml({ id: "5-0", kind: "tool-call", ts: T0, text: '{"command":"npm test"}', tool: "bash", call: "0123456789abcdef", line: "npm test <b>now</b>" }));
   assert.match(call, /data-call="0123456789abcdef"/);
-  assert.match(call, /<div class="tx__b tx__body"><p class="tx__line">npm test &lt;b&gt;now&lt;\/b&gt;<\/p>/, "the line opens the body, escaped");
+  assert.match(call, /<div class="tx__b tx__body"><p class="tx__say"><b>Ran a command<\/b><small>npm test &lt;b&gt;now&lt;\/b&gt;<\/small><\/p>/, "what it did opens the body, in words, escaped");
+  assert.match(call, /<p class="tx__line">npm test &lt;b&gt;now&lt;\/b&gt;<\/p>/, "the line under it, escaped");
   assert.match(call, /<\/p><p class="tx__outcome" data-call-outcome><\/p><details data-tool-args>/, "an empty outcome the browser fills, under the line");
   assert.match(call, /<details data-tool-args><summary>arguments<\/summary>/);
   assert.match(call, /<\/details><div data-call-result><\/div>/, "the slot its result is moved into");
@@ -696,7 +697,7 @@ test("end to end: the producer's stream reaches the operator's /api/transcript i
   // The run page: no record yet (it is running), a stream: the operator's section opens it, 200 not 404.
   const page = await c.send({ path: `/run?id=${jobId}`, headers: { cookie: op } });
   assert.equal(page.status, 200);
-  assert.match(page.text, /<details id="transcript" class="wf-fold run-transcript" open>/);
+  assert.match(page.text, /<div id="transcript" class="run-transcript">/);
   assert.match(page.text, /<div class="tx transcript" data-transcript data-job="job-live" tabindex="0" aria-label="Run transcript"><\/div>/);
   assert.ok(!page.text.includes(MARK), "the run page itself carries no transcript text");
   const vpage = await c.send({ path: `/run?id=${jobId}`, headers: { cookie: viewer } });

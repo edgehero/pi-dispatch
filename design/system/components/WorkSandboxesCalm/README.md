@@ -1,6 +1,6 @@
 System > Runs > Sandboxes, calm: what is open, what is kept, and can I look inside?
 
-**Planned (#1675).** Not built. It takes the place of WorkSandboxes once it is, on the same address, and that card goes.
+**Built (#1713, part of #1675).** It took the place of WorkSandboxes, on the same address.
 
 **How a person uses it.**
 - **Open now**: who has it open and where, with Attach, Watch and End.
@@ -12,7 +12,7 @@ System > Runs > Sandboxes, calm: what is open, what is kept, and can I look insi
 
 **Panels.** `p-wsbc-open`, `p-wsbc-kept`, `p-wsbc-wait`, `p-wsbc-fresh`, `p-wsbc-rest`, `p-wsbc-one`, `p-wsbc-all`, `p-wsbc-form`, `p-wsbc-now`, `p-wsbc-paused`, `p-wsbc-how`.
 
-**The server provides.** What WorkSandboxes has today.
+**The server provides.** As before: the kept workspaces, the sandboxes that wait for an answer, the shells open now, and how each machine is reached.
 
 **Why it works this way.** The page opened with one sandbox in full.
 

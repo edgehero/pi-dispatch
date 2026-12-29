@@ -1,5 +1,5 @@
 /**
- * Pin and unpin (issue #1192, the WorkKeptPage card): a run's kept file or a resident's page on
+ * Pin and unpin (issue #1192, the WorkKeptPageCalm card): a run's kept file or a resident's page on
  * Home, the same on every console, 8 in all (`INT-ARTIFACT-PINS-KEY`, the worker's `artifact-pins.mjs`). A person
  * pins from the console, an agent through `dispatch_artifact_pin`, by this same action; a resident pins its own pages
  * through its worker, never here.

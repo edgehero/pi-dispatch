@@ -11,7 +11,7 @@ import { readSandboxHosts, sandboxCommand } from "@edgehero/pi-dispatch/sandbox-
 import { outLink } from "../src/console/kit.mjs";
 import { PAGES, dataQueryOf, loadPageData, pageQueryString, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { SANDBOX_PANELS } from "../src/console/panels/sandboxes.mjs";
+import { SANDBOX_PANELS, sandboxOpen } from "../src/console/panels/sandboxes.mjs";
 import { PAGE_CSS, SHELL_CSS } from "../src/console/page-css.mjs";
 import { PORT_WORDS, sandboxPort } from "../src/sandbox-port.mjs";
 import { chromeLaunchArgs } from "../../.github/scripts/console-width-check.mjs";
@@ -63,12 +63,39 @@ test("read-only operators keep terminal commands, but no server write forms; vie
   for (const secret of ["gh-9575", "pi-dispatch-open:", "sandbox-hosts.json", "ops@mini1", "nodePath", "nonce"]) assert.equal(viewer.includes(secret), false, secret);
 });
 
+test("the page of one sandbox has the shell that is open on it in sight: Attach, the browser's route and End, and never another one's (issue #1713)", async () => {
+  // The parts behind a line are hidden until the address names one, so what stands before them is what a person sees.
+  const inSight = (page) => page.split('<div class="rg-part">')[0];
+  const seen = inSight(await SANDBOX_DRAW["sandboxes-browser-enabled.operator"]()), open = panelOf(seen, "p-wsbc-open");
+  assert.match(open, /pi-dispatch-open:/); assert.match(open, /href="\/sandbox\/gateway\/launch\?host=mini1&amp;id=gh-9575"/); assert.match(open, /data-action="sandbox-end"/);
+  assert.match(inSight(await SANDBOX_DRAW["sandboxes-driven.operator"]()), /sandbox-watch/);
+  // The fixture's one shell is gh-9575's: a page of another sandbox says nothing of it, and draws no empty card.
+  const other = inSight(await SANDBOX_DRAW["sandboxes-port.operator"]());
+  assert.equal(panelOf(other, "p-wsbc-open"), ""); assert.doesNotMatch(other, /sandbox-end|sandbox\/gateway\/launch/);
+});
+
+test("on the page of one sandbox a list of shells that was not read whole is never no shell (issue #1713)", () => {
+  const draw = (change, query = { id: "gh-9575", host: "mini1" }) => { const data = sandboxFixture(NOW); data.sessions = []; data.notices = []; Object.assign(data, change); return String(sandboxOpen({ role: "operator", now: NOW, query, data: { sandboxes: data, browserGateways: { enabledHosts: [], sessions: [] } } }) ?? ""); };
+  assert.equal(draw({}), "", "read whole and none open: no card");
+  for (const change of [{ sessionsUnavailable: true }, { sessionsMore: 40 }, { sessionsUnreadable: 2 }, { noticesUnavailable: true, noticesUnread: true }]) for (const query of [undefined, { id: "gh-9575" }]) {
+    const card = draw(change, query);
+    assert.match(card, /could not be read|not whole|not known in full/, JSON.stringify(change)); assert.match(card, /href="#p-wsbc-now"/);
+  }
+  // Another sandbox's shell is open: the sentence is of this one, and the shell of the same id on another machine is not its own.
+  const elsewhere = sandboxFixture(NOW).sessions; assert.equal(elsewhere[0].host, "mini1");
+  assert.equal(draw({ sessions: elsewhere }, { id: elsewhere[0].id, host: "build3" }), "");
+  assert.match(draw({ sessions: elsewhere }), /sandbox-end|Attach/);
+  assert.match(draw({ sessions: elsewhere, noticesUnavailable: true, noticesUnread: true }, { id: "gh-ebd7", host: "build3" }), /No shell is open on it\./);
+  const cut = draw({ sessions: elsewhere, sessionsMore: 3 }, { id: "gh-ebd7", host: "build3" });
+  assert.match(cut, /Whether a shell is open on it is not known\./); assert.doesNotMatch(cut, /No shell|No readable shell/);
+});
+
 test("browser attachment is offered only for the exact live incarnation on an enrolled host; native routes remain", async () => {
   const filled = await SANDBOX_DRAW["sandboxes-browser-enabled.operator"]();
-  const document = filled.split('id="p-wsb-open" data-panel>')[1].split('</section>')[0];
+  const document = filled.split('id="p-wsbc-now" data-panel>')[1].split('</section>')[0];
   assert.match(document, /href="\/sandbox\/gateway\/launch\?host=mini1&amp;id=gh-9575"/);
   assert.match(document, /Open in browser/); assert.match(document, /pi-dispatch-open:/); assert.match(document, /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, "the command folded below Open in Terminal (issue #1293 PR 6)");
-  for (const panel of ["p-wsb-one", "p-wsb-fresh", "p-wsb-kept", "p-wsb-how"]) assert.doesNotMatch(filled.split(`id="${panel}" data-panel>`)[1].split('</section>')[0], /sandbox\/gateway\/launch/, `${panel}: unopened workspace has no browser attach`);
+  for (const panel of ["p-wsbc-one", "p-wsbc-fresh", "p-wsbc-all", "p-wsbc-how"]) assert.doesNotMatch(filled.split(`id="${panel}" data-panel>`)[1].split('</section>')[0], /sandbox\/gateway\/launch/, `${panel}: unopened workspace has no browser attach`);
   for (const state of ["sandboxes-populated.operator", "sandboxes-browser-readonly.operator", "sandboxes-browser-unavailable.operator"]) assert.doesNotMatch(await SANDBOX_DRAW[state](), /href="\/sandbox\/gateway\/launch/);
   const shell = { host: "mini1", id: "gh-9575", containerId: "a".repeat(64), nonce: "b".repeat(32) };
   const view = { role: "operator", data: { browserGateways: { enabledHosts: ["mini1"], sessions: [shell] } } };
@@ -105,7 +132,7 @@ test("host-derived windows are shown dynamically, failed reads stay unknown, uns
   const partial = await SANDBOX_DRAW["sandboxes-cleanup-notices.operator"]();
   assert.match(partial, /1 shown/); assert.match(partial, /incomplete/); assert.doesNotMatch(partial, />1 open</);
   const unsupported = await SANDBOX_DRAW["sandboxes-unsupported.operator"]();
-  const run = unsupported.split('id="p-wsb-one" data-panel>')[1].split('</section>')[0];
+  const run = unsupported.split('id="p-wsbc-one" data-panel>')[1].split('</section>')[0];
   assert.doesNotMatch(run, /pi-dispatch-open:/); assert.match(run, /no sandbox shell/); assert.doesNotMatch(run, /name="publish"|sandbox-pin/, "nor a port or a pin");
 });
 
@@ -198,12 +225,12 @@ test("a sandbox's pi version is the host's only for the image that host booted o
   assert.ok(recorded.includes("pi 1.4.0 in the image. No overlay is mounted"), "its own record says");
   // A trigger's own run.image, on a fresh sandbox.
   const own = await pageWith((report) => { report.plan.image = "registry.example/custom:7"; });
-  const fresh = own.slice(own.indexOf('id="p-wsb-fresh"'));
+  const fresh = own.slice(own.indexOf('id="p-wsbc-fresh"'));
   assert.ok(fresh.includes(plain), "the fresh line cannot name it either");
   assert.ok(!fresh.includes(named));
 });
 
-// ---- issue #1360: the page of the WorkSandboxes card -------------------------------------------------------------------
+// ---- issue #1360: the page of the WorkSandboxesCalm card -------------------------------------------------------------------
 
 const panelOf = (page, id) => page.split(`id="${id}" data-panel>`)[1].split("</section>")[0];
 const textOf = (markup) => markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,:])/g, "$1").trim();
@@ -223,7 +250,7 @@ test("sandboxPort: only a host that says its egress policy is off gets a link wi
 });
 
 test("Publish a port: the preview's one solid button carries the checked port, its command the same port, and it says whose 127.0.0.1 it is", async () => {
-  const page = await SANDBOX_DRAW["sandboxes-port.operator"](), one = panelOf(page, "p-wsb-one"), said = textOf(one);
+  const page = await SANDBOX_DRAW["sandboxes-port.operator"](), one = panelOf(page, "p-wsbc-one"), said = textOf(one);
   const withPort = linksOf(page).filter((l) => l.publish !== undefined);
   assert.deepEqual(withPort, [{ verb: "open", id: "gh-ebd7", host: "build3", publish: "8080:3000" }], "one link, on the workspace and the host shown");
   assert.equal((one.match(/btn--primary/g) ?? []).length, 1); assert.match(one, /<a class="btn btn--sm btn--primary" href="pi-dispatch-open:\/\/open\/gh-ebd7\?host=build3&amp;publish=8080%3A3000"/);
@@ -231,16 +258,16 @@ test("Publish a port: the preview's one solid button carries the checked port, i
   assert.match(said, /Port 3000 of the shell answers on 127\.0\.0\.1:8080 of build3, and on none of its other addresses/);
   assert.match(said, /That is build3’s own 127\.0\.0\.1, not this browser’s, unless this browser runs on build3\. To reach it from here, also run ssh -N -L 8080:127\.0\.0\.1:8080 -- pdjob@build3 on this computer/);
   assert.match(said, /An opener from an earlier release refuses this link/);
-  const here = textOf(panelOf(await SANDBOX_DRAW["sandboxes-port-here.operator"](), "p-wsb-one"));
+  const here = textOf(panelOf(await SANDBOX_DRAW["sandboxes-port-here.operator"](), "p-wsbc-one"));
   assert.match(here, /build3 is this computer, as its terminal target says, so open http:\/\/127\.0\.0\.1:3000 here/); assert.doesNotMatch(here, /ssh -N|build3’s own 127/);
-  const noTarget = textOf(panelOf(await SANDBOX_DRAW["sandboxes-port-no-target.operator"](), "p-wsb-one"));
+  const noTarget = textOf(panelOf(await SANDBOX_DRAW["sandboxes-port-no-target.operator"](), "p-wsbc-one"));
   assert.match(noTarget, /build3 has no terminal target yet/); assert.doesNotMatch(noTarget, /ssh -N/);
   assert.match(textOf(await SANDBOX_DRAW["sandboxes-port-prepared.operator"]()), /It opens with the network it was prepared with/);
 });
 
 test("Publish a port: each refusal is said where it was typed, and no link on the page carries a port", async () => {
   for (const [state, why] of [["egress", /Refused: build3’s egress policy is on/], ["unknown", /Whether build3’s egress policy is off is not known/], ["not-one", /“0\.0\.0\.0:80” is not a port/], ["shell-open", /A shell is open on this workspace already/]]) {
-    const page = await SANDBOX_DRAW[`sandboxes-port-${state}.operator`](), one = panelOf(page, "p-wsb-one");
+    const page = await SANDBOX_DRAW[`sandboxes-port-${state}.operator`](), one = panelOf(page, "p-wsbc-one");
     assert.match(textOf(one), why, state);
     assert.ok(linksOf(page).length > 0 && linksOf(page).every((l) => l.publish === undefined), state);
     assert.doesNotMatch(page, /--publish/, `${state}: nor a command to copy`); assert.doesNotMatch(one, /class="confirm"/, state);
@@ -259,39 +286,39 @@ test("an address with a port is of one id on one host, bounded, once, and never 
 });
 
 test("two hosts that keep a workspace of one id: neither is opened until its host is chosen; one that is not kept is never drawn as another's", async () => {
-  const one = panelOf(await SANDBOX_DRAW["sandboxes-same-id.operator"](), "p-wsb-one");
+  const one = panelOf(await SANDBOX_DRAW["sandboxes-same-id.operator"](), "p-wsbc-one");
   assert.deepEqual([...one.matchAll(/href="\/runs\/sandboxes\?id=gh-9575&amp;host=([^"]+)"/g)].map((m) => m[1]), ["mini1", "build3"]);
   assert.doesNotMatch(one, /pi-dispatch-open:|data-action|name="publish"/);
-  const gone = panelOf(await SANDBOX_DRAW["sandboxes-not-kept.operator"](), "p-wsb-one");
+  const gone = panelOf(await SANDBOX_DRAW["sandboxes-not-kept.operator"](), "p-wsbc-one");
   assert.match(textOf(gone), /mini1 published no kept workspace of this id/); assert.doesNotMatch(gone, /pi-dispatch-open:|data-action/);
   // A list that is not whole does not say it is gone.
-  assert.match(textOf(panelOf(await SANDBOX_DRAW["sandboxes-stale.operator"](), "p-wsb-one")), /is not whole, so it may be missing from it/);
-  assert.equal(panelOf(await SANDBOX_DRAW["sandboxes-none-opened.operator"](), "p-wsb-one"), "", "no card until one is opened");
+  assert.match(textOf(panelOf(await SANDBOX_DRAW["sandboxes-stale.operator"](), "p-wsbc-one")), /is not whole, so it may be missing from it/);
+  assert.equal(panelOf(await SANDBOX_DRAW["sandboxes-none-opened.operator"](), "p-wsbc-one"), "", "no card until one is opened");
 });
 
 test("Pin and End name the machine and the object they stand on; the opened workspace takes its Task from its run's record", async () => {
   const page = await SANDBOX_DRAW["sandboxes-populated.operator"]();
-  const pin = /<form class="act" data-action="sandbox-pin"[\s\S]*?<\/form>/.exec(panelOf(page, "p-wsb-one"))[0], end = /<form class="act" data-action="sandbox-end"[\s\S]*?<\/form>/.exec(panelOf(page, "p-wsb-open"))[0];
+  const pin = /<form class="act" data-action="sandbox-pin"[\s\S]*?<\/form>/.exec(panelOf(page, "p-wsbc-one"))[0], end = /<form class="act" data-action="sandbox-end"[\s\S]*?<\/form>/.exec(panelOf(page, "p-wsbc-now"))[0];
   const fields = (form) => Object.fromEntries([...form.matchAll(/name="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(fields(pin), { host: "mini1", id: "gh-9575" });
   assert.deepEqual(fields(end), { host: "mini1", id: "gh-9575", nonce: "1".repeat(32), containerId: "2".repeat(64) }, "this exact shell");
-  assert.match(textOf(panelOf(await SANDBOX_DRAW["sandboxes-task.operator"](), "p-wsb-one")), /Task acme\/web#142/);
+  assert.match(textOf(panelOf(await SANDBOX_DRAW["sandboxes-task.operator"](), "p-wsbc-one")), /Task acme\/web#142/);
   const past = await SANDBOX_DRAW["sandboxes-past-window.operator"]();
-  assert.match(textOf(panelOf(past, "p-wsb-one")), /past its window: pin it to open it/);
-  assert.doesNotMatch(panelOf(past, "p-wsb-one"), /pi-dispatch-open:|name="publish"/, "no link the host would refuse");
-  assert.match(panelOf(past, "p-wsb-kept"), /data-action="sandbox-pin"/);
+  assert.match(textOf(panelOf(past, "p-wsbc-one")), /past its window: pin it to open it/);
+  assert.doesNotMatch(panelOf(past, "p-wsbc-one"), /pi-dispatch-open:|name="publish"/, "no link the host would refuse");
+  assert.match(panelOf(past, "p-wsbc-all"), /data-action="sandbox-pin"/);
 });
 
 test("Open now says who opened a shell and when, who drives and watches it; How it opens says the install, each host's SSH and the gateway", async () => {
-  const page = await SANDBOX_DRAW["sandboxes-driven.operator"](), open = textOf(panelOf(page, "p-wsb-open")), how = textOf(panelOf(page, "p-wsb-how"));
+  const page = await SANDBOX_DRAW["sandboxes-driven.operator"](), open = textOf(panelOf(page, "p-wsbc-now")), how = textOf(panelOf(page, "p-wsbc-how"));
   assert.match(open, /gh-9575 on mini1 Opened by ops on local\. Open since 2026-10-08 15:20 UTC, 19m\. sam is driving in the browser, and lets operators watch\. Watching now: alex\./);
-  assert.match(panelOf(page, "p-wsb-open"), /kind=watch/);
+  assert.match(panelOf(page, "p-wsbc-now"), /kind=watch/);
   for (const words of ["Let operators watch for up to 3 others", "wider than 760 pixels", "1 host is enrolled: mini1", "pi-dispatch opener install --config sandbox-hosts.json", "mini1: ops@mini1", "build3: pdjob@build3", "your current operator token again"]) assert.ok(how.includes(words), words);
   assert.match(page, /href="\/api\/sandbox-hosts" download="sandbox-hosts\.json"/); assert.match(page, /href="\/fleet\/host\/settings\?name=build3#p-whs-terminal"/);
-  assert.match(textOf(panelOf(await SANDBOX_DRAW["sandboxes-targets-unread.operator"](), "p-wsb-how")), /The terminal targets could not be read: the sandbox hosts file could not be used \(EACCES\)/);
+  assert.match(textOf(panelOf(await SANDBOX_DRAW["sandboxes-targets-unread.operator"](), "p-wsbc-how")), /The terminal targets could not be read: the sandbox hosts file could not be used \(EACCES\)/);
   // The gateway's own page: the shells of its host alone, first, with nothing to prepare, pin or end.
   const choose = await SANDBOX_DRAW["sandboxes-choose.operator"]();
-  assert.ok(choose.indexOf('id="p-wsb-open"') < choose.indexOf('id="p-wsb-kept"')); assert.doesNotMatch(choose, /data-action=|name="publish"/);
+  assert.ok(choose.indexOf('id="p-wsbc-now"') < choose.indexOf('id="p-wsbc-all"')); assert.doesNotMatch(choose, /data-action=|name="publish"/);
   assert.match(textOf(await SANDBOX_DRAW["sandboxes-choose-off.operator"]()), /The browser gateway is not enabled for mini1/);
 });
 
@@ -308,7 +335,7 @@ test("a viewer and an agent are drawn nothing of any state, port or not", async 
     assert.equal(page.status, 403, role); assert.doesNotMatch(String(page.html), /gh-9575|ops@mini1|pi-dispatch-open|--publish/, role);
   }
   assert.equal(reads, 0);
-  assert.equal(Object.hasOwn(PAGE_CSS, "sandboxes"), false, "the page's look is the shared stylesheet's");
+  assert.equal(PAGE_CSS.sandboxes, PAGE_CSS["kept-pages"], "the page's look is the Runs pages' shared one");
 });
 
 test("a run's record that could not be read makes the pill Not live only where that run's workspace is drawn", () => {
@@ -335,7 +362,7 @@ test("terminal targets that could not be read are never drawn as none being set,
   for (const [what, make, words] of [...states, ["no file may be opened", () => {}, /could not be used \(EACCES\)/]]) {
     make();
     const { data, page } = await pageOn(what === "no file may be opened" ? HOSTS_UNREAD : read), said = textOf(page);
-    assert.match(textOf(panelOf(page, "p-wsb-how")), words, what);
+    assert.match(textOf(panelOf(page, "p-wsbc-how")), words, what);
     assert.match(said, /How to reach it from here is not known: the terminal targets could not be read/, what);
     assert.match(said, /The terminal targets could not be read, so the remote command is not known/, what);
     assert.doesNotMatch(said, /no terminal target yet|Set its terminal target|Set it\b/, what);
@@ -360,7 +387,7 @@ test("terminal targets that could not be read are never drawn as none being set,
 
 test("the browser terminals: an enrollment nobody could read is not a gateway that is off, and a list that is cut is not one that was not read", async () => {
   const choose = await SANDBOX_DRAW["sandboxes-choose-unread.operator"]();
-  assert.match(textOf(panelOf(choose, "p-wsb-open")), /Gateway enrollment could not be read or validated\..*Whether the browser gateway is enabled for mini1 is not known/);
+  assert.match(textOf(panelOf(choose, "p-wsbc-now")), /Gateway enrollment could not be read or validated\..*Whether the browser gateway is enabled for mini1 is not known/);
   assert.doesNotMatch(choose, /gateway is not enabled/); assert.match(choose, /class="live live--off"[^>]* data-unread>/);
   const shell = sandboxFixture().sessions[0], viewOf = (over) => ({ role: "operator", data: { browserGateways: { enabledHosts: ["mini1"], sessions: [shell], drivers: [], ...over } } });
   const unread = { partial: true, unread: true, more: 0, unreadable: 0 }, cut = { partial: true, unread: false, more: 3, unreadable: 0 };
@@ -369,16 +396,16 @@ test("the browser terminals: an enrollment nobody could read is not a gateway th
   assert.equal(sandboxDriverText(viewOf({ partial: false }), shell), null);
   // One room that did not answer, as the gateway's view says it: no sentence of its own, so the pill goes by the mark, and the page says it.
   const report = sandboxFixture(), query = parsePageQuery("sandboxes", "").query;
-  const on = async (over) => { const data = await loadPageData("sandboxes", query, { now: () => NOW, sandboxes: { hosts: () => ({ config: SANDBOX_HOSTS_FIXTURE }), read: async () => report }, gatewayView: async () => viewOf(over).data.browserGateways }, { role: "operator" }); return [dataUnread(data, "sandboxes"), textOf(panelOf(String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html), "p-wsb-how"))]; };
+  const on = async (over) => { const data = await loadPageData("sandboxes", query, { now: () => NOW, sandboxes: { hosts: () => ({ config: SANDBOX_HOSTS_FIXTURE }), read: async () => report }, gatewayView: async () => viewOf(over).data.browserGateways }, { role: "operator" }); return [dataUnread(data, "sandboxes"), textOf(panelOf(String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html), "p-wsbc-how"))]; };
   const [lost, how] = await on(unread); assert.equal(lost, true); assert.match(how, /Who drives or watches a shell in the browser could not be read/);
   assert.equal((await on(cut))[0], false);
 });
 
 test("a port's preview says to listen on 0.0.0.0 inside the shell while the port stays on 127.0.0.1, and says when an open shell cannot be told", async () => {
-  const said = textOf(panelOf(await SANDBOX_DRAW["sandboxes-port.operator"](), "p-wsb-one"));
+  const said = textOf(panelOf(await SANDBOX_DRAW["sandboxes-port.operator"](), "p-wsbc-one"));
   assert.match(said, /127\.0\.0\.1:8080 of build3, and on none of its other addresses\. That is build3’s own 127.*Start your server on 0\.0\.0\.0 inside the shell\. That is the container’s own address/);
   assert.doesNotMatch(said, /Whether a shell is open/);
-  const draw = SANDBOX_PANELS.find(([id]) => id === "p-wsb-one")[1], query = parsePageQuery("sandboxes", "id=gh-ebd7&host=build3&publish=3000").query;
+  const draw = SANDBOX_PANELS.find(([id]) => id === "p-wsbc-one")[1], query = parsePageQuery("sandboxes", "id=gh-ebd7&host=build3&publish=3000").query;
   const on = (over) => { const sandboxes = { ...sandboxFixture(), sessions: [], ...over }; for (const h of sandboxes.hosts) h.settings = { ...h.settings, egress: false }; return textOf(String(draw({ role: "operator", now: NOW, query, data: { sandboxes, sandboxHosts: SANDBOX_HOSTS_FIXTURE } }))); };
   assert.match(on({ sessionsUnavailable: true }), /not known: the open shells could not be read\. If one is, build3 refuses this one/);
   for (const over of [{ sessionsMore: 2 }, { sessionsUnreadable: 1 }]) assert.match(on(over), /not known: the list of open shells is not whole/);
@@ -390,7 +417,7 @@ test("the run's record speaks only for the host its attempt ran on: a workspace 
   const on = async (host) => {
     const record = { ...LOADED_SAMPLES.everything(), jobId: "gh-ebd7", target: "acme/web#142", host }; if (host === null) delete record.host;
     const data = await loadPageData("sandboxes", query, { now: () => NOW, fleet: { runById: async () => ({ record }) }, sandboxes: { hosts: () => ({ config: SANDBOX_HOSTS_FIXTURE }), read: async () => sandboxFixture() } }, { role: "operator" });
-    return textOf(panelOf(String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html), "p-wsb-one"));
+    return textOf(panelOf(String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html), "p-wsbc-one"));
   };
   const own = await on("build3"); assert.match(own, /Task acme\/web#142/); assert.match(own, /gh-ebd7 itself also loaded/); assert.doesNotMatch(own, /its attempt on|names no host/);
   const other = await on("mini1"); assert.match(other, /Task not known: the run’s record is of its attempt on mini1/); assert.match(other, /What this workspace’s run loaded is not known: the run’s record is of its attempt on mini1/);

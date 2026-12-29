@@ -185,7 +185,7 @@ import { CAP_SECRET, parseCaps } from "@edgehero/pi-dispatch/capabilities";
 import { sessionKeyOfRecord } from "@edgehero/pi-dispatch/session-key";
 // The live transcript's key, kinds, outcomes and tool charset (issue #643), the worker's own, so the reader and the
 // publisher cannot drift on the stream's contract.
-import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
+import { LIVE_CALL_RE, LIVE_KINDS, LIVE_LINE_MAX, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_PRIORS, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, liveKeyFor } from "@edgehero/pi-dispatch/live-transcript";
 import { makeTranscriptFiles } from "./transcript-files.mjs";
 // The progress key and its caps (issue #644), the worker's own, for the same reason.
 import { COMMENT_ID_RE, PROGRESS_COUNT_MAX, PROGRESS_MAX_BYTES, PROGRESS_NOTE_MAX, PROGRESS_PHASE_MAX, PROGRESS_PHASES_MAX, PROGRESS_RECENT_MAX, PROGRESS_RUNNING_MAX, parseStepsKey, progressKeyFor, stepsKeyFor } from "@edgehero/pi-dispatch/run-progress";
@@ -2520,7 +2520,7 @@ export async function readFleetRecords({ url, env = process.env, sinceMs, now = 
  * by `filters`. With `triggers`, the triggers file's rows as they stand, a run's trigger is the row it has now, by the one rule every
  * page joins them with (`attributeRunsToTriggers`), and none where its number is another entry's by now. Null where it could not be read.
  */
-export async function readDelivered({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, windowDays = 90, filters = {}, triggers = null, fs }) {
+export async function readDelivered({ url, env = process.env, now = () => Date.now(), redisFn = makeRedisClient, timeoutMs = 2500, windowDays = 90, filters = {}, triggers = null, fs, weeks = false }) {
   const facts = await deploymentFacts(env);
   if (facts.problem) return null;
   let enabled = true;
@@ -2530,7 +2530,7 @@ export async function readDelivered({ url, env = process.env, now = () => Date.n
     parseConnection(url, { failFast: true });
     redis = redisFn(url);
     redis.on?.("error", () => {});
-    return await readOutcomes({ redis, logsDir: facts.logsDir, retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, now, windowDays, filters, ...(triggers === null ? {} : { triggerOf: triggerOfNow(triggers) }), timeoutMs, enabled, ...(fs ? { fs } : {}) });
+    return await readOutcomes({ redis, logsDir: facts.logsDir, retentionDays: facts.retentionDays, localHost: facts.localHost, indexMax: facts.runMirrorMaxRuns, now, windowDays, filters, weeks, ...(triggers === null ? {} : { triggerOf: triggerOfNow(triggers) }), timeoutMs, enabled, ...(fs ? { fs } : {}) });
   } catch {
     return null;
   } finally {
@@ -10901,7 +10901,7 @@ function transcriptEntryOf(row) {
     const name = list[i];
     const value = list[i + 1];
     if (typeof name !== "string" || typeof value !== "string" || Object.hasOwn(f, name)) continue;
-    if (name === "kind" || name === "ts" || name === "text" || name === "tool" || name === "error" || name === "truncated" || name === "outcome" || name === "call" || name === "line" || name === "ms" || name === "skill" || name === "tier") f[name] = value;
+    if (name === "kind" || name === "ts" || name === "text" || name === "tool" || name === "error" || name === "truncated" || name === "outcome" || name === "call" || name === "line" || name === "ms" || name === "skill" || name === "tier" || name === "prior") f[name] = value;
   }
   const kind = LIVE_KINDS.includes(f.kind) ? f.kind : "note";
   let text = typeof f.text === "string" && kind !== "reset" && kind !== "skipped" && kind !== "end" ? f.text : null;
@@ -10928,6 +10928,8 @@ function transcriptEntryOf(row) {
     // Issue #1201: a skill entry's skill and where it came from, in their shapes.
     skill: kind === "skill" && typeof f.skill === "string" && (f.skill === "?" || LIVE_SKILL_NAME_RE.test(f.skill)) ? f.skill : null,
     tier: kind === "skill" && LIVE_SKILL_TIERS.includes(f.tier) ? f.tier : null,
+    // Issue #1713: a call an earlier run of the same session made (`1`), or that run or this one (`?`); only where the worker says so.
+    ...(kind === "tool-call" && LIVE_PRIORS.includes(f.prior) ? { prior: f.prior } : {}),
   };
 }
 

@@ -188,7 +188,7 @@ test("frameHtml marks a section's item current only where the page stands for on
 test("the head and the crumbs: the page's title, its section and System above it, and a kept file's way back to whose it is", async () => {
   const crumbs = (page) => /<nav class="wf-crumbs" aria-label="Where you are">([^]*?)<\/nav>/.exec(page)?.[1] ?? null;
   const sep = ' <span aria-hidden="true">/</span> ';
-  assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><p class="wf-sub">[^<]+<\/p><\/div><\/div>/);
+  assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><\/div><\/div>/);
   assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
   assert.equal(crumbs((await draw("outcomes")).html), `<span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">Outcomes</span>`, "a section's view: its section, then its own name");
   assert.equal(crumbs((await draw("projects")).html), `<span aria-current="page">Projects</span>`, "a Work section's first page: the page alone");
@@ -395,9 +395,9 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     assert.deepEqual(panels.map((p) => p.id), ids, `${name}: pagePanels lists panelIds`);
     const page = String((await renderPage(name, ctx)).html);
     // The Zero touch page draws its numbers alone while its report is not ready, here one that was not read (issue
-    // #988; tracking that has not started, issue #962): the other four would hold the same sentence, or nothing.
-    const left = name === "zero-touch" ? panels.filter((p) => p.id.startsWith("p-wzt-") && p.id !== "p-wzt-numbers") : [];
-    assert.equal(left.length, name === "zero-touch" ? 4 : 0, name);
+    // #988; tracking that has not started, issue #962): the other nine would hold the same sentence, or nothing.
+    const left = name === "zero-touch" ? panels.filter((p) => p.id.startsWith("p-wzc-") && p.id !== "p-wzc-nums") : [];
+    assert.equal(left.length, name === "zero-touch" ? 9 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
       const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";

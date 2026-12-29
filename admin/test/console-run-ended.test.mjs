@@ -33,7 +33,7 @@ import { cronForgeRunData } from "../../worker/src/schedules.mjs";
 import { driveJobFields } from "../../worker/src/roadmap-drive-start.mjs";
 
 /**
- * Issue #1360, the WorkRun card: when a run's page is an ended run's, that every part of the page agrees on it, and that a page
+ * Issue #1360, the WorkRunCalm card: when a run's page is an ended run's, that every part of the page agrees on it, and that a page
  * open while its run ends turns into it, over a real server and its real live stream.
  */
 const { enqueueStartedInvestigation, enqueueAnswerDraftJob, enqueueCouncilJob, enqueueDispatcherDecisionJob, enqueueFixDraftJob, enqueueFolderTaskJob, enqueueLateForgeJob, enqueueLocalJob, enqueueMainCheckJob, enqueueMergeReviewJob, enqueueModelPoolCheckJob, enqueueQuestionGroupJob, enqueuePlanDraftJob, enqueueGoalsDraftJob, enqueuePartsDraftJob, enqueueTaskDraftJob, enqueueTriggerRunReporting, enqueueWatchJob, enqueueWorkflowStepJob } = workerQueue;
@@ -163,7 +163,7 @@ test("a page open while its run ends turns into the ended run's page by a real l
     const drawn = (id) => { const el = w.document.getElementById(id); return el !== null && el.innerHTML !== ""; };
     for (const id of tried ? ["p-wr-outcome", "p-wr-did"] : ENDED_ONLY) assert.equal(drawn(id), false, `${at}: ${id} is there and empty`);
     assert.ok(drawn(lead), `${at}: the live page leads with ${lead}`);
-    if (state === "working") assert.ok(w.document.getElementById("transcript") === null || w.document.getElementById("transcript").hasAttribute("open"), `${at}: a live transcript stands open`);
+    if (state === "working" && role === "operator") assert.ok(w.document.getElementById("transcript") !== null && !page.text.includes("data-tx-over"), `${at}: a live transcript is in front`);
     const [stream] = w.EventSource.streams;
     const live = await c.get(stream.url, role);
     assert.equal(live.status, 200, stream.url);
@@ -347,7 +347,7 @@ test("what started a run: every way the worker starts one, from the worker's own
     const record = buildRecord({ job, result: { outcome: "completed", exitCode: 0, turns: 3, budgetReserved: true, session, ...end }, startedAt: at, endedAt: "2026-10-16T13:05:00.000Z", host: "mini1", defaultBackend: "local" });
     const panels = await endedPanels({ id: record.jobId, record, work: { none: true }, fleet: { runTrigger: async () => null } });
     const view = { role: "operator", data: { run: { record } } };
-    const lines = [wordsOf(panels["p-wr-did"]), wordsOf(panels["p-wr-could"]), wordsOf(String(runSession(view)))].join(" ");
+    const lines = [wordsOf(panels["p-wrnc-term"]), wordsOf(panels["p-wr-could"]), wordsOf(String(runSession(view)))].join(" ");
     assert.equal(onAutomation(record), !NONE.has(how), how);
     if (NONE.has(how)) assert.doesNotMatch(lines, /trigger|run\.resume|sets no run\.steer/, how);
     else assert.match(lines, /This run's trigger keeps no session \(no run\.resume\), so there is no transcript to fork\.[^]*or the run's trigger keeps no sandbox[^]*this trigger keeps no session/, how);
@@ -394,7 +394,7 @@ test("a run refused before its container offers nothing of one: no workspace, no
   const panels = await endedPanels({ record: refused, fleet: chat });
   assert.match(panels["p-workspace"], /Nothing to open\.<\/b> The run was refused before it started\./);
   assert.doesNotMatch(wordsOf(Object.values(panels).join("")), /Open in Terminal|pi-dispatch sandbox|pi-dispatch chat|Try it before you merge|Prepare from this run|reopens a retained workspace/);
-  assert.match(panels["p-wr-did"], /refused before its container started, so there is no session to go on with/);
+  assert.match(panels["p-wrnc-term"], /refused before its container started, so there is no session to go on with/);
   assert.match(panels["p-wr-could"], /Nothing: it was refused before its container started\./);
   assert.match(wordsOf(panels["p-wr-could"]), /WorkspaceNo workspace was made: it was refused before its container started\.[^]*Its live transcriptNo live transcript/);
   assert.equal(rowOf(panels["p-wr-outcome"], "Change"), "none: it was refused before its container started");
@@ -403,22 +403,23 @@ test("a run refused before its container offers nothing of one: no workspace, no
   const ran = await endedPanels();
   assert.match(rowOf(ran["p-wr-outcome"], "Change"), /^pushed, its head is 3f2a1c9$/);
   assert.match(wordsOf(ran["p-workspace"]), /Open in Terminal[^]*pi-dispatch sandbox/);
-  assert.match(wordsOf(ran["p-wr-did"]), /pi-dispatch chat/);
+  assert.match(wordsOf(ran["p-wrnc-term"]), /pi-dispatch chat/);
   assert.match(ran["p-wr-could"], /reopens a retained workspace/);
 });
 
 test("the page says of a run only what its record holds: a key that is not there is not recorded, one that is null did not apply", async () => {
   const facts = ["replica", "replicas", "session", "plan", "dollars", "parentJobId", "skillSteps", "steered"];
   const old = await endedPanels({ record: without(endedRecord(), ...facts) });
-  const props = old["p-wr-props"];
-  for (const name of ["Replica", "Session", "Plan", "Reserved", "Parent"]) assert.equal(rowOf(props, name), "not recorded", name);
-  assert.match(props, /its parent is not recorded/);
+  // Issue #1713: what it held and its related runs are parts of their own, beside About this attempt.
+  const PLACES = [["Replica", "p-wrnc-related"], ["Session", "p-wr-props"], ["Plan", "p-wr-props"], ["Reserved", "p-wrnc-money"], ["Parent", "p-wrnc-related"]];
+  for (const [name, panel] of PLACES) assert.equal(rowOf(old[panel], name), "not recorded", name);
+  assert.match(old["p-wrnc-related"], /its parent is not recorded/);
   assert.match(old["p-wr-did"], /<p class="wf-sys__l">No steps are recorded\.<\/p>/);
   assert.doesNotMatch(Object.values(old).join(""), /declares no steps|sets no run\.steer|keeps no session|ran once|no dollar window|no parent/);
   assert.match(old["p-wr-could"], /<dt>Steering of this run<\/dt><dd><span>none is recorded/);
-  const known = (await endedPanels({ record: endedRecord({ session: null, dollars: null }) }))["p-wr-props"];
-  assert.deepEqual(["Replica", "Session", "Plan", "Reserved", "Parent"].map((name) => rowOf(known, name)), ["none", "it had none", "none", "no dollar window applied", "none"]);
-  assert.match(known, /no parent, no child found/);
+  const known = await endedPanels({ record: endedRecord({ session: null, dollars: null }) });
+  assert.deepEqual(PLACES.map(([name, panel]) => rowOf(known[panel], name)), ["none", "it had none", "none", "no dollar window applied", "none"]);
+  assert.match(known["p-wrnc-related"], /no parent, no child found/);
   // A run on nothing the forge has: its record names nothing, and no more is said.
   assert.equal(rowOf((await endedPanels({ record: without(endedRecord(), "target"), work: { none: true } }))["p-wr-outcome"], "Pull request"), "not recorded: its record names no issue or pull request");
   // The merge gate's decision names the pull request a scheduled run made, which has no work record to name it.
@@ -469,19 +470,22 @@ test("a viewer's banner names what is held back, and each of it is: this attempt
   const viewer = await endedPanels({ role: "viewer" }), operator = await endedPanels();
   const banner = wordsOf(viewer["p-viewer"]);
   const rest = (panels) => Object.entries(panels).filter(([id]) => !["p-viewer", "p-wr-work"].includes(id)).map(([, html]) => html + wordsOf(html)).join("");
-  for (const [named, held] of [
-    ["its tokens and how its cost is made up", /Tokens and dollars|<dt>Used</], ["its dollar and time limits", /Limits it ran under/], ["its memory", /Memory and size/], ["failed tool calls", /sorts by created date/],
-    ["its chat", /pi-dispatch chat/], ["the secrets it could read", /EXPORT_API_KEY/], ["its sandbox and workspace", /pi-dispatch sandbox/], ["its session and plan", /<dt>Session</],
-    ["its parent and child runs", /<dt>Parent</], ["its raw log", /data-run-log/], ["the task's title", /Sort exports by date/], ["every action", /data-act|name="csrf"|Preview a re-run/],
+  for (const [named, helds] of [
+    ["what this attempt cost in detail", [/Tokens and dollars/, /<dt>Used</]], ["its transcript and pi's notes", [/sorts by created date/, /pi-dispatch chat/]], ["what it could read", [/EXPORT_API_KEY/]],
+    ["its limits", [/Limits it ran under/]], ["its machine's memory", [/Memory and size/]], ["every action", [/data-act|name="csrf"|Preview a re-run/, /pi-dispatch sandbox/]],
+    // Not named one by one, and held back all the same.
+    [null, [/<dt>Session</, /<dt>Parent</, /data-run-log/, /Sort exports by date/]],
   ]) {
-    assert.ok(banner.includes(named), named);
-    assert.match(rest(operator), held, `an operator has ${named}`);
-    assert.doesNotMatch(rest(viewer), held, `a viewer has not: ${named}`);
+    if (named !== null) assert.ok(banner.replaceAll("&#39;", "'").includes(named), named);
+    for (const held of helds) {
+      assert.match(rest(operator), held, `an operator has ${named}: ${held}`);
+      assert.doesNotMatch(rest(viewer), held, `a viewer has not: ${named}: ${held}`);
+    }
   }
   // This work is a viewer's as it is an operator's, with what each run cost, this one too, and so are the kept files: the banner says
   // that, and never that the cost of this attempt is held back.
   assert.match(viewer["p-wr-work"], /this attempt[^]*\$0\.71/);
-  assert.match(banner, /What each run of the task cost, this one too, stands under This work, and the files the run kept are shown to you too/);
+  assert.match(banner, /What each run of the task cost is under Every run on its task/);
   assert.doesNotMatch(banner, /its cost(?! is made up)/);
   assert.match(viewer["p-artifacts"], /exports-newest-first\.png/);
   assert.doesNotMatch(rest(viewer), /\$0\.71/);

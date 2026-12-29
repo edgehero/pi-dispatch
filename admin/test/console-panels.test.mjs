@@ -220,7 +220,7 @@ test("a run id outside the run-id charset is shown as escaped text with no link 
   assert.match(out, /<td class="wr-id"><a class="link code" href="\/run\?id=gh-ok.1%3A2">gh-ok.1:2<\/a><\/td>/, "a well-formed id is linked, in the id face");
   const links = [...out.matchAll(/href="\/run\?id=([^"]*)"/g)].map((m) => decodeURIComponent(m[1]));
   for (const id of links) assert.equal(parsePageQuery("run", new URLSearchParams({ id })).refusal, undefined, `every run link is one /run accepts: ${id}`);
-  assert.deepEqual(links, ["gh-ok.1:2"]);
+  assert.deepEqual([...new Set(links)], ["gh-ok.1:2"], "in the newest and in every run alike");
   assert.match(out, /<td class="wr-id"><span class="code">gh 1&lt;b&gt;&amp;x<\/span><\/td>/, "the odd id is plain escaped text");
   assert.ok(out.includes(`<span class="code">${"x".repeat(201)}</span>`), "an over-long id too");
 });
@@ -978,7 +978,7 @@ test("the run page's Progress panel (issue #644): a finished run shows its recor
   assert.match(op, /<dt>Sum of step durations<\/dt><dd>1m<\/dd>(?:<\/div><div class="fact">)?<dt>Longest step<\/dt><dd>2\.5 s<\/dd>(?:<\/div><div class="fact">)?<dt>Phases declared<\/dt>/, "no interrupted step: no row for it");
   assert.match(op, /<dt>Last phase<\/dt><dd>3 of 3<\/dd>/);
   assert.match(op, /<td class="mono">bash<\/td><td class="num">6<\/td>/);
-  assert.ok(!op.includes("script") && !op.includes("RECORD-TEXT"), "a key outside the closed set, and a free string, never leave the record");
+  assert.ok(!op.includes("<script") && !op.includes("&lt;script") && !op.includes("RECORD-TEXT"), "a key outside the closed set, and a free string, never leave the record");
   assert.match(op, /KEY-PHASE-NAME/, "an operator also gets the phase names while the key is kept");
   const viewer = String(howFar(view("viewer", { run: { record }, progress: key })));
   assert.match(viewer, /<dt>Steps<\/dt><dd>14<\/dd>/);
@@ -1099,7 +1099,7 @@ test("the run page's recovery rows (issue #645): where a durable run came from, 
     checkpoints: { written: 5, failed: 0, skipped: 1 },
   };
   const q = parsePageQuery("run", "id=gh-77.r1").query;
-  const page = async (role, r) => (await pagePanels("run", ctxOf(role, { run: { record: r, source: "local" } }, q))).find((p) => p.id === "p-wr-props").html;
+  const page = async (role, r) => (await pagePanels("run", ctxOf(role, { run: { record: r, source: "local" } }, q))).filter((p) => ["p-wr-props", "p-wrnc-related"].includes(p.id)).map((p) => p.html).join("");
   for (const role of ["viewer", "operator"]) {
     const html = String(await page(role, record));
     assert.match(html, /<dt>Recovery of<\/dt><dd><span><a class="mono" href="\/run\?id=gh-77">gh-77<\/a><\/span><\/dd>/, `${role}: the base run, by the run-link helper`);
@@ -1145,10 +1145,10 @@ test("the run page's Inbox panel (issue #646): the list for both roles without t
   assert.match(op, new RegExp(`name="id" value="${q}"`));
   assert.ok(!op.includes(`value="${d}"`));
   assert.equal((op.match(/data-action="steer"/g) ?? []).length, 1, "one form, whose kind a person picks");
-  assert.match(op, /<input type="radio" name="steer-kind" value="steer" data-key="mode" checked>Steer/);
-  assert.match(op, /<input type="radio" name="steer-kind" value="followUp" data-key="mode">Follow up/);
+  assert.match(op, /<input type="radio" name="steer-kind" value="steer" data-key="mode" checked>after its tool calls now/);
+  assert.match(op, /<input type="radio" name="steer-kind" value="followUp" data-key="mode">when it would stop/);
   assert.match(op, /name="jobId" value="gh-1"/);
-  assert.match(op, /Both spend from this run's reservation/);
+  assert.match(op, /What a message costs comes out of what this run holds/);
   assert.ok(!op.includes("<script>") && op.includes("&lt;script&gt;"), "escaped");
   for (const role of ["operator", "viewer"]) for (const html of [String(runInbox(view(role, box))), String(runInbox(view(role, box, true)))]) assert.ok(!html.includes("INBOX-TEXT-CANARY"), `${role}: no text anywhere in the list`);
   const viewer = String(runInbox(view("viewer", box)));
@@ -1494,7 +1494,7 @@ test("the runs table: the outcome as the panel's word under its task, and the re
   // An outcome this release does not know: shown as itself, as a failure.
   assert.equal(cellOf("gh-u"), `vapour: ${NO_REASON_SHORT}`);
   // Every link in the column is one the runs filter accepts.
-  for (const m of out.matchAll(/href="\/runs\?([^"]*)"/g)) assert.equal(parsePageQuery("runs", new URLSearchParams(m[1].replace(/&amp;/g, "&"))).refusal, undefined, m[1]);
+  for (const m of out.matchAll(/href="\/runs\?([^"]*)"/g)) assert.equal(parsePageQuery("runs", new URLSearchParams(m[1].split("#")[0].replace(/&amp;/g, "&"))).refusal, undefined, m[1]);
   assert.ok(!/style=/.test(out), "no inline style (the CSP forbids it)");
   assert.match(out, /<th scope="col">Host<\/th>/);
 });

@@ -61,7 +61,7 @@ const ICONS = new Set(ICON_NAMES);
 export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "q", "transcript"]);
 
 /**
- * The runs search field's id (the WorkRuns card's search pill): the top bar's Search button links to `/runs#q`
+ * The runs search field's id (the WorkRunsCalm card's search pill): the top bar's Search button links to `/runs#q`
  * (`shell.mjs` `SEARCH_HREF`) and the browser script focuses the field it names. It is reserved (`RESERVED_IDS`), so no
  * other helper can write it, and `searchPill` is the one helper that may: the runs page's filter bar and the run-id 404
  * each draw one such field, the one the button and the script mean.
@@ -992,7 +992,7 @@ export function seg(items, { label }) {
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
 /**
- * A search pill (the WorkRuns and WorkSignIn cards'): the search icon and a search field in one pill, the field named
+ * A search pill (the WorkRunsCalm and WorkSignIn cards'): the search icon and a search field in one pill, the field named
  * by `label` in visually hidden text inside the `<label>`. `id` is the field's: `SEARCH_ID` for the runs search (the one
  * reserved id a helper may write, see there), else any kit id. `name` is its query parameter and `value` what it holds
  * (null for none); without an `id` the label around the field names it alone. The field is a bare `<input>`, as the cards draw it, not the kit's `.input`, whose ring and ground
@@ -1018,7 +1018,7 @@ export function fpill({ label, count = null, floor = false, href, on = false }) 
 }
 
 /**
- * An applied filter as a removable chip (the WorkRuns card's): "label:", its `value` in the code face, and a link that
+ * An applied filter as a removable chip (the WorkRunsCalm card's): "label:", its `value` in the code face, and a link that
  * removes it (`href`: the page's query without that filter), an icon named for what it removes ("Remove Outcome"). A
  * link, not a button: removing a filter is opening the page without it, which needs no script.
  */

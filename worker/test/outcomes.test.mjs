@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { instantOf, newOutcome } from "../src/outcome-record.mjs";
 import { OUTCOME_SCRIPTS } from "../src/outcome-store.mjs";
-import { OUTCOME_PARTIALS, computeOutcomes, outcomeCostOf, outcomeTriggerOf, outcomes30dOf, readOutcomes } from "../src/outcomes.mjs";
+import { OUTCOME_PARTIALS, computeOutcomes, outcomeCostOf, outcomeTriggerOf, outcomes30dOf, outcomesByWeek, readOutcomes } from "../src/outcomes.mjs";
 import { READ_SCRIPT } from "../src/run-mirror.mjs";
 import { TOUCH_SCRIPTS } from "../src/touch-state.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -366,4 +366,37 @@ test("#1308 read from the stores: this host's files and the other host's mirror 
 	assert.deepEqual((await read({ logsDir: alphaFiles(mine) }, second)).totals.reasons, ["run-history-partial"], "another host is named, and its older runs are in no source");
 	const alone = await readOutcomes({ redis: storesOf({ mirrored: [] }), logsDir: alphaFiles(), localHost: "alpha", retentionDays: 60, now: () => NOW });
 	assert.deepEqual([alone.totals.pullRequests, alone.totals.reasons.includes("run-records-missing")], [12, true], "the other host's outcomes are there; what its runs cost is not");
+});
+
+test("#1713 by week: read from the stores where it is asked for, over 90 days whatever window is open, and in no other report", async () => {
+	const read = (over = {}) => readOutcomes({ redis: storesOf(), logsDir: alphaFiles(), localHost: "alpha", retentionDays: 60, now: () => NOW, ...over });
+	const want = outcomesByWeek(report({ windowDays: 90 }));
+	for (const windowDays of [7, 90]) assert.deepEqual((await read({ windowDays, weeks: true })).weeks.weeks.map((w) => w.merged), want.weeks.map((w) => w.merged), `${windowDays} days open`);
+	assert.equal("weeks" in (await read()), false, "a reader that did not ask pays for no second count");
+});
+
+test("#1713 by week: a merged pull request stands in the week it was merged in, once, and the weeks add up to the hand count", () => {
+	const got = outcomesByWeek(report({ windowDays: 90 }));
+	// The records reach back 60 days, so all eight weeks are whole.
+	assert.equal(got.weeks.length, 8);
+	assert.equal(got.weeks.at(-1).toMs, NOW);
+	assert.ok(got.weeks.every((w, i) => w.toMs - w.fromMs === 7 * DAY && (i === 0 || w.fromMs === got.weeks[i - 1].toMs)));
+	const sum = (key) => got.weeks.reduce((n, w) => n + (w[key] ?? 0), 0);
+	assert.deepEqual([sum("merged"), sum("firstPass"), sum("firstPassKnown"), sum("noTouch"), sum("touchKnown"), sum("billedMicros"), sum("priced"), got.undated], [8, 5, 8, 6, 8, HAND.mergedBilledMicros, 8, 0]);
+	// By hand: api #1 was opened on day 10 and merged a day later; web #7 on day 4; api #2 on day 8 and api #4 on day 6.
+	assert.deepEqual(got.weeks.slice(-3).map((w) => w.merged), [4, 2, 2]);
+	assert.ok(got.weeks.slice(0, 5).every((w) => w.merged === 0 && w.billedMicros === null), "a week with no merge has no cost, never $0.00");
+});
+
+test("#1713 by week: a week the records do not reach is left out, not drawn low; what is not known is counted beside its number", () => {
+	const cut = outcomesByWeek(report({ windowDays: 90, coverage: { fromMs: NOW - 15 * DAY, touchFromMs: NOW - 6 * DAY } }));
+	assert.equal(cut.weeks.length, 2, "15 days hold two whole weeks");
+	assert.ok(cut.weeks[0].touchKnown < cut.weeks[0].merged, "a touch before the index began is not known");
+	assert.equal(outcomesByWeek(report({ windowDays: 7 })).weeks.length, 1, "a report of 7 days has one week");
+	const none = outcomesByWeek(report({ windowDays: 90, coverage: { fromMs: NOW } }));
+	assert.deepEqual(none.weeks, []);
+	const undated = OUTCOMES.map((o) => (o.pullRequest === 4 && o.repo === `github:${W}`.toLowerCase() ? { ...o, mergedAt: null } : o));
+	const got = outcomesByWeek(report({ windowDays: 90, outcomes: undated }));
+	assert.equal(got.undated + got.weeks.reduce((n, w) => n + w.merged, 0), 8);
+	assert.throws(() => outcomesByWeek(report(), { weeks: 0 }), /whole number/);
 });

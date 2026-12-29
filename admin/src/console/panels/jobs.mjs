@@ -99,7 +99,7 @@ export const orphanRows = (s) => list(s?.hostBudgets).flatMap((host) => list(hos
 // ---- Running ---------------------------------------------------------------------------------------------------------------
 
 /** The jobs at work, those that wait paused for an answer apart: a queue counts them as active, and they run nothing. */
-function atWork(s, v) {
+export function atWork(s, v) {
   const paused = list(s.active).map((job) => ({ job, waits: pausedJob(v, job.jobId) })).filter(({ waits }) => waits !== null);
   const ids = new Set(paused.map(({ job }) => job));
   return { running: list(s.active).filter((job) => !ids.has(job)), paused };

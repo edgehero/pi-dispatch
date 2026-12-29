@@ -1,6 +1,6 @@
 One kept page, calm: what does it say, and whose is it?
 
-**Planned (#1675).** Not built. It takes the place of WorkKeptPage once it is, on the same address, and that card goes.
+**Built (#1713, part of #1675).** It took the place of WorkKeptPage, on the same address.
 
 **How a person uses it.**
 - **The page itself** has the most room. One line under it says that it is sealed.
@@ -12,7 +12,7 @@ One kept page, calm: what does it say, and whose is it?
 
 **Panels.** `p-wkpc-page`, `p-wkpc-about`, `p-wkpc-also`, `p-wkpc-rest`, `p-wkpc-xask`, `p-wkpc-xside`, `p-wkpc-xstates`.
 
-**The server provides.** What WorkKeptPage has today (#1360).
+**The server provides.** As before: the file in its sealed frame, its pin, the files kept with it, and what its buttons sent (#1360).
 
 **Why it works this way.** Two folds of rules and a question that nobody had asked stood beside the page.
 

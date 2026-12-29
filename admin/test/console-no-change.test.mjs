@@ -237,8 +237,10 @@ const KILL_SWITCH = "the kill switch: stopping and starting the fleet or one que
 const TASKS_SEARCH = "data-narrow-by";
 const BEHIND_SEARCH = '<form class="wf-tools__f" action="/tasks" method="get" role="search" aria-label="Search tasks">';
 const ADD_NAME = '<form method="get" action="/fleet/add">';
+const RUNS_SEARCH = '<form class="filterbar wr-find" method="get" action="/runs" role="search" aria-label="Filter runs">';
 const FIND_SETTING = '<form method="get" action="/settings/defaults" role="search" aria-label="Find a setting">';
 const DRAWN_UNREAD = new Map([
+  [RUNS_SEARCH, "the search on Runs (issue #1713): a GET that filters the list, which this host's own history may still fill"],
   [FIND_SETTING, "the search on Defaults for every job (issue #1722): a GET that finds a setting by its name and changes nothing"],
   [TASKS_SEARCH, "the search on Tasks (issue #1449): a GET that filters the board and changes nothing"],
   [BEHIND_SEARCH, "the same search on the board behind New task (issue #1449): a GET that filters it and changes nothing"],
@@ -271,7 +273,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
   for (const form of ["automation-delete", "trigger-environment-edit", "automation-add", "project-edit", "project-delete", "model-role-edit", "task-create", FIND_SETTING, "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
-  assert.deepEqual([...DRAWN_UNREAD.keys()], [FIND_SETTING, TASKS_SEARCH, BEHIND_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
+  assert.deepEqual([...DRAWN_UNREAD.keys()], [RUNS_SEARCH, FIND_SETTING, TASKS_SEARCH, BEHIND_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 

@@ -76,16 +76,16 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   const cookie = await enter(token);
   const page = async (path, as = cookie) => { const got = await call(path, { cookie: as }); assert.equal(got.status, 200, got.text.slice(0, 300)); return got.text; };
 
-  const first = await page("/runs/outcomes?days=30"), numbers = text(first, "p-wo-numbers");
+  const first = await page("/runs/outcomes?days=30"), numbers = text(first, "p-woc-table");
   assert.match(numbers, /Merged\s+\d+ /);
   const merged = /Merged\s+(\d+)/.exec(numbers)[1];
   assert.ok(Number(merged) > 20, numbers);
-  assert.match(text(await page("/runs/outcomes?days=30&by=trigger"), "p-wo-by"), /Fix frontend issues/, "an automation by the name the file gives it now");
+  assert.match(text(await page("/runs/outcomes?days=30&by=trigger"), "p-woc-table"), /Fix frontend issues/, "an automation by the name the file gives it now");
   // The same count on Spend and on the automation's own part of it.
   assert.match(text(await page("/spend?range=30d"), "p-ws-tiles") || await page("/spend?range=30d"), new RegExp(`href="/runs/outcomes\\?days=30">${merged}</a>|Merged, 30 days ${merged}`));
-  const week = /Merged\s+(\d+)/.exec(text(await page("/runs/outcomes"), "p-wo-numbers"))[1];
-  assert.match(text(await page("/runs"), "p-wrs-delivered"), new RegExp(`Merged ${week},`));
-  const own = /Merged\s+(\d+)/.exec(text(await page("/runs/outcomes?days=30&trigger=rule:0"), "p-wo-numbers"))[1];
+  const week = /Merged\s+(\d+)/.exec(text(await page("/runs/outcomes"), "p-woc-table"))[1];
+  assert.match(text(await page("/runs"), "p-wrsn-out"), new RegExp(`Merged ${week},`));
+  const own = /Merged\s+(\d+)/.exec(text(await page("/runs/outcomes?days=30&trigger=rule:0"), "p-woc-table"))[1];
   assert.match(text(await page("/automation/triggers/1"), "p-wa1-delivered"), new RegExp(`Merged ${own}\\b`));
   // One run that changed nothing: its own page, and its row in the list.
   const quiet = world.outcomes.find((o) => o.change === "none" && world.records.find((r) => r.jobId === o.runId).outcome === "completed" && world.records.find((r) => r.jobId === o.runId).reason === undefined).runId;
@@ -101,8 +101,8 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   // This machine's own setting, as its Confirm writes it: the next page says it, with no wait for what is kept, and the numbers stand.
   const setting = async (line) => { writeFileSync(join(dir, ".env"), `${line}\n`, { mode: 0o600 }); return page("/runs/outcomes?days=30"); };
   const off = await setting("PI_OUTCOMES=0");
-  assert.match(text(off, "p-wo-states"), /This console's own machine does not follow its runs/);
-  assert.equal(/Merged\s+(\d+)/.exec(text(off, "p-wo-numbers"))[1], merged, "what was followed is still counted");
+  assert.match(text(off, "p-woc-missed"), /This console's own machine does not follow its runs/);
+  assert.equal(/Merged\s+(\d+)/.exec(text(off, "p-woc-table"))[1], merged, "what was followed is still counted");
   // The form, posted with exactly the fields it draws, is one its action takes.
   const form = /<form\b[^>]*data-action="host-env-set"[^]*?<\/form>/.exec(off)[0], body = {};
   for (const [tag] of form.matchAll(/<input\b[^>]*>/g)) body[/\sname="([^"]*)"/.exec(tag)[1]] = /\svalue="([^"]*)"/.exec(tag)[1];
@@ -120,7 +120,7 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
 
   // A name changed on the page is on the next one, though the read is kept; and a row deleted takes its runs' name with it, never the
   // next row's: the names are of the same reading of the file as the numbers they stand beside.
-  const byTrigger = async () => text(await page("/runs/outcomes?days=90&by=trigger"), "p-wo-by");
+  const byTrigger = async () => text(await page("/runs/outcomes?days=90&by=trigger"), "p-woc-table");
   const confirm = async (action, fields) => {
     const pageDigest = /name="pageDigest"[^>]*value="([^"]*)"/.exec(await page("/automation/triggers/1"))[1];
     const asked = await call(`/api/act/${action}/preview`, { cookie, body: { ...fields, pageDigest } });
@@ -149,7 +149,7 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   await direct.rename(index, aside);
   await direct.set(index, "not an index");
   clock += 30_001;
-  const unread = async () => /could not be read now/.test(text(await page("/runs/outcomes?days=30"), "p-wo-numbers"));
+  const unread = async () => /could not be read now/.test(text(await page("/runs/outcomes?days=30"), "p-woc-held"));
   assert.equal(await unread(), true);
   await direct.del(index);
   await direct.rename(aside, index);
@@ -162,7 +162,7 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   await mirror.mirror(missed, missed.jobId);
   clock += 30_001;
   const short = await page("/runs/outcomes?days=90");
-  assert.match(text(short, "p-wo-states"), /1 run was not followed/);
-  assert.match(text(short, "p-wo-numbers"), /Merged\s+≥\d+/);
+  assert.match(text(short, "p-woc-missed"), /1 run was not followed/);
+  assert.match(text(short, "p-woc-table"), /Merged\s+≥\d+/);
   assert.deepEqual(err.filter((line) => /unexpected failure|TypeError/.test(line)), []);
 });

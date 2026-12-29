@@ -16,12 +16,12 @@ import { isTodo, TODO_HOLD_KINDS, todoHeld } from "@edgehero/pi-dispatch/questio
 import { WORK_LANES, laneOf } from "@edgehero/pi-dispatch/work-lanes";
 import { FOLLOW_UPS_KEPT, FOLLOW_UP_JOB_CAUSES, TASK_ENDS, followUpNumbers, taskEndFacts, taskRounds } from "@edgehero/pi-dispatch/follow-up";
 
-/** The panel's words (the WorkRun card's This work, `p-wr-work`). */
+/** The panel's words (the WorkRunCalm card's This work, `p-wr-work`). */
 export const WORK_TITLE = "This work";
 export const WORK_SUB = "the task, every run on it";
 export const WORK_RUNS_HEADING = "Every run on this task";
 export const WORK_THIS_ATTEMPT = "(this attempt)";
-/** A run's cause in plain words, the record's `cause` word to the card's (WorkRun's README lists them). */
+/** A run's cause in plain words, the record's `cause` word to the card's (WorkRunCalm's README lists them). */
 export const WORK_CAUSE_WORDS = Object.freeze({ start: "the first run", answer: "an answer", expiry: "an approval's deadline", comment: "a comment", "follow-up": "a follow-up", review: "a review", drive: "the roadmap's drive", council: "the project's council", dispatcher: "a learning automation", "sent-back": "its change, sent back" });
 /** How a run ended, or that it has not: an attempt the queue retries or a recovery continues is not final. */
 export const WORK_OUTCOME_WORDS = Object.freeze({ completed: "completed", policy: "refused", failed: "failed", open: "not ended yet" });

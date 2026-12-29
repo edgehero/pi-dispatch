@@ -1,5 +1,5 @@
 /**
- * Draft a fix (issue #1314, the WorkZeroTouch card): `zero-touch-draft`, which buys one sentence from pi for a question its runs keep
+ * Draft a fix (issue #1314, the WorkZeroTouchCalm card): `zero-touch-draft`, which buys one sentence from pi for a question its runs keep
  * asking, and `zero-touch-draft-stop`, entries of the console's one action table.
  *
  * IT SPENDS MONEY ON A PRESS, so it is previewed and confirmed as every paid action is: the preview names the model, the most it can

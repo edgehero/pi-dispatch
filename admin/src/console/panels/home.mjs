@@ -218,7 +218,7 @@ export function homeSuggest(view) {
   const asks = () => {
     const { group: g, ready } = s;
     const said = `${g.name === null ? "A question that has no name yet" : `"${g.name}"`} came up in ${plural(g.asked.runs, "run")}${g.repo === null ? "" : ` of ${g.repo}`} this week. ${ready ? "pi drafted a sentence for the instructions." : "pi can draft a sentence for the instructions, as a paid run you confirm."}`;
-    return html`<p class="ask1__s">${W.suggestAsk}</p><p class="ask1__t">${said}</p><div class="tk__acts">${ui.btn({ href: `${hrefOf("zero-touch", { days: "7" })}#p-wzt-asks`, kind: ["sm"], label: ready ? W.suggestRead : W.suggestDraft })}</div>`;
+    return html`<p class="ask1__s">${W.suggestAsk}</p><p class="ask1__t">${said}</p><div class="tk__acts">${ui.btn({ href: `${hrefOf("zero-touch", { days: "7" })}#p-wzc-asks`, kind: ["sm"], label: ready ? W.suggestRead : W.suggestDraft })}</div>`;
   };
   if (s === null && list.length === 0) return unread === null ? html`` : wfCard({ title: W.suggestTitle, body: unread });
   const rest = s === null ? list.slice(1) : list;
@@ -257,7 +257,7 @@ export function homePins(view) {
     return html`<li${gone ? html` class="pn--gone"` : null}><span class="pn__f">${picture}</span>${link}</li>`;
   });
   const more = read.unreadable > 0 ? html`<p class="wf-sys__l">${read.unreadable} stored ${read.unreadable === 1 ? "pin" : "pins"} could not be read, and ${read.unreadable === 1 ? "is" : "are"} not drawn.</p>` : null;
-  return wfCard({ title: HOME_WORDS.pinsTitle, end: files ? html`<a class="link" href="${hrefOf("kept-pages")}#p-wkl-pins">${pins.length > HOME_PINS ? `All ${count(pins.length)}, and all kept pages` : "All kept pages"}</a>` : null, body: html`${items.length > 0 ? html`<ul class="pn">${items}</ul>` : null}${more}` });
+  return wfCard({ title: HOME_WORDS.pinsTitle, end: files ? html`<a class="link" href="${hrefOf("kept-pages")}#p-wklc-xpins">${pins.length > HOME_PINS ? `All ${count(pins.length)}, and all kept pages` : "All kept pages"}</a>` : null, body: html`${items.length > 0 ? html`<ul class="pn">${items}</ul>` : null}${more}` });
 }
 
 /** A day's short name in UTC ("Mon"), for the week's columns. */

@@ -20,6 +20,16 @@ TAKEN_OVER = {
     "WorkLocks": "WorkLocksCalm",
     "WorkVenues": "WorkVenuesCalm",
     "WorkNetwork": "WorkNetworkCalm",
+    "WorkRuns": "WorkRunsCalm",
+    "WorkRun": "WorkRunCalm",
+    "WorkRunLive": "WorkRunLiveCalm",
+    "WorkRunActions": "WorkRunLiveCalm",
+    "WorkOutcomes": "WorkOutcomesCalm",
+    "WorkWeek": "WorkOutcomesCalm",
+    "WorkZeroTouch": "WorkZeroTouchCalm",
+    "WorkKeptPages": "WorkKeptPagesCalm",
+    "WorkKeptPage": "WorkKeptPageCalm",
+    "WorkSandboxes": "WorkSandboxesCalm",
     "WorkHome": "WorkHomeCalm", "WorkBoard": "WorkTasksCalm", "WorkRequests": "WorkTasksCalm", "WorkTask": "WorkTaskCalm", "WorkConfirm": "WorkConfirmCalm",  # 1706
     "WorkNewTask": "WorkNewTaskCalm", "WorkGoal": "WorkGoalTasksCalm",  # 1707
     "WorkCouncil": "WorkCouncilCalm",

@@ -743,7 +743,7 @@ async function renderInChild() {
       // Issue #1359: the card's two dispatchers through the console's own read over the card's day (`dispatcher-fixture.mjs`).
       dispatchers: dispatchersFixture(NOW).service,
       outcomes: async (asked) => cannedOutcomes(asked),
-      // Issue #1572: the WorkWeek card's week and what the runs taught, as the week's service answers them.
+      // Issue #1572: the WorkOutcomesCalm card's week and what the runs taught, as the week's service answers them.
       weeks: { read: async ({ project }) => weekGot({}, { project: project.id }), lastOf: async (ids) => new Map(ids.map((id) => [id, null])) },
       learned: async () => LEARNED,
       insights: (window, opts) => assembleInsightsView(fleetPaths, window, { ...opts, pricing: { ...pricing, piAiVersion: () => "0.99.1" }, nowMs: NOW, envFn: () => env }),

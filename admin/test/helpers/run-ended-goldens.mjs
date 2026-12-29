@@ -1,5 +1,5 @@
 /**
- * An ended run's page (issue #1360, the WorkRun card): the card's own run and the page's other states, each loaded by the page's
+ * An ended run's page (issue #1360, the WorkRunCalm card): the card's own run and the page's other states, each loaded by the page's
  * own reads over a fleet that answers what the real reader answers, and drawn by the real page. What a reader may not have is
  * therefore left out by the load, as on a console, and not by the sample.
  */
@@ -34,7 +34,7 @@ export const endedRecord = (over = {}) => ({
   capacity: { slots: 4, memMiB: 16_384, cpuCenti: 800, cpus: 8 }, session: { resumed: true, bytes: 412_000 },
   bundle: { id: "web-prod", variables: ["EXPORT_API_KEY", "NPM_TOKEN", "SENTRY_DSN"], shadowed: ["NPM_TOKEN"] },
   progress: { turns: 23, steps: 19, failed: 1, toolMs: 212_000, longestStepMs: 42_000, phasesDeclared: 5, lastPhaseIndex: 4, tools: { bash: 11, read: 5, edit: 3 } },
-  skillSteps: { skill: "frontend-fix", source: "repository", commit: "9c1e2f4".padEnd(40, "0"), reported: true, reached: [0, 1, 2, 3, 4], last: 4, steps: [{ id: "read", name: "Read the issue and the code" }, { id: "reproduce", name: "Reproduce it in a browser" }, { id: "fix", name: "Change the code" }, { id: "check", name: "Run the browser tests", uses: "playwright-check" }, { id: "open-pr", name: "Open the pull request" }] },
+  skillSteps: { skill: "frontend-fix", source: "repository", commit: "9c1e2f4".padEnd(40, "0"), reported: true, reached: [0, 1, 2, 3, 4], last: 4, took: [120_000, 240_000, 300_000, 310_000, 110_000], steps: [{ id: "read", name: "Read the issue and the code" }, { id: "reproduce", name: "Reproduce it in a browser" }, { id: "fix", name: "Change the code" }, { id: "check", name: "Run the browser tests", uses: "playwright-check" }, { id: "open-pr", name: "Open the pull request" }] },
   artifacts: { kept: 3, bytes: 518_144, dropped: { size: 1 } },
   loaded: loadedField({ sources: [source("overlay"), source("repository", { skills: 3 }), source("trigger"), source("other")] }),
   ...over,

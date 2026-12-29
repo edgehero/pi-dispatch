@@ -1,5 +1,5 @@
 /**
- * A review after the checks (issue #1310), as the run page (`p-wr-review`, the WorkRun card) and the board's cards (the
+ * A review after the checks (issue #1310), as the run page (`p-wr-review`, the WorkRunCalm card) and the board's cards (the
  * WorkTasksCalm card) say it: the verdict on a head, how many findings, what they were for an operator, and where a rejection went.
  *
  * WHAT THE REVIEWER WROTE IS AN AGENT'S TEXT. The worker scrubs each line of secrets and keeps the keys and lines in a key of their

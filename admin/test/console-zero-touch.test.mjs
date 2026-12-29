@@ -31,7 +31,7 @@ test("the page renders the actual draft-answer recount for every reading role an
       const page = String((await renderPage("zero-touch", { session: { name: "reader", role }, data: { now: NOW, zeroTouch: report }, query: { days: selection.windowDays ?? 30, project: selection.project ?? null, scope: selection.scopeId ?? null } })).html);
       const tile = statOf(page, "Answered from a draft");
       assert.ok(tile.startsWith(`${expected} ${ZERO_TOUCH_WORDS.drafts}`), `${role}: the selected count, ${tile}`);
-      assert.doesNotMatch(page.match(/<section id="p-wzt-numbers" data-panel>([^]*?)<\/section>/)[1], /Coming next|Available with|#772|private-helper|as-drafted|other-project/);
+      assert.doesNotMatch(page.match(/<section id="p-wzc-nums" data-panel>([^]*?)<\/section>/)[1], /Coming next|Available with|#772|private-helper|as-drafted|other-project/);
     }
   }
 });
@@ -49,7 +49,7 @@ test("draft counts distinguish covered zero, partial retained counts and unavail
     assert.doesNotMatch(String(zeroTouchNumbers(viewOf(raw))), /wf-stat|<b>0<\/b>/, "lost evidence is not a known zero");
     const page = String((await renderPage("zero-touch", { session: { name: "ops", role: "operator" }, data: { now: NOW, zeroTouch: raw }, query: { days: 30 } })).html);
     assert.equal(page.split(ZERO_TOUCH_WORDS.unavailable).length - 1, 1, "said once on the page");
-    assert.deepEqual([...page.matchAll(/<section id="(p-wzt-[a-z]+)" data-panel>/g)].map(([, id]) => id), ["p-wzt-numbers"], "the numbers panel alone is drawn");
+    assert.deepEqual([...page.matchAll(/<section id="(p-wzc-[a-z]+)" data-panel>/g)].map(([, id]) => id), ["p-wzc-nums"], "the numbers panel alone is drawn");
   }
 });
 
@@ -81,7 +81,8 @@ test("missing-project drilldowns preserve their reserved identity without changi
   assert.match(page, /href="\/runs\?project=%7E&amp;touched=1&amp;days=7"/);
   assert.match(wordsOf(page), /Only runs in no project\. Show every project \./);
   assert.match(wordsOf(page), /The selected project 1 of 1/);
-  assert.doesNotMatch(wordsOf(page), /Every project/);
+  assert.match(page, /Runs in no project only\. <a class="link" href="\/runs\/zero-touch\?days=7">Every project<\/a>/, "only as the way back to them all");
+  assert.doesNotMatch(page, /<b>Every project<\/b>/, "never as whose numbers these are");
 });
 
 test("the page shows incomplete waiting history without suppressing the valid current rate", async () => {
@@ -141,10 +142,10 @@ test("cause charts, project/repository values and metric scale retain the actual
   assert.match(html, /width="10\.0%"/); // 4% on the published card's 40% meter scale.
   assert.match(html, /x1="12.5%"/); // The same scale places the 5% goal here.
   assert.match(html, /full scale 13 touched runs/);
-  assert.match(html, /Questions 9, Approvals 2, Failed or refused, then re-run 2/);
+  assert.match(html, /Questions 9, Approvals 2, Failed, then run again 2/);
   assert.match(html, /aria-current="page"[^>]*>.*?Zero touch/);
   assert.match(html, /<details class="wzt-p" open>/);
-  assert.equal(panelIds("zero-touch").filter((id) => id.startsWith("p-wzt-")).length, 5);
+  assert.equal(panelIds("zero-touch").filter((id) => id.startsWith("p-wzc-")).length, 10);
 });
 
 test("a fix whose questions were read in part is observed while its runs are few, and not known after that; a fix of the settings keeps its own word (#1314)", () => {
@@ -221,7 +222,7 @@ test("tracking that has not started says so once, with no totals and no zeros, a
       assert.ok(!words.includes("could not be read"), "nothing failed");
       for (const claim of ["0 of 0", "No runs", "No touches", "Not enough history", " 0 runs", " 0h", "0 waiting now", "0 fixes recorded", " 0% ", ZERO_TOUCH_WORDS.empty, ZERO_TOUCH_WORDS.noFixes, ZERO_TOUCH_WORDS.noGroups, "undefined", "NaN"]) assert.ok(!words.includes(claim), `${role}: ${claim}`);
       assert.ok(!page.includes("<b>0</b>") && !page.includes("<b>0%"));
-      assert.deepEqual([...page.matchAll(/<section id="(p-wzt-[a-z]+)"/g)].map((m) => m[1]), ["p-wzt-numbers"], "the numbers panel alone");
+      assert.deepEqual([...page.matchAll(/<section id="(p-wzc-[a-z]+)"/g)].map((m) => m[1]), ["p-wzc-nums"], "the numbers panel alone");
       assert.ok(page.includes("/runs/zero-touch?days=7"), "the window can still be chosen");
       // The card keeps the window that was asked for, the report's own or the page's.
       for (const days of [7, 90]) {
@@ -235,7 +236,7 @@ test("tracking that has not started says so once, with no totals and no zeros, a
   // Each card on its own, as a reader of one panel gets it: a title, and no count.
   const view = { role: "operator", now: NOW, query: { days: 30 }, data: { zeroTouch: zeroTouchView(notStarted(), { role: "operator", nowMs: NOW }) } };
   for (const [id, panel] of ZERO_TOUCH_PANELS) {
-    if (id !== "p-wzt-numbers") { assert.equal(String(panel(view)), "", `${id}: nothing of its own`); continue; }
+    if (id !== "p-wzc-nums") { assert.equal(String(panel(view)), "", `${id}: nothing of its own`); continue; }
     const words = wordsOf(panel(view)).replace(/(7|30|90) days/g, "");
     assert.ok(!/\d/.test(words) && words.includes(ZERO_TOUCH_WORDS.notStarted), words);
   }
@@ -267,12 +268,12 @@ test("a report waiting only on actions this host can settle says so with the set
   const operator = wordsOf(await ZERO_TOUCH_DRAW["zero-touch-waiting.operator"]());
   const said = "Zero touch is waiting for 2 actions to be settled: they ran, and their touches were not recorded. Until then the rate is not shown; missing history is never counted as zero touches.";
   assert.equal(operator.split(said).length - 1, 1, operator);
-  assert.ok(operator.includes("Preview settling") && !operator.includes("could not be read") && !operator.includes("Zero-touch streak"), "the numbers panel alone, with the settle");
+  assert.ok(operator.includes("Settle them") && !operator.includes("could not be read") && !operator.includes("Zero-touch streak"), "the numbers panel alone, with the settle");
   const viewer = wordsOf(await ZERO_TOUCH_DRAW["zero-touch-waiting.viewer"]());
-  assert.ok(viewer.includes(said) && viewer.includes(ZERO_TOUCH_WORDS.settleBy) && !viewer.includes("Preview settling"));
+  assert.ok(viewer.includes(said) && viewer.includes(ZERO_TOUCH_WORDS.settleBy) && !viewer.includes("Settle them"));
   // A ready report with touches this host holds (their begin never reached Valkey): counted as not yet recorded.
   const ready = wordsOf((await renderPage("zero-touch", { session: { name: "ops", role: "operator" }, data: { now: NOW, zeroTouch: { ...zeroTouchFixture(NOW), waiting: { touches: 1, unknown: 0, fixes: 0 } } }, query: { days: 30 } })).html);
-  assert.ok(ready.includes("1 action that ran is waiting to be settled, so its touch is not counted yet.") && ready.includes("Preview settling") && ready.includes("18%"));
+  assert.ok(ready.includes("1 action that ran is waiting to be settled, so its touch is not counted yet.") && ready.includes("Settle them") && ready.includes("18%"));
 });
 
 test("the view's reason lists are the worker's own", () => {
@@ -323,7 +324,7 @@ test("a read that failed says so once and draws no number; a read that answered 
   assert.equal(statOf(zeroTouchNumbers(viewOf(raw)), "Zero-touch streak"), "not known 30 days of observed activity make a zero-touch project");
 });
 
-// ---- issue #1360: what the WorkZeroTouch card carried over ------------------------------------------------------------------
+// ---- issue #1360: what the WorkZeroTouchCalm card carried over ------------------------------------------------------------------
 
 test("the numbers: touches per 10 attempts against the 5% goal, with its word and its week-by-week line over the goal", () => {
   const out = (rate, over = {}) => { const raw = zeroTouchFixture(NOW); raw.totals.rate = rate; raw.totals.deltaPoints = -6; Object.assign(raw, over); return zeroTouchNumbers(viewOf(raw)); };
@@ -400,9 +401,9 @@ test("by project: each project has its colour, its place in the projects file, a
 
 test("causes: six, across the fleet and by project, each counted and linked to its fix", () => {
   const out = String(zeroTouchRules(viewOf(zeroTouchFixture(NOW))));
-  assert.match(out, /aria-label="Every project: Questions 17, Approvals 5, Failed or refused, then re-run 7, Refused until config was fixed 5, Steered 3, Cancelled 1; full scale 38 touched runs"/);
+  assert.match(out, /aria-label="Every project: Questions 17, Approvals 5, Failed, then run again 7, Setup was wrong 5, Steered 3, Cancelled 1; full scale 38 touched runs"/);
   const links = [...out.matchAll(/<li class="tone-[a-z]+">[^]*?<b>([^<]+)<\/b>[^]*?<a class="link" href="([^"]+)"[^]*?<b>(\d+)<\/b><\/li>/g)].map((m) => m.slice(1));
-  assert.deepEqual(links, [["Questions", "#p-wzt-asks", "17"], ["Approvals", "/automation", "5"], ["Failed or refused, then re-run", "/runs?outcome=failed", "7"], ["Refused until config was fixed", "#p-wzt-fixed", "5"], ["Steered", "/automation", "3"], ["Cancelled", "/runs?outcome=cancelled", "1"]]);
+  assert.deepEqual(links, [["Questions", "#p-wzc-asks", "17"], ["Approvals", "/automation", "5"], ["Failed, then run again", "/runs?outcome=failed", "7"], ["Setup was wrong", "#p-wzc-fixed", "5"], ["Steered", "/automation", "3"], ["Cancelled", "/runs?outcome=cancelled", "1"]]);
   for (const [, href] of links.filter(([, h]) => h.startsWith("/runs"))) assert.ok(!parsePageQuery("runs", href.split("?")[1]).refusal, href);
   assert.equal((out.match(/class="wzt-cb"/g) ?? []).length, 6, "one bar for all, one for each of five projects");
   // Each project's counts stand in words under its bar too: the bar names a count only where its part is wide enough.
@@ -412,12 +413,12 @@ test("causes: six, across the fleet and by project, each counted and linked to i
   quiet.projects[4] = { ...quiet.projects[4], touched: 0, causes: [] };
   assert.match(String(zeroTouchRules(viewOf(quiet))), /<b>shop<\/b>[^]*?<\/svg><small>no touches<\/small>/);
   assert.ok(out.includes(ZERO_TOUCH_WORDS.counting) && out.includes("Not a touch: a merge (always a person&#39;s)"));
-  assert.ok(!String(zeroTouchRules(viewOf(zeroTouchFixture(NOW), { role: "viewer" }))).includes("#p-wzt-asks"), "a viewer is sent to no question groups");
+  assert.ok(!String(zeroTouchRules(viewOf(zeroTouchFixture(NOW), { role: "viewer" }))).includes("#p-wzc-asks"), "a viewer is sent to no question groups");
 });
 
 test("grouping and settling: name, instruction and the paid grouping job are previews; a fixed group says none since", () => {
   const out = String(zeroTouchAsks(viewOf(zeroTouchFixture(NOW))));
-  assert.match(out, /data-action="zero-touch-group"[^]*?<button class="btn btn--sm btn--paid" type="submit">Preview grouping job</);
+  assert.match(out, /data-action="zero-touch-group"[^]*?<button class="btn btn--sm btn--paid" type="submit">Group it</);
   assert.match(wordsOf(out), /2 similar questions, not named yet acme\/web 2 runs [^]*? Name this group /);
   assert.match(wordsOf(out), /Package manager acme\/web Fixed Asked in gh-09fa , gh-7f21 and 3 more\. Fixed 2027-01-01 UTC, none since\. See the fix/);
   assert.equal((out.match(/data-action="zero-touch-instruction"/g) ?? []).length, 5, "one a group and two more for the draft, none for the fixed group");
@@ -633,7 +634,7 @@ test("a stacked cause chart contains all causes even when the supplied summary i
   assert.equal(segments.length, 6, "every nonzero cause survives; clipping or dropping the last cause is not a fix");
   for (const segment of segments) assert.ok(segment.start >= 0 && segment.width > 0 && segment.start + segment.width <= 100.1, JSON.stringify(segment));
   assert.ok(Math.abs(segments.at(-1).start + segments.at(-1).width - 100) < 0.1);
-  for (const [label, value] of [["Questions", 17], ["Approvals", 5], ["Failed or refused, then re-run", 7], ["Refused until config was fixed", 5], ["Steered", 3], ["Cancelled", 1]]) assert.ok(chart.includes(`${label} ${value}`));
+  for (const [label, value] of [["Questions", 17], ["Approvals", 5], ["Failed, then run again", 7], ["Setup was wrong", 5], ["Steered", 3], ["Cancelled", 1]]) assert.ok(chart.includes(`${label} ${value}`));
   report.projects = [report.projects[1], report.projects[0]];
   report.projects[0].touched = 0; // Thirteen actual cause occurrences, beside the nine-count sibling.
   const scoped = String((await renderPage("zero-touch", { session: { name: "ops", role: "viewer" }, data: { now: NOW, zeroTouch: report }, query: { days: 30 } })).html);

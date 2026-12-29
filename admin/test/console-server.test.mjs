@@ -2876,7 +2876,8 @@ test("GET /api/outcomes gives a signed-in person the Outcomes page's own numbers
     assert.deepEqual(titles, [], "no task's title is read for it");
     const drawn = (await get(`/runs/outcomes${page}`)).text;
     assert.deepEqual(asked.at(-1), ["outcomes", days, filters]);
-    const cell = (title) => new RegExp(`>${title}</[a-z]+><[a-z]+[^>]*>(?:<a[^>]*>)?([^<]+)<`).exec(drawn)?.[1];
+    const every = /<section id="p-woc-table"[^]*?<\/section>/.exec(drawn)[0];
+    const cell = (title) => new RegExp(`>${title}</[a-z]+><[a-z]+[^>]*>(?:<a[^>]*>)?([^<]+)<`).exec(every)?.[1];
     assert.deepEqual([cell("Pull requests"), cell("Merged")], [String(body.totals.pullRequests.n), String(body.totals.merged.n)], `${page}: the page draws these`);
     assert.ok(!/acme|gh-[0-9a-f]/.test(res.text), "no repository and no run");
   }

@@ -472,7 +472,7 @@ function councilWay(view) {
 /** What the project's own page has besides, a line each with its value now. */
 export function overviewRest(view) {
   const id = idOf(view);
-  const week = { icon: "pie", title: W.weekTitle, small: `${W.weekSay}; ${lastWeekText(view.data?.lastWeek)}`, href: `${hrefOf("outcomes", { of: id })}#p-wo-week` };
+  const week = { icon: "pie", title: W.weekTitle, small: `${W.weekSay}; ${lastWeekText(view.data?.lastWeek)}`, href: `${hrefOf("outcomes", { of: id })}#p-woc-week` };
   return card({ title: `The rest of ${id}`, body: html`${ui.ways([chainsWay(view), healthWay(view), councilWay(view), knowsWay(view), week, ...viewWays(view)])}${projectViewsSaid(view.data?.projectViews ?? null)}${(view.data?.projectKnowledge?.unreadable ?? 0) > 0 ? line(PROJECT_KNOWLEDGE_WORDS.unreadable(view.data.projectKnowledge.unreadable)) : null}` });
 }
 

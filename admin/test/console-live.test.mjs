@@ -132,7 +132,7 @@ const VIEW = { name: "vic", role: "viewer" };
 
 test("an initial Sandboxes stream never replays a warm view over a fresher HTTP document, even within the data TTL; cursor reconnects keep their cadence", async () => {
   let value = "old shell list", reads = 0;
-  const h = hubOn({ pageMinMs: { sandboxes: 5000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
+  const h = hubOn({ pageMinMs: { sandboxes: 5000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-wsbc-now", html: data.value }] });
   try {
     const warm = fakeRes();
     const leave = h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" });
@@ -166,7 +166,7 @@ test("new Sandboxes subscriptions joining an older in-flight load coalesce a fre
     const captured = { value };
     if (reads === 2) { signalOld(); await oldRead; }
     return captured;
-  }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
+  }, pagePanels: async (_page, { data }) => [{ id: "p-wsbc-now", html: data.value }] });
   try {
     const warm = fakeRes(), leaves = [];
     leaves.push(h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" }));
@@ -197,7 +197,7 @@ test("failed fresh Sandboxes loads retain HTTP panels and invalidate the old dat
       reads++;
       if (mode === "throw") throw new Error("unavailable");
       return { value, ...(mode === "readFailed" ? { readFailed: true } : {}) };
-    }, pagePanels: async (_page, { data }) => [{ id: "p-wsb-open", html: data.value }] });
+    }, pagePanels: async (_page, { data }) => [{ id: "p-wsbc-now", html: data.value }] });
     try {
       const warm = fakeRes(); h.hub.subscribe({ res: warm, sessionId: "s1", session: OP, page: "sandboxes" });
       await h.hub.tick(); warm.take();
@@ -2448,7 +2448,7 @@ test("integration: every real page renders through the server, and a real live s
       // overview's headline under its title) are spans, and a title bar's own (issue #1357, a task's) is a div.
       // The Zero touch page draws its numbers alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
-      if (name === "zero-touch" && id.startsWith("p-wzt-") && id !== "p-wzt-numbers") continue;
+      if (name === "zero-touch" && id.startsWith("p-wzc-") && id !== "p-wzc-nums") continue;
       assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }

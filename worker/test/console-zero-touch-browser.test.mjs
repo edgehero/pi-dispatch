@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
-import { zeroTouchProblems, checkZeroTouchBrowser } from "../../.github/scripts/console-zero-touch-browser.mjs";
+import { ZERO_TOUCH_CARDS, ZERO_TOUCH_PARTS, zeroTouchProblems, checkZeroTouchBrowser } from "../../.github/scripts/console-zero-touch-browser.mjs";
 
 function measured(width = 1440, role = "operator") {
 	const stacked = width <= PAGE_PHONE_MAX;
@@ -15,7 +15,7 @@ function measured(width = 1440, role = "operator") {
 		labels: [{ height: 14, color: "#111111", expected: "#111111" }],
 		bars: [{ label: "Questions17: full scale38 touched runs", height: 22, rects: [{ color: "#8545ff", expected: "#8545ff", width: 280 }] }],
 		meters: [{ value: 16, goal: "12.5%", bed: 150, fill: 60, label: "16% of runs needed a person, goal under 5 percent" }],
-		sections: ["numbers", "asks", "projects", "fixed", "rules"].map((name, i) => ({ id: `p-wzt-${name}`, left: 24, top: i * 150 })), stacked, head: !stacked,
+		sections: [...ZERO_TOUCH_CARDS, ...ZERO_TOUCH_PARTS].map((id, i) => ({ id, left: 24, top: i * 150 })), atRest: [...ZERO_TOUCH_CARDS], score: "by week: 31%, 30%, 28%, 24%, 23%, 21%, 19%, 18%", stacked, head: !stacked,
 		groups: role === "operator" ? 4 : 0, openForms: 0, readyDrafts: role === "operator" ? 1 : 0, writeControls: role === "operator" ? 5 : 0,
 		questionsText: role === "viewer" ? "The questions runs keep asking are for operators." : "Test command", actions: role === "operator" ? ["zero-touch-name"] : [],
 		draft: { value: "6", font: 27, height: 30, color: "#111111", text: "sent by a person, edited or as drafted, so each run still counts" },
@@ -36,6 +36,9 @@ test("visual counterexamples fail for chart labels, scale, colors, data, roles a
 		[(m) => m.meters[0].goal = "5%", "Project meters lost their 40-percent scale or 5-percent goal tick"],
 		[(m) => m.legends[2].link = null, "A cause has no link to its fix"],
 		[(m) => m.sections.pop(), "A panel of the page is missing"],
+		[(m) => m.atRest.push("p-wzc-nums"), "At rest the page draws more or less than its own cards"],
+		[(m) => m.atRest.shift(), "At rest the page draws more or less than its own cards"],
+		[(m) => m.score = "by week: 18%", "The page's own chart lost its weeks"],
 		[(m) => m.stacked = true, "The project rows are not one column on a phone and side by side above it"],
 		[(m) => m.numbers = "", "Stopped jobs, waiting run or wait median were lost"],
 		[(m) => m.rate = "0", "The rate's value, denominator or primary hierarchy changed"],
@@ -49,7 +52,7 @@ test("visual counterexamples fail for chart labels, scale, colors, data, roles a
 	for (const [change, expected] of cases) { const m = measured(); change(m); assert.ok(zeroTouchProblems(m, { width: 1440, role: "operator" }).includes(expected), expected); }
 	const phone = measured(390); phone.openForms = 2; phone.stacked = false; [phone.sections[2], phone.sections[3]] = [phone.sections[3], phone.sections[2]]; phone.sections.forEach((r, i) => r.top = i * 150);
 	assert.deepEqual(zeroTouchProblems(phone, { width: 390, role: "operator" }), [
-		"The project rows are not one column on a phone and side by side above it", "Phone sections are not in numbers, questions, projects, fixes, rules order", "The four question groups are not drawn with their forms folded, all but the sentence pi drafted",
+		"The project rows are not one column on a phone and side by side above it", "Phone sections are not in the page's order, its cards first", "The four question groups are not drawn with their forms folded, all but the sentence pi drafted",
 	]);
 	const viewer = measured(1440, "viewer"); viewer.writeControls = 1;
 	assert.deepEqual(zeroTouchProblems(viewer, { width: 1440, role: "viewer" }), ["The viewer received question groups or write controls"]);

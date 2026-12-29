@@ -12,7 +12,7 @@ import { cardText } from "./helpers/card-structure.mjs";
 import { LIVE_WORLDS, inLine, liveData, livePanels, refused, refusedRecord, stopped } from "./helpers/run-live-goldens.mjs";
 
 /**
- * Issue #1360, the WorkRunLive card: every state of a run that has not ended is ONE row of `run-states.mjs`, with its title, its
+ * Issue #1360, the WorkRunLiveCalm card: every state of a run that has not ended is ONE row of `run-states.mjs`, with its title, its
  * sentence and its one move. These fail when the worker learns a wait, a chat's refusal or a reason the table has no row for,
  * and draw each through the page's own load.
  */

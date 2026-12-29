@@ -21,9 +21,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkAutomationsCalm: "Planned by #1675, in the one layout of #1352: Automations drawn calm; it takes WorkAutomations's ledger over when it is built.",
   WorkAutomationCalm: "Planned by #1675, in the one layout of #1352: an automation's Overview drawn calm; it takes that part of WorkAutomation's ledger over when it is built.",
-  WorkRunCalm: "Planned by #1675, in the one layout of #1352: a run drawn calm; it takes WorkRun's ledger over when it is built.",
   WorkHostCalm: "Planned by #1675, in the one layout of #1352: the page of a machine drawn calm; it takes WorkHost's ledger over when it is built.",
-  WorkOutcomesCalm: "Planned by #1675, in the one layout of #1352: Outcomes drawn calm; it takes WorkOutcomes's ledger over when it is built.",
   WorkResidentCalm: "Planned by #1675, in the one layout of #1352: An always-on automation drawn calm; it takes WorkResident's ledger over when it is built.",
   WorkResidentMessagesCalm: "Planned by #1675, in the one layout of #1352: an always-on automation's Messages drawn calm; it takes over that tab's part of WorkResident's ledger when it is built.",
   WorkResidentHistoryCalm: "Planned by #1675, in the one layout of #1352: an always-on automation's History drawn calm; it takes over that tab's part of WorkResident's ledger when it is built.",
@@ -42,8 +40,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkFirstRunCalm: "Planned by #1762, in the one layout of #1352: setting up as a talk; it takes WorkFirstRun's ledger over when it is built.",
   WorkRunTimelineCalm: "Planned by #1675, in the one layout of #1352: Home's timeline drawn calm; it takes WorkRunTimeline's ledger over when it is built.",
   WorkDiskCalm: "Planned by #1675, in the one layout of #1352: a machine's disk drawn calm; it takes WorkDisk's ledger over when it is built.",
-  WorkKeptPagesCalm: "Planned by #1675, in the one layout of #1352: Kept pages drawn calm; it takes WorkKeptPages's ledger over when it is built.",
-  WorkKeptPageCalm: "Planned by #1675, in the one layout of #1352: one kept page drawn calm; it takes WorkKeptPage's ledger over when it is built.",
   WorkGoalDone: "Planned by #1723: the page of a goal whose work is done; its ledger arrives when it is built, beside WorkGoalPage's.",
   WorkSignInAgain: "Planned by #1756: when each sign-in ends, and signing in again before it does; its ledger arrives when it is built.",
   WorkPlanUse: "Planned by #1746: how full each plan is, one part that Subscriptions, Connections, Models and Spend draw; its ledger arrives when it is built.",
@@ -51,11 +47,7 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkTodo: "Planned by #1743: the steps of a To do, each with its place and its command or its page; a To do of today keeps its ledger on WorkNeedsYou.",
   WorkViewerCalm: "Planned by #1734: what someone who may look and not change anything sees; the ledgers of the pages keep a viewer's parts until it is built.",
   WorkSettingsCalm: "Planned by #1675, in the one layout of #1352: Settings drawn calm; it takes WorkSettings's ledger over when it is built.",
-  WorkRunsCalm: "Planned by #1675, in the one layout of #1352: Runs drawn calm; it takes WorkRuns's ledger over when it is built.",
-  WorkRunLiveCalm: "Planned by #1675, in the one layout of #1352: A run at work drawn calm; it takes WorkRunLive's ledger over when it is built.",
   WorkAutomationHistoryCalm: "Planned by #1675, in the one layout of #1352: An automation's History drawn calm; it takes WorkAutomationHistory's ledger over when it is built.",
-  WorkZeroTouchCalm: "Planned by #1675, in the one layout of #1352: Zero touch drawn calm; it takes WorkZeroTouch's ledger over when it is built.",
-  WorkSandboxesCalm: "Planned by #1675, in the one layout of #1352: Runs, Sandboxes drawn calm; it takes WorkSandboxes's ledger over when it is built.",
   WorkConnectionsCalm: "Planned by #1675, in the one layout of #1352: Settings, Connections drawn calm; it takes WorkConnectionsEdit's ledger over when it is built.",
   WorkAssistantCalm: "Planned by #1675, in the one layout of #1352: Ask pi drawn calm; it takes WorkAssistantPage's ledger over when it is built.",
   WorkHostAddCalm: "Planned by #1762, in the one layout of #1352: Add a machine with one line to paste; it takes WorkHostAdd's ledger over when it is built.",
@@ -92,12 +84,12 @@ const PAGE_GOLDENS = new URL("./fixtures/console/", import.meta.url);
 const CARDS = Object.freeze({
   WorkModels: { page: "models-all", path: "/spend/models/all" },
   WorkModelsEdit: { page: "models-edit", path: "/spend/models/edit" },
-  WorkSandboxes: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
-  WorkZeroTouch: { page: "zero-touch", path: "/runs/zero-touch" },
-  WorkOutcomes: { page: "outcomes", path: "/runs/outcomes" },
-  WorkRuns: { page: "runs", path: "/runs", live: true },
-  WorkKeptPages: { page: "kept-pages", path: "/runs/kept-pages" },
-  WorkKeptPage: { page: "artifact", path: "/runs/kept" },
+  WorkSandboxesCalm: { page: "sandboxes", path: "/runs/sandboxes", auth: "operator" },
+  WorkZeroTouchCalm: { page: "zero-touch", path: "/runs/zero-touch" },
+  WorkOutcomesCalm: { page: "outcomes", path: "/runs/outcomes" },
+  WorkRunsCalm: { page: "runs", path: "/runs", live: true },
+  WorkKeptPagesCalm: { page: "kept-pages", path: "/runs/kept-pages" },
+  WorkKeptPageCalm: { page: "artifact", path: "/runs/kept" },
 });
 
 test("every published design card has a checked ledger or an explicit issue/family/guide disposition", () => {
@@ -170,7 +162,7 @@ test("the cards that are one page each map to real routes and every README/previ
     const readmePanels = cardReadmePanels(card);
     assert.ok(readmePanels.length, `${card}: the source card names its panels`);
     assert.deepEqual(cardPreviewPanels(card), readmePanels, `${card}: source preview and README describe the same complete screen`);
-    const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
+    const mapped = ledger.elements.filter((element) => element.kind === "panel" && element.status !== "illustrative").map((element) => element.as ?? element.el);
     // The logins' and the plan credit's panels are the WorkLogins and WorkPlanCredit cards', on Models, a project's Settings and Connections, whatever its
     // own card names (issues #1605 and #1606).
     assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : [])].includes(id)).sort(),

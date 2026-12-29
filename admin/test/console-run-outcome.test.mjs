@@ -44,8 +44,8 @@ test("the viewer disclosure precedes the outcome and Workspace, then the run's p
   // touched no question.
   const order = (ids) => panelIds("run").filter((id) => ids.includes(id));
   assert.deepEqual(order(["p-wrl-progress", "p-workspace", "p-question", "p-wrl-state", "p-viewer"]), ["p-viewer", "p-wrl-state", "p-question", "p-wrl-progress", "p-workspace"]);
-  // Issue #1360: an ended run's own, by the WorkRun card.
-  assert.deepEqual(order(["p-wr-did", "p-workspace", "p-question", "p-wr-outcome", "p-viewer"]).slice(0, 2), ["p-viewer", "p-wr-outcome"]);
+  // Issue #1713: an open question stands over everything the run did; a settled one is behind its line (`p-wrnc-question`).
+  assert.deepEqual(order(["p-wr-did", "p-workspace", "p-question", "p-wr-outcome", "p-viewer"]).slice(0, 3), ["p-viewer", "p-question", "p-wr-outcome"]);
 });
 
 test("a refused run: the banner says the outcome word, the catalog's sentence for its why, the next step and the docs link; Progress and Chat draw nothing", async () => {

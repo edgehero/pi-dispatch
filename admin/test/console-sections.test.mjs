@@ -76,7 +76,7 @@ test("a project's runs page its runs on its own tab, and a project the file does
   const model = runsTableModel({ page: "project-runs", query: { id: "billing", filter: { project: "billing" }, before: 9 }, data: { runsPage: page } });
   assert.deepEqual(model.pager, { newer: "/projects/billing/runs", older: "/projects/billing/runs?before=4", newerLabel: "Newest" });
   const runs = runsTableModel({ page: "runs", query: { filter: { project: "billing" }, before: 9 }, data: { runsPage: page } });
-  assert.equal(runs.pager.older, "/runs?project=billing&before=4", "the Runs page keeps its own");
+  assert.equal(runs.pager.older, "/runs?project=billing&before=4#p-wrsn-all", "the Runs page keeps its own");
   const absent = await renderPage("project-runs", { query: { id: "nope", filter: { project: "nope" }, before: null }, session: { name: "ops", role: "operator" }, data: { now: 0, snapshot: { projects: { projects: [{ id: "billing", members: [] }] } }, runsPage: page } });
   assert.equal(absent.status, 404);
   const unread = await renderPage("project-runs", { query: { id: "nope", filter: { project: "nope" }, before: null }, session: { name: "ops", role: "operator" }, data: { now: 0, snapshot: { projects: { unreadable: "EACCES" } }, runsPage: page } });

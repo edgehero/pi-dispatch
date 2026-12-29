@@ -11,7 +11,7 @@ import { cardText } from "./helpers/card-structure.mjs";
 import { LIVE_ID, LIVE_WORLDS, PAUSED_Q, atWork, endedAsking, liveData, livePanels, pauseOf, pausedQuestion, pausedRun, recovering, stopped } from "./helpers/run-live-goldens.mjs";
 
 /**
- * Issue #1567 on the run page (#1360, the WorkRunLive card's `p-wrl-state`): a run whose sandbox waits for an answer has no record and
+ * Issue #1567 on the run page (#1360, the WorkRunLiveCalm card's `p-wrl-state`): a run whose sandbox waits for an answer has no record and
  * its job reads active, so nothing but its worker's word tells it from one at work. Each page here is loaded by the page's own reads.
  */
 const LIVE = ["paused", "paused-turn", "paused-line", "paused-lock", "paused-asleep", "paused-sent", "paused-ending", "waking"];
@@ -44,7 +44,7 @@ test("a run whose sandbox waits is never said to be at work, live, silent or fin
       const said = [text(panels, "p-headline"), text(panels, "p-wrl-state"), text(panels, "p-wrl-progress"), text(panels, "p-transcript"), text(panels, "p-workspace")].join(" | ");
       assert.doesNotMatch(said, /No sign of life|gave no sign|Working|as they happen|\bLive\b|steer/i, `${id}: ${said}`);
       assert.match(text(panels, "p-wrl-progress"), /^Progress until it paused/);
-      assert.ok(text(panels, "p-transcript").startsWith("Transcript"), id);
+      assert.match(text(panels, "p-transcript"), /^What pi did/, id);
     }
   }
   // The call it asked by is as old as when it paused, and its last word no later than that, however long it has waited.

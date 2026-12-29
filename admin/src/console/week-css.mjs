@@ -1,4 +1,4 @@
-/** The week's rules on Outcomes (issue #1572): the WorkWeek card's own, which bundle.css has none of. `wkr-of` and `wkr-learn` are the page's. */
+/** The week's rules on Outcomes (issue #1572): the WorkOutcomesCalm card's own, which bundle.css has none of. `wkr-of` and `wkr-learn` are the page's. */
 export const WEEK_CSS = `
 .wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
 .wkr--one { grid-template-columns: minmax(0, 1fr); }
