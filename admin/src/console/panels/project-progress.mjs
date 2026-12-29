@@ -223,12 +223,12 @@ export function storyOf(got) {
   ]);
   return rows.filter((e) => Number.isSafeInteger(e.ms)).sort((a, b) => b.ms - a.ms);
 }
-/** `p-wpgc-story`. */
+/** `p-wpgc-story`. A week from before the parts were named is no gap: nothing of them could happen in it. */
 export function progressStory(view) {
   const got = wholeWeeks(view);
   if (got === null) return null;
   const all = storyOf(got);
-  if (all.length === 0) return card({ title: W.story, body: line(got.weeks.every((w) => w.state === "ready") ? W.storyNone : got.weeks.some((w) => w.state === "ready") ? W.storyPart : W.storyUnknown) });
+  if (all.length === 0) return card({ title: W.story, body: line(got.weeks.every((w) => ["ready", "before"].includes(w.state)) ? W.storyNone : got.weeks.some((w) => w.state === "ready") ? W.storyPart : W.storyUnknown) });
   const draw = (some) => ui.story(some.map((e) => ({ at: html`<time>${at(got, e.ms)}</time>`, kind: e.kind, title: e.title, text: e.text })));
   const shown = all.slice(0, STORY_SHOWN);
   const week = (shown.find((e) => e.kind === "failed") ?? shown[0]).week;

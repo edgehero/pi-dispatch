@@ -277,7 +277,9 @@ test("main that fails is the line on top, before a health target that is off, wi
   assert.match(await drawn(at({})), /Main is red for 6 hours\. pi fixes it\. Open/);
   assert.match(await drawn(at({ fix: { word: "asks" } })), /It waits for you\./);
   assert.match(await drawn(at({ word: "works" })), /A health target is off\. CI of acme\/api is red for 6h\. Its target is at most 4h\./);
-  assert.match(await drawn(at({ word: "unread" })), /Whether main works could not be read\./);
+  assert.match(await drawn(at({ word: "unread" })), /A health target is off\..* Whether main works could not be read\./);
+  // Alone, with no target off beside it.
+  assert.match(await said("p-wprc-off", { health: null, data: (d) => ({ ...d, mainChecks: at({ word: "unread" }) }) }), /^[^A-Z]*Whether main works could not be read\./);
 });
 
 test("health says each target against its bound, off ones first; one not known says why, since when and what it last was, and a repair is only recorded", async () => {

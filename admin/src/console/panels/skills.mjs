@@ -358,7 +358,7 @@ export function skillOpened(view) {
   const ai = aiText(row);
   return card({ title: skill.name, end: html`<a class="link" href="#${FILE_LINE}">Its file</a>`, body: html`${stepsHtml(skill)}${ui.setLines([
     { name: "Started by", value: startersText(view, row), strong: row.startedBy.length > 0, body: starters.length === 0 ? null : html`${starters}${row.startedBy.length > starters.length ? html`<div>and ${row.startedBy.length - starters.length} more</div>` : null}` },
-    behindText(row) === null ? null : { name: "Where a job loads another", value: list(row.behind), body: line("The repository has its own skill of this name, and a job there loads that one.") },
+    behindText(row) === null ? null : { name: "Where a job loads another", value: list(row.behind), body: line("It has its own skill of this name, and a job there loads that one.") },
     row.calls.length === 0 ? null : { name: "Uses", value: list(row.calls.slice(0, 2)) + (row.calls.length > 2 ? ` and ${row.calls.length - 2} more` : ""), body: html`${row.calls.map((name) => { const called = v.rows.find((r) => r.skill.name === name); return html`<div>${called === undefined ? name : html`<a class="link" href="${rowHref(view, called, v.rows)}">${name}</a>`}</div>`; })}` },
     { name: "pi may start it itself", value: ai.said, body: line(ai.why) },
     committed && changed.length > 0 ? { name: "Changed", value: changed.length === 2 ? html`${changed[0]}, ${changed[1]}` : changed[0], body: line(html`The newest commit that was read: ${commit}.`) } : null,

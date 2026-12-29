@@ -202,7 +202,7 @@ export function projectsList(view) {
   const act = changesOffered(view);
   const row = (p) => html`<tr><td data-label="${W.heads[0]}">${projectTag(p.id, s, hrefOf("project-home", { id: p.id }), "pcl")}${typeof p.name === "string" && p.name !== "" && p.name !== p.id ? html`<small class="pcw">${p.name}</small>` : null}${offHtml(offOf(view, p))}</td><td data-label="${W.heads[1]}">${towardHtml(view, p)}</td><td data-label="${W.heads[2]}">${projectPartsCell(view, p.id, { act, words: W })}</td><td class="num" data-label="${W.heads[3]}">${needHtml(view, p.id, across)}</td></tr>`;
   const head = html`<thead><tr>${W.heads.map((words, i) => html`<th scope="col"${i === 3 ? html` class="num"` : null}>${i === 3 && !operatorOf(view) ? "Needs a person" : words}</th>`)}</tr></thead>`;
-  const more = shown.length === ordered.length ? null : html`<a class="cl-more" href="${`${hrefOf("projects", { all: "1" })}#p-wpc-list`}">All ${count(ordered.length)} projects${behind > 0 ? `, ${count(behind)} more with something for you or off` : null}</a>`;
+  const more = shown.length === ordered.length ? null : html`<a class="cl-more" href="${`${hrefOf("projects", { all: "1" })}#p-wpc-list`}">All ${count(ordered.length)} projects${behind > 0 ? `, ${count(behind)} more with something for ${youOf(view)} or off` : null}</a>`;
   return html`<div class="wf-card"><table class="wt pct" aria-label="${W.title}">${head}<tbody>${shown.map(row)}</tbody></table>${more}${unreadLines(view, across)}</div>`;
 }
 

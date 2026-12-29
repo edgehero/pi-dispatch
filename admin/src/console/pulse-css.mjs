@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "b7a8c46105e8acebc78e64c11f660f9dd3dcfb8e93324f367cf7db8ccdd7bb84";
+export const PULSE_CSS_SHA256 = "1c04f7923907b0551afb239cffd8d327575f6e39df17bed193ec30608a4f5daa";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2834,7 +2834,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 @container projects (max-width: 640px) { .pct td, .pct th { padding-inline: 6px; } .pct td:first-child { min-width: 136px; } }
 @container projects (max-width: 460px) {
   .pct :is(th, td):nth-child(2) { display: none; }
-  .pct td:first-child { max-width: 42cqw; }
+  .pct td:first-child { min-width: 0; max-width: 42cqw; }
 }
 @media (max-width: 760px) {
   #p-wpc-soon .wf-ptag { max-width: 96px; }

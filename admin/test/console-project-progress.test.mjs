@@ -98,6 +98,8 @@ test("the story over the weeks is what broke, was fixed, works or is proven sinc
   assert.doesNotMatch(text, /being built|planned/i, "a part that only went on is on its line, and no story");
   // Weeks nobody knows are never weeks in which nothing happened.
   const quiet = { web: Object.fromEntries(["sign-in", "orders", "search", "checkout", "exports", "invoices"].map((id) => [id, "0000000000"])) };
+  const young = { web: Object.fromEntries(Object.keys(quiet.web).map((id) => [id, "--------00"])) };
+  assert.ok((await said("p-wpgc-story", { parts: { lines: young } })).endsWith(W.storyNone), "weeks from before the parts were named are no gap");
   for (const [gone, words] of [[[], W.storyNone], [[6], W.storyPart], [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], W.storyUnknown]]) assert.ok((await said("p-wpgc-story", { parts: { lines: quiet, gone } })).endsWith(words), words);
 });
 
