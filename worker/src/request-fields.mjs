@@ -92,7 +92,7 @@ function scrubQuestions(questions, { clean, details }) {
 
 /**
  * One step of a To do as the worker stores it (issue #1743): a line as every text, "" where the scrub leaves nothing, and an object with
- * each of its texts cleaned. A command, a page or a message is a thing a person uses as it stands, so one the cleaning changed is no
+ * each of its texts cleaned. A command, a page or a message is a thing a person uses as it stands, so one that lost a part is no
  * longer it: `lost` names which ("command", "open" or "message"), and no reader offers to copy, open or send that one. What is left of a
  * command or a message stays to be read, with the mark where the secret was; an address goes whole.
  */
@@ -102,8 +102,9 @@ function scrubStep(step, { clean, changed }) {
 	const out = { do: line(step.do, REQUEST_TODO_STEP_MAX), where: { kind: step.where.kind, name: line(step.where.name, REQUEST_STEP_WHERE_MAX) || step.where.kind } };
 	const whole = (text, max, what) => {
 		const kept = clean(text, max);
-		// Also where a secret was taken out before this: what holds the mark would not work either.
-		if (kept !== text || marks(kept) > 0) out.lost = what;
+		// Also where a secret was taken out before this: what holds the mark would not work either. A message that lost only a tab or a mark
+		// nobody sees is the message a person reads and sends; a command that changed at all is not the command.
+		if (marks(kept) > 0 || (what === "command" && kept !== text)) out.lost = what;
 		return kept;
 	};
 	if (step.command !== undefined) out.command = whole(step.command, REQUEST_STEP_COMMAND_MAX, "command");

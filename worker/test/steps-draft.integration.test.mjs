@@ -72,10 +72,11 @@ async function world(t, { cap = 200_000, steps = [FILE_STEP, "Say when it is don
 	const now = () => w.at;
 	w.drafts = makeStepsDrafts({ redis, now, key: `${prefix}:d` });
 	w.questions = makeQuestionStore({ redis, now, prefix: `${prefix}:q:` });
-	const published = await w.questions.publish({
+	w.ask = (over = {}) => w.questions.publish({
 		kind: "github", repo: "acme/web", target: { type: "issue", number: 16 }, flow: "triage", key: "secrets", cue: "action", options: "todo", mode: "fresh", runId: "run-1", at: START, text: "The live test needs 2 secrets.", commentId: 11, triggerIndex: 0,
-		continueJob: { kind: "github", repo: "acme/web", target: { type: "issue", number: 16 }, flow: "triage", trigger: { label: "ops" } }, request: { todo: { steps } }, ...ask,
+		continueJob: { kind: "github", repo: "acme/web", target: { type: "issue", number: 16 }, flow: "triage", trigger: { label: "ops" } }, request: { todo: { steps } }, ...ask, ...over,
 	});
+	const published = await w.ask();
 	w.question = published.record;
 	const mint = async (repo, kind) => { w.minted.push(`${kind}:${repo}`); return TOKEN; };
 	const remote = (repo) => at.url(w.names[repo] ?? "none");
@@ -176,6 +177,11 @@ test("a step that sends its reader to the issue is written from the issue's text
 		assert.ok(w.ran.input.item.text.includes("op read"));
 		assert.equal((await w.now()).todo.steps[0].source.path, "docs/live-test.md", "the command stands in a file of the newest commit, which the page says");
 	}
+	// The issue's text goes to the model without a secret of this worker's.
+	const leaky = await world(t, { steps: [ISSUE_STEP] });
+	leaky.issue = { title: `Live test ${SECRET}`, body: `Run this with ${SECRET}` };
+	await leaky.run((await leaky.press()).draft.id);
+	assert.ok(leaky.ran.input.item.text.includes("Run this with") && !leaky.ran.raw.includes(SECRET), leaky.ran.raw);
 	const w = await world(t);
 	w.agent = hands([{ for: 1, step: { ...GOOD, command: "echo made-up" } }]);
 	const { draft } = await w.press();
@@ -202,6 +208,13 @@ test("a request that was answered or asked again since, or drafts turned off, bu
 	await report(w);
 	assert.equal((await w.run(draft.id)).outcome, "policy");
 	assert.deepEqual([(await w.drafts.read(draft.id)).why, w.bought(), w.minted], ["changed", 0, []]);
+	// Asked again meanwhile, in other words and with the same step: what the person pressed for is not what stands there now.
+	const again = await world(t);
+	const pressed = (await again.press()).draft;
+	const { record: next } = await again.ask({ text: "The live test needs 3 secrets now.", runId: "run-2" });
+	assert.deepEqual([next.id === again.question.id, next.generation], [true, 2]);
+	assert.equal((await again.run(pressed.id)).reason, "task-draft-not-needed");
+	assert.deepEqual([(await again.drafts.read(pressed.id)).why, again.bought()], ["changed", 0]);
 	const late = await world(t);
 	late.agent = async (prepared) => { await hands([{ for: 1, step: GOOD }])(prepared); await report(late); };
 	const second = (await late.press()).draft;

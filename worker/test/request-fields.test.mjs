@@ -517,6 +517,8 @@ test("issue #1743: every part of a step is scrubbed, and a command, a page or a 
 	assert.deepEqual([page.open, page.lost], [undefined, "open"], "an address goes whole");
 	const [mail] = kept([step({ where: { kind: "message", name: "your own mail" }, message: { to: "a@b.example", subject: "Hello", text: `The key is ${SECRET}`, files: ["list.csv"] } })]);
 	assert.deepEqual([mail.message, mail.lost], [{ to: "a@b.example", subject: "Hello", text: "The key is [redacted]", files: ["list.csv"] }, "message"]);
+	const [tabbed] = kept([step({ where: { kind: "message", name: "mail" }, message: { to: "a@b.example", text: "Days:\n\tMon\u00ad day" } })]);
+	assert.equal(tabbed.lost, undefined, "a tab is no secret, so the message can still be sent");
 	const [named] = kept([step({ where: { kind: "message", name: "mail" }, message: { to: "a@b.example", text: "Hi", files: [`k-${SECRET}.csv`] } })]);
 	assert.deepEqual([named.message.files, named.lost], [undefined, "message"], "nor is a file whose name held one offered");
 	const every = kept([step({ do: `Do ${SECRET}`, where: { kind: "place", name: `At ${SECRET}` }, parts: [`Pull ${SECRET}`, "Push"], value: { name: "x", label: `L ${SECRET}` }, over: `O ${SECRET}`, deletes: `D ${SECRET}`, changes: `C ${SECRET}`, then: `T ${SECRET}` })]);
