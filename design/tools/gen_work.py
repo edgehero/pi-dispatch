@@ -1083,7 +1083,7 @@ def flow_strip(id_="p-wh-flow"):
     return f"""<section class="wf-card fl" id="{id_}" data-panel aria-label="Where the work is">
   <div class="wf-card__h"><h2>Where the work is</h2><span class="wf-card__sub">15 tasks in 5 projects, left to right</span><span class="wf-card__end"><a class="link" href="#">Open the board</a></span></div>
   <div class="fl__row">{"".join(cells)}</div>
-  <p class="fl__h tone-attention"><span class="dot"></span><span><b>3 problems:</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 paid today · Google AI Ultra 44% of its month</span><a class="link" href="#">System</a></p>
+  <p class="fl__h tone-attention"><span class="dot"></span><span><b>3 problems:</b> build3&#39;s network proxy is down, so billing#260 could not start; ops-desk is in a crash loop; claude-team needs signing in again.</span><span class="fl__hm">3 machines · 5 of 9 slots busy · $15.04 of $25.00 paid today · Google AI Ultra: monthly allowance available</span><a class="link" href="#">System</a></p>
   <p class="fl__h tone-attention"><span class="dot"></span><span><b>1 health target is off:</b> <a class="link" href="#">api</a>, open issues, for 2h.</span></p>
 </section>"""
 

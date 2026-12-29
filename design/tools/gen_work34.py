@@ -68,10 +68,10 @@ def boxes_calm():
 
 # ---------------------------------------------------------------- Settings > Connections
 def connections_calm():
-    use = lambda n, w, bars_, tail, k="": f'<li class="{k}"><a href="#"><span class="sb-n"><b>{n}</b><small>{w}</small></span><span class="sb-b">{bars_}</span><span class="sb-t">{tail}</span></a></li>'
+    use = lambda n, w, bars_, tail, who="claude": f'<li data-plan="{who}"><a href="#"><span class="sb-n"><b>{n}</b><small>{w}</small></span><span class="sb-b">{bars_}</span><span class="sb-t">{tail}</span></a></li>'
     bar = lambda t, v, k="ok": f'<span><small>{t}</small><svg height="8" width="100%" role="meter" aria-valuenow="{v}" aria-valuemax="100" aria-label="{t}: {v}%"><rect class="bz-t" width="100%" height="8" rx="4"/><rect class="sb--{k}" width="{v}%" height="8" rx="4"/></svg></span>'
-    subs = wcard("Subscriptions", '<ul class="sbs">' + use("Claude, work", "everything without its own", bar("5 hours", 100, "bad") + bar("week", 61), "full until 17:10") + use("Claude, own", "docs, Nightly tests", bar("5 hours", 22) + bar("week", 18), "has room") +
-                 use("ChatGPT", "everything", "<small>says no use, until it meets a limit</small>", "has room") + use("Google", "everything", "<small>one allowance a month</small>", "has room") + "</ul>" + acts(btn("Add a login", "", "plus")), id_="p-wcc-subs", end='<a class="link" href="#">Each in full</a>')
+    subs = wcard("Subscriptions", '<ul class="sbs">' + use("Claude, work", "everything without its own", bar("5 hours", 100, "bad") + bar("week, Opus", 84, "near"), "full until 17:10") + use("Claude, own", "docs, Nightly tests", bar("5 hours", 22) + bar("week", 18), "has room") +
+                 use("ChatGPT", "everything", "<small>OpenAI gives apps no number</small>", "last full 3 Dec", "chatgpt") + use("Google", "everything", bar("month", GOOGLE_MONTH), "has room", "google") + "</ul>" + acts(btn("Add a login", "", "plus")), id_="p-wcc-subs", sub="read 15:41", end='<a class="link" href="#">Each in full</a>')
     forge = wcard("Where the code is", say_l([("git", "GitHub", "the App acme-pi, 3 repositories", "works"), ("git", "GitLab", "a token of pi-bot, 1 repository", "works"), ("folder", "Folders", "2 on mini1")]) + acts(btn("Connect Forgejo", ""), btn("Connect Azure DevOps", "")), id_="p-wcc-forge")
     keys = wcard("Model keys", lines_act([(sm("key"), "anthropic<small>on mini1 and build3</small>", btn("Replace", "")), (sm("key"), "openai<small>on build3</small>", btn("Replace", ""))]) + acts(btn("Add a key", "", "plus")), id_="p-wcc-keys")
     own = wcard("Of your own", say_l([("chain", "4 MCP servers", "hubspot needs a sign-in, linear has none yet"), ("play", "ollama on mini2", "a model server, 2 slots"), ("plug", "dev-board", "an address only Bench tests may reach"), ("globe", "12 hosts for every job", "more on Fleet, Network")]) + acts(btn("Add an endpoint", "", "plus"), btn("Add an MCP server", "", "plus")), id_="p-wcc-own")
@@ -145,6 +145,9 @@ CSS34 = """
 @media (max-width: 760px) { .jb li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 10px; } .jb a:not(.btn) { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; } .jb-t { grid-column: 1 / -1; } .jb .btn { justify-self: start; } .jb--held .btn { margin-left: 10px; } .lk > li { grid-template-columns: minmax(0, 1fr); gap: 10px; } .lk-r { gap: 8px; } .lk-j { min-width: 0; flex: 1 1 100%; } .lk-j + .lk-j { margin-left: 18px; } .lk-j + .lk-j::before { left: -14px; } .lk-b { justify-content: flex-start; }
 .vn > .vn-h { display: none; } .vn > div { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; } .vn > div > :first-child { grid-column: 1 / -1; } .vn [role=cell] { display: flex; align-items: center; gap: 8px; flex-direction: row-reverse; justify-content: flex-end; font-size: 13px; } .vn em { display: inline; font-style: normal; color: var(--ink-muted); } .vn i { width: 20px; height: 20px; flex: none; } .sbs a { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; } .sb-b { grid-column: 1 / -1; grid-row: 2; } .asp { grid-template-columns: minmax(0, 1fr); gap: 12px; } .as-l { order: 3; } .up li { grid-template-columns: 70px minmax(0, 1fr); gap: 6px 12px; } .up svg, .up small { grid-column: 1 / -1; } }
 """
+NEAR_CSS = """
+.sb--near { fill: var(--attention); }
+"""   # a limit that is nearly full (#1746), on Connections alone
 CARDS34 = [("WorkJobsCalm", 5200, 1440, "Fleet, Jobs, calm: what runs, what is held and why, what failed", "Jobs, calm", jobs_calm),
            ("WorkLocksCalm", 3200, 1440, "Fleet, Locks, calm: who holds what, and who waits for it", "Locks, calm", locks_calm),
            ("WorkVenuesCalm", 4600, 1440, "Fleet, Venues, calm: where a job can run, and what it can do there", "Venues, calm", venues_calm),
@@ -195,7 +198,7 @@ GUIDES34 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS34:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + (NEAR_CSS if name == "WorkConnectionsCalm" else ""))
     for name, text in GUIDES34().items():
         readme(name, text)
     print("work first, the pages behind Fleet, Runs and Settings, calm, written")

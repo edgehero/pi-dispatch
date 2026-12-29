@@ -11,16 +11,18 @@ SET36 = ("System", "Settings")
 
 # ---------------------------------------------------------------- Connections > Subscriptions
 def logins_calm():
-    def one(n, tag, state, plan, meters, use, b=""):
-        return (f'<li><div class="lgc-h"><h3><a href="#">{n}</a>{f"<small>{tag}</small>" if tag else ""}</h3>{state}</div><p class="lgc-p">{plan}</p>{meters}'
+    def one(n, tag, state, plan, meters, use, b="", who=""):
+        at = f' data-plan="{who}"' if who else ""
+        return (f'<li{at}><div class="lgc-h"><h3><a href="#">{n}</a>{f"<small>{tag}</small>" if tag else ""}</h3>{state}</div><p class="lgc-p">{plan}</p>{meters}'
                 f'<p class="lgc-u"><small>Used by</small>{use}</p>{acts(b) if b else ""}</li>')
     word = lambda k, t: f'<span class="lgc-s lgc-s--{k}">{ic({"ok": "done", "wait": "clock"}[k], "ic ic--sm")}{t}</span>'
-    m = lambda n, s, v, a, b, h=90: meterrow(n, s, v, a, b, hold=h)
+    m = lambda n, s, v, a="", b="", h=90: limit_(n, s, v, a or None, b, hold=h)
+    read = lambda t: f'<span class="plu-t">read {t}</span>'
     each = wcard("Each login", '<ul class="lgc">' +
-                 one("Claude, work", "default", word("wait", "full until 17:10"), "Claude Max, kept on mini1", m("5 hours", "resets 17:10", 1, "100%", "100%") + m("Week", "resets Mon", .61, "61%", "100%") + m("Its credit", "in dollars", .381, "$38.10", "$100", None), "everything without a login of its own") +
-                 one("Claude, own", "", word("ok", "has room"), "Claude Ultra, kept on mini2", m("5 hours", "resets 16:20", .22, "22%", "100%") + m("Week", "resets Thu", .18, "18%", "100%") + m("Its credit", "in dollars", .305, "$61.00", "$200", None), "docs, and Nightly tests in web", btn("Make it the default", "")) +
-                 one("ChatGPT", "default", word("ok", "has room"), "ChatGPT Pro, kept on mini1", '<p class="lgc-q">It does not say how much is used. A limit shows once it is met.</p>' + m("Its credit", "in dollars", 0, "$0.00", "$500", None), "everything on ChatGPT") +
-                 one("Google", "default", word("ok", "has room"), "Google AI Ultra, kept on mini1", '<p class="lgc-q">It does not say how much is used. You sign in again every week, next on Mon 14 Dec.</p>', "everything on Google AI Ultra", btn("Sign in again", "", "plug")) +
+                 one("Claude, work", "default", word("wait", "full until 17:10"), f"Claude Max on mini1, {read(READ['claude'])}", m("5 hours", "resets 17:10", 100) + m("Week", "resets Mon", 61) + m("Week, Opus only", "resets Mon", 84) + m("Its credit", "renews 3 Jan", 38, "$38.10", " of $100", None), "everything without a login of its own", who="claude") +
+                 one("Claude, own", "", word("ok", "has room"), f"Claude Ultra on mini2, {read(READ['claude'])}", m("5 hours", "resets 16:20", 22) + m("Week", "resets Thu", 18) + m("Its credit", "renews 20 Jan", 31, "$61.00", " of $200", None), "docs, and Nightly tests in web", btn("Make it the default", ""), who="claude") +
+                 one("ChatGPT", "default", '<span class="lgc-s lgc-s--say">last full 3 Dec</span>', "ChatGPT Pro on mini1", '<p class="lgc-q">OpenAI gives apps no number. pi-dispatch did <b>53 runs</b> on it in 7 days.</p>' + m("Its credit", "renews 12 Jan", 0, "$0.00", " of $500", None), "everything on ChatGPT", btn(CHAT_PAGE, "", "globe"), who="chatgpt") +
+                 one("Google", "default", word("ok", "has room"), f"Google AI Ultra on mini1, {read(READ['google'])}", m("Month", "resets 1 Jan", GOOGLE_MONTH, h=None) + '<p class="lgc-q">You sign in again every week, next on Mon 14 Dec.</p>', "everything on Google AI Ultra", btn("Sign in again", "", "plug"), who="google") +
                  '</ul><p class="lgc-k"><i></i>from here only work you marked for the reserve starts</p>', id_="p-wlgc-each", end='<a class="link" href="#">Each in full</a>')
     n = lambda k, t, w="": f'<span class="fm-n fm-n--{k}"><b>{t}</b>{f"<small>{w}</small>" if w else ""}</span>'
     who = wcard("Which work uses which", '<ul class="lgu">' + "".join(f'<li><a href="#">{n("s", a, w)}{n("k", b)}</a></li>' for a, w, b in [("Everything", "the default", "Claude, work"), ("docs", "set on the project", "Claude, own"), ("Nightly tests", "set on the automation", "Claude, own")]) + "</ul>" +
@@ -81,10 +83,11 @@ def change_calm():
     p = lambda n, mix_, w: f'<li><div><b>{n}</b><small>{w}</small></div>{mix_line(mix_)}{btn("Change its weights", "", "edit")}</li>'
     pools = wcard("Pools", '<ul class="rls">' + p("Fix api issues", MIX_API, "3 of 4 can run now") + p("Answer @pi in comments", MIX_TALK, "2 of 4 can run now") + "</ul>", id_="p-wmec-pools")
     retire = wcard("Ask which models retire", '<ul class="setl">' + swrow("Ask Anthropic", "every day, from mini1") + swrow("Ask OpenAI", "through the same proxy", on=False) + "</ul>" + sets([("It warns", "90 days before", 0), ("Replacements you checked", "1", 0), ("The same model, cheaper", "none", 0)]), id_="p-wmec-retire")
-    rest = ways("p-wmec-rest", [("play", "Try a model first", "it replays runs you kept"), ("spend", "Check a pool with one paid call each", "at most 16 tokens"), ("chain", "Plans", "Claude Max 61% of its week")])
+    rest = ways("p-wmec-rest", [("play", "Try a model first", "it replays runs you kept"), ("spend", "Check a pool with one paid call each", "at most 16 tokens"), ("chain", "How full each plan is", "4, each with its time")])
+    plans = wcard("How full each plan is", plans_(wide=True) + note("Paid extra usage is off. A full plan leaves its models out of new draws. A job that drew one waits, or draws again among the other plans, never onto OpenRouter."), id_="p-wmec-quota", end='<a class="link" href="#">Connections</a>')
     M = "WorkModelsEdit"
     return calm("Spend", "Change models", "", look + can + pools + f'<div class="nt nt--even"><div class="nt-l">{roles}</div><div class="nt-l">{retire}</div></div>' + rest, crumbs=("System", "Spend", "Models"), here="Change", tabs=views(SPEND_TABS, "Models", "Spend views"),
-                below=below(M, "p-wme-", [("role", "role", "Change opens this"), ("pools", "weights", "Change its weights opens this"), ("canary", "try", "In numbers, and Try a model first"), ("watch", "watch"), ("quota", "quota"), ("states", "states")], "p-wmec-"))
+                below=below(M, "p-wme-", [("role", "role", "Change opens this"), ("pools", "weights", "Change its weights opens this"), ("canary", "try", "In numbers, and Try a model first"), ("watch", "watch")], "p-wmec-") + plans + below(M, "p-wme-", [("states", "states")], "p-wmec-"))
 
 
 # ---------------------------------------------------------------- Settings > What jobs hold
@@ -154,7 +157,7 @@ CARDS36 = [("WorkLoginsCalm", 5600, 1440, "Connections, Subscriptions, calm: whi
            ("WorkMergingCalm", 3600, 1440, "An automation's Merging, calm: what pi may merge, and whether it chose as you did", "Merging, calm", merging_calm)]
 GUIDES36 = lambda: {
     'WorkLoginsCalm': rd('Settings > Connections > Subscriptions, calm: which login has room, and which work is on it?',
-       "- **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it, and who uses it. The line on a bar is the reserve: from there only work you marked for it starts.\n- **Each in full** opens a login with everything on it: Edit, paid extra usage, another machine, Read usage, Sign out and Remove, as today.\n- **Which work uses which** is drawn from the widest to the narrowest. The lowest line that fits wins. Choose a login opens the form of a project or an automation.\n- **When one is full**: what waits and what goes on, and the switch Go on with the next login. It is off until a person turns it on.\n- **The rest of it**: one pool with two logins, paid extra usage, the reserve, where a login is named and how each provider signs in.\n- **A login that is signed out (#1734)** moves to the first place, with how many tasks wait. Sign in again opens three steps, the last of them done by the machine. Then the page says what goes on.\n- **Its other states** stand under the page on this card, never on it.",
+       "- **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it, and who uses it. The line on a bar is the reserve: from there only work you marked for it starts.\n- **How full it is (#1746)** is the number its provider gave, with the time it was read. A Claude plan can have a limit for one family of models beside its two, and it stands there by its name. ChatGPT has no number and so no has room: it says when it was last full, what ran on it from here, and opens ChatGPT's own page.\n- **Each in full** opens a login with everything on it: Edit, paid extra usage, another machine, Read usage, Sign out and Remove, as today.\n- **Which work uses which** is drawn from the widest to the narrowest. The lowest line that fits wins. Choose a login opens the form of a project or an automation.\n- **When one is full**: what waits and what goes on, and the switch Go on with the next login. It is off until a person turns it on.\n- **The rest of it**: one pool with two logins, paid extra usage, the reserve, where a login is named and how each provider signs in.\n- **A login that is signed out (#1734)** moves to the first place, with how many tasks wait. Sign in again opens three steps, the last of them done by the machine. Then the page says what goes on.\n- **Its other states** stand under the page on this card, never on it.",
        panels_of('WorkLoginsCalm'), 'What WorkLogins has today.',
        'Four logins had six buttons and a fold each, and eight more parts stood under them.' + '\n\n' + BOUND, PCD('WorkLogins')),
     'WorkMcpSignInCalm': rd('Settings > Connections > MCP servers, calm: which one needs me, and which jobs get which?',
@@ -181,7 +184,7 @@ GUIDES36 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS36:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35 + CSS36 + (SIGN_CSS if name == "WorkLoginsCalm" else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35 + CSS36 + (SIGN_CSS if name == "WorkLoginsCalm" else "") + (PLU_CSS if name in ("WorkLoginsCalm", "WorkModelsEditCalm") else ""))
     for name, text in GUIDES36().items():
         readme(name, text)
     print("work first, six more pages, calm, written")

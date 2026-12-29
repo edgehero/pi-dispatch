@@ -12,6 +12,7 @@ System > Fleet > a machine, calm: can it work, and what is on it?
 - **Run doctor** and **Pause its own queue** stand on top, as today. **Settings** is WorkHostSettings.
 - **On a phone** the slots stand under each other, and the order stays.
 - **When it does not answer (#1734)** the page opens on that: since when, what was on it with what becomes of each, and what to try on the machine itself. A run that has a checkpoint waits for this machine and goes on by itself, since only this machine holds it. A job for any machine goes to another one. **Once it is back** the page says how long it was away and what goes on. Another machine sends a message for both, only where work waits.
+- **A command to run on the machine** stands there whole, with Copy and where to run it (#1743).
 - **Its other parts and states** stand under the page on this card, never on it.
 
 **Panels.** `p-whc-look`, `p-whc-jobs`, `p-whc-room`, `p-whc-disk`, `p-whc-week`, `p-whc-rest`, `p-whc-list`, `p-whc-proxy`, `p-whc-more`, `p-whc-restart`, `p-whc-help`, `p-whc-room-open`, `p-whc-week-open`, `p-whc-labels`, `p-whc-probes`, `p-whc-doctor`, `p-whc-kept`, `p-whc-disk-open`, `p-whc-venues`, `p-whc-pause`, `p-whc-run`, `p-whc-states`.

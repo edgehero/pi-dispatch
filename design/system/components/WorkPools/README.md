@@ -10,6 +10,7 @@ Spend > Models once a pool has a name: every pool a line, with who draws from it
 - **New pool** starts empty, from another pool, or from the pool of an automation. Nothing uses it until an automation picks it.
 - **pi suggests** a copy for one automation where a model does worse there than elsewhere, a shared pool for an automation on one paid model, and one pool where two automations have the same. It opens the change filled in, and writes nothing.
 - **Who does what** has the roles and the automations on one model. They draw nothing.
+- **How full each plan is** (#1746) is WorkPlanUse: a bar for each number that a provider gave, with the time it was read, and words for ChatGPT, which gives none.
 - **The models of a pool** are not on this page. Each pool would take a table of its own, and three of them filled two screens.
 
 **Panels.** `p-wpls-look`, `p-wpls-tips`, `p-wpls-pools`, `p-wpls-roles`, `p-wpls-plans`, `p-wpls-new`, `p-wpls-many`, `p-wpls-more`, `p-wpls-help`, `p-wpls-states`.
