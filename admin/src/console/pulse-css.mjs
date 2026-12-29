@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "59a3b5dadae11732607db5ef9333d3cc93ab3270c48366480fa3276e88af31da";
+export const PULSE_CSS_SHA256 = "e186e01ae65876ae3704b11ad86673a506c55ff086e959e8adfdf1bb470e7b0d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2765,6 +2765,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq .ny__fig img { width: auto; max-width: 100%; max-height: 560px; }
 .rq .ny__fig figcaption { font-size: 13px; line-height: 18px; }
 .rq .ny__s { font-size: 13px; line-height: 19px; }
+.rq .wf-props { grid-template-columns: minmax(0, 1fr); }  /* its folds stand side by side, so a fact's column would be too narrow for a date */
 .rq .wac-facts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 12px; }
 .rq--one .rq-b { grid-template-columns: minmax(0, 1fr); }
 .vt { display: grid; gap: 14px; margin: 4px 0 0; padding: 0; list-style: none; }

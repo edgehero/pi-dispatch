@@ -29,29 +29,45 @@ const answerVerb = ({ t }) => /^(Approve|Decline|Choose|Ask)\b/.exec(t)?.[0] ?? 
 /** A file's entry with its source: the question names the first, and a line says that the other comes or goes with it. */
 const firstOf = ({ t }) => t.replace(/, and (add|delete|change) .*$/, "");
 const setAsk = ask(firstOf, firstOf, (a) => [/, and add /.test(a.t) ? ["eye", "What it watches is added with it", ""] : /, and delete /.test(a.t) ? ["eye", "What it watched goes with it", ""] : null, a.has(/ measured no more\./) ? ["eye", a.pick(/^(.+? (?:is|are) measured no more)\./m), "an issue that is open for it stays"] : null, ...fileSet(a)], ({ t, undoable }) => (undoable ? [/^Add/.test(t) ? "Undo takes it out again" : "Undo puts it back", ""] : null));
+/** The lines of a council's planner that are no change: what is true of it, what it costs, and what ends with it. */
+const COUNCIL_FACTS = /^(?:No council starts|It may decide nothing|It has no decision model,|One council costs|Once they start|What .+ may cost|Five questions|Its shadow record|(?:A|The) council that waits|The \d+ councils|For requests|Kept in|Audited|It counts|Nothing )/;
+/** What a council that is turned on does, by its mode. */
+const COUNCIL_DOES = Object.freeze({ shadow: ["It only keeps what it would choose", "in shadow: you decide, as now"], advise: ["It marks the choice it would take", "you decide"], decide: ["It settles by itself what it may", "the rest comes to you"] });
 /** What a council's change is, in its planner's own lines: what lets it decide more first, then how many more there are. */
 const councilSays = ({ out }) => {
-  const lines = (out.summary ?? []).slice(1).map(String).filter((line) => !/^(?:Its shadow record|For requests|Kept in|Audited|It counts|Nothing )/.test(line));
+  const lines = (out.summary ?? []).slice(1).map(String).filter((line) => !COUNCIL_FACTS.test(line));
   const wide = lines.filter((line) => /this widens/.test(line));
   const said = [...wide, ...lines.filter((line) => !wide.includes(line))].map((line) => line.replace(/(?:: |\. ).*$/s, "").replace(/\.$/, ""));
   return said.length === 0 ? null : [wide.length > 0 ? "shield" : "config", said[0], said.length > 2 ? `and ${said.length - 1} more changes` : said[1] ?? ""];
 };
-const councilAsk = ask(null, ({ t }) => (/^Give/.test(t) ? t : "Change the council"), (a) => [councilSays(a), a.has(/shadow record starts again/i) ? ["attention", "Its record in shadow starts again", ""] : null, ["comment", "It counts for requests asked from now on", ""]], null);
+const councilAsk = ask(null, ({ t }) => (/^Give/.test(t) ? t : "Change the council"), (a) => {
+  const idle = a.pick(/^No council starts yet: (.+?)\. Until then/m);
+  const does = COUNCIL_DOES[a.pick(/^(?:In|It starts, in) (\w+): /m)];
+  const [most, day] = [a.pick(/^A council's cap is (\$[\d.,]+)/m), a.pick(/^A day's cap is (\$[\d.,]+)/m)];
+  const ends = a.has(/^(?:(?:A|The) council|The \d+ councils) that (?:waits?|votes?)\b/m);
+  const again = a.has(/shadow record.* starts again/i);
+  return [
+    idle ? ["attention", "No council starts yet", idle] : null,
+    ...(does ? [["eye", ...does], most ? ["spend", `One council costs at most ${most}`, day ? `at most ${day} a day` : ""] : null] : [councilSays(a)]),
+    again ? ["attention", "Its record in shadow starts again", ends ? "and a council that votes now ends" : ""] : ends ? ["attention", "A council that votes now ends", "its request comes to you"] : null,
+    idle ? null : ["comment", "It counts for requests asked from now on", ""],
+  ];
+}, null);
 const POOL_VERBS = Object.freeze({ change: "Change", add: "Add", remove: "Remove", delete: "Delete" });
 const boardAsk = (say, back = null) => ask(null, null, say, back);
 const knows = (q, go, say) => ask(q, go, [say, ["comment", "Later runs of the project read it", ""]], ["No Undo here", "change it in the project's Knowledge"]);
 const draftStop = (q, go) => ask(q, go, ({ has }) => [has(/has not begun/) ? ["done", "It has not begun, so nothing is spent", ""] : ["spend", "What it used until then is spent", ""]], ["No Undo", "ask again whenever you like"]);
 const setup = (q, go, say, back = null) => ask(q, go, say, back);
-/** The repositories that a project gets or loses, as its planner says them. */
 /** A project's old name and its new one, from the entry as it was, which its preview says first. */
 const renamed = (said, plan) => {
   let was = null;
-  try { was = JSON.parse(/^project [\w-]+: (\{.*\})$/m.exec(said)?.[1] ?? "null")?.name ?? null; } catch { /* an entry too long to say whole: its diff has it */ }
+  try { was = JSON.parse(/^project [\w-]+:\s+(\{.*\})$/m.exec(said)?.[1] ?? "null")?.name ?? null; } catch { /* an entry too long to say whole: its diff has it */ }
   return was === null || typeof plan.after?.name !== "string" || was === plan.after.name ? null : ["edit", `Its name was ${was}`, ""];
 };
+/** The repositories that a project gets or loses, as its planner says them: several of them on one line. */
 const joins = (said) => {
-  const of = (re) => [...said.matchAll(re)].map((m) => m[1]);
-  const [more, less] = [of(/^(\S+) joins the project\b/gm), of(/^(\S+) leaves the project\b/gm)];
+  const of = (re) => [...said.matchAll(re)].flatMap((m) => m[1].split(", "));
+  const [more, less] = [of(/^(\S+(?:, \S+)*) joins? the project\b/gm), of(/^(\S+(?:, \S+)*) leaves? the project\b/gm)];
   return more.length + less.length === 0 ? null : ["folder", more.length > 0 ? `It gets ${more.length === 1 ? more[0] : plural(more.length, "repository", "repositories")}` : `It loses ${less.length === 1 ? less[0] : plural(less.length, "repository", "repositories")}`, more.length > 0 && less.length > 0 ? `and loses ${less.join(", ")}` : ""];
 };
 const interrupt = (a) => (a.has(/interrupt/i) ? ["attention", "A run at work may be cut off", ""] : null);

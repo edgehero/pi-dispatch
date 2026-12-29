@@ -74,13 +74,13 @@ export function changesIn(summary) {
     if (fields !== null) {
       for (const f of fields[1].split(/, (?=[\w.]+: )/)) {
         const [, name, from, to] = /^([\w.]+): (.{1,80}?) to (.{1,80})$/.exec(f) ?? [];
-        if (name !== undefined && from !== to) out.push({ label: name.replace(/^\w/, (c) => c.toUpperCase()), value: `${from === "-" ? "not set" : from} to ${to === "-" ? "not set" : to}` });
+        if (name !== undefined && from !== to) out.push({ label: name.replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`).replace(/^\w/, (c) => c.toUpperCase()), value: `${from === "-" ? "not set" : from} to ${to === "-" ? "not set" : to}` });
       }
       continue;
     }
     const m = /^((?:[A-Z][\w -]{0,28}|run\.\w+)): ([^\n]{1,160}?)\.?$/.exec(line);
-    // The first of a name is what changes; a second one explains what that means (`Turns: no limit. A run goes on until ...`).
-    if (m === null || /^(?:This |No longer$|Now$|Undo$|Agent|Person|Only |Stamps )/.test(m[1]) || out.some((c) => c.label === m[1])) continue;
+    // The first of a name is what changes; a second one explains what that means (`Turns: no limit. A run goes on until ...`, after a row's `maxTurns: 30 to none`).
+    if (m === null || /^(?:This |No longer$|Now$|Undo$|Agent|Person|Only |Stamps )/.test(m[1]) || out.some((c) => c.label === m[1] || c.label.toLowerCase().endsWith(` ${m[1].toLowerCase()}`))) continue;
     out.push({ label: m[1], value: m[2].replace(/\. .*$/s, "") });
   }
   return out;

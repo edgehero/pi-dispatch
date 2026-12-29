@@ -98,6 +98,13 @@ test("the page reads for its one task, the words and the choices for an operator
   }
 });
 
+test("a question asked again counts its wait from when it opened, not from its last ask", async () => {
+  const again = { ...ASK, waitingSince: TASKS_NOW - 9 * 3_600_000, parkedAt: TASKS_NOW - 3_600_000 };
+  const waited = async (row) => section(await drawTask(API131, { parked: [row] }), "p-wkc-way").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(await waited(again), /It waited for you 9h/);
+  assert.match(await waited({ ...again, waitingSince: undefined }), /It waited for you 1h/, "and from its ask where a row has no other time");
+});
+
 test("a request is found by its item, so it stands while the lanes were not read and when they do not hold it yet", async () => {
   const s = await tasksSnapshot({ parked: [GATE, { ...ASK, parkedAt: TASKS_NOW - 1000 }] });
   assert.deepEqual(requestsOf(s, API131).map((p) => p.jobId), ["gh-2f6a"]);

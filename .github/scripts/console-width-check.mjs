@@ -194,12 +194,12 @@ export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761,
  */
 export const CALM = Object.freeze({ words: 330, panels: 7, wide: 2000, phone: 2900 });
 export const CALM_WIDTH = 1440;
-/** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. */
+/** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. The fonts of GitHub's machine are wider than a Mac's, so each has room for some lines more. */
 export const CALM_MORE = Object.freeze({
 	"panels.tasks-list.operator": Object.freeze({ words: 420 }), "panels.tasks-todo-list.operator": Object.freeze({ words: 420 }),
-	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2700, phone: 3500 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3000 }),
+	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2700, phone: 3700 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3150 }),
 	// Home before the first task is the first run's page, its steps written out.
-	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3000 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3000 }),
+	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3200 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3200 }),
 	// The preview of a plan names each of its tasks, on the page it is of (#1707).
 	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
 });
