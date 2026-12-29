@@ -12278,6 +12278,25 @@ item's work record lists it (`WORK_UNFOLLOWED_PURPOSES`). The votes, the count a
   `worker/test/start-wiring.test.mjs`. `INT-RUN-PROGRESS-KEY` is UNCHANGED, checked: no `maxTurns` field is added to
   the progress key, because older readers refuse undeclared fields.
 
+## INT-DISPATCH-TOOLS
+
+- **ADDED 2026-12-29 (#1778).** What an agent other than pi is handed (`DES-DISPATCH-TOOLS-MCP`): one MCP server called `pi-dispatch`, streamable HTTP, at
+  `http://127.0.0.1:<port>/mcp` inside the job's container, for as long as the job runs.
+- **Door**: `Authorization: Bearer <43 characters>`, made for this run. Without it, and for a request with an `Origin`, 401. Another path 404, another method than
+  POST and DELETE 405, a body past 1 MiB 413. What is no single JSON-RPC 2.0 message, has an `id` that is no text of at most 256 characters and no whole number, or nests deeper than 32, is
+  400. So is an `MCP-Protocol-Version` header this server does not speak: a client of protocol `2026-07-28` goes back to `initialize` on it. No stream from the server.
+- **One session**: the first `initialize` is answered with `Mcp-Session-Id`, 43 characters, and every later one 403. Any other message without that id is 404, and so is everything after the
+  client's `DELETE`. `connected` settles once that client has been told the tools.
+- **Methods**: `initialize` (protocol `2025-11-25`, or `2025-06-18` if the client names it; the earlier ones let a client send several messages at once), `ping`, `tools/list`,
+  `tools/call`; any other is error -32601. `notifications/cancelled` takes the running call with that `requestId` back, and every other notification is answered 202 and does nothing.
+- **Tools**: the ones the job is armed with, each with pi's own name, description and schema: `report_progress`, `await_human_input`,
+  `withdraw_question`, `request_approval`, `merge_verdict`, `main_verdict`, `done_means`, `note_propose`, `view_propose`, the roadmap's own, and
+  `follow_on_task { flow, task? }`, which writes `/outbox/request-<n>.json`. A refused call is a result with `isError`: the tool's own words where the tool refuses, and this server's
+  for a bound of the schema, an unknown tool or a call taken back.
+- **A call does nothing until the agent's own output has named it**, with the same tool and arguments, and is refused after 10 seconds without. Each naming serves
+  one call. Where that output cuts a long text, its beginning is what has to match.
+- **After a call that ends the run** every later call is a result with `isError`. The runner reads `ended()`: that result in the shape of pi's own terminal message.
+
 ## INT-JOB-LIFECYCLE-FEED
 
 - **Status**: **LANDED** (2026-11-29, issue #1136): the feed, every writer and reader below, and the console route.
@@ -26370,3 +26389,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-28 (#1719, what each round of the fix came to) | **`INT-MAIN-CHECK-STATE` AMENDED**: `fix.rounds`, additive, no new `v`: an older worker keeps the key as it copies the fix, and an older console does not read it. |
 | 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |
 | 2026-12-29 (#1778, three starter skills pi left out) | **`INT-STARTER-FORMAT` AMENDED**: every shipped skill is loaded by pi's own loader. `state-of-things`, `voice-check` and `compliance-check` had a description with a colon that no quotes held, and the desk skill `support-desk` too, which a desk reads without that loader. `INT-STARTER-LEDGER` UNCHANGED, checked: an applied starter is offered the new copy as any other change. |
+| 2026-12-29 (#1778, one set of tools for each agent) | **NEW `INT-DISPATCH-TOOLS`**: one server with one client, and no call does anything until the agent's own output names it. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (no new input; nothing starts the server yet) and the outbox's request file. |

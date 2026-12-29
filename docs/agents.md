@@ -42,6 +42,9 @@ else takes `asserted` too.
 The rest stands around the agent and is the same for each: the container, the network list, the token of one repository, the
 queue, the locks, the hours and the merge rule.
 
+pi-dispatch's own tools are ready for an agent other than pi as one MCP server inside the job: its steps, a question, a To do, an approval, a task that
+follows, a verdict, notes and views. They are the tools pi has, with the same words and the same limits. No job starts that server yet.
+
 ## When something is missing
 
 Before it spends anything, the worker compares what a job needs with what its agent can do. If something is missing, it
