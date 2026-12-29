@@ -127,7 +127,7 @@ A cron triage flow is another option: use `/job/event.json`'s `previousRunAt` as
 
 ## Inspect findings
 
-Open Watch from Automations, or the panel's Watch view. It shows each source and rule with its findings today, the cooldowns running and what it held back; select a rule for its findings, and its board for the issue a finding keeps, the decision models and one finding's story. Public views show counts, stages and allowed decision probabilities. Only operators can read a finding's fields, samples, decision state, query text or private notes. Expired or unreadable evidence is shown as unavailable ([the console](console.md#watch-and-rule-boards)).
+Open Watch from Automations, or the panel's Watch view. It shows what came in today, what was found, each rule with how much of its day is used, and its sources folded under them; open a rule for its findings and its cooldowns, and its board for the issue a finding keeps, the decision models and one finding's story. Public views show counts, stages and allowed decision probabilities. Only operators can read a finding's fields, samples, decision state, query text or private notes. Expired or unreadable evidence is shown as unavailable ([the console](console.md#watch)).
 
 See [Watch decisions and boards](watch-decisions.md) for shadow decisions, trusted queries and adopting board proposals.
 

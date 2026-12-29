@@ -1,6 +1,6 @@
 /**
- * A job whose sandbox waits paused for an answer, as Fleet's pages say it (issue #1361 over #1567, `DES-QUESTION-PAUSE`, the WorkJobs
- * and WorkLocks cards). A queue counts such a job as active, and it is no running one: it gave its slot back, keeps its memory until
+ * A job whose sandbox waits paused for an answer, as Fleet's pages say it (issue #1361 over #1567, `DES-QUESTION-PAUSE`, the WorkJobsCalm
+ * and WorkLocksCalm cards). A queue counts such a job as active, and it is no running one: it gave its slot back, keeps its memory until
  * another job needs it, and keeps a lock on something shared for a quarter of an hour at most.
  *
  * TWO WORDS SAY SO, both the worker's. The question's own (`question-pause-store.mjs`, read by `pausesRead`) says since when, until

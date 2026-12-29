@@ -1,6 +1,6 @@
 System, calm: is everything running, and if not, what do I press?
 
-**Planned (#1675).** Not built. It takes the place of WorkSystem once it is, on the same address, and that card goes.
+**Built (#1714, part of #1675).** It took the place of WorkSystem, on the same address. The line of a fault that is over (`p-wsc-again`) comes with #1724, and the lines of a machine that does not answer (`p-wsc-gone`) with #1734. `p-wsc-now` says on top why nothing starts, and `p-wsc-head` is the button at the title.
 
 **How a person uses it.**
 - **Once it works again (#1724)** the line of a fault stays until you have seen it. It says since when, and which work was refused meanwhile, with Run it again.
@@ -16,7 +16,7 @@ System, calm: is everything running, and if not, what do I press?
 
 **Panels.** `p-wsc-look`, `p-wsc-line`, `p-wsc-limits`, `p-wsc-machines`, `p-wsc-next`, `p-wsc-rest`, `p-wsc-gone`, `p-wsc-again`, `p-wsc-pause`, `p-wsc-health`, `p-wsc-queues`, `p-wsc-all`, `p-wsc-states`.
 
-**The server provides.** What WorkSystem has today.
+**The server provides.** As before: the slots, the beat and the doctor result of each machine, the waiting jobs by reason, the pause windows and the next starts of the schedules, the cap windows and the kill switch. New here: the locks held and the hosts refused, as their own pages count them.
 
 **Why it works this way.** Its folds held most of it, and the sentence about the soft hold was longer than the limits.
 

@@ -540,11 +540,11 @@ export const WAIT_REASONS = Object.freeze({
  */
 const BUCKET_REASONS = Object.freeze({
 	slot: { short: "waiting for a free slot", selfClears: true, levers: () => [page("Open Fleet", "fleet")] },
-	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Jobs", "jobs", null, "p-wj-queues")] },
+	paused: { short: "in a paused queue", selfClears: false, levers: () => [page("Resume it on Jobs", "jobs", null, "p-wjc-qall")] },
 	due: { short: "due and not taken", selfClears: false, levers: () => [page("Open Fleet", "fleet")] },
 	unknown: { short: "for a reason this console does not know", selfClears: null, levers: () => [] },
 	// A row whose queue's paused flag was not read (issue #1036): no reason is unknown, the flag is.
-	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: null, levers: () => [page("Open Jobs", "jobs", null, "p-wj-queues")] },
+	"slot-or-pause": { short: "on a queue whose pause could not be read", selfClears: null, levers: () => [page("Open Jobs", "jobs", null, "p-wjc-qall")] },
 	none: { short: "with no reason recorded", selfClears: null, levers: () => [] },
 	// Issue #1361: it starts once that machine is back, or once a person retires it, which moves its jobs. Its page has both.
 	gone: { short: "for a machine that is gone", selfClears: null, levers: (row) => [page(`Open ${row.goneHost}, where Retire moves its jobs`, "host", { name: row.goneHost })] },

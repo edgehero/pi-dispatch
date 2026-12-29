@@ -421,6 +421,18 @@ class Element extends Node {
     this.liveValue = String(v);
   }
 
+  /** Which of a list's options is chosen, by its place, as a browser reads and sets it. */
+  get selectedIndex() {
+    if (this.localName !== "select") return undefined;
+    const options = this.querySelectorAll("option");
+    const at = options.findIndex((o) => o.liveSelected ?? o.hasAttribute("selected"));
+    return at === -1 && options.length > 0 ? 0 : at;
+  }
+
+  set selectedIndex(at) {
+    if (this.localName === "select") this.querySelectorAll("option").forEach((o, i) => { o.liveSelected = i === at; });
+  }
+
   /** A list's options, and an option's own state beside the one it was drawn with, as a browser has them. */
   get options() {
     return this.localName === "select" ? this.querySelectorAll("option") : undefined;

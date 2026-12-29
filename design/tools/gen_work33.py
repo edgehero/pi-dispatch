@@ -156,6 +156,10 @@ CARDS33 = [("WorkRunsCalm", 3400, 1440, "Runs, calm: what became of them, and ea
            ("WorkZeroTouchCalm", 4600, 1440, "Zero touch, calm: the question runs keep asking, and whether fixes help", "Zero touch, calm", zero_calm),
            ("WorkNetworkCalm", 5000, 1440, "Network, calm: what was refused, and what a job may reach", "Network, calm", network_calm),
            ("WorkWatchCalm", 12000, 1440, "Watch, calm: what came in, what was found, and who decides", "Watch, calm", watch_calm)]
+WATCH_BUILT = ("**Built (#1711), by the rules of #1675**, at `/automation/watch`; `/automation/dispatchers` with no dispatcher named leads to Who decides on it. It took the place of the card of #1359. "
+               "Where the console differs: a rule's board keeps `/automation/watch/board`, and one dispatcher `/automation/dispatchers?id=`, each a page of its own that the lines here open; a rule opens under its own line, and the sources at the foot of the rules; what was paid today has a row of its own; "
+               "what became of a day's findings counts all of its rules; a viewer reads no word a person wrote for a dispatcher.")
+
 GUIDES33 = lambda: {
     'WorkRunsCalm': rd('Runs, calm: did the last runs go well?',
        '- **The last 24 hours** is one bar: completed, ask you, failed, refused. A part narrows the list to it. Paid stands beside it.\n- **Every run** is a line: what became of it as a mark, its project and task, how long and what it cost, and when. A reason stands under the task in plain words.\n- **The filters** stand over the list. More filters has the forge, the reason, the flow, the machine, the venue and the model.\n- **The rest of it**: outcomes, what runs keep asking, the timeline, kept pages and sandboxes, goals over several repositories.\n- **Its other states** stand under the page on this card, never on it.',
@@ -179,12 +183,12 @@ GUIDES33 = lambda: {
        'Eight numbers stood before the one thing to do.' + '\n\n' + BOUND, PCD('WorkZeroTouch')),
     'WorkNetworkCalm': rd('Network, calm: what did pi try to reach and could not, and what may it reach?',
        "- **Refused in the last 7 days**: a line for each host, who asked, how often as a bar, and Allow, which asks for whom: this automation, its project or everyone.\n- **What a job may reach** is a sum: everyone's hosts, and its project's, and its automation's, without what is blocked.\n- **The lists**, each with how many it allows and blocks.\n- **From outside** says that nothing can connect to a job.\n- **Its other states** stand under the page on this card, never on it.",
-       panels_of('WorkNetworkCalm'), 'What WorkNetwork has today.',
-       'Each refused host had six buttons open. They are one now, and the choice opens.' + '\n\n' + BOUND, PCD('WorkNetwork')),
+       panels_of('WorkNetworkCalm'), 'As before: what each machine\'s proxy refused, tied to a run and counted for 7 days, and the lists of everyone, each project and each automation.',
+       'Each refused host had six buttons open. They are one now, and the choice opens.' + '\n\n' + BOUND, BCD('WorkNetwork', 1714, "The hosts one run was refused stand on that run's page, and the hosts pi asks to reach stand in its request.")),
     'WorkWatchCalm': rd('Watch, calm: what came in, and what did pi do with it?',
-       '- **Today** is a line of four numbers: sources that send, what was held back, what was found, and what became of it.\n- **What was found**: each finding with its events and what came of it.\n- **The rules**: from which source, what it starts, and how much of its day is used.\n- **Who decides** (#1268): each dispatcher with what it did, Pause, and what it paid.\n- **pi suggests** an automation when it sees a reason, at most one.\n- **The rest of it**: the models that decide, workflows, what it may start, the issue a finding keeps, its day, how it decides.\n- **Its other states** stand under the page on this card, never on it.',
-       panels_of('WorkWatchCalm'), 'What WorkWatchLearn has today, with both of its pages.',
-       'Two pages with 32 parts. Most of them say how it works, and that opens from a line now.' + '\n\n' + BOUND, PCD('WorkWatchLearn')),
+       '- **Today** is a line of four numbers: sources that send, what was held back, what was found, and what became of it.\n- **What was found**: the findings of one rule, each with its events and what came of it.\n- **The rules**: from which source, what it starts, and how much of its day is used.\n- **Who decides** (#1268): each dispatcher with what it did, Pause, and what it paid.\n- **pi suggests** an automation when it sees a reason, at most one.\n- **The rest of it**: the models that decide, workflows, what it may start, the issue a finding keeps, its day, how it decides.\n- **Its other states** stand under the page on this card, never on it.',
+       panels_of('WorkWatchCalm'), "The watch store's sources, rules, findings and boards (#1359), and the dispatchers' counts, journal, workflows and starts (#776, #1097, #1268).",
+       'Two pages with 32 parts. Most of them say how it works, and that opens from a line now.' + '\n\n' + BOUND, WATCH_BUILT),
 }
 
 if __name__ == "__main__":

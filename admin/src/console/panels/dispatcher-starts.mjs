@@ -1,5 +1,5 @@
 /**
- * What a learning automation may start, what it started and what it suggests (issue #1268, the WorkWatchLearn card's `p-wwl-may`,
+ * What a learning automation may start, what it started and what it suggests (issue #1268, the WorkWatchCalm card's `p-wwl-may`,
  * `p-wwl-started` and `p-wwl-suggests`), on the page of one that follows something in steps; and the suggestions as Home draws them.
  *
  * Everything drawn is `dispatchers-view.mjs`'s read: a viewer reads the list, the counts and what became of each start, and nobody's
@@ -28,14 +28,13 @@ export const START_WORDS = Object.freeze({
   noneWords: "Its list is empty, so its steps only read. Add an automation to the list to let it start one.",
   noneWordsOthers: "Its list is empty, so its steps only read. An operator can add an automation to it.",
   stopped: "Every start is stopped",
-  stoppedWords: "Its steps go on, and nothing they ask for is started. Only a person turns it on again.",
+  stoppedWords: "Its steps go on, but start nothing until a person turns it on again.",
   unread: "What it started could not be read",
   unreadWords: "Valkey did not answer, so its list, its starts and its suggestions are not shown. This is not an empty list.",
   started: "What it started",
   startedNone: "Nothing yet. What a step asks for is written down here before it starts, or as what it would have started.",
   startedNote: "Each is written down before it starts, once per issue in a workflow. What it starts can start nothing more through it, and merges only by its own grant.",
   suggests: "pi suggests",
-  suggestsNone: "Nothing waits. A step may suggest a schedule of its own; it shows here and on Home.",
   suggestsNote: "Look at it opens New automation, filled in. Nothing is made until you save it there. It goes after 30 days.",
   suggestsHeld: "Its words are a model's, for an operator to read.",
 });
@@ -123,7 +122,7 @@ export function dispatcherMay(view) {
     const labels = rows(s.labels);
     const small = reads ? "reads only" : html`changes code${labels.length ? `, by the label ${orList(labels)}` : null}${s.wasOn ? ". What it was judged on changed, so it is in shadow again" : null}`;
     const soFar = s.state === "shadow" ? barWords(s.bar, starts.full === true) : `${atLeast(starts)}${num(n(s.week))} this week`;
-    const what = reads ? `a read-only job, inside this workflow's own $${cap}` : `the issue ${orList(rows(s.issues))} keeps, and no other`;
+    const what = reads ? `read-only, inside its workflow's $${cap}` : `the issue ${orList(rows(s.issues))} keeps`;
     return html`<tr><td>${two(name, small)}</td><td>${stateBadge(s, Boolean(starts.stopped))}</td><td>${soFar}</td><td>${what}</td><td>${mayAct(view, row, s)}</td></tr>`;
   });
   const by = operatorOf(view) && typeof starts.stopped?.by === "string" ? starts.stopped.by : null;
@@ -131,7 +130,7 @@ export function dispatcherMay(view) {
   const stop = !mayChange(view) ? null : starts.stopped
     ? ui.actForm({ action: "dispatcher-starts-resume", label: "Turn starts on again", kind: ["sm"], icon: "play" })
     : ui.actForm({ action: "dispatcher-starts-stop", label: "Stop every start", kind: ["sm", "danger"], icon: "pause" });
-  return card({ title: START_WORDS.may, help: ui.tip({ what: "what it may start", body: START_WORDS.mayHelp, docs: "docs/dispatchers.md#what-its-steps-may-start" }), sub: `${num(list.length)} listed`, body: html`${held}${table(START_WORDS.may, ["Automation", "Now", "So far", "On what", ""], body)}${note(operatorOf(view) ? START_WORDS.mayNote : START_WORDS.mayNoteOthers)}${stop === null && change === null ? null : html`<div class="tk__acts">${stop}${change}</div>`}` });
+  return card({ title: START_WORDS.may, help: ui.tip({ what: "what it may start", body: `${START_WORDS.mayHelp}. ${operatorOf(view) ? START_WORDS.mayNote : START_WORDS.mayNoteOthers}`, docs: "docs/dispatchers.md#what-its-steps-may-start" }), sub: `${num(list.length)} listed`, body: html`${held}${table(START_WORDS.may, ["Automation", "Now", "So far", "On what", ""], body)}${stop === null && change === null ? null : html`<div class="tk__acts">${stop}${change}</div>`}` });
 }
 
 /** What became of one start: its badge. */
@@ -159,12 +158,12 @@ function wordOf(view, row, r) {
 
 /** How many starts stand open in the list; the older ones are folded under them. */
 export const STARTED_FIRST = 10;
-/** `p-wwl-started`: what its steps started or would have, the newest first, each with the step that asked and what became of it. */
-export function dispatcherStarted(view) {
+/** What its steps started or would have, the newest first, each with the step that asked and what became of it, for the page's rest: `small` says how many wait for a person's word. */
+export function startedParts(view) {
   const row = rowOf(view);
   if (!row || oneOf(view).startsUnavailable || !row.starts) return null;
   const list = rows(row.starts.recent);
-  if (list.length === 0) return card({ title: START_WORDS.started, body: say(START_WORDS.startedNone) });
+  if (list.length === 0) return { title: START_WORDS.started, small: "nothing yet", body: say(START_WORDS.startedNone) };
   const body = list.map((r) => {
     const asked = html`${r.wf === null || r.wf === undefined ? "a workflow" : html`<a class="link" href="${flowHref(row.id, r.wf)}">${shortWorkflowId(r.wf)}</a>`}${Number.isSafeInteger(r.step) ? `, step ${num(r.step)}` : null}`;
     const run = typeof r.jobId === "string" ? hrefOf("run", { id: r.jobId }) : null;
@@ -177,20 +176,24 @@ export function dispatcherStarted(view) {
   const heads = ["At", "Automation", "On", "What became of it", operatorOf(view) ? "Your word" : "A person's word"];
   const older = body.slice(STARTED_FIRST);
   const rest = older.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>Older ones</b><span>${num(older.length)}</span></summary><div class="wf-fold__b">${table("Older ones", heads, older)}</div></details>`;
-  return card({ title: START_WORDS.started, sub: `the last ${num(list.length)}${total > list.length ? ` of the ${num(total)}${row.starts.full ? " kept" : ""}` : ""}, newest first`, body: html`${table(START_WORDS.started, heads, body.slice(0, STARTED_FIRST))}${rest}${note(START_WORDS.startedNote)}` });
+  const wait = list.filter((r) => r.phase === "would" && !r.mark && r.kind !== "investigation").length;
+  const kept = `the last ${num(list.length)}${total > list.length ? ` of the ${num(total)}${row.starts.full ? " kept" : ""}` : ""}, newest first`;
+  return { title: START_WORDS.started, small: wait > 0 ? `${num(wait)} ${wait === 1 ? "waits" : "wait"} for ${operatorOf(view) ? "your word" : "a person's word"}` : kept, body: html`${table(START_WORDS.started, heads, body.slice(0, STARTED_FIRST))}${rest}${note(START_WORDS.startedNote)}` };
 }
 
 /** Where Look at it goes: New automation with the suggestion's own fields, by the link the Assistant's card of a new one opens. */
 export const suggestionHref = (p) => fillHrefOf("trigger-add", { trigger: { kind: "cron", pattern: p.pattern, task: p.task, ...(Number.isSafeInteger(p.maxTurns) ? { maxTurns: p.maxTurns } : {}) } });
 
+/** When it would run, and its limit. */
+export const suggestionWhen = (p) => `${cronWords(p.pattern) ?? `On the schedule ${p.pattern}`}${Number.isSafeInteger(p.maxTurns) ? `, at most ${num(p.maxTurns)} turns a run` : ""}`;
+/** Its two buttons, for an operator on a console that takes changes: `answer` where the card's own question is what it is about. */
+export const suggestionActs = (view, id, p, { answer = false } = {}) => (mayChange(view) ? html`<div class="tk__acts">${ui.btn({ href: suggestionHref(p), kind: ["sm", ...(answer ? ["answer"] : [])], label: "Look at it" })}${ui.actForm({ action: "dispatcher-proposal-dismiss", hidden: [["id", id], ["proposal", p.id]], label: "Not now", kind: ["sm", "ghost"] })}</div>` : null);
+
 /** One suggestion as an operator reads it: its title, its schedule and limit, why in the agent's words, who asked, and its two buttons. */
 /** What both draw of it. */
 function suggestionParts(view, id, p) {
-  const when = cronWords(p.pattern) ?? `On the schedule ${p.pattern}`;
-  const limit = Number.isSafeInteger(p.maxTurns) ? `, at most ${num(p.maxTurns)} turns a run` : "";
   const from = p.wf === null || p.wf === undefined ? html`from <a class="link" href="${hrefOf("dispatchers", { id })}">${id}</a>` : html`from ${id}, <a class="link" href="${flowHref(id, p.wf)}">${shortWorkflowId(p.wf)}</a>${Number.isSafeInteger(p.step) ? `, step ${num(p.step)}` : null}`;
-  const acts = mayChange(view) ? html`<div class="tk__acts">${ui.btn({ href: suggestionHref(p), kind: ["sm"], label: "Look at it" })}${ui.actForm({ action: "dispatcher-proposal-dismiss", hidden: [["id", id], ["proposal", p.id]], label: "Not now", kind: ["sm", "ghost"] })}</div>` : null;
-  return { say: html`${when}${limit}. ${byAgent(p.why)}`, from, acts };
+  return { say: html`${suggestionWhen(p)}. ${byAgent(p.why)}`, from, acts: suggestionActs(view, id, p) };
 }
 export function suggestionItem(view, id, p) {
   const { say: said, from, acts } = suggestionParts(view, id, p);
@@ -205,21 +208,8 @@ const capFrom = (from) => html`It comes ${from}.`;
 
 export const suggestsTitle = () => html`<span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span> ${START_WORDS.suggests}`;
 
-/** Whether the page draws what it suggests: beside its list then, and the list the width of the page where it suggests nothing. */
-export const suggestsHere = (view) => { const row = rowOf(view); return row !== null && !oneOf(view).startsUnavailable && (row.workflow?.proposes === true || proposalsOf(row) > 0); };
-const proposalsOf = (row) => (Array.isArray(row.proposals) ? row.proposals.length : n(row.proposals));
-
-/** `p-wwl-suggests`: the schedules its steps suggested, for an operator; every other role reads how many wait. */
-export function dispatcherSuggests(view) {
-  if (!suggestsHere(view)) return null;
-  const row = rowOf(view);
-  const list = Array.isArray(row.proposals) ? row.proposals : null;
-  const count = proposalsOf(row);
-  const sub = count === 0 ? null : `${num(count)} ${count === 1 ? "automation" : "automations"}`;
-  if (count === 0) return card({ title: suggestsTitle(), body: say(START_WORDS.suggestsNone) });
-  if (!operatorOf(view) || list === null) return card({ title: suggestsTitle(), sub, body: say(START_WORDS.suggestsHeld) });
-  return card({ title: suggestsTitle(), sub, body: html`<ul class="sgs">${list.map((p) => suggestionItem(view, row.id, p))}</ul>${mayChange(view) ? note(START_WORDS.suggestsNote) : null}` });
-}
+/** How many it suggests wait, which every role reads. */
+export const proposalsOf = (row) => (Array.isArray(row.proposals) ? row.proposals.length : n(row.proposals));
 
 /** What How it runs says of its starts: how many this week and of which kind, or that its steps only read. */
 export function startedLine(view, row) {

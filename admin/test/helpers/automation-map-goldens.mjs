@@ -1,5 +1,5 @@
 /**
- * Automations > Map (issue #1359, the WorkFlowsMap card) in each of its states, through the console's own page load and
+ * Automations > Map (issue #1359, the WorkFlowsMapCalm card) in each of its states, through the console's own page load and
  * render, over a graph model `buildGraphModel` folds from the Automations cards' thirteen rules (`design/tools/fixture.py`):
  * the forges' rules, a folder on another machine, a watch with no skill, and the folders site, pm and docs read here, with a
  * starter's own skills, a chain the run records hold, a step's call, a guess, a skill inside a skill, one that could not be
@@ -112,6 +112,7 @@ export const MAP_DRAW = Object.freeze({
   "automation-map-agent.viewer": () => drawMap({ role: "agent" }),
   "automation-map-read-only.operator": () => drawMap({ readOnly: true }),
   "automation-map-list.operator": () => drawMap({ query: "view=list" }),
+  "automation-map-drawn.operator": () => drawMap({ query: "view=drawn&select=5" }),
   "automation-map-list.viewer": () => drawMap({ role: "viewer", query: "view=list" }),
   "automation-map-selected.operator": () => drawMap({ query: "select=5" }),
   "automation-map-spent.viewer": () => drawMap({ role: "viewer", query: "select=4" }),

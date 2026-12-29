@@ -1,5 +1,5 @@
 /**
- * Issue #1394, drawn whole in #1361 (the WorkLocks card): the Locks view of Fleet (`/fleet/locks`): each named lock the triggers
+ * Issue #1394, drawn whole in #1361 (the WorkLocksCalm card): the Locks view of Fleet (`/fleet/locks`): each named lock the triggers
  * file names (`run.locks`), the automations that name it, who holds it and who waits for it, one lock's line in full (`?lock=`, else
  * the first with a line), how a lock is set, and every state a lock can be in. Read from `readLocks` (`INT-NAMED-LOCK-KEYS`) and
  * the fleet snapshot (the live machines, the running jobs, the waiting rows). An operator may cancel a job that waits here, with
@@ -8,15 +8,20 @@
  * A HOLDER THAT WAITS FOR AN ANSWER (issue #1567) runs nothing, and keeps a lock on something shared for a quarter of an hour at most:
  * its lock says so, with the question, since when, until when, and the line of `pause-part.mjs` with its own Free it now. A lock it gave
  * back meanwhile has no claim, so it is drawn free.
+ *
+ * THE PAGE (issue #1714, the WorkLocksCalm card): `p-wlc-asks`, the lock whose holder waits for an answer; `p-wlc-list`, who holds what,
+ * the holder and those that wait as boxes in their order; `p-wlc-how`, how a lock works, in four lines. What its lines open, on this page
+ * and only while the address names it: the locks as a table, one lock's line, its holder, how one is set, and every state.
  */
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, tile, wfCard } from "./automation-page.mjs";
 import { SHARED_LOCK_WAIT_MS } from "@edgehero/pi-dispatch/question-pause";
-import { pauseLineHtml } from "../pause-part.mjs";
-import { ageText, canAct, clockHtml, exactTimeHtml, hostPartCase, registryReadInPart, rowLastSeen, triggerNameAt } from "./common.mjs";
-import { cancellable, jobAct, linkHost, list, note, operatorOf, ref, runLink, said, spaced, tableOf, taskName, taskOf } from "./fleet-parts.mjs";
+import { PAUSE_WORDS, pauseAct, pauseFreeable, pauseLineHtml } from "../pause-part.mjs";
+import { RUN_ID_RE, ageText, canAct, clockHtml, exactTimeHtml, hostPartCase, registryReadInPart, rowLastSeen, triggerNameAt } from "./common.mjs";
+import { cancellable, itemOf, jobAct, jobTitle, linkHost, list, moreLink, note, operatorOf, ref, runLink, said, setLines, spaced, tableOf, taskName, taskOf } from "./fleet-parts.mjs";
+import { shortRef } from "../../words.mjs";
 import { answerWords, askMark, pausedJob, questionHref, questionWords } from "./paused-jobs.mjs";
 
 /** The page's lock read, or null where it was not read. */
@@ -118,7 +123,75 @@ const notReadOf = (view, unread, lead) => {
   return names.length === 0 ? null : `${lead} ${names.join(", ")} could not be read.`;
 };
 
-/** p-wlk-list: each lock, the automations naming it, its state and holder, and how many wait. */
+const LOCKS_FIRST = 6;
+const WAITS_FIRST = 3;
+/** A job in a lock's line in a few letters: its task's reference, else what `jobTitle` calls it. */
+const shortJob = (view, row, id) => (row === null ? id : itemOf(row) === null ? jobTitle(view, row) : shortRef(itemOf(row)));
+const sinceText = (view, at) => (Number.isSafeInteger(at) && Number.isFinite(view.now) ? ageText(Math.max(0, view.now - at)) : null);
+/** Free it now for the sandbox of the job that waits, where this reader may press it and it can be closed. */
+function freeForm(view, waits, kind = ["sm"]) {
+  const { ask, pause } = waits;
+  const at = { answered: typeof ask?.answering === "string", held: view.data?.snapshot?.queue?.pausedState === true };
+  return ask === null || !canAct(view) || !pauseFreeable(pause, at) ? null : pauseAct(pause, ask.question.id, "question-free", PAUSE_WORDS.free, kind);
+}
+const answerBtn = (view, waits) => (questionHref(view, waits) === null ? null : ui.btn({ kind: [operatorOf(view) ? "answer" : "ghost", "sm"], label: operatorOf(view) ? "Answer" : "Open the question", icon: "comment", href: questionHref(view, waits) }));
+
+/** p-wlc-asks: the first lock whose holder waits for an answer, with its question; null while none does. */
+export function locksAsks(view) {
+  const lock = list(locksOf(view)?.locks).find((one) => askingHolder(view, one, stateOf(view, one)) !== null) ?? null;
+  if (lock === null) return null;
+  const waits = askingHolder(view, lock, stateOf(view, lock));
+  const until = waits.pause?.until;
+  const left = Number.isSafeInteger(until) && Number.isFinite(view.now) ? (until - view.now < 60_000 ? "less than a minute more" : `${ageText(until - view.now)} more`) : `${SHARED_LOCK_WAIT_MS / 60_000} minutes at most`;
+  return wfCard({
+    title: `${lock.name} waits for ${operatorOf(view) ? "you" : "an answer"}`,
+    body: html`<div data-slot-above><p class="pg-say">${questionWords(view, waits) ?? "The job that holds it asked a question."}</p><p class="kn-w">pi keeps the lock for ${left}. Then it lets go, and ${operatorOf(view) ? "your" : "an"} answer starts a new run.</p><div class="tk__acts">${answerBtn(view, waits)}${freeForm(view, waits)}</div></div>`,
+  });
+}
+
+/** p-wlc-list: a line a lock: who holds it, then who waits in the order they go, and the one press that helps. */
+export function locksWho(view) {
+  const read = locksOf(view);
+  const missing = unreadBody(view);
+  if (missing !== null) return wfCard({ title: "Who holds what", body: missing });
+  const s = view.data?.snapshot;
+  const locks = list(read.locks);
+  const box = (kind, title, small) => html`<span class="lk-j${kind === "wait" ? null : ` lk-j--${kind}`}"><b>${title}</b><small>${small}</small></span>`;
+  const rank = (lock) => (lock.holder || lock.line.length > 0 || stateOf(view, lock) !== "free" ? 0 : 1);
+  const shown = [...locks].sort((a, b) => rank(a) - rank(b)).slice(0, LOCKS_FIRST);
+  const rows = shown.map((lock) => {
+    const state = stateOf(view, lock);
+    const active = holderRow(view, lock);
+    const waits = askingHolder(view, lock, state);
+    const held = sinceText(view, active?.startedAt);
+    const holder = state === "free" ? box("free", "free", "the next one starts at once")
+      : waits !== null ? box("you", shortJob(view, active, lock.holder.jobId), `waits for ${answerWords(view)}`)
+        : box(state === "held" ? "run" : "wait", lock.holder ? shortJob(view, active, lock.holder.jobId) : html`${ui.mark("fix")} not known`, Object.hasOwn(NOW_WORDS, state) ? NOW_WORDS[state] : `holds it${held === null ? "" : `, ${held}`}`);
+    const line = lock.line.slice(0, WAITS_FIRST).map((w) => {
+      const row = waitingRow(view, w.jobId) ?? list(s?.active).find((one) => one?.jobId === w.jobId) ?? null;
+      const since = sinceText(view, w.since);
+      return box("wait", shortJob(view, row, w.jobId), since === null ? "waits" : `waits ${since}`);
+    });
+    const more = Math.max(lock.waiting ?? 0, lock.line.length) - line.length;
+    const href = `${hrefOf("locks", { lock: lock.name })}#p-wlc-line`;
+    const holds = lock.holder && RUN_ID_RE.test(String(lock.holder.jobId)) ? ui.btn({ kind: ["ghost", "sm"], label: "Open the holder", icon: "chev-r", href: hrefOf("run", { id: lock.holder.jobId }) }) : null;
+    return html`<li><div class="lk-n"><a href="${href}"><b>${lock.name}</b></a><small>${lock.triggers.slice(0, 2).map((x, i) => `${i > 0 ? ", " : ""}${triggerNameAt(view, x.index, `row ${x.index + 1}`)}`).join("")}${lock.triggers.length > 2 ? ` and ${lock.triggers.length - 2} more` : ""}</small></div><div class="lk-r">${holder}${line}${more > 0 ? box("wait", `${more} more`, "in line") : null}${lock.waiting === null && !read.unreachable ? box("wait", "not read", "who waits for it") : null}</div><div class="lk-b">${waits === null ? holds : html`${answerBtn(view, waits)}${freeForm(view, waits, ["ghost", "sm"])}`}</div></li>`;
+  });
+  return wfCard({
+    title: "Who holds what", sub: rows.length === 0 ? null : "the oldest goes next", end: html`<a class="link" href="#p-wlc-all">As a table</a>`,
+    body: html`${read.unreachable === true ? ui.banner({ status: "attention", sm: true, title: "Valkey did not answer", body: "Who holds each lock is not known. A job that names a lock waits until Valkey answers; none starts on a guess." }) : null}${rows.length === 0 ? note(LOCKS_WORDS.none) : html`<ul class="lk" data-slot-above>${rows}</ul>`}${moreLink(locks.length - shown.length, "#p-wlc-all")}`,
+  });
+}
+
+/** p-wlc-how: how a lock works, in four lines, each opening where it is told in full. */
+export const locksWorks = () => wfCard({ title: "How a lock works", body: setLines([
+  ["Set on", "an automation", hrefOf("automation")],
+  ["A job waits at most", "2 hours, unless its machine says another", "#p-wlc-set"],
+  ["While it asks you", `${SHARED_LOCK_WAIT_MS / 60_000} minutes`, "#p-wlc-states"],
+  ["A job that waits", "takes no slot", "#p-wlc-states"],
+]) });
+
+/** p-wlc-all: each lock, the automations naming it, its state and holder, and how many wait. */
 export function locksList(view) {
   const read = locksOf(view);
   const missing = unreadBody(view);
@@ -131,13 +204,13 @@ export function locksList(view) {
     ];
     const waits = askingHolder(view, lock, state);
     const now = html`${parts.map((p, i) => html`${i > 0 ? ", " : null}${p}`)}${Object.hasOwn(NOW_WORDS, state) ? html`${parts.length > 0 ? html`<br>` : null}<span class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} ${NOW_WORDS[state]}</span>` : null}${waits === null ? null : html`<br>${askMark(view)} waits for ${answerWords(view)}, ${Number.isSafeInteger(waits.pause?.until) ? "until " : "for "}${untilHtml(view, waits)}`}`;
-    return { id: `lock-${lock.name}`, cells: [ref(html`<span class="code">${lock.name}</span>`, lock.name), html`${lock.triggers.map((t, i) => html`${i > 0 ? ", " : null}${triggerLink(view, t)}`)}`, said(now), lock.waiting === null ? html`<span class="nr">not read</span>` : String(lock.waiting), ui.btn({ kind: ["ghost", "sm"], label: html`Open<span class="sr"> ${lock.name}</span>`, href: `${hrefOf("locks", { lock: lock.name })}#p-wlk-line` })] };
+    return { id: `lock-${lock.name}`, cells: [ref(html`<span class="code">${lock.name}</span>`, lock.name), html`${lock.triggers.map((t, i) => html`${i > 0 ? ", " : null}${triggerLink(view, t)}`)}`, said(now), lock.waiting === null ? html`<span class="nr">not read</span>` : String(lock.waiting), ui.btn({ kind: ["ghost", "sm"], label: html`Open<span class="sr"> ${lock.name}</span>`, href: `${hrefOf("locks", { lock: lock.name })}#p-wlc-line` })] };
   });
   const body = missing ?? html`${read.unreachable === true ? ui.banner({ status: "attention", sm: true, title: "Valkey did not answer", body: "Who holds each lock is not known. A job that names a lock waits until Valkey answers; none starts on a guess." }) : null}${rows.length === 0 ? note(LOCKS_WORDS.none) : html`${tableOf("Locks", ["Lock", "Named by", "Now", { words: "Waiting", num: true }, { name: "Open it" }], rows)}${note(LOCKS_WORDS.about)}`}`;
-  return wfCard({ title: "Locks", sub: missing === null ? String(rows.length) : null, body });
+  return wfCard({ title: "The locks, as a table", sub: missing === null ? String(rows.length) : null, body });
 }
 
-/** p-wlk-line: who waits for one lock, oldest first, how long, and when each gives up. */
+/** p-wlc-line: who waits for one lock, oldest first, how long, and when each gives up. */
 export function locksLine(view) {
   const lock = lockShown(view);
   if (unreadBody(view) !== null) return wfCard({ title: "Who waits", body: note(LOCKS_WORDS.unread) });
@@ -163,7 +236,7 @@ export function locksLine(view) {
   const more = lock.waiting !== null && lock.waiting > lock.line.length ? note(`The first ${lock.line.length} of ${lock.waiting}.`) : null;
   return wfCard({
     title: `${lock.name}: who waits`,
-    end: lock.holder ? ui.btn({ kind: ["ghost", "sm"], label: "Open the holder", href: hrefOf("run", { id: lock.holder.jobId }) }) : null,
+    end: html`<a class="link" href="${hrefOf("locks", { lock: lock.name })}#p-wlc-held">Who holds it</a>`,
     body: rows.length === 0 ? note(lock.waiting === null ? "Who waits for it could not be read." : LOCKS_WORDS.nobody) : html`${tableOf(`Jobs that wait for ${lock.name}`, [{ name: "Place" }, "Job", "Task", "Waiting", "Gives up", ...(can ? [{ name: "What you can do" }] : [])], rows)}${more}${note(LOCKS_WORDS.line)}`,
   });
 }
@@ -187,7 +260,7 @@ function askingCard(view, lock, who, { ask, pause }) {
   });
 }
 
-/** p-wlk-held: who holds the lock drawn in full, where, and until when. */
+/** p-wlc-held: who holds the lock drawn in full, where, and until when. */
 export function locksHeld(view) {
   const lock = unreadBody(view) === null ? lockShown(view) : null;
   if (lock === null) return wfCard({ title: "Held now", body: note(unreadBody(view) !== null ? LOCKS_WORDS.unread : outage(view) ? LOCKS_WORDS.noHolders : notReadOf(view, (l) => l.claimUnread === true, "Who holds") ?? "No job holds a lock.") });
@@ -211,7 +284,7 @@ export function locksHeld(view) {
   });
 }
 
-/** p-wlk-how: how a lock is set, the wait limit, and what a lock does not cover yet. */
+/** p-wlc-set: how a lock is set, the wait limit, and what a lock does not cover yet. */
 export function locksHow() {
   return wfCard({
     title: "How a lock is set",
@@ -225,7 +298,7 @@ export function locksHow() {
   });
 }
 
-/** p-wlk-states: every state a lock can be in, and what clears it. */
+/** p-wlc-states: every state a lock can be in, and what clears it. */
 export function locksStates(view) {
   const fix = ui.mark("fix");
   return wfCard({

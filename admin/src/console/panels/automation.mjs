@@ -747,7 +747,7 @@ export function automationsList(view) {
     const loud = learning.filter((r) => r.needs > 0 || r.mark !== null);
     const quiet = learning.filter((r) => !loud.includes(r));
     const body = html`${m.unread.has("learning") && shows("learning") ? tile(null, AUTOMATIONS_WORDS.dispatchersUnreadTitle, AUTOMATIONS_WORDS.dispatchersUnread) : null}${loud.length > 0 ? autos(loud, view) : null}${quiet.length === 0 ? null : fold(`${quiet.length} ${AUTOMATIONS_WORDS.learningFold}`, standing(quiet), autos(quiet, view))}`;
-    groups.push(group("Learning", body, html`<a class="link" href="${hrefOf("dispatchers")}">${AUTOMATIONS_WORDS.dispatchers}</a>`));
+    groups.push(group("Learning", body, html`<a class="link" href="${hrefOf("watch")}#p-wwc-disp">${AUTOMATIONS_WORDS.dispatchers}</a>`));
   }
   if (m.rows.length === 0 && m.unread.size === 0) {
     const acts = changesOffered(view) ? html`${ui.btn({ href: hrefOf("trigger-add"), kind: ["sm", "primary"], icon: "plus", label: AUTOMATIONS_WORDS.newOne })}${ui.btn({ href: hrefOf("starters"), kind: ["sm"], label: AUTOMATIONS_WORDS.fromTemplate })}` : null;

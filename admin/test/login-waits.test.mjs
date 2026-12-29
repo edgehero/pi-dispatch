@@ -96,7 +96,7 @@ test("that no credit is set up is said only of an automation marked to use one, 
 
 test("Fleet's Jobs says every reason there is, once a job, for an operator and a viewer", async () => {
   for (const role of ["operator", "viewer"]) {
-    const line = panel(String(await LOGIN_WAITS_DRAW[`jobs-logins.${role}`]()), "p-wj-held");
+    const line = panel(String(await LOGIN_WAITS_DRAW[`jobs-logins.${role}`]()), "p-wjc-hall");
     for (const words of Object.values(DEFER_CREDIT_WHYS)) assert.ok(line.includes(words), `${role}: ${words}`);
   }
 });

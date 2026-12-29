@@ -165,20 +165,20 @@ const notesShown = (page) => [...page.matchAll(/<div data-live-note="([a-z]+)">/
 test("the confirm states: the slot open right after the wrapper of the card that asked, never inside a panel, holding that state's bar", async () => {
   const pages = await rendered;
   const want = {
-    "confirm-previewing": ["p-wj-state", '<span data-slot-title>Previewing: Pause everything</span>'],
+    "confirm-previewing": ["p-wjc-state", '<span data-slot-title>Previewing: Pause everything</span>'],
     "confirm-preview": ["p-wse2-change", '<p class="confirm__undo">'],
-    "confirm-preview-paid": ["p-wj-failed", '<div class="wf-card pv pv--pay">'],
-    "confirm-preview-danger": ["p-wj-state", '<div class="wf-card pv pv--stop">'],
+    "confirm-preview-paid": ["p-wjc-fall", '<div class="wf-card pv pv--pay">'],
+    "confirm-preview-danger": ["p-wjc-state", '<div class="wf-card pv pv--stop">'],
     "confirm-unchanged": ["p-wse2-change", '<div class="confirm confirm--none">'],
-    "confirm-bulk-preview": ["p-wj-failed", '<div class="wf-card pv pv--pay">'],
-    "confirm-bulk-results": ["p-wj-failed", '<ul class="confirm__results">'],
+    "confirm-bulk-preview": ["p-wjc-fall", '<div class="wf-card pv pv--pay">'],
+    "confirm-bulk-results": ["p-wjc-fall", '<ul class="confirm__results">'],
     "confirm-refused-preview": ["p-wse2-change", "The change was refused"],
-    "confirm-refused-confirm": ["p-wj-failed", "This confirmation cannot be used"],
+    "confirm-refused-confirm": ["p-wjc-fall", "This confirmation cannot be used"],
     "confirm-preview-long-line": ["p-wse2-change", '<ul class="confirm__list">'],
-    "confirm-refused-partial": ["p-wj-state", "The change did not finish"],
-    "confirm-refused-person": ["p-wj-queues", "This browser is now signed in as someone else"],
-    "confirm-preview-cancel-queued": ["p-wj-queues", "build3 has no free job slot"],
-    "confirm-refused-started": ["p-wj-queues", "started since the preview; nothing was changed"],
+    "confirm-refused-partial": ["p-wjc-state", "The change did not finish"],
+    "confirm-refused-person": ["p-wjc-qall", "This browser is now signed in as someone else"],
+    "confirm-preview-cancel-queued": ["p-wjc-qall", "build3 has no free job slot"],
+    "confirm-refused-started": ["p-wjc-qall", "started since the preview; nothing was changed"],
     // Issue #1293 (PR 5): a generated webhook secret, shown once with Copy, as the script draws it.
     "confirm-secret-shown": ["p-connection-problems", '<div data-secret-shown="" role="status"><div class="cmd"><code>'],
   };
@@ -197,14 +197,14 @@ test("the confirm states: the slot open right after the wrapper of the card that
   // queue's Pause names it in the summary, the Undo and the Confirm label.
   const { host, peer } = LONG_NAMES;
   for (const [state, panel, shows] of [
-    ["confirm-preview-long-names", "p-ws-pause", [`(pi-jobs@${host}, pi-jobs@${peer}): each reserves`, `Pause queues pi-jobs@${host}, pi-jobs@${peer} again, each with its own Pause`]],
-    ["confirm-preview-long-queue", "p-ws-limits", [`Pause queue pi-jobs@${peer}: nothing new starts there`, `<b>Resume queue pi-jobs@${peer}</b>`, `<h2>Pause the line pi-jobs@${peer}?</h2>`, "data-confirm>Pause the line</button>"]],
+    ["confirm-preview-long-names", "p-wsc-now", [`(pi-jobs@${host}, pi-jobs@${peer}): each reserves`, `Pause queues pi-jobs@${host}, pi-jobs@${peer} again, each with its own Pause`]],
+    ["confirm-preview-long-queue", "p-wsc-health", [`Pause queue pi-jobs@${peer}: nothing new starts there`, `<b>Resume queue pi-jobs@${peer}</b>`, `<h2>Pause the line pi-jobs@${peer}?</h2>`, "data-confirm>Pause the line</button>"]],
   ]) {
     const page = pages[`${state}.operator`];
     const slot = slotOf(page);
     assert.ok(slot?.open, `${state}: the slot is open`);
-    assert.equal(slot.panel, panel, `${state}: after the card that asked, or, for one of the three in a row, after the row`);
-    assert.equal(slot.closesPanel, panel === "p-ws-pause", `${state}: under the row, never in a third of the page`);
+    assert.equal(slot.panel, panel, `${state}: after the card that asked`);
+    assert.equal(slot.closesPanel, true, `${state}: under its panel`);
     assert.equal(page.split(`id="${CONFIRM_SLOT_ID}"`).length, 2, `${state}: one slot`);
     const bar = slot.body.slice(0, slot.body.indexOf("<template"));
     for (const text of shows) assert.ok(bar.includes(text), `${state}: the bar says ${text.slice(0, 60)}`);
@@ -256,7 +256,7 @@ test("the live states: the pill and exactly one note each, the page dimmed when 
   assert.ok(stale.includes('<main id="main" class="wf-main stale" tabindex="-1">') && stale.includes('<time data-since data-time="exact" datetime="2026-10-08T15:37:08.000Z">2026-10-08 15:37 UTC</time>'), "dimmed, with when it was last seen");
   assert.ok(pages["live-not-live.operator"].includes("One token may hold 4 live tabs"), "the token's limit, as serve passes it");
   const held = pages["live-kept-still.operator"];
-  assert.ok(held.includes('<section id="p-wj-failed" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
+  assert.ok(held.includes('<section id="p-wjc-fall" data-panel><div class="held"><p class="wf-say" role="status">'), "the note leads the held panel, its sentence the live region");
   assert.equal(held.split('<div class="held">').length, 3, "once in the panel, once in the shell's template");
 });
 
@@ -318,7 +318,7 @@ test("the overview's states: all clear, the first run for each role, each kind o
     // The same panels as the problem state, so nothing jumps; the first run's three are empty.
     for (const id of ["p-wfr-steps", "p-wfr-new", "p-wfr-lanes", "p-wfr-ask"]) assert.equal(panelOf(page, id), "", `${role}: ${id} is empty`);
     // Issue #1360: In line, and its calm line, are the System page's.
-    assert.equal(panelOf(page, "p-ws-line"), null, `${role}: no In line on the overview`);
+    assert.equal(panelOf(page, "p-wsc-line"), null, `${role}: no In line on the overview`);
     assert.ok(!page.includes("data-action=") || role === "operator", `${role}: a viewer has no form`);
   }
   // The first run (issue #1365, the WorkFirstRun card): its panels stand for Home's, whose own are empty; a viewer reads the steps
@@ -346,23 +346,23 @@ test("the overview's states: all clear, the first run for each role, each kind o
   const actions = { slot: ["Open build3", "Cancel"], run: ["Chain"], check: ["Edit", "Start now", "Clear cooldown"], retry: [], pause: ["Cancel"], ready: ["Cancel"], paused: ["Cancel"], due: ["Cancel", "Edit"], unknown: ["Cancel"], none: ["Cancel"] };
   for (const b of DEFER_BUCKETS) {
     assert.ok(Object.hasOwn(actions, b), `the waitlist state of bucket ${b} has its actions written down here`);
-    const list = panelOf(pages[`waitlist-${b}.operator`], "p-ws-line");
+    const list = panelOf(pages[`waitlist-${b}.operator`], "p-wsc-queues");
     const titles = DEFER_BUCKETS.filter((x) => list.includes(`<b>${esc(WAIT_BUCKET_WORDS[x].title)}</b>`));
     assert.deepEqual(titles, [b], `waitlist-${b}: its bucket alone`);
-    const drawn = [...list.matchAll(/<(?:a class="btn[^"]*" href="[^"]*"|button class="btn[^"]*" type="submit")>([A-Za-z0-9 -]+)<\/(?:a|button)>/g)].map((m) => m[1]).filter((w) => w !== "Spend");
+    const drawn = [...list.matchAll(/<(?:a class="btn[^"]*" href="[^"]*"|button class="btn[^"]*" type="submit")>(?:<svg[^]*?<\/svg>)?([A-Za-z0-9 -]+)<\/(?:a|button)>/g)].map((m) => m[1]).filter((w) => w !== "Spend");
     assert.deepEqual([...new Set(drawn)].sort(), [...actions[b]].sort(), `waitlist-${b}: its actions`);
   }
-  assert.ok(panelOf(pages["waitlist-slot.operator"], "p-ws-line").includes(esc(FREE_SLOT_TEXT)), "the free slot's sentence");
-  assert.ok(panelOf(pages["waitlist-unknown.operator"], "p-ws-line").includes('<span class="code">brand-new-why</span>'), "an operator reads a reason this console has no words for as its token");
+  assert.ok(panelOf(pages["waitlist-slot.operator"], "p-wsc-queues").includes(esc(FREE_SLOT_TEXT)), "the free slot's sentence");
+  assert.ok(panelOf(pages["waitlist-unknown.operator"], "p-wsc-queues").includes('<span class="code">brand-new-why</span>'), "an operator reads a reason this console has no words for as its token");
   // A scheduler's overdue next run, named by its trigger and its run time (the raw id in its title): its cron trigger's
   // Edit, and no Cancel, which the queue would refuse.
-  const due = panelOf(pages["waitlist-due.operator"], "p-ws-line");
+  const due = panelOf(pages["waitlist-due.operator"], "p-wsc-queues");
   // Issue #1298: its id opens its run, and the row says what a person can do (Fleet) beside its trigger's Edit, its Edit tab (#1359).
   assert.match(due, /<span class="code" title="repeat:hourly-sync:\d+">hourly-sync, <time[^>]*>[^<]+<\/time> run<\/span><\/a><\/span><span>Due since <time[^>]*>[^<]+<\/time>; no worker has taken it\. What you can do: <span class="wl__do"><a class="link" href="\/fleet">Open Fleet<\/a><\/span><\/span><a class="btn btn--sm" href="\/automation\/triggers\/4\/edit">Edit<\/a><\/li>/);
   assert.equal((due.match(/data-action="cancel-queued"/g) ?? []).length, 1, "Cancel for the job that never started alone");
   // The registry's notes on a host.
-  assert.ok(panelOf(pages["system-host-skew.operator"], "p-ws-machines").includes(esc("build3's clock is about 1m 48s behind this console's: its beat says 2m ago, and Valkey last refreshed its row 12s ago.")), "the skew");
-  assert.ok(panelOf(pages["system-host-no-expiry.operator"], "p-ws-machines").includes(esc(HOST_NO_EXPIRY_TEXT)), "no expiry");
+  assert.ok(panelOf(pages["system-host-skew.operator"], "p-wsc-health").includes(esc("build3's clock is about 1m 48s behind this console's: its beat says 2m ago, and Valkey last refreshed its row 12s ago.")), "the skew");
+  assert.ok(panelOf(pages["system-host-no-expiry.operator"], "p-wsc-health").includes(esc(HOST_NO_EXPIRY_TEXT)), "no expiry");
   // The long names, each legal and each drawn where running text holds it, so the width check measures every one.
   const { host, gone, cron } = LONG_NAMES;
   for (const name of [host, gone]) assert.ok(WORKER_NAME_RE.test(name) && name.length === 64, `${name}: the longest name a worker can declare`);
@@ -370,14 +370,14 @@ test("the overview's states: all clear, the first run for each role, each kind o
   // Issue #1360: on the System page; the overview's state keeps Needs you's.
   const long = pages["system-host-long-names.operator"];
   assert.ok(panelOf(pages["overview-host-long-names.operator"], "p-whc-you").includes(`${host}&#39;s doctor fails`), "Needs you names the long host");
-  assert.ok(panelOf(long, "p-ws-state").includes("<b>Part paused: 1 host queue, with 1 problem.</b>"), "the state counts the paused queue, never names it");
-  const hosts = panelOf(long, "p-ws-machines");
+  assert.ok(panelOf(long, "p-wsc-now").includes("Part paused: 1 host queue"), "the state counts the paused queue, never names it");
+  const hosts = panelOf(long, "p-wsc-health");
   assert.ok(hosts.includes(`<b>${host}</b>`) && hosts.includes(`<span class="code">@${host}</span>: paused, `) && hosts.includes(`Resume ${host}</button>`), "the host, its paused queue and its resume");
-  const waitlists = panelOf(long, "p-ws-line");
+  const waitlists = panelOf(long, "p-wsc-queues");
   assert.ok(waitlists.includes(`<span>${host} has no free job slot. <span class="code">gh-4a7e</span> still holds one of its slots. What you can do: `), "a job waiting for the long host's slot");
   assert.ok(waitlists.includes(`. It is in <span class="code">pi-jobs@${gone}</span>, whose machine is not in the registry`), "a job in a gone host's queue");
   assert.ok(waitlists.includes(`<dt><span class="code">@${host}</span></dt><dd>paused, 1 delayed</dd>`) && waitlists.includes(`<dt><span class="code">@${gone}</span></dt><dd>1 in line, its machine not in the registry</dd>`), "both queues in What each queue holds");
-  assert.ok(waitlists.includes(`<b>${cron}</b><small><time`), "the cron trigger in Scheduled next");
+  assert.ok(panelOf(long, "p-wsc-next").includes(cron), "the cron trigger in Next");
 });
 
 test("the sign-in states: exactly one notice each, the reason's or the refusal's; the link page in each state", async () => {

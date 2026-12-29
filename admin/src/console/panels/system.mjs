@@ -1,22 +1,27 @@
 /**
- * System (issue #1360, the WorkSystem card): how the factory runs, for when something is wrong. It took the place of the
- * holding page of #1356, which drew the overview's machinery (In line, Running, Caps, Waitlists and Hosts); what those cards
- * said and could do is here, each fact once.
+ * System (issue #1714, the WorkSystemCalm card): is everything running, and if not, what do I press? What is wrong leads, each on a
+ * line with its button; then what waits, the limits, the machines at a glance and what starts next. The rest stands one line away.
  *
  * THE PANELS, each `(view) -> SafeHtml`:
- *   - `p-ws-state`: the state in a sentence: running or paused, how many problems, what runs, what waits, the day's spend;
- *   - `p-ws-problems`, Needs a look: each problem, what it stops and its fix. The problems are Home's (`healthOf`): one list,
- *     so its line of health and this page never count differently;
- *   - `p-ws-machines`: each host's slots and what is wrong with its row, and folded its beat, doctor, own queue and pause;
- *   - `p-ws-line`, In line: a fold a reason with its jobs, why each waits and its one action; what is scheduled next; and what
- *     each queue holds;
- *   - `p-ws-limits`: every cap with what is used of it, the soft hold and what it refused, and the plans;
- *   - `p-ws-deeper`: the pages under this one;
- *   - `p-ws-pause`: the kill switch.
+ *   - the headline (`systemHeadline`), under the title: running or paused, and how many problems;
+ *   - `p-wsc-head`, at the head's end: Pause everything, Resume everything, as they apply;
+ *   - `p-wsc-now`: only where the fleet starts nothing: a pause, a pause window, no worker, no machine that starts a job. With what
+ *     waits meanwhile and the button that helps;
+ *   - `p-wsc-look`, Needs a look: each problem, what it stops and its fix. The problems are Home's (`healthOf`): one list, so its
+ *     line of health and this page never count differently. Not there where nothing is wrong and everything was read;
+ *   - `p-wsc-line`, In line: the first jobs that wait, each with why and its one action;
+ *   - `p-wsc-limits`: the money and the jobs of today and this week, and every limit that is full or past the soft hold;
+ *   - `p-wsc-machines`: a line a machine, a square a slot;
+ *   - `p-wsc-next`: the pauses that are on or start next, and the schedules that start next;
+ *   - `p-wsc-rest`, The rest of it: a line each to what is one press away.
+ * AND WHAT THOSE LINES OPEN, on this page, by its address (`#p-wsc-health`):
+ *   - `p-wsc-health`: each machine's beat, doctor, own queue and pause, and what is wrong with its row;
+ *   - `p-wsc-queues`: every job in line by its reason, and what each queue holds. A fold's id (`#wl-check`) is what other pages link;
+ *   - `p-wsc-all`: every limit, the soft hold and what it refused, and the plans.
  *
  * THE ROLE RULE is `overview.mjs`'s: a viewer reads every count, reason and limit in the worker's closed vocabulary, never a
- * wait check's profile names, and gets no form; an operator on a read-only console reads what an operator reads, and gets no
- * form. THE READ RULE is its too: a whole count, an empty sentence and a green state are drawn only over reads made whole.
+ * wait check's profile names or a task's title, and gets no form; an operator on a read-only console reads what an operator reads,
+ * and gets no form. THE READ RULE is its too: a whole count, an empty sentence and a green state are drawn only over reads made whole.
  *
  * FOLDS. The page is live, and a panel is swapped whole. A fold here holds buttons and nothing a person types, so it is marked
  * `data-live-fold`: an open one does not hold its panel back (`script.mjs` `inUse`), and the swap keeps it open (`foldsIn`).
@@ -33,55 +38,53 @@ import { explainWait, topReasons, waitActionsOf, waitContextOf, waitMoreHtml } f
 import {
   HOSTS_UNREAD_TEXT, NO_BEAT_READ, PAUSED_UNKNOWN_BUCKET, RUN_ID_RE, SCHEDULES_PART_TEXT, WAIT_BUCKETS, WAIT_BUCKET_WORDS, ageText, beatAgeOf,
   beatFresh, canAct, count, exactTimeHtml, hostsUnread, killSwitchUnreadForms, moneyHtml, overlayRefused, pausedStateUnknown, everyHostHolds, NO_MACHINE_STARTS,
-  queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
+  hostQueuesUnasked, queueErrorsText, registryPartText, registryReadInPart, rowLastSeen, schedulesShort, shownPath, snapshotMissingText, upgradeLeverCtx, usdText,
   WAITING_CUT_TEXT, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline, cancellable } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { wfCard } from "./frame.mjs";
 import { homePlansLine } from "./home.mjs";
+import { jobTitle, machineLine, rowSlots, sharedWays, takesJobs, unknownSlotWords, waitIcon } from "./fleet-parts.mjs";
 import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_DOCTOR_UNREAD_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT,
   JOBS_UNREAD_TEXT, JOBS_UNREAD_WORDS, LAST_SEEN_WORDS, NOT_BEATING_WORDS, NO_DOCTOR_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT,
   UNREAD, WAITING_EMPTY, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, activeUnread, activeUnreadText, ageWords, countStatus, healthOf, hostQueueOf,
-  hostSkewText, hostsOf, hrefTo, jobIdHtml, projectId, projectSlot, queueLabel, runHref, slotsOf, spendTodayFacts, timeOrNull, waitingOf, waitingSentence,
+  hostSkewText, hostsOf, hrefTo, jobIdHtml, projectId, projectSlot, queueLabel, runHref, spendTodayFacts, timeOrNull, waitingOf, waitingSentence,
 } from "./overview.mjs";
 
 /** The page's own words, exported for the ledger and the tests. */
 export const SYSTEM_WORDS = Object.freeze({
   problems: "Needs a look",
   noProblems: "No problem in what was read.",
-  allClear: "No problems. Every machine, sign-in and always-on automation read well.",
+  allGood: "all good",
   machines: "Machines",
   health: "Health, queues and pauses",
   line: "In line",
-  description: "How the factory runs. You only need this page when something is wrong.",
-  scheduled: "Scheduled next",
+  next: "Next",
   startsNone: "No schedule has a start planned.",
   pausesNone: "No pause starts within a week.",
   pausesMore: "Also paused now",
   pausesUnread: "The pause windows could not be read, so the next pause is not known.",
   pausesInvalid: "The pause windows file does not load, so the next pause is not known.",
-  windowHolds: "The pause window holds new jobs on a repository or a folder, also one a person starts or starts again, and what a dispatcher decides or does next. It stops no running job and no always-on automation.",
+  windowHolds: "The pause window holds new jobs on a repository or a folder, also one a person starts, and what a dispatcher does next. It stops no running job and no always-on automation.",
   windowsUnread: "The pause windows could not be read, so whether one is on now is not known.",
   windowsInvalid: "The pause windows file does not load, so whether one is on now is not known.",
   queues: "What each queue holds",
+  byReason: "In line, by reason, and what each queue holds",
   limits: "Limits",
-  otherLimits: "Every other limit",
+  allLimits: "All limits",
   scopedUnread: "The limits of single projects, repositories and folders could not be read, so none is drawn.",
   scopedInvalid: "The scoped limits file does not load, so its limits are not drawn.",
   scopedCounts: "Not every counter of a single limit could be read; such a limit says not known.",
   softHoldDollars: "Dollar caps refuse at the cap.",
-  deeper: "Go deeper",
   pause: "Pause everything",
   resume: "Resume everything",
-  pauseText: "Nothing new starts, on any machine or from any automation. Running jobs keep running; delayed and held jobs wait. Always-on automations stop too.",
-  resumeText: "Queued jobs start again, on every machine, and spend again. Always-on automations start again too.",
-  pauseAfter: "The preview names every queue it pauses and what it leaves out. Undo is Resume.",
-  resumeAfter: "The preview names every queue it resumes. Undo is Pause.",
-  bothText: "Not every queue's state was read, so both are offered.",
-  viewer: "Only an operator can pause or resume.",
-  readOnly: "This console is read-only, so it pauses and resumes nothing.",
+  bothText: "Not every queue's state was read, so both Pause and Resume are offered.",
 });
 
+/** The most problems, jobs in line and machines the page draws before a line counts the rest. */
+export const LOOK_MAX = 5;
+export const LINE_MAX = 5;
+export const MACHINES_MAX = 8;
 /** The most jobs one reason's fold lists before it counts the rest, and the most schedules Scheduled next names. */
 export const WAITLIST_ROWS_MAX = 5;
 export const SCHEDULED_MAX = 3;
@@ -135,12 +138,12 @@ function fleetState(s, pauses) {
   return pauses.read ? { word: "Running", ok: true } : { word: "No queue is paused", ok: false };
 }
 
-/** How many problems, as the sentence says it after the state: a floor where a read behind the list was not made. */
+/** How many problems, as the headline says it after the state: a floor where a read behind the list was not made. */
 function problemsWords(health, state) {
   const n = health.problems.length;
   if (health.unread.length > 0) return n === 0 ? ", and not everything was read" : `, with at least ${plural(n, "problem")}`;
-  // Disks that are nearly full are a problem, so "no problems" is never said behind them.
-  if (n === 0) return state.full === true ? "" : ", no problems";
+  // Disks that are nearly full are a problem, so "all good" is never said behind them, nor over a fleet that starts nothing.
+  if (n === 0) return state.ok ? `, ${SYSTEM_WORDS.allGood}` : "";
   return `, with ${plural(n, "problem")}`;
 }
 
@@ -161,71 +164,116 @@ function stateFacts(s, view) {
   return html`${capFirst(runs)}, ${waits}, and ${spent}.`;
 }
 
-export function systemState(view) {
-  const s = view?.data?.snapshot;
-  if (!s) return html`<p class="wf-sysbig tone-attention"><span class="dot"></span><span><b>Not known.</b> ${snapshotMissingText(view)}</span></p>`;
-  const health = healthOf(s, view);
+/** Everything the headline and `p-wsc-now` say of the fleet as a whole, read once: both draw the same state. */
+function stateOf(s, view) {
   const pauses = pausesOf(s, view);
   const state = fleetState(s, pauses);
   const none = workersOnline(s).none;
   const queuePaused = Boolean(s.queue?.pausedState || s.queue?.pausedPartial);
   // With no worker online a window over everything never leads: it is said after the lead, once, by the same words.
   const queueLeads = queuePaused || (pausedStateUnknown(s) && state.window !== true);
-  const lead = none ? `${queueLeads ? state.word : "Nothing runs"}: no worker is online` : state.word;
-  const window = everythingPaused(pauses);
+  return { pauses, state, none, window: everythingPaused(pauses), lead: none ? `${queueLeads ? state.word : "Nothing runs"}: no worker is online` : state.word };
+}
+
+/** The line under the title: "Running, with 3 problems." */
+export function systemHeadline(view) {
+  const s = view?.data?.snapshot;
+  if (!s) return html`<b>Not known.</b> ${snapshotMissingText(view)}`;
+  const { state, lead } = stateOf(s, view);
+  return html`${lead}${problemsWords(healthOf(s, view), state)}.`;
+}
+
+/** The kill switch, by Fleet's rule (`panels/fleet.mjs`): Pause unless the whole fleet is paused, Resume once any of it is,
+ * and both whenever some queue's state is not known (issue #1035, `pausedStateUnknown`). */
+function killSwitch(s) {
+  const q = s.queue ?? {};
+  const unknown = pausedStateUnknown(s);
+  return { pause: !q.pausedState || unknown, resume: Boolean(q.pausedState || q.pausedPartial || unknown), unknown };
+}
+const pauseForm = (kind) => ui.actForm({ action: "fleet-pause", label: SYSTEM_WORDS.pause, kind, icon: "pause", slotTo: "p-wsc-now" });
+const resumeForm = (kind) => ui.actForm({ action: "fleet-resume", label: SYSTEM_WORDS.resume, kind, icon: "play" });
+
+/** `p-wsc-head`: Pause everything. Resume everything stands with what is paused (`p-wsc-now`). */
+export function systemHead(view) {
+  const s = view?.data?.snapshot;
+  return s && canAct(view) && killSwitch(s).pause ? pauseForm([]) : null;
+}
+
+/**
+ * `p-wsc-now`: that the fleet starts nothing, or not all of it, and why, with what waits meanwhile and the button that helps. Nothing
+ * where it runs. With no snapshot read at all, why, and the kill switch, which works without one.
+ */
+export function systemNow(view) {
+  const s = view?.data?.snapshot;
+  if (!s) return canAct(view) ? wfCard({ title: SYSTEM_WORDS.pause, body: html`${line(snapshotMissingText(view))}${killSwitchUnreadForms(view)}` }) : null;
+  const { pauses, state, none, window, lead } = stateOf(s, view);
+  const { resume, unknown } = killSwitch(s);
+  if (!none && state.ok && window === null) return null;
   const windows = window !== null
-    ? html`${none || state.window !== true ? html`${pausedNowWords(window)} ${pauseEndHtml(window)}. ` : null}${SYSTEM_WORDS.windowHolds} `
-    : pauses.read ? null : `${s.pauseWindows?.invalid ? SYSTEM_WORDS.windowsInvalid : SYSTEM_WORDS.windowsUnread} `;
-  const tone = none ? "failed" : state.ok && health.problems.length === 0 && health.unread.length === 0 ? "ok" : "attention";
-  return html`<p class="wf-sysbig tone-${tone}"><span class="dot"></span><span><b>${lead}${problemsWords(health, state)}.</b> ${windows}${stateFacts(s, view)}</span></p>`;
+    ? html`${none || state.window !== true ? html`${pausedNowWords(window)} ${pauseEndHtml(window)}. ` : null}${SYSTEM_WORDS.windowHolds}`
+    : pauses.read ? null : s.pauseWindows?.invalid ? SYSTEM_WORDS.windowsInvalid : SYSTEM_WORDS.windowsUnread;
+  const fleet = hrefTo(view, "fleet");
+  const settings = window === null || !canAct(view) ? null : hrefTo(view, "config");
+  const acts = [
+    resume && canAct(view) ? resumeForm(["paid"]) : null,
+    none && fleet !== null ? ui.btn({ kind: ["sm"], label: "Open Fleet", href: fleet }) : null,
+    settings === null ? null : ui.btn({ kind: ["sm"], label: "Change the pause", href: `${settings}#p-wse2-windows` }),
+  ].filter((x) => x !== null);
+  return ui.banner({
+    status: none ? "failed" : "attention", icon: state.full === true || none ? null : "pause", title: lead, block: true,
+    body: html`<p>${stateFacts(s, view)}</p>${windows === null ? null : html`<p>${windows}</p>`}${unknown && canAct(view) ? html`<p>${SYSTEM_WORDS.bothText}</p>` : null}`,
+    actions: acts.length === 0 ? null : html`${acts}`,
+  });
 }
 
 // ---- Needs a look --------------------------------------------------------------------------------------------------------
 
-/** One problem: what it is, what it stops (its reason, or what its doctor found first), and its fix, a link or a preview. */
+/** One problem on a line: what it is, what it stops (its reason, or what its doctor found first), and its fix, a link or a preview. */
 function problemRow(item, operator) {
   const why = typeof item.lead === "string" && item.lead !== "" ? item.lead : typeof item.why === "string" ? `${capFirst(item.why)}.` : null;
   // The fix in words is an operator's: a doctor's names the command it takes.
   const todo = operator && item.kind === "doctor" && typeof item.todo === "string" ? capFirst(item.todo) : null;
-  return html`<li class="wf-row wf-row--prob"><div class="wf-row__m"><b class="wf-row__t">${item.title}</b><div class="wf-row__why">${why === null ? null : html`<span>${why}</span>`}${todo === null ? null : html`<span>${todo}</span>`}</div></div>${item.acts ? html`<div class="wf-row__a">${item.acts}</div>` : null}</li>`;
+  return { mark: ui.mark("fix"), title: item.title, small: why === null && todo === null ? null : html`${why}${why !== null && todo !== null ? " " : null}${todo}`, href: typeof item.rowHref === "string" ? item.rowHref : null, button: item.acts ?? null };
 }
 
 /**
- * Needs a look: Home's problems (`healthOf`), and under them what of the machines was not read, each by name: a beat that
- * looks stale while its worker is connected, a registry or a queue that did not answer.
+ * Needs a look: Home's problems (`healthOf`), the first `LOOK_MAX` of them, and under them what of the machines was not read, each
+ * by name: a beat that looks stale while its worker is connected, a registry or a queue that did not answer. Nothing at all where
+ * nothing is wrong and everything was read: the headline says so.
  */
-export const systemProblems = systemPanel(SYSTEM_WORDS.problems, (s, view) => {
+export function systemLook(view) {
+  const s = view?.data?.snapshot;
+  if (!s) return null;
   const { problems, unread } = healthOf(s, view);
   const w = workersOnline(s);
-  const rows = problems.map((it) => problemRow(it, view.role === "operator"));
-  const errored = queueErrorsText(s);
-  const registry = !s.queue?.fleetDegraded ? null : hostsUnread(s) ? HOSTS_UNREAD_TEXT : registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT;
+  const registry = !s.queue?.fleetDegraded ? null : registryText(s);
   const others = unread.filter(({ key }) => key !== "registry").map(({ label }) => label);
   const notes = [
     w.staleBeats ? STALE_BEATS_TEXT : null,
     registry,
-    errored,
+    queueErrorsText(s),
     others.length === 0 ? null : `Not read: ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(", ")} and ${others[others.length - 1]}`}, so a problem may be missing.`,
   ].filter((n) => n !== null);
-  const clear = problems.length === 0 && unread.length === 0 && notes.length === 0;
-  const body = rows.length > 0 ? html`<ul class="wf-rows">${rows}</ul>` : clear ? html`<p class="wf-say">${ui.mark("ready")} ${SYSTEM_WORDS.allClear}</p>` : html`<p class="wf-say">${SYSTEM_WORDS.noProblems}</p>`;
-  return wfCard({ title: SYSTEM_WORDS.problems, sub: `${unread.length > 0 && problems.length > 0 ? "at least " : ""}${unread.length > 0 && problems.length === 0 ? "not known" : count(problems.length)}`, body: html`${body}${notes.map(line)}` });
-});
+  if (problems.length === 0 && notes.length === 0) return null;
+  const more = problems.length - LOOK_MAX;
+  const all = hrefTo(view, "parked", { kind: "do" });
+  return wfCard({
+    title: SYSTEM_WORDS.problems,
+    body: html`${problems.length > 0 ? ui.lineList(problems.slice(0, LOOK_MAX).map((it) => problemRow(it, view.role === "operator")), { say: true }) : line(SYSTEM_WORDS.noProblems)}${more <= 0 ? null : all === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${all}">${count(more)} more</a>`}${notes.map(line)}`,
+  });
+}
 
 // ---- Machines ------------------------------------------------------------------------------------------------------------
 
-/** Why a host's slots are not known, in a row's words (`slotsOf`'s `unknown`). */
-const UNKNOWN_SLOT_WORDS = Object.freeze({ unread: JOBS_UNREAD_WORDS, stale: NOT_BEATING_WORDS, lastSeen: LAST_SEEN_WORDS });
-
-/** A host's slot dots, named for a screen reader; none for a host whose slots are not known (`slotsOf`). */
+/** A host's slot dots, named for a screen reader; none for a host whose slots are not known (`rowSlots`). */
 const slotDots = (name, sl) =>
   sl.unknown !== null
-    ? ui.slots({ label: `${name}: ${UNKNOWN_SLOT_WORDS[sl.unknown]}` })
+    ? ui.slots({ label: `${name}: ${unknownSlotWords(sl.unknown)}` })
     : ui.slots({ run: sl.run, hold: sl.hold, free: sl.free, label: `${name}: ${count(sl.run)} running, ${count(sl.hold)} held, ${sl.total === null ? "slots not published" : `${count(sl.free)} free`}` });
 
 /** What a host's slots say in words: free, full, or one held by a job that is gone. */
 function slotsSay(sl) {
-  if (sl.unknown !== null) return { text: capFirst(UNKNOWN_SLOT_WORDS[sl.unknown]), tone: "attention" };
+  if (sl.unknown !== null) return { text: unknownSlotWords(sl.unknown), tone: "attention" };
   const free = sl.total === null ? "slots not published" : sl.free > 0 ? `${count(sl.free)} free` : "full";
   if (sl.hold > 0) return { text: `${plural(sl.hold, "slot")} held by ${sl.hold === 1 ? "a job that is" : "jobs that are"} gone, ${free}`, tone: "attention" };
   return { text: capFirst(free), tone: null };
@@ -309,50 +357,67 @@ function workersText(s, w) {
   return `${count(rows)} registered, ${count(w.online)} beating${w.staleBeats ? `, ${count(w.connected)} connected` : ""}`;
 }
 
+/** Everything that is wrong with one machine's row, in its order: its queue or its jobs not read, a clock that is out, a row that never leaves. */
+function machineNotes(s, view, h, sl, errored) {
+  const own = errored.get(h.name) ?? null;
+  const skew = hostSkewText(h);
+  const said = slotsSay(sl);
+  return [
+    said.tone === null ? null : say(said.text, said.tone),
+    // Issue #1422: nothing is paused, and it starts nothing: its disk is why its free slots stay free.
+    h.consumerHealth?.hold ? say(consumerHealthText(h.consumerHealth), "attention") : null,
+    own === null ? null : say(html`<span class="code">${queueLabel(own.queue)}</span> not read (Valkey answered ${own.error})`, "attention"),
+    h.jobsUnreadable === true ? say(JOBS_UNREAD_TEXT, "attention") : null,
+    skew === null ? null : say(skew, "attention"),
+    h.noExpiry === true ? say(HOST_NO_EXPIRY_TEXT, "attention") : null,
+  ].filter((n) => n !== null);
+}
+
+const hostRows = (s) => hostsOf(s).map((h) => ({ h, lastSeen: rowLastSeen(s, h), sl: rowSlots(s, h) }));
+const erroredHosts = (s) => new Map(queueErrorsOf(s).filter((e) => e.queue.indexOf("@") > 0).map((e) => [e.queue.slice(e.queue.indexOf("@") + 1), e]));
+
+/** What is said of a registry that was not read whole: nothing of it, a part, or not this time. */
+const registryText = (s) => (hostsUnread(s) ? HOSTS_UNREAD_TEXT : registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT);
+/** Why no machine is drawn: none was read, or none is there. */
+const noMachineText = (s) => (s.queue?.fleetDegraded ? registryText(s) : HOSTS_EMPTY.body);
+
 /**
- * Machines: each host with its venues, its slots, and in words what they hold or what is wrong with its row (a job list or
- * a queue not read, a clock that is out, a row that never leaves). What is routine (its beat, its doctor, its own queue and
- * that queue's pause) is folded. Its slots and its beat follow one rule (`slotsOf`, `rowLastSeen`): none is drawn free, and
- * none fresh, from a registry nobody read this tick.
+ * Machines: a line each, its slots as squares, and a mark where something is wrong with its row, which Health says in words. Its slots
+ * follow one rule (`rowSlots`): none is drawn free from a registry nobody read this tick.
  */
 export const systemMachines = systemPanel(SYSTEM_WORDS.machines, (s, view) => {
-  const act = canAct(view);
-  const hosts = hostsOf(s).map((h) => ({ h, lastSeen: rowLastSeen(s, h), sl: slotsOf(h, rowLastSeen(s, h)) }));
-  const w = workersOnline(s);
-  const errored = new Map(queueErrorsOf(s).filter((e) => e.queue.indexOf("@") > 0).map((e) => [e.queue.slice(e.queue.indexOf("@") + 1), e]));
-  const rows = hosts.map(({ h, lastSeen, sl }) => {
-    const beat = lastSeen ? ui.dot("idle", { label: BEAT_NOT_READ_WORDS }) : ui.dot(beatFresh(h) ? "ok" : "attention", { label: beatFresh(h) ? "beating" : "beat late" });
-    const own = errored.get(h.name) ?? null;
-    const skew = hostSkewText(h);
-    const said = slotsSay(sl);
-    const notes = [
-      say(said.text, said.tone),
-      // Issue #1422: nothing is paused, and it starts nothing: its disk is why its free slots stay free.
-      h.consumerHealth?.hold ? say(consumerHealthText(h.consumerHealth), "attention") : null,
-      waitsLine(view, waitsOn(h, sl)),
-      own === null ? null : say(html`<span class="code">${queueLabel(own.queue)}</span> not read (Valkey answered ${own.error})`, "attention"),
-      h.jobsUnreadable === true ? say(JOBS_UNREAD_TEXT, "attention") : null,
-      skew === null ? null : say(skew, "attention"),
-      h.noExpiry === true ? say(HOST_NO_EXPIRY_TEXT, "attention") : null,
-    ];
-    return html`<li class="wf-mach"><span class="wf-mach__n">${beat}<b>${h.name}</b><small>${venuesText(h)}</small></span>${slotDots(h.name, sl)}${notes}</li>`;
+  const hosts = hostRows(s);
+  const errored = erroredHosts(s);
+  const rows = hosts.slice(0, MACHINES_MAX).map(({ h, sl }) => {
+    return machineLine(h.name, sl, { wrong: machineNotes(s, view, h, sl, errored).length > 0, takes: takesJobs(s, h), href: hrefTo(view, "host", { name: h.name }) });
   });
-  const health = hosts.map(({ h, lastSeen, sl }) => {
-    const age = beatAgeOf(h);
-    const hq = hostQueueOf(s, h.name);
-    return html`<li class="wf-mach"><span class="wf-mach__n"><b>${h.name}</b><small>${lastSeen ? LAST_SEEN_WORDS : age === null ? "beat unknown" : `beat ${ageText(age)} ago`}</small></span>${act ? hostPause(hq, h.name) : null}${doctorLine(s, h.name)}${hostQueueLine(hq, waitsOn(h, sl))}</li>`;
-  });
-  const unread = activeUnread(s) ? activeUnreadText(s, Array.isArray(s.active) ? s.active.length : 0) : null;
-  const notes = [
-    rows.length > 0 ? null : s.queue?.fleetDegraded ? (hostsUnread(s) ? HOSTS_UNREAD_TEXT : REGISTRY_UNREAD_TEXT) : HOSTS_EMPTY.body,
-    unread,
-    s.doctor?.unreachable ? HOSTS_DOCTOR_UNREAD_TEXT : null,
-  ].filter((n) => n !== null);
   const fleet = hrefTo(view, "fleet");
+  const more = hosts.length - rows.length;
+  const notes = [
+    rows.length > 0 ? null : noMachineText(s),
+    activeUnread(s) ? activeUnreadText(s, Array.isArray(s.active) ? s.active.length : 0) : null,
+  ].filter((n) => n !== null);
   return wfCard({
     title: SYSTEM_WORDS.machines,
-    sub: hosts.length === 0 ? workersText(s, w) : `${workersText(s, w)} · ${slotsWords(hosts.map(({ sl }) => sl))}`,
-    body: html`${rows.length > 0 ? html`<ul class="wf-machs">${rows}</ul>` : null}${notes.map(line)}${health.length > 0 ? fold(SYSTEM_WORDS.health, null, html`<ul class="wf-machs">${health}</ul>`) : null}${fleet === null ? null : html`<a class="link" href="${fleet}">Fleet</a>`}`,
+    sub: hosts.length === 0 ? workersText(s, workersOnline(s)) : slotsWords(hosts.map(({ sl }) => sl)),
+    end: fleet === null ? null : html`<a class="link" href="${fleet}">Fleet</a>`,
+    body: html`${rows.length > 0 ? html`<ul class="mrow">${rows}</ul>` : null}${more <= 0 ? null : fleet === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${fleet}">${count(more)} more</a>`}${notes.map(line)}`,
+  });
+});
+
+/** `p-wsc-health`, behind its line: each machine's venues, beat, doctor, own queue and that queue's pause, and what is wrong with its row. */
+export const systemHealth = systemPanel(SYSTEM_WORDS.health, (s, view) => {
+  const act = canAct(view);
+  const errored = erroredHosts(s);
+  const rows = hostRows(s).map(({ h, lastSeen, sl }) => {
+    const age = beatAgeOf(h);
+    const hq = hostQueueOf(s, h.name);
+    const beat = lastSeen ? ui.dot("idle", { label: BEAT_NOT_READ_WORDS }) : ui.dot(beatFresh(h) ? "ok" : "attention", { label: beatFresh(h) ? "beating" : "beat late" });
+    return html`<li class="wf-mach"><span class="wf-mach__n">${beat}<b>${h.name}</b><small>${venuesText(h)}, ${lastSeen ? LAST_SEEN_WORDS : age === null ? "beat unknown" : `beat ${ageText(age)} ago`}</small></span>${slotDots(h.name, sl)}${act ? hostPause(hq, h.name) : null}${machineNotes(s, view, h, sl, errored)}${waitsLine(view, waitsOn(h, sl))}${doctorLine(s, h.name)}${hostQueueLine(hq, waitsOn(h, sl))}</li>`;
+  });
+  return wfCard({
+    title: SYSTEM_WORDS.health, sub: workersText(s, workersOnline(s)),
+    body: html`${rows.length > 0 ? html`<ul class="wf-machs">${rows}</ul>` : line(noMachineText(s))}${s.doctor?.unreachable ? line(HOSTS_DOCTOR_UNREAD_TEXT) : null}`,
   });
 });
 
@@ -388,7 +453,7 @@ function schedulerTriggerOf(s, jobId) {
 const rowLever = (row, view = null) => waitActionsOf(row, view ? upgradeLeverCtx(view) : {})[0] ?? null;
 
 /** A lever as its button: Start now is paid (it may start a run that spends), Clear cooldown is not. */
-const leverForm = (lever) => ui.actForm({ action: lever.action, hidden: lever.fields, label: lever.label, kind: lever.action === "start-now" ? ["sm", "paid"] : ["sm"] });
+const leverForm = (lever) => ui.actForm({ action: lever.action, hidden: lever.fields, label: lever.label, kind: ["sm"], icon: lever.action === "start-now" ? "play" : null });
 
 /**
  * A waiting row's one action, an operator's (see the panel's docblock), or null. A scheduler's next run (in line once it
@@ -397,7 +462,7 @@ const leverForm = (lever) => ui.actForm({ action: lever.action, hidden: lever.fi
  * (`FREE_SLOT_TEXT`), so the row leads to the host, by its page's name once that page exists, Fleet until then, and
  * says which.
  */
-function waitAction(row, view, orphans, s) {
+function waitAction(row, view, orphans, s, cancel = "danger") {
   if (row.schedulerNext === true) {
     const index = schedulerTriggerOf(s, row.jobId);
     return index === null ? null : editTrigger(view, index);
@@ -412,7 +477,7 @@ function waitAction(row, view, orphans, s) {
   const lever = rowLever(row, view);
   if (lever) return leverForm(lever);
   if (row.bucket === "check" && Number.isSafeInteger(row.trigger)) return editTrigger(view, row.trigger);
-  if (cancellable(row)) return ui.actForm({ action: "cancel-queued", hidden: [["jobId", String(row.jobId)], ["queue", row.queue]], label: "Cancel", kind: ["sm", "danger"] });
+  if (cancellable(row)) return ui.actForm({ action: "cancel-queued", hidden: [["jobId", String(row.jobId)], ["queue", row.queue]], label: "Cancel", kind: ["sm", cancel] });
   return null;
 }
 
@@ -477,7 +542,7 @@ function floorText(w) {
 }
 
 /**
- * What is scheduled next: every pause that is on, everything's first, then the pause that starts next, then the next
+ * Next: every pause that is on, everything's first, then the pause that starts next, then the next
  * `SCHEDULED_MAX` starts of the cron triggers, soonest first, each by its trigger's id (a scheduler's `key`; BullMQ's `name`
  * is the job's, "local" for every one, so a scheduler whose key the reader refused is counted rather than drawn as "local").
  *
@@ -485,9 +550,10 @@ function floorText(w) {
  * own grace past is an overdue schedule, which In line lists as due, and the pauses are looked for a week ahead, which the
  * sentence says.
  */
-function scheduledNext(s, view) {
-  const row = (icon, title, small) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${small}</small></span></li>`;
-  const list = (rows) => (rows.length > 0 ? html`<ul class="wf-next">${rows}</ul>` : null);
+export const systemNext = systemPanel(SYSTEM_WORDS.next, (s, view) => {
+  const jobs = hrefTo(view, "jobs");
+  const row = (mark, title, small, href = null) => ({ mark, title, small, href });
+  const list = (rows) => ui.lineList(rows, { say: true });
   const schedules = Array.isArray(s.schedulers) ? s.schedulers.filter((x) => timeOrNull(x?.next) !== null) : null;
   const past = (x) => Number.isFinite(view.now) && x.next < view.now - WAITING_DUE_GRACE_MS;
   const overdue = (schedules ?? []).filter(past).length;
@@ -501,7 +567,7 @@ function scheduledNext(s, view) {
   const more = pauses.on.slice(PAUSED_MAX);
   const ahead = [
     ...pauses.next.map(nextRow),
-    ...starts.slice(0, SCHEDULED_MAX).map((x) => row("clock", x.key, exactTimeHtml(x.next))),
+    ...starts.slice(0, SCHEDULED_MAX).map((x) => row("clock", x.key, exactTimeHtml(x.next), jobs === null ? null : `${jobs}#p-wjc-schedall`)),
   ];
   const none = on.length === 0 && ahead.length === 0;
   const notes = [
@@ -514,8 +580,11 @@ function scheduledNext(s, view) {
     schedulesShort(s) ? SCHEDULES_PART_TEXT : null,
     pauses.read ? null : s.pauseWindows?.invalid ? SYSTEM_WORDS.pausesInvalid : SYSTEM_WORDS.pausesUnread,
   ].filter((n) => n !== null);
-  return html`<h3 class="wf-h3">${SYSTEM_WORDS.scheduled}</h3>${more.length === 0 ? list([...on, ...ahead]) : html`${list(on)}${fold(SYSTEM_WORDS.pausesMore, count(more.length), list(more.map(onRow)))}${list(ahead)}`}${notes.map(line)}`;
-}
+  return wfCard({
+    title: SYSTEM_WORDS.next, end: jobs === null ? null : html`<a class="link" href="${jobs}#p-wjc-schedall">All schedules</a>`,
+    body: html`${more.length === 0 ? list([...on, ...ahead]) : html`${list(on)}${fold(SYSTEM_WORDS.pausesMore, count(more.length), list(more.map(onRow)))}${list(ahead)}`}${notes.map(line)}`,
+  });
+});
 
 /** What a pause window holds, as Automations' week names it: everything, a repository without its forge, or a folder by its last name. */
 const scopeWords = (scope) => (scope === "*" ? "everything" : shownPath(String(scope).replace(/^[a-z]+:(?=[^/\\])/, "")));
@@ -621,16 +690,49 @@ const projectTag = (project, s) => {
   return html`<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${project}</span>`;
 };
 
+/** A job in line by its project and its title. */
+const lineTitle = (view, row, s) => {
+  const project = projectId(row.project);
+  return html`${project === null ? null : html`${projectTag(project, s)} `}${jobTitle(view, row)}`;
+};
+
 /**
- * In line: a fold a reason, in the worker's order, with how many wait for it; open, what they mostly wait on and its first
- * `WAITLIST_ROWS_MAX` jobs, each with its project, id, why, and one action an operator can take (Start now, Clear cooldown,
- * Cancel, or a link to what holds it). Then the longest wait, what is scheduled next, and what each queue holds. A fold's id
- * (`#wl-check`) is what other pages link, and the page opens the fold a link names.
+ * In line: `LINE_MAX` jobs, by the worker's order of reasons (a slot, another run, a time or a check, a retry) and the longest wait
+ * first, each by its title with why it waits, and its one action (Start now, Clear
+ * cooldown, Cancel, or a link to what holds it). "N more" opens every one, by its reason. Under a cut read every count is a floor.
  */
 export const systemLine = systemPanel(SYSTEM_WORDS.line, (s, view) => {
   const w = waitingOf(s);
-  const foot = html`${scheduledNext(s, view)}${queuesFold(s, w)}`;
-  if (w === null) return wfCard({ title: SYSTEM_WORDS.line, sub: "not known", body: html`${line(UNREAD.waiting)}${foot}` });
+  if (w === null) return wfCard({ title: SYSTEM_WORDS.line, sub: "not known", body: line(UNREAD.waiting) });
+  const act = canAct(view);
+  const orphans = orphansByHost(s);
+  const floor = floorText(w);
+  const n = w.rows.length;
+  const place = (row) => WAIT_BUCKETS.indexOf(waitBucketOf(row));
+  const since = (row) => (Number.isSafeInteger(row.queuedAt) ? row.queuedAt : Number.MAX_SAFE_INTEGER);
+  const ordered = [...w.rows].sort((a, b) => place(a) - place(b) || since(a) - since(b));
+  const rows = ordered.slice(0, LINE_MAX).map((row) => ({
+    mark: waitIcon(view, row), title: lineTitle(view, row, s), small: html`${waitingSentence(row)}${row.held !== null && typeof row.held === "object" && Number.isSafeInteger(row.held.since) && view.now >= row.held.since ? `, held ${ageText(view.now - row.held.since)}` : null}`,
+    href: runHref(view, row.jobId), button: act ? waitAction(row, view, orphans, s, "ghost") : null,
+  }));
+  const more = n - rows.length;
+  const notes = [floor, waitingPausedUnread(w)?.text ?? null].filter(Boolean);
+  return wfCard({
+    title: SYSTEM_WORDS.line, sub: floor !== null ? (n > 0 ? `${count(n)} or more jobs` : "not known") : plural(n, "job"),
+    body: html`${rows.length > 0 ? ui.lineList(rows, { say: true }) : floor === null ? line(WAITING_EMPTY.body) : null}${more > 0 ? html`<a class="cl-more" href="#p-wsc-queues">${count(more)} more</a>` : null}${notes.map(line)}`,
+  });
+});
+
+/**
+ * `p-wsc-queues`, behind its line: a fold a reason, in the worker's order, with how many wait for it; open, what they mostly wait on and its first
+ * `WAITLIST_ROWS_MAX` jobs, each with its project, id, why, and one action an operator can take (Start now, Clear cooldown,
+ * Cancel, or a link to what holds it). Then the longest wait, and what each queue holds. A fold's id
+ * (`#wl-check`) is what other pages link, and the page opens the fold a link names.
+ */
+export const systemQueues = systemPanel(SYSTEM_WORDS.byReason, (s, view) => {
+  const w = waitingOf(s);
+  const foot = queuesFold(s, w);
+  if (w === null) return wfCard({ title: SYSTEM_WORDS.byReason, sub: "not known", body: html`${line(UNREAD.waiting)}${foot}` });
   const operator = view.role === "operator";
   const act = canAct(view);
   const orphans = orphansByHost(s);
@@ -648,7 +750,7 @@ export const systemLine = systemPanel(SYSTEM_WORDS.line, (s, view) => {
       return html`<li><span class="wf-line__t">${project === null ? null : projectTag(project, s)}${job === null ? jobIdHtml(r.jobId) : html`<a class="link" href="${job}">${jobIdHtml(r.jobId)}</a>`}</span><span>${waitText(r, view, orphans, operator, s)}</span>${act ? waitAction(r, view, orphans, s) : null}</li>`;
     });
     const fleet = hrefTo(view, "jobs");
-    const more = rows.length > WAITLIST_ROWS_MAX ? line(html`And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-wj-held">every one is on Jobs</a>.`}`) : null;
+    const more = rows.length > WAITLIST_ROWS_MAX ? line(html`And ${count(rows.length - WAITLIST_ROWS_MAX)} more waiting for this${fleet === null ? "." : html`; <a class="link" href="${fleet}#p-wjc-hall">every one is on Jobs</a>.`}`) : null;
     return fold(WAIT_BUCKET_WORDS[b].title, `${count(rows.length)}${cut ? " or more" : ""}`, html`${rows.length > 1 ? line(html`Mostly: ${reasonsLine(rows, cut, ctx)}.`) : null}<ul>${items}</ul>${more}${freeSlot ? line(FREE_SLOT_TEXT) : null}`, `wl-${b}`);
   });
   const has = (b) => w.rows.some((r) => waitBucketOf(r) === b);
@@ -657,7 +759,7 @@ export const systemLine = systemPanel(SYSTEM_WORDS.line, (s, view) => {
   const notes = [unknownProject ? WAITING_UNKNOWN_PROJECT_TEXT : null, floor, waitingPausedUnread(w)?.text ?? null].filter(Boolean);
   const n = w.rows.length;
   const sub = cut ? (n > 0 ? `${count(n)} or more jobs` : "not known") : plural(n, "job");
-  return wfCard({ title: SYSTEM_WORDS.line, sub, body: html`${groups.length > 0 ? html`<div class="wf-line">${groups}</div>` : null}${calm}${cut ? null : longestLine(w, view, ctx)}${notes.map(line)}${foot}` });
+  return wfCard({ title: SYSTEM_WORDS.byReason, sub, body: html`${groups.length > 0 ? html`<div class="wf-line">${groups}</div>` : null}${calm}${cut ? null : longestLine(w, view, ctx)}${notes.map(line)}${foot}` });
 });
 
 // ---- Limits --------------------------------------------------------------------------------------------------------------
@@ -690,13 +792,11 @@ function limitRow({ label, sub, used, cap, shown, whole = null, status, hold = n
 }
 
 /**
- * Limits: the deployment's dollars and jobs today and this week, and folded every other limit: the month, tokens, each
- * project's, repository's, folder's and model's own. One that is full, or past the soft hold, stands outside the fold. The job
- * and token caps and the soft hold are the settings overlay's, so they are drawn only from a settings read made whole, never
- * from one the worker refuses. "No cap" names its source, the overlay: the worker's own caps from its environment are in no
- * read this console makes. The soft hold is the deployment's alone: a limit of its own refuses at its cap.
+ * Every limit that is set, as rows, and what of them was not read. The job and token caps and the soft hold are the settings overlay's,
+ * so they are drawn only from a settings read made whole, never from one the worker refuses. The soft hold is the deployment's alone:
+ * a limit of its own refuses at its cap. `main` are the four the page itself draws: money and jobs, today and this week.
  */
-export const systemLimits = systemPanel(SYSTEM_WORDS.limits, (s, view) => {
+function limitsOf(s) {
   const read = s.settings;
   const settingsRead = read !== null && typeof read === "object" && !read.invalid && read.overlay !== null && typeof read.overlay === "object" && !Array.isArray(read.overlay);
   const overlay = settingsRead ? read.overlay : {};
@@ -712,7 +812,7 @@ export const systemLimits = systemPanel(SYSTEM_WORDS.limits, (s, view) => {
     if (used === null) dollarsUnread = true;
     const window = WINDOW_WORDS[r.window] ?? String(r.window);
     const own = r.ledger === "deployment" ? null : r.ledger === "model" ? { name: String(r.name ?? ""), kind: "a model" } : scopeOf(r.name);
-    limits.push({ label: own === null ? `Paid ${window}` : own.name, sub: own === null ? "the deployment" : `${own.kind}, paid ${window}`, used, cap: r.capMicros, shown: (n, spent = false) => usd2(n, { spent }), whole: usdText, status: r.full === true ? "failed" : "ok", main: own === null && r.window !== "month" });
+    limits.push({ label: own === null ? `Paid ${window}` : own.name, sub: own === null ? "everything" : `${own.kind}, paid ${window}`, used, cap: r.capMicros, shown: (n, spent = false) => usd2(n, { spent }), whole: usdText, status: r.full === true ? "failed" : "ok", main: own === null && r.window !== "month", window: r.window });
   }
   for (const [label, key, capKey, holds, main] of COUNT_CAPS) {
     const cap = overlay[capKey];
@@ -720,7 +820,7 @@ export const systemLimits = systemPanel(SYSTEM_WORDS.limits, (s, view) => {
     const used = Number.isSafeInteger(budget[key]) ? budget[key] : null;
     if (used === null) countsUnread = true;
     const line_ = holds ? hold : null;
-    limits.push({ label, sub: line_ === null ? "the deployment" : `refused from ${line_}%`, used, cap, shown: count, status: used === null ? "idle" : countStatus(used, cap, line_), hold: line_, main });
+    limits.push({ label, sub: line_ === null ? "everything" : `refused from ${line_}%`, used, cap, shown: count, status: used === null ? "idle" : countStatus(used, cap, line_), hold: line_, main, window: key === "tokensToday" ? "day" : key });
   }
   const scoped = Array.isArray(s.scopedLimits?.limits) ? s.scopedLimits.limits : [];
   scoped.forEach((row, i) => {
@@ -730,11 +830,9 @@ export const systemLimits = systemPanel(SYSTEM_WORDS.limits, (s, view) => {
       const used = Number.isSafeInteger(got) ? got : null;
       if (used === null) scopedUnread = true;
       const { name, kind } = scopeOf(row.scope);
-      limits.push({ label: name, sub: `${kind}, jobs ${WINDOW_WORDS[key]}`, used, cap: row[key], shown: count, status: used === null ? "idle" : countStatus(used, row[key], null), main: false });
+      limits.push({ label: name, sub: `${kind}, jobs ${WINDOW_WORDS[key]}`, used, cap: row[key], shown: count, status: used === null ? "idle" : countStatus(used, row[key], null), main: false, window: key });
     }
   });
-  const first = limits.filter((l) => l.main || l.status === "failed" || l.status === "attention");
-  const rest = limits.filter((l) => !first.includes(l));
   const unread = [
     settingsRead ? null : overlayRefused(read) ? UNREAD.settingsRefused : UNREAD.settings,
     countsUnread ? SYSTEM_COUNTS_UNREAD : null,
@@ -742,11 +840,36 @@ export const systemLimits = systemPanel(SYSTEM_WORDS.limits, (s, view) => {
     s.scopedLimits?.invalid ? SYSTEM_WORDS.scopedInvalid : s.scopedLimits?.unreadable ? SYSTEM_WORDS.scopedUnread : null,
     scopedUnread ? SYSTEM_WORDS.scopedCounts : null,
   ].filter((n) => n !== null);
-  const spend = hrefTo(view, "insights");
-  const empty = limits.length === 0 && unread.length === 0 ? html`<p class="wf-say">${CAPS_EMPTY_TEXT}</p>` : null;
+  return { limits, unread, hold };
+}
+
+/** When a full window opens again: each counts from midnight UTC, a week from its Monday, a month from its first day. */
+function opensAgain(window, now) {
+  if (!Number.isFinite(now)) return null;
+  const d = new Date(now);
+  const [y, m, day] = [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()];
+  return window === "day" ? Date.UTC(y, m, day + 1) : window === "week" ? Date.UTC(y, m, day + 7 - ((d.getUTCDay() + 6) % 7)) : window === "month" ? Date.UTC(y, m + 1, 1) : null;
+}
+
+/** `p-wsc-limits`: the four main limits, and before them each that is full or past the soft hold. A full one says when it opens again. */
+export const systemLimits = systemPanel(SYSTEM_WORDS.limits, (s, view) => {
+  const { limits, unread } = limitsOf(s);
+  const rank = (l) => (l.status === "failed" ? 0 : l.status === "attention" ? 1 : 2);
+  const first = limits.filter((l) => l.main || rank(l) < 2).sort((a, b) => rank(a) - rank(b));
+  const rows = first.map((l) => { const at = l.status === "failed" ? opensAgain(l.window, view.now) : null; return limitRow(at === null ? l : { ...l, sub: html`${l.sub}, full until ${exactTimeHtml(at)}` }); });
   return wfCard({
-    title: SYSTEM_WORDS.limits,
-    body: html`${first.length > 0 ? html`<div class="wf-meters">${first.map(limitRow)}</div>` : null}${empty}${rest.length > 0 ? fold(SYSTEM_WORDS.otherLimits, count(rest.length), html`<div class="wf-meters">${rest.map(limitRow)}</div>`) : null}${unread.map(line)}${softHoldLine(s, view, hold)}${homePlansLine(s, view, null)}${line(COUNT_WINDOWS_UTC_TEXT)}${spend === null ? null : html`<a class="link" href="${spend}">Spend</a>`}`,
+    title: SYSTEM_WORDS.limits, end: html`<a class="link" href="#p-wsc-all">${limits.length === 0 ? "In full" : `All ${count(limits.length)}`}</a>`,
+    body: html`${rows}${limits.length === 0 && unread.length === 0 ? line(CAPS_EMPTY_TEXT) : null}${unread.map(line)}`,
+  });
+});
+
+/** `p-wsc-all`, behind "All 9": every limit, what the soft hold does and refused, the plans, and how a window counts. */
+export const systemAll = systemPanel(SYSTEM_WORDS.allLimits, (s, view) => {
+  const { limits, unread, hold } = limitsOf(s);
+  const spend = hrefTo(view, "insights");
+  return wfCard({
+    title: SYSTEM_WORDS.allLimits, end: spend === null ? null : html`<a class="link" href="${spend}">Spend</a>`,
+    body: html`${limits.length > 0 ? limits.map(limitRow) : unread.length === 0 ? line(CAPS_EMPTY_TEXT) : null}${unread.map(line)}${softHoldLine(s, view, hold)}${homePlansLine(s, view, null)}${line(COUNT_WINDOWS_UTC_TEXT)}`,
   });
 });
 
@@ -764,33 +887,25 @@ function softHoldLine(s, view, hold) {
   return line(html`${read ? html`${rule} ${t.count > 0 && href !== null ? html`<a class="link" href="${href}">${n}</a>` : n}.` : `${rule.replace(/ It$/, "")} How many it refused today could not be read.`} ${SYSTEM_WORDS.softHoldDollars}`);
 }
 
-// ---- Go deeper, and the kill switch -----------------------------------------------------------------------------------------
+// ---- The rest of it ----------------------------------------------------------------------------------------------------------
 
-const DEEPER = Object.freeze([
-  ["runs", "runs", "Runs", "every attempt, with its transcript"],
-  ["fleet", "fleet", "Fleet", "machines, queues and their health"],
-  ["insights", "spend", "Spend", "what it cost, by project and model"],
-  ["config", "config", "Settings", "secrets, connections, access"],
-]);
-
-export function systemDeeper(view) {
-  const links = DEEPER.map(([page, icon, name, text]) => [hrefTo(view, page), icon, name, text]).filter(([href]) => href !== null);
-  return wfCard({ title: SYSTEM_WORDS.deeper, body: html`<div class="wf-tpls wf-tpls--4">${links.map(([href, icon, name, text]) => html`<a class="wf-tpl" href="${href}"><span class="wf-tpl__i">${ui.icon(icon)}</span><b>${name}</b><small>${text}</small></a>`)}</div>` });
+/** How many queues hold a job in line, and how many there are, for the line that opens them; null where they were not read. */
+function queuesWords(s) {
+  const w = waitingOf(s);
+  if (w === null || floorText(w) !== null || !Array.isArray(s.queueCounts) || queueErrorsOf(s).length > 0 || hostQueuesUnasked(s)) return null;
+  return `${count(w.rows.length)} in ${plural(s.queueCounts.length, "queue")}`;
 }
 
-/**
- * The kill switch, by Fleet's rule (`panels/fleet.mjs`): Pause unless the whole fleet is paused, Resume once any of it is,
- * and both whenever some queue's state is not known (issue #1035, `pausedStateUnknown`), or with nothing read at all.
- */
-export const systemPause = systemPanel(SYSTEM_WORDS.pause, (s, view) => {
-  const q = s.queue ?? {};
-  const unknown = pausedStateUnknown(s);
-  const pause = !q.pausedState || unknown;
-  const resume = Boolean(q.pausedState || q.pausedPartial || unknown);
-  const forms = canAct(view)
-    ? html`<div class="tk__acts">${pause ? ui.actForm({ action: "fleet-pause", label: SYSTEM_WORDS.pause, kind: ["danger"], icon: "pause" }) : null}${resume ? ui.actForm({ action: "fleet-resume", label: SYSTEM_WORDS.resume, kind: ["paid"], icon: "play" }) : null}</div>`
-    : line(view.role === "operator" ? SYSTEM_WORDS.readOnly : SYSTEM_WORDS.viewer);
-  const said = html`${pause ? html`<p class="wf-say">${SYSTEM_WORDS.pauseText}</p>` : null}${resume ? html`<p class="wf-say">${pause ? "Resume: " : ""}${SYSTEM_WORDS.resumeText}</p>` : null}`;
-  const after = canAct(view) ? line(`${unknown ? `${SYSTEM_WORDS.bothText} ` : ""}${pause ? SYSTEM_WORDS.pauseAfter : SYSTEM_WORDS.resumeAfter}`) : null;
-  return wfCard({ title: pause ? SYSTEM_WORDS.pause : SYSTEM_WORDS.resume, body: html`${said}${after}${forms}` });
-}, { unread: killSwitchUnreadForms });
+/** `p-wsc-rest`: a line each to what is one press away, with the one number that says whether to look. A number that was not read is left out. */
+export function systemRest(view) {
+  const s = view?.data?.snapshot;
+  const shared = sharedWays(view);
+  const out = s ? healthOf(s, view).problems.filter((p) => p.kind === "subscription-sign-in").length : 0;
+  const rows = [
+    { icon: "beat", title: SYSTEM_WORDS.health, small: "each machine", href: "#p-wsc-health" },
+    { icon: "queue", title: SYSTEM_WORDS.queues, small: s ? queuesWords(s) : null, href: "#p-wsc-queues" },
+    shared.locks, shared.sandboxes, shared.network,
+    view?.role === "operator" ? { icon: "plug", title: "Subscriptions", small: out === 0 ? null : `${count(out)} signed out`, href: `${hrefOf("connections")}#p-wce-subs` } : null,
+  ];
+  return wfCard({ title: ui.REST_TITLE, body: ui.ways(rows) });
+}

@@ -170,7 +170,7 @@ function startsOn(on) {
 }
 
 /**
- * Issue #1359: why a rule takes no part, in the few words a row of The others has room for (the WorkEventCheck card's "Why
+ * Issue #1359: why a rule takes no part, in the few words a row of The others has room for (the WorkEventCheckCalm card's "Why
  * not"): the rule's own label or phrase where that is the reason. The receiver's sentence beside it stays the long answer.
  * A label, a phrase and an action are the file's own words, which every page already shows a viewer.
  */

@@ -147,7 +147,7 @@ export const SHOTS = Object.freeze([
   ["starters", "starters", ""],
   ["starter", "starter", "name=dev-team"],
   ["trigger-check", "trigger-check", ""],
-  // Issue #1359: Automations > Map over the fixture's triggers file (the WorkFlowsMap card), its list, and a rule selected.
+  // Issue #1359: Automations > Map over the fixture's triggers file (the WorkFlowsMapCalm card), its list, and a rule selected.
   ["automation-map", "automation-map", ""],
   ["automation-map-list", "automation-map", "view=list"],
   ["automation-map-selected", "automation-map", "select=0"],
@@ -216,9 +216,8 @@ export const SHOTS = Object.freeze([
   ["automation-forge", "automation", "kind=forge"],
   ["watch", "watch", "rule=shop-5xx"],
   ["watch-board", "watch-board", "rule=shop-5xx&finding=finding-1"],
-  // Issue #1359: Learning, the WorkWatchLearn card's dispatchers: every one, one in shadow, and one in steps with a workflow chosen.
-  ["dispatchers", "dispatchers", ""],
-  ["dispatcher-shadow", "dispatchers", "id=infra-dispatch"],
+  // One dispatcher in shadow, and one in steps with a workflow chosen; every one of them stands on Watch (issue #1711).
+  ["dispatchers", "dispatchers", "id=infra-dispatch"],
   ["dispatcher-workflow", "dispatchers", `id=release-watch&wf=${WORKFLOW_ID}`],
   ["audit", "audit", ""],
 ]);
@@ -733,7 +732,7 @@ async function renderInChild() {
       // The transport endpoint comes from the test environment, not the fixture deployment. Keep its display
       // deterministic across local/CI ports; read-model tests separately assert the real urlShown projection.
       fleet: { ...reader, snapshot: async (...args) => ({ ...await reader.snapshot(...args), valkey: "redis://valkey:6379" }) },
-      // Issue #1359: the watch the WorkWatchLearn card draws (`watch-fixture.mjs`).
+      // Issue #1359: the watch the WorkWatchCalm card draws (`watch-fixture.mjs`).
       watch: watchStoreFixture(NOW),
       // Issue #1359: what applies to an automation's jobs, as serve wires it (`cli.mjs` `applies`), over the fixture's file, its
       // environment and the fleet's own one round trip; and the merge gate's reads, the fleet reader's.
@@ -1052,7 +1051,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

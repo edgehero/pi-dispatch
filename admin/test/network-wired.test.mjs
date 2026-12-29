@@ -142,14 +142,14 @@ async function world(t, { project = {}, member = (repo) => `github:${repo}`, tri
 test("what a worker's store wrote is on the page, each form it draws is one its action takes, and a Confirm shows on the next page of either console", { skip: VALKEY ? false : "needs VALKEY_TEST_URL (CI sets it)", timeout: 90_000 }, async (t) => {
   const { direct, dir, entry, files, asked, err, one, two, both, wait } = await world(t);
   const first = await one.page("/fleet/network");
-  const refused = text(first, "p-wnet-refused");
+  const refused = text(first, "p-wnc-all");
   assert.match(refused, /7 requests to at least 3 hosts, on 1 machine/, refused);
   assert.match(refused, /registry\.yarnpkg\.com on no list Fix frontend issues web on mini1 Refused 3 Runs 3 Last 1m 0?s? ?ago/, refused);
   assert.match(refused, /2 more requests could not be tied to one run/);
   assert.ok(first.includes("&lt;b&gt;canary&lt;/b&gt;.example.com") && !first.includes(BAD), "what a job typed is text");
-  assert.match(text(first, "p-wnet-suggest"), /Allow registry\.yarnpkg\.com for Fix frontend issues/);
-  assert.match(text(first, "p-wnet-states"), /No machine runs now/);
-  assert.match(text(first, "p-wnet-lists"), /Everyone Allows api\.anthropic\.com/, "everyone's lists are this console's own folder's");
+  assert.match(text(first, "p-wnc-suggest"), /Allow registry\.yarnpkg\.com for Fix frontend issues/);
+  assert.match(text(first, "p-wnc-states"), /No machine runs now/);
+  assert.match(text(first, "p-wnc-listall"), /Everyone Allows api\.anthropic\.com/, "everyone's lists are this console's own folder's");
   assert.match(text(await one.page(`/run?id=${RUN}`), "p-wr-hosts"), /Hosts it was refused 3 .*registry\.yarnpkg\.com on no list/);
 
   // The read behind the pages gives nobody else one either, so no page has to leave it out.
@@ -174,7 +174,7 @@ test("what a worker's store wrote is on the page, each form it draws is one its 
   };
   const paths = ["/", "/tasks", "/runs", "/fleet/network", "/fleet/network?by=project", `/run?id=${RUN}`, "/fleet", "/api/state", "/projects/web", "/automation/triggers/1/edit", "/settings/audit", "/api/run?id=" + RUN];
   await others("before a change");
-  assert.match(text(await one.page("/fleet/network", 1), "p-wnet-refused"), /refused 7 requests to at least 3 hosts/);
+  assert.match(text(await one.page("/fleet/network", 1), "p-wnc-all"), /refused 7 requests to at least 3 hosts/);
   assert.match(text(await one.page(`/run?id=${RUN}`, 1), "p-wr-hosts"), /refused 3 hosts to this run/);
   for (const path of paths.slice(0, 7)) for (const [, href] of (await one.page(path)).matchAll(/href="([^"]*)"/g)) assert.doesNotMatch(decodeURIComponent(href), /yarnpkg|canary|evil/, href);
 
@@ -197,13 +197,13 @@ test("what a worker's store wrote is on the page, each form it draws is one its 
   assert.deepEqual(JSON.parse(readFileSync(files.triggers, "utf8")).triggers[0], { ...entry, run: { ...entry.run, egress: { allow: ["registry.yarnpkg.com"] } } });
   for (const at of [one, two]) {
     const html = await at.page("/fleet/network?list=automation-0");
-    assert.match(text(html, "p-wnet-refused"), /registry\.yarnpkg\.com a list allows it by now/);
-    assert.match(text(html, "p-wnet-lists"), /Fix frontend issues Allows registry\.yarnpkg\.com Blocks nothing: it only allows/);
+    assert.match(text(html, "p-wnc-all"), /registry\.yarnpkg\.com a list allows it by now/);
+    assert.match(text(html, "p-wnc-listall"), /Fix frontend issues Allows registry\.yarnpkg\.com Blocks nothing: it only allows/);
     const takeOff = formsOf(html, "egress-remove").filter((b) => typeof b.names === "string");
     assert.deepEqual(takeOff.map(({ pageDigest: _d, ...b }) => b), [{ level: "automation", index: 0, list: "allow", names: "registry.yarnpkg.com" }]);
     // This console also draws the undo of what was just done: the same press, taken as it is drawn.
     for (const undo of formsOf(html, "egress-remove")) assert.equal((await at.call("/api/act/egress-remove/preview", { cookie: at.cookies[0], body: undo })).status, 200, JSON.stringify(undo));
-    assert.doesNotMatch(text(html, "p-wnet-suggest"), /yarnpkg/);
+    assert.doesNotMatch(text(html, "p-wnc-suggest"), /yarnpkg/);
   }
   await others("after a change");
   // The form as it was drawn before that change is refused, and nothing is written over what another person did.

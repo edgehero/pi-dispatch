@@ -555,8 +555,8 @@ test("dispatch_automation's watch section: each source, rule and finding the vie
   const viewer = await automationForChat({ section: "watch" }, d, { role: "viewer" });
   const text = await pageText("/automation/watch", "viewer", d);
   assert.deepEqual(viewer.rules.map((r) => [r.id, r.source, r.maxPerDay, r.flow, r.mode, r.lastIssue]), [["errors", "sentry", 5, "triage", "issue", "active"]]);
-  // Issue #1359: the page draws the WorkWatchLearn card's rows: a rule's name opens its findings, then where it comes from and what it starts.
-  assert.ok(text.includes("errors (/automation/watch?rule=errors)") && text.includes("from sentry") && text.includes("keeps an issue in"), "the page's rule row");
+  // Issue #1711: a rule's line opens it and its findings: its name, then where it comes from and what it does.
+  assert.match(text, /errors\s*from sentry, keeps an issue[^\n]*\(\/automation\/watch\?rule=errors#p-wwc-rules\)/, "the page's rule line");
   assert.deepEqual(viewer.sources, [{ id: "sentry", verify: "hmac", maxPerDay: 50, lastDeliveryAt: NOW - H, suppressed: 2, capped: 1 }]);
   assert.ok(text.includes("sent to us, signed with hmac") && text.includes("at most 50 a day"), "the page's source row");
   assert.deepEqual([viewer.selectedRule, viewer.findings], ["errors", [{ id: "f1", severity: "high", count: 3, outcome: "open", run: "gh-w9" }]]);

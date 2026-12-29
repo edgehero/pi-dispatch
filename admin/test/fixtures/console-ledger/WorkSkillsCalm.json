@@ -234,7 +234,7 @@
    "source": "admin/src/graph-model.mjs#GRAPH_EDGE_KINDS",
    "holds": "declared",
    "golden": [
-    "panels/automation-map.operator"
+    "panels/automation-map-drawn.operator"
    ],
    "shows": [
     "fmap__w fmap__w--uses",

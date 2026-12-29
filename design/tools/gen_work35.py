@@ -173,6 +173,10 @@ CARDS35 = [("WorkSpendCalm", 5600, 1440, "Spend, calm: what was paid each day, t
            ("WorkResidentEditCalm", 8200, 1440, "An always-on automation's Edit, calm: every setting a line with its value", "Edit an always-on automation, calm", resedit_calm),
            ("WorkCouncilCalm", 5600, 1440, "A council's run, calm: what came of it, what each one said, and why it came to you", "A council's run, calm", council_calm),
            ("WorkHostRetireCalm", 3600, 1440, "Rename or retire a machine, calm: what holds it, and what happens", "Rename or retire a machine, calm", retire_calm)]
+CHECK_BUILT = ("**Built (#1711), by the rules of #1675**, at `/automation/check`. It took the place of the card of #1359. "
+               "Where the console differs: every field a described event can have stands in the one form and shows when the event asks for it; This one never runs is there only when one does; Every check opens in place, under the ones that count; the button beside what says no is a link to the page that changes it, and one more step asks whether a machine has room.")
+MAP_BUILT = ("**Built (#1711), by the rules of #1675**, at `/automation/map`. It took the place of the card of #1359. "
+             "Where the console differs: the whole map is at `/automation/map?view=drawn`, with no zoom; The map found shows three and says how many more; where every skill was read and found it says so in a line; past 14 rules it shows twelve, and each group says how many more.")
 CRUN_BUILT = ("**Built (#1709), by the rules of #1675**, at `/projects/<id>/council?run=<run>`; with no council named, the same address has the project's latest councils. It took the place of the card of #1240. "
               "Where the console differs: In full, Every check, All of it and the rest open in place, in the panel they stand in; the state it is in leads the page in the place of the outcome while it votes; "
               "a viewer reads each choice by its key, and no reason, name or note.")
@@ -192,12 +196,12 @@ GUIDES35 = lambda: {
        'A table of eight columns, and five forms open under it.' + '\n\n' + BOUND, PCD('WorkSpendSplit')),
     'WorkEventCheckCalm': rd('Automations > Check an event, calm: if this happens, what does pi do?',
        '- **If this happens**: four fields. Nothing is sent and nothing starts.\n- **Then this starts**: the automation, and what a run would meet, in the order the worker asks. Green is fine. The first that says no is red and has its button. What comes after it is not drawn.\n- **Why not the others**: a reason for each in a few words.\n- **This one never runs**: an automation whose own settings stop it, with the one button that helps.\n- **The rest of it**: a whole triggers file, what a real event must also pass, and what other events ask for.\n- **Its other states** stand under the page on this card, never on it.',
-       panels_of('WorkEventCheckCalm'), 'What WorkEventCheck has today.',
-       'It showed 30 rows of what a run would meet, most of them fine.' + '\n\n' + BOUND, PCD('WorkEventCheck')),
+       panels_of('WorkEventCheckCalm'), "The receiver's own filters over the triggers file, with no delivery, and the limits, windows and machines as they are now (#1325, #1359).",
+       'It showed 30 rows of what a run would meet, most of them fine.' + '\n\n' + BOUND, CHECK_BUILT),
     'WorkFlowsMapCalm': rd('Automations > Map, calm: what starts what, and is anything missing?',
        "- **The map found** leads: a skill that is not there, a call to nothing, a skill that nothing starts.\n- **What starts what**: a line for each rule, from what starts it to its skill and what that chains to, with its runs and what they paid. Red is not there. An outline is switched off or over.\n- **Map and List** and **Full paths** stay. A line opens the automation's part, with its schedule, its runs and its button.\n- **On a phone** a line wraps, and nothing scrolls sideways.\n- **Its other states** stand under the page on this card, never on it.",
-       panels_of('WorkFlowsMapCalm'), 'What WorkFlowsMap has today, from the same records.',
-       'A map with lines across the page needed a zoom and a key of 14 signs. Most rules start one skill, and that is a line.' + '\n\n' + BOUND, PCD('WorkFlowsMap')),
+       panels_of('WorkFlowsMapCalm'), 'The triggers file, the skills of each folder at its newest commit, and the run records of 30 days (#1359).',
+       'A map with lines across the page needed a zoom and a key of 14 signs. Most rules start one skill, and that is a line.' + '\n\n' + BOUND, MAP_BUILT),
     'WorkResidentEditCalm': rd("An always-on automation's Edit, calm: how is it set, and what would change?",
        "- **Every setting is a line** with its value, as on an automation's Edit tab (WorkAutomationEditCalm). Bold is set here, grey is as it comes. A changed one says what it was.\n- **Only a person changes this** stands at what it may reach and what it hears.\n- **The bar at the foot** says in words what the changes allow, and that it restarts. Preview opens the change of today.\n- **Add one**, the list of all of them and what is refused are drawn under the page.\n- **Its other states** stand under the page on this card, never on it.",
        panels_of('WorkResidentEditCalm'), 'What WorkResidentEdit has today.',

@@ -1,0 +1,1408 @@
+{
+  "card": "WorkWatchCalm",
+  "pr": 1711,
+  "words": "bb5cf05e40a8a0d684091cd5f9c61ee4457c195633fd4386af965edd4f4d8695",
+  "elements": [
+    {
+      "el": "p-wwc-today",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchToday",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "Today",
+        "2 sources send",
+        "looked into"
+      ]
+    },
+    {
+      "el": "p-wwc-found",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchFound",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "What was found"
+      ]
+    },
+    {
+      "el": "p-wwc-rules",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRulesCalm",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "The rules",
+        "Sources"
+      ]
+    },
+    {
+      "el": "p-wwc-sug",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchSuggests",
+      "golden": [
+        "panels/dispatchers-suggest.operator"
+      ],
+      "shows": [
+        "pi suggests",
+        "Look at it",
+        "Not now"
+      ],
+      "reason": "it is not there when nothing is suggested"
+    },
+    {
+      "el": "p-wwc-disp",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "Who decides",
+        "Paid today"
+      ]
+    },
+    {
+      "el": "p-wwc-rest",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRest",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "The rest of it",
+        "The models that decide"
+      ]
+    },
+    {
+      "el": "p-wwc-o-sources",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-rules",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRulesCalm",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "prod-alerts",
+        "sent to us, signed with hmac-sha256"
+      ],
+      "reason": "the sources open at the foot of the rules"
+    },
+    {
+      "el": "p-wwc-o-rules",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-rules",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRulesCalm",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "2 running, the longest",
+        "4 of 12 today"
+      ],
+      "reason": "a rule opens under its own line"
+    },
+    {
+      "el": "p-wwc-o-findings",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-found",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchFound",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "reason": "one list, the rest behind how many"
+    },
+    {
+      "el": "p-wwc-o-finding",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-finding",
+      "source": "admin/src/console/watch.mjs#watchFinding",
+      "golden": [
+        "watch-board.operator",
+        "watch-board.viewer"
+      ],
+      "reason": "a finding's own story stands on its rule's board, /automation/watch/board"
+    },
+    {
+      "el": "p-wwc-o-board",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-board",
+      "source": "admin/src/console/watch.mjs#watchBoard",
+      "golden": [
+        "watch-board.operator",
+        "watch-board.viewer"
+      ],
+      "reason": "a rule's board keeps its address, /automation/watch/board"
+    },
+    {
+      "el": "p-wwc-o-issue",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "watch-board.operator",
+        "watch-board.viewer"
+      ],
+      "shows": [
+        "The issue a finding keeps"
+      ],
+      "reason": "opens in place on the rule's board"
+    },
+    {
+      "el": "p-wwc-o-models",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-rest",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRest",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "investigate 2, an issue 1, ignore 1"
+      ],
+      "reason": "opens in place, here and on the rule's board"
+    },
+    {
+      "el": "p-wwc-o-count",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-disp",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "Paid today"
+      ],
+      "reason": "who decides, and what they paid"
+    },
+    {
+      "el": "p-wwc-o-today",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-rest",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRest",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "A lane each"
+      ],
+      "reason": "opens in place"
+    },
+    {
+      "el": "p-wwc-o-each",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-disp",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "infra-dispatch",
+        "release-watch"
+      ],
+      "reason": "a line each, which opens the one"
+    },
+    {
+      "el": "p-wwc-o-meet",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-rest",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRest",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "Where they meet"
+      ],
+      "reason": "opens in place with their day"
+    },
+    {
+      "el": "p-wwc-o-journal",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-journal",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherJournal",
+      "golden": [
+        "dispatchers.operator",
+        "dispatchers.viewer"
+      ],
+      "reason": "on the dispatcher's own page, /automation/dispatchers?id="
+    },
+    {
+      "el": "p-wwc-o-engine",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "dispatchers.operator",
+        "dispatchers.viewer"
+      ],
+      "shows": [
+        "How it decides"
+      ],
+      "reason": "opens in place on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-limits",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-limits",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherLimits",
+      "golden": [
+        "dispatchers.operator",
+        "dispatchers.viewer"
+      ],
+      "reason": "on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-learn",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-learn",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherLearn",
+      "golden": [
+        "dispatchers.operator",
+        "dispatchers.viewer"
+      ],
+      "shows": [
+        "learning",
+        "Would have started"
+      ],
+      "reason": "on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-workflows",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-workflows",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherWorkflows",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "reason": "on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-steps",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "reason": "on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-checkpoint",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "shows": [
+        "Its checkpoint"
+      ],
+      "reason": "opens in place on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-how",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "shows": [
+        "How it runs"
+      ],
+      "reason": "opens in place on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-totals",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-totals",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherTotals",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "reason": "on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-may",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-may",
+      "source": "admin/src/console/panels/dispatcher-starts.mjs#dispatcherMay",
+      "golden": [
+        "panels/dispatcher-starts.operator",
+        "panels/dispatcher-starts.viewer"
+      ],
+      "reason": "on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-started",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "panels/dispatcher-starts.operator"
+      ],
+      "shows": [
+        "What it started"
+      ],
+      "reason": "opens in place on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-suggests",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-sug",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchSuggests",
+      "golden": [
+        "panels/dispatchers-suggest.operator"
+      ],
+      "shows": [
+        "pi suggests"
+      ],
+      "reason": "the newest one stands on Watch"
+    },
+    {
+      "el": "p-wwc-o-letstart",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-may",
+      "source": "admin/src/console/panels/dispatcher-starts.mjs#dispatcherMay",
+      "golden": [
+        "panels/dispatcher-start-on-preview.operator"
+      ],
+      "reason": "the preview of today, in the look of part 1 (#1706)"
+    },
+    {
+      "el": "p-wwc-o-delete",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-rules",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRulesCalm",
+      "golden": [
+        "panels/watch-delete-preview.operator"
+      ],
+      "shows": [
+        "Delete"
+      ],
+      "reason": "the preview of today, in the look of part 1 (#1706)"
+    },
+    {
+      "el": "p-wwc-o-adopt",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-board",
+      "source": "admin/src/console/watch.mjs#watchBoard",
+      "golden": [
+        "panels/watch-adopt-preview.operator"
+      ],
+      "reason": "the preview of today, in the look of part 1 (#1706)"
+    },
+    {
+      "el": "p-wwc-o-resume",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-resume-preview.operator"
+      ],
+      "reason": "the preview of today, in the look of part 1 (#1706)"
+    },
+    {
+      "el": "p-wwc-o-control",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-totals",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherTotals",
+      "golden": [
+        "panels/workflow-cancel-preview.operator"
+      ],
+      "reason": "the preview of today, in the look of part 1 (#1706)"
+    },
+    {
+      "el": "p-wwc-o-stopped",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-review.operator"
+      ],
+      "reason": "what stopped for a person stands over its steps"
+    },
+    {
+      "el": "p-wwc-o-phases",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "shows": [
+        "What a workflow can be"
+      ],
+      "reason": "opens in place on the dispatcher's own page"
+    },
+    {
+      "el": "p-wwc-o-viewer",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwl-learn",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherLearn",
+      "golden": [
+        "dispatchers.viewer"
+      ],
+      "shows": [
+        "what its file says to do on an answer of investigate"
+      ],
+      "reason": "what a viewer may not see is said at its place, or not drawn"
+    },
+    {
+      "el": "p-wwc-o-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wwc-today",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchToday",
+      "golden": [
+        "panels/watch-none.operator",
+        "panels/watch-unread.viewer"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of"
+    },
+    {
+      "el": "A rule still reads it: refused, the rule names the source it takes its findings from, and Nothing was changed; a dispatcher that still reads a rule likewise",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/file-forms.mjs#createFileFormActions",
+      "golden": [
+        "panels/watch-delete-refused.operator"
+      ],
+      "shows": [
+        "The change was refused",
+        "Delete that rule first, or point it at another source. Nothing was changed."
+      ]
+    },
+    {
+      "el": "The board changed meanwhile: Refused, the board is at version 3 now, and this preview was of version 2",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/console/actions.mjs#ACTIONS",
+      "golden": [
+        "panels/watch-adopt-changed.operator"
+      ],
+      "shows": [
+        "The change was refused",
+        "The board is at version 3 now, and this preview was of version 2."
+      ]
+    },
+    {
+      "el": "Frozen: no proposal can be adopted until a person unfreezes it; Unfreeze stands in place of Freeze",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-board",
+      "source": "admin/src/console/watch.mjs#watchBoard",
+      "golden": [
+        "panels/watch-board-frozen.operator"
+      ],
+      "shows": [
+        "Unfreeze the board",
+        "No proposal can be adopted until a person unfreezes it."
+      ]
+    },
+    {
+      "el": "Back to an older version, or Clear: each opens a preview in red, and Clear leaves the older versions to go back to",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-board",
+      "source": "admin/src/console/watch.mjs#watchBoard",
+      "golden": [
+        "watch-board.operator"
+      ],
+      "shows": [
+        "Back to version 1",
+        "Clear the board",
+        "data-action=\"board-revert\"",
+        "data-action=\"board-clear\""
+      ],
+      "reason": "their previews say what they take away and go back the way the board can: a change from version v back to v where the board keeps it; the board keeps no version 0, so the first change says it has none"
+    },
+    {
+      "el": "Nothing adopted yet: No board yet. A job that looks into a finding may propose one.",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-board",
+      "source": "admin/src/console/watch.mjs#watchBoard",
+      "golden": [
+        "panels/watch-board-none.operator"
+      ],
+      "shows": [
+        "nothing adopted yet",
+        "No board yet. A job that looks into a finding may propose one."
+      ]
+    },
+    {
+      "el": "The six kinds of block, each with its trace; a line holds one series",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-board",
+      "source": "admin/src/console/watch.mjs#boardBlocksHtml",
+      "golden": [
+        "watch-board.operator"
+      ],
+      "shows": [
+        "Payment timeouts",
+        "wwb-line",
+        "at most 22 a minute",
+        "Slowest routes",
+        "What it looks like",
+        "Ideas",
+        "In order",
+        "Trace t1"
+      ],
+      "reason": "an operator's: the values and words are the job's"
+    },
+    {
+      "el": "Evidence: samples with secrets taken out, what the decision model saw, what the job asked, and Download as JSON, for operators only",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-finding",
+      "source": "admin/src/console/watch.mjs#watchFinding",
+      "golden": [
+        "watch-board.operator"
+      ],
+      "shows": [
+        "Samples, with secrets taken out",
+        "What the decision model saw",
+        "What the job asked",
+        "Download as JSON",
+        "For operators only, and gone after 7 days. It is untrusted text: shown as it came, never followed."
+      ],
+      "reason": "the provider's id for its answer stands there too, the proof the card's journal names, an operator's"
+    },
+    {
+      "el": "Before the first finding",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-found",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchFound",
+      "golden": [
+        "panels/watch-first.viewer"
+      ],
+      "shows": [
+        "Nothing yet. A finding is kept 7 days."
+      ],
+      "reason": "the card says none was admitted since the rule was added; the store keeps findings 7 days, so the page says that"
+    },
+    {
+      "el": "No watch yet: a watch turns an alert or a log line into a look, or an issue, with Add a source",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-today",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchToday",
+      "golden": [
+        "panels/watch-none.operator"
+      ],
+      "shows": [
+        "No watch yet",
+        "A watch turns an alert or a log line into a look, or an issue.",
+        "Add a source"
+      ]
+    },
+    {
+      "el": "The store could not be read: no finding and no count is shown, and this is not an empty list",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-today",
+      "source": "admin/src/console/watch.mjs#WATCH_WORDS",
+      "holds": "Valkey did not answer",
+      "golden": [
+        "panels/watch-unread.viewer"
+      ],
+      "shows": [
+        "The store could not be read"
+      ]
+    },
+    {
+      "el": "The store could not be read, on the board",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-board",
+      "source": "admin/src/console/watch.mjs#watchBoard",
+      "golden": [
+        "panels/watch-board-unread.viewer"
+      ],
+      "shows": [
+        "The store could not be read"
+      ],
+      "reason": "a state the card draws for the list; the board says it too"
+    },
+    {
+      "el": "The triggers file does not load: its watch rules, sources and dispatchers are not shown",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wfmc-map",
+      "source": "admin/src/console/watch.mjs#WATCH_WORDS",
+      "holds": "The triggers file does not load",
+      "golden": [
+        "panels/automation-map-invalid.viewer"
+      ],
+      "shows": [
+        "The triggers file does not load"
+      ],
+      "reason": "a file that could not be read says that instead, in its own words"
+    },
+    {
+      "el": "What a source refused: not there yet",
+      "kind": "state",
+      "status": "absent",
+      "sentence": "admin/src/console/watch.mjs#WATCH_WORDS.refused",
+      "roles": [
+        "operator",
+        "viewer"
+      ],
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ]
+    },
+    {
+      "el": "Change when it closes",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "watch-board.operator"
+      ],
+      "shows": [
+        "href=\"/automation/triggers/1/edit#p-wae-watch\">Change when it closes</a>"
+      ],
+      "reason": "it opens the rule's own Edit tab at its watch form (WorkAutomationEdit, p-wae-watch), where Closes it after is a box; an operator's on a console that takes changes"
+    },
+    {
+      "el": "Its issue may not have closed: uncertain, the forge did not answer while the worker closed it",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "panels/watch-issue-uncertain.viewer"
+      ],
+      "shows": [
+        "Its issue may not have closed",
+        "Uncertain: GitHub did not answer while the worker closed it. Look at acme/shop. The next finding opens or updates the same issue."
+      ],
+      "reason": "the rule's last close as the worker reports it; a close an event raced reopens and says so, and one whose quiet time changed stays open and says so"
+    },
+    {
+      "el": "A finding that is looked into, or ignored, has none",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "panels/watch-issue-none.viewer"
+      ],
+      "shows": [
+        "This rule keeps no issue: a finding that is looked into, or ignored, has none."
+      ]
+    },
+    {
+      "el": "On a read-only console: every page, with no Change, Delete, Add or board button",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/console/watch.mjs#watchBoard",
+      "golden": [
+        "panels/watch-board-read-only.operator"
+      ],
+      "shows": [
+        "Read-only console",
+        "Payment timeouts"
+      ]
+    },
+    {
+      "el": "Long names and many findings",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-found",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchFound",
+      "golden": [
+        "panels/watch-long.operator"
+      ],
+      "shows": [
+        "checkout-payments-and-refunds-timeouts-in-every-region-of-the-sh",
+        "16 more"
+      ],
+      "reason": "a state the card does not draw: a name of 64 characters wraps in its cell, and a narrow table scrolls"
+    },
+    {
+      "el": "Change and Add open their forms (WorkAutomationEdit)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwc-rules",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRulesCalm",
+      "golden": [
+        "watch.operator"
+      ],
+      "shows": [
+        "href=\"/automation/triggers/new?starts=watch&amp;source=",
+        "edit#p-wae-watch"
+      ],
+      "reason": "a rule's Change opens its own Edit tab at its watch form, a source's New automation's watch form with that source filled in, and Add a rule and Add a source New automation's watch form (WorkAutomationEdit, p-wae-watch); this page's forms of JSON are gone"
+    },
+    {
+      "el": "Behind each ?: a watch rule decides what is a finding: its match, its count, its window, its cooldown and its cap",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwc-rest",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchRest",
+      "golden": [
+        "watch.operator",
+        "watch.viewer"
+      ],
+      "shows": [
+        "A rule says what is a finding: its match, its count, its window, its cooldown and its cap."
+      ]
+    },
+    {
+      "el": "Reload draws the page again: these pages are not live",
+      "kind": "readme",
+      "status": "real",
+      "source": "admin/src/console/shell.mjs#shellHtml",
+      "golden": [
+        "watch.operator",
+        "watch-board.operator",
+        "dispatchers.operator"
+      ],
+      "shows": [
+        "Reload",
+        "not live"
+      ]
+    },
+    {
+      "el": "Automations, Watch: one page for what came in, what was found and who decides",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#WATCH_PAGE_WORDS",
+      "golden": [
+        "watch.operator"
+      ],
+      "shows": [
+        "<h1>Watch</h1>",
+        "aria-current=\"page\">Watch</a>"
+      ],
+      "reason": "the section's views (All, Triggers, Watch, Dispatchers, Residents, Starters) stay under the head until the Automations list (row 1 of #1359) sets them"
+    },
+    {
+      "el": "Only a person changes a rule, a source or a board",
+      "kind": "readme",
+      "status": "real",
+      "source": "admin/src/action-policy.mjs#ACTION_AGENT_POLICIES",
+      "holds": "only a person adds, changes or deletes one, on Watch"
+    },
+    {
+      "el": "The watch store: sources, rules, findings, traces, the board and its versions",
+      "kind": "provides",
+      "status": "real",
+      "source": "admin/src/console/watch.mjs#loadWatchData"
+    },
+    {
+      "el": "The number of the issue a finding keeps is in the store, read and linked by the page's pull request",
+      "kind": "provides",
+      "status": "new",
+      "source": "worker/src/watch-issue.mjs#readWatchIssue",
+      "holds": "issueId"
+    },
+    {
+      "el": "Findings today against the cap and the cooldowns running",
+      "kind": "provides",
+      "status": "new",
+      "source": "worker/src/watch-store.mjs#makeWatchStore",
+      "holds": "ruleCounts"
+    },
+    {
+      "el": "The triggers file's watch forms",
+      "kind": "provides",
+      "status": "real",
+      "source": "admin/src/console/file-form-actions.mjs#FILE_FORM_ACTIONS"
+    },
+    {
+      "el": "The rule deploys has the release in its fingerprint, so it keeps one issue a release",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample data: an operator chooses a rule's fingerprint"
+    },
+    {
+      "el": "The rules, their numbers, findings, money, runs and every id",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample data, the fixture's (design/tools/fixture.py); the goldens draw the same rules over the test fixture's store (helpers/watch-fixture.mjs)"
+    },
+    {
+      "el": "The dispatchers' declarations, counts, journal, pause and workflows",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/dispatchers-view.mjs#makeDispatchersService",
+      "holds": "async overview(role)"
+    },
+    {
+      "el": "Add one opens New automation with Learning chosen",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwc-disp",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "panels/dispatchers-long.operator"
+      ],
+      "shows": [
+        "Add one that learns",
+        "href=\"/automation/triggers/new?starts=learning\""
+      ]
+    },
+    {
+      "el": "How it runs and How it decides: Change opens the learning form",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "dispatcher-workflow.operator"
+      ],
+      "shows": [
+        "href=\"/automation/triggers/new?starts=learning&amp;dispatcher="
+      ],
+      "reason": "the card draws Change on How it runs alone; one in shadow is changed from How it decides, where its model, its cap and its answers stand"
+    },
+    {
+      "el": "An event's fields and the provider's id for its answer, an operator's",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-journal",
+      "source": "admin/src/dispatchers-view.mjs#eventForRole",
+      "holds": "role === \"operator\"",
+      "golden": [
+        "panels/dispatcher-capped.operator"
+      ],
+      "shows": [
+        "37 matches, service=checkout",
+        "gen-…7c1e"
+      ]
+    },
+    {
+      "el": "What waits for its next step, operators only",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/dispatchers-view.mjs#workflowForRole",
+      "holds": "out.events",
+      "golden": [
+        "dispatcher-workflow.operator"
+      ],
+      "shows": [
+        "What waits for its next step",
+        "operators only",
+        "Nothing yet. An event that wakes it is listed here: its rule, and how many matched."
+      ]
+    },
+    {
+      "el": "Pause and Cancel of a workflow, an operator's",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-totals",
+      "source": "admin/src/console/dispatcher-actions.mjs#DISPATCHER_ACTIONS",
+      "holds": "workflow-cancel",
+      "golden": [
+        "dispatcher-workflow.operator"
+      ],
+      "shows": [
+        "Pause wf-2c055a",
+        "Cancel wf-2c055a",
+        "data-action=\"workflow-pause\"",
+        "data-action=\"workflow-cancel\""
+      ]
+    },
+    {
+      "el": "Its settings changed since it started: not resumed, nothing changed",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/console/dispatcher-actions.mjs#DISPATCHER_ACTIONS",
+      "golden": [
+        "panels/workflow-resume-refused.operator"
+      ],
+      "shows": [
+        "changed since workflow",
+        "nothing was changed"
+      ]
+    },
+    {
+      "el": "Resume opens a paid preview of the workflow's next step",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/console/dispatcher-actions.mjs#DISPATCHER_ACTIONS",
+      "golden": [
+        "panels/workflow-resume-preview.operator"
+      ],
+      "shows": [
+        "Resume workflow wf-2c055a of release-watch",
+        "It wakes at once and runs step 3"
+      ]
+    },
+    {
+      "el": "As a viewer, on the dispatchers' pages: what stays and what is held back",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-learn",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherLearn",
+      "golden": [
+        "dispatchers.viewer"
+      ],
+      "shows": [
+        "Later, only what its file says to do on an answer of"
+      ],
+      "reason": "#1359's \"Automations as a viewer\" is the later word over the old DispatchersScreen card, which showed a viewer the purpose: a purpose and the file's words for an option are an operator's, the option itself an id every role reads"
+    },
+    {
+      "el": "An agent token reads ids and counts only, and may not pause or resume",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/dispatchers-view.mjs#agentDispatchers",
+      "holds": "agentRow",
+      "reason": "an agent token's page and the fleet chat's dispatchers read are this projection: each dispatcher's ids, models, amounts, counts and phases, never its purpose, its file's words for an option, an event's fields, a response id or who paused it; every act is a person's (action-policy.mjs), so the chat may say so and a person confirms"
+    },
+    {
+      "el": "Pause needs no Confirm: it applies at once, with its Undo",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-learn",
+      "source": "admin/src/console/dispatcher-actions.mjs#DISPATCHER_ACTIONS",
+      "golden": [
+        "dispatchers.operator"
+      ],
+      "shows": [
+        "data-action=\"dispatcher-pause\" data-at-once"
+      ]
+    },
+    {
+      "el": "Behind each ?: the proof is the id the provider gave the call",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-journal",
+      "source": "admin/src/console/panels/dispatchers.mjs#DISPATCHER_WORDS",
+      "holds": "is the id the provider gave the call",
+      "golden": [
+        "panels/dispatcher-capped.operator",
+        "dispatchers.viewer"
+      ],
+      "shows": [
+        "the proof: what it means"
+      ]
+    },
+    {
+      "el": "Behind each ?: a workflow is one thing followed in steps",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-workflows",
+      "source": "admin/src/console/panels/dispatchers.mjs#DISPATCHER_WORDS",
+      "holds": "each step is a fresh job of at most 30 minutes",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "shows": [
+        "a workflow: what it means"
+      ]
+    },
+    {
+      "el": "A dispatcher that is paused: written down as paused, nothing called until a person resumes it",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-learn",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherLearn",
+      "golden": [
+        "panels/dispatcher-paused.operator"
+      ],
+      "shows": [
+        "Paused by ops at",
+        "New events are written down as paused, and nothing is called until a person resumes it.",
+        "data-action=\"dispatcher-resume\""
+      ]
+    },
+    {
+      "el": "Every dispatcher with one paused: its lane's pause, its card's Resume",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-disp",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "panels/dispatchers-paused.operator"
+      ],
+      "shows": [
+        "paused by ops",
+        "Resume"
+      ]
+    },
+    {
+      "el": "At its day limit: events over it, nothing called for them",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-limits",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherLimits",
+      "golden": [
+        "panels/dispatcher-capped.operator"
+      ],
+      "shows": [
+        "4 events over its limit",
+        "nothing was called for them"
+      ]
+    },
+    {
+      "el": "No dispatcher yet: none is declared, start with a rule",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-disp",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "panels/dispatchers-none.operator"
+      ],
+      "shows": [
+        "Nothing learns here yet. A watch rule decides by itself."
+      ],
+      "reason": "its button opens New automation's learning form; a reader who may not add one is told where docs/dispatchers.md says how"
+    },
+    {
+      "el": "The dispatchers' store could not be read: no count and no journal, not an empty list",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-disp",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "panels/dispatchers-unread.viewer"
+      ],
+      "shows": [
+        "Valkey did not answer",
+        "Paid today: not known."
+      ]
+    },
+    {
+      "el": "The triggers file does not load: its dispatchers are not shown",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wfmc-map",
+      "source": "admin/src/console/panels/dispatchers.mjs#DISPATCHER_WORDS",
+      "holds": "The triggers file does not load",
+      "golden": [
+        "panels/automation-map-invalid.viewer"
+      ],
+      "shows": [
+        "The triggers file does not load"
+      ]
+    },
+    {
+      "el": "The dispatchers on a read-only console: no Pause, Resume or Cancel",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "panels/dispatchers-read-only.operator"
+      ],
+      "shows": [
+        "Read-only console",
+        "Who decides"
+      ]
+    },
+    {
+      "el": "A workflow that is gone: it never started, or it ended more than 15 days ago",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#DISPATCHER_WORDS",
+      "holds": "A workflow that is gone",
+      "golden": [
+        "panels/workflow-gone.viewer"
+      ],
+      "shows": [
+        "A workflow that is gone",
+        "It never started, or it ended more than 15 days ago. The last ones are in the list."
+      ]
+    },
+    {
+      "el": "A workflow waiting",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-workflows",
+      "source": "admin/src/console/panels/dispatchers.mjs#workflowPhaseBadge",
+      "golden": [
+        "dispatcher-workflow.operator",
+        "dispatcher-workflow.viewer"
+      ],
+      "shows": [
+        "waiting"
+      ]
+    },
+    {
+      "el": "A workflow running a step",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-running.operator"
+      ],
+      "shows": [
+        "Step 3 at work since"
+      ]
+    },
+    {
+      "el": "A workflow paused",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-paused.operator"
+      ],
+      "shows": [
+        "No time and no event wakes it until a person resumes it"
+      ]
+    },
+    {
+      "el": "A workflow refused on wake",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-refused.viewer"
+      ],
+      "shows": [
+        "refused on wake",
+        "The dispatcher was removed, changed its mode"
+      ]
+    },
+    {
+      "el": "A workflow finished",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-finished.viewer"
+      ],
+      "shows": [
+        "finished",
+        "It finished the workflow"
+      ]
+    },
+    {
+      "el": "A workflow expired",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-expired.viewer"
+      ],
+      "shows": [
+        "expired",
+        "The workflow passed its whole-workflow age bound"
+      ]
+    },
+    {
+      "el": "A workflow cancelled",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/dispatchers.mjs#dispatcherSteps",
+      "golden": [
+        "panels/workflow-cancelled.viewer"
+      ],
+      "shows": [
+        "cancelled",
+        "A person cancelled the workflow."
+      ]
+    },
+    {
+      "el": "Long names: a dispatcher's id of 48 characters and a rule's of 64",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwc-disp",
+      "source": "admin/src/console/panels/watch-calm.mjs#watchWho",
+      "golden": [
+        "panels/dispatchers-long.operator"
+      ],
+      "shows": [
+        "nightly-release-and-error-budget-watch-dispatch"
+      ],
+      "reason": "a state the card does not draw: each name wraps in its card, and the table of what each reads scrolls"
+    },
+    {
+      "el": "What a dispatcher proposes, as pi suggests (#1268)",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wwc-sug",
+      "source": "admin/src/console/panels/dispatcher-starts.mjs#suggestionItem",
+      "golden": [
+        "panels/dispatchers-suggest.operator"
+      ],
+      "shows": [
+        "Look at it",
+        "Not now"
+      ]
+    },
+    {
+      "el": "Waking a workflow only by its own event (#1268)",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "panels/dispatcher-starts.operator"
+      ],
+      "shows": [
+        "Wakes only for"
+      ]
+    },
+    {
+      "el": "The jobs a step starts, each with the step that asked, its task and how it ended (#1268)",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wwl-rest",
+      "source": "admin/src/console/watch.mjs#watchBoardRest",
+      "golden": [
+        "panels/dispatcher-starts.operator"
+      ],
+      "shows": [
+        "What became of it"
+      ]
+    },
+    {
+      "el": "Every start is stopped",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-may",
+      "source": "admin/src/console/panels/dispatcher-starts.mjs#START_WORDS",
+      "holds": "Every start is stopped",
+      "golden": [
+        "panels/dispatcher-starts-stopped.operator"
+      ],
+      "shows": [
+        "Every start is stopped",
+        "Turn starts on again"
+      ]
+    },
+    {
+      "el": "It may start nothing: its list is empty",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-may",
+      "source": "admin/src/console/panels/dispatcher-starts.mjs#START_WORDS",
+      "holds": "It may start nothing",
+      "golden": [
+        "panels/dispatcher-starts-none.viewer"
+      ],
+      "shows": [
+        "It may start nothing"
+      ]
+    },
+    {
+      "el": "What it started could not be read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wwl-may",
+      "source": "admin/src/console/panels/dispatcher-starts.mjs#START_WORDS",
+      "holds": "What it started could not be read",
+      "golden": [
+        "panels/dispatcher-starts-unread.operator"
+      ],
+      "shows": [
+        "What it started could not be read",
+        "This is not an empty list."
+      ]
+    },
+    {
+      "el": "Events on a forge, releases and CloudWatch as inputs wait for OQ-055",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "the card draws no part for them; a dispatcher reads watch rules only, and docs/dispatchers.md says so"
+    },
+    {
+      "el": "Needs you lists a workflow that stopped for a person",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-steps",
+      "source": "admin/src/console/panels/overview.mjs#needsItemsOf",
+      "holds": "workflowStoppedItem(view, r)",
+      "golden": [
+        "panels/workflow-review.operator"
+      ],
+      "shows": [
+        "Workflow stopped",
+        "a workflow that stopped for a person starts no step until one resumes or cancels it"
+      ],
+      "reason": "one item, kind workflow-stopped, from the snapshot's read of each workflow dispatcher's open workflows: Home, the Tasks board's Needs you lane, Needs you and its page draw it alike, and its dispatcher's row on Automations counts it"
+    },
+    {
+      "el": "A dispatcher's purpose and the file's words for each option, an operator's",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wwl-rest",
+      "source": "admin/src/dispatchers-view.mjs#dispatcherForRole",
+      "golden": [
+        "dispatchers.operator"
+      ],
+      "shows": [
+        "What it is for",
+        "Decides each event its watch rules admit, and writes down what it would have done."
+      ]
+    }
+  ]
+}

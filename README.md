@@ -340,8 +340,8 @@ fails with a reason you can read, and nothing is spent on it in the meantime.
 ([several machines](docs/multi-host.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-fleet.png?v=2026-12-25" alt="The Fleet page: three machines, each with its slots, memory and release, the one problem that needs a look and its button, then the jobs in line with what would start each, and the switch that pauses everything">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-12-29">
+  <img src="docs/images/console/console-fleet.png?v=2026-12-29" alt="The Fleet page: each machine with its slots drawn and the job in each, room for one more where a slot is free, its memory and processor, the one problem that needs a fix with its button, and the switch that pauses everything">
 </picture>
 
 **Residents:** an agent that keeps running instead of starting for each job, such as one that sorts new issues all day.
@@ -894,8 +894,8 @@ reads as idle ([`docs/sizing.md`](docs/sizing.md), [`docs/insights.md`](docs/ins
 **Map.** Which rule starts which skill, what chained to what, and what each paid in 30 days ([`docs/graph.md`](docs/graph.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-flows-dark.png?v=2026-12-20">
-  <img src="docs/images/console/console-flows.png?v=2026-12-20" alt="The map: rules wired to the skills they start, grouped by forge and folder, with how often each ran and what it paid">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-flows-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-flows.png?v=2026-12-28" alt="The map: a line for each rule from what starts it to its skill and what that chains to, with its runs and what they paid in 30 days, grouped by forge and folder">
 </picture>
 
 The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.md), an [audit log](docs/console.md#the-audit-log)
@@ -907,8 +907,8 @@ of every write, and Settings. Each write shows a short preview first, and its bu
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-watch-dark.png?v=2026-12-21">
-  <img src="docs/images/console/console-watch.png?v=2026-12-21" alt="The Watch page: sources, rules and findings with their outcomes">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-watch-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-watch.png?v=2026-12-28" alt="The Watch page: what came in today, what was found, the rules, and who decides">
 </picture>
 
 <picture>

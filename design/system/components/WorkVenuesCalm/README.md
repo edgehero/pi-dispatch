@@ -1,6 +1,6 @@
 System > Fleet > Venues, calm: where can a job run, and what can it do there?
 
-**Planned (#1675).** Not built. It takes the place of WorkVenues once it is, on the same address, and that card goes.
+**Built (#1714, part of #1675).** It took the place of WorkVenues, on the same address.
 
 **How a person uses it.**
 - **Where a job can run**: a row for each venue and five things a person uses, as a mark: green is yes, grey is no, yellow needs a newer image. All 14 promises opens the comparison.
@@ -10,7 +10,7 @@ System > Fleet > Venues, calm: where can a job run, and what can it do there?
 
 **Panels.** `p-wvc-list`, `p-wvc-floors`, `p-wvc-gate`, `p-wvc-all`, `p-wvc-compare`, `p-wvc-one`, `p-wvc-serves`, `p-wvc-fl`, `p-wvc-gw`, `p-wvc-states`.
 
-**The server provides.** What WorkVenues has today.
+**The server provides.** As before: this release's own table of venues, and what each live machine's worker published when it started.
 
 **Why it works this way.** It compared 14 promises in the words of a contract before it said what a person gets.
 

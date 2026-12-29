@@ -21113,7 +21113,7 @@ script is its only intended client; it is documented so that what a stream may c
   ```
   id: 3f9c2a-17
   event: panel
-  data: {"id":"p-wj-queues","html":"<table>...</table>"}
+  data: {"id":"p-wjc-queues","html":"<table>...</table>"}
 
   : ping
 

@@ -24,7 +24,7 @@ test("the same card layouts retain their facts and fixes for viewers without mut
     const doc = cardDocument(await FLEET_DRAW[key]());
     assert.equal(doc.nodes.some((node) => Object.hasOwn(node.attrs, "data-action")), false, `${key}: no mutation form`);
     assert.equal(doc.nodes.some((node) => Object.hasOwn(node.attrs, "data-copy")), false, `${key}: no operator command copy control`);
-    assert.ok(doc.byId.has({ fleet: "p-wf-machines", jobs: "p-wj-queues", locks: "p-wlk-list", host: "p-who-doctor", venues: "p-wvn-one" }[key.split("-")[0]]), `${key}: facts remain visible`);
+    assert.ok(doc.byId.has({ fleet: "p-wfc-machines", jobs: "p-wjc-qall", locks: "p-wlc-all", host: "p-who-doctor", venues: "p-wvc-one" }[key.split("-")[0]]), `${key}: facts remain visible`);
   }
 });
 
@@ -35,14 +35,14 @@ test("a read-only console draws Fleet's pages for an operator with no form", asy
 // Issue #1361: the four pages' panels in the order the cards draw them, one under the other, each head's tabs naming the page.
 test("Fleet's pages draw their panels in the cards' order, under the tab of the page they are", async () => {
   const orders = {
-    "fleet-states.operator": ["Machines", ["p-wf-state", "p-wf-filter", "p-wf-machines", "p-wf-line"]],
-    "jobs-part-paused.operator": ["Jobs", ["p-wj-state", "p-wj-active", "p-wj-queues", "p-wj-held", "p-wj-failed", "p-wj-pause", "p-wj-sched"]],
-    "locks-one.operator": ["Locks", ["p-wlk-list", "p-wlk-line", "p-wlk-held", "p-wlk-how"]],
+    "fleet-states.operator": ["Machines", ["p-wfc-state", "p-wfc-filter", "p-wfc-machines", "p-wfc-all"]],
+    "jobs-part-paused.operator": ["Jobs", ["p-wjc-state", "p-wjc-active", "p-wjc-qall", "p-wjc-hall", "p-wjc-fall", "p-wjc-pause", "p-wjc-schedall"]],
+    "locks-one.operator": ["Locks", ["p-wlc-all", "p-wlc-line", "p-wlc-held", "p-wlc-set"]],
     "host-settings.operator": ["Settings", ["p-whs-ident", "p-whs-room", "p-whs-venues", "p-whs-folders", "p-whs-terminal", "p-wdk-alone", "p-whs-requests", "p-whs-services", "p-whs-proxy", "p-whs-image", "p-whs-images", "p-whs-valkey", "p-whs-console"]],
     "host-retire.operator": ["Settings", ["p-whr-bound", "p-whr-gone", "p-whr-steps", "p-whr-rename"]],
     "host-add-joined.operator": ["Machines", ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks"]],
     "upgrade-stopped.operator": ["Machines", ["p-wup-order", "p-wup-after", "p-wup-what", "p-wup-back"]],
-    "venues.operator": ["Venues", ["p-wvn-list", "p-wvn-compare", "p-wvn-one", "p-wvn-serves", "p-wvn-floors", "p-wvn-gateway"]],
+    "venues.operator": ["Venues", ["p-wvc-all", "p-wvc-compare", "p-wvc-one", "p-wvc-serves", "p-wvc-fl", "p-wvc-gw"]],
   };
   for (const [key, [tab, ids]] of Object.entries(orders)) {
     const doc = cardDocument(await FLEET_DRAW[key]());

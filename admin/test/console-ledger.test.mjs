@@ -49,7 +49,9 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage; and #1323's one Confirm for an integration.
   WorkCredentials: 1311,
   WorkSettings: 1362, WorkSettingsEdit: 1362, WorkConnectionsEdit: 1362, WorkSecurity: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
-  WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361, WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
+  // Issue #1714: System and Fleet's pages, calm, which took the cards of #1360, #1361 and #1416.
+  WorkSystemCalm: 1714, WorkFleetCalm: 1714, WorkJobsCalm: 1714, WorkLocksCalm: 1714, WorkVenuesCalm: 1714, WorkNetworkCalm: 1714,
+  WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
   // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.
   WorkHost: 1361, WorkHostSettings: 1361, WorkDisk: 1422,
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) and the old project cards (#1259, #751,
@@ -116,12 +118,12 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkTimeline: 1363,
   // Issue #1363: Projects > Lists, the WorkLists card, with the old RoadmapLists card's list management.
   WorkLists: 1363,
-  // Issue #1359: Watch and a rule's board, the WorkWatchLearn card's watch half; its dispatchers' half is the next row's.
-  WorkWatchLearn: 1359,
+  // Issue #1711: Watch, a rule's board and a dispatcher's page; before it the card of #1359.
+  WorkWatchCalm: 1711,
   // Issue #1359: Check an event, and a whole triggers file.
-  WorkEventCheck: 1359,
+  WorkEventCheckCalm: 1711,
   // Issue #1359: Automations > Map, which took Spend's Flows map and its TopologyScreen card.
-  WorkFlowsMap: 1359,
+  WorkFlowsMapCalm: 1711,
   // Issue #1359: an always-on automation's own page, the WorkResident card, its To do with #1462.
   WorkResident: 1359,
   // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
@@ -130,13 +132,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkSpend: 1361, WorkSpendViews: 1361, WorkSpendDetail: 1361, WorkSpendSplit: 1361, WorkModels: 1361, WorkModelsEdit: 1361, WorkSpendCapacity: 1361, WorkSpendBreakdown: 1361,
   // Issue #1683: Models with shared pools, the page of one, a pool on an automation, and the drawing they share.
   WorkPools: 1683, WorkPool: 1683, WorkPoolPick: 1683, WorkPoolMix: 1683,
-  // Issue #1360: how the factory runs, the WorkSystem card, which took the Overview's machinery; and Runs > Zero touch, the
-  // WorkZeroTouch card, which took the ZeroTouch cards (#777).
-  WorkSystem: 1360, WorkZeroTouch: 1360,
+  // Issue #1360: Runs > Zero touch, the WorkZeroTouch card, which took the ZeroTouch cards (#777).
+  WorkZeroTouch: 1360,
   // Issue #1308, in the round of #1361: Runs > Outcomes; issue #1572: its week and what it learned, the WorkWeek card.
   WorkOutcomes: 1361, WorkWeek: 1572,
-  // Issue #1416, in the round of #1361: Fleet > Network, with its parts on a run's page, a request, a project's settings and an automation's Edit tab.
-  WorkNetwork: 1361,
   WorkFault: 1580,
   // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
   WorkRuns: 1360, WorkSandboxes: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
@@ -433,7 +432,7 @@ test("the reverse check: every panel the screens of the ledgered cards draw is n
 // in its own panel, so an unrelated heading elsewhere on the page cannot make a missing element look complete.
 test("Fleet redesign ledger claims carry visible evidence in the panel they describe", () => collect((expect) => {
   const documents = new Map();
-  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkDisk", "WorkSpend", "WorkSpendViews", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
+  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHost", "WorkHostSettings", "WorkDisk", "WorkSpend", "WorkSpendViews", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
     const w = where(card, e);
     expect(Array.isArray(e.golden) && e.golden.length > 0, `${w}: cite a rendered state, not only an export`);
     expect("shows" in e, `${w}: name the actual visible output proving this claim`);
@@ -454,7 +453,7 @@ test("Fleet redesign ledger claims carry visible evidence in the panel they desc
 }));
 
 test("every Fleet redesign state is evidenced by its card ledger, beyond merely naming its panels", () => {
-  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk", "WorkLogins"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
+  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk", "WorkLogins"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
   assert.deepEqual(FLEET_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "each rendered state must prove a visible piece in a card ledger");
 });
 
@@ -481,7 +480,7 @@ test("the Automations card cites visible list/check evidence for every behavior 
 
 // Issue #1359: every state of the map is a claim of its card's ledger with visible text, scoped to the panel that shows it.
 test("the map's card cites visible evidence for every state its page is drawn in", () => {
-  const entries = ELEMENTS.filter(({ card, e }) => card === "WorkFlowsMap" && ["new", "real"].includes(e.status));
+  const entries = ELEMENTS.filter(({ card, e }) => card === "WorkFlowsMapCalm" && ["new", "real"].includes(e.status));
   for (const { card, e } of entries) {
     assert.ok(e.golden?.length, `${card}/${e.el}: rendered evidence`);
     assert.ok(e.shows?.length, `${card}/${e.el}: concrete visible output`);

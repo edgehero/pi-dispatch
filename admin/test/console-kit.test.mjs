@@ -758,8 +758,8 @@ const slotsOf = (s, name) => s.replace(/<span class="sls"(?: aria-label="slots")
 test("slots: the Status card's dots, running, held and free in that order, as a named image", () => {
   const status = onCard("Status", `<span class="sls"><i class="sl sl--run"></i><i class="sl sl--hold"></i><i class="sl"></i></span>`);
   assert.equal(out(ui.slots({ run: 1, hold: 1, free: 1 })), slotsOf(status, "1 running, 1 held, 1 free"), "by default the name says the three counts");
-  // A machine's dots, as WorkSystem draws them: named by the machine.
-  const host = onCard("WorkSystem", `<span class="sls" role="img" aria-label="mini1: 2 free"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
+  // A machine's dots, as WorkSystemCalm draws them: named by the machine.
+  const host = onCard("WorkSystemCalm", `<span class="sls" role="img" aria-label="mini1: 2 free"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
   assert.equal(out(ui.slots({ run: 2, free: 2, label: "mini1: 2 free" })), fromCard(host));
   assert.equal(out(ui.slots({ label: "no slots" })), `<span class="sls" role="img" aria-label="no slots"></span>`);
   // At most SLOTS_MAX dots, then the rest as a count; the held are kept first, then the running, then the free.

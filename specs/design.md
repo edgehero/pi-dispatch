@@ -18687,7 +18687,7 @@ several machines that kept a browser from finishing the job on any other.
   outcome; an operator also each event's fields and a response id shortened to its first and last four characters.
   Pause or Resume sits in the title bar for an operator on a writable console. DispatchersScreen and DispatcherScreen
   stay Proposed: they draw children, proposals and other inputs, none built.
-- **AMENDED 2026-12-20 (#1359), Learning.** The Dispatchers tab draws the WorkWatchLearn card's dispatchers (`panels/dispatchers.mjs`),
+- **AMENDED 2026-12-20 (#1359), Learning (every dispatcher is on Watch since #1711, below).** The Dispatchers tab draws the WorkWatchLearn card's dispatchers (`panels/dispatchers.mjs`),
   under Watch's head, in three layouts the page chooses from what it read (`dispatchersPageKind`, `DISPATCHER_LAYOUTS`), each
   placing the others' empty panels last: every dispatcher with none named, one in shadow, one in steps. The `p-de-*` panels and
   their page stylesheet are gone; every part is bundle.css's. The read is still `dispatchers-view.mjs`: with no id the page asks
@@ -19173,7 +19173,7 @@ would persist that text in browser history and intermediaries. The result is pro
 flow, fixed reasons and unverified gate explanations, never the receiver's constructed job or private prompt.
 Native filters and rule disclosures remain available without JavaScript; the checker fails visibly closed.
 
-**AMENDED 2026-12-20 (#1359, the WorkEventCheck card).** `/automation/check` is drawn from its card in the one shell: the event,
+**AMENDED 2026-12-20 (#1359, the WorkEventCheck card; WorkEventCheckCalm since #1711).** `/automation/check` is drawn from its card in the one shell: the event,
 which automation would start, what its task would meet and the others in two columns, what never takes effect, a whole triggers
 file folded at the foot. The answer's three panels are drawn empty and filled by the script from one answer's parts
 (`eventCheckParts`), from the renderers a page handed an answer draws with, so the goldens draw each state as a person sees
@@ -20986,6 +20986,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`REST_TITLE`), each with its value now, and `story` what happened, in order; `goals-draw.mjs` `goalRow` is a goal as a line. A line or a
     way that opens nothing for its reader has no arrow, and says why. The section's phone layout starts at 988 px where the rest of bundle.css
     has 760: that width is a page's (`shellMedia`'s), and up to there the sidebar leaves a page no more room than a phone has.
+  - **The Map, Check an event and Watch are a page a question (2026-12-28, #1711).** The map's lines are links and its opened rule
+    is drawn by the server under its line, so most of its script is gone (what is left fits a drawn label to its box, and Escape closes a rule): the zoom, the drag and the view kept in the fragment served a
+    drawing wider than its card, and a rule that starts one skill is a line. The drawing stays at `view=drawn`, because only it
+    shows the skills no rule starts beside those that call them. The event check draws a step only up to the first that says no:
+    `eventCheckParts` still fills every part from one answer, and the folded groups under it stay the whole of what was judged, so
+    nothing is said to be fine that was not read. Watch reads what its two pages read, once (`loadWatchData` and the dispatchers'
+    `overview`), and each part keeps the module that decides who sees what (`watch.mjs`, `dispatchers.mjs`); `watch-calm.mjs` only
+    places them. An address with no dispatcher named is redirected by `dispatchersAddressOf` rather than drawn, so there is one page to keep
+    in step. REJECTED: a tab for the dispatchers beside Watch (both answer what pi did with what came in); and drawing the steps
+    after the first refusal greyed (they are asked again once it is fixed, so a grey tick said too much).
   - **A project's Settings is a page a question (2026-12-28, #1709).** What a person changes most stands on the opening page and every other part is a line with how it
     stands, so a section is an address of its own that reads the project and what only it draws (`panels/project-sections.mjs`), and not a fold: a fold is read and drawn whether anybody opens it, has no
     address to send, and made the page 4,000 px long. The council's form is the exception that proves the measure: its members and its limits are folds of one page, since they are one form
@@ -21074,13 +21084,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     query (it would break every saved view); marking the card Built before its chart's marks are (the timeline library
     draws its own bars and glyphs, which the card replaces).
   - **The System holding page (AMENDED 2026-12-12, #1356).** The owner decided on 11 Dec that the overview's machinery
-    moves as it is to `/system` until #1360 builds the WorkSystem card, so Home can lead with work. The page reuses the
+    moves as it is to `/system` until #1360 builds System from its card, so Home can lead with work. The page reuses the
     overview's renderers and page stylesheet, and `overviewPanel` skips its first-run blank there, since the machinery is
     what a person setting up most needs to see. The way in is the sidebar's System heading, a link, since the card's
     health line beside it needs a fleet read on every page that today reads only a count (#1360 brings that read).
     REJECTED: a System item among the sidebar's eight (the card draws System as the group's heading); copying the panels
     into new renderers now (#1360 redraws them from the card).
-  - **System from its card (AMENDED 2026-12-23, #1360).** `panels/system.mjs` draws the WorkSystem card's seven panels from the
+  - **System from its card (AMENDED 2026-12-23, #1360).** `panels/system.mjs` drew the seven panels of the card System had then (since #1714 WorkSystemCalm) from the
     reads the holding page made, and the five renderers it borrowed (`overviewWaiting`, `overviewActive`, `overviewCaps`,
     `overviewWaitlists`, `overviewHosts`) and the waitlist bar are gone. ONE LIST OF PROBLEMS: Needs a look draws `healthOf`,
     the list Home's health line counts, and the page judges no host itself. WHEN THE NEXT PAUSE WINDOW STARTS is
@@ -21095,6 +21105,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     limit that is full or past the soft hold stands outside the fold of the others. REJECTED: a second judgement of a host's
     health here; a bar of the reasons' shares over the folds, which each say their count; holding the page still under every
     open fold, which left the machines as they were for as long as one was open.
+  - **System and Fleet's pages, calm (AMENDED 2026-12-28, #1714, part of #1675).** The six pages are drawn from their calm cards in place of
+    the ones of #1360, #1361 and #1416, over the same reads and with the same actions, so nothing here is a second reading of anything. TWO
+    LEVELS, ONE PAGE: a page's lines stand first, and what each stands for in full is drawn under them while the address names it (`:target`), so it needs no
+    script, survives a reload and can be sent to someone. THE JOB IN EACH SLOT is `slotJobs` over `rowSlots`: a host row names its first jobs and
+    counts the others (`jobsMore`), so a machine with more jobs than it names has slots that are not known ("not every job on it is listed"); drawing them free was wrong and
+    is why `rowSlots` stands over `slotsOf`. ONE ALLOW A HOST: the six buttons of a refused host are one that opens on its line. DEPARTURES from the
+    cards: from four machines on two are cards and the others lines, where the card has cards up to six, which stood higher than a page may; a pause window has no Resume now, since no action lifts one, and leads to where it is changed; who paused the queues and that a schedule is
+    refused every night are in nothing the console reads, and are not said. THE OLD CARDS are no cards any more, but the calm ones take the parts
+    behind their lines from them, so their generators still draw them, unpublished (`TAKEN_OVER` in `design/tools/paths.py`). REJECTED: a page of its
+    own for each full list (a click more for what a person reads together); the lines alone, with the full lists dropped (functions would go).
   - **Runs, the kept pages and a kept page from their cards (AMENDED 2026-12-23, #1360, #1271).** `panels/runs.mjs` draws the
     WorkRuns card over the models the page had; `panels/kept.mjs` the WorkKeptPages card; `panels/artifact.mjs` the
     WorkKeptPage card. Their rules are the bundle's: `runs-css.mjs` and the artifact page's own rules are gone. MORE FILTERS IS A
@@ -30114,6 +30134,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px; the phone's tab bar has Goals and a Menu. |
 | 2026-12-28 (#1706, a preview's words) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A preview's words are one table": an entry an action, what the composer adds by itself, and the rest under Every detail. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A project's Settings is a page a question": why a section is an address and not a fold, why the council's form is one page, where an old anchor may lead, and which switches apply at once. |
+| 2026-12-28 (#1711, the Map, Check an event and Watch, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The Map, Check an event and Watch are a page a question": lines without a script in place of a zoomed drawing, a check drawn up to its first refusal, and Watch as one page over the reads of two. |
+| 2026-12-28 (#1714, System and Fleet's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System and Fleet's pages, calm": what leads each page, one rule for a slot, one Allow a host, and which machines are cards. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`DES-OPERATOR-CONSOLE` AMENDED**: Home REWRITTEN, Tasks, Needs you, A task's page and The Needs you item AMENDED: what stays on Home and why, one list instead of a lane and a table, a request with nothing folded, a search the server answers, and where time worked, what pi read and a passed request come from. |
 | 2026-12-28 (#1706, where a draft's words are read) | **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` AMENDED**: an operator reads a drafted answer on the question's task and in the open request of Needs you, and no list holds it. |
 | 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`DES-NEW-TASK` AMENDED**: a page and no dialog, a line that opens for what is set, who gives a task its goal, and why pi's draft of a goal's tasks is a job on the ways of a task's draft. |

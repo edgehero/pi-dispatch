@@ -1,5 +1,5 @@
 /**
- * Fleet's Venues (issue #1361, the WorkVenues card): where a job's container can run, side by side, one of them in full, and which
+ * Fleet's Venues (issue #1361, the WorkVenuesCalm card): where a job's container can run, side by side, one of them in full, and which
  * machine allows each. What a venue promises and can do is THIS BUILD'S table (`venuesView`), never a probe of a machine: each
  * worker publishes when it starts which venues it allows, what it asks of one and where its OpenShell gateway was, and the snapshot
  * holds that. So the page reads nothing live, and draws the promises whole while Valkey is down.
@@ -9,6 +9,10 @@
  *
  * NEVER "none" for a machine nobody read (issues #962, #1036, #1073): an unread registry, one read in part and one kept from an
  * earlier read each say so where a list of machines stands.
+ *
+ * THE PAGE (issue #1714, the WorkVenuesCalm card): `p-wvc-list`, where a job can run and the five things a person asks of a place;
+ * `p-wvc-floors`, what each machine asks for; `p-wvc-gate`, where each OpenShell gateway is. What its links open, on this page and only
+ * while the address names it: the venues as a table, all promises compared, one venue in full with what it can do, and both in full.
  */
 import { OBSERVATION_FIX } from "@edgehero/pi-dispatch/backends";
 import { GATEWAY_TEXT, venuesView } from "../../read-model.mjs";
@@ -16,14 +20,17 @@ import { VENUE_LABEL, listed } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { hostsAsLastRead, hostsUnread, registryPartText, registryReadInPart, unreadHostsOf } from "./common.mjs";
-import { linkHost, list, note, operatorOf, tableOf, venueHref } from "./fleet-parts.mjs";
+import { hostsAsLastRead, hostsUnread, plural, registryPartText, registryReadInPart, unreadHostsOf } from "./common.mjs";
+import { hostHref, linkHost, list, note, operatorOf, tableOf, venueHref } from "./fleet-parts.mjs";
 import { LEFT_OUT_TEXT, notSaid } from "./machine-parts.mjs";
 import { REGISTRY_UNREAD_TEXT } from "./overview.mjs";
 
 /** The page's own words, for the ledger and the tests. */
 export const VENUES_WORDS = Object.freeze({
-  list: "Venues",
+  short: "Where a job can run",
+  shortFloors: "What a machine asks for",
+  shortGate: "OpenShell",
+  list: "The venues, as a table",
   about: "A venue is where a job's container runs. Each machine's worker says when it starts which it allows; nothing here is read from a machine now.",
   compare: "Compared: what each promises",
   one: "each promise, and who makes it true",
@@ -71,11 +78,60 @@ const word = (value, said = value) => html`<span class="vn-w vn-w--${value}">${u
 const promise = (p) => word(["enforced", "asserted"].includes(p?.word) ? p.word : "absent");
 const served = (value) => (value === "yes" ? word("enforced", "yes") : value === "image" ? word("asserted", "with the image") : word("absent", "no"));
 
+/** The five things the page asks of every venue, each what it can do (`serves`) or who holds the credentials (`custody`). */
+const CAN = Object.freeze([["Follow it live", "liveTranscript"], ["Message pi", "steering"], ["Go on after a crash", "recovery"], ["Open its sandbox", "sandboxShell"], ["Keys stay outside the job", null]]);
+const CAN_MARKS = Object.freeze({ yes: ["y", "done", "yes"], image: ["half", "info", "with a newer image"], no: ["n", "minus", "no"] });
+
+/** `p-wvc-list`, Where a job can run: a line a venue with the machines that allow it, and the five marks. */
+export function venuesShort(view) {
+  const m = model(view);
+  const none = m.unpublished.length > 0 ? "none that says so" : "none";
+  const can = (v, key) => (key === null ? (v.custody === "layer" ? "yes" : "no") : v.serves.find((x) => x.key === key)?.word ?? "no");
+  const cell = ([label, key], v) => { const [cls, icon, words] = CAN_MARKS[can(v, key)] ?? CAN_MARKS.no; return html`<span role="cell"><em>${label}</em><i class="vn-${cls}">${ui.icon(icon, { size: "sm" })}</i><span class="sr">${words}</span></span>`; };
+  const row = (v) => html`<div role="row"><span role="rowheader"><a href="${venueHref(v.name)}#p-wvc-one"><b>${v.name}</b></a><small>${DESCRIBES[v.name] ?? v.describe}</small><small>${names(v.blessedOn, view, none)}</small></span>${CAN.map((one) => cell(one, v))}</div>`;
+  const hosts = list(view.data?.snapshot?.hostBudgets).length;
+  const whole = !unread(view) && !lastRead(view) && !registryReadInPart(view.data?.snapshot);
+  return wfCard({
+    title: VENUES_WORDS.short, sub: `${plural(m.venues.length, "venue")}${whole && hosts > 0 ? ` on ${plural(hosts, "machine")}` : ""}`,
+    end: html`<a class="link" href="#p-wvc-compare">All ${m.venues[0].properties.length} promises</a>`,
+    body: html`<div class="vn" role="table" aria-label="What each venue can do"><div role="row" class="vn-h"><span role="columnheader"></span>${CAN.map(([label]) => html`<span role="columnheader">${label}</span>`)}</div>${m.venues.map(row)}</div>${m.others.length > 0 || m.unpublished.length > 0 ? html`<a class="cl-more" href="#p-wvc-all">${m.others.length > 0 ? "Venues this release does not know" : `${listed(m.unpublished)} ${m.unpublished.length === 1 ? "does" : "do"} not say which it allows`}</a>` : null}${readNote(view)}`,
+  });
+}
+
+/** `p-wvc-floors`: what each machine asks of a venue in a sentence, with the venues that fall below it. */
+export function venuesAsks(view) {
+  const m = model(view);
+  const rows = m.floors.map((f) => {
+    const parts = Object.entries(f.floor).map(([property, want]) => {
+      const label = m.venues[0].properties.find((p) => p.property === property)?.label ?? property;
+      const below = m.venues.filter((v) => v.properties.find((p) => p.property === property)?.flooredOn.find((x) => x.host === f.host)?.meets === false).map((v) => v.name);
+      return `${label} has to be ${want}${below.length === 0 ? "" : `, so ${listed(below)} can't run there`}`;
+    });
+    return { mark: "shield", title: f.host, small: parts.join("; "), href: "#p-wvc-fl" };
+  });
+  const floored = new Set([...m.floors.map((f) => f.host), ...m.unpublished]);
+  const rest = list(view.data?.snapshot?.hostBudgets).map((h) => h?.name).filter((name) => typeof name === "string" && !floored.has(name));
+  if (rest.length > 0) rows.push({ mark: "done", title: listed(rest), small: view.role === "agent" ? LEFT_OUT_TEXT : rest.length === 1 ? "asks for nothing" : "ask for nothing", href: "#p-wvc-fl" });
+  if (m.unpublished.length > 0) rows.push({ mark: "attention", title: listed(m.unpublished), small: "not published", href: "#p-wvc-fl" });
+  return wfCard({ title: VENUES_WORDS.shortFloors, body: html`${rows.length > 0 ? ui.lineList(rows, { say: true }) : note(unread(view) || lastRead(view) || registryReadInPart(view.data?.snapshot) ? "Not known: the machines were not read." : "No machine is registered.")}` });
+}
+
+/** `p-wvc-gate`: where the gateway of each machine that allows OpenShell runs; one on another machine is a problem. */
+export function venuesGate(view) {
+  const byHost = new Map(model(view).venues.flatMap((v) => list(v.openshell)).map((o) => [o.host, o]));
+  const rows = [...byHost.values()].map((o) => {
+    const words = o.unpublished ? "not published" : view.role === "agent" && !Object.hasOwn(GATEWAY_TEXT, o.gateway ?? "") ? LEFT_OUT_TEXT : `${GATEWAY_TEXT[o.gateway] ?? GATEWAY_TEXT.unknown}`.replaceAll("on this host", `on ${o.host} itself`);
+    return { mark: o.gateway === "remote" ? ui.mark("fix") : o.unpublished ? "attention" : "done", title: o.host, small: words, href: `${hostHref(o.host)}#p-who-venues` };
+  });
+  const short = unread(view) || lastRead(view) || unseen(view).length > 0 || unnamed(view);
+  return wfCard({ title: VENUES_WORDS.shortGate, end: html`<a class="link" href="#p-wvc-gw">Set it up</a>`, body: html`${rows.length > 0 ? ui.lineList(rows, { say: true }) : note(short ? "Which machine allows an OpenShell venue is not known." : VENUES_WORDS.noGateway)}${note("A gateway on another machine is refused.")}` });
+}
+
 export function venuesList(view) {
   const m = model(view);
   // A machine whose older worker publishes no venue may allow one of them: "none" over it would be a guess.
   const none = m.unpublished.length > 0 ? "none that says so" : "none";
-  const rows = m.venues.map((v) => [html`<b><span class="code">${v.name}</span></b><span class="reason">${DESCRIBES[v.name] ?? v.describe}</span>`, names(v.blessedOn, view, none), names(v.defaultOn, view, none), holderOf(v), html`<a class="link" href="${venueHref(v.name)}#p-wvn-one">In full</a>`]);
+  const rows = m.venues.map((v) => [html`<b><span class="code">${v.name}</span></b><span class="reason">${DESCRIBES[v.name] ?? v.describe}</span>`, names(v.blessedOn, view, none), names(v.defaultOn, view, none), holderOf(v), html`<a class="link" href="${venueHref(v.name)}#p-wvc-one">In full</a>`]);
   const others = m.others.map((o) => html`${note(html`<span class="code">${o.name}</span> is allowed on ${linked(o.blessedOn)}, and this release does not know it.`)}`);
   return wfCard({ title: VENUES_WORDS.list, sub: String(m.venues.length), body: html`${tableOf(VENUES_WORDS.list, [VENUE_LABEL, "Allowed on", "The default on", "Credentials are held by", { name: "Open it" }], rows)}${others}${m.unpublished.length > 0 ? note(html`${linked(m.unpublished)} ${m.unpublished.length === 1 ? "runs an older worker" : "run older workers"}, so which venues ${m.unpublished.length === 1 ? "it allows" : "they allow"} is not known.`) : null}${readNote(view)}${note(VENUES_WORDS.about)}` });
 }
@@ -97,10 +153,10 @@ export function venuesCompare(view) {
 export function venuesOne(view) {
   const m = model(view);
   const v = venueShown(view, m);
-  const seg = html`<div class="seg vn-seg" role="group" aria-label="${VENUE_LABEL}">${m.venues.map((x) => html`<a href="${venueHref(x.name)}#p-wvn-one"${x.name === v.name ? html` aria-current="page"` : null}>${x.name}</a>`)}</div>`;
+  const seg = html`<div class="seg vn-seg" role="group" aria-label="${VENUE_LABEL}">${m.venues.map((x) => html`<a href="${venueHref(x.name)}#p-wvc-one"${x.name === v.name ? html` aria-current="page"` : null}>${x.name}</a>`)}</div>`;
   const said = (p) => html`${p.word === "asserted" && p.assertedBy ? html`<small>Asserted by ${p.assertedBy}.</small>` : null}${p.armedBy ? html`<small>Only while ${p.armedBy} is on.</small>` : null}${p.observedText ? html`<small>Holds where ${ui.withCode(p.observedText)}; elsewhere it counts as asserted.</small>${OBSERVATION_FIX[p.observedBy] ? html`<small>Where it does not hold: ${ui.withCode(OBSERVATION_FIX[p.observedBy])}</small>` : null}` : null}${p.flooredOn.map((f) => html`<small${f.meets ? null : html` class="tinted tone-attention"`}>${f.host} asks for ${f.want}: this venue ${f.meets ? "meets it" : `falls below it, so ${f.host} would refuse it`}${f.have !== p.word ? `; there it counts as ${f.have}` : ""}${f.blessed ? "" : `, and ${f.host} does not allow it`}.</small>`)}`;
   return wfCard({
-    title: `${v.name} in full`, sub: VENUES_WORDS.one,
+    title: `${v.name} in full`, sub: VENUES_WORDS.one, end: html`<a class="link" href="${venueHref(v.name)}#p-wvc-serves">What it can do</a>`,
     body: html`${seg}<ul class="vn-ps">${v.properties.map((p) => html`<li class="vn-p">${promise(p)}<span><b>${p.label}</b> <span class="code">${p.property}</span><small>${p.question}</small>${said(p)}</span></li>`)}</ul>${note(`Credentials: ${v.custodyText ?? `held by ${holderOf(v)}`}`)}`,
   });
 }
