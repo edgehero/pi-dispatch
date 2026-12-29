@@ -203,6 +203,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3000 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3000 }),
 	// The preview of a plan names each of its tasks, on the page it is of (#1707).
 	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
+	// Every part of a product with what is wrong in it, and pi's guess of what works with each part it names (#1708).
+	...Object.fromEntries(["many", "proposal-known", "proposal-left", "proposal-lost", "proposal-running"].map((state) => [`panels.project-progress-${state}.operator`, Object.freeze({ phone: 3000 })])),
 });
 /** Whether a golden is a calm page's. */
 const isCalm = (doc) => typeof doc.html === "string" && /<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html);

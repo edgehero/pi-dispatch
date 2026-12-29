@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "95deeeb32b8f72adab29208ac3043d0f6988928928bb015776732bd0cd409390";
+export const PULSE_CSS_SHA256 = "231b500e56ba3c9119b3cff6f7c29debf23a85af9dc0ec4df2cf9a80751b6dde";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2835,7 +2835,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .bz-f--ok { fill: var(--ok); }
 .bz-f--you { fill: var(--parked); }
 .knw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-.knw li { display: grid; gap: 4px; align-content: start; padding: 18px 20px; border-radius: 18px; background: var(--parked-tint); }
+.knw li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; overflow-wrap: anywhere; align-content: start; padding: 18px 20px; border-radius: 18px; background: var(--parked-tint); }
 .kn-q { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
 .knw p { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; }
 .knw small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
@@ -3061,7 +3061,7 @@ a.pn__n:hover { text-decoration: underline; }
 .sets small { color: var(--ink-muted); font-size: 13.5px; }
 .sets :is(a.sets-a, summary):hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 .sets-s { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; font-size: 14px; line-height: 20px; }
-.sets-b { display: grid; gap: 8px; padding: 2px 0 14px; font-size: 13.5px; line-height: 19px; }
+.sets-b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; overflow-wrap: anywhere; padding: 2px 0 14px; font-size: 13.5px; line-height: 19px; }
 .sets-b :is(.input, .select, .wf-box) { width: 100%; min-width: 0; }
 .sets-b p { margin: 0; color: var(--ink-muted); }
 .ord { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 30px; align-items: center; margin: 4px 0 18px; padding: 16px; border-radius: 18px; background: var(--surface-2); list-style: none; }
