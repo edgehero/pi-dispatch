@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "6b67c4a57fec7dc36de37c80ef94c4b96787d09f83b673e19fd19208372db925";
+export const PULSE_CSS_SHA256 = "80ce097f360b7c304c314379fbee32af91cae805d6ca770d1f1bd311fd402269";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2504,8 +2504,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 @media (max-width: 760px) { .tc--3, .tc--3.tc--sm, .lgw { grid-template-columns: minmax(0, 1fr); } }
 /* ============ a calm page (WorkHomeCalm, WorkTasksCalm, WorkTaskCalm and every page by the rules of #1675) ============ */
 /* One question a page. Its phone layout starts at 988 px, not 760: up to there the sidebar leaves a page no more room than a phone has. */
-.gl-m--line { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
 .gl-m { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; color: var(--tone-ink); background: var(--tone-tint); }
+.gl-m--line { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
 .gl-m--work { background: var(--tone-tint); }
 .gl-m--reached, .gl-m--you { background: var(--tone); color: var(--on-tone); }
 .gl-m--no { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
@@ -3166,8 +3166,6 @@ a.pn__n:hover { text-decoration: underline; }
   .sets > li > :is(a, div) { padding-block: 6px; }
 }
 /* ============ Automations: what starts what, and an event checked (WorkFlowsMapCalm, WorkEventCheckCalm) ============ */
-.bz-t { fill: var(--surface-3); }
-.bz-f { fill: var(--running); }
 .fm, .fm ul { margin: 0; padding: 0; list-style: none; }
 .fm-g { padding: 14px 0 10px; }
 .fm-g + .fm-g { border-top: 1px solid var(--line); }
