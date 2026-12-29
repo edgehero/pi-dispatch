@@ -262,9 +262,10 @@ export function agentCouncilSettings(c) {
   };
 }
 
-/** Issue #1394: the Locks page's read for an agent, every value held to its rule, or undefined for no read. */
+/** Issue #1394: the Locks page's read for an agent, every value held to its rule, or undefined for no read. Null, a read that failed, stays null: the line that counts them then says so (#1714). */
 function agentLocks(value) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "object" || Array.isArray(value)) return undefined;
   const NAME = /^[a-z0-9-]{1,32}$/;
   const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
   const JOB = /^[A-Za-z0-9._:-]{1,200}$/;

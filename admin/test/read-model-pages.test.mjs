@@ -16,7 +16,10 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { answeredWith, consumersPublished, discoveryRedis, emptyRedis, noAnswer, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
 import { fleetState } from "../src/console/panels/fleet.mjs";
 import { fleetHead, jobsHead, jobsPause } from "../src/console/panels/jobs.mjs";
-import { systemPause } from "../src/console/panels/system.mjs";
+import { systemHead, systemLine, systemNow } from "../src/console/panels/system.mjs";
+
+/** System's kill switch: Pause at the head's end, Resume with what is paused. */
+const systemPause = (view) => `${systemHead(view) ?? ""}${systemNow(view) ?? ""}`;
 import { homeYou } from "../src/console/panels/home.mjs";
 import { killSwitchUnreadForms, pausedStateUnknown } from "../src/console/panels/common.mjs";
 import { KILL_SWITCH_UNREAD_TEXT, queueErrorsLine, queueErrorsOf } from "../src/words.mjs";
@@ -2268,7 +2271,6 @@ test("the Fleet bar and System's kill switch over the five paused states of a fl
     const s = await reader.snapshot();
     const bar = String(fleetBar(panelView(s)));
     const hosts = String(systemPause(panelView(s)));
-    assert.match(hosts, /<h2>(?:Pause|Resume) everything<\/h2>/, "the card is drawn");
     // No write control for a viewer, an agent's session or a read-only console, whatever the state.
     for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.deepEqual([switchForms(fleetBar(panelView(s, over))), switchForms(systemPause(panelView(s, over)))], [[], []], JSON.stringify(over));
     // The queues that start nothing are named only where one does, and Machines offers what Jobs offers.
@@ -2312,7 +2314,7 @@ test("without a snapshot Fleet and System's Pause everything offer Pause and Res
     const bar = String(fleetBar(panelView(snapshot)));
     const hosts = String(systemPause(panelView(snapshot)));
     assert.ok(bar.includes("The deployment&#39;s Valkey could not be read. The next refresh tries again.") && machinesForms(panelView(snapshot)).length === 2, bar);
-    assert.ok(hosts.includes("<h2>Pause everything</h2>") && hosts.includes(KILL_SWITCH_UNREAD_TEXT), hosts);
+    assert.ok(hosts.includes("could not be read") && hosts.includes(KILL_SWITCH_UNREAD_TEXT), hosts);
     for (const out of [bar, hosts]) {
       assert.deepEqual(switchForms(out), ["fleet-pause", "fleet-resume"], out);
       assert.ok(out.includes(`<p class="banner__t">${KILL_SWITCH_UNREAD_TEXT}</p>`), out);
@@ -2326,7 +2328,7 @@ test("without a snapshot Fleet and System's Pause everything offer Pause and Res
       const unreadBar = String(fleetBar(panelView(snapshot, over)));
       const unreadHosts = String(systemPause(panelView(snapshot, over)));
       assert.deepEqual([switchForms(unreadBar), switchForms(unreadHosts), unreadBar.includes(KILL_SWITCH_UNREAD_TEXT), unreadHosts.includes(KILL_SWITCH_UNREAD_TEXT), killSwitchUnreadForms(panelView(snapshot, over))], [[], [], false, false, null], JSON.stringify(over));
-      assert.ok(unreadBar.includes("could not be read") && unreadHosts.includes("<h2>Pause everything</h2>"));
+      assert.ok(unreadBar.includes("could not be read") && String(systemLine(panelView(snapshot, over))).includes("could not be read"));
     }
     // The one exception: no other card of the overview offers a change with nothing read.
     assert.deepEqual(switchForms(homeYou(panelView(snapshot))), []);
@@ -2407,20 +2409,20 @@ test("a fleet whose every read queue is paused beside one Valkey answered with a
   const state = { "pi-jobs": true, "pi-jobs@hosta": true, "pi-jobs@hostb": "errored" };
   const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir, triggersPath, schedulerStallMax: 2 }, { makeQueueFn: fleetOf1064(state).queue, parseConnectionFn: () => ({}), redisFn: () => redis, readLiveHostsFn: async () => ({ hosts: [{ name: "hosta", routes: "true" }, { name: "hostb", routes: "true" }] }), discoverHostQueuesFn: async () => ({ names: [], incomplete: null }), nowFn: () => AT });
   // Which fleet switches a page's panel offers an operator, by the action each form posts.
-  const offered = async (page, id) => {
+  const offered = async (page, ...ids) => {
     const snapshot = await reader.snapshot();
     const panels = await pagePanels(page, { query: {}, session: { name: "ops", role: "operator" }, data: { page, now: AT, env: {}, snapshot }, readOnly: false });
-    const markup = panels.find((p) => p.id === id).html;
+    const markup = panels.filter((p) => ids.includes(p.id)).map((p) => p.html).join("");
     return ["fleet-pause", "fleet-resume"].filter((action) => markup.includes(action));
   };
   try {
     assert.deepEqual([(await reader.snapshot()).queue.pausedState, (await reader.snapshot()).queue.pausedPartial], [false, true]);
-    assert.deepEqual(await offered("system", "p-ws-pause"), ["fleet-pause", "fleet-resume"], "the System page's kill switch: resume what is paused, and pause the queue nobody read");
-    assert.deepEqual([await offered("jobs", "p-wj-head"), await offered("fleet", "p-wf-head")], [["fleet-pause", "fleet-resume"], ["fleet-pause", "fleet-resume"]], "Fleet's two heads");
+    assert.deepEqual(await offered("system", "p-wsc-head", "p-wsc-now"), ["fleet-pause", "fleet-resume"], "the System page's kill switch: resume what is paused, and pause the queue nobody read");
+    assert.deepEqual([await offered("jobs", "p-wjc-head"), await offered("fleet", "p-wfc-head")], [["fleet-pause", "fleet-resume"], ["fleet-pause", "fleet-resume"]], "Fleet's two heads");
     // The control: read whole and all paused, Resume alone, as before.
     state["pi-jobs@hostb"] = true;
-    assert.deepEqual(await offered("system", "p-ws-pause"), ["fleet-resume"]);
-    assert.deepEqual([await offered("jobs", "p-wj-head"), await offered("fleet", "p-wf-head")], [["fleet-resume"], ["fleet-resume"]]);
+    assert.deepEqual(await offered("system", "p-wsc-head", "p-wsc-now"), ["fleet-resume"]);
+    assert.deepEqual([await offered("jobs", "p-wjc-head"), await offered("fleet", "p-wfc-head")], [["fleet-resume"], ["fleet-resume"]]);
   } finally {
     await reader.dispose();
   }

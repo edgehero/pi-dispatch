@@ -111,9 +111,9 @@ test("a two-Valkey resume refusal renders a copy control in its preview without 
   assert.match(response.body.html, /Nothing was changed/);
   for (const role of ["viewer", "operator"]) {
     const panels = await pagePanels("fleet", { session: { role }, data: { now: AT, snapshot: { queueCounts: [] }, killSwitch: { disagreement: "Two Valkeys", resumeArgv } } });
-    assert.equal(panels.find((p) => p.id === "p-wf-state").html.includes("data-copy"), role === "operator");
+    assert.equal(panels.find((p) => p.id === "p-wfc-state").html.includes("data-copy"), role === "operator");
     const jobs = await pagePanels("jobs", { session: { role }, data: { now: AT, snapshot: { queueCounts: [] }, killSwitch: { disagreement: "Two Valkeys", resumeArgv } } });
-    assert.equal(jobs.find((p) => p.id === "p-wj-pause").html.includes("data-copy"), role === "operator");
+    assert.equal(jobs.find((p) => p.id === "p-wjc-pause").html.includes("data-copy"), role === "operator");
   }
 });
 

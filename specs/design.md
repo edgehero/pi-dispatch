@@ -21074,13 +21074,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     query (it would break every saved view); marking the card Built before its chart's marks are (the timeline library
     draws its own bars and glyphs, which the card replaces).
   - **The System holding page (AMENDED 2026-12-12, #1356).** The owner decided on 11 Dec that the overview's machinery
-    moves as it is to `/system` until #1360 builds the WorkSystem card, so Home can lead with work. The page reuses the
+    moves as it is to `/system` until #1360 builds System from its card, so Home can lead with work. The page reuses the
     overview's renderers and page stylesheet, and `overviewPanel` skips its first-run blank there, since the machinery is
     what a person setting up most needs to see. The way in is the sidebar's System heading, a link, since the card's
     health line beside it needs a fleet read on every page that today reads only a count (#1360 brings that read).
     REJECTED: a System item among the sidebar's eight (the card draws System as the group's heading); copying the panels
     into new renderers now (#1360 redraws them from the card).
-  - **System from its card (AMENDED 2026-12-23, #1360).** `panels/system.mjs` draws the WorkSystem card's seven panels from the
+  - **System from its card (AMENDED 2026-12-23, #1360).** `panels/system.mjs` drew the seven panels of the card System had then (since #1714 WorkSystemCalm) from the
     reads the holding page made, and the five renderers it borrowed (`overviewWaiting`, `overviewActive`, `overviewCaps`,
     `overviewWaitlists`, `overviewHosts`) and the waitlist bar are gone. ONE LIST OF PROBLEMS: Needs a look draws `healthOf`,
     the list Home's health line counts, and the page judges no host itself. WHEN THE NEXT PAUSE WINDOW STARTS is
@@ -21095,6 +21095,16 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     limit that is full or past the soft hold stands outside the fold of the others. REJECTED: a second judgement of a host's
     health here; a bar of the reasons' shares over the folds, which each say their count; holding the page still under every
     open fold, which left the machines as they were for as long as one was open.
+  - **System and Fleet's pages, calm (AMENDED 2026-12-28, #1714, part of #1675).** The six pages are drawn from their calm cards in place of
+    the ones of #1360, #1361 and #1416, over the same reads and with the same actions, so nothing here is a second reading of anything. TWO
+    LEVELS, ONE PAGE: a page's lines stand first, and what each stands for in full is drawn under them while the address names it (`:target`), so it needs no
+    script, survives a reload and can be sent to someone. THE JOB IN EACH SLOT is `slotJobs` over `rowSlots`: a host row names its first jobs and
+    counts the others (`jobsMore`), so a machine with more jobs than it names has slots that are not known ("not every job on it is listed"); drawing them free was wrong and
+    is why `rowSlots` stands over `slotsOf`. ONE ALLOW A HOST: the six buttons of a refused host are one that opens on its line. DEPARTURES from the
+    cards: from four machines on two are cards and the others lines, where the card has cards up to six, which stood higher than a page may; a pause window has no Resume now, since no action lifts one, and leads to where it is changed; who paused the queues and that a schedule is
+    refused every night are in nothing the console reads, and are not said. THE OLD CARDS are no cards any more, but the calm ones take the parts
+    behind their lines from them, so their generators still draw them, unpublished (`TAKEN_OVER` in `design/tools/paths.py`). REJECTED: a page of its
+    own for each full list (a click more for what a person reads together); the lines alone, with the full lists dropped (functions would go).
   - **Runs, the kept pages and a kept page from their cards (AMENDED 2026-12-23, #1360, #1271).** `panels/runs.mjs` draws the
     WorkRuns card over the models the page had; `panels/kept.mjs` the WorkKeptPages card; `panels/artifact.mjs` the
     WorkKeptPage card. Their rules are the bundle's: `runs-css.mjs` and the artifact page's own rules are gone. MORE FILTERS IS A
@@ -30109,6 +30119,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px; the phone's tab bar has Goals and a Menu. |
 | 2026-12-28 (#1706, a preview's words) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A preview's words are one table": an entry an action, what the composer adds by itself, and the rest under Every detail. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A project's Settings is a page a question": why a section is an address and not a fold, why the council's form is one page, where an old anchor may lead, and which switches apply at once. |
+| 2026-12-28 (#1714, System and Fleet's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System and Fleet's pages, calm": what leads each page, one rule for a slot, one Allow a host, and which machines are cards. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`DES-OPERATOR-CONSOLE` AMENDED**: Home REWRITTEN, Tasks, Needs you, A task's page and The Needs you item AMENDED: what stays on Home and why, one list instead of a lane and a table, a request with nothing folded, a search the server answers, and where time worked, what pi read and a passed request come from. |
 | 2026-12-28 (#1706, where a draft's words are read) | **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` AMENDED**: an operator reads a drafted answer on the question's task and in the open request of Needs you, and no list holds it. |
 | 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`DES-NEW-TASK` AMENDED**: a page and no dialog, a line that opens for what is set, who gives a task its goal, and why pi's draft of a goal's tasks is a job on the ways of a task's draft. |

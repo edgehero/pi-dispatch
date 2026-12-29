@@ -5,7 +5,7 @@ import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { SETUP_ACTIONS } from "../src/setup-view.mjs";
 import { html } from "../src/console/html.mjs";
-import { hostDoctor, hostJobs, hostKept, orphanContainer } from "../src/console/panels/host.mjs";
+import { hostDoctor, hostJobs, hostKept, hostNow, orphanContainer } from "../src/console/panels/host.mjs";
 import { fleetMachines, fleetState } from "../src/console/panels/fleet.mjs";
 import { jobsPause } from "../src/console/panels/jobs.mjs";
 import { connectionsPackages } from "../src/console/panels/connections.mjs";
@@ -116,17 +116,18 @@ test("each first-run step another host's doctor judged carries that host, on eve
   assert.deepEqual([worker.state, worker.host], ["check", "build3"], "a stale worker");
 });
 
-test("Fleet offers Run doctor on every machine whose result is old and whose worker can be asked, each command folded; an older worker's card says why it has none", () => {
+test("Fleet offers Run doctor on every machine whose result is old and whose worker can be asked; each machine's own page folds the command, and an older worker's says why it has no button", () => {
   const row = (name) => ({ name, ageMs: 72 * 3_600_000, every: 24, counts: { fail: 0, warn: 0, ok: 9 }, checks: [] });
   const hostRow = (name, hostRequests) => ({ name, hostRequests, version: "5.6.1", staleMs: 1000 });
-  const html = String(fleetMachines({ role: "operator", readOnly: false, now: NOW, query: {}, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", doctor: { hosts: [row("mini1"), row("mini2"), row("old")], more: 0 }, hostBudgets: [hostRow("mini1", null), hostRow("mini2", 1), hostRow("old", null)] } } }));
-  const blocks = html.split('<article class="mc">').slice(1);
-  const block = (name) => blocks.find((b) => b.includes(`>${name}<`));
+  const v = ({ role: "operator", readOnly: false, now: NOW, query: {}, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", doctor: { hosts: [row("mini1"), row("mini2"), row("old")], more: 0 }, hostBudgets: [hostRow("mini1", null), hostRow("mini2", 1), hostRow("old", null)] } } });
+  const page = (name) => String(hostNow({ ...v, query: { name } }));
+  // Each on its own: a page of several draws some of them as a line, which has no button.
+  const block = (name) => String(fleetMachines({ ...v, data: { ...v.data, snapshot: { ...v.data.snapshot, hostBudgets: v.data.snapshot.hostBudgets.filter((h) => h.name === name) } } }));
   assert.match(block("mini1"), DOCTOR_FORM("mini1"), "this console's own host, whose worker takes no request, under the grant: the setup child does it");
   assert.match(block("mini2"), DOCTOR_FORM("mini2"), "a worker that takes requests");
   assert.doesNotMatch(block("old"), /data-action="host-doctor"/);
-  assert.match(block("old"), /old&#39;s worker \(version 5\.6\.1\) takes no requests from the console, so this is done on the machine\./);
-  for (const name of ["mini1", "mini2", "old"]) assert.match(block(name), DOCTOR_FOLDED, `${name}: the command folded`);
+  assert.match(page("old"), /old&#39;s worker \(version 5\.6\.1\) takes no requests from the console, so this is done on the machine\./);
+  for (const name of ["mini1", "mini2", "old"]) assert.match(page(name), DOCTOR_FOLDED, `${name}: the command folded`);
 });
 
 test("the host page offers Run doctor for any host, and the preview asks the host", () => {

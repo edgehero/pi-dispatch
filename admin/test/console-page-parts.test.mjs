@@ -420,8 +420,8 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-wo-list", "p-wk-answers", "p-wntc-steps", "p-wj-failed", "p-wsk-list", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
-  li: ["p-wec-meet", "p-wec-never", "p-wf-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
+  tr: ["p-wo-list", "p-wk-answers", "p-wntc-steps", "p-wjc-fall", "p-wsk-list", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
+  li: ["p-wec-meet", "p-wec-never", "p-wfc-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;
 const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<\/main>|$)/g)];
@@ -455,7 +455,7 @@ test("a row of what waits in line starts with a mark where a person is needed, e
   let marks = 0, icons = 0;
   for (const file of goldens) {
     for (const [, id, body] of panelsIn(readFileSync(new URL(file, GOLDENS), "utf8"))) {
-      if (id !== "p-wf-line") continue;
+      if (id !== "p-wfc-all") continue;
       for (const [, row] of body.matchAll(/<li class="wl2">([^]*?)<\/li>/g)) {
         if (/^<span class="mk mk--[a-z]+"/.test(row)) marks += 1;
         else { assert.match(row, /^<svg class="ic ic--sm" aria-hidden="true">/, `${file}: ${row.slice(0, 80)}`); icons += 1; }

@@ -11,19 +11,24 @@ import { withGoneHosts } from "../src/read-model.mjs";
 import { WAIT_BUCKET_WORDS, BEAT_FRESH_MS, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, dataUnread } from "../src/console/panels/common.mjs";
 import { sideOf } from "../src/console/panels/overview.mjs";
 import {
-  SCHEDULED_MAX, SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemDeeper, systemLimits, systemLine, systemMachines, systemPause, systemProblems, systemState,
+  LINE_MAX, LOOK_MAX, MACHINES_MAX, SCHEDULED_MAX, SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemAll, systemHead, systemHeadline, systemHealth, systemLimits, systemLine, systemLook,
+  systemMachines, systemNext, systemNow, systemQueues, systemRest,
 } from "../src/console/panels/system.mjs";
 import { NO_EXPLANATION } from "../src/words.mjs";
-import { H, M, NOW, WAITING, at, draw, esc, row, snapshot as homeSnapshot, viewOf, waitingOf } from "./helpers/overview-snapshot.mjs";
+import { H, M, NOW, WAITING, at, esc, row, snapshot as homeSnapshot, viewOf, waitingOf } from "./helpers/overview-snapshot.mjs";
 
 /**
- * The System page's panels (issue #1360, the WorkSystem card): each renderer called with a canned view at a fixed instant.
+ * The System page's panels (issue #1714, the WorkSystemCalm card): each renderer called with a canned view at a fixed instant.
  * What its marks look like is the kit's own test's; here, what each panel says, for both roles, on a read-only console and
- * with each read behind it failed. The rules In line, Running, Caps, Waitlists and Hosts had (issue #737, on this page since
- * #1356) are kept by the tests here that name them.
+ * with each read behind it failed. What the page itself no longer says stands in a part one press away (`systemHealth`,
+ * `systemQueues`, `systemAll`), and the rules that part had are kept by the tests here that name it.
  */
 
-const PANELS = [systemState, systemProblems, systemMachines, systemLine, systemLimits, systemDeeper, systemPause];
+/** A panel that is not on the page now draws nothing. */
+const draw = (render, snap, opts) => String(render(viewOf(snap, opts)) ?? "");
+const PANELS = [systemHeadline, systemHead, systemNow, systemLook, systemLine, systemLimits, systemMachines, systemNext, systemRest, systemHealth, systemQueues, systemAll];
+/** The panels that read the snapshot and stand on the page with none: each says why. */
+const SAYS = [systemHeadline, systemNow, systemLine, systemLimits, systemMachines, systemNext, systemHealth, systemQueues, systemAll];
 /** The overview's snapshot with what the reader gives this page beside it: a pause windows file that does not exist. */
 const snapshot = (over = {}) => homeSnapshot({ pauseWindows: { missing: true }, ...over });
 const CALM = { parked: [], failed: { rows: [], more: 0 }, doctor: { hosts: [], more: 0 }, failures24h: 0, refusals24h: { count: 0, top: [] } };
@@ -38,17 +43,18 @@ test("the page's sentences are plain: no em dash, no emoji, no control byte", ()
   for (const s of Object.values(SYSTEM_WORDS)) assert.match(s, /^[\x20-\x7e]+$/, s);
 });
 
-test("no snapshot: every panel that reads one says the one fixed sentence, and Go deeper still leads on", () => {
-  for (const render of PANELS.filter((p) => p !== systemDeeper)) assert.ok(draw(render, null).includes(esc(OVERVIEW_UNREAD_TEXT)), render.name);
-  assert.match(said(systemState, null), /^Not known\. /);
-  assert.ok(!draw(systemState, null).includes("tone-ok"));
-  assert.match(draw(systemDeeper, null), /href="\/fleet"/);
+test("no snapshot: every panel that reads one says the one fixed sentence, and The rest of it still leads on", () => {
+  for (const render of SAYS) assert.ok(draw(render, null).includes(esc(OVERVIEW_UNREAD_TEXT)), render.name);
+  assert.match(said(systemHeadline, null), /^Not known\. /);
+  assert.equal(draw(systemLook, null), "", "no list of problems nobody read");
+  assert.match(draw(systemRest, null), /href="\/fleet\/locks"/);
 });
 
-test("the line under the title says what the page is for, as its card does", () => {
-  const card = readFileSync(new URL("../../design/system/components/WorkSystem/preview.html", import.meta.url), "utf8");
-  assert.ok(card.includes(`>${SYSTEM_WORDS.description}<`));
-  for (const state of ["system.operator", "system.viewer", "panels/system-no-snapshot.operator"]) assert.ok(readFileSync(new URL(`./fixtures/console/${state}.html`, import.meta.url), "utf8").includes(`>${SYSTEM_WORDS.description}<`), state);
+test("the page is calm: nothing of it is drawn where there is nothing to say, and the headline says all is well", () => {
+  const calm = snapshot(CALM);
+  assert.equal(said(systemHeadline, calm), "Running, all good.");
+  assert.equal(draw(systemNow, calm), "");
+  assert.equal(draw(systemLook, calm), "");
 });
 
 test("no panel carries inline style, script or a handler, nor a section of its own", () => {
@@ -62,73 +68,81 @@ test("a hostile value from another host is text: a doctor label, a host name, a 
   const snap = snapshot({ doctor: { hosts: [{ name: "build3", ageMs: H, counts: { ok: 1, warn: 0, fail: 1 }, checks: [{ id: "docker.1", level: "fail", label: evil }], more: 0 }], more: 0 }, dollars: { rows: [{ ledger: "scope", name: evil, window: "day", capMicros: 5, counterMicros: 5, full: true }] } });
   snap.hostBudgets[1] = { ...snap.hostBudgets[1], name: "<b>m</b>", backends: { blessed: [evil] } };
   for (const render of PANELS) for (const never of ["<img", "<b>m</b>"]) assert.ok(!draw(render, snap).includes(never), render.name);
-  assert.ok(draw(systemMachines, snap).includes("&lt;img src=x") && draw(systemProblems, snap).includes("&lt;img src=x"), "said, as text");
+  assert.ok(draw(systemHealth, snap).includes("&lt;img src=x") && draw(systemLook, snap).includes("&lt;img src=x"), "said, as text");
 });
 
 // ---- the state in a sentence ---------------------------------------------------------------------------------------------
 
-test("the state: running or paused, how many problems, what runs, what waits and the day's spend of its cap", () => {
-  const out = draw(systemState, snapshot({ parked: [] }));
-  assert.match(out, /^<p class="wf-sysbig tone-attention">/);
-  assert.match(text(out), /^Running, with 1 problem\. 4 jobs are running, 11 are in line, and \$15\.04 of today's \$25\.00 is spent or held\.$/);
-  const calm = snapshot({ ...CALM, active: [], waiting: waitingOf([]), spendByHour: { hours: Array.from({ length: 24 }, () => 0), unpriced: 0, floor: false, partial: false } });
-  assert.match(draw(systemState, calm), /tone-ok/);
-  assert.match(said(systemState, calm), /^Running, no problems\. Nothing is running, nothing is in line, and /);
+test("the headline: running or paused, and how many problems; a card says the rest only where the fleet does not just run", () => {
+  assert.equal(said(systemHeadline, snapshot({ parked: [] })), "Running, with 1 problem.");
+  assert.equal(draw(systemNow, snapshot({ parked: [] })), "", "it runs: no card over the page");
   const paused = snapshot({ ...CALM, queue: { ...snapshot().queue, pausedState: true } });
-  assert.match(said(systemState, paused), /^Paused, no problems\./);
-  assert.ok(!draw(systemState, paused).includes("tone-ok"), "a paused fleet is not good news");
-  assert.match(said(systemState, snapshot({ queue: { ...snapshot().queue, pausedPartial: true } })), /^Part paused: 1 host queue, with /);
+  assert.equal(said(systemHeadline, paused), "Paused.", "a paused fleet is not all good");
+  assert.match(said(systemNow, paused), /^Paused 4 jobs are running, 11 are in line, and \$15\.04 of today's \$25\.00 is spent or held\. Resume everything$/);
+  const idle = { ...CALM, active: [], waiting: waitingOf([]), queue: { ...snapshot().queue, pausedState: true } };
+  assert.match(said(systemNow, snapshot(idle)), /Nothing is running, nothing is in line, and /);
+  const part = snapshot({ queue: { ...snapshot().queue, pausedPartial: true } });
+  assert.match(said(systemHeadline, part), /^Part paused: 1 host queue, with 1 problem\.$/);
+  assert.match(said(systemNow, part), /^Part paused: 1 host queue /);
 });
 
-test("the state: a pause window over everything leads, with the words and the end Scheduled next gives it, and is not good news", () => {
+test("the state: a pause window over everything leads, with the words and the end Next gives it, and is not good news", () => {
   const all = { scope: "*", from: "15:00", to: "17:00" };
   const calm = (list, over = {}) => snapshot({ ...CALM, pauseWindows: windows(list), ...over });
-  const shown = (snap) => /<b>(Paused now: everything)<\/b><small>(.*?)<\/small>/.exec(draw(systemLine, snap)).slice(1).join(" ");
+  const shown = (snap) => /^Next (Paused now: everything until \S+ \S+ UTC)/.exec(said((view) => systemNext(view), snap).replace(/^Next All schedules/, "Next"))[1];
   for (const list of [[all], [all, { scope: "*", from: "17:00", to: "19:00" }], [{ scope: "*", from: "00:00", to: "12:00" }, { scope: "*", from: "12:00", to: "00:00" }]]) {
-    const out = draw(systemState, calm(list));
-    assert.ok(out.includes(`<b>${shown(calm(list))}, no problems.</b> ${SYSTEM_WORDS.windowHolds} `), "the same markup in both places");
-    assert.match(out, /^<p class="wf-sysbig tone-attention">/);
+    if (list.length === 2 && list[0].from === "00:00") { assert.match(said(systemHeadline, calm(list)), /^Paused now: everything at least until /); continue; }
+    assert.equal(said(systemHeadline, calm(list)), `${shown(calm(list))}.`, "the same words in both places");
+    assert.ok(said(systemNow, calm(list)).startsWith(`${shown(calm(list))} 4 jobs are running, `));
+    assert.ok(said(systemNow, calm(list)).includes(SYSTEM_WORDS.windowHolds));
   }
-  assert.match(said(systemState, calm([all, { scope: "*", from: "17:00", to: "19:00" }])), /^Paused now: everything until 2026-10-08 19:00 UTC, no problems\. The pause window holds new jobs on a repository or a folder, .* 4 jobs are running, /);
+  assert.match(said(systemHeadline, calm([all, { scope: "*", from: "17:00", to: "19:00" }])), /^Paused now: everything until 2026-10-08 19:00 UTC\.$/);
   // One over less than everything, and one that is not on now, change nothing.
   for (const list of [[{ ...all, scope: "github:acme/api" }], [{ ...all, from: "15:45" }]]) {
-    assert.match(said(systemState, calm(list)), /^Running, no problems\. 4 jobs are running, /);
-    assert.match(draw(systemState, calm(list)), /tone-ok/);
+    assert.equal(said(systemHeadline, calm(list)), "Running, all good.");
+    assert.equal(draw(systemNow, calm(list)), "");
   }
+  // Nothing on this page lifts a pause window: the button leads to where it is set, for one who may change it.
+  const settings = /<a class="btn btn--sm" href="\/settings[^"]*#p-wse2-windows">Change the pause<\/a>/;
+  assert.match(draw(systemNow, calm([all])), settings);
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(draw(systemNow, calm([all]), opts), settings);
 });
 
 test("the state: a person's pause of a queue and no worker online keep their own lead, with a window over everything after it", () => {
-  const on = (over) => said(systemState, snapshot({ ...CALM, pauseWindows: windows([{ scope: "*", from: "15:00", to: "17:00" }]), ...over }));
-  const after = ` Paused now: everything until 2026-10-08 17:00 UTC. ${SYSTEM_WORDS.windowHolds} `;
+  const over = (o) => snapshot({ ...CALM, pauseWindows: windows([{ scope: "*", from: "15:00", to: "17:00" }]), ...o });
+  const after = `Paused now: everything until 2026-10-08 17:00 UTC. ${SYSTEM_WORDS.windowHolds}`;
   const queue = snapshot().queue;
-  assert.ok(on({ queue: { ...queue, pausedState: true } }).startsWith(`Paused, no problems.${after}`));
-  assert.ok(on({ queue: { ...queue, pausedPartial: true } }).startsWith(`Part paused: 1 host queue, no problems.${after}`));
+  for (const [o, lead] of [[{ queue: { ...queue, pausedState: true } }, "Paused"], [{ queue: { ...queue, pausedPartial: true } }, "Part paused: 1 host queue"]]) {
+    assert.equal(said(systemHeadline, over(o)), `${lead}.`);
+    assert.ok(said(systemNow, over(o)).startsWith(`${lead} `) && said(systemNow, over(o)).includes(after), lead);
+  }
   const none = { hostBudgets: [], queue: { ...queue, workers: 0 } };
-  const lead = /^Nothing runs: no worker is online, with 1 problem\./;
-  assert.match(on(none), lead);
-  assert.ok(on(none).includes(`.${after}`));
-  assert.match(said(systemState, snapshot({ ...CALM, ...none, pauseWindows: { invalid: "x" } })), lead);
-  assert.match(draw(systemState, snapshot({ ...CALM, ...none })), /tone-failed/);
+  const lead = /^Nothing runs: no worker is online, with 1 problem\.$/;
+  assert.match(said(systemHeadline, over(none)), lead);
+  assert.ok(said(systemNow, over(none)).includes(after));
+  assert.match(said(systemHeadline, snapshot({ ...CALM, ...none, pauseWindows: { invalid: "x" } })), lead);
+  assert.match(draw(systemNow, snapshot({ ...CALM, ...none })), /banner--failed|tone-failed/);
   // A queue whose paused flag was not read beside it: the window is still said once, after the lead, and never as raw markup.
   const unread = { ...none, queueCounts: snapshot().queueCounts.map((x) => ({ ...x, paused: x.queue === "pi-jobs" ? null : false })), queueErrors: { "pi-jobs": "ERR" } };
-  assert.match(on(unread), /^Nothing runs: no worker is online, /);
-  assert.equal(on(unread).split("Paused now: everything").length - 1, 1);
-  assert.ok(!draw(systemState, snapshot({ ...CALM, ...unread, pauseWindows: windows([{ scope: "*", from: "15:00", to: "17:00" }]) })).includes("&lt;"));
-  assert.match(said(systemState, snapshot({ ...CALM, ...unread })), /^No queue that was read is paused: no worker is online, /);
+  assert.match(said(systemHeadline, over(unread)), /^Nothing runs: no worker is online, /);
+  assert.equal(said(systemNow, over(unread)).split("Paused now: everything").length - 1, 1);
+  assert.ok(!draw(systemNow, over(unread)).includes("&lt;") && !draw(systemHeadline, over(unread)).includes("&lt;"));
+  assert.match(said(systemHeadline, snapshot({ ...CALM, ...unread })), /^No queue that was read is paused: no worker is online, /);
 });
 
 test("the state: pause windows nobody could read are said, and Running is not said over them", () => {
   for (const [pauseWindows, words] of [[{ unreadable: "EACCES" }, SYSTEM_WORDS.windowsUnread], [{ invalid: "bad at /srv/x" }, SYSTEM_WORDS.windowsInvalid], [undefined, SYSTEM_WORDS.windowsUnread], [null, SYSTEM_WORDS.windowsUnread]]) {
     const snap = snapshot({ ...CALM, pauseWindows });
-    assert.ok(said(systemState, snap).startsWith(`No queue is paused, no problems. ${words} 4 jobs are running, `), String(words));
-    assert.ok(!draw(systemState, snap).includes("tone-ok") && !draw(systemState, snap).includes("/srv"));
+    assert.equal(said(systemHeadline, snap), "No queue is paused.");
+    assert.ok(said(systemNow, snap).startsWith("No queue is paused 4 jobs are running, ") && said(systemNow, snap).includes(words), String(words));
+    assert.ok(!draw(systemNow, snap).includes("/srv"));
   }
-  assert.match(said(systemState, snapshot({ ...CALM, pauseWindows: { missing: true } })), /^Running, no problems\. 4 jobs/, "no file is no window");
+  assert.equal(said(systemHeadline, snapshot({ ...CALM, pauseWindows: { missing: true } })), "Running, all good.", "no file is no window");
 });
 
 test("the state names a partial pause by how many queues, never by a queue's name, whatever its length", () => {
   const long = `build-${"x".repeat(51)}-gpu-03`;
-  const partOf = (queueCounts) => /^Part paused: ([^,]*),/.exec(said(systemState, snapshot({ queue: { ...snapshot().queue, pausedPartial: true }, queueCounts })))?.[1] ?? null;
+  const partOf = (queueCounts) => /^Part paused: ([^,]*),/.exec(said(systemHeadline, snapshot({ queue: { ...snapshot().queue, pausedPartial: true }, queueCounts })))?.[1] ?? null;
   const qc = snapshot().queueCounts;
   const many = [...qc.map((q) => (q.queue === "pi-jobs@build3" ? { ...q, paused: true } : q)), { queue: `pi-jobs@${long}`, paused: true, counts: {} }];
   assert.equal(partOf(many), "3 host queues");
@@ -136,93 +150,112 @@ test("the state names a partial pause by how many queues, never by a queue's nam
   assert.equal(partOf(qc.map((q) => (q.queue === "pi-jobs" ? { ...q, paused: true } : q))), "the shared queue and 1 host queue");
   assert.equal(partOf(qc.map((q) => ({ ...q, paused: false }))), "some queues", "a partial pause no queue count shows");
   // Each paused queue is named where there is room: What each queue holds.
-  assert.match(said(systemLine, snapshot({ queueCounts: many })), new RegExp(`@${long} paused`));
+  assert.match(said(systemQueues, snapshot({ queueCounts: many })), new RegExp(`@${long} paused`));
 });
 
 test("the state over reads that failed: each fact says it is not known, a cut read a floor, and nothing reads as all well", () => {
-  const lost = snapshot({ ...CALM, active: [], activeUnreachable: true, waiting: { unreachable: true }, dollars: { rows: [], unreachable: "x" }, spendByHour: null, doctor: { unreachable: "x" } });
-  assert.match(said(systemState, lost), /^Running, and not everything was read\. What runs is not known, what waits is not known, and today's spend is not known\.$/);
-  assert.ok(!draw(systemState, lost).includes("tone-ok"));
-  assert.match(said(systemState, snapshot({ activeUnreachable: true })), /At least 4 jobs are running/);
-  assert.match(said(systemState, snapshot({ waiting: waitingOf(WAITING, { truncated: true }) })), /at least 11 are in line/);
-  assert.match(said(systemState, snapshot({ waiting: waitingOf([], { truncated: true, queuesCut: 2 }) })), /what waits is not known/);
-  assert.match(said(systemState, snapshot({ doctor: { unreachable: "x" }, waiting: waitingOf([]), hostBudgets: [], queue: { ...snapshot().queue, workers: 0 } })), /^Nothing runs: no worker is online, with at least 1 problem\./);
+  const paused = { queue: { ...snapshot().queue, pausedState: true } };
+  const lost = { ...CALM, active: [], activeUnreachable: true, waiting: { unreachable: true }, dollars: { rows: [], unreachable: "x" }, spendByHour: null, doctor: { unreachable: "x" } };
+  assert.equal(said(systemHeadline, snapshot(lost)), "Running, and not everything was read.");
+  assert.match(said(systemNow, snapshot({ ...lost, ...paused })), /What runs is not known, what waits is not known, and today's spend is not known\./);
+  assert.match(said(systemNow, snapshot({ ...paused, activeUnreachable: true })), /At least 4 jobs are running/);
+  assert.match(said(systemNow, snapshot({ ...paused, waiting: waitingOf(WAITING, { truncated: true }) })), /at least 11 are in line/);
+  assert.match(said(systemNow, snapshot({ ...paused, waiting: waitingOf([], { truncated: true, queuesCut: 2 }) })), /what waits is not known/);
+  assert.match(said(systemHeadline, snapshot({ doctor: { unreachable: "x" }, waiting: waitingOf([]), hostBudgets: [], queue: { ...snapshot().queue, workers: 0 } })), /^Nothing runs: no worker is online, with at least 1 problem\./);
 });
 
 // ---- Needs a look --------------------------------------------------------------------------------------------------------
 
-test("Needs a look: each problem with what it stops and its fix, the count the sidebar's dot gives", () => {
+test("Needs a look: each problem on a line with what it stops and its fix, the count the sidebar's dot gives", () => {
   const snap = snapshot();
-  const out = draw(systemProblems, snap);
-  assert.equal((out.match(/wf-row--prob/g) ?? []).length, 1, "a question and a failed job need a person, and are no problem of the machines");
-  assert.match(text(out), /^Needs a look 1 build3's doctor fails Docker daemon unreachable\. /);
-  assert.match(out, /<div class="wf-row__a"><a class="btn[^"]*" href="\/fleet[^"]*"/);
+  const out = draw(systemLook, snap);
+  assert.equal((out.match(/<li/g) ?? []).length, 1, "a question and a failed job need a person, and are no problem of the machines");
+  assert.match(text(out), /^Needs a look build3's doctor fails Docker daemon unreachable\. /);
+  assert.match(out, /<a class="btn[^"]*" href="\/fleet[^"]*"/);
+  assert.match(said(systemHeadline, snap), /with 1 problem/);
   assert.equal(sideOf(snap, NOW).problems.count, 1, "the dot beside System in every page's sidebar counts the same");
-  const viewer = draw(systemProblems, snap, { role: "viewer" });
+  const viewer = draw(systemLook, snap, { role: "viewer" });
   assert.ok(viewer.includes("Docker daemon unreachable") && !viewer.includes("data-action"));
 });
 
-test("Needs a look: all well only over reads made whole; each read that failed is named, by its own fixed words", () => {
-  const calm = snapshot(CALM);
-  assert.ok(draw(systemProblems, calm).includes(SYSTEM_WORDS.allClear));
-  assert.match(said(systemProblems, calm), /^Needs a look 0 /);
-  const lost = said(systemProblems, snapshot({ ...CALM, doctor: { unreachable: "timeout at build3.lan" }, waiting: { unreachable: true } }));
-  assert.match(lost, /^Needs a look not known No problem in what was read\. Not read: .* and .*, so a problem may be missing\.$/);
+test("Needs a look: gone only over reads made whole; each read that failed is named, by its own fixed words", () => {
+  const lost = said(systemLook, snapshot({ ...CALM, doctor: { unreachable: "timeout at build3.lan" }, waiting: { unreachable: true } }));
+  assert.match(lost, /^Needs a look No problem in what was read\. Not read: .* and .*, so a problem may be missing\.$/);
   assert.ok(!lost.includes("build3.lan"), "never the reader's message");
-  const blind = said(systemProblems, snapshot({ ...CALM, queue: { ...snapshot().queue, fleetDegraded: "registry unreadable at 10.9.9.9" } }));
-  assert.ok(blind.includes(REGISTRY_UNREAD_TEXT) && !blind.includes("10.9.9.9") && !blind.includes(SYSTEM_WORDS.allClear));
-  const some = said(systemProblems, snapshot({ waiting: { unreachable: true } }));
-  assert.match(some, /^Needs a look at least 1 /);
+  const blind = said(systemLook, snapshot({ ...CALM, queue: { ...snapshot().queue, fleetDegraded: "registry unreadable at 10.9.9.9" } }));
+  assert.ok(blind.includes(REGISTRY_UNREAD_TEXT) && !blind.includes("10.9.9.9"));
+  assert.match(said(systemHeadline, snapshot({ waiting: { unreachable: true } })), /with at least 1 problem\.$/);
 });
 
 test("Needs a look: no worker online leads; stale beats under a connected worker are the softer note", () => {
-  const none = said(systemProblems, snapshot({ ...CALM, hostBudgets: [], queue: { ...snapshot().queue, workers: 0 } }));
-  assert.match(none, /^Needs a look 1 No worker online: jobs queue but nothing runs them Open Fleet$/);
+  const none = said(systemLook, snapshot({ ...CALM, hostBudgets: [], queue: { ...snapshot().queue, workers: 0 } }));
+  assert.match(none, /^Needs a look No worker online: jobs queue but nothing runs them Open Fleet$/);
   const stale = snapshot({ ...CALM, hostBudgets: snapshot().hostBudgets.map((h) => ({ ...h, staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 })) });
-  assert.ok(said(systemProblems, stale).includes(STALE_BEATS_TEXT) && !said(systemProblems, stale).includes("No worker online"));
-  assert.ok(!said(systemProblems, stale).includes(SYSTEM_WORDS.allClear));
+  assert.ok(said(systemLook, stale).includes(STALE_BEATS_TEXT) && !said(systemLook, stale).includes("No worker online"));
+});
+
+test("Needs a look: past its first lines the rest is counted, and leads to all of them", () => {
+  const hosts = Array.from({ length: LOOK_MAX + 2 }, (_, i) => ({ name: `m${i}`, ageMs: H, counts: { ok: 1, warn: 0, fail: 1 }, checks: [{ id: "docker.1", level: "fail", label: `bad ${i}` }], more: 0 }));
+  const out = draw(systemLook, snapshot({ ...CALM, hostBudgets: hosts.map((h) => ({ ...snapshot().hostBudgets[1], name: h.name })), doctor: { hosts, more: 0 } }));
+  assert.equal((out.match(/<li/g) ?? []).length, LOOK_MAX);
+  assert.match(out, /<a class="cl-more" href="[^"]+">2 more<\/a>/);
 });
 
 // ---- Machines ------------------------------------------------------------------------------------------------------------
 
-test("Machines: each host's venues and slots in dots and words, the held slot called out, the slots used of all", () => {
+test("Machines: each machine on a line, its slots as squares and words, a mark where something is wrong with its row, the slots used of all", () => {
   const out = draw(systemMachines, snapshot());
-  assert.match(text(out), /^Machines 3 beating · 5 of 9 slots busy build3 podman 1 slot held by a job that is gone, 1 free mini1 local 2 free mini2 local, openshell 1 free /);
-  assert.match(out, /<span class="sls" role="img" aria-label="build3: 1 running, 1 held, 1 free">/);
-  assert.match(out, /aria-label="beating"/);
-  assert.match(out, /<p class="wf-mach__say tone-attention">[^]*?1 slot held by a job that is gone, 1 free/, "in the tone of what wants a look");
+  assert.equal(text(out), "Machines 5 of 9 slots busy Fleet build3 1 free mini1 2 free mini2 1 free");
+  assert.match(out, /<span class="sq" role="img" aria-label="build3: 2 of 3 slots busy, 1 of them held by a job that is gone"><i class="sq--run"><\/i><i class="sq--held"><\/i><i class="sq--free"><\/i><\/span>/);
+  assert.match(out, /<li><b><span class="mk mk--fix"[^>]*>(?:(?!<\/b>)[^])*build3<\/b>/);
+  assert.match(out, /<li><b>mini1<\/b>/, "nothing wrong: no mark");
   const none = said(systemMachines, snapshot({ hostBudgets: [], active: [] }));
   assert.ok(none.includes(HOSTS_EMPTY.body) && !none.includes("slots"));
   const full = snapshot({ hostBudgets: [{ name: "a", concurrency: "1", jobs: [{ id: "gh-1", at: NOW, o: false }], staleMs: 1 }, { name: "b", jobs: [], staleMs: 1 }] });
-  assert.match(said(systemMachines, full), /1 slot busy a venues not published Full b venues not published Slots not published/, "no total where one host publishes none");
+  assert.equal(said(systemMachines, full), "Machines 1 slot busy Fleet a full b slots not published", "no total where one host publishes none");
   const more = snapshot({ hostBudgets: [{ name: "build3", concurrency: "8", jobs: [{ id: "gh-1", at: NOW - M, o: false }], jobsMore: 3, staleMs: 1000 }] });
-  assert.match(draw(systemMachines, more), /aria-label="build3: 4 running, 0 held, 4 free"/, "jobs past the registry's list run too");
+  assert.equal(said(systemMachines, more), "Machines busy slots not known Fleet build3 Not every job on it is listed", "a job that is only counted may hold a slot or none");
+  const many = snapshot({ hostBudgets: Array.from({ length: MACHINES_MAX + 3 }, (_, i) => ({ name: `m${i}`, concurrency: "1", jobs: [], staleMs: 1 })) });
+  assert.equal((draw(systemMachines, many).match(/<li/g) ?? []).length, MACHINES_MAX);
+  assert.match(draw(systemMachines, many), /<a class="cl-more" href="\/fleet">3 more<\/a>/);
+});
+
+test("Health: each machine's venues, and in the tone of what wants a look what is wrong with its row", () => {
+  const out = draw(systemHealth, snapshot());
+  assert.match(text(out), /^Health, queues and pauses 3 beating beating build3 podman|^Health, queues and pauses 3 beating build3 podman, beat /);
+  assert.match(out, /aria-label="beating"/);
+  assert.match(out, /<p class="wf-mach__say tone-attention">[^]*?1 slot held by a job that is gone, 1 free/);
+  assert.match(said(systemHealth, snapshot({ hostBudgets: [{ name: "b", jobs: [], staleMs: 1 }] })), /venues not published/);
 });
 
 test("Machines: a host that does not beat, whose jobs were not read, or that is as last seen has no slot drawn free", () => {
   const change = (over) => snapshot().hostBudgets.map((h) => (h.name === "mini1" ? { ...h, ...over } : h));
-  const unread = draw(systemMachines, snapshot({ hostBudgets: change({ jobs: null, jobsMore: null, jobsUnreadable: true }) }));
-  assert.match(unread, /aria-label="mini1: running jobs unreadable"><\/span>/);
-  assert.ok(unread.includes(JOBS_UNREAD_TEXT) && text(unread).includes("at least 3 slots busy"));
-  const late = draw(systemMachines, snapshot({ hostBudgets: change({ staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 }) }));
-  assert.match(late, /aria-label="mini1: not beating"><\/span>/);
+  const drawn = (over) => { const snap = snapshot(over); return { row: draw(systemMachines, snap), health: draw(systemHealth, snap) }; };
+  const unread = drawn({ hostBudgets: change({ jobs: null, jobsMore: null, jobsUnreadable: true }) });
+  assert.match(text(unread.row), /^Machines at least 3 slots busy Fleet build3 1 free mini1 Running jobs unreadable mini2 1 free$/);
+  assert.ok(unread.health.includes(JOBS_UNREAD_TEXT));
+  const lateOne = drawn({ hostBudgets: change({ staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1 }) });
+  const late = lateOne.health;
+  assert.match(text(lateOne.row), /^Machines at least 3 slots busy Fleet build3 1 free mini1 Not beating mini2 1 free$/);
   assert.ok(late.includes('aria-label="beat late"') && !late.includes(JOBS_UNREAD_TEXT), "not beating is not unread");
-  const both = draw(systemMachines, snapshot({ hostBudgets: change({ staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1, jobs: null, jobsMore: null, jobsUnreadable: true }) }));
+  const both = draw(systemHealth, snapshot({ hostBudgets: change({ staleMs: BEAT_FRESH_MS + 1, ttlAgeMs: BEAT_FRESH_MS + 1, jobs: null, jobsMore: null, jobsUnreadable: true }) }));
   assert.ok(both.includes('aria-label="beat late"') && both.includes(JOBS_UNREAD_TEXT), "a late beat does not hide that its jobs were not read");
-  assert.match(text(late), /3 registered, 2 beating, 3 connected · at least 3 slots busy/);
+  assert.match(text(late), /3 registered, 2 beating, 3 connected/);
   // A clock that runs behind is no late beat: Valkey refreshed its row a moment ago.
-  assert.ok(!draw(systemMachines, snapshot({ hostBudgets: change({ staleMs: 2 * M, ttlAgeMs: 9_000, skewMs: 111_000 }) })).includes("mini1: not beating"));
-  const blind = draw(systemMachines, snapshot({ queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } }));
-  for (const name of ["build3", "mini1", "mini2"]) assert.ok(blind.includes(`aria-label="${name}: ${LAST_SEEN_WORDS}"></span>`), name);
-  assert.equal(blind.split(`aria-label="${BEAT_NOT_READ_WORDS}"`).length - 1, 3);
-  assert.ok(!/\d+ free/.test(text(blind)) && !blind.includes('<i class="sl"></i>') && !/aria-label="beat(?:ing| late)"/.test(blind));
-  assert.match(text(blind), /^Machines as last seen · busy slots not known/);
-  const empty = said(systemMachines, snapshot({ hostBudgets: [], queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } }));
+  assert.ok(!draw(systemMachines, snapshot({ hostBudgets: change({ staleMs: 2 * M, ttlAgeMs: 9_000, skewMs: 111_000 }) })).includes("Not beating"));
+  const degraded = { queue: { ...snapshot().queue, fleetDegraded: "registry unreadable" } };
+  const blind = drawn(degraded);
+  assert.match(text(blind.row), /^Machines busy slots not known Fleet /);
+  assert.equal(text(blind.row).toLowerCase().split(LAST_SEEN_WORDS).length - 1, 3);
+  assert.equal(blind.health.split(`aria-label="${BEAT_NOT_READ_WORDS}"`).length - 1, 3);
+  assert.ok(!/\d+ free/.test(text(blind.row)) && !blind.row.includes("sq--free") && !/aria-label="beat(?:ing| late)"/.test(blind.health));
+  assert.match(text(blind.health), /^Health, queues and pauses as last seen/);
+  const empty = said(systemMachines, snapshot({ ...degraded, hostBudgets: [] }));
   assert.ok(empty.includes(REGISTRY_UNREAD_TEXT) && !empty.includes(HOSTS_EMPTY.body), "no row read: never no host registered");
 });
 
-test("Machines: its count says what it counts", () => {
-  const head = (snap) => /^Machines (.*?)(?: ·| build3| No machine| The )/.exec(said(systemMachines, snap))?.[1] ?? null;
+test("Health: its count says what it counts", () => {
+  const head = (snap) => /<span class="wf-card__sub">([^<]*)<\/span>/.exec(draw(systemHealth, snap))?.[1] ?? null;
   const q = snapshot().queue;
   assert.equal(head(snapshot()), "3 beating");
   assert.equal(head(snapshot({ queue: { ...q, workers: 5 } })), "3 registered, 3 beating, 5 connected");
@@ -234,58 +267,76 @@ test("a machine whose disk is too full says that it starts no new job, and the s
   const hold = { state: "held", rows: [], hold: { cause: "disk", text: "Docker's own disk has 3% free" } };
   const held = (n) => { const snap = snapshot(); snap.hostBudgets = snap.hostBudgets.map((h, i) => (i < n ? { ...h, consumerHealth: hold } : h)); return snap; };
   const all = snapshot().hostBudgets.length, says = "No machine starts a new job: their disks are nearly full";
-  assert.equal(draw(systemMachines, held(1)).split("Starts no new job: ").length - 1, 1);
-  assert.ok(!said(systemState, held(all - 1)).includes(says), "one machine left takes jobs");
-  assert.ok(said(systemState, held(all)).includes(says));
-  assert.ok(!said(systemState, held(all)).includes("Running"));
+  assert.equal(draw(systemHealth, held(1)).split("Starts no new job: ").length - 1, 1);
+  assert.match(draw(systemMachines, held(1)), /mk--fix/);
+  assert.ok(!said(systemHeadline, held(all - 1)).includes(says), "one machine left takes jobs");
+  for (const render of [systemHeadline, systemNow]) assert.ok(said(render, held(all)).startsWith(says) && !said(render, held(all)).includes("Running"), render.name);
 });
 
-test("Machines: a clock that is out and a row that never leaves are said on the row; the beat, doctor and queue are folded", () => {
+test("Health: a clock that is out, a row that never leaves, the beat, doctor and queue, and a mark on the page for the first two", () => {
   const snap = snapshot();
   snap.hostBudgets[0] = { ...snap.hostBudgets[0], staleMs: 2 * M, skewMs: 108_000, ttlAgeMs: 12_000 };
   snap.hostBudgets[2] = { ...snap.hostBudgets[2], noExpiry: true };
-  const out = draw(systemMachines, snap);
-  const fold = foldsOf(out).get(SYSTEM_WORDS.health).body;
-  const rows = out.slice(0, out.indexOf("<details"));
-  assert.ok(text(rows).includes("build3's clock is about 1m 48s behind this console's") && rows.includes(HOST_NO_EXPIRY_TEXT));
-  const health = text(fold);
-  assert.match(health, /build3 beat 12s ago Pause build3 Doctor: Docker daemon unreachable, 3 days old, stale Its own queue, @build3: 0 waiting, 1 running/);
-  assert.match(health, /mini1 beat [^ ]+ ago Pause mini1 1 doctor warning /);
+  const out = draw(systemHealth, snap);
+  assert.ok(text(out).includes("build3's clock is about 1m 48s behind this console's") && out.includes(HOST_NO_EXPIRY_TEXT));
+  assert.equal(draw(systemMachines, snap).split("mk--fix").length - 1, 2);
+  const health = text(out);
+  assert.match(health, /build3 podman, beat 12s ago Pause build3 [^]*? Doctor: Docker daemon unreachable, 3 days old, stale Its own queue, @build3: 0 waiting, 1 running/);
+  assert.match(health, /mini1 [^]*?, beat [^ ]+ ago Pause mini1 1 doctor warning /);
   assert.ok(health.includes(NO_DOCTOR_TEXT));
   assert.match(health, /Its own queue, @mini2: paused, 1 waiting, 1 running/);
   // A host's own queue is the one named for it, never a name that ends the same.
-  const named = draw(systemMachines, snapshot({ hostBudgets: [{ name: "ild3", concurrency: "2", jobs: [], staleMs: 1 }], queueCounts: [{ queue: "pi-jobs@build3", paused: false, counts: {} }, { queue: "pi-jobs@ild3", paused: false, counts: {} }] }));
+  const named = draw(systemHealth, snapshot({ hostBudgets: [{ name: "ild3", concurrency: "2", jobs: [], staleMs: 1 }], queueCounts: [{ queue: "pi-jobs@build3", paused: false, counts: {} }, { queue: "pi-jobs@ild3", paused: false, counts: {} }] }));
   assert.ok(named.includes('value="pi-jobs@ild3"') && !named.includes('value="pi-jobs@build3"'));
 });
 
-test("Machines: a host's queue is paused, or resumed as a paid write, by an operator who can write alone", () => {
-  const out = draw(systemMachines, snapshot());
+test("Health: a host's queue is paused, or resumed as a paid write, by an operator who can write alone", () => {
+  const out = draw(systemHealth, snapshot());
   assert.match(out, /data-action="queue-pause" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@build3"><button class="btn btn--sm btn--danger"/);
   assert.match(out, /data-action="queue-resume" autocomplete="off"><input type="hidden" name="queue" value="pi-jobs@mini2"><button class="btn btn--sm btn--paid"/);
-  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!draw(systemMachines, snapshot(), opts).includes("data-action"));
-  assert.ok(!draw(systemMachines, snapshot({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: {} }] })).includes("queue-pause"), "none for a queue the snapshot lacks");
-  // The fold holds buttons and nothing typed: marked so the live page goes on updating with it open (script.mjs).
-  assert.match(out, /<details class="wf-fold" data-live-fold>/);
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!draw(systemHealth, snapshot(), opts).includes("data-action"));
+  assert.ok(!draw(systemHealth, snapshot({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: {} }] })).includes("queue-pause"), "none for a queue the snapshot lacks");
+  assert.ok(!draw(systemMachines, snapshot()).includes("data-action"), "the page itself has no button a machine");
 });
 
 // ---- In line -------------------------------------------------------------------------------------------------------------
 
-test("In line: a fold a reason, in the worker's order, with its count and a link's id; the job that waited longest", () => {
+test("In line: the first jobs by the worker's order of reasons, each with its title, why it waits and its one action; the rest counted and linked", () => {
   const out = draw(systemLine, snapshot());
+  assert.equal((out.match(/<li/g) ?? []).length, LINE_MAX);
+  assert.match(text(out), /^In line 11 jobs billing gh-c9e1 build3 has no free job slot Open build3|^In line 11 jobs billing gh-c9e1 build3 has no free job slot Open Fleet/);
+  assert.match(out, /<a class="cl-more" href="#p-wsc-queues">6 more<\/a>/);
+  // One order with the part that lists them all: the first reason there leads here.
+  const first = [...foldsOf(draw(systemQueues, snapshot())).values()][0].body;
+  assert.ok(first.includes("gh-c9e1"));
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!draw(systemLine, snapshot(), opts).includes("data-action") && !draw(systemLine, snapshot(), opts).includes('class="btn'));
+  assert.ok(!draw(systemLine, snapshot(), { role: "viewer" }).includes("ci-green"));
+  assert.match(said(systemLine, snapshot({ waiting: waitingOf([]) })), /^In line 0 jobs /);
+});
+
+test("In line under a read that failed or was cut: not known, or a floor", () => {
+  assert.match(said(systemLine, snapshot({ waiting: { unreachable: true } })), /^In line not known The waiting jobs could not be read\./);
+  const cut = said(systemLine, snapshot({ waiting: waitingOf([WAITING[0]], { truncated: true, queuesCut: 2 }) }));
+  assert.ok(/^In line 1 or more jobs /.test(cut) && /the counts are a floor\./i.test(cut));
+  assert.match(said(systemLine, snapshot({ waiting: waitingOf([], { truncated: true, queuesCut: 2 }) })), /^In line not known /);
+});
+
+test("In line, by reason: a fold a reason, in the worker's order, with its count and a link's id; the job that waited longest", () => {
+  const out = draw(systemQueues, snapshot());
   const folds = foldsOf(out);
   assert.deepEqual([...folds.keys()].filter((t) => t !== SYSTEM_WORDS.queues), DEFER_BUCKETS.map((b) => WAIT_BUCKET_WORDS[b].title));
   assert.equal(folds.get(WAIT_BUCKET_WORDS.due.title).sub, "2");
   for (const b of DEFER_BUCKETS) assert.ok(out.includes(`<details class="wf-fold" id="wl-${b}" data-live-fold>`), b);
-  assert.match(text(out), /^In line 11 jobs /);
+  assert.match(text(out), /^In line, by reason, and what each queue holds 11 jobs /);
   assert.match(text(out), /Waiting longest, 2h 14m: gh-77c1, [^.]+\./);
   assert.ok(out.includes(WAITING_UNKNOWN_PROJECT_TEXT));
   // A bucket this console does not know is counted under none, so the counts add up to the total.
-  assert.equal(foldsOf(draw(systemLine, snapshot({ waiting: waitingOf([row({ jobId: "gh-z", bucket: "zzz" })]) }))).get(WAIT_BUCKET_WORDS.none.title).sub, "1");
-  assert.match(said(systemLine, snapshot({ waiting: waitingOf([]) })), /^In line 0 jobs /);
+  assert.equal(foldsOf(draw(systemQueues, snapshot({ waiting: waitingOf([row({ jobId: "gh-z", bucket: "zzz" })]) }))).get(WAIT_BUCKET_WORDS.none.title).sub, "1");
+  assert.match(said(systemQueues, snapshot({ waiting: waitingOf([]) })), / holds 0 jobs /);
 });
 
-test("In line: each job with its project, id, why and one action", () => {
-  const out = draw(systemLine, snapshot());
+test("In line, by reason: each job with its project, id, why and one action", () => {
+  const out = draw(systemQueues, snapshot());
   const body = (b) => foldsOf(out).get(WAIT_BUCKET_WORDS[b].title).body;
   // A slot a gone job holds: nothing here frees it, so a link to the host, and the sentence that says how it frees.
   assert.match(text(body("slot")), /billing gh-c9e1 build3 has no free job slot\. gh-4a7e still holds one of its slots\. What you can do: Change the slots/);
@@ -301,12 +352,12 @@ test("In line: each job with its project, id, why and one action", () => {
   const sched = `repeat:nightly-tidy:${at(15, 30)}`;
   assert.ok(body("due").includes(`title="${sched}">nightly-tidy, `) && !body("due").includes(`value="${sched}"`), "no Cancel for a scheduler's next run");
   // A hold stamped after now, by a clock that is ahead, says no held time.
-  const held = (since) => said(systemLine, snapshot({ waiting: waitingOf(WAITING.map((r) => (r.jobId === "gh-77c1" ? { ...r, held: { ...r.held, since } } : r))) }));
+  const held = (since) => said(systemQueues, snapshot({ waiting: waitingOf(WAITING.map((r) => (r.jobId === "gh-77c1" ? { ...r, held: { ...r.held, since } } : r))) }));
   assert.ok(held(NOW - M).includes(". Held 1m") && !held(NOW + M).includes(". Held "));
 });
 
-test("In line: Cancel only for a job cancel-queued would plan; each other action only where its rule holds", () => {
-  const list = (rows, over = {}, opts = {}) => draw(systemLine, snapshot({ waiting: waitingOf(rows), ...over }), opts);
+test("In line, by reason: Cancel only for a job cancel-queued would plan; each other action only where its rule holds", () => {
+  const list = (rows, over = {}, opts = {}) => draw(systemQueues, snapshot({ waiting: waitingOf(rows), ...over }), opts);
   const cancels = (o) => list([row({ jobId: "gh-x", bucket: "slot", ...o })]).includes('data-action="cancel-queued"');
   assert.equal(cancels({}), true);
   for (const bad of [{ attemptsMade: 1 }, { attemptsMade: null }, { stalled: 1 }, { stalled: null }, { recovery: true }, { schedulerNext: true }, { jobId: "bad id" }]) assert.equal(cancels(bad), false, JSON.stringify(bad));
@@ -327,76 +378,76 @@ test("In line: Cancel only for a job cancel-queued would plan; each other action
   assert.ok(list([sched("nightly-tidy")], {}, { pages }).includes('href="/automation/triggers/1/edit">Edit<'));
 });
 
-test("In line: Start now and Clear cooldown are the row's own button, the first a paid write", () => {
+test("In line, by reason: Start now is the row's own button", () => {
   const held = row({ jobId: "gh-h", bucket: "check", why: "wait-hold", known: true, trigger: 2, untilAt: NOW + 5 * M, held: { since: NOW - M, label: null, checks: 1, after: null, answers: [] } });
-  const out = draw(systemLine, snapshot({ waiting: waitingOf([held]) }));
-  assert.match(out, /data-action="start-now"[^]*?<button class="btn btn--sm btn--paid" type="submit">Start now</);
-  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!draw(systemLine, snapshot({ waiting: waitingOf([held]) }), opts).includes("data-action"));
+  const out = draw(systemQueues, snapshot({ waiting: waitingOf([held]) }));
+  assert.match(out, /data-action="start-now"[^]*?<button class="btn btn--sm" type="submit">(?:(?!<\/button>)[^])*Start now</);
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!draw(systemQueues, snapshot({ waiting: waitingOf([held]) }), opts).includes("data-action"));
 });
 
-test("In line: the first jobs of a reason, the rest counted and linked; calm only when nothing waits on a slot, a run or a check", () => {
+test("In line, by reason: the first jobs of a reason, the rest counted and linked; calm only when nothing waits on a slot, a run or a check", () => {
   const many = Array.from({ length: WAITLIST_ROWS_MAX + 2 }, (_, i) => row({ jobId: `gh-r${i}`, bucket: "retry", why: "retry", known: true, attempt: 2, attempts: 3, attemptsMade: 1, untilAt: NOW + i * M }));
-  const calm = draw(systemLine, snapshot({ waiting: waitingOf(many) }));
+  const calm = draw(systemQueues, snapshot({ waiting: waitingOf(many) }));
   assert.ok(calm.includes(WAITLISTS_CALM));
   assert.equal((calm.match(/<li><span class="wf-line__t">/g) ?? []).length, WAITLIST_ROWS_MAX);
-  assert.match(calm, /And 2 more waiting for this; <a class="link" href="\/fleet\/jobs#p-wj-held">every one is on Jobs<\/a>\./);
-  assert.ok(!draw(systemLine, snapshot()).includes(WAITLISTS_CALM));
+  assert.match(calm, /And 2 more waiting for this; <a class="link" href="\/fleet\/jobs#p-wjc-hall">every one is on Jobs<\/a>\./);
+  assert.ok(!draw(systemQueues, snapshot()).includes(WAITLISTS_CALM));
 });
 
-test("In line under a cut read: every count a floor, no job named the longest, never calm; one that failed is not known", () => {
+test("In line, by reason under a cut read: every count a floor, no job named the longest, never calm; one that failed is not known", () => {
   for (const extra of [{ truncated: true, queuesCut: 2 }, { truncated: true, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: true }] }]) {
-    const out = draw(systemLine, snapshot({ waiting: waitingOf([WAITING[0], WAITING[0], WAITING[3]], extra) }));
+    const out = draw(systemQueues, snapshot({ waiting: waitingOf([WAITING[0], WAITING[0], WAITING[3]], extra) }));
     assert.equal(foldsOf(out).get(WAIT_BUCKET_WORDS.slot.title).sub, "2 or more");
-    assert.match(text(out), /^In line 3 or more jobs /);
+    assert.match(text(out), / holds 3 or more jobs /);
     assert.ok(/the counts are a floor\./i.test(text(out)) && !text(out).includes("Waiting longest"));
-    const calm = draw(systemLine, snapshot({ waiting: waitingOf([WAITING[3]], extra) }));
+    const calm = draw(systemQueues, snapshot({ waiting: waitingOf([WAITING[3]], extra) }));
     assert.ok(!calm.includes(WAITLISTS_CALM), JSON.stringify(extra));
   }
-  assert.match(said(systemLine, snapshot({ waiting: waitingOf([], { truncated: true, queuesCut: 2 }) })), /^In line not known /);
+  assert.match(said(systemQueues, snapshot({ waiting: waitingOf([], { truncated: true, queuesCut: 2 }) })), / holds not known /);
   for (const role of ["operator", "viewer"]) {
-    const lost = said(systemLine, snapshot({ waiting: { unreachable: true } }), { role });
-    assert.match(lost, /^In line not known The waiting jobs could not be read\./);
-    assert.ok(lost.includes(SYSTEM_WORDS.scheduled) && lost.includes(SYSTEM_WORDS.queues), "what was read is still drawn");
+    const lost = said(systemQueues, snapshot({ waiting: { unreachable: true } }), { role });
+    assert.match(lost, / holds not known The waiting jobs could not be read\./);
+    assert.ok(lost.includes(SYSTEM_WORDS.queues), "what was read is still drawn");
   }
   const queues = (n, truncated = () => false) => Array.from({ length: n }, (_, i) => ({ queue: i === 0 ? "pi-jobs" : `pi-jobs@h${i}`, inLine: 0, scheduled: 0, truncated: truncated(i) }));
-  const floorOf = (extra) => /<p class="wf-sys__l">([^<]*so the counts are a floor\.)</.exec(draw(systemLine, snapshot({ waiting: waitingOf(WAITING, extra) })))?.[1] ?? null;
+  const floorOf = (extra) => /<p class="wf-sys__l">([^<]*so the counts are a floor\.)</.exec(draw(systemQueues, snapshot({ waiting: waitingOf(WAITING, extra) })))?.[1] ?? null;
   assert.equal(floorOf({ byQueue: queues(64), queuesCut: 3, truncated: true }), "Only the first 64 queues were read; 3 more were not, so the counts are a floor.");
   assert.equal(floorOf({ byQueue: queues(64, (i) => i === 5), queuesCut: 1, truncated: true }), "Only the first 64 queues were read; 1 more was not, and a queue holds more waiting jobs than one read takes, so the counts are a floor.");
   assert.equal(floorOf({ byQueue: queues(4), queuesCut: 0, truncated: false }), null);
   // Cut by one queue's length alone: the sentence every page says it in.
-  assert.ok(said(systemLine, snapshot({ waiting: waitingOf(WAITING, { byQueue: queues(4, (i) => i === 0), queuesCut: 0, truncated: true }) })).includes(`${WAITING_CUT_TEXT} The counts are a floor.`));
+  assert.ok(said(systemQueues, snapshot({ waiting: waitingOf(WAITING, { byQueue: queues(4, (i) => i === 0), queuesCut: 0, truncated: true }) })).includes(`${WAITING_CUT_TEXT} The counts are a floor.`));
 });
 
-test("In line for a viewer: the worker's vocabulary, no action, no check's profile; read-only: an operator's words and no form", () => {
-  const out = draw(systemLine, snapshot(), { role: "viewer" });
+test("In line, by reason for a viewer: the worker's vocabulary, no action, no check's profile; read-only: an operator's words and no form", () => {
+  const out = draw(systemQueues, snapshot(), { role: "viewer" });
   assert.ok(!out.includes("data-action") && !out.includes('class="btn') && !out.includes("ci-green") && !out.includes(esc(FREE_SLOT_TEXT)));
   assert.ok(out.includes(`Recorded reason: <span class="code">brand-new-why</span>, ${NO_EXPLANATION}`));
   assert.ok(out.includes("Where an operator changes it:") && !out.includes("What you can do"));
-  const still = draw(systemLine, snapshot(), { readOnly: true });
+  const still = draw(systemQueues, snapshot(), { readOnly: true });
   assert.ok(!still.includes("data-action") && !still.includes('class="btn'));
   assert.ok(still.includes("still holds one of its slots") && still.includes(esc(FREE_SLOT_TEXT)) && still.includes("ci-green"));
 });
 
-test("In line: a job in the queue of a host the registry no longer names says so, and What each queue holds lists that queue", () => {
+test("In line, by reason: a job in the queue of a host the registry no longer names says so, and What each queue holds lists that queue", () => {
   const stray = row({ jobId: "gh-z1", bucket: "slot", why: "host-slot", known: true, host: "zeta", queue: "pi-jobs@zeta" });
   const read = waitingOf([stray], { byQueue: [{ queue: "pi-jobs", inLine: 0, scheduled: 0, truncated: false }, { queue: "pi-jobs@zeta", inLine: 1, scheduled: 0, truncated: false }, { queue: "pi-jobs@old", inLine: 0, scheduled: 0, truncated: false }] });
   // As the reader marks them (`withGoneHosts`), off the same registry the snapshot holds.
   const waiting = withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: null });
   for (const role of ["operator", "viewer"]) {
-    const out = said(systemLine, snapshot({ waiting }), { role });
+    const out = said(systemQueues, snapshot({ waiting }), { role });
     assert.match(out, /\. It is in pi-jobs@zeta, whose machine is not in the registry/);
     assert.match(out, /@zeta 1 in line, its machine not in the registry/);
     assert.ok(!out.includes("@old"), "a queue with nothing in line is not listed");
   }
   assert.equal(withGoneHosts(read, { hosts: snapshot().hostBudgets, degraded: "x" }), read, "an unread registry judges none");
-  assert.match(said(systemLine, snapshot()), /What each queue holds pi-jobs 1 waiting, 8 delayed @build3 0 @mini1 0 @mini2 paused, 1 held by the pause/);
+  assert.match(said(systemQueues, snapshot()), /What each queue holds pi-jobs 1 waiting, 8 delayed @build3 0 @mini1 0 @mini2 paused, 1 held by the pause/);
 });
 
-// ---- Scheduled next (carried over) ------------------------------------------------------------------------------------------
+// ---- Next ------------------------------------------------------------------------------------------
 
-const scheduledOf = (over) => /Scheduled next (.*?) What each queue holds/.exec(said(systemLine, snapshot({ waiting: waitingOf([]), ...over })))?.[1] ?? null;
+const scheduledOf = (over) => /^Next All schedules (.*)$/.exec(said(systemNext, snapshot({ waiting: waitingOf([]), ...over })))?.[1] ?? null;
 
-test("Scheduled next: the next pause window, then the next three cron starts, soonest first, the rest counted", () => {
+test("Next: the next pause window, then the next three cron starts, soonest first, the rest counted", () => {
   const schedulers = [["late", 4 * H], ["soon", H], ["old", -H], ["third", 3 * H], ["second", 2 * H]].map(([key, d]) => ({ key, name: "local", next: NOW + d }));
   const pauseWindows = windows([{ scope: "github:acme/web", from: "02:00", to: "06:00", tz: "UTC" }, { scope: "github:acme/api", from: "18:00", to: "20:00", tz: "UTC" }]);
   const out = scheduledOf({ schedulers, pauseWindows });
@@ -405,7 +456,7 @@ test("Scheduled next: the next pause window, then the next three cron starts, so
   assert.ok(!out.includes("old") && !out.includes("local"), "never a start already past, never BullMQ's own job name");
 });
 
-test("Scheduled next: a pause of everything is read first, every other scope that is on after it, and the next start always", () => {
+test("Next: a pause of everything is read first, every other scope that is on after it, and the next start always", () => {
   const all = { scope: "*", from: "15:00", to: "16:00" }, api = { scope: "github:acme/api", from: "15:00", to: "20:00" };
   const pauses = (list) => scheduledOf({ schedulers: [], pauseWindows: windows(list) });
   // Everything is paused until 16:00 and one repository longer: the longer one never stands in for it, whichever the file names first.
@@ -422,17 +473,17 @@ test("Scheduled next: a pause of everything is read first, every other scope tha
   assert.equal(pauses([tonight("acme/api"), tonight("*")]), "Next pause: everything 2026-10-08 18:00 UTC, 18:00 to 20:00 UTC");
 });
 
-test("Scheduled next: more pauses on than the card names stand in a fold, everything's own never among them; a folder by its last name", () => {
+test("Next: more pauses on than the card names stand in a fold, everything's own never among them; a folder by its last name", () => {
   const on = (scope, to) => ({ scope, from: "15:00", to });
   const snap = snapshot({ schedulers: [], pauseWindows: windows([on("github:acme/api", "20:00"), on("github:acme/web", "19:00"), on("/srv/clients/acme-site", "18:00"), on("github:acme/docs", "17:00"), on("*", "16:00")]) });
-  const card = draw(systemLine, snap);
+  const card = draw(systemNext, snap);
   const fold = foldsOf(card).get(SYSTEM_WORDS.pausesMore);
   assert.equal(fold.sub, "2");
   assert.equal(text(fold.body), "Paused now: .../acme-site until 2026-10-08 18:00 UTC Paused now: acme/docs until 2026-10-08 17:00 UTC");
-  assert.match(text(card), /Scheduled next Paused now: everything until 2026-10-08 16:00 UTC Paused now: acme\/api until 2026-10-08 20:00 UTC Paused now: acme\/web until 2026-10-08 19:00 UTC Also paused now 2 .* Next pause: /);
+  assert.match(text(card), /^Next All schedules Paused now: everything until 2026-10-08 16:00 UTC Paused now: acme\/api until 2026-10-08 20:00 UTC Paused now: acme\/web until 2026-10-08 19:00 UTC Also paused now 2 .* Next pause: /);
 });
 
-test("Scheduled next: windows of one scope that meet are one pause, to where the last ends; one with no end in a week says at least", () => {
+test("Next: windows of one scope that meet are one pause, to where the last ends; one with no end in a week says at least", () => {
   const pauses = (list) => scheduledOf({ schedulers: [], pauseWindows: windows(list) });
   const evening = { scope: "*", from: "15:00", to: "00:00" }, night = { scope: "*", from: "00:00", to: "06:00" };
   assert.equal(pauses([evening, night]), "Paused now: everything until 2026-10-09 06:00 UTC Next pause: everything 2026-10-09 15:00 UTC, 15:00 to 00:00 UTC", "never until midnight, nor a next pause at midnight");
@@ -440,7 +491,7 @@ test("Scheduled next: windows of one scope that meet are one pause, to where the
   assert.equal(pauses([evening, { ...night, to: "15:00" }]), "Paused now: everything at least until 2026-10-16 00:00 UTC");
 });
 
-test("Scheduled next: none is said only of what was looked for: a week of pauses, and schedules that are not overdue", () => {
+test("Next: none is said only of what was looked for: a week of pauses, and schedules that are not overdue", () => {
   const none = `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesNone}`;
   assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [] } }), none);
   assert.equal(scheduledOf({ schedulers: [], pauseWindows: { missing: true } }), none, "no file is no pause");
@@ -458,7 +509,7 @@ test("Scheduled next: none is said only of what was looked for: a week of pauses
   assert.match(scheduledOf({ schedulers: late(WAITING_DUE_GRACE_MS), pauseWindows: { windows: [] } }), /^nightly 2026-10-08 15:/);
 });
 
-test("Scheduled next: pause windows or schedules not read are said, never as none; a schedule with no id to show is counted", () => {
+test("Next: pause windows or schedules not read are said, never as none; a schedule with no id to show is counted", () => {
   assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [], unreadable: "EACCES at /srv" } }), `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesUnread}`);
   assert.equal(scheduledOf({ schedulers: [], pauseWindows: { windows: [], invalid: "bad" } }), `${SYSTEM_WORDS.startsNone} ${SYSTEM_WORDS.pausesInvalid}`);
   assert.equal(scheduledOf({ schedulers: [], schedulersReadInPart: true, pauseWindows: { windows: [] } }), `${SYSTEM_WORDS.pausesNone} ${SCHEDULES_PART_TEXT}`);
@@ -474,17 +525,18 @@ test("Scheduled next: pause windows or schedules not read are said, never as non
 const limitsOf = (out) => new Map([...out.matchAll(/<div class="meterrow">([^]*?)<\/div>/g)].map((m) => [text(/<span class="meterrow__l">([^]*?<\/small>)<\/span>/.exec(m[1])[1]), { value: text(/<span class="meterrow__v"[^>]*>([^]*)$/.exec(m[1])[1]), tone: /class="pbar tone-([a-z]+)"/.exec(m[1])?.[1], hold: m[1].includes("pbar__hold") }]));
 const FILES = { scopedLimits: { limits: [{ scope: "github:acme/api", day: 10, week: 40 }, { scope: "/srv/clients/acme-site", day: 4 }, { scope: "project:web", month: 90 }] }, scopedBudget: { rows: [{ day: 10, week: 22 }, { day: 1 }, { month: null }] } };
 
-test("Limits: the deployment's dollars and jobs today and this week, every other cap folded, the soft hold's line on the job windows alone", () => {
-  const out = draw(systemLimits, snapshot({ ...FILES }));
-  const first = limitsOf(out.slice(0, out.indexOf("<details")));
+test("Limits: the deployment's dollars and jobs today and this week, every other cap one press away, the soft hold's line on the job windows alone", () => {
+  const out = draw(systemAll, snapshot({ ...FILES }));
+  const page = draw(systemLimits, snapshot({ ...FILES }));
+  const first = [...page.matchAll(/<span class="meterrow__l">([^<]*)<small>([^]*?)<\/small>/g)].map((m) => `${m[1]} ${text(m[2])}`);
   const all = limitsOf(out);
-  assert.deepEqual([...first.keys()], ["Paid today the deployment", "Jobs today refused from 80%", "Jobs this week refused from 80%", "github:acme/api a repository, jobs today"], "and one that is full stands with them");
-  assert.equal(foldsOf(out).get(SYSTEM_WORDS.otherLimits).sub, String(all.size - first.size));
-  assert.deepEqual(all.get("Paid today the deployment"), { value: "$15.04 / $25.00", tone: "ok", hold: false });
+  assert.deepEqual(first, ["github:acme/api a repository, jobs today, full until 2026-10-09 00:00 UTC", "Jobs this week refused from 80%", "Paid today everything", "Jobs today refused from 80%"], "what is full leads, then what is past the soft hold");
+  assert.ok(page.includes(`<a class="link" href="#p-wsc-all">All ${all.size}</a>`), "and the rest is one press away");
+  assert.deepEqual(all.get("Paid today everything"), { value: "$15.04 / $25.00", tone: "ok", hold: false });
   assert.deepEqual(all.get("Jobs today refused from 80%"), { value: "25 / 40", tone: "ok", hold: true });
   assert.deepEqual(all.get("Jobs this week refused from 80%"), { value: "165 / 200", tone: "attention", hold: true }, "past the soft hold");
   assert.deepEqual(all.get("Jobs this month refused from 80%"), { value: "168 / 600", tone: "ok", hold: true });
-  assert.deepEqual(all.get("Tokens today the deployment"), { value: "3,120,000 / 8,000,000", tone: "ok", hold: false });
+  assert.deepEqual(all.get("Tokens today everything"), { value: "3,120,000 / 8,000,000", tone: "ok", hold: false });
   assert.deepEqual(all.get("web a project, paid this week"), { value: "$10.40 / $40.00", tone: "ok", hold: false });
   assert.deepEqual(all.get("claude-sonnet-5-5 a model, paid this week"), { value: "$24.60 / $60.00", tone: "ok", hold: false });
   // A limit of its own refuses at its cap: the soft hold is the deployment's alone (worker budget.mjs).
@@ -495,90 +547,93 @@ test("Limits: the deployment's dollars and jobs today and this week, every other
 });
 
 test("Limits: a window's tone is the budget's own band: amber from the soft hold, full at the cap, a dollar window by its own word", () => {
-  const tone = (what, budget, overlay, dollars = { rows: [] }) => limitsOf(draw(systemLimits, snapshot({ budget, settings: { overlay }, dollars }))).get(what)?.tone;
+  const tone = (what, budget, overlay, dollars = { rows: [] }) => limitsOf(draw(systemAll, snapshot({ budget, settings: { overlay }, dollars }))).get(what)?.tone;
   assert.equal(tone("Jobs today refused from 80%", { day: 32 }, { dailyCap: 40, softHoldPct: 80 }), "attention");
   assert.equal(tone("Jobs today refused from 80%", { day: 31 }, { dailyCap: 40, softHoldPct: 80 }), "ok");
   assert.equal(tone("Jobs today refused from 80%", { day: 40 }, { dailyCap: 40, softHoldPct: 80 }), "failed");
-  assert.equal(tone("Jobs today the deployment", { day: 39 }, { dailyCap: 40 }), "ok", "no soft hold: ok up to the cap");
-  assert.equal(tone("Tokens today the deployment", { tokensToday: 90 }, { dailyTokenCap: 100, softHoldPct: 80 }), "ok");
-  assert.equal(tone("Tokens today the deployment", { tokensToday: 100 }, { dailyTokenCap: 100, softHoldPct: 80 }), "failed");
+  assert.equal(tone("Jobs today everything", { day: 39 }, { dailyCap: 40 }), "ok", "no soft hold: ok up to the cap");
+  assert.equal(tone("Tokens today everything", { tokensToday: 90 }, { dailyTokenCap: 100, softHoldPct: 80 }), "ok");
+  assert.equal(tone("Tokens today everything", { tokensToday: 100 }, { dailyTokenCap: 100, softHoldPct: 80 }), "failed");
   // A limit of its own has no soft hold: past the deployment's line it is as it was, up to its cap.
-  const own = (day) => limitsOf(draw(systemLimits, snapshot({ settings: { overlay: { softHoldPct: 80 } }, scopedLimits: { limits: [{ scope: "acme/api", day: 10 }] }, scopedBudget: { rows: [{ day }] } }))).get("acme/api a repository, jobs today").tone;
+  const own = (day) => limitsOf(draw(systemAll, snapshot({ settings: { overlay: { softHoldPct: 80 } }, scopedLimits: { limits: [{ scope: "acme/api", day: 10 }] }, scopedBudget: { rows: [{ day }] } }))).get("acme/api a repository, jobs today").tone;
   assert.deepEqual([own(9), own(10)], ["ok", "failed"]);
-  const dollar = (full) => tone("Paid today the deployment", {}, {}, { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 100, counterMicros: 99, full }] });
+  const dollar = (full) => tone("Paid today everything", {}, {}, { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 100, counterMicros: 99, full }] });
   assert.equal(dollar(true), "failed");
   assert.equal(dollar(false), "ok");
   // A limit a hair short of its cap is never drawn full.
-  const fill = (used) => /<rect class="pbar__fill" width="([^"]+)"/.exec(draw(systemLimits, snapshot({ budget: { tokensToday: used }, settings: { overlay: { dailyTokenCap: 1_000_000 } }, dollars: { rows: [] } })))[1];
+  const fill = (used) => /<rect class="pbar__fill" width="([^"]+)"/.exec(draw(systemAll, snapshot({ budget: { tokensToday: used }, settings: { overlay: { dailyTokenCap: 1_000_000 } }, dollars: { rows: [] } })))[1];
   assert.deepEqual([fill(999_999), fill(1_000_000)], ["99.0%", "100.0%"]);
 });
 
 test("Limits: a folder is named by its last folder for every role, never its path", () => {
   const dollars = { rows: [["/home/sam/clients/acme-secret", "day"], ["C:\\Users\\sam\\clients\\winfolder", "week"], ["acme/widgets", "week"]].map(([name, window]) => ({ ledger: "scope", name, window, capMicros: 5_000_000, counterMicros: 1, full: false })) };
   for (const role of ["operator", "viewer"]) {
-    const out = draw(systemLimits, snapshot({ dollars, ...FILES }), { role });
+    const out = draw(systemAll, snapshot({ dollars, ...FILES }), { role });
     for (const raw of ["/home/sam", "clients/acme-secret", "Users", "/srv/clients"]) assert.ok(!out.includes(raw), `${role}: ${raw} is nowhere`);
     for (const what of [".../acme-secret a folder, paid today", ".../winfolder a folder, paid this week", "acme/widgets a repository, paid this week"]) assert.ok(limitsOf(out).has(what), `${role}: ${what}`);
   }
 });
 
 test("Limits: what the soft hold does and how many it refused today, linked to those runs; a read that failed is said", () => {
-  const out = draw(systemLimits, snapshot());
+  const out = draw(systemAll, snapshot());
   assert.match(text(out), /The soft hold: past 80% of a job-count window new starts are refused, not held\. It refused 3 today\. Dollar caps refuse at the cap\./);
   assert.ok(out.includes('<a class="link" href="/runs?outcome=refused&amp;reason=soft-hold">refused 3 today</a>'));
-  assert.ok(said(systemLimits, snapshot({ softHoldToday: { count: 2, floor: true } })).includes("refused at least 2 today"));
-  assert.ok(said(systemLimits, snapshot({ softHoldToday: { count: 0, floor: false } })).includes("It refused 0 today."));
-  assert.ok(said(systemLimits, snapshot({ softHoldToday: null })).includes("How many it refused today could not be read."));
+  assert.ok(said(systemAll, snapshot({ softHoldToday: { count: 2, floor: true } })).includes("refused at least 2 today"));
+  assert.ok(said(systemAll, snapshot({ softHoldToday: { count: 0, floor: false } })).includes("It refused 0 today."));
+  assert.ok(said(systemAll, snapshot({ softHoldToday: null })).includes("How many it refused today could not be read."));
   const none = { settings: { overlay: { dailyCap: 40 } } };
-  assert.ok(!said(systemLimits, snapshot({ ...none, softHoldToday: { count: 0, floor: false } })).includes("soft hold"), "none set and none refused: no line");
-  assert.ok(said(systemLimits, snapshot({ ...none, softHoldToday: { count: 1, floor: false } })).includes("The soft hold refused 1 today"));
+  assert.ok(!said(systemAll, snapshot({ ...none, softHoldToday: { count: 0, floor: false } })).includes("soft hold"), "none set and none refused: no line");
+  assert.ok(said(systemAll, snapshot({ ...none, softHoldToday: { count: 1, floor: false } })).includes("The soft hold refused 1 today"));
 });
 
 test("Limits with each read behind it failed: said in its own words, never the empty sentence, never the reader's message", () => {
   const none = snapshot({ settings: { overlay: {} }, dollars: { rows: [] }, softHoldToday: null });
-  assert.ok(draw(systemLimits, none).includes(CAPS_EMPTY_TEXT) && !draw(systemLimits, none).includes("could not be read"));
-  const lost = said(systemLimits, snapshot({ settings: { overlay: {} }, dollars: { rows: [], unreachable: "connect build3.lan" } }));
+  assert.ok(draw(systemAll, none).includes(CAPS_EMPTY_TEXT) && !draw(systemAll, none).includes("could not be read"));
+  const lost = said(systemAll, snapshot({ settings: { overlay: {} }, dollars: { rows: [], unreachable: "connect build3.lan" } }));
   assert.ok(lost.includes("The dollar counters could not be read.") && !lost.includes("build3.lan") && !lost.includes(CAPS_EMPTY_TEXT));
   // A counter nobody read: its limit stands, and says not known, never a 0.
-  const count = draw(systemLimits, snapshot({ settings: { overlay: { dailyCap: 40 } }, dollars: { rows: [] }, budget: null }));
-  assert.deepEqual(limitsOf(count).get("Jobs today the deployment"), { value: "not known / 40", tone: "idle", hold: false });
+  const count = draw(systemAll, snapshot({ settings: { overlay: { dailyCap: 40 } }, dollars: { rows: [] }, budget: null }));
+  assert.deepEqual(limitsOf(count).get("Jobs today everything"), { value: "not known / 40", tone: "idle", hold: false });
   assert.ok(text(count).includes("The job or token counters could not be read"));
-  const dollar = draw(systemLimits, snapshot({ dollars: { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 25_000_000, counterMicros: null, full: false }] } }));
-  assert.deepEqual(limitsOf(dollar).get("Paid today the deployment"), { value: "not known / $25.00", tone: "idle", hold: false });
+  const dollar = draw(systemAll, snapshot({ dollars: { rows: [{ ledger: "deployment", name: null, window: "day", capMicros: 25_000_000, counterMicros: null, full: false }] } }));
+  assert.deepEqual(limitsOf(dollar).get("Paid today everything"), { value: "not known / $25.00", tone: "idle", hold: false });
   assert.ok(text(dollar).includes("The dollar counters could not be read."));
   for (const [settings, word] of [[{ path: "/srv/pi/settings.json", invalid: "dailyCap: must be a positive integer" }, "The settings overlay does not load, so its caps are not drawn."], [{ path: "/srv/pi/settings.json", invalid: "settings file unreadable (EACCES)" }, "The settings overlay could not be read, so its caps are not drawn."], [null, "The settings overlay could not be read, so its caps are not drawn."], [{ invalid: "x", overlay: { dailyCap: 40, softHoldPct: 80 } }, "The settings overlay does not load, so its caps are not drawn."]]) {
-    const out = draw(systemLimits, snapshot({ settings }));
-    assert.ok(text(out).includes(word) && !out.includes(CAPS_EMPTY_TEXT) && !out.includes("Jobs today") && !out.includes("must be a positive") && !out.includes("/srv/pi") && limitsOf(out).has("Paid today the deployment"), JSON.stringify(settings));
+    const out = draw(systemAll, snapshot({ settings }));
+    assert.ok(text(out).includes(word) && !out.includes(CAPS_EMPTY_TEXT) && !out.includes("Jobs today") && !out.includes("must be a positive") && !out.includes("/srv/pi") && limitsOf(out).has("Paid today everything"), JSON.stringify(settings));
   }
-  assert.ok(said(systemLimits, snapshot({ scopedLimits: { limits: [], unreadable: "EACCES" } })).includes(SYSTEM_WORDS.scopedUnread));
-  assert.ok(said(systemLimits, snapshot({ scopedLimits: { limits: [], invalid: "bad" } })).includes(SYSTEM_WORDS.scopedInvalid));
+  for (const render of [systemLimits, systemAll]) {
+    assert.ok(said(render, snapshot({ scopedLimits: { limits: [], unreadable: "EACCES" } })).includes(SYSTEM_WORDS.scopedUnread));
+    assert.ok(said(render, snapshot({ scopedLimits: { limits: [], invalid: "bad" } })).includes(SYSTEM_WORDS.scopedInvalid));
+    assert.ok(said(render, snapshot({ dollars: { rows: [], unreachable: "x" } })).includes("The dollar counters could not be read."));
+  }
 });
 
 // ---- the kill switch -------------------------------------------------------------------------------------------------------
 
 test("Pause everything: Pause while anything runs, Resume once any of it is paused, both where a queue's state is not known", () => {
-  const forms = (over, opts) => [...draw(systemPause, snapshot(over), opts).matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]);
+  const drawnWith = (over, opts) => `${draw(systemHead, over === null ? null : snapshot(over), opts)}${draw(systemNow, over === null ? null : snapshot(over), opts)}`;
+  const forms = (over, opts) => [...drawnWith(over, opts).matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]);
   const q = snapshot().queue;
   assert.deepEqual(forms({}), ["fleet-pause"]);
   assert.deepEqual(forms({ queue: { ...q, pausedState: true } }), ["fleet-resume"]);
   assert.deepEqual(forms({ queue: { ...q, pausedPartial: true } }), ["fleet-pause", "fleet-resume"]);
-  assert.deepEqual(forms({ queue: { ...q, fleetDegraded: "x" } }), ["fleet-pause", "fleet-resume"]);
-  const out = draw(systemPause, snapshot({ queue: { ...q, pausedPartial: true } }));
-  assert.match(out, /data-action="fleet-pause"[^]*?btn--danger/);
-  assert.match(out, /data-action="fleet-resume"[^]*?btn--paid/, "a resume spends again");
-  assert.match(said(systemPause, snapshot()), /Running jobs keep running; delayed and held jobs wait\. Always-on automations stop too\./);
-  assert.deepEqual(forms({}, { role: "viewer" }), []);
-  assert.ok(said(systemPause, snapshot(), { role: "viewer" }).includes(SYSTEM_WORDS.viewer));
-  assert.deepEqual(forms({}, { readOnly: true }), []);
-  assert.ok(said(systemPause, snapshot(), { readOnly: true }).includes(SYSTEM_WORDS.readOnly));
+  const unknown = { queue: { ...q, fleetDegraded: "x" } };
+  assert.deepEqual(forms(unknown), ["fleet-pause", "fleet-resume"]);
+  assert.ok(said(systemNow, snapshot(unknown)).includes(SYSTEM_WORDS.bothText));
+  assert.match(drawnWith({ queue: { ...q, pausedPartial: true } }), /data-action="fleet-resume"[^]*?btn--paid/, "a resume spends again");
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.deepEqual(forms({ queue: { ...q, pausedPartial: true } }, opts), []);
   // With nothing read the switch stays, for an operator who can write alone.
-  assert.deepEqual([...draw(systemPause, null).matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["fleet-pause", "fleet-resume"]);
-  assert.ok(!draw(systemPause, null, { role: "viewer" }).includes("data-action"));
+  assert.deepEqual(forms(null), ["fleet-pause", "fleet-resume"]);
+  assert.ok(!drawnWith(null, { role: "viewer" }).includes("data-action"));
 });
 
-test("Go deeper leads to Runs, Fleet, Spend and Settings, each by its own address", () => {
-  const out = String(systemDeeper(viewOf(snapshot())));
-  assert.deepEqual([...out.matchAll(/<a class="wf-tpl" href="([^"]+)"><span[^]*?<b>([^<]+)<\/b>/g)].map((m) => [m[1], m[2]]), [["/runs", "Runs"], ["/fleet", "Fleet"], ["/spend", "Spend"], ["/settings", "Settings"]]);
+test("The rest of it: a line each to what is one press away, the subscriptions for an operator alone", () => {
+  const lines = (opts) => [...draw(systemRest, snapshot(), opts).matchAll(/<a href="([^"]+)"[^>]*>(?:(?!<\/a>)[^])*?<b>([^<]+)/g)].map((m) => [m[1], m[2]]);
+  const all = lines({});
+  assert.deepEqual(all.map(([, title]) => title), [SYSTEM_WORDS.health, SYSTEM_WORDS.queues, "Locks", "Kept sandboxes", "Network", "Subscriptions"]);
+  assert.deepEqual(all.slice(0, 2).map(([href]) => href), ["#p-wsc-health", "#p-wsc-queues"]);
+  assert.ok(!lines({ role: "viewer" }).some(([, title]) => title === "Subscriptions"));
 });
 
 test("the live pill: each read only System stands on that failed marks its page Not live, where the page says so, and no other page", () => {
@@ -607,12 +662,12 @@ test("the live swap: an open fold with buttons holds nothing back, takes the new
   const golden = readFileSync(new URL("./fixtures/console/system.operator.html", import.meta.url), "utf8");
   const swapOver = (page) => {
     const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/system" });
-    const foldOf = () => w.document.getElementById("p-ws-machines").querySelector("details.wf-fold");
+    const foldOf = () => w.document.getElementById("p-wsc-queues").querySelector("details.wf-fold");
     assert.ok(foldOf().querySelector("form[data-action]"), "its buttons are in the fold");
     foldOf().setAttribute("open", "");
     w.streams[0].emit("open");
-    w.streams[0].emit("panel", { id: "p-ws-machines", html: String(systemMachines(viewOf(snapshot()))).replace("<h2>Machines", "<h2>Machines swapped") });
-    return { swapped: w.document.getElementById("p-ws-machines").textContent.includes("Machines swapped"), open: foldOf().hasAttribute("open") };
+    w.streams[0].emit("panel", { id: "p-wsc-queues", html: String(systemQueues(viewOf(snapshot()))).replace("<h2>In line", "<h2>Swapped, in line") });
+    return { swapped: w.document.getElementById("p-wsc-queues").textContent.includes("Swapped, in line"), open: foldOf().hasAttribute("open") };
   };
   assert.deepEqual(swapOver(golden), { swapped: true, open: true });
   assert.deepEqual(swapOver(golden.replaceAll(" data-live-fold", "")), { swapped: false, open: true });

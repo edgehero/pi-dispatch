@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ACTIVE_PARTIAL_TEXT, ACTIVE_UNREAD_TEXT, JOBS_WORDS, QUEUES_UNREAD_TEXT, SUPERSEDED_ROW_TEXT, failedWhy } from "../src/console/panels/jobs.mjs";
 import * as jobs from "../src/console/panels/jobs.mjs";
+import { hostNow } from "../src/console/panels/host.mjs";
 import * as fleet from "../src/console/panels/fleet.mjs";
 import * as venues from "../src/console/panels/venues.mjs";
 import { PAGES, loadPageData, pagePanels, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
@@ -91,17 +92,19 @@ test("a viewer, an agent's reader and a read-only console get no form on any of 
 
 // ---- Machines -------------------------------------------------------------------------------------------------------------------
 
-const cardOf = (v, name) => { const out = draw(fleet.fleetMachines, v); return out.split('<article class="mc">').find((part) => part.includes(`>${name}</a></b>`)) ?? ""; };
+const cardOf = (v, name) => { const out = draw(fleet.fleetMachines, v); return out.split('<section class="wf-card mc">').find((part) => part.includes(`>${name}</a></h2>`)) ?? ""; };
+/** What the machine's own page says of its problems: Fleet names each, and its page tells it in full. */
+const told = (v, name) => say(hostNow, { ...v, query: { ...v.query, name } });
 const kinds = (v, h) => fleet.machineProblems(v, h).map((p) => p.kind);
 
-test("a machine's card: its slots, memory, CPU, labels, version, doctor's counts, venues and what waits for it", () => {
-  const s = base({ hostBudgets: [machine("build3", { jobs: [{ id: "gh-1" }, { id: "gh-2", o: true }] })], waiting: { rows: [{ jobId: "gh-3", queue: "pi-jobs@build3" }, { jobId: "gh-4", queue: "pi-jobs", host: "build3" }, { jobId: "gh-5", queue: "pi-jobs" }] } });
+test("a machine's card: each slot with the job in it, memory, CPU, labels, version and venues", () => {
+  const s = base({ hostBudgets: [machine("build3", { jobs: [{ id: "gh-1" }, { id: "gh-2", o: true }] })], active: [{ jobId: "gh-1", host: "build3", queue: "pi-jobs@build3", target: "acme/web#1", startedAt: NOW - 5 * MIN }], waiting: { rows: [{ jobId: "gh-3", queue: "pi-jobs@build3" }, { jobId: "gh-4", queue: "pi-jobs", host: "build3" }, { jobId: "gh-5", queue: "pi-jobs" }] } });
   const card = cardOf(view(s), "build3");
-  assert.equal((card.match(/wf-slot--busy/g) ?? []).length, 1);
-  assert.equal((card.match(/wf-slot--held/g) ?? []).length, 1);
-  assert.equal((card.match(/wf-slot--free/g) ?? []).length, 1);
+  assert.equal((card.match(/mslot__s--run/g) ?? []).length, 1);
+  assert.equal((card.match(/mslot__s--held/g) ?? []).length, 1);
+  assert.equal((card.match(/mslot__s--free/g) ?? []).length, 1);
   const words = text(card);
-  for (const piece of ["2 of 3 slots busy", "Memory 8 of 24 GiB", "CPU 4 of 12 cores", "linux", "9.9.9", "doctor: 9 passing", "2 jobs wait for it"]) assert.ok(words.includes(piece), `${piece} in ${words}`);
+  for (const piece of ["5macme/web#1", "A job that ended", "Room for one job", "Memory8 / 24 GiB", "CPU4 / 12 cores", "linux", "9.9.9"]) assert.ok(words.includes(piece), `${piece} in ${words}`);
   assert.match(card, /href="\/fleet\/venues\?name=podman"/);
   assert.match(card, /href="\/fleet\/host\?name=build3"/);
 });
@@ -109,11 +112,11 @@ test("a machine's card: its slots, memory, CPU, labels, version, doctor's counts
 test("free slots are never counted where the machine's jobs, its slots or its beat are not known", () => {
   for (const over of [{ concurrency: null }, { jobsMore: 3 }, { jobsMore: null }, { jobsUnreadable: true }, { jobs: null }, { ttlAgeMs: 9 * MIN, staleMs: 9 * MIN }]) {
     const card = cardOf(view(base({ hostBudgets: [machine("build3", over)] })), "build3");
-    assert.ok(text(card).includes(fleet.FLEET_WORDS.slotsUnknown), JSON.stringify(over));
-    assert.ok(!card.includes("wf-slot--free"), JSON.stringify(over));
+    assert.match(text(card), /slots not published|Running jobs unreadable|Not beating|Not every job on it is listed/, JSON.stringify(over));
+    assert.ok(card !== "" && !card.includes("mslot__s--free"), JSON.stringify(over));
   }
   const unpublished = cardOf(view(base({ hostBudgets: [machine("build3", { usedMemMiB: "" })] })), "build3");
-  assert.ok(text(unpublished).includes("Memory use not read, of 24 GiB"), "a figure nobody read is never 0");
+  assert.ok(text(unpublished).includes("Memory: its use was not read, of 24 GiB"), "a figure nobody read is never 0");
 });
 
 test("one problem leads each machine, in the card's order, with its one action; the rest are named beside it", () => {
@@ -130,17 +133,17 @@ test("one problem leads each machine, in the card's order, with its one action; 
   for (const k of ["stopped", "late", "hold", "doctor", "paused", "orphan", "name"]) assert.ok(got.includes(k), k);
   // Each alone, and its one action.
   const one = (over, more = {}) => { const h = machine("build3", over); return { v: view(base({ hostBudgets: [h], ...more })), h }; };
-  const lead = ({ v, h }) => { const card = cardOf(v, "build3"); return [fleet.machineProblems(v, h)[0]?.kind, text(card), actions(card), card]; };
-  let [kind, words, forms, card] = lead(one({ consumerHealth: { state: "failed", rows: [] } }));
+  const lead = ({ v, h }) => { const card = cardOf(v, "build3"); return [fleet.machineProblems(v, h)[0]?.kind, text(card), actions(card), card, told(v, "build3")]; };
+  let [kind, words, forms, card, page] = lead(one({ consumerHealth: { state: "failed", rows: [] } }));
   assert.equal(kind, "stopped"); assert.match(words, /Its worker stopped taking jobs/); assert.match(card, /href="\/fleet\/host\?name=build3#p-who-now"/);
   [kind, words, forms] = lead(one({ staleMs: 9 * MIN, ttlAgeMs: 9 * MIN }));
-  assert.equal(kind, "late"); assert.match(words, /build3 last beat 9m ago/); assert.deepEqual(forms, ["queue-pause"]);
+  assert.equal(kind, "late"); assert.match(words, /beat/i); assert.deepEqual(forms, ["queue-pause"]);
   [kind, words, forms] = lead(one({ jobs: [{ id: "gh-1", o: true }] }));
   assert.equal(kind, "orphan"); assert.match(words, /1 slot held by a job that ended/); assert.deepEqual(forms, []);
   [kind, words, forms] = lead(one({}, { queueCounts: paused }));
   assert.equal(kind, "paused"); assert.deepEqual(forms, ["queue-resume"]);
-  [kind, words, , card] = lead(one({}, { doctor: failing }));
-  assert.equal(kind, "doctor"); assert.match(words, /The image is missing/); assert.match(words, /Pull the image/); assert.match(card, /#p-who-doctor/);
+  [kind, words, , card, page] = lead(one({}, { doctor: failing }));
+  assert.equal(kind, "doctor"); assert.match(words, /The image is missing/); assert.match(page, /Pull the image/); assert.match(card, /#p-who-doctor/);
   [kind, words] = lead(one({}, { doctor: { hosts: [] } }));
   assert.equal(kind, "doctor-old"); assert.match(words, /Doctor has not run/);
   [kind, words] = lead(one({}, { doctor: doctor({ ageMs: 72 * 60 * MIN }) }));
@@ -153,7 +156,7 @@ test("one problem leads each machine, in the card's order, with its one action; 
   // Doctor that could not be read says that, and is no "has not run".
   const unread = one({}, { doctor: { unreachable: true } });
   assert.deepEqual(kinds(unread.v, unread.h), []);
-  assert.match(text(cardOf(unread.v, "build3")), /doctor: not read/);
+  assert.ok(say(fleet.fleetMachines, unread.v).includes(fleet.FLEET_WORDS.doctorUnread));
 });
 
 test("doctor's words, a disk's name and the settings that changed are an operator's; a viewer reads that something fails", () => {
@@ -162,10 +165,13 @@ test("doctor's words, a disk's name and the settings that changed are an operato
   for (const role of ["operator", "viewer"]) {
     const words = text(cardOf(view(s, role), "build3"));
     assert.match(words, /Takes no new job: its disk is nearly full/, role);
-    assert.match(words, /Running jobs finish\./, role);
-    assert.equal(/canary/.test(words), role === "operator", role);
+    const page = told(view(s, role), "build3");
+    assert.match(page, /Running jobs finish\./, role);
+    assert.equal(/canary/.test(`${words} ${page}`), role === "operator", role);
     // The settings lead only where nothing worse does.
-    const older = text(cardOf(view(base({ hostBudgets: [machine("build3", { restartNeeded: ["PI_CANARY"] })] }), role), "build3"));
+    const changed = view(base({ hostBudgets: [machine("build3", { restartNeeded: ["PI_CANARY"] })] }), role);
+    assert.ok(!text(cardOf(changed, "build3")).includes("PI_CANARY"), role);
+    const older = told(changed, "build3");
     assert.match(older, role === "operator" ? /Its \.env changed since its worker started: PI_CANARY\./ : /Its settings changed since its worker started\./, role);
     assert.equal(older.includes("PI_CANARY"), role === "operator", role);
   }
@@ -175,7 +181,8 @@ test("a machine held by its disk guard is held, never paused by a person (#1422)
   const hold = { cause: "disk", text: "docker's own disk has 3% free" };
   const held = machine("build3", { consumerHealth: { state: "held", rows: [], hold } });
   let s = base({ hostBudgets: [held, machine("mini1")] });
-  const words = text(cardOf(view(s), "build3"));
+  assert.match(text(cardOf(view(s), "build3")), /Takes no new job: its disk is nearly full/);
+  const words = told(view(s), "build3");
   assert.match(words, /Docker's own disk has 3% free\./);
   assert.match(words, /Jobs start again once a look at its disk finds room\./);
   assert.match(words, /No person paused it\./);
@@ -192,7 +199,9 @@ test("a machine with no name of its own: said on its card, still healthy, and na
   const h = machine("build3", { routes: false });
   const s = base({ hostBudgets: [h, machine("mini1", { routes: false })], doctorSelf: "build3" });
   const drawn = (granted, name) => cardOf({ ...view(s), data: { snapshot: s, setupGranted: granted } }, name);
-  assert.match(text(drawn(true, "build3")), /Healthy.*no job is sent to it by name or by label/);
+  assert.ok(text(drawn(true, "build3")).includes(fleet.FLEET_WORDS.shared));
+  assert.match(told(view(s), "build3"), /no job is sent to it by name or by label/);
+  assert.equal(fleet.machineState(view(s), h), "healthy", "and it needs no fix");
   assert.deepEqual(actions(drawn(true, "build3")), ["host-name"]);
   assert.deepEqual(actions(drawn(false, "build3")), [], "not without the setup grant");
   assert.deepEqual(actions(drawn(true, "mini1")), [], "not another machine's");
@@ -205,7 +214,7 @@ test("a machine whose row was not read is as it was last seen: no slot, state or
   const v = view(s);
   assert.equal(fleet.machineState(v, h), null);
   const words = text(cardOf(v, "build3"));
-  assert.ok(words.includes(fleet.FLEET_WORDS.asLastSeen) && words.includes(fleet.FLEET_WORDS.slotsUnknown), words);
+  assert.ok(words.includes(fleet.FLEET_WORDS.asLastSeen) && !/Room for one job|Healthy/.test(words), words);
   assert.doesNotMatch(words, /Late|last beat/);
   assert.match(say(fleet.fleetState, v), /The machines could not be read/);
 });
@@ -226,7 +235,7 @@ test("the four filters narrow the machines, together, and never what waits; a ch
     hostBudgets: [machine("build3", { caps: ["l:gpu", "l:linux"], version: "5.8.1" }), machine("mini1", { caps: ["l:mac", "w:ci"], staleMs: 9 * MIN, ttlAgeMs: 9 * MIN, backends: { blessed: ["local"], default: "local" } })],
     waiting: { rows: [{ jobId: "gh-w", queue: "pi-jobs@mini1", why: "paused", bucket: "pause", attemptsMade: 0, stalled: 0 }] },
   });
-  const names = (query) => [...draw(fleet.fleetMachines, { ...view(s), query }).matchAll(/<b><a class="link" href="\/fleet\/host\?name=([a-z0-9]+)"/g)].map((m) => m[1]);
+  const names = (query) => [...draw(fleet.fleetMachines, { ...view(s), query }).matchAll(/<h2><a href="\/fleet\/host\?name=([a-z0-9]+)"/g)].map((m) => m[1]);
   assert.deepEqual(names({}), ["build3", "mini1"]);
   assert.deepEqual(names({ label: "gpu" }), ["build3"]);
   assert.deepEqual(names({ venue: "local" }), ["build3", "mini1"]);
@@ -257,13 +266,18 @@ test("an automation that asks for labels no machine has is in the line with why 
   assert.doesNotMatch(line(part), /No machine can run it/, "a machine not read may hold it");
 });
 
-test("the line: each job with why and its own lever, a cap that says how many more are on Jobs, a floor over a cut read, never a zero for a failed one", () => {
+test("the line: the first jobs with why and one button, every job one press away, a cap that says how many more are on Jobs, a floor over a cut read, never a zero for a failed one", () => {
   const row = (i, over = {}) => ({ jobId: `gh-${i}`, queue: "pi-jobs", state: "delayed", known: true, why: "deferred-start", bucket: "check", attemptsMade: 0, stalled: 0, ...over });
   const s = base({ waiting: { rows: Array.from({ length: fleet.LINE_MAX + 3 }, (_, i) => row(i)) } });
-  const out = draw(fleet.fleetLine, view(s));
+  const page = draw(fleet.fleetLine, view(s));
+  const rows = page.split("<li").slice(1);
+  assert.equal(rows.length, 4);
+  for (const li of rows) assert.deepEqual(actions(li), ["start-now"], "one button a line");
+  assert.match(page, new RegExp(`href="#p-wfc-all">${fleet.LINE_MAX + 3 - 4} more<`));
+  const out = draw(fleet.fleetAll, view(s));
   assert.equal((out.match(/data-action="cancel-queued"/g) ?? []).length, fleet.LINE_MAX);
   assert.ok(actions(out).includes("start-now"), "a dated job starts from here");
-  assert.match(text(out), /3 more on Jobs/); assert.match(out, /href="\/fleet\/jobs#p-wj-held"/);
+  assert.match(text(out), /3 more on Jobs/); assert.match(out, /href="\/fleet\/jobs#p-wjc-hall"/);
   assert.match(say(fleet.fleetLine, view(base({ waiting: { rows: [], truncated: true } }))), /None was read/);
   assert.match(say(fleet.fleetLine, view(base()))
     , /Nothing waits/);
@@ -289,8 +303,8 @@ test("part paused names the queues that are off, and offers both switches; all p
 });
 
 test("the head's switch opens its preview in the page, after the line under the tabs", () => {
-  assert.match(draw(jobs.jobsHead, view()), /data-slot-to="p-wj-state"/);
-  assert.match(draw(jobs.fleetHead, view()), /data-slot-to="p-wf-state"/);
+  assert.match(draw(jobs.jobsHead, view()), /data-slot-to="p-wjc-state"/);
+  assert.match(draw(jobs.fleetHead, view()), /data-slot-to="p-wfc-state"/);
 });
 
 test("two Valkeys: said without a preview on both pages; the deployment's own resume and its command are an operator's", () => {
@@ -400,7 +414,7 @@ test("Change when it starts: the job's own time and check stand in it, only chec
 /** Jobs' two cards that have fields, in a page run by the console's own script. */
 function jobsPage(snapshot) {
   const v = view(snapshot);
-  const cards = html`<section id="p-wj-held" data-panel>${jobs.jobsHeld(v)}</section><section id="p-wj-failed" data-panel>${jobs.jobsFailed(v)}</section>`;
+  const cards = html`<section id="p-wjc-hall" data-panel>${jobs.jobsHeld(v)}</section><section id="p-wjc-fall" data-panel>${jobs.jobsFailed(v)}</section>`;
   const ctx = { session: { name: "ops", role: "operator" }, readOnly: false, data: { parkedCount: 0, now: NOW }, query: {}, theme: null, flash: null, maxStreams: 4 };
   return runConsoleScript(CONSOLE_SCRIPT, String(pageHtml({ title: "pi-dispatch console: Jobs", name: "jobs", body: shellHtml("jobs", ctx, cards), live: "jobs", query: "" })));
 }
@@ -577,19 +591,23 @@ test("every panel of the pages escapes what a machine, a job, a label or an auto
 test("a job whose sandbox waits for an answer is no running one: Running, the queues, the pause and a machine's slots leave it out and say so, with what it keeps", async () => {
   const panel = (page, id) => { const m = new RegExp(`<section[^>]*id="${id}"[^]*?</section>`).exec(page); assert.ok(m, id); return m[0]; };
   const drawn = String(await drawAsks("jobs"));
-  const active = panel(drawn, "p-wj-active");
-  assert.match(text(active), /^Running1, 1 slot held by a job that ended, and 3 paused/);
+  const active = panel(drawn, "p-wjc-active");
+  assert.match(text(active), /^Running, as a table1, 1 slot held by a job that ended, and 3 paused/);
   const [atWork, waits] = active.split("Paused, waiting for your answer");
   assert.ok(atWork.includes("gh-e802") && !/gh-c41f|gh-b3d7|local-9e20/.test(atWork), "none of the three stands among the running ones");
   assert.match(text(waits), /gh-b3d7on mini1, 26m.*?nothing: it sleeps on disk, so its memory is free for other jobs/);
   assert.match(text(waits), /gh-c41fon mini1, 6m.*?no slot; 2 GiB of memory, and the lock web-test-stack until 15:48 UTC/);
   assert.match(text(waits), /local-9e20on mini2, since when is not known.*?no slot; 4 GiB of memory; whether it keeps a lock is not known/);
   assert.equal([...waits.matchAll(/href="\/tasks\/[^"]*"[^>]*>(?:<svg[^]*?<\/svg>)?Open the question/g)].length, 2, "the way to each question that was read");
-  assert.match(text(panel(drawn, "p-wj-queues")), /pi-jobs@mini1.*?00and 2 asking.*?pi-jobs@mini2.*?00and 1 asking/);
-  assert.match(text(panel(drawn, "p-wj-pause")), /Running: 1a pause stops none of them; 3 more wait for your answer/);
-  assert.match(text(panel(String(await drawAsks("fleet")), "p-wf-machines")), /mini1.*?0 of 4 slots busy.*?mini2.*?0 of 2 slots busy/);
+  assert.match(text(panel(drawn, "p-wjc-qall")), /pi-jobs@mini1.*?00and 2 asking.*?pi-jobs@mini2.*?00and 1 asking/);
+  assert.match(text(panel(drawn, "p-wjc-pause")), /Running: 1a pause stops none of them; 3 more wait for your answer/);
+  const machines = String(await drawAsks("fleet")).split('<section class="wf-card mc">');
+  for (const [name, free] of [["mini1", 4], ["mini2", 2]]) {
+    const card = machines.find((part) => part.includes(`>${name}</a></h2>`));
+    assert.deepEqual([card.split("mslot__s--free").length - 1, card.split("mslot__s--run").length - 1], [free, 0], name);
+  }
   // A viewer reads the same and answers nothing.
-  const viewer = panel(String(await drawAsks("jobs", { role: "viewer" })), "p-wj-active");
+  const viewer = panel(String(await drawAsks("jobs", { role: "viewer" })), "p-wjc-active");
   assert.match(text(viewer), /Paused, waiting for an answer 3, not counted as running/);
   assert.deepEqual([actions(viewer), /webhook/.test(viewer)], [[], false]);
 });

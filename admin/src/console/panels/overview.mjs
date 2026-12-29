@@ -285,7 +285,7 @@ export function hrefTo(view, name, query = null, fallback = null) {
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
 export const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
 
-const failedJobsHref = (view) => `${hrefTo(view, "jobs", null, "jobs")}#p-wj-failed`;
+const failedJobsHref = (view) => `${hrefTo(view, "jobs", null, "jobs")}#p-wjc-fall`;
 
 // ---- small words ----------------------------------------------------------------------------------------------------------
 

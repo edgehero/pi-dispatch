@@ -1041,9 +1041,18 @@ opens the page it pointed at.
 Fleet has five views, each at its own address: Machines, Jobs, Locks, Network and Venues. A link to a panel of the one page Fleet was
 opens the view that has it now.
 
+Each view asks one question and answers it in lines and drawings. What a line stands for in full opens on the same page, at an
+address of its own: **In full**, **As a table**, **In numbers** and the lines of **The rest of it** open it.
+
 #### Machines
 
-Each machine is one card. Its first line says **Healthy**, or the most pressing thing that keeps it from work, with the one
+Each machine is one card, with its slots drawn: what runs in each, for which project and how long, **Room for one job** where one is
+free, and a job that ended and still holds one. Memory and CPU are bars where a budget is set. With four to six machines the first two
+are cards, what is wrong first, and the others a line each with its slots as squares; from seven on all are lines, eight at once and the
+others one press away. Three machines are cards too, or two of them while
+something stands above them or one has more than four slots. A machine whose jobs were not all listed says so, and draws no free slot in place of one. One that starts nothing
+now (its worker stopped taking jobs, its disk is nearly full, or its lines are paused) says **Takes no job now** in place of room.
+What is off for the whole fleet, and what is being changed, stands above the cards. The first line of a card says **Healthy**, or the most pressing thing that keeps it from work, with the one
 button for it; what else is wrong is named under it. In this order: its worker stopped taking jobs, its beat is late, it takes
 no new job because its disk is nearly full, doctor finds something failing, it runs an older release than this console, it runs
 with older settings than its `.env` says, its own queue is paused, a job that ended still holds a slot, doctor's result is old,
@@ -1057,18 +1066,21 @@ unreadable or missing.
 - **A machine whose row was not read** is drawn as it was last seen, its free slots are not known, and it is not taken for
   healthy or for late.
 
-**Label**, **Venue**, **State** and **Version** narrow the cards, and the address keeps them. The choices are what the machines
-that were read have.
+**Needs a fix**, **Older release** and **Has room** narrow the cards, each with how many there are. **More filters** opens **Label**,
+**Venue**, **State** and **Version**. The address keeps them, and the choices are what the machines that were read have.
 
-**In line, and what would start each** lists the first twelve waiting jobs with the reason their worker recorded and what a
-person can do; the rest are on Jobs. An automation that asks for labels no machine has is listed there too: each of its jobs
+**In line, and what would start it** has the first waiting jobs, each with the reason its worker recorded and what a person can do.
+**Everything in line** opens the first twelve; the rest are on Jobs. An automation that asks for labels no machine has is listed there too: each of its jobs
 ends before it starts ([`host-requirement-unmet`](triggers.md#which-machine-runs-it)), for nothing. Where a machine publishes no
 labels (an older worker), nothing is said, since it may have them.
 
 #### Jobs
 
-**Running** has every running job, and each slot that a job that ended still holds, because its container was not seen to stop,
-with **Free the slot**. **Queues** has the shared queue and each machine's own, with the pause of that one queue beside its state.
+**Running** has a line for each running job: what it does now, its machine, its time and **Cancel**. A slot that a job that ended still
+holds, because its container was not seen to stop, comes first, with **Free the slot**. **Held** has the jobs that wait on a time or a
+check, the longest first, and one line for all others that wait. **Failed** says why in a sentence, with **Retry**, or **Remove** where the
+work was done since. **Queues** has the shared queue and each machine's own, with the pause of that one queue. **Schedules** says when each
+runs next. Each opens in full below, which the rest of this section is about.
 
 A job whose [sandbox waits for an answer](questions.md#a-sandbox-that-waits) is not a running one and is not stuck: its queue
 still counts it as active, but it takes no slot. It stands apart under Running, as **Paused, waiting for your answer**, with what
@@ -1076,7 +1088,7 @@ it holds: its memory, and the lock it keeps with until when, or nothing once it 
 its task. Running, the queues' counts, the pause card and a machine's slots all leave it out and say how many there are. Where what the
 sandboxes say could not be read, the page says that some of the running jobs may be paused.
 
-Held and delayed lists all waiting jobs within the reader's bounds (200 per queue list and 64 queues), grouped by the worker's
+**Everything held** lists all waiting jobs within the reader's bounds (200 per queue list and 64 queues), grouped by the worker's
 recorded reason. A truncated read says that rows may be missing, and a read that left out a queue's list, or could not
 find every queue, says that instead. The System page's In line links to this list for the rest. A missing reason is named
 rather than guessed. A queue Valkey answered with an error has a row of its own in Queues ("Not read: Valkey answered WRONGTYPE."),
@@ -1214,9 +1226,13 @@ For an operator, from Fleet's head. **Start an upgrade** takes one exact release
 
 #### Venues
 
-Open a venue for the full declaration table. A declaration is the build's table; host observations were read when
-that worker started. A conditional enforced word becomes asserted where its observation does not hold, which can
-fail a floor even on a host that does not bless the venue. Capability words describe what the venue can serve and
+**Where a job can run** has a row for each venue: the machines that allow it, and five things you would notice, as marks. Yes is green, no is
+grey, and yellow needs a newer image. **What a machine asks for** says which venue cannot run there and why, and **OpenShell** whether its
+gateway answered when the worker started.
+
+**All 14 promises** opens the comparison, and a venue its own page part with the full declaration table. A declaration is the build's table;
+host observations were read when that worker started. A conditional enforced word becomes asserted where its observation does not hold,
+which can fail a floor even on a host that does not bless the venue. Capability words describe what the venue can serve and
 are not guarantees compared by floors. Commands and queue error details are operators' alone; viewers see sentence
 fixes, and read-only consoles offer no mutations.
 
@@ -1225,9 +1241,9 @@ fixes, and read-only consoles offer no mutations.
 Fleet's Network tab (`/fleet/network`) shows what jobs may reach and what they were refused ([allow and block a
 host](egress.md#allow-and-block-a-host)).
 
-**Refused in the last 7 days** has one row for each host, reason, project and automation: why, how often, in how many runs, on which
-machines, and when first and last. All, By project and By automation group it. A job that asks the same host again counts once a
-minute. **Allow** asks for whom (this automation, its project or everyone) and **Block** too (its project or everyone); each opens a preview
+**Refused in the last 7 days** has a line for each host: which automation asked, in how many runs, and how often, as a bar. A host opens
+the table, with one row for each host, reason, project and automation, on which machines, and when first and last. All, By project and
+By automation group it. A job that asks the same host again counts once a minute. **Allow** opens on the host's own line and asks for whom: this automation, its project or everyone. **Block it instead** stands under it (its project or everyone). Each opens a preview
 that says who it reaches and which machines cannot take it. There is no Allow for a host on a blocklist, for another port than 443
 or 80, or for a name part of which was taken out as a secret. A host a list has by now says so.
 
@@ -1241,7 +1257,10 @@ the run or the row is from before this was kept, there is no Allow for the autom
 
 **Worth a look** proposes a host no list has that three runs of one automation were refused at. It opens nothing by itself.
 
-**The lists** are everyone's, each project's and each automation's. **Change** opens one: take a host off, or add one or more. A project's list is on
+**What a job may reach** draws the sum: everyone's hosts, with its project's and its automation's, without what is blocked. A job's project is its
+repository's or folder's. For an automation that starts for whatever repository an event comes from, it says the most that a project adds
+(**at most**).
+**The lists** are everyone's, each project's and each automation's, with how many each allows and blocks. **Change** opens one: take a host off, or add one or more. A project's list is on
 its Settings too (**Network**), and an automation's on its Edit tab (**May reach**). Everyone's is drawn as this console's folder has it.
 
 A run that was refused a host lists them on its page under **Hosts it was refused**, and a question that asks for hosts has
@@ -1253,7 +1272,9 @@ it again. Nothing connects to a job from outside, so there is nothing inbound to
 
 ### Locks
 
-Fleet's Locks tab (`/fleet/locks`) shows the named locks ([named locks](locks.md)): every lock a trigger names in
+Fleet's Locks tab (`/fleet/locks`) shows the named locks ([named locks](locks.md)). **Who holds what** draws each as a line: the job that
+holds it, and behind it who waits, the oldest first. A lock whose job waits for your answer comes first of all, with its question.
+**As a table** opens the rest: every lock a trigger names in
 `run.locks`, the triggers naming it (each a link to its page), its state, the run holding it with its machine and the claim's
 time left, and how many wait. The state is free, held, its holder's machine stopped, kept by a container not confirmed gone, or a
 claim no worker wrote. What was not read is said as that: a claim or a line Valkey answers with an error is "not read", never
@@ -1799,54 +1820,50 @@ on a read-only console reads all of that, and gets no button either.
 
 ### System
 
-System, at `/system`, is how the factory runs, for when something is wrong or you want the machinery (issue #1360, the
-WorkSystem card). It took the place of the cards the overview drew before #1356. Its panels, in order:
+System, at `/system`, is how the factory runs, for when something is wrong or you want the machinery (issues #1360 and #1714, the
+WorkSystemCalm card). The line under its title says it: "Running, with 1 problem." It says Paused, or that nothing runs because no worker
+is online, and never Running while a pause for everything is on or the pause windows were not read. Then, in order:
 
-- **The state, in a sentence**: "Running, with 1 problem. 4 jobs are running, 8 are in line, and $15.04 of today's $25.00 is
-  spent or held." It says Paused, or which part is ("Part paused: 2 host queues"), "Nothing runs: no worker is online", and
-  what was not read as not known, never as 0. The day's spend is the deployment's day window, spent and held, against its
-  cap; with no day cap it is what was spent today. While a [pause window](pause-windows.md) for everything (`"*"`) is on, it
-  opens with that and its end, as Scheduled next below says it: "Paused now: everything until 2026-10-08 17:00 UTC". The window
-  holds new jobs on a repository or a folder, also one a person starts or starts again, and a dispatcher's decisions and steps.
-  It also holds councils, a merge grant's reviews, the grouping of questions and paid model checks. It stops no running job and no
-  always-on automation.
-  Where a person paused the queues, or no worker is online, the sentence opens with that and says the window after it. A window
-  for less than everything is under Scheduled next alone. Pause windows that could not be read, or whose file does not load,
-  are said here too, and then it says "No queue is paused", never "Running".
+- **Paused**, only while it is true: why nothing new starts, or which part is off ("Part paused: 2 host queues"), what still runs and what
+  waits, with **Resume everything** where a person paused it. A [pause window](pause-windows.md) for everything (`"*"`) says until when: it
+  holds new jobs on a repository or a folder, also one a person starts or starts again, and a dispatcher's decisions and steps. It also
+  holds councils, a merge grant's reviews, the grouping of questions and paid model checks. It stops no running job and no always-on
+  automation. What was not read is said here too, as not known, never as 0.
 - **Needs a look**: every problem, what it stops, and its way out: a host whose doctor fails, a sign-in to renew, a wait check
   that answers unreadably, an always-on automation that needs a person. They are the problems Home's health line counts, from
-  one list, so the two never differ. Under them, what was not read, by name: with a read missing it never says there is no
-  problem. It also says when the beats look stale while the queue still sees its workers connected (a clock that is out).
-- **Machines**: how many beat, how many slots are busy, then each host with its venues, its slots as dots (running, held,
-  free) and in words: how many are free, or how many a job that is gone still holds. A host's slots are not known, with no
-  dot drawn free, while the registry could not be read ("as last seen"), when it has not checked in within the last minute
-  ("not beating") or when its list of running jobs could not be read. A host whose clock is more than 30 seconds out gets a
-  line that says by how much, against how long ago Valkey last refreshed its row, which needs neither host's clock
-  ([multi-host.md](multi-host.md)); so does one whose registry row has no expiry, which doctor or a restart of its worker
-  clears. **Health, queues and pauses** opens each host's last beat, its last doctor result in one line (the first failing
-  check and how old the result is, how many warn, or how many pass), its own queue, and **Pause** or **Resume** of that
-  queue.
-- **In line**: every job that waits to start, by why ([In line](#in-line)), what is scheduled next and what each queue holds.
+  one list, so the two never differ. Under them, what was not read, by name. It also says when the beats look stale while the queue
+  still sees its workers connected (a clock that is out). With nothing wrong and nothing unread, it is not there.
+- **In line**: the first jobs that wait to start, each with why, and its one button. The line under them opens every reason
+  ([In line](#in-line)) and what each queue holds.
 - **Limits**: a bar for each cap ([below](#limits-on-the-system-page)).
-- **Go deeper**: Runs, Fleet, Spend and Settings.
-- **Pause everything**: the kill switch, as on Fleet: nothing new starts, on any machine or from any automation, and running
-  jobs keep running. Once everything is paused it is **Resume everything**; with part of it paused, or a queue's state not
-  read, both are offered. Each shows its preview first. When the page could not read the deployment at all, both still stand
-  there: the one change a page that read nothing offers.
+- **Machines**: each with its slots as squares (running, held, free), how many are free, and a mark where something is wrong with it. A
+  host's slots are not known, with none drawn free, while the registry could not be read ("as last seen"), when it has not checked in
+  within the last minute ("not beating"), when its list of running jobs could not be read, or when not every job on it is listed.
+- **Next**: the pauses that are on, the next pause window, the next schedules, and how many are overdue.
+- **The rest of it**: Health, queues and pauses; what each queue holds; Locks; Kept sandboxes; Network; Subscriptions.
+
+**Health, queues and pauses** has each host's venues, its last beat, its slots, its last doctor result in one line (the first failing
+check and how old the result is, how many warn, or how many pass), its own queue, and **Pause** or **Resume** of that queue. A host whose
+clock is more than 30 seconds out gets a line that says by how much, against how long ago Valkey last refreshed its row, which needs neither
+host's clock ([multi-host.md](multi-host.md)); so does one whose registry row has no expiry, which doctor or a restart of its worker clears.
+
+**Pause everything**, at the title, is the kill switch, as on Fleet: nothing new starts, on any machine or from any automation, and running
+jobs keep running. With part of it paused, or a queue's state not read, **Resume everything** stands there too. Each shows its preview
+first. When the page could not read the deployment at all, both still stand there: the one change a page that read nothing offers.
 
 A name wraps inside its card however long it is, so a 64-character host name, the longest a worker can have, fits a phone.
 A fold you opened stays open while the page updates itself. **A viewer** reads the same counts, reasons and limits, with no
 button; why a job waits is said in the worker's own words for both roles, while a wait check's profiles and last answers are an
 operator's. **On a read-only console** an operator sees no button and the page says so.
 
-A link to one of the old cards by its anchor lands on what took its part: `#p-active` and `#p-hosts` on Machines, `#p-waiting`
-and `#p-waitlists` on In line, `#p-caps` on Limits.
+A link to an old card by its anchor lands on what took its part: `#p-active` on Machines, `#p-hosts` on Health, queues and pauses, `#p-waiting` and
+`#p-waitlists` on everything in line, `#p-caps` on every limit.
 
 #### Limits on the System page
 
 A limit's bar says what is used and its cap, and stops short of full until the cap is reached. The deployment's dollars and
-jobs for today and this week stand first, with every limit that is full or past the soft hold; **Every other limit** folds the
-rest: the month, the tokens, each project's and model's dollars, and the job counts a repository, a folder or a project has of
+jobs for today and this week stand first, with every limit that is full or past the soft hold. The link
+beside the title, **All** with their number, has every one: the month, the tokens, each project's and model's dollars, and the job counts a repository, a folder or a project has of
 its own ([scoped limits](scoped-limits.md)). A folder is named by its last part. On the deployment's job counts a line marks
 the soft hold, the settings overlay's `softHoldPct`: from there the worker refuses new starts and nothing is spent, and the
 panel says how many it refused today, linked to those runs. None of them waits in line. Dollar and token caps, and a scope's

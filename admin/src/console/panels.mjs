@@ -42,7 +42,7 @@ export {
   spendTodayFacts, needsNotes,
   overviewTimeline
 } from "./panels/overview.mjs";
-export { SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemState, systemProblems, systemMachines, systemLine, systemLimits, systemDeeper, systemPause } from "./panels/system.mjs";
+export { SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemAll, systemHead, systemHeadline, systemHealth, systemLimits, systemLine, systemLook, systemMachines, systemNext, systemNow, systemQueues, systemRest } from "./panels/system.mjs";
 export { runsAsks, runsDelivered, runsFind, runsList, runsTable, RUNS_UNREADABLE, RUNS_HOST_UNREADABLE, RUNS_MIRROR_OFF, RUNS_MIRROR_DEGRADED, RUNS_EMPTY, RUNS_WINDOW_TEXT, runsTruncatedText, runsSourceText } from "./panels/runs.mjs";
 export {
   refusedBeforeStart, INBOX_NOT_OPEN, runInbox, runChat, runQuestion, runCostPanel, runResources, runSession, runChain, runActionsPanel, runSecrets, runModels, runLoaded, runArtifacts,
@@ -56,18 +56,18 @@ export {
   INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, WHATIF_FLOW_RE
 } from "./panels/spend-parts.mjs";
 export {
-  fleetState, fleetFilter, fleetMachines, fleetLine
+  fleetAll, fleetFilter, fleetHeadline, fleetLine, fleetMachines, fleetRest, fleetShow, fleetState
 } from "./panels/fleet.mjs";
 export { addValkey, addInstall, addWait, addChecks } from "./panels/host-add.mjs";
 export { retireBound, retireGone, retireSteps, retireRename } from "./panels/host-retire.mjs";
 export { upgradeOrder, upgradeAfter, upgradeWhat, upgradeBack } from "./panels/fleet-upgrade.mjs";
-export { jobsActive, jobsQueues, jobsHeld, jobsFailed, jobsPause, jobsSchedules, jobsHead, jobsState, fleetHead } from "./panels/jobs.mjs";
+export { jobsActive, jobsQueues, jobsHeld, jobsFailed, jobsPause, jobsSchedules, jobsHead, jobsState, jobsRunning, jobsHeldFirst, jobsBad, jobsLines, jobsNext, fleetHead } from "./panels/jobs.mjs";
 export { auditLog } from "./panels/audit.mjs";
 
 export { hostDisk, hostDoctor, hostHead, hostJobs, hostKept, hostLabels, hostNow, hostRoom, hostVenues, hostWeek } from "./panels/host.mjs";
 export { settingsConsole, settingsDisk, settingsIdentity, settingsImage, settingsImages, settingsKeeps, settingsProxy, settingsRequests, settingsRoom, settingsServices, settingsTerminal, settingsValkey, settingsVenues } from "./panels/host-settings.mjs";
 export { machineSub, noRow } from "./panels/machine-parts.mjs";
-export { venuesList, venuesCompare, venuesOne, venuesServes, venuesFloors, venuesGateway } from "./panels/venues.mjs";
-export { locksList, locksLine, locksHeld, locksHow, locksStates } from "./panels/locks.mjs";
-export { networkRefused, networkSuggest, networkLists, networkEdit, networkReach, networkInbound, networkStates } from "./panels/network.mjs";
+export { venuesList, venuesCompare, venuesOne, venuesServes, venuesFloors, venuesGateway, venuesShort, venuesAsks, venuesGate } from "./panels/venues.mjs";
+export { locksList, locksLine, locksHeld, locksHow, locksStates, locksAsks, locksWho, locksWorks } from "./panels/locks.mjs";
+export { networkRefused, networkSuggest, networkLists, networkEdit, networkReach, networkInbound, networkStates, networkShort, networkSum, networkListsShort, networkIn } from "./panels/network.mjs";
 export { LIST_KEY_RE, automationReach, runRefusedHosts } from "./panels/network-parts.mjs";

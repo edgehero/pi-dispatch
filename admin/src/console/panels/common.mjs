@@ -1282,8 +1282,10 @@ export function hostAskBlocked(view, host) {
  * read-only console, and a host whose worker takes no requests, say why in a line and fold the command the same way, so
  * a person on that host still has it. The preview asks the host itself.
  */
-export function hostOperation(view, { action, host, label, argv, commands = null, icon = null, fields = null, hidden = [], kind = ["sm"], cls = "fl-doc__p" }) {
+export function hostOperation(view, { action, host, label, argv, commands = null, icon = null, fields = null, hidden = [], kind = ["sm"], cls = "fl-doc__p", short = false }) {
   if (view?.role !== "operator") return null;
+  // Issue #1714: `short` is the button alone, for a line that leads to the machine's own page, which says why it cannot be asked and the command.
+  if (short && (typeof host !== "string" || host === "" || view.readOnly || deploymentUnread(view) || hostAskBlocked(view, host) !== null)) return null;
   // `commands` (PR 8): several lines in the one fold, where the host does it in more than one command.
   const lines = Array.isArray(commands) ? commands : Array.isArray(argv) ? [argv] : null;
   const fold = lines ? ui.fallback(lines, { host: typeof host === "string" && host !== "" ? `On ${host}.` : null }) : null;
@@ -1294,7 +1296,7 @@ export function hostOperation(view, { action, host, label, argv, commands = null
   if (deploymentUnread(view)) return html`<p class="${cls}">The deployment could not be read, so this page asks no machine for this. Reload to try again.</p>${fold}`;
   const blocked = hostAskBlocked(view, host);
   if (blocked !== null) return html`<p class="${cls}">${blocked}</p>${fold}`;
-  return html`${ui.actForm({ action, hidden: [["host", host], ...hidden], label, kind, icon, fields })}${fold}`;
+  return html`${ui.actForm({ action, hidden: [["host", host], ...hidden], label, kind, icon, fields })}${short ? null : fold}`;
 }
 
 /**
