@@ -19537,6 +19537,18 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   that no console goes on with is read as `stranded`; a person's Go on, on any console, writes the file.
 - **Traces to**: `DES-FLEET-UPGRADE-ONE-AT-A-TIME`, `INT-HOST-REQUESTS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `OQ-063`.
 
+## INT-AGENT-TRIAL-KEYS
+
+- **ADDED 2026-12-30 (#1320, `DES-AGENT-TRIAL`).** `agents:trial:<agent>`, a hash with a field for each machine, 64 at most: the oldest makes room. No key ends by itself, for a trial belongs to a version and not to a day. A
+  machine that is renamed or retired leaves its line, which says where and when.
+- **A record**: `{ v: 1, agent, version, host, at, ms, image, probes }`. `image` is the first twelve characters of the job image's id. `probes` has every name of `TRIAL_PROBES`, each `{ ok, saw }`: `ok` is `true`,
+  `false`, or `null` for not known, and `saw` holds that probe's own names alone, each a boolean or a whole number up to 100,000.
+- **Read closed**: a record without one probe, of an agent this release can't try, under another machine's field, or of another `v`, is no record. A read that failed is not "none was tried".
+- **Written by** `pi-dispatch agent try` alone, on the machine it ran on.
+- **Between the worker and the image**: the program `/app/image/runner/agent-trial.mjs <agent> <version>` takes the skills as JSON (`[{ name, files }]`) on stdin and writes lines of JSON: `{"pause":true}`, which asks
+  for the container to stand still for a moment, and at the end `{"trial":{ v, agent, version, probes }}`. An image that has it says `agentTrial` in its capabilities label.
+- **Exit codes of the command**: 0 kept, 1 not kept, 2 wrong use, and from 10 a reason of `TRIAL_FAULTS` in its order, which is how the worker that started it learns why.
+
 ## INT-HOST-REQUESTS
 
 - **AMENDED 2026-12-23 (#1361), what a machine is asked to do about itself** (`worker/src/machine-contract.mjs` holds the shapes, one module
@@ -19562,6 +19574,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     `read-service-log`.
   - `venue-check` `{ venue }`; plan `{ venue, running, boundSec, last }`: `pi-dispatch doctor --live --venue=<venue>`. Reason `venue-unknown`. Effect
     `start-venue-check`.
+  - `agent-try` `{ agent }` (ADDED 2026-12-30, #1320); plan `{ agent, version, running, boundSec, last }`: `pi-dispatch agent try <agent>`, one at a time, its end in the next plan's `last`. Reason
+    `venue-unknown` where the machine has no Docker or Podman. Effect `start-agent-trial`. An older worker refuses it as a request it does not know.
   - `metrics-timer` `{ on, everyMin? }` (1, 5, 15 or 60); plan `{ before, after, manager }`. It runs `pi-dispatch metrics --out
     <deployment>/metrics/pi-dispatch.prom` by a unit of its own. Reasons `no-metrics-command`, `foreign-service`. Effects `write-timer`,
     `remove-timer`.
@@ -26390,3 +26404,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |
 | 2026-12-29 (#1778, three starter skills pi left out) | **`INT-STARTER-FORMAT` AMENDED**: every shipped skill is loaded by pi's own loader. `state-of-things`, `voice-check` and `compliance-check` had a description with a colon that no quotes held, and the desk skill `support-desk` too, which a desk reads without that loader. `INT-STARTER-LEDGER` UNCHANGED, checked: an applied starter is offered the new copy as any other change. |
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `INT-DISPATCH-TOOLS`**: one server with one client, and no call does anything until the agent's own output names it. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (no new input; nothing starts the server yet) and the outbox's request file. |
+| 2026-12-30 (#1320, try an agent) | **NEW `INT-AGENT-TRIAL-KEYS`**. **`INT-HOST-REQUESTS` AMENDED**: `agent-try`. The image's capabilities label gains `agentTrial`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (`run.agent` is `"pi"` alone), the job data version and the run record. |

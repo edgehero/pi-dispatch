@@ -14,6 +14,7 @@
  *   host-proxy-rules    the rules this release ships, the operator's own lines kept (a danger confirm: it cuts tunnels)
  *   host-log-read       the end of the worker's log, for ten minutes on this console (`hostRequests.serviceLog`)
  *   host-venue-check    doctor's live check of one venue
+ *   host-agent-try      the trial of an agent that is not pi, on a stand-in model (issue #1320)
  *   host-metrics-timer  the metrics timer on or off
  *   valkey-listen       the address Valkey listens on besides 127.0.0.1, on its own machine alone and by no request (a danger confirm)
  *
@@ -28,6 +29,7 @@ import { parseModelEndpoints } from "@edgehero/pi-dispatch/model-endpoints";
 import { parsePrivateEndpoints } from "@edgehero/pi-dispatch/private-endpoints";
 import { createHash } from "node:crypto";
 import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, hostInputOf, machineName, textDigest } from "@edgehero/pi-dispatch/setup-contract";
+import { TRIAL_AGENTS, TRIAL_AGENT_NAMES } from "@edgehero/pi-dispatch/agent-trial-record";
 import { QUEUE } from "@edgehero/pi-dispatch/queue";
 import { publishRedactor } from "@edgehero/pi-dispatch/doctor-results";
 import { globalTextProblem } from "@edgehero/pi-dispatch/machine-manage";
@@ -44,7 +46,7 @@ const nowOf = (ctx) => Number(typeof ctx.now === "function" ? ctx.now() : Date.n
 
 export const MACHINE_ACTION_OPS = Object.freeze({
   "host-rename": "rename", "host-retire": "retire", "host-image-pull": "image-pull", "host-proxy-reload": "proxy-reload", "host-proxy-rules": "proxy-rules",
-  "host-log-read": "service-log", "host-venue-check": "venue-check", "host-metrics-timer": "metrics-timer",
+  "host-log-read": "service-log", "host-venue-check": "venue-check", "host-agent-try": "agent-try", "host-metrics-timer": "metrics-timer",
   "host-settings-read": "settings-read", "host-bundle-try": "bundle-try", "host-updates-look": "updates-look", "host-global-read": "global-files", "host-global-write": "global-write",
   "host-endpoint-set": "endpoint-set",
 });
@@ -130,6 +132,7 @@ export function machineReasonWords(reason, { host = "the machine", version = nul
   }
   if (op === "counted-dollars" && reason === "logs-unreadable") return `${host}'s worker could not read its run records just now. Nothing was changed.`;
   if (op === "counted-dollars" && reason === "unavailable") return `${host}'s worker could not add up what its runs spent just now. Nothing was changed; try again.`;
+  if (op === "agent-try" && reason === "venue-unknown") return `${host} runs its jobs without Docker or Podman, and a trial needs one of them. Nothing was started.`;
   if (op === "image-pull" && reason === "images-unread") return `The image is on ${host}, but it could not be put on the list of images that may be cleaned up later, so jobs still use the old one. Pull it again.`;
   if (op === "image-pull" && reason === "not-newer") return `That release is older than ${host}'s own, so its image is not pulled there: a newer worker settles a capped job on an older image at the floor. Nothing was changed.`;
   if (op === "image-pull" && reason === "not-published") return "pi-dispatch published no such release, so there is no image of it to pull. Nothing was changed.";
@@ -186,6 +189,7 @@ function requestOf(name, body) {
   const deadlineMin = name === "host-retire" ? whole(body.deadlineMin ?? 30) : undefined;
   const release = name === "host-image-pull" ? body.release : undefined;
   const venue = name === "host-venue-check" ? body.venue : undefined;
+  const agent = name === "host-agent-try" ? body.agent : undefined;
   const on = name === "host-metrics-timer" ? body.on : undefined;
   const every = name === "host-metrics-timer" ? body.everyMin : undefined;
   if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return no("host must be a worker name");
@@ -195,6 +199,7 @@ function requestOf(name, body) {
     return Number.isSafeInteger(deadlineMin) && deadlineMin >= 1 && deadlineMin <= MACHINE_LIMITS.deadlineMaxMin ? { host, input: { jobs, deadlineMin } } : no(`the deadline is a whole number of minutes from 1 to ${MACHINE_LIMITS.deadlineMaxMin}`);
   }
   if (name === "host-image-pull") return typeof release === "string" && UPGRADE_VERSION_RE.test(release) ? { host, input: { release } } : no("the release is one exact version, such as 5.9.0");
+  if (name === "host-agent-try") return TRIAL_AGENT_NAMES.includes(agent) ? { host, input: { agent } } : no("agent must name one that can be tried");
   if (name === "host-venue-check") return typeof venue === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(venue) ? { host, input: { venue } } : no("venue must name one of the machine's venues");
   if (name === "host-log-read") return { host, input: { service: "worker" } };
   if (name === "host-bundle-try") return hostInputOf("bundle-try", { bundle: body.bundle }) ? { host, input: { bundle: body.bundle } } : no("bundle must name one of the machine's secret bundles");
@@ -324,6 +329,12 @@ export function machineLines(name, host, plan, now = Date.now(), held = null, mi
     audited(name),
   ];
   if (name === "host-log-read") return [`Read the end of the worker's log on ${host}`, `Its worker reads the last ${MACHINE_LIMITS.logLines} lines ${plan.source === "journal" ? "from the system's journal" : "of its log file"}, takes out what looks like a secret, and sends them here. This console shows them for ten minutes and keeps no copy.`, "A log may hold text of issues and names of repositories.", audited(name)];
+  if (name === "host-agent-try") { const agent = TRIAL_AGENTS[plan.agent]; return [
+    `Try ${agent.label} ${plan.version} on ${host} now`,
+    `Its worker builds an image from ${host}'s own job image, with ${agent.label} from ${agent.maker} in it (about 400 MB, once), and runs it in one container on a stand-in model.`,
+    "That container has no network, no login, no token and no repository of yours, so a trial costs nothing. No job runs with it afterwards either: every automation goes on with pi.",
+    ...(plan.running ? ["A trial is going there now: confirming starts no second one."] : []), ...lastText(plan.last, now, `The last trial there, of ${TRIAL_AGENTS[plan.last?.agent]?.label ?? "an agent"}, was`), audited(name),
+  ]; }
   if (name === "host-venue-check") return [`Check ${venueText(plan.venue)} on ${host} now`, `Its worker runs doctor's live check of that venue alone${/^openshell/.test(plan.venue) ? ": it asks OpenShell and its gateway, starts no sandbox" : ": it starts a small container there"}, and stops after ${plan.boundSec} seconds at most. No model is called.`, ...(plan.running ? ["A check is going there now: confirming starts no second one."] : []), ...lastText(plan.last, now, `The last check, of ${venueText(plan.last?.venue)}, was`), audited(name)];
   return [`Turn the metrics timer ${plan.after.on ? "on" : "off"} on ${host}`, `It is ${timerText(plan.before)} and becomes ${timerText(plan.after)}. ${plan.after.on ? "The timer writes the numbers to a file in the deployment folder, for a collector to read. It sends nothing anywhere." : "The last file it wrote stays."}`, audited(name)];
 }
@@ -602,6 +613,7 @@ export const MACHINE_WRITE_RULES = Object.freeze({
   "host-proxy-reload": rule(["host"], false, "A reload changes no file, so there is nothing to put back.", () => "Reload the proxy", (out) => `The proxy on ${out.target} read its rules again`),
   "host-proxy-rules": rule(["host"], true, "The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time.", () => "Take the new rules", (out) => `The proxy on ${out.target} runs this release's rules`),
   "host-log-read": rule(["host"], false, "A read changes nothing to take back.", () => "Read the log", (out) => `Read the end of the worker's log on ${out.target}; its page shows it for ten minutes`),
+  "host-agent-try": rule(["host", "agent"], false, "A trial changes nothing of a job, so there is nothing to put back.", () => "Try it", (out) => `${out.target} is trying ${TRIAL_AGENTS[out.payload?.input?.agent]?.label ?? "it"}; Updates shows what it saw`),
   "host-venue-check": rule(["host", "venue"], false, "A check changes nothing, so there is nothing to put back.", () => "Check it", (out) => `${out.target} is checking ${venueText(out.payload?.input?.venue)}; its page says how it ended`),
   "valkey-listen": rule(["address"], true,
     (out) => (out.payload?.before ? `Let Valkey listen on ${out.payload.before} again` : "Close Valkey to other machines again"),

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { PACKAGES_SUBDIR, STAGE_MANIFEST, readStageManifest } from "@edgehero/pi-dispatch/packages";
 import { DOCTOR_HOSTS } from "@edgehero/pi-dispatch/doctor-results";
+import { readTrials } from "@edgehero/pi-dispatch/agent-trial-record";
 import { compareVersions, readApplied, readCanaryFacts, readDesired, readLooks, readPiUpdates, UPDATES_OVERDUE_MS } from "@edgehero/pi-dispatch/updates";
 import { parsePackageCanary } from "@edgehero/pi-dispatch/package-canary-record";
 import { isSubscriptionAdapter } from "@edgehero/pi-dispatch/updates-subscription-adapters";
@@ -253,6 +254,12 @@ function inTime(promise, ms) {
  * canary's published facts were asked for and not answered: an Adopt judges by them, so its gate must read that as "not known", never as "none". A host whose rows were not answered
  * has the standing `unread` on every desired row, from the same null that sets `factsUnread`, so the page and the gate cannot disagree. `audit` null is an audit log that could not be read.
  */
+/** The kept trials (`agent-trial-record.mjs`), or null where Valkey did not answer. */
+export async function readAgentTrials(redis, { timeoutMs = HOSTS_READ_TIMEOUT_MS } = {}) {
+	if (redis === null) return null;
+	return inTime(Promise.resolve().then(() => readTrials(redis)), timeoutMs).catch(() => null);
+}
+
 export async function readUpdates({ redis = null, staged, records = [], recordsPartial = false, audit = [], pinned = null, triggersDocument = null, triggersTrouble = null, now = Date.now(), hostsTimeoutMs = HOSTS_READ_TIMEOUT_MS } = {}) {
 	const [looks, desired] = redis ? await Promise.all([readLooks(redis, { now: () => now }), readDesired(redis)]) : [{ unreachable: true }, null];
 	// Whether Valkey answered anything: where it did not, nothing more is asked of it.
@@ -287,7 +294,7 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 	// applied rows and the canaries' facts, so a Valkey that stops answering costs this page one bound, not one more; null
 	// where that read did not answer (not "none ran").
 	const lookHosts = looks.unreachable ? [] : looks.hosts.map(({ record }) => record.host);
-	const [appliedRows, factRows, piUpdates, backups] = await Promise.all([
+	const [appliedRows, factRows, piUpdates, backups, agentTrials] = await Promise.all([
 		Promise.all(hostNames.map(async (host) => {
 			if (!answering) return {};
 			const read = await readApplied(redis, host);
@@ -308,6 +315,8 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 		// Issue #1322 (PR 11): each host's published list of backups and its last backup or restore, in the same wave; null
 		// where it did not answer (not "no backups").
 		answering && hostNames.length > 0 ? readBackups(redis, hostNames) : Promise.resolve(answering ? {} : null),
+		// Issue #1320: the trials of agents that are not pi; null where they were not read, which is not "none was tried".
+		readAgentTrials(answering ? redis : null, { timeoutMs: hostsTimeoutMs }),
 	]);
 	const applied = Object.fromEntries(hostNames.map((host, i) => [host, appliedRows[i]]));
 	// In the stage manifest's order, whatever order the reads were answered in.
@@ -337,5 +346,6 @@ export async function readUpdates({ redis = null, staged, records = [], recordsP
 		desiredUnreadable: redis ? desired === null : true,
 		// Issue #1322 (PR 11): `{ <host>: record }` of `host:backups:<host>`, or null where Valkey did not answer the read.
 		backups,
+		agentTrials,
 	};
 }

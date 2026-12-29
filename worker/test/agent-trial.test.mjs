@@ -1,0 +1,206 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { PassThrough } from "node:stream";
+import { test } from "node:test";
+import { GUARANTEE_NAMES } from "../src/agents.mjs";
+import { AGENT_TRIALS_MAX, TRIAL_AGENTS, TRIAL_PROBES, TRIAL_PROBE_NAMES, agentTrialKey, parseTrialRecord, parseTrialResult, publishTrial, readTrials, trialRow, trialSafety, triedAgents } from "../src/agent-trial-record.mjs";
+import { AGENT_TRIAL_CAPABILITY, TRIAL_FAULTS, TRIAL_IMAGE_LABEL, TRIAL_MS, makeAgentTry, runAgent, runTrial, starterSkills, trialDockerfile, trialReasonOf, trialText } from "../src/agent-trial.mjs";
+import { parseTriggers } from "../src/triggers.mjs";
+import { SETUP_EFFECTS, validHostResult } from "../src/setup-contract.mjs";
+
+// Issue #1320: the trial of an agent that is not pi. What it does in the real program is image/runner's to test and the trial's own to say.
+
+const at = 1_800_000_000_000, PIN = TRIAL_AGENTS.antigravity, ID = "ab".repeat(32);
+/** A result with every probe a yes, but for `no` and `unknown`. */
+const result = ({ no = [], unknown = [] } = {}) => ({ v: 1, agent: "antigravity", version: PIN.version, probes: Object.fromEntries(TRIAL_PROBE_NAMES.map((name) => [name, { ok: unknown.includes(name) ? null : !no.includes(name), saw: name === "skills" ? { given: 31, listed: 31 } : {} }])) });
+const record = (over = {}, probes) => ({ ...result(probes), host: "mini", at, ms: 12_000, image: ID.slice(0, 12), ...over });
+
+/** A `docker` that has `images` (ref -> labels) and plays `trial` as the container's lines. */
+function docker({ images = { "pi-job:latest": { "dev.pi-dispatch.capabilities": `costCap,${AGENT_TRIAL_CAPABILITY}` } }, build = 0, run = 0, lines = [JSON.stringify({ trial: result() })], listed = "" } = {}) {
+	const calls = [], files = [], given = [], have = { ...images };
+	const spawnFn = (bin, args) => {
+		calls.push([bin, ...args]);
+		const proc = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill() { proc.end(null); } });
+		proc.end = (code) => { proc.stdout.end(); proc.stderr.end(); setImmediate(() => proc.emit("close", code)); };
+		proc.stdin.on("data", (d) => given.push(String(d)));
+		const [verb, second] = args;
+		setImmediate(() => {
+			let code = 0;
+			if (verb === "image" && second === "inspect") { const ref = args.at(-1); if (Object.hasOwn(have, ref)) proc.stdout.write(JSON.stringify({ Id: `sha256:${ID}`, Config: { Labels: have[ref] } })); else code = 1; }
+			else if (verb === "image" && second === "ls") proc.stdout.write(listed);
+			else if (verb === "build") { files.push(readFileSync(args[args.indexOf("-f") + 1], "utf8")); code = build; if (code === 0) have[args[args.indexOf("-t") + 1]] = { [TRIAL_IMAGE_LABEL]: `antigravity@${PIN.version}` }; }
+			else if (verb === "run") { for (const line of lines) proc.stdout.write(`${line}\n`); code = run; }
+			proc.end(code);
+		});
+		return proc;
+	};
+	return { spawnFn, calls, files, given, verbs: () => calls.map((c) => (c[1] === "image" ? `image ${c[2]}` : c[1])) };
+}
+const tried = (d, over = {}) => runTrial({ agent: "antigravity", bin: "docker", image: "pi-job:latest", host: "mini", spawnFn: d.spawnFn, now: () => at, pid: 7, skills: [{ name: "tidy", files: { "SKILL.md": "x" } }], wait: async () => {}, ...over });
+
+test("a trial builds its image from this machine's job image, runs it with nothing in reach, and says what it saw (issue #1320)", async () => {
+	const d = docker();
+	const said = [];
+	const got = await tried(d, { say: (line) => said.push(line) });
+	assert.deepEqual(got, record({ ms: 0 }));
+	assert.deepEqual(d.verbs(), ["image inspect", "image inspect", "tag", "build", "image rm", "run", "image ls"]);
+	const run = d.calls.find((c) => c[1] === "run");
+	assert.equal(run[run.indexOf("--network") + 1], "none");
+	assert.equal(run[run.indexOf("--cap-drop") + 1], "ALL");
+	assert.ok(run.includes("no-new-privileges") && run.includes("--pull=never") && run.includes("--rm"));
+	for (const flag of ["-v", "--volume", "--mount", "-e", "--env", "--env-file", "--privileged", "-p"]) assert.ok(!run.includes(flag), `${flag}: nothing of this machine goes in`);
+	assert.equal(run.at(-2), "antigravity");
+	assert.deepEqual(JSON.parse(d.given.join("")), [{ name: "tidy", files: { "SKILL.md": "x" } }]);
+	assert.match(said.join(" "), /It costs nothing/);
+	assert.match(d.files[0], /^FROM pi-dispatch-agent-trial-base:abababababab-7$/m);
+	const again = docker({ images: { "pi-job:latest": { "dev.pi-dispatch.capabilities": AGENT_TRIAL_CAPABILITY }, [`pi-dispatch-agent-trial:antigravity-${PIN.version}-${ID.slice(0, 12)}`]: { [TRIAL_IMAGE_LABEL]: `antigravity@${PIN.version}` } } });
+	await tried(again);
+	assert.ok(!again.verbs().includes("build"), "an image that is there is not built again");
+});
+
+test("the image takes the program from its maker by exact address and checksum, and closes it to the job's user", () => {
+	const file = trialDockerfile({ base: "x:y", agent: "antigravity", pin: PIN });
+	for (const { url, sha512 } of Object.values(PIN.archives)) {
+		assert.ok(file.includes(url) && file.includes(sha512));
+		assert.match(sha512, /^[a-f0-9]{128}$/);
+		assert.ok(url.startsWith("https://storage.googleapis.com/antigravity-public/") && url.includes(PIN.version));
+	}
+	assert.ok(file.indexOf("createHash") < file.indexOf("writeFileSync(to") && file.indexOf("writeFileSync(to") < file.indexOf("tar -x"), "nothing of it is written or opened before its checksum is right");
+	assert.doesNotMatch(file, /curl|wget|apt/, "a job image has none of them");
+	assert.match(file, /-o root -g root -m 0711/);
+	assert.equal(file.trim().split("\n").at(-1), "USER pi");
+});
+
+test("what stops a trial has a reason of its own, and leaves no container and no tag", async () => {
+	const none = { images: {} }, older = { images: { "pi-job:latest": { "dev.pi-dispatch.capabilities": "costCap" } } };
+	for (const [reason, how] of [["image-missing", none], ["image-older", older], ["build-failed", { build: 1 }], ["run-failed", { run: 1 }], ["no-result", { lines: ["{}", "no json"] }], ["no-result", { lines: [JSON.stringify({ trial: { ...result(), version: "9.9.9" } })] }]]) {
+		const d = docker(how);
+		await assert.rejects(tried(d), (error) => error.reason === reason && Object.hasOwn(TRIAL_FAULTS, reason), reason);
+		if (reason === "build-failed") assert.equal(d.verbs().at(-1), "image rm");
+		if (reason === "run-failed") assert.deepEqual(d.calls.at(-1), ["docker", "rm", "-f", "pi-dispatch-agent-trial-7"]);
+	}
+});
+
+test("the container is made to stand still when the trial asks, and only an older image of the trial's own is removed", async () => {
+	const own = `pi-dispatch-agent-trial:antigravity-${PIN.version}-${ID.slice(0, 12)}`, old = "pi-dispatch-agent-trial:antigravity-1.6.4-cdcdcdcdcdcd";
+	const d = docker({ lines: ['{"pause":true}', JSON.stringify({ trial: result() })], listed: `${own}\n${old}\nsomebody/else:1\n<none>:<none>\n` });
+	await tried(d);
+	assert.ok(d.verbs().indexOf("pause") < d.verbs().indexOf("unpause"));
+	assert.deepEqual(d.calls.filter((c) => c[1] === "image" && c[2] === "rm").map((c) => c.at(-1)), ["pi-dispatch-agent-trial-base:abababababab-7", old]);
+});
+
+test("a record is rebuilt on read: every probe has to be there, and nothing else gets through", () => {
+	const kept = parseTrialRecord(JSON.stringify({ ...record(), extra: "x", probes: { ...result().probes, works: { ok: true, saw: { turns: 2, note: "<script>", more: 1 } }, made: { ok: true } } }));
+	assert.deepEqual(kept.probes.works, { ok: true, saw: { turns: 2 } });
+	assert.equal(kept.extra, undefined);
+	assert.equal(kept.probes.made, undefined);
+	const { works, ...fewer } = result().probes;
+	assert.ok(works);
+	for (const bad of ["x", null, { ...record(), probes: fewer }, { ...record(), agent: "constructor" }, { ...record(), host: "a b" }, { ...record(), at: 0 }, { ...record(), version: "1.6" }, record({ probes: { ...result().probes, works: { ok: "yes" } } })]) assert.equal(parseTrialRecord(bad), null);
+	assert.equal(parseTrialResult({ ...result(), v: 2 }), null);
+});
+
+test("each promise gets its word from the probes, money never a yes, and what nobody could tell stays not tried", () => {
+	const row = trialRow(record());
+	assert.deepEqual(Object.keys(row), GUARANTEE_NAMES);
+	for (const { word } of Object.values(row)) assert.ok(["asserted", "absent", null].includes(word), "a trial makes nothing enforced");
+	assert.deepEqual([row.costCapPerCall.word, row.childMetering.word, row.piExtensions.word], ["absent", "absent", "absent"]);
+	assert.deepEqual([row.subscriptionAuth.word, row.mcpServers.word], [null, null], "that needs a real account, and servers nobody tried");
+	const measured = trialRow(record({}, { no: ["cost", "loaded", "steering", "signIn"] }));
+	assert.deepEqual(GUARANTEE_NAMES.filter((name) => measured[name].word === "asserted"), ["tokenBudget", "excludeTools", "awaitInput", "recoverTranscript", "resumeTranscript", "liveTranscript", "personaInSystemPrompt", "skills", "mcpTools", "thinkingLevel"]);
+	assert.equal(measured.subscriptionAuth.word, "absent");
+	for (const [probe, name] of [["limit", "tokenBudget"], ["exclusion", "excludeTools"], ["question", "awaitInput"], ["question", "resumeTranscript"], ["pause", "awaitInput"], ["recovery", "recoverTranscript"], ["transcript", "liveTranscript"], ["rules", "personaInSystemPrompt"], ["skills", "skills"], ["tools", "mcpTools"], ["thinking", "thinkingLevel"]]) {
+		assert.equal(trialRow(record({}, { no: [probe] }))[name].word, "absent", `${probe} said no`);
+		if (probe !== "pause") assert.equal(trialRow(record({}, { unknown: [probe] }))[name].word, null, `${probe} could not tell`);
+	}
+	for (const { word, words } of Object.values(trialRow(record({}, { unknown: TRIAL_PROBE_NAMES })))) if (word === null) assert.equal(words, null);
+	const safety = trialSafety(record({}, { no: ["signIn"] }));
+	assert.deepEqual(safety.map((s) => s.ok), [false, true, true, true, true, true, null]);
+	assert.match(trialText(record()), /No job runs with it/);
+});
+
+test("an agent's row is its newest trial at the version this release takes, and an older version's trial is no trial of it", () => {
+	const rows = triedAgents([record({ at: at - 5, host: "a" }), record({ at, host: "b" }), record({ at: at + 5, version: "1.6.4" })]);
+	assert.equal(rows.antigravity.trial.host, "b");
+	assert.equal(rows.antigravity.older, null);
+	const old = triedAgents([record({ version: "1.6.4" })]).antigravity;
+	assert.deepEqual([old.trial, old.older, old.declares], [null, "1.6.4", {}]);
+	assert.deepEqual(triedAgents([]).antigravity.declares, {});
+});
+
+test("a trial opens no job to that agent: a trigger that names it is refused, as any agent but pi", () => {
+	const doc = (agent) => JSON.stringify({ triggers: [{ on: { type: "label", any: ["pi:go"] }, run: { kind: "github", flow: "fix", agent } }] });
+	assert.throws(() => parseTriggers(doc("antigravity")), /run\.agent must be "pi"/);
+	assert.doesNotThrow(() => parseTriggers(doc("pi")));
+});
+
+test("Valkey holds one trial for each machine, and what does not read as one is left out", async () => {
+	const hashes = new Map();
+	const of = (key) => hashes.get(key) ?? hashes.set(key, new Map()).get(key);
+	const redis = { hexists: async (k, f) => Number(of(k).has(f)), hlen: async (k) => of(k).size, hset: async (k, f, v) => of(k).set(f, v), hdel: async (k, f) => of(k).delete(f), del: async (k) => hashes.delete(k), hgetall: async (k) => Object.fromEntries(of(k)) };
+	const key = agentTrialKey("antigravity");
+	for (let i = 0; i < AGENT_TRIALS_MAX + 1; i += 1) await publishTrial(redis, record({ host: `m${i}`, at: at + i }));
+	assert.equal(of(key).size, AGENT_TRIALS_MAX);
+	assert.equal(of(key).has("m0"), false, "the oldest made room");
+	await publishTrial(redis, record({ host: "m1", at: at + 500 }));
+	of(key).set("m2", JSON.stringify(record({ host: "m3" })));
+	const read = await readTrials(redis);
+	assert.equal(read.find((r) => r.host === "m1").at, at + 500);
+	assert.ok(!read.some((r) => r.host === "m2"), "a line that says another machine is nobody's");
+	await assert.rejects(publishTrial(redis, { ...record(), probes: {} }), /not a trial's record/);
+	await assert.rejects(readTrials({ hgetall: async () => { throw new Error("down"); } }), /down/, "not read is not the same as not tried");
+});
+
+test("pi-dispatch agent try: what it reads, what it keeps, and an exit code the worker can read a reason from", async () => {
+	const out = [], err = [], kept = [];
+	const redis = { hexists: async () => 0, hlen: async () => 0, hset: async (...a) => kept.push(a), quit: async () => {} };
+	const parts = { config: () => ({ host: "mini", image: "pi-job:latest", bin: "docker" }), open: () => redis, write: (s) => out.push(s), writeErr: (s) => err.push(s), on: () => {}, off: () => {} };
+	assert.equal(await runAgent(["try", "antigravity"], { ...parts, trial: async (o) => { assert.equal(o.image, "pi-job:latest"); return record(); } }), 0);
+	assert.equal(kept[0][1], "mini");
+	assert.match(out.join(""), /Antigravity 1\.6\.5, tried on mini/);
+	for (const args of [[], ["try"], ["try", "claude"], ["try", "antigravity", "now"], ["run", "antigravity"]]) assert.equal(await runAgent(args, parts), 2);
+	for (const reason of Object.keys(TRIAL_FAULTS)) {
+		const code = await runAgent(["try", "antigravity"], { ...parts, trial: async () => { throw Object.assign(new Error("x"), { reason }); } });
+		assert.equal(trialReasonOf(code), reason);
+	}
+	assert.equal(await runAgent(["try", "antigravity"], { ...parts, config: () => ({ host: "mini", image: "x", bin: null }) }), 10, "no Docker and no Podman");
+	assert.equal(await runAgent(["try", "antigravity"], { ...parts, trial: async () => record(), open: () => { throw new Error("secret-url"); } }), 1);
+	assert.ok(!err.join("").includes("secret-url"));
+	assert.deepEqual([trialReasonOf(0), trialReasonOf(1), trialReasonOf(null)], [null, null, null]);
+});
+
+test("asked of a machine: one at a time, as the worker's own child, and its end is in the next plan", async () => {
+	let running = null;
+	const spawner = { isRunning: () => running !== null, runOnce: async (r) => { running = r; } }, end = (e) => { const r = running; running = null; r.onEnd({ code: 0, closed: false, timedOut: false, ...e }); };
+	const ok = (phase, got) => assert.equal(validHostResult({ version: 1, id: "a".repeat(32), op: "agent-try", phase, ...got }), true, JSON.stringify(got));
+	const op = makeAgentTry({ host: "mini", runtimes: ["docker"], cliPath: "/cli.mjs", spawner, now: () => at });
+	const plan = await op.plan({ agent: "antigravity" });
+	ok("plan", plan);
+	assert.deepEqual(plan.plan, { agent: "antigravity", version: PIN.version, running: false, boundSec: TRIAL_MS / 1000, last: null });
+	assert.equal((await op.apply({ agent: "antigravity" }, "other")).reason, "plan-stale");
+	const got = await op.apply({ agent: "antigravity" }, plan.digest);
+	ok("apply", got);
+	for (const effect of got.effects) assert.ok(SETUP_EFFECTS.includes(effect));
+	assert.deepEqual([running.argv, running.timeoutMs], [["/cli.mjs", "agent", "try", "antigravity"], TRIAL_MS]);
+	assert.equal((await op.plan({ agent: "antigravity" })).state, "unchanged");
+	for (const [ended, state, reason] of [[{ code: 12 }, "refused", "image-older"], [{ code: 0 }, "applied", null], [{ code: null, timedOut: true }, "refused", "run-timeout"], [{ code: null, closed: true }, "unknown", "worker-stopping"], [{ code: 1 }, "refused", "process-failed"]]) {
+		if (running === null) await op.apply({ agent: "antigravity" }, plan.digest);
+		end(ended);
+		const next = await op.plan({ agent: "antigravity" });
+		ok("plan", next);
+		assert.deepEqual(next.plan.last, { at, agent: "antigravity", state, reason });
+	}
+	assert.equal((await makeAgentTry({ host: "mini", runtimes: [], cliPath: "x", spawner }).plan({ agent: "antigravity" })).reason, "venue-unknown");
+});
+
+test("the image and the worker hold the same probes, and this release's starters are what it offers", async () => {
+	const theirs = readFileSync(new URL("../../image/runner/src/agent-trial.mjs", import.meta.url), "utf8");
+	const listed = [...theirs.slice(theirs.indexOf("export const PROBES = ")).matchAll(/^\tasync (\w+)\(w/gm)].map((m) => m[1]);
+	assert.deepEqual([...listed].sort(), [...TRIAL_PROBE_NAMES].sort());
+	for (const [name, keys] of Object.entries(TRIAL_PROBES)) for (const key of keys) assert.ok(theirs.includes(key), `${name} says ${key}`);
+	assert.ok(theirs.includes("ANTIGRAVITY_BIN") && readFileSync(new URL("../../image/runner/src/antigravity.mjs", import.meta.url), "utf8").includes(`"${PIN.path}"`), "one place for the program");
+	const skills = starterSkills();
+	assert.ok(skills.length >= 30 && skills.some((s) => s.name === "deep-dive" && s.files["SKILL.md"].startsWith("---")));
+	assert.equal(new Set(skills.map((s) => s.name)).size, skills.length);
+});

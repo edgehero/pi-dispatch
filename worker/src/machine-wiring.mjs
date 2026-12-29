@@ -6,6 +6,7 @@ import { spawn as nodeSpawn } from "node:child_process";
 import * as nodeFs from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { makeAgentTry } from "./agent-trial.mjs";
 import { makeRedisClient, parseConnection } from "./connection.mjs";
 import { dropImageClaims, makeDockerExec, recordPull } from "./disk-docker.mjs";
 import { deploymentOf, keptRuns } from "./disk-keeping.mjs";
@@ -62,6 +63,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 	const execs = Object.fromEntries(bins.map((bin) => [bin, makeDockerExec({ bin, env })]));
 	const pulls = once("image_pull", { cliPath, cwd: deployDir, env, log, spawnFn });
 	const checks = once("venue_check", { cliPath, cwd: deployDir, env, log, spawnFn });
+	const tries = once("agent_trial", { cliPath, cwd: deployDir, env, log, spawnFn, graceAtBound: true });
 	const secrets = () => secretValuesIn(env);
 	const redact = publishRedactor(secrets());
 	const valkeyHere = () => valkeyIsHere({ url: config.valkeyUrl ?? env.VALKEY_URL ?? "", home, fs, run, bins });
@@ -147,6 +149,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 		...makeProxyOperations({ host, dir: deployDir, home, armed: config.egress, proxy: config.egressProxy, bins, jobs: proxyJobs, lock, fs, log, now, run: (fn, bin, args, input, opts) => runWithInput((b, a, o) => fn(b, a, { ...o, env }), bin, args, input, opts), spawnFn }),
 		"service-log": makeServiceLog({ host, dir: deployDir, platform, fs, spawnFn, secrets, redactor: publishRedactor }),
 		"venue-check": makeVenueCheck({ host, venues: config.backends, cliPath, spawner: checks, now, log }),
+		"agent-try": makeAgentTry({ host, runtimes: bins, cliPath, spawner: tries, now, log }),
 		"settings-read": makeSettingsRead({ host, dir: deployDir, running: env, overlay, redact, fs, uid, platform }),
 		"bundle-try": makeBundleTry({ host, bundles: () => (config.triggersFile ? parseTriggersDocument(fs.readFileSync(config.triggersFile, "utf8"), config.triggersFile).secretBundles ?? {} : {}), resolve: resolveBundle }),
 		"updates-look": makeUpdatesLook({ host, runs: lookRuns }),
@@ -188,7 +191,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 			}
 		},
 		/** Its two children end with the worker, and a rename's last step stops where it is: the next start goes on. */
-		close: () => { clearInterval(moves); return Promise.all([pulls.close(), checks.close(), finishing?.close()]); },
+		close: () => { clearInterval(moves); return Promise.all([pulls.close(), checks.close(), tries.close(), finishing?.close()]); },
 	};
 }
 

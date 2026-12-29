@@ -3349,6 +3349,8 @@ adversarial passes did.
   - `service-log`: at most 100 scrubbed lines of the worker's log, which it may not read otherwise. It may hold issue text and repository names. A secret that is
     none of this deployment's own values and has no known shape is not recognised, on that page as in every other scrubbed text.
   - `venue-check`: a small container started and removed, one at a time.
+  - `agent-try` (ADDED 2026-12-30, #1320): about 400 MB of disk, one fetch of a fixed file from its maker, and a container without a network that ends within ten minutes, one at a time. It may
+    write a trial's record itself as well: that opens no job, for nothing reads one to decide.
   - `metrics-timer`: a timer that runs one fixed command and writes one fixed file, or none.
   - `settings-read`, `global-files` (AMENDED 2026-12-25, #1362): how a machine is set up and what its jobs are told, no secret among them. `bundle-try`: the names of a
     project's secrets, and one call of the resolver. `updates-look`: one look at the npm registry.
@@ -3441,6 +3443,18 @@ adversarial passes did.
   error, headers and timing recorded; each item then becomes a test against a recorded fixture, or a change.
 - **Traces**: `DES-HOST-OWNED-SUBSCRIPTION-AUTH`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`,
   `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `REQ-SUBSCRIPTION-AUTHENTICATION`.
+
+## OQ-066: Whether an agent's sign-in can be kept from what it runs
+
+- **Status**: **OPEN** (2026-12-30, issues #1320 and #1778).
+- **Question**: Antigravity 1.6.5 keeps its sign-in in a file of the job's own user where there is no keyring, and each command it runs is that user. The trial plants a made-up one and a command
+  finds it. Can a job have a sign-in that a repository's code, run by the agent, can't read?
+- **Measured** (offline, with a made-up sign-in): with the file removed after the start, the program went on, and no file held it. A command can also ask the program's own local server, with the
+  address and the token it is given, and none of the reading methods tried gave the sign-in. That is no proof for a method nobody tried, or for the moment a sign-in is renewed.
+- **Until it is answered**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
+  (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`).
+- **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users, each measured by the trial's own probe with a yes that has a control.
+- **Traces**: `REQ-AGENT-TRIAL`, `DES-AGENT-TRIAL`, `DES-DISPATCH-TOOLS-MCP`.
 
 ## Revision History
 
@@ -3653,3 +3667,4 @@ adversarial passes did.
 | 2026-12-25 (#1416, the Network page and the hosts a question asks for) | **`OQ-062` AMENDED**, still OPEN: what a host a question names is held against on OpenShell. |
 | 2026-12-25 (#1363, pi 1.12.0) | `OQ-005` gains its pi 1.12.0 re-check bullet. No status changes. |
 | 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |
+| 2026-12-30 (#1320, try an agent) | **NEW `OQ-066`**, OPEN: whether an agent's sign-in can be kept from what it runs. **`OQ-063` AMENDED**: what a writer of Valkey gets from `agent-try`. |

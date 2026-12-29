@@ -162,6 +162,7 @@ host-setting-unset: unset a setting on %|unset a setting of a machine
 host-settings-read: read the settings of %|read the settings of a machine
 host-updates-look: looked for updates on %|looked for updates
 host-upgrade: upgraded %|upgraded a machine
+host-agent-try: tried another agent on %|tried another agent
 host-venue-check: checked where jobs run on %|checked where jobs run
 host-webhook-secret: made a webhook secret on %|made a webhook secret
 integration-add: added an integration

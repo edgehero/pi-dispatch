@@ -238,7 +238,7 @@ export const REQUEST_WORDS = Object.freeze({
   "auth-usage": "Read a subscription's usage", "auth-trial": "Try a subscription", "mcp-login": "Sign in to an MCP server", "mcp-logout": "Sign out of an MCP server", upgrade: "Upgrade", "pi-update": "Update pi", canary: "Try a model",
   backup: "Make a backup", restore: "Restore a backup", "cron-fire": "Start an automation now", "triggers-copy": "Copy the automations", "resident-log": "Read an always-on automation's log", "triggers-restore": "Put back the automations",
   "egress-lists": "The lists of allowed addresses", "disk-clean": "Clean up its disk", "image-adopt": "Which images may go", rename: "Rename it", retire: "Take it out of the fleet", "image-pull": "Pull the job image", "proxy-reload": "Reload the proxy's rules",
-  "proxy-rules": "Take the proxy's new rules", "service-log": "Read the worker's log", "venue-check": "Check a venue for real", "metrics-timer": "The metrics file",
+  "proxy-rules": "Take the proxy's new rules", "service-log": "Read the worker's log", "venue-check": "Check a venue for real", "agent-try": "Try another agent", "metrics-timer": "The metrics file",
   "settings-read": "Read its settings", "bundle-try": "Try a secret bundle", "updates-look": "Look for newer packages", "global-files": "Read its global files", "global-write": "Change a global file", "mcp-servers": "Its list of integrations", "endpoint-set": "Change a model server or private device", "forge-connect": "Connect a forge",
   "counted-dollars": "What its runs spent",
   // Issue #1605: a change of the logins it keeps, and of the credit that comes with a plan (issue #1606).

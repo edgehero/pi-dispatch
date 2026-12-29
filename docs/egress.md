@@ -39,6 +39,8 @@ until it is running, so both commands you already run say it before a single job
 
 `PI_UPDATES_LOOK=1` (off by default) has each worker host read `registry.npmjs.org` and `api.github.com` once a day, from the host and never from a job. This policy governs jobs, so it does not cover those requests: `PI_UPDATES_PROXY` is what sends them through a proxy, with no direct fallback. Each is bounded to five seconds and 1 MiB and follows no redirect. See [Updates](console.md#updates).
 
+A trial of [another agent](agents.md#try-another-agent) fetches that agent once, while its image is built, from `storage.googleapis.com`. A person starts it. The trial itself has no network.
+
 ## Inspect connections in the console
 
 `/settings/connections` shows the deployment's egress posture and first allowlisted hosts, per-host doctor proxy

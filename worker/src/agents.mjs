@@ -46,7 +46,8 @@ const GUARANTEES_TABLE = {
 	personaInSystemPrompt: { can: "keep to the rules you set for every job", want: ASSERTED },
 	skills: { can: "use your skills", want: ASSERTED },
 	piExtensions: { can: "run your pi extensions and their commands", want: ASSERTED },
-	mcpTools: { can: "use pi-dispatch's own tools and the MCP servers you allow", want: ASSERTED },
+	mcpTools: { can: "use pi-dispatch's own tools", want: ASSERTED },
+	mcpServers: { can: "use the MCP servers you allow", want: ASSERTED },
 	thinkingLevel: { can: "think as hard as you set it to", want: ASSERTED },
 };
 export const GUARANTEES = Object.freeze(Object.fromEntries(Object.entries(GUARANTEES_TABLE).map(([name, g]) => [name, Object.freeze({ ...g })])));
@@ -87,7 +88,7 @@ const needs = (guarantees, when = set) => Object.freeze({ guarantees: Object.fre
 export const RUN_NEEDS = Object.freeze({
 	// What the job is told and works with.
 	flow: needs("skills"), skillsDir: needs("skills"), command: needs("piExtensions"),
-	mcp: needs("mcpTools", some), progress: needs(["mcpTools", "liveTranscript"]), proposeViews: needs("mcpTools"), proposeNotes: needs("mcpTools"), healthRepair: null,
+	mcp: needs("mcpServers", some), progress: needs(["mcpTools", "liveTranscript"]), proposeViews: needs("mcpTools"), proposeNotes: needs("mcpTools"), healthRepair: null,
 	excludeTools: needs("excludeTools", some), excludeExtensions: needs("piExtensions", some), excludeExtensionTools: needs(["piExtensions", "excludeTools"], some),
 	thinkingLevel: needs("thinkingLevel"),
 	// A person in it.

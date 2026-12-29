@@ -2190,6 +2190,8 @@ passing, on the record — issue #80.)
   desk runs on, are pinned exactly at the pi pin in the runner and the root overrides, held there by `pi-pin-check.mjs` and
   moved by the bump with pi; `@earendil-works/pi-images`, which pi-durable pins at its own version, is named in
   `PI_OWN_VERSIONED` and left to it.
+- **An agent that is not pi (AMENDED 2026-12-30, #1320)**: its program is pinned by exact version, address and SHA-512 in `worker/src/agent-trial-record.mjs`, and only an image built on the
+  operator's machine for its trial holds it. It lies there as root's own at 0711, with its self-update switched off, and the trial checks all three. A newer one is a commit of ours, tried again.
 - **Statement**: The job image shall pin an exact pi version (the one `image/runner/package.json` pins for
   `@earendil-works/pi-coding-agent`). Upgrading is an explicit commit that changes a version string, gated by
   the upstream contract tests. `.github/workflows/pi-bump.yml` prepares that commit for every new pi release and
@@ -2257,6 +2259,7 @@ passing, on the record — issue #80.)
 
 | Date | Change |
 |---|---|
+| 2026-12-30 (#1320, try an agent) | **`CONST-PI-VERSION-PINNED` AMENDED**: the program of an agent that is not pi is pinned by version, address and checksum. `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a trial calls no paid model and has no network, and no job runs with that agent. `CONST-MERGE-NEVER-AUTOMATIC` UNCHANGED, checked. |
 | 2026-12-26 (#1268, what a learning automation starts) | **`CONST-TRIGGER-AUTHOR-GATE` AMENDED**, the owner's decision: NEW clause "Dispatcher exception". `CONST-MERGE-NEVER-AUTOMATIC`, `CONST-ISSUE-TEXT-IS-DATA` and `CONST-BUDGET-BEFORE-TOKENS` UNCHANGED, checked: a dispatcher merges nothing, no text names a target, and every start is held or gated before spend. |
 | 2026-12-25 (#1323, integrations and vendor alerts) | **`CONST-HMAC-OVER-RAW-BODY` AMENDED**: a watch source may name the format `alertmanager` (check `bearer`) or `sentry` (Sentry's own signature); one check per format, declared by the source, and the delivery's identifier from the verified body. |
 | 2026-12-22 (#1563, pi 1.11.0) | UNCHANGED, checked: `CONST-PI-VERSION-PINNED` (every pi package moves together to the exact 1.11.0 artifact, and every copy of a pi file's logic was re-verified before its content pin moved), `CONST-BUDGET-BEFORE-TOKENS` (a removed catalog model and an overlay entry pi would not compose are refused at pickup before anything is reserved; an image or decision entry as a main model likewise), `CONST-ISOLATION-CONTAINER-PER-JOB`, `CONST-EGRESS-POLICY-IN-THE-ARGV` and `CONST-RETRY-INFRA-ONLY` (no mount, host, authority or refusal class changes). |

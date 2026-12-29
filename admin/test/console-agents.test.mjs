@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AGENTS, GUARANTEES, GUARANTEE_NAMES } from "@edgehero/pi-dispatch/agents";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { AGENTS_HREF, AGENTS_WORDS, agentLacksText, agentNeedsHtml, agentSays, venuesAgents } from "../src/console/panels/agents.mjs";
+import { AGENTS_HREF, AGENTS_WORDS, TRY_HREF, agentLacksText, agentNeedsHtml, agentSays, venuesAgents } from "../src/console/panels/agents.mjs";
+import { updatesAgent, updatesRest } from "../src/console/panels/updates.mjs";
 import { resolveSearch } from "../src/console/search.mjs";
 import { modelRunRecord } from "../src/read-model.mjs";
+import { agentTrial } from "./helpers/agent-trial.mjs";
 import { tasksSnapshot } from "./helpers/task-goldens.mjs";
 
 // Issue #1320: the agent table on Fleet, what an automation needs of its agent, and what one could not do on a run.
@@ -26,6 +28,40 @@ test("a second agent gets a column of its own: by itself, no, and not tried are 
   const said = text(venuesAgents({}, made));
   for (const words of ["Take a message while it works yes no", "Use your skills yes, by itself yes, by itself", "Go on after a crash yes not tried", AGENTS_WORDS.self]) assert.ok(said.includes(words), words);
   assert.deepEqual(["enforced", "asserted", "absent", undefined, null, "constructor"].map((word) => text(agentSays(word))), ["yes", "yes, by itself", "no", "not tried", "not tried", "not tried"]);
+});
+
+const trial = agentTrial;
+
+test("an agent that was tried stands beside pi with what its trial saw, one that was not has a way to try it, and an unread answer says so (issue #1320)", () => {
+  const card = (agentTrials) => String(venuesAgents({ data: { now: 60_000, agentTrials } }));
+  const tried = card([trial()]);
+  assert.match(tried, /<th[^>]*>Antigravity/);
+  for (const [name, said] of [["mcpTools", "yes, by itself"], ["steer", "no"], ["costCapPerCall", "no"], ["mcpServers", "not tried"]]) {
+    const row = [...tried.matchAll(/<tr>.*?<\/tr>/g)].map((m) => text(m[0])).find((r) => r.startsWith(upper(GUARANTEES[name].can)));
+    assert.ok(row.slice(upper(GUARANTEES[name].can).length).replace(/^ (yes, by itself|yes)/, "").trim().startsWith(said), `${name}: ${row}`);
+  }
+  assert.ok(text(tried).includes(AGENTS_WORDS.noJob) && text(tried).includes("on mini1"));
+  const untried = card([]);
+  assert.ok(!/<th[^>]*>Antigravity/.test(untried) && untried.includes(TRY_HREF) && text(untried).includes("Antigravity was not tried yet"));
+  assert.match(text(card([trial({ version: "1.6.4" })])), /was not tried at 1\.6\.5 yet/);
+  assert.match(text(card(null)), /could not be read just now/);
+  assert.ok(!text(card(null)).includes("was not tried"));
+});
+
+test("Updates offers the trial to an operator alone, says what it saw, and never that a job may run with it", () => {
+  const host = { name: "mini1", live: true, version: "5.9.0", requests: true };
+  const view = (role, agentTrials) => ({ role, csrf: "x", data: { now: 60_000, updates: { state: "looking", hosts: [], packages: [], recent: [], backups: {}, agentTrials }, snapshot: { hosts: { rows: [host] } } } });
+  const never = text(updatesAgent(view("viewer", [])));
+  assert.ok(never.includes("It was not tried yet") && never.includes("costs nothing"));
+  assert.ok(!String(updatesAgent(view("viewer", []))).includes("host-agent-try"));
+  const tried = text(updatesAgent(view("viewer", [trial()])));
+  assert.match(tried, /It can do \d+ of the 18 things a job may ask for/);
+  assert.ok(tried.includes(AGENTS_WORDS.before) && tried.includes(AGENTS_WORDS.noJob));
+  assert.match(text(updatesAgent(view("viewer", null))), /could not be read just now/);
+  const lineOf = (trials) => text(updatesRest(view("viewer", trials)));
+  assert.match(lineOf([]), /Try another agent Antigravity: not tried/);
+  assert.match(lineOf([trial()]), /Try another agent Antigravity: tried, no job runs with it/);
+  assert.match(lineOf(null), /Try another agent not known/);
 });
 
 test("an automation lists what its own fields and its deployment ask, and no more", () => {

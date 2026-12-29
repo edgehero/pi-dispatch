@@ -2993,6 +2993,7 @@ change, each with its audit row:
 - **Free space now** (`host-disk-clean`), on the machine's page and its disk's: its preview is what the worker would remove and what stays with the reason,
   and it judges each thing again right before it goes. A danger confirm.
 - **Ask for its images** and the ticks beside them (`host-image-list`, `host-image-adopt`), on the machine's Settings.
+- **Try another agent** (`host-agent-try`), on Settings > Updates: [a trial](agents.md#try-another-agent) in a container without a network. It costs nothing and no job changes.
 - **Read the worker's log** (`host-log-read`) and **Check a venue for real** (`venue-check`), on the machine's Settings.
 - **Read a machine's settings** (`host-settings-read`): its `.env` and its runtime settings, on the Settings pages. A secret is only
   named as set. The answer stays on this console for ten minutes, on no disk, and a page asks a machine nothing until you press Read.
@@ -4522,6 +4523,10 @@ viewer reads the run's state and never a form or a command. A read-only console 
 The result reads **completed, read the run** or **failed**, and never "passed". Completed means the job finished and the runner saw the extension load. It does not prove the extension is good, so read the run. A candidate that did not load, or a run that did not say, reads as failed: a failed load only logs, and the job carries on without it.
 
 A canary or an Adopt of a package whose dependency tree holds anything but registry tarballs with a hash, such as a git dependency, is refused before anything is installed: npm would run a git dependency's build script on the host, whatever `--ignore-scripts` says.
+
+#### Try another agent
+
+**Try another agent**, under **The rest of it**, [tries Antigravity](agents.md#try-another-agent) on a machine you pick, on a stand-in model and for free. It says what has to hold before a job may run with it; what it can do stands on Fleet, beside pi. Every job goes on with pi.
 
 #### Backup
 

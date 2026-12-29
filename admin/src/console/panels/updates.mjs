@@ -1,7 +1,9 @@
 /** Settings > Updates (the WorkUpdatesCalm card, issue #1722), from the facts `updates-view.mjs` read (issue #796, `REQ-OPERATOR-CONSOLE-SCREENS` (g8)). A viewer sees versions and results; every button is an operator's. */
+import { triedAgents } from "@edgehero/pi-dispatch/agent-trial-record";
 import { CANNOT_ADOPT_REASONS } from "@edgehero/pi-dispatch/updates";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { agentTrials } from "./agents.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { canaryTriggersFor } from "../../updates-view.mjs";
 import { actForm } from "./config-ui.mjs";
@@ -237,6 +239,23 @@ function lookNow(view) {
 	if (hosts.length === 0) return null;
 	const fields = hosts.length === 1 ? null : ui.field({ label: "Machine", id: "up-ask-host", control: ui.select({ id: "up-ask-host", name: "host", options: hosts, value: hosts[0] }) });
 	return ui.actForm({ action: "host-updates-look", hidden: hosts.length === 1 ? [["host", hosts[0]]] : [], label: "Look now", icon: "rerun", fields });
+}
+
+/** `p-wupc-xagent` (issue #1320): the trial of another agent, on a machine a person picks. */
+export function updatesAgent(view) {
+	const hosts = canAct(view) ? settingHosts(view).filter((name) => hostAskBlocked(view, name) === null) : [];
+	const tryIt = (agent, label) => (hosts.length === 0 ? null : ui.actForm({
+		action: "host-agent-try", hidden: [["agent", agent], ...(hosts.length === 1 ? [["host", hosts[0]]] : [])], label, icon: "play",
+		fields: hosts.length === 1 ? null : ui.field({ label: "Machine", id: `up-try-${agent}`, control: ui.select({ id: `up-try-${agent}`, name: "host", options: hosts, value: hosts[0] }) }),
+	}));
+	return agentTrials(view, data(view)?.agentTrials ?? null, tryIt);
+}
+
+/** The value of its line: what is known of each agent that can be tried. */
+function agentStanding(trials) {
+	if (!Array.isArray(trials)) return "not known";
+	const rows = Object.values(triedAgents(trials)), tried = rows.filter((r) => r.trial !== null);
+	return tried.length === 0 ? `${rows.map((r) => r.label).join(", ")}: not tried` : `${tried.map((r) => r.label).join(", ")}: tried, no job runs with it`;
 }
 
 export function updatesHow(view) {
@@ -483,6 +502,7 @@ export function updatesRest(view) {
 		{ icon: "rerun", title: "pi-dispatch itself", small: typeof own === "string" && own !== "" ? `${own}, on Fleet` : "on Fleet", href: hrefOf("fleet") },
 		{ icon: "box", title: "Every version", small: v.stagedUnreadable ? "pi; the extensions could not be read" : `pi and ${v.packages.length} extension${v.packages.length === 1 ? "" : "s"}`, href: "#p-wupc-xall" },
 		{ icon: "fleet", title: "pi on each machine", small: hosts, href: "#p-wupc-xhosts" },
+		{ icon: "play", title: "Try another agent", small: agentStanding(v.agentTrials), href: "#p-wupc-xagent" },
 		{ icon: "done", title: "Adopted lately", small: v.recentUnread === true ? "not known" : String(v.recent.length), href: "#p-wupc-xrecent" },
 	]) });
 }

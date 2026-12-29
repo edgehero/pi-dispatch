@@ -464,6 +464,14 @@ automation's Edit tab says under **Runs in** what its agent has to do.
 - **`run.agent` is a field of a trigger now**, and takes `"pi"` alone. A file that already holds another value there, or a word close to it such as `agents` or
   `runWith`, was read without a word before and is refused now. The check that says so is this release's own: see step 21 of [Before you start](#before-you-start).
 
+### Try another agent, for free (#1320)
+
+Settings > Updates has **Try another agent**: Google's Antigravity on a stand-in model, in a container without a network. [What it does and says](agents.md#try-another-agent). Nothing changes for a job: pi runs each one.
+
+- **It needs the job image of this release** (its label says `agentTrial`), and the worker of the machine you pick.
+- **New in stored state**: a Valkey hash `agents:trial:antigravity` with a line for each machine, and an image `pi-dispatch-agent-trial` on that machine. An older release reads neither. To take both away:
+  `docker image rm` that image, and delete that key.
+
 ### Three starter skills that pi left out are used now (#1778)
 
 pi could not read the first lines of `state-of-things` (`founder-weekly`), `voice-check` (`marketing`) and `compliance-check` (`sales`), so runs worked without them: the Monday page of `founder-weekly` had only its one-line task to go by.

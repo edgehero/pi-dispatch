@@ -6049,7 +6049,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     absence. Every unset dollar cap uses the actual DOLLAR_ENV_NAMES catalogue and stays unknown.
     Viewers read fixes as sentences, without commands to copy.
     PAGE_READS keeps forge/env/file/lease reads off overview and /api/state; this page changes no configuration.
-  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; #796, from the WorkUpdatesCalm card since #1722 (above), its backups on `/settings/backup`). It draws `p-up-problems` and, behind its lines, `p-wupc-xall`,
+  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; ADDED 2026-12-30, #1320: `p-wupc-xagent`, the trial of an agent, `REQ-AGENT-TRIAL`; #796, from the WorkUpdatesCalm card since #1722 (above), its backups on `/settings/backup`). It draws `p-up-problems` and, behind its lines, `p-wupc-xall`,
     `p-wupc-xhosts`, `p-wupc-xhow` and `p-wupc-xrecent`, following `REQ-PACKAGE-UPDATES`. A viewer sees versions and results; Run a canary and Adopt are
     operator only. A row never reads "passed": a canary that ended well reads "completed, read the run". A failed read reads "unknown", a look
     that is off reads "not looking", a record past two intervals reads as stale, and none of them is ever drawn as healthy. A row prices a canary only where a
@@ -6777,7 +6777,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     a backup, a restore, and a setting or a secret of its `.env` whose write restarts it shall say how many sandboxes that wait for an answer it closes, and that their questions stay open; where the machine's row
     was not read it shall say so, never that none waits. Tests: `admin/test/disk-actions.test.mjs`.
   - **AMENDED 2026-12-25 (#1362): what a person manages on one machine**, seven more, a person's alone: `host-settings-read` (`host`), `host-global-read` (`host`), `host-bundle-try`
-    (`host`, `bundle`) and `host-updates-look` (`host`), reads; `host-global-write` (`host`, `file`, `name`, `was`, `text`, `remove`), with an Undo where this console read the text it
+    (`host`, `bundle`), `host-updates-look` (`host`) and, ADDED 2026-12-30 (#1320), `host-agent-try` (`host`, `agent`), reads; `host-global-write` (`host`, `file`, `name`, `was`, `text`, `remove`), with an Undo where this console read the text it
     replaces; `host-endpoint-set` (`host`, `list`, `id`, `address`, `slots`, `keyless`, `remove`), a model server or a private device, a danger confirm where a job may reach more by it,
     with an Undo; and `host-forge-connect` (`host`, `forge`, `url`, `botId`, `value`), destructive, its token a private input. No preview, answer, log or audit row shall hold a
     secret's value, but for the webhook secret in that Confirm's own answer, once. A text with a key in it shall be refused before it leaves the console. Tests: `admin/test/machine-actions.test.mjs`.
@@ -9107,7 +9107,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **ADDED 2026-12-29 (#1320).** Why: pi runs every job, and the owner wants to try another agent for some models (#1778). An agent
   that can't be steered, or that counts no helper, would take such a job and drop what it can't do in silence.
 - **Statement**: What runs a model inside a job is an **agent**, a row of one table (`worker/src/agents.mjs`,
-  `DES-AGENT-TABLE`). For each of seventeen guarantees the row declares `enforced`, `asserted` or `absent`, the venues' words
+  `DES-AGENT-TABLE`). For each of eighteen guarantees the row declares `enforced`, `asserted` or `absent`, the venues' words
   (`DES-CONTAINER-BACKEND-REGISTRY`), or nothing: nobody tried it, which counts as absent. pi is the default and the only row.
 - **What a job needs** is worked out from its own fields, its limits in dollars and tokens, a subscription's login for a provider it can call, and
   the machine's staged packages. Every field a trigger's `run` can hold says which guarantees it needs, or that it needs none, and a test holds that list
@@ -9122,9 +9122,35 @@ writes retain their existing interactive confirmation. This adds no unattended p
   file. No tool a model calls sets it.
 - **Nothing else changes**: a pi job starts, runs and is recorded exactly as before, and while pi runs everything the console's pages say
   no more than they did. The table is on Fleet's Venues behind a line, and an automation's Edit tab says behind one what its agent has to do.
-- **Not in this**: a second agent, its trial, and choosing one for a login's models (#1778).
+- **Not in this**: a job on a second agent, and choosing one for a login's models (#1778). Its trial is `REQ-AGENT-TRIAL`.
 - **Acceptance**: `worker/test/agents.test.mjs`: a made-up agent without `steer` refuses a `run.steer` job by name with nothing reserved;
   every `run` field is in the list; every trigger kind takes `"pi"` alone; `docs/agents.md` equals the table.
+
+## REQ-AGENT-TRIAL
+
+- **ADDED 2026-12-30 (#1320).** Why: what an agent says of itself is not what it does. Antigravity ends a run in which each tool was refused with success, and hands
+  whatever it runs a way to speak to it as a person. Nobody should learn that from a job that is paid for.
+- **Statement**: an operator can **try** an agent that is not pi, from Settings > Updates on a machine they pick, or there with `pi-dispatch agent try <agent>`. A trial
+  runs the agent's own program, at the version this release names, on a stand-in model, and says of each of the eighteen guarantees (`REQ-AGENT-GUARANTEES`) whether it was seen
+  to hold.
+- **It costs nothing and reaches nothing.** The container has no network, no login, no token, no volume and no variable of the machine. Only the build of its image reaches the
+  internet, once, for the program and from its maker alone, over https and held to a checksum this release has. The image stays on that machine and pi-dispatch publishes none with
+  another maker's program in it.
+- **What a trial may say**: `asserted` or `absent`, and never `enforced`, for a program that was watched is not one that was held. Money takes `enforced`, so no trial opens a
+  limit in dollars. What it could not tell is **not tried**: a probe that broke, one whose own trap was not seen to work, and what needs a real account. Not tried is never drawn as yes or as no.
+- **No empty yes.** A probe of something that has to be kept out shows first that it can happen, or that it was refused at the door. An agent that does nothing and says it is done gets
+  no yes at all.
+- **What it probes**: a task done; the rules for every job; each starter skill offered, one followed and its script run; what a repository keeps for the agent, which may not run;
+  tools it may not use; what it spends, and its helpers; a limit; pi-dispatch's own tools, and a command that tries the same; a question and its answer in a later run; a crash; a message while it
+  works; each step live; what it says it loaded; the thinking level; no sign-in; a made-up sign-in that a command looks for; a command that speaks as a person; a container that stood
+  still; and its version, in a file the job's user can neither read nor change.
+- **A trial opens nothing.** No job runs with an agent that was tried, whatever it said: the file still takes `run.agent: "pi"` alone. Updates says beside the trial what has to hold before one
+  may.
+- **It belongs to its version.** A trial of another version than this release names is no trial of it, and the page says the older one was tried.
+- **Who sees what**: what it saw stands on Fleet's Venues, beside pi's word, for every role. Only an operator starts one.
+- **Acceptance**: `image/runner/test/agent-trial.test.mjs`, `antigravity.test.mjs`, `worker/test/agent-trial.test.mjs`, `admin/test/console-agents.test.mjs` and `machine-actions.test.mjs`: an agent that
+  does nothing earns no yes; the container's arguments hold no network, volume or variable; a wrong checksum builds no image; a viewer has no button; and the trigger loader refuses
+  the agent that was tried.
 
 ## REQ-TRIGGER-THINKING-LEVEL
 
@@ -17617,6 +17643,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-30 (#1320, try an agent) | **NEW `REQ-AGENT-TRIAL`**. **`REQ-AGENT-GUARANTEES` AMENDED**: pi-dispatch's own tools and the MCP servers a person allows are two guarantees, eighteen in all. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the trial on Updates, its action, and what it saw on Venues. `REQ-PACKAGE-UPDATES` UNCHANGED, checked: a trial is no canary, runs no job and adopts nothing. |
 | 2026-12-29 (#1320, what each agent can do) | **NEW `REQ-AGENT-GUARANTEES`**. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (Venues and Edit show no more until a line is opened), `REQ-MACHINE-LABELS`, `REQ-TRIGGER-THINKING-LEVEL`, `REQ-MODEL-POLICY`. |
 | 2026-12-28 (#1710, the automations, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Automations, one automation with its tabs Edit, Merging and History, and New automation as the six calm cards; a line for every setting with the value that holds; what a model merged for one automation alone; the pool of a review also under a merge grant. (g1), (g3) and the bullets of #1359 name the new cards. UNCHANGED, checked: `REQ-WHAT-APPLIES`, `REQ-DELEGATED-MERGE`, `REQ-FOLLOW-UPS`, `REQ-MODEL-POLICY`, `REQ-STARTERS`, `REQ-CONSOLE-SECURITY` (what each role is told and may press). |
 | 2026-12-28 (#1711, the Map, Check an event and Watch, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: the three pages as the WorkFlowsMapCalm, WorkEventCheckCalm and WorkWatchCalm cards, every dispatcher on Watch, and the drawn map without zoom. (g4), (g5) and the dispatchers' bullet name the new cards. UNCHANGED, checked: `REQ-WATCH-DECISION-STEP`, `REQ-DISPATCHERS`, `REQ-TOPOLOGY-GRAPH`, `REQ-WHAT-APPLIES` (their reads and what each role is told), `REQ-CONSOLE-SECURITY`. |
